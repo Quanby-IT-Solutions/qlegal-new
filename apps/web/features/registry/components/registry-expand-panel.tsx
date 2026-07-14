@@ -15,6 +15,8 @@ import {
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedRegistryBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { env } from "@/env"
 
 import { useRegistryRefreshNotarizedDocumentMutation } from "../api/registry.hooks"
@@ -151,6 +153,9 @@ export function RegistryExpandPanel({
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+	const integratedBundleViewHref = getIntegratedRegistryBundleUrl(act.id)
+	const integratedBundleDownloadHref = getIntegratedRegistryBundleUrl(act.id, { download: true })
+	const integratedBundleDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
 
 	const loadVerificationCode = async () => {
 		if (documentCode?.trim()) {
@@ -445,6 +450,14 @@ export function RegistryExpandPanel({
 								<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
 								Download
 							</Button>
+							{canProxyNotarizedPdf ? (
+								<IntegratedBundleActions
+									viewHref={integratedBundleViewHref}
+									downloadHref={integratedBundleDownloadHref}
+									downloadName={integratedBundleDownloadName}
+									disabled={openingPdf}
+								/>
+							) : null}
 						</>
 					) : null}
 					{documentCode ? (

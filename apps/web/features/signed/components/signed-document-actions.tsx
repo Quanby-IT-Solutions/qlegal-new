@@ -19,6 +19,8 @@ import {
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedMeetingBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { VerifyDocumentLink } from "@/features/document-verification/components/verify-document-link"
 import { env } from "@/env"
 
@@ -81,6 +83,11 @@ export function SignedDocumentActions({
 	const docName = documentTitle.trim() || "document.pdf"
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
+	const integratedBundleViewHref = getIntegratedMeetingBundleUrl(appointmentId, documentFileId)
+	const integratedBundleDownloadHref = getIntegratedMeetingBundleUrl(appointmentId, documentFileId, {
+		download: true,
+	})
+	const integratedBundleDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
 
 	const [opening, setOpening] = React.useState(false)
 	const [payOpen, setPayOpen] = React.useState(false)
@@ -140,6 +147,12 @@ export function SignedDocumentActions({
 						>
 							Download
 						</Button>
+						<IntegratedBundleActions
+							viewHref={integratedBundleViewHref}
+							downloadHref={integratedBundleDownloadHref}
+							downloadName={integratedBundleDownloadName}
+							disabled={opening}
+						/>
 					</>
 				) : null}
 				<VerifyDocumentLink variant="ghost" size="sm">

@@ -16,6 +16,11 @@ import {
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import {
+	getIntegratedMeetingBundleUrl,
+	getIntegratedQuicksignBundleUrl,
+} from "@/features/document-verification/lib/verify-document-api"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { env } from "@/env"
 
@@ -73,11 +78,21 @@ export function QuicksignNotarizedPdfActions({
 
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
 
+	const integratedBundleViewHref = quicksignProjectId
+		? getIntegratedQuicksignBundleUrl(quicksignProjectId)
+		: getIntegratedMeetingBundleUrl(appointmentId, documentFileId)
+
+	const integratedBundleDownloadHref = quicksignProjectId
+		? getIntegratedQuicksignBundleUrl(quicksignProjectId, { download: true })
+		: getIntegratedMeetingBundleUrl(appointmentId, documentFileId, { download: true })
+
 	const docName = documentTitle.trim() || "document.pdf"
 
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
+
+	const integratedBundleDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(appointmentId, documentFileId, {
 		pollWhileSigning: !isPreSigned,
@@ -173,6 +188,13 @@ export function QuicksignNotarizedPdfActions({
 					>
 						{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
 					</Button>
+
+					<IntegratedBundleActions
+						viewHref={integratedBundleViewHref}
+						downloadHref={integratedBundleDownloadHref}
+						downloadName={integratedBundleDownloadName}
+						disabled={isPreSigned ? opening : notarizedActionsBusy}
+					/>
 
 					{registrySynced ? (
 						<Link

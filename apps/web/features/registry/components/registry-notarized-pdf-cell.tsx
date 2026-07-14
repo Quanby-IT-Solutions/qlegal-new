@@ -10,6 +10,8 @@ import {
 	notarizedPdfOpenErrorMessage,
 	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedRegistryBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { env } from "@/env"
 
 import { notarizedPdfDownloadFilename, type RegistryAct } from "../lib/fixtures"
@@ -27,6 +29,9 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	const viewHref = `${apiBase}/v1/registry/acts/${act.id}/notarized-pdf`
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
+	const integratedBundleViewHref = getIntegratedRegistryBundleUrl(act.id)
+	const integratedBundleDownloadHref = getIntegratedRegistryBundleUrl(act.id, { download: true })
+	const integratedBundleDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
 
 	const [opening, setOpening] = React.useState(false)
 
@@ -75,6 +80,12 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 				>
 					Download
 				</Button>
+				<IntegratedBundleActions
+					viewHref={integratedBundleViewHref}
+					downloadHref={integratedBundleDownloadHref}
+					downloadName={integratedBundleDownloadName}
+					disabled={opening}
+				/>
 			</div>
 		)
 	}

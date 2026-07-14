@@ -69,6 +69,8 @@ import {
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedMeetingBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { env } from "@/env"
 
 import {
@@ -500,10 +502,17 @@ function DocumentInstrumentCard({
 	const notarizedPdfBase = `${apiBaseWithoutSlash}/v1/sessions/meetings/${meetingId}/documents/${attachment.fileObjectId}/notarized-pdf`
 	const notarizedViewHref = notarizedPdfBase
 	const notarizedDownloadHref = `${notarizedPdfBase}?download=1`
+	const integratedBundleViewHref = getIntegratedMeetingBundleUrl(meetingId, attachment.fileObjectId)
+	const integratedBundleDownloadHref = getIntegratedMeetingBundleUrl(
+		meetingId,
+		attachment.fileObjectId,
+		{ download: true }
+	)
 	const originalHref = `${apiBaseWithoutSlash}/v1/files/${attachment.fileObjectId}`
 	const docName = meetingDocumentDisplayName(attachment, index)
 	const downloadName = docName.toLowerCase().endsWith(".pdf") ? docName : `${docName}.pdf`
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
+	const integratedBundleDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
 
@@ -806,6 +815,12 @@ function DocumentInstrumentCard({
 										"Download"
 									)}
 								</Button>
+								<IntegratedBundleActions
+									viewHref={integratedBundleViewHref}
+									downloadHref={integratedBundleDownloadHref}
+									downloadName={integratedBundleDownloadName}
+									disabled={notarizedActionsBusy}
+								/>
 							</>
 						)
 					) : isPreSigned ? (
@@ -887,6 +902,12 @@ function DocumentInstrumentCard({
 										"Download"
 									)}
 								</Button>
+								<IntegratedBundleActions
+									viewHref={integratedBundleViewHref}
+									downloadHref={integratedBundleDownloadHref}
+									downloadName={integratedBundleDownloadName}
+									disabled={notarizedActionsBusy}
+								/>
 							</>
 						)
 					) : (

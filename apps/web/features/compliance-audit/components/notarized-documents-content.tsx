@@ -24,6 +24,8 @@ import {
 	useNotarizedDocumentQuery,
 	useNotarizedDocumentsQuery,
 } from "@/features/compliance-audit/api/compliance-audit.hooks"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedComplianceBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { env } from "@/env"
 
 function scStatusBadgeVariant(status: string): "default" | "secondary" | "destructive" {
@@ -34,6 +36,12 @@ function scStatusBadgeVariant(status: string): "default" | "secondary" | "destru
 
 function formatExecutedAt(iso: string): string {
 	return new Date(iso).toISOString().slice(0, 10)
+}
+
+function integratedBundleDownloadName(title: string): string {
+	const name = title.trim() || "notarized-document.pdf"
+	const pdfName = name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`
+	return `${pdfName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
 }
 
 export function NotarizedDocumentsContent({
@@ -155,15 +163,25 @@ export function NotarizedDocumentsContent({
 										<TableCell className="text-right">
 											<div className="flex justify-end gap-1.5">
 												{doc.documentFileObjectId ? (
-													<Button
-														variant="outline"
-														size="sm"
-														className="h-7 px-2 text-xs"
-														disabled={openingId === doc.id}
-														onClick={() => void handleViewPdf(doc.id)}
-													>
-														{openingId === doc.id ? "…" : "View PDF"}
-													</Button>
+													<>
+														<Button
+															variant="outline"
+															size="sm"
+															className="h-7 px-2 text-xs"
+															disabled={openingId === doc.id}
+															onClick={() => void handleViewPdf(doc.id)}
+														>
+															{openingId === doc.id ? "…" : "View PDF"}
+														</Button>
+														<IntegratedBundleActions
+															viewHref={getIntegratedComplianceBundleUrl(doc.id)}
+															downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
+																download: true,
+															})}
+															downloadName={integratedBundleDownloadName(doc.title)}
+															disabled={openingId === doc.id}
+														/>
+													</>
 												) : (
 													<span className="text-muted-foreground text-xs">No PDF</span>
 												)}
