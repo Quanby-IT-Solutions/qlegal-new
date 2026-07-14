@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq } from "drizzle-orm"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
 	meetingAttestationRoleForUser,
@@ -18,6 +18,7 @@ import {
 	clientProfiles,
 	enpProfiles,
 	ienNotarialAttestations,
+	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
@@ -229,6 +230,78 @@ export class IenAttestationService {
 		await this.recordAppointmentAttestation(ctx, appointmentId, documentFileId, role)
 	}
 
+	/**
+	 * IEN live in-person: ENP hands the device to the principal. After the principal checks the
+	 * acknowledgment, the notary submits — record the attestation under the principal’s user id.
+	 */
+	async recordFacilitatedPrincipalAttestationIfRequired(
+		enpCtx: QlegalSessionContext | null,
+		appointmentId: string,
+		documentFileId: string,
+		principalUserId: string
+	): Promise<void> {
+		if (!enpCtx?.userId) return
+
+		const apt = await this.loadAppointment(appointmentId)
+		if (!this.isAttestationRequired(apt)) return
+		if (enpCtx.userId !== apt.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned notary can facilitate principal notarial book acknowledgment",
+			})
+		}
+		if (principalUserId === enpCtx.userId) return
+
+		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+		const rows = await this.loadAttestationRows(project.id)
+		if (rows.some(r => r.userId === principalUserId && r.role === "principal")) return
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, principalUserId))
+			.limit(1)
+		if (!user?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "Principal email is required" })
+		}
+
+		const signerName = await this.resolveSignerDisplayName(principalUserId, "principal")
+		const acknowledgmentText = this.resolveAttestationText({
+			notarizationType: apt.notarizationType,
+			sessionMode: apt.sessionMode,
+			role: "principal",
+			signingMode: project.signingMode,
+		})
+		const now = new Date()
+		await db
+			.insert(ienNotarialAttestations)
+			.values({
+				quicksignProjectId: project.id,
+				appointmentId: apt.id,
+				documentFileObjectId: documentFileId,
+				role: "principal",
+				userId: principalUserId,
+				signerEmail: user.email.trim(),
+				signerName,
+				acknowledgmentText,
+				confirmedAt: now,
+				createdAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					ienNotarialAttestations.quicksignProjectId,
+					ienNotarialAttestations.role,
+					ienNotarialAttestations.userId,
+				],
+				set: {
+					confirmedAt: now,
+					appointmentId: apt.id,
+					signerEmail: user.email.trim(),
+					signerName,
+					acknowledgmentText,
+				},
+			})
+	}
+
 	async resolveSignUrl(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
@@ -250,6 +323,7 @@ export class IenAttestationService {
 		if (role === "enp") {
 			if (project.signingMode !== "pre_signed") {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
+				await this.assertEnbCompleteBeforeEnpSign(appointmentId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
@@ -358,24 +432,39 @@ export class IenAttestationService {
 
 	private async assertPrincipalSignedBeforeWitness(
 		appointmentId: string,
-		documentFileId: string
+		_documentFileId: string
 	): Promise<void> {
-		const [principal] = await db
-			.select({ status: meetingSignatureRequests.status })
+		const fileIds = await db
+			.selectDistinct({ documentFileObjectId: meetingSignatureRequests.documentFileObjectId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+
+		const ids = fileIds.map(r => r.documentFileObjectId).filter(Boolean)
+		if (!ids.length) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Wait for the principal to finish signing every document before opening your witness signing link",
+			})
+		}
+
+		const principals = await db
+			.select({
+				status: meetingSignatureRequests.status,
+				documentFileObjectId: meetingSignatureRequests.documentFileObjectId,
+			})
 			.from(meetingSignatureRequests)
 			.where(
 				and(
 					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
-					eq(meetingSignatureRequests.signerRole, "principal")
+					eq(meetingSignatureRequests.signerRole, "principal"),
+					inArray(meetingSignatureRequests.documentFileObjectId, ids)
 				)
 			)
-			.limit(1)
 
-		if (!principal || principal.status !== "signed") {
+		if (!principals.length || principals.some(p => p.status !== "signed")) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"Wait for the principal to finish signing before opening your witness signing link",
+					"Wait for the principal to finish signing every document before opening your witness signing link",
 			})
 		}
 	}
@@ -402,6 +491,32 @@ export class IenAttestationService {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"Wait for the principal and all witnesses to finish signing before opening your notary signing link",
+			})
+		}
+	}
+
+	/** IEN live: ENP DocOnChain seal waits until principal (+ witness) ENB acknowledgment is done. */
+	private async assertEnbCompleteBeforeEnpSign(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select({
+				enbSigningStatus: appointments.enbSigningStatus,
+				sessionMode: appointments.sessionMode,
+				kind: appointments.kind,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || apt.sessionMode !== "in_person" || apt.kind !== "quicksign") return
+
+		const enbRows = await db
+			.select({ status: meetingEnbSignatureRequests.status })
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
+
+		if (!enbRows.length || apt.enbSigningStatus !== "completed" || enbRows.some(r => r.status !== "signed")) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Wait for the principal and witnesses to finish the notarial book acknowledgment before opening your notary signing link",
 			})
 		}
 	}

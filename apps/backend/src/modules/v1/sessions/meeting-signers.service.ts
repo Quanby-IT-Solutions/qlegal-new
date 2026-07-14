@@ -1131,11 +1131,7 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing is only allowed during an active session",
-			})
-		}
+		this.assertMeetingDocumentSigningSession(apt, ctx.userId)
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		await this.backfillMeetingSignatureRequestsIfMissing(
@@ -1222,11 +1218,7 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing is only allowed during an active session",
-			})
-		}
+		this.assertMeetingDocumentSigningSession(apt, ctx.userId)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
@@ -1898,6 +1890,30 @@ export class MeetingSignersService {
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })
 		}
+	}
+
+	/**
+	 * Document signing normally requires `in_session`. For IEN QuickSign, if ENB finished while the
+	 * appointment was already marked `ended` (premature end before ENP seal), allow the ENP to open
+	 * DocOnChain signing to finish the notary seal.
+	 */
+	private assertMeetingDocumentSigningSession(
+		apt: typeof appointments.$inferSelect,
+		signerUserId: string
+	): void {
+		if (apt.status === "in_session") return
+		if (
+			apt.kind === "quicksign" &&
+			apt.sessionMode === "in_person" &&
+			apt.status === "ended" &&
+			apt.enbSigningStatus === "completed" &&
+			signerUserId === apt.enpUserId
+		) {
+			return
+		}
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Signing is only allowed during an active session",
+		})
 	}
 
 	private async loadAppointmentForMeeting(ctx: QlegalSessionContext | null, meetingId: string) {

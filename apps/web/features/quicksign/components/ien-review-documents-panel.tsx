@@ -47,6 +47,10 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 }: IenReviewDocumentsPanelProps) {
 	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
+	const [sessionMetaByProject, setSessionMetaByProject] = React.useState<
+		Map<string, { appointmentId: string | null; documentFileId: string | null }>
+	>(() => new Map())
+	const enbSectionRef = React.useRef<HTMLDivElement | null>(null)
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
 
 	const rows = React.useMemo((): ReviewDocumentRow[] => {
@@ -103,25 +107,53 @@ export function IenReviewDocumentsPanel({
 		return rows.every(row => Boolean(projectById.get(row.projectId)?.appointmentId))
 	}, [projectById, rows])
 
+	/** Live: every document’s principal finished (unlocks ENB). Pre-signed: each card reports ENP seal. */
 	const allDocumentsSigned = React.useMemo(() => {
 		if (!rows.length) return false
-		return rows.every(row => completedProjectIds.has(row.projectId))
-	}, [completedProjectIds, rows])
+		if (rows.every(row => completedProjectIds.has(row.projectId))) return true
+		if (isPreSignedReview) return false
+		return rows.every(row => {
+			const project = projectById.get(row.projectId)
+			const principal = project?.signatories?.find(s => s.role === "principal")
+			return Boolean(principal?.signedAt)
+		})
+	}, [completedProjectIds, isPreSignedReview, projectById, rows])
 
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
 
-	const handleDocumentCompleteChange = React.useCallback((projectId: string, complete: boolean) => {
-		setCompletedProjectIds(prev => {
-			const has = prev.has(projectId)
-			if (complete === has) return prev
-			const next = new Set(prev)
-			if (complete) next.add(projectId)
-			else next.delete(projectId)
-			return next
-		})
-	}, [])
+	const handleDocumentCompleteChange = React.useCallback(
+		(
+			projectId: string,
+			complete: boolean,
+			meta?: { appointmentId: string | null; documentFileId: string | null }
+		) => {
+			if (meta) {
+				setSessionMetaByProject(prev => {
+					const existing = prev.get(projectId)
+					if (
+						existing?.appointmentId === meta.appointmentId &&
+						existing?.documentFileId === meta.documentFileId
+					) {
+						return prev
+					}
+					const next = new Map(prev)
+					next.set(projectId, meta)
+					return next
+				})
+			}
+			setCompletedProjectIds(prev => {
+				const has = prev.has(projectId)
+				if (complete === has) return prev
+				const next = new Set(prev)
+				if (complete) next.add(projectId)
+				else next.delete(projectId)
+				return next
+			})
+		},
+		[]
+	)
 
 	function handleStatusChange() {
 		void reviewQ.refetch()
@@ -129,19 +161,32 @@ export function IenReviewDocumentsPanel({
 	}
 
 	const sharedAppointment = React.useMemo(() => {
+		for (const meta of sessionMetaByProject.values()) {
+			if (meta.appointmentId?.trim()) return meta.appointmentId.trim()
+		}
 		const aptIds = rows
 			.map(r => projectById.get(r.projectId)?.appointmentId?.trim())
 			.filter((id): id is string => Boolean(id))
 		const unique = [...new Set(aptIds)]
 		return unique.length === 1 ? unique[0] : (unique[0] ?? null)
-	}, [projectById, rows])
+	}, [projectById, rows, sessionMetaByProject])
 
 	const sharedDocumentFileId = React.useMemo(() => {
+		for (const meta of sessionMetaByProject.values()) {
+			if (meta.documentFileId?.trim()) return meta.documentFileId.trim()
+		}
 		const fileIds = rows
 			.map(r => projectById.get(r.projectId)?.documentFileId?.trim())
 			.filter((id): id is string => Boolean(id))
 		return fileIds[0] ?? null
-	}, [projectById, rows])
+	}, [projectById, rows, sessionMetaByProject])
+
+	const showEnbSection = Boolean(sharedAppointment && sharedDocumentFileId && allDocumentsSigned)
+
+	React.useEffect(() => {
+		if (!showEnbSection) return
+		enbSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+	}, [showEnbSection])
 
 	if (reviewQ.isLoading) {
 		return (
@@ -178,8 +223,9 @@ export function IenReviewDocumentsPanel({
 					</>
 				) : (
 					<>
-						All {rows.length} documents are ready. Add witnesses per document if needed, then plot
-						fields, send links, and copy the principal link — work on them in any order.
+						All {rows.length} documents are ready. Order for live signing: principal finishes every
+						document → one ENB confirmation → witnesses finish every document → one witness ENB
+						confirmation → then ENP seals.
 					</>
 				)}
 			</p>
@@ -208,16 +254,18 @@ export function IenReviewDocumentsPanel({
 				</div>
 			</div>
 
-			{sharedAppointment && sharedDocumentFileId && allDocumentsSigned ? (
-				<QuicksignEnbSigningSection
-					appointmentId={sharedAppointment}
-					documentFileId={sharedDocumentFileId}
-					documentTitle={`Document review (${rows.length} documents)`}
-					notarizationType={defaultNotarizationType}
-					signerEmail={principal.email}
-					documentSigningComplete={allDocumentsSigned}
-					singleButton
-				/>
+			{showEnbSection ? (
+				<div ref={enbSectionRef} className="scroll-mt-4">
+					<QuicksignEnbSigningSection
+						appointmentId={sharedAppointment!}
+						documentFileId={sharedDocumentFileId!}
+						documentTitle={`Document review (${rows.length} documents)`}
+						notarizationType={defaultNotarizationType}
+						signerEmail={principal.email}
+						documentSigningComplete={allDocumentsSigned}
+						singleButton
+					/>
+				</div>
 			) : null}
 		</div>
 	)

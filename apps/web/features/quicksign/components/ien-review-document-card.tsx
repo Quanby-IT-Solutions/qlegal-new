@@ -24,6 +24,7 @@ import {
 } from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
+	useMeetingEnbSigningStatusQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
 import {
@@ -125,7 +126,12 @@ interface IenReviewDocumentCardProps {
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
-	onDocumentCompleteChange?: (projectId: string, complete: boolean) => void
+	/** Live: fires when the principal finished this document (unlocks ENB). Pre-signed: when ENP sealed. */
+	onDocumentCompleteChange?: (
+		projectId: string,
+		complete: boolean,
+		meta?: { appointmentId: string | null; documentFileId: string | null }
+	) => void
 }
 
 export function IenReviewDocumentCard({
@@ -169,17 +175,7 @@ export function IenReviewDocumentCard({
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
 		Boolean(project?.doconchainProjectUuid?.trim()) && (project?.status === "draft" || plotDone)
-	const signersLocked = linksSent
 	const savedWitnessCount = witnessesFromProject(project).length
-
-	React.useEffect(() => {
-		if (isPreSigned) return
-		if (!project || witnessesDirty) return
-		setWitnesses(witnessesFromProject(project))
-		if (witnessesFromProject(project).length > 0) {
-			setWitnessesExpanded(true)
-		}
-	}, [isPreSigned, project, witnessesDirty])
 
 	const principalLabel =
 		[principal.firstName, principal.lastName].filter(Boolean).join(" ").trim() || principal.email
@@ -247,9 +243,48 @@ export function IenReviewDocumentCard({
 		Boolean(project?.signatories?.find(s => s.role === "principal")?.signedAt) ||
 		Boolean(meetingPrincipal?.signedAt) ||
 		meetingPrincipal?.status === "signed"
+	const meetingWitnesses = React.useMemo(
+		() => meetingSigners?.signers.filter(s => s.role === "witness") ?? [],
+		[meetingSigners?.signers]
+	)
+
+	React.useEffect(() => {
+		if (isPreSigned) return
+		if (witnessesDirty) return
+		const fromProject = witnessesFromProject(project)
+		if (fromProject.length > 0) {
+			setWitnesses(fromProject)
+			setWitnessesExpanded(true)
+			return
+		}
+		if (meetingWitnesses.length > 0) {
+			setWitnesses(
+				meetingWitnesses.map(w => {
+					const parts = (w.displayName || "").trim().split(/\s+/).filter(Boolean)
+					return {
+						email: w.email || "",
+						firstName: parts[0] ?? "Witness",
+						lastName: parts.slice(1).join(" ") || ".",
+					}
+				})
+			)
+			setWitnessesExpanded(true)
+			return
+		}
+		if (!project) return
+		setWitnesses([])
+	}, [isPreSigned, meetingWitnesses, project, witnessesDirty])
+
 	const witnessSignatories = project?.signatories?.filter(s => s.role === "witness") ?? []
-	const witnessesSigned =
-		witnessSignatories.length === 0 ? true : witnessSignatories.every(s => Boolean(s.signedAt))
+	const hasWitnesses =
+		meetingWitnesses.length > 0 ||
+		witnessSignatories.length > 0 ||
+		witnessesFromProject(project).length > 0
+	const witnessesSigned = !hasWitnesses
+		? true
+		: meetingWitnesses.length > 0
+			? meetingWitnesses.every(s => s.status === "signed" || Boolean(s.signedAt))
+			: witnessSignatories.every(s => Boolean(s.signedAt))
 	const enpSigned = isPreSigned
 		? enpSignCompletion.localEnpSigned ||
 			project?.signingComplete === true ||
@@ -261,17 +296,28 @@ export function IenReviewDocumentCard({
 		: Boolean(project?.signatories?.find(s => s.role === "notary")?.signedAt) ||
 			Boolean(meetingNotary?.signedAt) ||
 			meetingNotary?.status === "signed"
+	const partiesDocumentComplete = principalSigned && witnessesSigned
+	const enbStatusQ = useMeetingEnbSigningStatusQuery(appointmentId ?? undefined, {
+		enabled: !isPreSigned && linksSent && principalSigned && Boolean(appointmentId),
+	})
+	const enbSigningComplete = enbStatusQ.data?.status === "completed"
 	const enpReadyToSign = isPreSigned
 		? linksSent && !enpSigned
-		: linksSent && principalSigned && witnessesSigned && !enpSigned
+		: linksSent && partiesDocumentComplete && enbSigningComplete && !enpSigned
 	const signingComplete = isPreSigned
 		? enpSigned
 		: project?.status === "completed" ||
 			project?.signingComplete === true ||
 			meetingSigners?.completed === true
+	/** Witnesses can still be added after links go out, until the principal finishes signing. */
+	const signersLocked = Boolean(principalSigned || signingComplete || enpSigned)
 	const notarizedPdfReady = Boolean(project?.notarizedPdfReady)
 	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
-	const documentSigningComplete = isPreSigned ? enpSigned : signingComplete
+	/**
+	 * Live: unlock ENB after the principal finishes this document (witnesses may still be pending).
+	 * Pre-signed: after ENP seal.
+	 */
+	const documentSigningComplete = isPreSigned ? enpSigned : principalSigned
 
 	const onDocumentCompleteChangeRef = React.useRef(onDocumentCompleteChange)
 	onDocumentCompleteChangeRef.current = onDocumentCompleteChange
@@ -280,8 +326,11 @@ export function IenReviewDocumentCard({
 	React.useEffect(() => {
 		if (lastReportedCompleteRef.current === documentSigningComplete) return
 		lastReportedCompleteRef.current = documentSigningComplete
-		onDocumentCompleteChangeRef.current?.(projectId, documentSigningComplete)
-	}, [documentSigningComplete, projectId])
+		onDocumentCompleteChangeRef.current?.(projectId, documentSigningComplete, {
+			appointmentId: appointmentId ?? null,
+			documentFileId: documentFileId ?? null,
+		})
+	}, [appointmentId, documentFileId, documentSigningComplete, projectId])
 
 	React.useEffect(() => {
 		if (!enpSignCompletion.localEnpSigned) return
@@ -338,6 +387,18 @@ export function IenReviewDocumentCard({
 			},
 		]
 
+		if (meetingWitnesses.length > 0) {
+			for (const witness of meetingWitnesses) {
+				links.push({
+					key: `witness-${witness.email || witness.userId}`,
+					role: "witness",
+					name: witness.displayName || witness.email || "Witness",
+					signUrl: buildIenRoleSignUrl(appointmentId, documentFileId, "witness"),
+				})
+			}
+			return links
+		}
+
 		const witnessStatuses = finalizeResult?.witnessSignerStatuses
 		if (witnessStatuses?.length) {
 			for (const witness of witnessStatuses) {
@@ -370,10 +431,42 @@ export function IenReviewDocumentCard({
 		finalizeResult,
 		isPreSigned,
 		linksSent,
+		meetingWitnesses,
 		principal.email,
 		principalLabel,
 		principalSignUrl,
 		project,
+	])
+
+	const prevPrincipalSignedRef = React.useRef(principalSigned)
+	React.useEffect(() => {
+		if (isPreSigned || !linksSent) return
+		if (!principalSigned || prevPrincipalSignedRef.current) {
+			prevPrincipalSignedRef.current = principalSigned
+			return
+		}
+		prevPrincipalSignedRef.current = principalSigned
+		void projectQ.refetch()
+		void meetingSignersQ.refetch()
+		const witnessCount = Math.max(
+			meetingWitnesses.length,
+			witnessesFromProject(project).length,
+			finalizeResult?.witnessSignerStatuses?.length ?? 0
+		)
+		if (witnessCount > 0) {
+			toast.success(
+				`Principal signed. Witness signing links are ready — QR, copy link, email, and Messages.`
+			)
+		}
+	}, [
+		finalizeResult?.witnessSignerStatuses?.length,
+		isPreSigned,
+		linksSent,
+		meetingSignersQ,
+		meetingWitnesses.length,
+		principalSigned,
+		project,
+		projectQ,
 	])
 
 	const signerSignedAtByEmail = React.useMemo(() => {
@@ -391,15 +484,27 @@ export function IenReviewDocumentCard({
 	}, [meetingSigners?.signers, project?.signatories])
 
 	function isSignerLinkSigned(link: DocumentSignerLink): boolean {
-		const email =
-			link.key === "principal"
-				? (principal.email || "").toLowerCase()
-				: link.key.replace(/^witness-/, "").toLowerCase()
-		if (signerSignedAtByEmail.get(email)) return true
-		const meetingRole = link.role === "principal" ? "principal" : "witness"
-		const meetingSigner = meetingSigners?.signers.find(
-			s => s.role === meetingRole && s.email.trim().toLowerCase() === email
-		)
+		if (link.role === "principal") {
+			const email = (principal.email || "").toLowerCase()
+			if (email && signerSignedAtByEmail.get(email)) return true
+			return (
+				meetingPrincipal?.status === "signed" || Boolean(meetingPrincipal?.signedAt)
+			)
+		}
+
+		const email = link.key.replace(/^witness-/, "").toLowerCase()
+		if (email && signerSignedAtByEmail.get(email)) return true
+		const meetingSigner =
+			meetingSigners?.signers.find(
+				s =>
+					s.role === "witness" &&
+					(s.email.trim().toLowerCase() === email || s.userId === email)
+			) ??
+			meetingSigners?.signers.find(
+				s =>
+					s.role === "witness" &&
+					(s.displayName || "").trim().toLowerCase() === link.name.trim().toLowerCase()
+			)
 		return meetingSigner?.status === "signed" || Boolean(meetingSigner?.signedAt)
 	}
 
@@ -476,10 +581,10 @@ export function IenReviewDocumentCard({
 					`Session created for document ${documentIndex}. You can now sign & seal as ENP.`
 				)
 			} else {
-				const witnessCount = result.witnessSignerStatuses?.length ?? 0
+				const witnessCount = result.witnessSignerStatuses?.length ?? savedWitnessCount
 				toast.success(
 					witnessCount > 0
-						? `Signing links sent to principal and ${witnessCount} witness${witnessCount === 1 ? "" : "es"} for document ${documentIndex} (email + Messages).`
+						? `Principal signing link sent for document ${documentIndex} (email + Messages). After they sign, witnesses get QR, direct link, email, and Messages.`
 						: `Signing link sent for document ${documentIndex} (email + Messages).`
 				)
 			}
@@ -696,7 +801,9 @@ export function IenReviewDocumentCard({
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								{savedWitnessCount > 0
 									? `${savedWitnessCount} witness${savedWitnessCount === 1 ? "" : "es"} saved for this document.`
-									: "No witnesses yet. Add them here if this document requires witness attestation."}
+									: meetingWitnesses.length > 0
+										? `${meetingWitnesses.length} witness${meetingWitnesses.length === 1 ? "" : "es"} on this session (shown under Signing links). Save them here if you need to edit the list.`
+										: "No witnesses yet. Add them here if this document requires witness attestation."}
 							</p>
 						)}
 					</div>
@@ -774,6 +881,9 @@ export function IenReviewDocumentCard({
 							<div key={link.key} className="space-y-1.5">
 								{(() => {
 									const signed = isSignerLinkSigned(link)
+									const isWitness = link.role === "witness"
+									const waitingOnPrincipal = isWitness && !principalSigned && !signed
+									const showWitnessHandoff = isWitness && principalSigned && !signed
 
 									if (signed) {
 										return (
@@ -791,6 +901,22 @@ export function IenReviewDocumentCard({
 												</Badge>
 											</div>
 										)
+									}
+
+									if (waitingOnPrincipal) {
+										return (
+											<div className="rounded-md border border-dashed p-2.5">
+												<p className="text-xs font-medium">Witness: {link.name}</p>
+												<p className="text-muted-foreground mt-1 text-[11px] leading-snug">
+													QR code, direct link, email, and Messages invite unlock after the
+													principal finishes signing.
+												</p>
+											</div>
+										)
+									}
+
+									if (isWitness && !showWitnessHandoff) {
+										return null
 									}
 
 									return (
@@ -846,21 +972,34 @@ export function IenReviewDocumentCard({
 									</Button>
 								</div>
 								<p className="text-muted-foreground text-[11px] leading-snug">
-									Principal and witnesses have finished. You can now sign as ENP to apply the seal
-									and certificate.
+									{enbSigningComplete
+										? "Principal and witnesses finished the notarial book. You can now sign as ENP to apply the seal and certificate."
+										: "Waiting for notarial book confirmation before ENP seal."}
 								</p>
 							</div>
+						) : linksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								Share the witness QR / link below (or from email &amp; Messages). After witnesses
+								finish every document, they confirm the notarial book once — then you sign as ENP.
+							</p>
+						) : linksSent && principalSigned && !enbSigningComplete ? (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								{partiesDocumentComplete
+									? "Document signing is done for this file. Use Notarial book (ENB) below — principal confirms once, then witnesses, then Sign as notary (ENP) appears here."
+									: "Principal finished this document. Start Notarial book (ENB) below for the principal acknowledgment; witnesses finish documents next, then witness ENB, then you seal as ENP."}
+							</p>
 						) : linksSent ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
 								ENP signing unlocks after the principal{" "}
-								{savedWitnessCount > 0 ? "and all witnesses " : ""}
-								finish signing.
+								{hasWitnesses ? "and all witnesses " : ""}
+								finish document signing and the notarial book (ENB section below).
 							</p>
 						) : null}
 						{!signingComplete ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								Principal signs first, then witnesses (if any), then you as ENP. The principal also
-								receives their link by email and in Messages; witnesses receive theirs by email.
+								Order: principal signs all docs → principal ENB (one checkbox) → witnesses sign all
+								docs → witness ENB (one checkbox) → ENP seals. Witnesses get QR/link/email/Messages
+								only after the principal finishes every document.
 							</p>
 						) : null}
 					</div>

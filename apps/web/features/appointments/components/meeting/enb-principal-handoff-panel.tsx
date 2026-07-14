@@ -57,8 +57,8 @@ export function EnbPrincipalHandoffPanel({
 					/>
 					<div className="min-w-0 flex-1 space-y-2">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Have {principalLabel} scan the QR or open the link on their phone. Email sent as
-							backup.
+							Have {principalLabel} scan the QR or open the link on their phone. Email and Messages
+							are also sent as backup.
 						</p>
 						<div className="flex gap-2">
 							<Button type="button" size="sm" className="flex-1" onClick={handleOpen}>
@@ -94,7 +94,7 @@ export function EnbPrincipalHandoffPanel({
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					For in-person notarization, have {principalLabel} scan this QR code or tap{" "}
 					<strong className="text-foreground">Open signing page</strong> on their phone. We still
-					send the link by email as a backup.
+					send the link by email and Messages as a backup.
 				</p>
 			</div>
 

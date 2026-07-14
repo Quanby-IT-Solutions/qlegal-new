@@ -34,6 +34,7 @@ import { SessionsService } from "./sessions.service"
 		NotarizedPdfArchiveModule,
 		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
 		forwardRef(() => require("../quicksign/quicksign.module").QuicksignModule),
+		forwardRef(() => require("../messages/messages.module").MessagesModule),
 		RegistryModule,
 		LivekitUsageModule,
 	],

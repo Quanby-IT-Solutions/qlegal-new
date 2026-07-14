@@ -15,6 +15,7 @@ import {
 	type AppointmentAttachment,
 	type JoinTokenPayload,
 	type MeetingEnbSigningStatus,
+	type MeetingEnbSignatureRequest,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
 	type SessionChatMessage,
@@ -46,6 +47,7 @@ import {
 	useDeleteMeetingRecordingMutation,
 	useLinkMeetingRecordingMutation,
 	useMeetingEnbSigningStatusQuery,
+	useMeetingEnbSignatureRequestsQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
 	useSessionChatQuery,
@@ -145,6 +147,12 @@ export function AppointmentMeetingContent({
 		refetchInterval:
 			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
 	})
+	const enbRequestsQ = useMeetingEnbSignatureRequestsQuery(appointmentId, {
+		enabled:
+			Boolean(payload?.sessionRoomId) &&
+			isEnp &&
+			(apt?.enbSigningStatus ?? "not_started") === "active",
+	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
@@ -163,6 +171,17 @@ export function AppointmentMeetingContent({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
+	const principalEnbPendingForInvite = React.useMemo(() => {
+		if (!isEnp || !ienLiveUsesDoconchainPrincipalSignature) return []
+		const requests = (enbRequestsQ.data as MeetingEnbSignatureRequest[] | undefined) ?? []
+		return requests.filter(r => r.signerRole === "principal" && r.status === "pending")
+	}, [enbRequestsQ.data, ienLiveUsesDoconchainPrincipalSignature, isEnp])
+	const waitingOnPrincipalInvite =
+		isEnp &&
+		myEnbPending.length === 0 &&
+		principalEnbPendingForInvite.length > 0 &&
+		enbSigningStatus === "active"
+	const enbModalPending = myEnbPending
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
@@ -478,7 +497,7 @@ export function AppointmentMeetingContent({
 			toast.info("Signing prompts emailed again to participants who have not signed yet.")
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization started. Principals can confirm the notarial book acknowledgment in-session — their DocOnChain document signature will be recorded."
+				"Notarization started. Sent the acknowledgment checkbox link to the principal by email and Messages."
 			)
 		} else {
 			toast.success(
@@ -759,6 +778,19 @@ export function AppointmentMeetingContent({
 							>
 								Sign notarial book
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+							</Button>
+						) : null}
+						{waitingOnPrincipalInvite ? (
+							<Button
+								variant="outline"
+								size="sm"
+								disabled={startEnbSigning.isPending}
+								onClick={() => void onCompleteNotarization()}
+								title="Send the acknowledgment checkbox link by email and Messages"
+							>
+								{startEnbSigning.isPending
+									? "Sending…"
+									: "Send acknowledgment checkbox to principal"}
 							</Button>
 						) : null}
 						{showCompleteNotarization ? (
@@ -1073,9 +1105,9 @@ export function AppointmentMeetingContent({
 			) : null}
 
 			<EnbSigningModal
-				open={enbModalOpen && myEnbPending.length > 0}
+				open={enbModalOpen && enbModalPending.length > 0}
 				onOpenChange={setEnbModalOpen}
-				pending={myEnbPending}
+				pending={enbModalPending}
 				signingRequestId={signingEnbRequestId}
 				attestationRequired={attestationRequired}
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
