@@ -8,8 +8,8 @@ import { Card, CardContent } from "@/core/components/ui/card"
 
 import { SESSION_MODE_LABELS, STATUS_LABELS, type AppointmentStatus } from "../lib/labels"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
+import type { AppointmentRowModel } from "../lib/appointment-row-model"
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
-import type { AppointmentRowModel } from "./appointments-content"
 
 type RowMode = AppointmentRowModel["mode"]
 

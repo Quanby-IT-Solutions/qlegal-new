@@ -66,6 +66,7 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
+import { MessagesService } from "../messages/messages.service"
 import { RegistryService } from "../registry/registry.service"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
@@ -146,7 +147,8 @@ export class QuicksignService {
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly ienAttestation: IenAttestationService,
-		private readonly enpDocumentTypes: EnpDocumentTypesService
+		private readonly enpDocumentTypes: EnpDocumentTypesService,
+		private readonly messages: MessagesService
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
@@ -171,6 +173,33 @@ export class QuicksignService {
 		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })
+		}
+	}
+
+	/** Posts the IEN principal signing URL from the ENP's Messages chat to the principal. */
+	private async sendIenPrincipalSigningLinkDm(args: {
+		enpUserId: string
+		principalUserId: string
+		signDocumentUrl: string
+	}): Promise<void> {
+		const signDocumentUrl = args.signDocumentUrl.trim()
+		const enpUserId = args.enpUserId.trim()
+		const principalUserId = args.principalUserId.trim()
+		if (!signDocumentUrl || !enpUserId || !principalUserId) return
+		if (enpUserId === principalUserId) return
+
+		try {
+			await this.messages.sendDirectTextMessage({
+				senderUserId: enpUserId,
+				recipientUserId: principalUserId,
+				content: signDocumentUrl,
+			})
+		} catch (error) {
+			this.log.warn(
+				`Failed to DM IEN signing link to principal ${principalUserId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
 		}
 	}
 
@@ -2949,6 +2978,11 @@ export class QuicksignService {
 				signDocumentUrl: clientSignDocumentUrl,
 			})
 			await this.email.sendQuicksignSessionInvite(primarySigner.email, invite)
+			await this.sendIenPrincipalSigningLinkDm({
+				enpUserId: ctx.userId,
+				principalUserId: clientUserId,
+				signDocumentUrl: clientSignDocumentUrl,
+			})
 		}
 
 		return {
@@ -3364,6 +3398,14 @@ export class QuicksignService {
 							requiresIenAcknowledgment: false,
 						})
 				await this.email.sendQuicksignSessionInvite(primarySigner.email, invite)
+			}
+
+			if (isIen && !isPreSigned) {
+				await this.sendIenPrincipalSigningLinkDm({
+					enpUserId: ctx.userId,
+					principalUserId: clientUserId,
+					signDocumentUrl: clientSignDocumentUrl,
+				})
 			}
 
 			const payload = { appointmentId: apt.id, status: "in_session" as const }

@@ -161,7 +161,10 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 	declineReason: z.string().min(1).max(2000),
 })
 
-export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema
+export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
+	/** Lock the client's chosen quote time onto the staging appointment before checkout. */
+	selectedSlot: z.string().optional(),
+})
 
 export const EnsureDocumentReviewQuoteAppointmentResponseSchema = z.object({
 	appointmentId: z.string(),

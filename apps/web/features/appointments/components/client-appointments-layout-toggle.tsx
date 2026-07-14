@@ -64,14 +64,19 @@ export function ClientAppointmentsLayoutToggle({
 	layout,
 	onChange,
 	showCalendar = false,
+	showGrid = true,
 }: {
 	layout: ClientAppointmentsLayout
 	onChange: (layout: ClientAppointmentsLayout) => void
 	/** Calendar view is for the Appointments tab only. */
 	showCalendar?: boolean
+	/** Card/grid layout — principal views use this; ENP sessions use list + calendar. */
+	showGrid?: boolean
 }) {
 	const effectiveLayout =
-		!showCalendar && layout === "calendar" ? ("list" as const) : layout
+		(!showCalendar && layout === "calendar") || (!showGrid && layout === "grid")
+			? ("list" as const)
+			: layout
 
 	return (
 		<div
@@ -105,18 +110,20 @@ export function ClientAppointmentsLayoutToggle({
 			>
 				<ListLayoutIcon />
 			</Button>
-			<Button
-				type="button"
-				size="icon-sm"
-				variant={effectiveLayout === "grid" ? "secondary" : "ghost"}
-				className="size-8"
-				onClick={() => onChange("grid")}
-				aria-label="Card view"
-				aria-pressed={effectiveLayout === "grid"}
-				title="Card view"
-			>
-				<GridLayoutIcon />
-			</Button>
+			{showGrid ? (
+				<Button
+					type="button"
+					size="icon-sm"
+					variant={effectiveLayout === "grid" ? "secondary" : "ghost"}
+					className="size-8"
+					onClick={() => onChange("grid")}
+					aria-label="Card view"
+					aria-pressed={effectiveLayout === "grid"}
+					title="Card view"
+				>
+					<GridLayoutIcon />
+				</Button>
+			) : null}
 		</div>
 	)
 }

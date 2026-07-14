@@ -179,6 +179,41 @@ export class MessagesService {
 		})
 	}
 
+	/**
+	 * Sends a normal (non-system) DM from one user to another, creating the
+	 * conversation if needed. Used when an ENP should message a principal from
+	 * their own chat account (e.g. IEN signing links).
+	 */
+	async sendDirectTextMessage(args: {
+		senderUserId: string
+		recipientUserId: string
+		content: string
+	}): Promise<boolean> {
+		const senderUserId = args.senderUserId.trim()
+		const recipientUserId = args.recipientUserId.trim()
+		const content = args.content.trim()
+		if (!senderUserId || !recipientUserId || !content) return false
+		if (senderUserId === recipientUserId) return false
+		if (isQuanbyLegalSystemUserId(senderUserId) || isQuanbyLegalSystemUserId(recipientUserId)) {
+			return false
+		}
+
+		const [peer] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(eq(users.id, recipientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!peer) return false
+
+		const conv = await this.ensureConversationForUsers(senderUserId, recipientUserId)
+		await this.sendMessage(senderUserId, {
+			conversationId: conv.id,
+			content,
+			type: "text",
+		})
+		return true
+	}
+
 	private async postQuanbyLegalSystemDm(args: {
 		systemUserId: string
 		recipientUserId: string

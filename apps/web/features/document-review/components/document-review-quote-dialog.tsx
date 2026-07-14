@@ -124,14 +124,25 @@ export function DocumentReviewQuoteDialog({
 		let cancelled = false
 		void (async () => {
 			try {
-				if (request.quoteAppointmentId) {
+				const stored =
+					(request.id ? sessionStorage.getItem(quoteSlotStorageKey(request.id)) : null) ?? ""
+				const slot =
+					stored.trim() ||
+					selectedSlot.trim() ||
+					(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
+
+				if (request.quoteAppointmentId && !slot) {
 					if (!cancelled) {
 						setQuoteAppointmentId(request.quoteAppointmentId)
 						setPaymentOpen(true)
 					}
 					return
 				}
-				const result = await ensureQuoteAppointment.mutateAsync(request.id)
+
+				const result = await ensureQuoteAppointment.mutateAsync({
+					id: request.id,
+					...(slot ? { selectedSlot: slot } : {}),
+				})
 				if (!cancelled) {
 					setQuoteAppointmentId(result.appointmentId)
 					setPaymentOpen(true)
@@ -150,6 +161,8 @@ export function DocumentReviewQuoteDialog({
 		request?.quoteAppointmentId,
 		feeRequired,
 		ensureQuoteAppointment,
+		offeredSlots,
+		selectedSlot,
 	])
 
 	React.useEffect(() => {
@@ -189,7 +202,13 @@ export function DocumentReviewQuoteDialog({
 		if (!request) return
 		if (!validateSlotBeforeAccept()) return
 		try {
-			const result = await ensureQuoteAppointment.mutateAsync(request.id)
+			const slot =
+				selectedSlot.trim() ||
+				(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
+			const result = await ensureQuoteAppointment.mutateAsync({
+				id: request.id,
+				...(slot ? { selectedSlot: slot } : {}),
+			})
 			setQuoteAppointmentId(result.appointmentId)
 			if (result.reviewRequest) {
 				setPaymentAppointment(null)

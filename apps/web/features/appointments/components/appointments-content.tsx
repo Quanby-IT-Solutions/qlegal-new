@@ -5,7 +5,6 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
@@ -49,6 +48,12 @@ import {
 	writeClientAppointmentsLayout,
 	type ClientAppointmentsLayout,
 } from "../lib/client-appointments-layout"
+import {
+	readEnpAppointmentsLayout,
+	writeEnpAppointmentsLayout,
+	type EnpAppointmentsLayout,
+} from "../lib/enp-appointments-layout"
+import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
 import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
@@ -57,6 +62,7 @@ import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
+import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
 type TabKey = Appointment["status"] | "all"
@@ -72,30 +78,7 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
-function scheduledParts(scheduledAt: string): { date: string; time: string } {
-	try {
-		const d = parseISO(scheduledAt)
-		return { date: format(d, "yyyy-MM-dd"), time: format(d, "HH:mm") }
-	} catch {
-		return { date: "", time: "" }
-	}
-}
-
-/** Map API appointment to row view model used by `AppointmentRow`. */
-function toRowAppointment(a: Appointment) {
-	const { date, time } = scheduledParts(a.scheduledAt)
-	return {
-		...a,
-		notaryName: a.enpName,
-		notaryId: a.enpId,
-		scheduledDate: date,
-		scheduledTime: time,
-		purpose: a.description ?? a.title,
-		mode: a.sessionMode === "in_person" ? ("in-person" as const) : a.sessionMode,
-	}
-}
-
-export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
+export type { AppointmentRowModel }
 
 export function AppointmentsContent() {
 	const router = useRouter()
@@ -108,9 +91,11 @@ export function AppointmentsContent() {
 	const cancelAppointment = useCancelAppointmentMutation()
 
 	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("calendar")
+	const [enpLayout, setEnpLayout] = React.useState<EnpAppointmentsLayout>("calendar")
 	const [layoutReady, setLayoutReady] = React.useState(false)
 	React.useEffect(() => {
 		setLayout(readClientAppointmentsLayout())
+		setEnpLayout(readEnpAppointmentsLayout())
 		setLayoutReady(true)
 	}, [])
 
@@ -125,7 +110,9 @@ export function AppointmentsContent() {
 	const commissionBlocked = isEnpCommissionBlocked(profile)
 
 	const listStatus = activeTab === "all" ? undefined : activeTab
-	const isCalendarLayout = isClientView && layout === "calendar"
+	const isClientCalendarLayout = isClientView && layout === "calendar"
+	const isEnpCalendarLayout = !isClientView && enpLayout === "calendar"
+	const isCalendarLayout = isClientCalendarLayout || isEnpCalendarLayout
 	const listQuery = useAppointmentsQuery({
 		page: isCalendarLayout ? 1 : page,
 		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
@@ -139,6 +126,11 @@ export function AppointmentsContent() {
 	function handleLayoutChange(next: ClientAppointmentsLayout) {
 		setLayout(next)
 		writeClientAppointmentsLayout(next)
+	}
+
+	function handleEnpLayoutChange(next: EnpAppointmentsLayout) {
+		setEnpLayout(next)
+		writeEnpAppointmentsLayout(next)
 	}
 
 	React.useEffect(() => {
@@ -353,25 +345,49 @@ export function AppointmentsContent() {
 				}}
 				className="w-full"
 			>
-				<TabsList className="h-auto w-full max-w-full flex-wrap justify-start gap-1">
-					{TAB_ORDER.map(t => (
-						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
-							{t.label}
-							<Badge variant="secondary" className="ml-1.5 text-[10px]">
-								{counts[t.key]}
-							</Badge>
-						</TabsTrigger>
-					))}
-				</TabsList>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<TabsList className="h-auto min-w-0 flex-1 flex-wrap justify-start gap-1">
+						{TAB_ORDER.map(t => (
+							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
+								{t.label}
+								<Badge variant="secondary" className="ml-1.5 text-[10px]">
+									{counts[t.key]}
+								</Badge>
+							</TabsTrigger>
+						))}
+					</TabsList>
+					{layoutReady ? (
+						<ClientAppointmentsLayoutToggle
+							layout={enpLayout}
+							onChange={next => {
+								if (next === "list" || next === "calendar") handleEnpLayoutChange(next)
+							}}
+							showCalendar
+							showGrid={false}
+						/>
+					) : null}
+				</div>
 
 				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
-					{listQuery.isLoading ? (
+					{listQuery.isLoading || !layoutReady ? (
 						<EnpAppointmentsSkeleton />
 					) : appointments.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
 							appointments.
 						</div>
+					) : enpLayout === "calendar" ? (
+						<EnpAppointmentsCalendar
+							appointments={appointments}
+							layout={enpLayout}
+							onLayoutChange={handleEnpLayoutChange}
+							onConfirm={handleConfirm}
+							onSendQuote={handleSendQuote}
+							onCancel={handleCancelRequest}
+							onJoinLobby={handleJoinLobby}
+							kycVerified={kycVerified}
+							commissionBlocked={commissionBlocked}
+						/>
 					) : (
 						<>
 							{appointments.map(a => (

@@ -479,8 +479,8 @@ export function IenReviewDocumentCard({
 				const witnessCount = result.witnessSignerStatuses?.length ?? 0
 				toast.success(
 					witnessCount > 0
-						? `Signing links sent to principal and ${witnessCount} witness${witnessCount === 1 ? "" : "es"} for document ${documentIndex}.`
-						: `Signing link sent for document ${documentIndex}.`
+						? `Signing links sent to principal and ${witnessCount} witness${witnessCount === 1 ? "" : "es"} for document ${documentIndex} (email + Messages).`
+						: `Signing link sent for document ${documentIndex} (email + Messages).`
 				)
 			}
 		} catch (e) {
@@ -859,8 +859,8 @@ export function IenReviewDocumentCard({
 						) : null}
 						{!signingComplete ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								Principal signs first, then witnesses (if any), then you as ENP. Each signer also
-								receives their link by email.
+								Principal signs first, then witnesses (if any), then you as ENP. The principal also
+								receives their link by email and in Messages; witnesses receive theirs by email.
 							</p>
 						) : null}
 					</div>

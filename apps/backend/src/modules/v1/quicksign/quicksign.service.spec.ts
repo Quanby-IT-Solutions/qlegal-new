@@ -330,6 +330,9 @@ function createService() {
 	const enpDocumentTypes = {
 		resolveAndValidateSelection: jest.fn(),
 	}
+	const messages = {
+		sendDirectTextMessage: jest.fn().mockResolvedValue(true),
+	}
 
 	const service = new QuicksignService(
 		files as never,
@@ -344,7 +347,8 @@ function createService() {
 		notarizedPdfDelivery as never,
 		notarizedArchive as never,
 		ienAttestation as never,
-		enpDocumentTypes as never
+		enpDocumentTypes as never,
+		messages as never
 	)
 
 	jest.spyOn(service as any, "assertEnp").mockResolvedValue(ctx)

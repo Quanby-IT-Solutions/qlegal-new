@@ -114,6 +114,19 @@ export function ClientAppointmentsCalendar({
 	const [page, setPage] = React.useState(1)
 	const deferredSearch = React.useDeferredValue(search)
 
+	React.useEffect(() => {
+		if (appointmentsByDay.size === 0) return
+		setSelected(prev => {
+			if (prev && appointmentsByDay.has(dayKey(prev))) return prev
+			return pickInitialSelectedDay(appointmentsByDay, new Date())
+		})
+	}, [appointmentsByDay])
+
+	React.useEffect(() => {
+		if (!selected) return
+		setMonth(prev => (isSameMonth(prev, selected) ? prev : selected))
+	}, [selected])
+
 	const notarizationDays = React.useMemo(
 		() =>
 			[...appointmentsByDay.keys()].map(key => {
@@ -244,7 +257,7 @@ export function ClientAppointmentsCalendar({
 							week: "mt-1 w-full",
 							day: "aspect-square w-full p-0.5",
 							today:
-								"rounded-(--cell-radius) bg-muted/60 font-medium text-foreground data-[selected=true]:bg-transparent",
+								"rounded-(--cell-radius) font-semibold [&_button]:font-semibold [&_button]:ring-2 [&_button]:ring-inset [&_button]:ring-primary data-[selected=true]:[&_button]:ring-primary-foreground",
 							outside: "text-muted-foreground/40",
 						}}
 					/>
@@ -263,9 +276,18 @@ export function ClientAppointmentsCalendar({
 						</div>
 					</div>
 
-					<div className="text-muted-foreground mt-2 flex items-center gap-2 text-xs">
-						<span className="bg-primary size-1 rounded-full" aria-hidden />
-						Marked days have notarizations
+					<div className="text-muted-foreground mt-2 flex flex-col gap-1.5 text-xs">
+						<div className="flex items-center gap-2">
+							<span className="bg-primary size-1 rounded-full" aria-hidden />
+							Marked days have notarizations
+						</div>
+						<div className="flex items-center gap-2">
+							<span
+								className="ring-primary size-3 shrink-0 rounded-[3px] ring-2 ring-inset"
+								aria-hidden
+							/>
+							Outlined day is today
+						</div>
 					</div>
 				</aside>
 
