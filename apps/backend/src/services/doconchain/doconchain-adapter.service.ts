@@ -3840,6 +3840,15 @@ export class DoconchainAdapterService {
 		return this.fetchPdfBytesFromUrl(certificateUrl, args.token)
 	}
 
+	async fetchCertificateOfCompletionPdfBytes(args: {
+		token: string
+		projectUuid: string | null
+		verificationUuid: string | null
+		certificateUrl: string | null
+	}): Promise<Buffer | null> {
+		return this.fetchCertificateOfCompletionPdf(args)
+	}
+
 	async streamCertificateOfCompletionToResponse(
 		res: ExpressResponse,
 		args: {

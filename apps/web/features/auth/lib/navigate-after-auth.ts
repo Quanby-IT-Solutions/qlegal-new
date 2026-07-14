@@ -5,6 +5,7 @@ import type { UserProfile } from "@repo/contracts"
 
 import { orpcClient } from "@/services/orpc/client"
 
+import { isAdminRole } from "./admin-role"
 import { consumePostLoginRedirect } from "./post-login-redirect"
 import { shouldRedirectToOnboarding } from "./should-redirect-to-onboarding"
 
@@ -63,7 +64,9 @@ export async function navigateAfterAuth(
 	try {
 		const me = (await rpc.authProfile.me()) as UserProfile | undefined
 
-		if (me && shouldRedirectToOnboarding(me)) {
+		if (isAdminRole(me?.role)) {
+			nextPath = "/admin"
+		} else if (me && shouldRedirectToOnboarding(me)) {
 			nextPath = "/onboarding"
 		}
 	} catch (error) {

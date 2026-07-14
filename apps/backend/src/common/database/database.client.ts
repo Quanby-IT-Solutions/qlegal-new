@@ -1,6 +1,4 @@
-import { drizzle } from "drizzle-orm/node-postgres"
-
-import { schema } from "@repo/db/schema"
+import { createDBClient } from "@repo/db/client"
 
 import { env } from "@/config/env.config"
 
@@ -8,7 +6,7 @@ import { env } from "@/config/env.config"
  * Singleton database client instance
  * Initialized once at module load time using validated environment variables
  *
- * Drizzle manages its own connection pool internally.
+ * The shared db package owns the underlying pg pool and bounds it for session-mode poolers.
  *
  * @example
  * ```typescript
@@ -17,4 +15,4 @@ import { env } from "@/config/env.config"
  * const todos = await db.select().from(todos)
  * ```
  */
-export const db = drizzle(env.DATABASE_URL, { schema })
+export const db = createDBClient(env.DATABASE_URL)

@@ -18,6 +18,10 @@ export const AdminUserSchema = z.object({
 	complianceAuditAccess: z.boolean(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
+	/** ENP certification / QLearn certificate serial number. */
+	certificateId: z.string().nullable().optional(),
+	/** Stored ENP certification / QLearn certificate PDF file object. */
+	certificateFileObjectId: z.string().nullable().optional(),
 	/** ENP only — last known SC commission status (synced or admin override). */
 	scCommissionStatus: ScCommissionStatusEnum.nullable().optional(),
 	/** ENP only — true when `scCommissionStatus` was set manually by admin. */

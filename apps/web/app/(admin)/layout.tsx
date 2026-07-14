@@ -2,13 +2,11 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
-import { AdminHeader } from "@/features/admin/components/admin-header"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
-import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
+import { AdminSidebarShell } from "@/features/navigation/components/admin-sidebar-shell"
 import type { SiteRole } from "@/features/navigation/nav-config"
-import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 function adminSiteRole(
 	role: NonNullable<Awaited<ReturnType<typeof loadDashboardProfile>>>["role"]
@@ -19,7 +17,7 @@ function adminSiteRole(
 		case "super_admin":
 			return "super_admin"
 		case "sub_org_admin":
-			return "admin"
+			return "sub_org_admin"
 		default:
 			return "admin"
 	}
@@ -63,13 +61,12 @@ export default async function AdminLayout({
 	}
 
 	return (
-		<div className="flex min-h-screen">
-			<AdminSidebar role={profile ? adminSiteRole(profile.role) : null} />
-			<SiteRealtimeClient />
-			<div className="flex flex-1 flex-col">
-				<AdminHeader userName={session.user.name} userEmail={session.user.email} />
-				<main className="flex-1 p-6">{children}</main>
-			</div>
-		</div>
+		<AdminSidebarShell
+			user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
+			profile={profile}
+			role={profile ? adminSiteRole(profile.role) : null}
+		>
+			{children}
+		</AdminSidebarShell>
 	)
 }

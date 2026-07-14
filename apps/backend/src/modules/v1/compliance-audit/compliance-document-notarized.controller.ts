@@ -43,6 +43,18 @@ export class ComplianceDocumentNotarizedController {
 		}
 
 		const doc = await this.audit.getNotarizedDocument(actId)
+		if (!doc.canViewDocument) {
+			throw new HttpException(
+				{
+					message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					},
+				},
+				425
+			)
+		}
 		await this.accessLog.append({
 			actorUserId,
 			actorRole: req.qlegalSessionContext?.role ?? null,
@@ -59,6 +71,58 @@ export class ComplianceDocumentNotarizedController {
 
 		try {
 			await this.registry.streamActNotarizedPdf(doc.enpUserId, actId, res, { download })
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new InternalServerErrorException(msg.slice(0, 500))
+		}
+	}
+
+	@Get(":actId/integrated-notarized-bundle")
+	async streamIntegratedNotarizedBundle(
+		@Param("actId") actId: string,
+		@Session() session: UserSession,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const actorUserId = session.user?.id
+		if (!actorUserId) {
+			res.status(401).json({ message: "Authentication required" })
+			return
+		}
+
+		const doc = await this.audit.getNotarizedDocument(actId)
+		if (!doc.canViewDocument) {
+			throw new HttpException(
+				{
+					message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					},
+				},
+				425
+			)
+		}
+		await this.accessLog.append({
+			actorUserId,
+			actorRole: req.qlegalSessionContext?.role ?? null,
+			action: "view_document",
+			targetType: "registry_act",
+			targetId: actId,
+			context: { stream: "integrated-notarized-bundle", enpUserId: doc.enpUserId },
+		})
+
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+
+		try {
+			await this.registry.streamActIntegratedNotarizedBundle(doc.enpUserId, actId, res, {
+				download,
+			})
 		} catch (e) {
 			if (res.headersSent) return
 			if (e instanceof HttpException) throw e

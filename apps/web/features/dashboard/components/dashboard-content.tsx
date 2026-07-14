@@ -82,6 +82,7 @@ import {
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
+import { isAdminRole } from "@/features/auth/lib/admin-role"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
@@ -967,12 +968,12 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 
 	const profile = q.data as UserProfile
 
-	if (
-		profile.role === "enp" ||
-		profile.role === "admin" ||
-		profile.role === "super_admin" ||
-		profile.role === "sub_org_admin"
-	) {
+	if (isAdminRole(profile.role)) {
+		if (typeof window !== "undefined") window.location.replace("/admin")
+		return null
+	}
+
+	if (profile.role === "enp") {
 		return <EnpDashboard profile={profile} />
 	}
 

@@ -544,8 +544,95 @@ export class QuicksignService {
 								ctx.userId
 							)
 						}
+			}
+				: undefined,
+		})
+	}
+
+	/** Stream integrated review bundle by QuickSign project id (notarized PDF + audit trail). */
+	async streamIntegratedNotarizedBundle(
+		ctx: QlegalSessionContext | null,
+		projectId: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		ctx = await this.assertEnp(ctx)
+		const row = await this.loadProjectForEnp(projectId, ctx.userId)
+		await ensureReviewFileQuicksignLink(projectId)
+
+		const enpRow = await this.loadEnpRow(ctx.userId)
+		if (!enpRow?.email) {
+			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
+		}
+		const enpEmail = enpRow.email.trim()
+
+		const progress = await this.syncSigningProgressForProject(row, enpEmail)
+		const enpDcPresigned = presignedRequiresEnpDoconchainSigning(row)
+		if (!enpDcPresigned && !progress.signingComplete) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Integrated bundle is available after all required signatures are complete",
+			})
+		}
+		if (enpDcPresigned && !progress.signingComplete) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Integrated bundle is available after you finish signing as notary in DocOnChain",
+			})
+		}
+
+		if (row.appointmentId && row.documentFileObjectId) {
+			const [apt] = await db
+				.select({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			await this.meetingSigners.ensureMeetingSignatureRequestsForQuicksignDocument(
+				row.appointmentId,
+				row.documentFileObjectId,
+				ctx.userId,
+				apt?.clientUserId ?? null
+			)
+		}
+
+		if (
+			progress.signingComplete &&
+			row.appointmentId &&
+			row.documentFileObjectId &&
+			row.signingMode === "live"
+		) {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: row.appointmentId,
+					enpUserId: ctx.userId,
+					meetingEndedAt: new Date(),
+					onlyFileObjectId: row.documentFileObjectId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Registry act sync before QuickSign integrated bundle view skipped project=${projectId}: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim()
+		await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(projectId, res, {
+			download: opts?.download === true,
+			beforeResolveAttempt: projectUuid
+				? async () => {
+						if (row.appointmentId && row.documentFileObjectId) {
+							await this.syncMeetingSignaturesFromDoconchain(
+								row.appointmentId,
+								row.documentFileObjectId,
+								projectUuid,
+								enpEmail,
+								ctx.userId
+							)
+						}
 					}
 				: undefined,
+			title: row.title,
 		})
 	}
 

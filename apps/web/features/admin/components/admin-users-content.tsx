@@ -33,6 +33,8 @@ import {
 	useSetEnpScCommissionStatusMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
+import { adminCertificateViewHref } from "@/features/admin/lib/admin-certificate-view-url"
+import { env } from "@/env"
 
 const SC_COMMISSION_STATUS_OPTIONS = [
 	"active",
@@ -63,16 +65,7 @@ const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
 	deleted: "destructive",
 }
 
-const CERT_STATUS_LABEL: Record<AdminUser["certificateStatus"], string> = {
-	none: "None",
-	studying: "Studying",
-	scheduled: "Scheduled",
-	failed: "Failed",
-	passed: "Passed",
-	active: "Active",
-	expired: "Expired",
-	revoked: "Revoked",
-}
+const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 function formatCreatedAt(iso: string): string {
 	const d = new Date(iso)
@@ -96,14 +89,6 @@ function scStatusBadgeVariant(
 	if (lower === "active") return "default"
 	if (lower === "inactive") return "secondary"
 	return "destructive"
-}
-
-function certBadgeVariant(
-	status: AdminUser["certificateStatus"]
-): "default" | "secondary" | "destructive" | "outline" {
-	if (status === "active") return "default"
-	if (status === "revoked" || status === "expired" || status === "failed") return "destructive"
-	return "secondary"
 }
 
 export function AdminUsersContent() {
@@ -202,7 +187,7 @@ export function AdminUsersContent() {
 									<TableHead>Account</TableHead>
 									<TableHead className="text-center">Compliance</TableHead>
 									<TableHead className="min-w-[8rem]">SC status</TableHead>
-									<TableHead>Certificate</TableHead>
+									<TableHead className="min-w-[12rem]">QLearn Certificate</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -275,12 +260,11 @@ export function AdminUsersContent() {
 												</TableCell>
 												<TableCell>
 													{isEnp ? (
-														<Badge
-															variant={certBadgeVariant(user.certificateStatus)}
-															className="capitalize"
-														>
-															{CERT_STATUS_LABEL[user.certificateStatus]}
-														</Badge>
+														<CertificateCell
+															userId={user.id}
+															certificateId={user.certificateId}
+															fileObjectId={user.certificateFileObjectId}
+														/>
 													) : (
 														<span className="text-muted-foreground text-xs">—</span>
 													)}
@@ -332,6 +316,31 @@ export function AdminUsersContent() {
 				</CardContent>
 			</Card>
 		</div>
+	)
+}
+
+function CertificateCell({
+	userId,
+	certificateId,
+	fileObjectId,
+}: {
+	userId: string
+	certificateId?: string | null
+	fileObjectId?: string | null
+}) {
+	const viewHref = adminCertificateViewHref({ apiBase, userId, certificateId, fileObjectId })
+	const label = certificateId?.trim() || "No certificate ID"
+
+	return (
+		<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
+			{viewHref ? (
+				<a href={viewHref} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+					{label}
+				</a>
+			) : (
+				label
+			)}
+		</p>
 	)
 }
 

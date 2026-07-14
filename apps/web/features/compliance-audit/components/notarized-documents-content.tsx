@@ -24,6 +24,8 @@ import {
 	useNotarizedDocumentQuery,
 	useNotarizedDocumentsQuery,
 } from "@/features/compliance-audit/api/compliance-audit.hooks"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedComplianceBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { env } from "@/env"
 
 function scStatusBadgeVariant(status: string): "default" | "secondary" | "destructive" {
@@ -36,12 +38,22 @@ function formatExecutedAt(iso: string): string {
 	return new Date(iso).toISOString().slice(0, 10)
 }
 
+function integratedBundleDownloadName(title: string): string {
+	const name = title.trim() || "notarized-document.pdf"
+	const pdfName = name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`
+	return `${pdfName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
+}
+
 export function NotarizedDocumentsContent({
 	initialEnpUserId,
 	initialBookNo,
+	title = "Notarized Documents",
+	showAuditTrailActions = false,
 }: {
 	initialEnpUserId?: string
 	initialBookNo?: string
+	title?: string
+	showAuditTrailActions?: boolean
 }) {
 	const [enpUserId, setEnpUserId] = React.useState(initialEnpUserId ?? "")
 	const [bookNo, setBookNo] = React.useState(initialBookNo ?? "")
@@ -85,7 +97,7 @@ export function NotarizedDocumentsContent({
 	return (
 		<Card className="min-w-0 overflow-hidden">
 			<CardHeader>
-				<CardTitle>Notarized Documents</CardTitle>
+				<CardTitle>{title}</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -154,15 +166,24 @@ export function NotarizedDocumentsContent({
 										</TableCell>
 										<TableCell className="text-right">
 											<div className="flex justify-end gap-1.5">
-												{doc.documentFileObjectId ? (
+												{doc.documentFileObjectId && showAuditTrailActions ? (
+													<IntegratedBundleActions
+														viewHref={getIntegratedComplianceBundleUrl(doc.id)}
+														downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
+															download: true,
+														})}
+														downloadName={integratedBundleDownloadName(doc.title)}
+														disabled={!doc.canViewDocument}
+													/>
+												) : doc.documentFileObjectId ? (
 													<Button
 														variant="outline"
 														size="sm"
 														className="h-7 px-2 text-xs"
-														disabled={openingId === doc.id}
+														disabled={!doc.canViewDocument || openingId === doc.id}
 														onClick={() => void handleViewPdf(doc.id)}
 													>
-														{openingId === doc.id ? "…" : "View PDF"}
+														{openingId === doc.id ? "..." : "View PDF"}
 													</Button>
 												) : (
 													<span className="text-muted-foreground text-xs">No PDF</span>
@@ -239,15 +260,15 @@ export function NotarizedDocumentsContent({
 							<p className="text-muted-foreground">
 								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
 							</p>
-							{detail.data.documentFileObjectId && (
+							{!showAuditTrailActions && detail.data.documentFileObjectId && (
 								<Button
 									variant="outline"
 									size="sm"
 									className="mt-2 w-full sm:w-auto"
-									disabled={openingId === detail.data.id}
+									disabled={!detail.data.canViewDocument || openingId === detail.data.id}
 									onClick={() => void handleViewPdf(detail.data!.id)}
 								>
-									{openingId === detail.data.id ? "Loading…" : "View notarized PDF"}
+									{openingId === detail.data.id ? "Loading..." : "View notarized PDF"}
 								</Button>
 							)}
 						</div>

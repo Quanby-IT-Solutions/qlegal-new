@@ -44,7 +44,7 @@ export default async function ComplianceLayout({
 
 	return (
 		<div className="flex min-h-screen">
-			{isPlatformOperator && <AdminSidebar desktopOnly />}
+			{isPlatformOperator && <AdminSidebar desktopOnly role={profile.role} />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
 				<ComplianceHeader

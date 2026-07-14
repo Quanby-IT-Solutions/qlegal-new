@@ -48,6 +48,43 @@ export function getCertificateOfCompletionUrl(
 	return `${base}/verify/document/certificate/${key}${download}`
 }
 
+function downloadQuery(opts?: { download?: boolean }): string {
+	return opts?.download ? "?download=1" : ""
+}
+
+export function getIntegratedRegistryBundleUrl(
+	actId: string,
+	opts?: { download?: boolean }
+): string {
+	const base = getApiUrl()
+	return `${base}/registry/acts/${encodeURIComponent(actId.trim())}/integrated-notarized-bundle${downloadQuery(opts)}`
+}
+
+export function getIntegratedMeetingBundleUrl(
+	meetingId: string,
+	documentId: string,
+	opts?: { download?: boolean }
+): string {
+	const base = getApiUrl()
+	return `${base}/sessions/meetings/${encodeURIComponent(meetingId.trim())}/documents/${encodeURIComponent(documentId.trim())}/integrated-notarized-bundle${downloadQuery(opts)}`
+}
+
+export function getIntegratedQuicksignBundleUrl(
+	projectId: string,
+	opts?: { download?: boolean }
+): string {
+	const base = getApiUrl()
+	return `${base}/quicksign/${encodeURIComponent(projectId.trim())}/integrated-notarized-bundle${downloadQuery(opts)}`
+}
+
+export function getIntegratedComplianceBundleUrl(
+	actId: string,
+	opts?: { download?: boolean }
+): string {
+	const base = getApiUrl()
+	return `${base}/compliance/documents/${encodeURIComponent(actId.trim())}/integrated-notarized-bundle${downloadQuery(opts)}`
+}
+
 export async function verifyDocumentByCode(input: {
 	code: string
 	actNumber?: string

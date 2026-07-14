@@ -31,6 +31,8 @@ import {
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
+import { IntegratedNotarizedBundleService } from "./integrated-notarized-bundle.service"
+
 const ARCHIVE_RETRY_DELAYS_MS = [0, 3_000, 8_000, 20_000, 45_000, 90_000, 120_000, 180_000]
 /** View/Download — same wait/archive loop for every QuickSign document (doc 1, doc 2, …). */
 const VIEW_RESOLVE_RETRY_DELAYS_MS = ARCHIVE_RETRY_DELAYS_MS.slice(0, 6)
@@ -59,7 +61,8 @@ export class NotarizedPdfArchiveService {
 
 	constructor(
 		private readonly files: FilesService,
-		private readonly dc: DoconchainAdapterService
+		private readonly dc: DoconchainAdapterService,
+		private readonly integratedBundle: IntegratedNotarizedBundleService
 	) {}
 
 	/** Background job: fetch from DocOnChain vault and copy into our object storage (idempotent). */
@@ -247,6 +250,7 @@ export class NotarizedPdfArchiveService {
 			.select({
 				id: quicksignProjects.id,
 				enpUserId: quicksignProjects.enpUserId,
+				title: quicksignProjects.title,
 				signingMode: quicksignProjects.signingMode,
 				documentFileObjectId: quicksignProjects.documentFileObjectId,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
@@ -388,6 +392,108 @@ export class NotarizedPdfArchiveService {
 			if (fromDc?.length) return fromDc
 		}
 
+		return null
+	}
+
+	async streamQuicksignIntegratedNotarizedBundle(
+		quicksignProjectId: string,
+		res: Response,
+		opts?: {
+			download?: boolean
+			beforeResolveAttempt?: () => Promise<void>
+			actNumber?: string | null
+			documentCode?: string | null
+			title?: string | null
+		}
+	): Promise<void> {
+		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
+
+		if (!row) {
+			throw new HttpException(
+				{
+					message: "QuickSign project not found.",
+					error: { code: "NOT_FOUND", message: "QuickSign project not found." },
+				},
+				404
+			)
+		}
+
+		const notarizedPdf = await this.awaitResolvedNotarizedPdfBytes(quicksignProjectId, {
+			beforeAttempt: opts?.beforeResolveAttempt,
+		})
+		if (!notarizedPdf?.length) {
+			throw new HttpException(
+				{
+					message:
+						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message:
+							"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again.",
+					},
+				},
+				425
+			)
+		}
+
+		const projectUuid = row.doconchainProjectUuid?.trim() || null
+		const certificateOfCompletionPdf = projectUuid
+			? await this.fetchCertificateOfCompletionPdfBestEffort(row.enpUserId, projectUuid)
+			: null
+
+		const bundle = await this.integratedBundle.buildBundle({
+			notarizedPdf,
+			certificateOfCompletionPdf,
+			notarialCertificatePdf: null,
+			title: opts?.title?.trim() || row.title || "notarized-document",
+			actNumber: opts?.actNumber ?? null,
+			documentCode: opts?.documentCode ?? null,
+			doconchainProjectUuid: projectUuid,
+		})
+
+		this.dc.streamPdfBufferToExpressResponse(res, bundle.bytes, {
+			asAttachment: opts?.download === true,
+			filename: bundle.filename,
+		})
+	}
+
+	private async fetchCertificateOfCompletionPdfBestEffort(
+		enpUserId: string,
+		projectUuid: string
+	): Promise<Buffer | null> {
+		try {
+			const [enp] = await db
+				.select({ email: users.email })
+				.from(enpProfiles)
+				.innerJoin(users, eq(users.id, enpProfiles.userId))
+				.where(eq(enpProfiles.userId, enpUserId))
+				.limit(1)
+
+			if (!enp?.email?.trim()) return null
+
+			const tokens = await this.listDoconchainTokenCandidates(enp.email)
+			for (const token of tokens) {
+				try {
+					const certificate = await this.dc.fetchCertificateOfCompletionPdfBytes({
+						token,
+						projectUuid,
+						verificationUuid: null,
+						certificateUrl: null,
+					})
+					if (certificate?.length) return certificate
+				} catch (error) {
+					const msg = error instanceof Error ? error.message : String(error)
+					this.log.warn(
+						`Integrated bundle certificate fetch skipped project=${projectUuid}: ${msg.slice(0, 180)}`
+					)
+				}
+			}
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error)
+			this.log.warn(
+				`Integrated bundle certificate lookup skipped project=${projectUuid}: ${msg.slice(0, 180)}`
+			)
+		}
 		return null
 	}
 
@@ -650,13 +756,20 @@ export class NotarizedPdfArchiveService {
 		}
 
 		for (const token of tokens) {
-			const fromDc = await this.dc.fetchNotarizedPdfBytes({
-				token,
-				projectUuid,
-				tryVault: true,
-				forceVaultScan: true,
-			})
-			if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
+			try {
+				const fromDc = await this.dc.fetchNotarizedPdfBytes({
+					token,
+					projectUuid,
+					tryVault: true,
+					forceVaultScan: true,
+				})
+				if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`Notarized PDF resolve skipped DocOnChain token project=${projectUuid}: ${msg.slice(0, 180)}`
+				)
+			}
 		}
 
 		return null
