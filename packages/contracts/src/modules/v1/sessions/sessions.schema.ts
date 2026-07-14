@@ -471,8 +471,8 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	/** Pending requests for the current user (empty for ENP unless they are also a signer). */
 	myPending: z.array(MeetingEnbSignatureRequestSchema),
 	/**
-	 * IEN live (not pre-signed): principal ENB uses their DocOnChain document signature —
-	 * no pad and no QR/signing-link handoff for principals.
+	 * IEN or REN meeting (live or pre-signed): party ENB uses their DocOnChain document signature —
+	 * no pad and no QR/signing-link handoff for principals/witnesses.
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
 })
@@ -486,7 +486,8 @@ export const SignMeetingEnbEntryInputSchema = z.object({
 	signatureAcknowledgment: z.string().min(3).max(500),
 	/**
 	 * PNG data URL from in-app signature pad.
-	 * Optional for IEN live principals — server records their DocOnChain document signature instead.
+	 * Optional for IEN/REN meeting parties (live or pre-signed) — server records their DocOnChain
+	 * document signature instead.
 	 */
 	signatureImageData: z
 		.string()

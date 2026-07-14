@@ -24,7 +24,6 @@ import {
 } from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
-	useMeetingEnbSigningStatusQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
 import {
@@ -297,13 +296,10 @@ export function IenReviewDocumentCard({
 			Boolean(meetingNotary?.signedAt) ||
 			meetingNotary?.status === "signed"
 	const partiesDocumentComplete = principalSigned && witnessesSigned
-	const enbStatusQ = useMeetingEnbSigningStatusQuery(appointmentId ?? undefined, {
-		enabled: !isPreSigned && linksSent && principalSigned && Boolean(appointmentId),
-	})
-	const enbSigningComplete = enbStatusQ.data?.status === "completed"
+	/** Live: ENP seals once parties finished this document — ENB is independent. */
 	const enpReadyToSign = isPreSigned
 		? linksSent && !enpSigned
-		: linksSent && partiesDocumentComplete && enbSigningComplete && !enpSigned
+		: linksSent && partiesDocumentComplete && !enpSigned
 	const signingComplete = isPreSigned
 		? enpSigned
 		: project?.status === "completed" ||
@@ -968,33 +964,36 @@ export function IenReviewDocumentCard({
 									</Button>
 								</div>
 								<p className="text-muted-foreground text-[11px] leading-snug">
-									{enbSigningComplete
-										? "Principal and witnesses finished the notarial book. You can now sign as ENP to apply the seal and certificate."
-										: "Waiting for notarial book confirmation before ENP seal."}
+									Everyone assigned to this document has signed. Apply your notary seal and
+									certificate.
 								</p>
 							</div>
 						) : linksSent && principalSigned && hasWitnesses && !witnessesSigned ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								Share the witness QR / link below (or from email &amp; Messages). After witnesses
-								finish every document, they confirm the notarial book once — then you sign as ENP.
+								Share the witness QR / link below (or from email &amp; Messages). Sign as notary
+								unlocks after witnesses finish this document.
 							</p>
-						) : linksSent && principalSigned && !enbSigningComplete ? (
+						) : linksSent && principalSigned && !partiesDocumentComplete ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								{partiesDocumentComplete
-									? "Document signing is done for this file. Use Notarial book (ENB) below — principal confirms once, then witnesses, then Sign as notary (ENP) appears here."
-									: "Principal finished this document. Start Notarial book (ENB) below for the principal acknowledgment; witnesses finish documents next, then witness ENB, then you seal as ENP."}
+								Waiting for all assigned parties to finish signing this document before you can seal
+								as ENP.
+							</p>
+						) : linksSent && partiesDocumentComplete && !enpSigned ? (
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								Document signing is done. Open Sign as notary (ENP) above. Notarial book (ENB)
+								confirmations can continue separately below.
 							</p>
 						) : linksSent ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								ENP signing unlocks after the principal {hasWitnesses ? "and all witnesses " : ""}
-								finish document signing and the notarial book (ENB section below).
+								ENP signing unlocks after the principal
+								{hasWitnesses ? " and all witnesses" : ""} finish signing this document.
 							</p>
 						) : null}
 						{!signingComplete ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								Order: principal signs all docs → principal ENB (one checkbox) → witnesses sign all
-								docs → witness ENB (one checkbox) → ENP seals. Witnesses get QR/link/email/Messages
-								only after the principal finishes every document.
+								Order: parties sign their assigned documents → you seal as ENP. Notarial book (ENB)
+								confirmations run separately (any order once a party finished their documents).
+								Witness document links unlock after the principal finishes every document.
 							</p>
 						) : null}
 					</div>

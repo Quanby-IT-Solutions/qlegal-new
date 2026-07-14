@@ -219,13 +219,14 @@ export function IenReviewDocumentsPanel({
 				{isPreSignedReview ? (
 					<>
 						Plot notary fields and sign as ENP for each document. After the sealed PDF is ready,
-						principal and witnesses complete ENB attestation.
+						principal and witnesses confirm the notarial book (ENB) with the same DocOnChain
+						signature checkbox (email + Messages) — then the book is complete.
 					</>
 				) : (
 					<>
-						All {rows.length} documents are ready. Order for live signing: principal finishes every
-						document → one ENB confirmation → witnesses finish every document → one witness ENB
-						confirmation → then ENP seals.
+						All {rows.length} documents are ready. Order for live signing: principal and witnesses
+						finish their assigned documents → you seal as ENP → notarial book (ENB) confirmations can
+						run in parallel once each party has finished their documents.
 					</>
 				)}
 			</p>
