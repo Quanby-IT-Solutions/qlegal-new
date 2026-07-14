@@ -139,7 +139,6 @@ export function NotarizedDocumentsContent({
 									<TableHead>Book / page</TableHead>
 									<TableHead>Executed</TableHead>
 									<TableHead>SC status</TableHead>
-									<TableHead className="min-w-[14rem]">View status</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -164,17 +163,6 @@ export function NotarizedDocumentsContent({
 											>
 												{doc.scStatus}
 											</Badge>
-										</TableCell>
-										<TableCell className="text-xs">
-											{doc.canViewDocument ? (
-												<Badge variant="default" className="text-[10px]">
-													Viewable
-												</Badge>
-											) : (
-												<span className="text-muted-foreground">
-													{doc.notViewableReason ?? "Not viewable yet."}
-												</span>
-											)}
 										</TableCell>
 										<TableCell className="text-right">
 											<div className="flex justify-end gap-1.5">
@@ -274,12 +262,6 @@ export function NotarizedDocumentsContent({
 							</p>
 							<p className="text-muted-foreground">
 								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
-							</p>
-							<p className="text-muted-foreground">
-								View status:{" "}
-								{detail.data.canViewDocument
-									? "Viewable"
-									: (detail.data.notViewableReason ?? "Not viewable yet.")}
 							</p>
 							{detail.data.documentFileObjectId && (
 								<Button

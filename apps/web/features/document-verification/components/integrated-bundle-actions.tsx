@@ -19,7 +19,8 @@ type IntegratedBundleActionsProps = {
 	className?: string
 }
 
-const title = "Integrated PDF with notarized document, transaction audit trail, and notarial certificate"
+const title =
+	"Integrated PDF with notarized document, transaction audit trail, and notarial certificate"
 
 export function IntegratedBundleActions({
 	viewHref,
@@ -64,7 +65,7 @@ export function IntegratedBundleActions({
 				disabled={disabled || busy !== null}
 				onClick={() => void handleView()}
 			>
-				{busy === "view" ? "Loading bundle..." : "View bundle"}
+				{busy === "view" ? "Loading..." : "View"}
 			</Button>
 			<Button
 				type="button"
@@ -74,7 +75,7 @@ export function IntegratedBundleActions({
 				disabled={disabled || busy !== null}
 				onClick={() => void handleDownload()}
 			>
-				{busy === "download" ? "Downloading..." : "Download bundle"}
+				{busy === "download" ? "Downloading..." : "Download"}
 			</Button>
 		</div>
 	)

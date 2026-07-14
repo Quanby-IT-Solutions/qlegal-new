@@ -18,6 +18,7 @@ import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 
 type ComplianceFilter = V1Inputs["complianceAudit"]["listCommissionRecords"]
 type CommissionRecord = V1Outputs["complianceAudit"]["listCommissionRecords"][number]
@@ -111,7 +112,7 @@ function mapNotarizedDocumentRow(
 		viewability = {
 			canViewDocument: false,
 			notViewableReason:
-				"The archived notarized PDF exists in the database but cannot be read from file storage.",
+				"The archived PDF is not a readable completed DocOnChain notarized PDF in the current storage.",
 		}
 	}
 	return {
@@ -186,7 +187,10 @@ function notarizedDocumentViewability(row: {
 /** Read-only compliance datasets for GF-16/GF-26 data sharing. */
 @Injectable()
 export class ComplianceAuditService {
-	constructor(private readonly files: FilesService) {}
+	constructor(
+		private readonly files: FilesService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService
+	) {}
 
 	async listCommissionRecords(filter: ComplianceFilter): Promise<CommissionRecord[]> {
 		const conditions = []
@@ -375,6 +379,7 @@ export class ComplianceAuditService {
 		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
 		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
 		const { limit, offset } = pagination(filter)
+		const rawLimit = Math.max(200, limit + offset)
 
 		const rows = await db
 			.select({
@@ -409,10 +414,10 @@ export class ComplianceAuditService {
 			)
 			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
 			.where(conditions.length ? and(...conditions) : undefined)
-			.limit(limit)
-			.offset(offset)
+			.limit(rawLimit)
 
-		return Promise.all(rows.map(row => this.mapNotarizedDocumentRowWithStorage(row)))
+		const mapped = await Promise.all(rows.map(row => this.mapNotarizedDocumentRowWithStorage(row)))
+		return mapped.filter(doc => doc.canViewDocument).slice(offset, offset + limit)
 	}
 
 	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
@@ -459,15 +464,14 @@ export class ComplianceAuditService {
 	): Promise<NotarizedDocument> {
 		const mapped = mapNotarizedDocumentRow(row)
 		if (!mapped.canViewDocument || !row.notarizedFileObjectId) return mapped
-		const storageReadable = await this.canReadStoredFile(row.notarizedFileObjectId)
-		return mapNotarizedDocumentRow(row, { storageReadable })
+		const notarizedPdfReady = await this.canViewQuicksignNotarizedPdf(row.quicksignProjectId)
+		return mapNotarizedDocumentRow(row, { storageReadable: notarizedPdfReady })
 	}
 
-	private async canReadStoredFile(fileObjectId: string): Promise<boolean> {
+	private async canViewQuicksignNotarizedPdf(projectId: string | null): Promise<boolean> {
+		if (!projectId) return false
 		try {
-			const { stream } = await this.files.openDownloadStreamById(fileObjectId)
-			stream.destroy()
-			return true
+			return await this.notarizedArchive.probeQuicksignNotarizedPdfReady(projectId)
 		} catch {
 			return false
 		}

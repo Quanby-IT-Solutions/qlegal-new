@@ -43,6 +43,18 @@ export class ComplianceDocumentNotarizedController {
 		}
 
 		const doc = await this.audit.getNotarizedDocument(actId)
+		if (!doc.canViewDocument) {
+			throw new HttpException(
+				{
+					message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					},
+				},
+				425
+			)
+		}
 		await this.accessLog.append({
 			actorUserId,
 			actorRole: req.qlegalSessionContext?.role ?? null,
@@ -81,6 +93,18 @@ export class ComplianceDocumentNotarizedController {
 		}
 
 		const doc = await this.audit.getNotarizedDocument(actId)
+		if (!doc.canViewDocument) {
+			throw new HttpException(
+				{
+					message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					error: {
+						code: "NOTARIZED_PDF_NOT_READY",
+						message: doc.notViewableReason ?? "This notarized document is not ready to view.",
+					},
+				},
+				425
+			)
+		}
 		await this.accessLog.append({
 			actorUserId,
 			actorRole: req.qlegalSessionContext?.role ?? null,
