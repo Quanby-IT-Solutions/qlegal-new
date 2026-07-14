@@ -47,9 +47,13 @@ function integratedBundleDownloadName(title: string): string {
 export function NotarizedDocumentsContent({
 	initialEnpUserId,
 	initialBookNo,
+	title = "Notarized Documents",
+	showAuditTrailActions = false,
 }: {
 	initialEnpUserId?: string
 	initialBookNo?: string
+	title?: string
+	showAuditTrailActions?: boolean
 }) {
 	const [enpUserId, setEnpUserId] = React.useState(initialEnpUserId ?? "")
 	const [bookNo, setBookNo] = React.useState(initialBookNo ?? "")
@@ -93,7 +97,7 @@ export function NotarizedDocumentsContent({
 	return (
 		<Card className="min-w-0 overflow-hidden">
 			<CardHeader>
-				<CardTitle>Notarized Documents</CardTitle>
+				<CardTitle>{title}</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -173,14 +177,16 @@ export function NotarizedDocumentsContent({
 														>
 															{openingId === doc.id ? "…" : "View PDF"}
 														</Button>
-														<IntegratedBundleActions
-															viewHref={getIntegratedComplianceBundleUrl(doc.id)}
-															downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
-																download: true,
-															})}
-															downloadName={integratedBundleDownloadName(doc.title)}
-															disabled={openingId === doc.id}
-														/>
+														{showAuditTrailActions ? (
+															<IntegratedBundleActions
+																viewHref={getIntegratedComplianceBundleUrl(doc.id)}
+																downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
+																	download: true,
+																})}
+																downloadName={integratedBundleDownloadName(doc.title)}
+																disabled={openingId === doc.id}
+															/>
+														) : null}
 													</>
 												) : (
 													<span className="text-muted-foreground text-xs">No PDF</span>

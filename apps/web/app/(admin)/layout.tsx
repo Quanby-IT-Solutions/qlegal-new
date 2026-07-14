@@ -19,7 +19,7 @@ function adminSiteRole(
 		case "super_admin":
 			return "super_admin"
 		case "sub_org_admin":
-			return "admin"
+			return "sub_org_admin"
 		default:
 			return "admin"
 	}

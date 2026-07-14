@@ -1,6 +1,13 @@
 import type { Route } from "next"
 
-export type SiteRole = "client" | "enp" | "admin" | "super_admin" | "witness" | "attorney_enp"
+export type SiteRole =
+	| "client"
+	| "enp"
+	| "admin"
+	| "super_admin"
+	| "sub_org_admin"
+	| "witness"
+	| "attorney_enp"
 
 export interface NavItem {
 	label: string
@@ -54,6 +61,12 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/settings" as Route,
 	},
 	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
+	{
+		label: "Audit Trails",
+		shortLabel: "Audit Trails",
+		href: "/audit-trails" as Route,
+		roles: ["admin", "super_admin"],
+	},
 	{ label: "Compliance Audit", shortLabel: "Audit", href: "/compliance" as Route },
 	{ label: "Reports", href: "/admin/payments" as Route },
 	{ label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
@@ -77,6 +90,7 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 			return enpNavItems
 		case "admin":
 		case "super_admin":
+		case "sub_org_admin":
 			return adminNavItems
 		case "witness":
 			return witnessNavItems
