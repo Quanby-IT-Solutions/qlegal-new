@@ -756,13 +756,20 @@ export class NotarizedPdfArchiveService {
 		}
 
 		for (const token of tokens) {
-			const fromDc = await this.dc.fetchNotarizedPdfBytes({
-				token,
-				projectUuid,
-				tryVault: true,
-				forceVaultScan: true,
-			})
-			if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
+			try {
+				const fromDc = await this.dc.fetchNotarizedPdfBytes({
+					token,
+					projectUuid,
+					tryVault: true,
+					forceVaultScan: true,
+				})
+				if (this.isCompletedNotarizedPdfBytes(fromDc, sealOpts)) return fromDc
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`Notarized PDF resolve skipped DocOnChain token project=${projectUuid}: ${msg.slice(0, 180)}`
+				)
+			}
 		}
 
 		return null
