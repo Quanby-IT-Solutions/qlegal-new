@@ -2023,6 +2023,41 @@ export class RegistryService {
 		})
 	}
 
+	async streamActIntegratedNotarizedBundle(
+		enpUserId: string,
+		actId: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(row)
+		const parsed = parseRegistryActDescription(row.description)
+		if (!parsed.documentFileObjectId) {
+			throw new BadRequestException(
+				"This registry entry has no linked meeting document for DocOnChain"
+			)
+		}
+
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			parsed.documentFileObjectId,
+			row.appointmentId
+		)
+		if (!qs?.id) {
+			throw new BadRequestException("QuickSign project is required")
+		}
+		if (!qs.doconchainProjectUuid?.trim() && parsed.signingMode !== "pre_signed") {
+			throw new BadRequestException("DocOnChain project is required")
+		}
+
+		await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(qs.id, res, {
+			download: opts?.download === true,
+			actNumber: row.actNumber,
+			documentCode: parsed.doconchainDocumentCode,
+			title: row.title,
+		})
+	}
+
 	private async backfillMissingEntryNumbers(
 		rows: (typeof registryActs.$inferSelect)[]
 	): Promise<void> {
