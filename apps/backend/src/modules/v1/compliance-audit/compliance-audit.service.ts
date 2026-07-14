@@ -28,6 +28,27 @@ type RequestEnbCopyInput = V1Inputs["complianceAudit"]["requestEnbCopy"]
 type RequestEnbCopyResult = V1Outputs["complianceAudit"]["requestEnbCopy"]
 type NotarizedDocument = V1Outputs["complianceAudit"]["listNotarizedDocuments"][number]
 type AvRecording = V1Outputs["complianceAudit"]["listAvRecordings"][number]
+type NotarizedDocumentRow = {
+	id: string
+	enpUserId: string
+	enpName: string
+	actNumber: string
+	actType: NotarizedDocument["actType"]
+	title: string
+	bookNo: string | null
+	pageNo: string | null
+	executedAt: Date
+	scStatus: NotarizedDocument["scStatus"]
+	documentUrl: string | null
+	description: string | null
+	quicksignProjectId: string | null
+	quicksignStatus: string | null
+	quicksignCompletedAt: Date | null
+	notarizedFileObjectId: string | null
+	appointmentId: string | null
+	appointmentStatus: string | null
+	enbSigningStatus: string | null
+}
 
 function iso(value: Date | string | null | undefined): string | null {
 	if (!value) return null
@@ -71,21 +92,28 @@ function meetingFileIdFromDescription(description: string | null | undefined): s
 	return null
 }
 
-function mapNotarizedDocumentRow(row: {
-	id: string
-	enpUserId: string
-	enpName: string
-	actNumber: string
-	actType: NotarizedDocument["actType"]
-	title: string
-	bookNo: string | null
-	pageNo: string | null
-	executedAt: Date
-	scStatus: NotarizedDocument["scStatus"]
-	documentUrl: string | null
-	description: string | null
-}): NotarizedDocument {
+function mapNotarizedDocumentRow(
+	row: NotarizedDocumentRow,
+	opts?: { storageReadable?: boolean }
+): NotarizedDocument {
 	const documentFileObjectId = meetingFileIdFromDescription(row.description)
+	let viewability = notarizedDocumentViewability({
+		documentFileObjectId,
+		quicksignProjectId: row.quicksignProjectId,
+		quicksignStatus: row.quicksignStatus,
+		quicksignCompletedAt: row.quicksignCompletedAt,
+		notarizedFileObjectId: row.notarizedFileObjectId,
+		appointmentId: row.appointmentId,
+		appointmentStatus: row.appointmentStatus,
+		enbSigningStatus: row.enbSigningStatus,
+	})
+	if (viewability.canViewDocument && opts?.storageReadable === false) {
+		viewability = {
+			canViewDocument: false,
+			notViewableReason:
+				"The archived notarized PDF exists in the database but cannot be read from file storage.",
+		}
+	}
 	return {
 		id: row.id,
 		enpUserId: row.enpUserId,
@@ -99,7 +127,60 @@ function mapNotarizedDocumentRow(row: {
 		scStatus: row.scStatus,
 		hasDocument: Boolean(row.documentUrl?.trim()) || Boolean(documentFileObjectId),
 		documentFileObjectId,
+		canViewDocument: viewability.canViewDocument,
+		notViewableReason: viewability.notViewableReason,
 	}
+}
+
+function notarizedDocumentViewability(row: {
+	documentFileObjectId: string | null
+	quicksignProjectId: string | null
+	quicksignStatus: string | null
+	quicksignCompletedAt: Date | null
+	notarizedFileObjectId: string | null
+	appointmentId: string | null
+	appointmentStatus: string | null
+	enbSigningStatus: string | null
+}): { canViewDocument: boolean; notViewableReason: string | null } {
+	if (!row.documentFileObjectId) {
+		return {
+			canViewDocument: false,
+			notViewableReason: "No meeting document is linked to this registry act.",
+		}
+	}
+	if (!row.quicksignProjectId) {
+		return {
+			canViewDocument: false,
+			notViewableReason: "No QuickSign project is linked to this registry act.",
+		}
+	}
+	if (!row.appointmentId) {
+		return {
+			canViewDocument: false,
+			notViewableReason: "No notarization session is linked to this QuickSign project.",
+		}
+	}
+	if (row.enbSigningStatus !== "completed") {
+		const status = row.enbSigningStatus ?? "missing"
+		return {
+			canViewDocument: false,
+			notViewableReason: `The principal has not completed ENB signing yet. ENB status: ${status}.`,
+		}
+	}
+	if (row.quicksignStatus !== "completed" || !row.quicksignCompletedAt) {
+		const status = row.quicksignStatus ?? "missing"
+		return {
+			canViewDocument: false,
+			notViewableReason: `QuickSign is not completed yet. QuickSign status: ${status}.`,
+		}
+	}
+	if (!row.notarizedFileObjectId) {
+		return {
+			canViewDocument: false,
+			notViewableReason: "The notarized PDF has not been archived into file storage yet.",
+		}
+	}
+	return { canViewDocument: true, notViewableReason: null }
 }
 
 /** Read-only compliance datasets for GF-16/GF-26 data sharing. */
@@ -289,13 +370,7 @@ export class ComplianceAuditService {
 	}
 
 	async listNotarizedDocuments(filter: ComplianceFilter): Promise<NotarizedDocument[]> {
-		const conditions = [
-			eq(quicksignProjects.status, "completed" as const),
-			isNotNull(quicksignProjects.completedAt),
-			isNotNull(quicksignProjects.notarizedFileObjectId),
-			eq(appointments.enbSigningStatus, "completed" as const),
-			...dateRangeConditions(filter, registryActs.executedAt),
-		]
+		const conditions = [...dateRangeConditions(filter, registryActs.executedAt)]
 		if (filter.enpUserId) conditions.push(eq(registryActs.enpUserId, filter.enpUserId))
 		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
 		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
@@ -315,32 +390,32 @@ export class ComplianceAuditService {
 				scStatus: registryActs.scStatus,
 				documentUrl: registryActs.documentUrl,
 				description: registryActs.description,
+				quicksignProjectId: quicksignProjects.id,
+				quicksignStatus: quicksignProjects.status,
+				quicksignCompletedAt: quicksignProjects.completedAt,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				appointmentId: quicksignProjects.appointmentId,
+				appointmentStatus: appointments.status,
+				enbSigningStatus: appointments.enbSigningStatus,
 			})
 			.from(registryActs)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
-			.innerJoin(
+			.leftJoin(
 				quicksignProjects,
 				and(
 					eq(quicksignProjects.documentFileObjectId, registryMeetingFileIdSql),
 					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
 				)
 			)
-			.innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
-			.where(and(...conditions))
+			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.where(conditions.length ? and(...conditions) : undefined)
 			.limit(limit)
 			.offset(offset)
 
-		return rows.map(row => mapNotarizedDocumentRow(row))
+		return Promise.all(rows.map(row => this.mapNotarizedDocumentRowWithStorage(row)))
 	}
 
 	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
-		const conditions = [
-			eq(registryActs.id, id),
-			eq(quicksignProjects.status, "completed" as const),
-			isNotNull(quicksignProjects.completedAt),
-			isNotNull(quicksignProjects.notarizedFileObjectId),
-			eq(appointments.enbSigningStatus, "completed" as const),
-		]
 		const [row] = await db
 			.select({
 				id: registryActs.id,
@@ -355,21 +430,47 @@ export class ComplianceAuditService {
 				scStatus: registryActs.scStatus,
 				documentUrl: registryActs.documentUrl,
 				description: registryActs.description,
+				quicksignProjectId: quicksignProjects.id,
+				quicksignStatus: quicksignProjects.status,
+				quicksignCompletedAt: quicksignProjects.completedAt,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				appointmentId: quicksignProjects.appointmentId,
+				appointmentStatus: appointments.status,
+				enbSigningStatus: appointments.enbSigningStatus,
 			})
 			.from(registryActs)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
-			.innerJoin(
+			.leftJoin(
 				quicksignProjects,
 				and(
 					eq(quicksignProjects.documentFileObjectId, registryMeetingFileIdSql),
 					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
 				)
 			)
-			.innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
-			.where(and(...conditions))
+			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.where(eq(registryActs.id, id))
 			.limit(1)
 		if (!row) throw new NotFoundException("Notarized document not found")
-		return mapNotarizedDocumentRow(row)
+		return this.mapNotarizedDocumentRowWithStorage(row)
+	}
+
+	private async mapNotarizedDocumentRowWithStorage(
+		row: NotarizedDocumentRow
+	): Promise<NotarizedDocument> {
+		const mapped = mapNotarizedDocumentRow(row)
+		if (!mapped.canViewDocument || !row.notarizedFileObjectId) return mapped
+		const storageReadable = await this.canReadStoredFile(row.notarizedFileObjectId)
+		return mapNotarizedDocumentRow(row, { storageReadable })
+	}
+
+	private async canReadStoredFile(fileObjectId: string): Promise<boolean> {
+		try {
+			const { stream } = await this.files.openDownloadStreamById(fileObjectId)
+			stream.destroy()
+			return true
+		} catch {
+			return false
+		}
 	}
 
 	async listAvRecordings(filter: ComplianceFilter): Promise<AvRecording[]> {

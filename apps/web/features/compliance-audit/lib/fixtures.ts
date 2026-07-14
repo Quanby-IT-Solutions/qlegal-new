@@ -46,6 +46,8 @@ export const FIXTURE_NOTARIZED_DOCUMENTS: NotarizedDocument[] = [
 		scStatus: "synced",
 		hasDocument: true,
 		documentFileObjectId: null,
+		canViewDocument: false,
+		notViewableReason: "No meeting document is linked to this registry act.",
 	},
 ]
 

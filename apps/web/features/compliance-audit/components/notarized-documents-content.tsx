@@ -139,6 +139,7 @@ export function NotarizedDocumentsContent({
 									<TableHead>Book / page</TableHead>
 									<TableHead>Executed</TableHead>
 									<TableHead>SC status</TableHead>
+									<TableHead className="min-w-[14rem]">View status</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -164,6 +165,17 @@ export function NotarizedDocumentsContent({
 												{doc.scStatus}
 											</Badge>
 										</TableCell>
+										<TableCell className="text-xs">
+											{doc.canViewDocument ? (
+												<Badge variant="default" className="text-[10px]">
+													Viewable
+												</Badge>
+											) : (
+												<span className="text-muted-foreground">
+													{doc.notViewableReason ?? "Not viewable yet."}
+												</span>
+											)}
+										</TableCell>
 										<TableCell className="text-right">
 											<div className="flex justify-end gap-1.5">
 												{doc.documentFileObjectId ? (
@@ -172,7 +184,7 @@ export function NotarizedDocumentsContent({
 															variant="outline"
 															size="sm"
 															className="h-7 px-2 text-xs"
-															disabled={openingId === doc.id}
+															disabled={!doc.canViewDocument || openingId === doc.id}
 															onClick={() => void handleViewPdf(doc.id)}
 														>
 															{openingId === doc.id ? "…" : "View PDF"}
@@ -184,7 +196,7 @@ export function NotarizedDocumentsContent({
 																	download: true,
 																})}
 																downloadName={integratedBundleDownloadName(doc.title)}
-																disabled={openingId === doc.id}
+																disabled={!doc.canViewDocument || openingId === doc.id}
 															/>
 														) : null}
 													</>
@@ -263,12 +275,18 @@ export function NotarizedDocumentsContent({
 							<p className="text-muted-foreground">
 								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
 							</p>
+							<p className="text-muted-foreground">
+								View status:{" "}
+								{detail.data.canViewDocument
+									? "Viewable"
+									: (detail.data.notViewableReason ?? "Not viewable yet.")}
+							</p>
 							{detail.data.documentFileObjectId && (
 								<Button
 									variant="outline"
 									size="sm"
 									className="mt-2 w-full sm:w-auto"
-									disabled={openingId === detail.data.id}
+									disabled={!detail.data.canViewDocument || openingId === detail.data.id}
 									onClick={() => void handleViewPdf(detail.data!.id)}
 								>
 									{openingId === detail.data.id ? "Loading…" : "View notarized PDF"}
