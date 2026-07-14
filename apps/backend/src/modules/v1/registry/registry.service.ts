@@ -2027,7 +2027,7 @@ export class RegistryService {
 		enpUserId: string,
 		actId: string,
 		res: Response,
-		opts?: { download?: boolean }
+		opts?: { download?: boolean; allowPasswordDecrypt?: boolean }
 	): Promise<void> {
 		const { row } = await this.loadActRowForEnp(enpUserId, actId)
 		await this.assertActVisibleInNotarialBookAsync(row)
@@ -2055,6 +2055,7 @@ export class RegistryService {
 			actNumber: row.actNumber,
 			documentCode: parsed.doconchainDocumentCode,
 			title: row.title,
+			allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
 		})
 	}
 

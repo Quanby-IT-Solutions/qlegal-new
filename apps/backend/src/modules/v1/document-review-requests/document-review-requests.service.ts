@@ -667,7 +667,9 @@ export class DocumentReviewRequestsService {
 					quoteAppointmentId,
 					primaryNotarizationType
 				)
-				await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				if (activeQuicksignProjectId) {
+					await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				}
 				const now = new Date()
 				await db
 					.update(documentReviewRequests)
@@ -1153,7 +1155,9 @@ export class DocumentReviewRequestsService {
 			input.notarizationType,
 			createdAppt.id
 		)
-		await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+		if (activeQuicksignProjectId) {
+			await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+		}
 
 		const [updated] = await db
 			.update(documentReviewRequests)

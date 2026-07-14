@@ -404,6 +404,7 @@ export class NotarizedPdfArchiveService {
 			actNumber?: string | null
 			documentCode?: string | null
 			title?: string | null
+			allowPasswordDecrypt?: boolean
 		}
 	): Promise<void> {
 		const row = await this.loadQuicksignPdfContext(quicksignProjectId)
@@ -445,6 +446,8 @@ export class NotarizedPdfArchiveService {
 			notarizedPdf,
 			certificateOfCompletionPdf,
 			notarialCertificatePdf: null,
+			documentPassword: opts?.allowPasswordDecrypt ? (row.documentPassword ?? null) : null,
+			allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
 			title: opts?.title?.trim() || row.title || "notarized-document",
 			actNumber: opts?.actNumber ?? null,
 			documentCode: opts?.documentCode ?? null,

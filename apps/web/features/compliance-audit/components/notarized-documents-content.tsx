@@ -150,10 +150,10 @@ export function NotarizedDocumentsContent({
 											{doc.title}
 										</TableCell>
 										<TableCell className="text-xs capitalize">{doc.actType}</TableCell>
-										<TableCell className="text-xs whitespace-nowrap">
+										<TableCell className="whitespace-nowrap text-xs">
 											{doc.bookNo ?? "—"} / {doc.pageNo ?? "—"}
 										</TableCell>
-										<TableCell className="text-xs whitespace-nowrap">
+										<TableCell className="whitespace-nowrap text-xs">
 											{formatExecutedAt(doc.executedAt)}
 										</TableCell>
 										<TableCell>
@@ -249,7 +249,7 @@ export function NotarizedDocumentsContent({
 					)}
 					{detail.data && (
 						<div className="space-y-2 text-sm">
-							<p className="font-medium break-words">{detail.data.title}</p>
+							<p className="break-words font-medium">{detail.data.title}</p>
 							<p>
 								Act {detail.data.actNumber} - {detail.data.actType}
 							</p>
@@ -258,8 +258,11 @@ export function NotarizedDocumentsContent({
 								Linked file: {detail.data.documentFileObjectId ?? "—"}
 							</p>
 							<p className="text-muted-foreground">
-								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
+								Source document: {detail.data.hasDocument ? "Linked" : "Not linked"}
 							</p>
+							{detail.data.notViewableReason && (
+								<p className="text-destructive text-xs">{detail.data.notViewableReason}</p>
+							)}
 							{!showAuditTrailActions && detail.data.documentFileObjectId && (
 								<Button
 									variant="outline"
