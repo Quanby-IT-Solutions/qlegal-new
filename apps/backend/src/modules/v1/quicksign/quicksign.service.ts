@@ -176,12 +176,19 @@ export class QuicksignService {
 		}
 	}
 
-	/** Posts an IEN signing URL from the ENP's Messages chat to a principal or witness. */
+	/**
+	 * Posts an IEN signing invite from the ENP's Messages chat (document title + role + link),
+	 * so multi-document invites are distinguishable in the thread.
+	 */
 	private async sendIenSigningLinkDm(args: {
 		enpUserId: string
 		recipientUserId: string
 		signDocumentUrl: string
+		documentTitle: string
+		role: "principal" | "witness" | "enp"
 		recipientLabel?: string
+		documentIndex?: number
+		documentCount?: number
 	}): Promise<void> {
 		const signDocumentUrl = args.signDocumentUrl.trim()
 		const enpUserId = args.enpUserId.trim()
@@ -190,11 +197,18 @@ export class QuicksignService {
 		if (enpUserId === recipientUserId) return
 
 		const label = args.recipientLabel?.trim() || recipientUserId
+		const content = this.buildIenSigningLinkDmContent({
+			signDocumentUrl,
+			documentTitle: args.documentTitle,
+			role: args.role,
+			documentIndex: args.documentIndex,
+			documentCount: args.documentCount,
+		})
 		try {
 			await this.messages.sendDirectTextMessage({
 				senderUserId: enpUserId,
 				recipientUserId,
-				content: signDocumentUrl,
+				content,
 			})
 		} catch (error) {
 			this.log.warn(
@@ -203,6 +217,50 @@ export class QuicksignService {
 				}`
 			)
 		}
+	}
+
+	private buildIenSigningLinkDmContent(args: {
+		signDocumentUrl: string
+		documentTitle: string
+		role: "principal" | "witness" | "enp"
+		documentIndex?: number
+		documentCount?: number
+	}): string {
+		const roleLabel =
+			args.role === "principal" ? "Principal" : args.role === "witness" ? "Witness" : "Notary (ENP)"
+		const title = args.documentTitle.trim() || "Untitled document"
+		const count = args.documentCount
+		const index = args.documentIndex
+		const multiDocLabel =
+			typeof count === "number" &&
+			count > 1 &&
+			typeof index === "number" &&
+			index >= 1
+				? `\nDocument ${index} of ${count}`
+				: ""
+
+		return [
+			`Signing request — ${roleLabel}`,
+			`Document: ${title}${multiDocLabel}`,
+			"",
+			"Open this link to sign:",
+			args.signDocumentUrl.trim(),
+		].join("\n")
+	}
+
+	private async resolveAppointmentDocumentOrdinal(args: {
+		appointmentId: string
+		projectId: string
+	}): Promise<{ documentIndex: number; documentCount: number } | null> {
+		const rows = await db
+			.select({ id: quicksignProjects.id, createdAt: quicksignProjects.createdAt })
+			.from(quicksignProjects)
+			.where(eq(quicksignProjects.appointmentId, args.appointmentId))
+			.orderBy(asc(quicksignProjects.createdAt), asc(quicksignProjects.id))
+		if (rows.length <= 1) return null
+		const index = rows.findIndex(r => r.id === args.projectId)
+		if (index < 0) return null
+		return { documentIndex: index + 1, documentCount: rows.length }
 	}
 
 	private async loadEnpRow(enpUserId: string) {
@@ -2335,11 +2393,19 @@ export class QuicksignService {
 					signDocumentUrl,
 				})
 				await this.email.sendQuicksignSessionInvite(witness.email, invite)
+				const ordinal = await this.resolveAppointmentDocumentOrdinal({
+					appointmentId,
+					projectId: row.id,
+				})
 				await this.sendIenSigningLinkDm({
 					enpUserId: row.enpUserId,
 					recipientUserId: witness.userId,
 					signDocumentUrl,
+					documentTitle: row.title,
+					role: "witness",
 					recipientLabel: `witness ${witness.email}`,
+					documentIndex: ordinal?.documentIndex,
+					documentCount: ordinal?.documentCount,
 				})
 				this.log.log(
 					`IEN witness document signing invite sent to ${witness.email} project=…${row.id.slice(-8)}`
@@ -2360,14 +2426,6 @@ export class QuicksignService {
 		}
 
 		if (nonNotaryComplete && notary?.status !== "signed" && !row.enpSigningInviteSentAt) {
-			const [enbApt] = await db
-				.select({ enbSigningStatus: appointments.enbSigningStatus })
-				.from(appointments)
-				.where(eq(appointments.id, appointmentId))
-				.limit(1)
-			if (enbApt?.enbSigningStatus !== "completed") {
-				return
-			}
 			const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
 				appointmentId,
 				row.documentFileObjectId,
@@ -3151,11 +3209,21 @@ export class QuicksignService {
 				signDocumentUrl: clientSignDocumentUrl,
 			})
 			await this.email.sendQuicksignSessionInvite(primarySigner.email, invite)
+			const ordinal = sharedAppointmentId
+				? await this.resolveAppointmentDocumentOrdinal({
+						appointmentId: sharedAppointmentId,
+						projectId: row.id,
+					})
+				: null
 			await this.sendIenSigningLinkDm({
 				enpUserId: ctx.userId,
 				recipientUserId: clientUserId,
 				signDocumentUrl: clientSignDocumentUrl,
+				documentTitle: title,
+				role: "principal",
 				recipientLabel: `principal ${primarySigner.email}`,
+				documentIndex: ordinal?.documentIndex,
+				documentCount: ordinal?.documentCount,
 			})
 		}
 
@@ -3575,11 +3643,19 @@ export class QuicksignService {
 			}
 
 			if (isIen && !isPreSigned) {
+				const ordinal = await this.resolveAppointmentDocumentOrdinal({
+					appointmentId: apt.id,
+					projectId: row.id,
+				})
 				await this.sendIenSigningLinkDm({
 					enpUserId: ctx.userId,
 					recipientUserId: clientUserId,
 					signDocumentUrl: clientSignDocumentUrl,
+					documentTitle: title,
+					role: "principal",
 					recipientLabel: "principal",
+					documentIndex: ordinal?.documentIndex,
+					documentCount: ordinal?.documentCount,
 				})
 			}
 

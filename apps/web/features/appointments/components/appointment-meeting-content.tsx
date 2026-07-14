@@ -171,16 +171,24 @@ export function AppointmentMeetingContent({
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
-	const principalEnbPendingForInvite = React.useMemo(() => {
+	const partyEnbPendingForInvite = React.useMemo(() => {
 		if (!isEnp || !ienLiveUsesDoconchainPrincipalSignature) return []
 		const requests = (enbRequestsQ.data as MeetingEnbSignatureRequest[] | undefined) ?? []
-		return requests.filter(r => r.signerRole === "principal" && r.status === "pending")
+		return requests.filter(
+			r => (r.signerRole === "principal" || r.signerRole === "witness") && r.status === "pending"
+		)
 	}, [enbRequestsQ.data, ienLiveUsesDoconchainPrincipalSignature, isEnp])
-	const waitingOnPrincipalInvite =
+	const waitingOnPartyInvite =
 		isEnp &&
 		myEnbPending.length === 0 &&
-		principalEnbPendingForInvite.length > 0 &&
+		partyEnbPendingForInvite.length > 0 &&
 		enbSigningStatus === "active"
+	const pendingWitnessInviteCount = partyEnbPendingForInvite.filter(
+		r => r.signerRole === "witness"
+	).length
+	const pendingPrincipalInviteCount = partyEnbPendingForInvite.filter(
+		r => r.signerRole === "principal"
+	).length
 	const enbModalPending = myEnbPending
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
@@ -494,10 +502,14 @@ export function AppointmentMeetingContent({
 		if (result.status === "completed") {
 			toast.success("ENB signing complete. You may end the session.")
 		} else if (wasAlreadyActive) {
-			toast.info("Signing prompts emailed again to participants who have not signed yet.")
+			toast.info(
+				usesDoconchainSignature
+					? "Acknowledgment checkbox links resent by email and Messages to parties who finished their documents."
+					: "Signing prompts emailed again to participants who have not signed yet."
+			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization started. Sent the acknowledgment checkbox link to the principal by email and Messages."
+				"Notarization started. Sent acknowledgment checkbox links by email and Messages to parties who already finished signing their documents."
 			)
 		} else {
 			toast.success(
@@ -780,17 +792,21 @@ export function AppointmentMeetingContent({
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
 							</Button>
 						) : null}
-						{waitingOnPrincipalInvite ? (
+						{waitingOnPartyInvite ? (
 							<Button
 								variant="outline"
 								size="sm"
 								disabled={startEnbSigning.isPending}
 								onClick={() => void onCompleteNotarization()}
-								title="Send the acknowledgment checkbox link by email and Messages"
+								title="Send acknowledgment checkbox links by email and Messages"
 							>
 								{startEnbSigning.isPending
 									? "Sending…"
-									: "Send acknowledgment checkbox to principal"}
+									: pendingWitnessInviteCount > 0 && pendingPrincipalInviteCount > 0
+										? "Resend acknowledgment checkboxes"
+										: pendingWitnessInviteCount > 0
+											? "Send acknowledgment checkbox to witnesses"
+											: "Send acknowledgment checkbox to principal"}
 							</Button>
 						) : null}
 						{showCompleteNotarization ? (

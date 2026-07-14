@@ -320,9 +320,6 @@ export class MeetingEnbSigningService {
 		if (!isOwnEntry) {
 			throw new ORPCError("FORBIDDEN", { message: "You may only sign your own ENB entry" })
 		}
-		if (row.signerRole === "witness") {
-			await this.assertPrincipalEnbSignedBeforeWitness(apt.id)
-		}
 		if (row.status === "signed") {
 			const status = await this.buildStatus(apt, ctx.userId)
 			return { ok: true, status }
@@ -780,11 +777,7 @@ export class MeetingEnbSigningService {
 
 		const requests = workingApt.id === apt.id ? all : await this.loadAllRequests(workingApt.id)
 		const signedCount = requests.filter(r => r.status === "signed").length
-		const principalEnbComplete = this.principalEnbSigningCompleteFromRequests(requests)
 		let myPending = requests.filter(r => r.signerUserId === currentUserId && r.status === "pending")
-		if (myPending.some(r => r.signerRole === "witness") && !principalEnbComplete) {
-			myPending = []
-		}
 		const userDocComplete = await this.hasUserCompletedAllDocumentSignatures(
 			workingApt.id,
 			currentUserId,
@@ -1274,8 +1267,9 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
-	 * IEN live principals and witnesses: ENB records the signature they already applied on DocOnChain.
-	 * Pre-signed IEN / REN still use the in-app signature pad.
+	 * IEN (in-person) and REN (remote/hybrid) meeting notarization — live or pre-signed:
+	 * principals and witnesses ENB records the signature they already applied on DocOnChain.
+	 * Commission hearings are excluded.
 	 */
 	private async shouldRecordDoconchainPrincipalSignature(
 		apt: typeof appointments.$inferSelect,
@@ -1283,21 +1277,37 @@ export class MeetingEnbSigningService {
 		signerRole: "principal" | "witness"
 	): Promise<boolean> {
 		if (signerRole !== "principal" && signerRole !== "witness") return false
-		if (apt.sessionMode !== "in_person") return false
 		if (!documentFileId) return false
-		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
+		if (apt.kind === "commission_hearing") return false
+		if (
+			apt.sessionMode !== "in_person" &&
+			apt.sessionMode !== "remote" &&
+			apt.sessionMode !== "hybrid"
+		) {
+			return false
+		}
 		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
-		if (qs?.signingMode === "pre_signed") return false
 		return Boolean(qs?.doconchainProjectUuid?.trim())
 	}
 
+	/** True when this meeting uses DocOnChain signatures for ENB (IEN or REN, live or pre-signed). */
 	private async appointmentUsesIenLiveDoconchainPrincipalSignature(
 		apt: typeof appointments.$inferSelect
 	): Promise<boolean> {
-		if (apt.sessionMode !== "in_person") return false
+		if (apt.kind === "commission_hearing") return false
+		if (
+			apt.sessionMode !== "in_person" &&
+			apt.sessionMode !== "remote" &&
+			apt.sessionMode !== "hybrid"
+		) {
+			return false
+		}
 		const fileObjectIds = await this.resolveNotarizableMeetingDocumentIds(apt, apt.enpUserId)
 		for (const fileObjectId of fileObjectIds) {
 			if (await this.shouldRecordDoconchainPrincipalSignature(apt, fileObjectId, "principal")) {
+				return true
+			}
+			if (await this.shouldRecordDoconchainPrincipalSignature(apt, fileObjectId, "witness")) {
 				return true
 			}
 		}
@@ -1338,7 +1348,7 @@ export class MeetingEnbSigningService {
 		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
 		if (!signerEmail) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Principal email is required to match their DocOnChain signature",
+				message: "Signer email is required to match their DocOnChain signature",
 			})
 		}
 
@@ -1350,14 +1360,15 @@ export class MeetingEnbSigningService {
 		})
 		if (!details) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Could not load the DocOnChain project to record the principal signature",
+				message: "Could not load the DocOnChain project to record the ENB signature",
 			})
 		}
 
 		const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === signerEmail)
 		if (!dcSigner) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Principal was not found among DocOnChain signers for this document",
+				message:
+					"This party was not found among DocOnChain signers for this document. They must have a DocOnChain signature before confirming the notarial book.",
 			})
 		}
 
@@ -1370,7 +1381,8 @@ export class MeetingEnbSigningService {
 			signerStatus === "DONE"
 		if (!looksSigned) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Principal must finish signing the document in DocOnChain before signing the ENB",
+				message:
+					"This party must finish signing the document in DocOnChain before confirming the notarial book",
 			})
 		}
 
@@ -1378,7 +1390,7 @@ export class MeetingEnbSigningService {
 		if (!signatureUrl?.startsWith("http")) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"DocOnChain has no signature image for this principal yet. Ask them to finish signing the document, then try again.",
+					"DocOnChain has no signature image for this party yet. Ask them to finish signing the document, then try again.",
 			})
 		}
 
@@ -1395,7 +1407,7 @@ export class MeetingEnbSigningService {
 		}
 
 		this.log.log(
-			`ENB IEN live: recorded DocOnChain signature for principal ${args.signerUserId} appointment=${args.apt.id} source=${dcSigner.signatureSource ?? "—"}`
+			`ENB IEN: recorded DocOnChain signature for ${args.signerUserId} appointment=${args.apt.id} source=${dcSigner.signatureSource ?? "—"}`
 		)
 		return dataUrl
 	}
@@ -1523,20 +1535,11 @@ export class MeetingEnbSigningService {
 		]
 	}
 
-	private principalEnbSigningCompleteFromRequests(requests: MeetingEnbSignatureRequest[]): boolean {
-		const principals = requests.filter(r => r.signerRole === "principal")
-		return principals.length > 0 && principals.every(r => r.status === "signed")
-	}
-
-	private async assertPrincipalEnbSignedBeforeWitness(appointmentId: string): Promise<void> {
-		const requests = await this.loadAllRequests(appointmentId)
-		if (!this.principalEnbSigningCompleteFromRequests(requests)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Wait for the principal to sign the notarial book before signing as a witness",
-			})
-		}
-	}
-
+	/**
+	 * Email / Messages ENB acknowledgments to every pending signer who already finished their
+	 * assigned document signatures. Principals and witnesses are notified in parallel — no
+	 * principal-ENB-before-witness turn order.
+	 */
 	private async notifyEnbSignersForCurrentTurn(
 		apt: typeof appointments.$inferSelect,
 		opts?: { forceResend?: boolean }
@@ -1545,18 +1548,35 @@ export class MeetingEnbSigningService {
 		const pending = all.filter(r => r.status === "pending")
 		if (!pending.length) return
 
-		const principalPending = pending.filter(r => r.signerRole === "principal")
-		let toNotify: MeetingEnbSignatureRequest[]
-		if (principalPending.length > 0) {
-			toNotify = principalPending
-		} else {
-			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
-			if (!progress.allPrincipalsDocumentComplete) return
-			const enbSigned = await this.countEnbSignedPrincipalCount(apt.id, apt.enpUserId, progress)
-			if (enbSigned < progress.documentSignedPrincipalCount) return
-			toNotify = pending.filter(r => r.signerRole === "witness")
-			if (!toNotify.length) return
-			if (apt.enbWitnessInvitesSentAt && !opts?.forceResend) return
+		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+		const eligibleIds = new Set(progress.fullyDocumentSignedUserIds)
+		let toNotify = pending.filter(r => eligibleIds.has(r.signerUserId))
+		if (!toNotify.length) return
+
+		const witnessPending = toNotify.filter(r => r.signerRole === "witness")
+		if (witnessPending.length > 0 && apt.enbWitnessInvitesSentAt && !opts?.forceResend) {
+			const pendingWitnessRows = await db
+				.select({
+					createdAt: meetingEnbSignatureRequests.createdAt,
+				})
+				.from(meetingEnbSignatureRequests)
+				.where(
+					and(
+						eq(meetingEnbSignatureRequests.appointmentId, apt.id),
+						eq(meetingEnbSignatureRequests.signerRole, "witness"),
+						eq(meetingEnbSignatureRequests.status, "pending")
+					)
+				)
+			const hasNewWitnessRows = pendingWitnessRows.some(
+				r => r.createdAt > apt.enbWitnessInvitesSentAt!
+			)
+			if (!hasNewWitnessRows) {
+				toNotify = toNotify.filter(r => r.signerRole !== "witness")
+			}
+		}
+		if (!toNotify.length) return
+
+		if (toNotify.some(r => r.signerRole === "witness")) {
 			const now = new Date()
 			await db
 				.update(appointments)
@@ -1614,6 +1634,7 @@ export class MeetingEnbSigningService {
 			}
 
 			// In-app Messages: ENP → principal/witness with the same acknowledgment link.
+			if (apt.enpUserId === signerUserId) continue
 			try {
 				const dmBody =
 					usesDoconchainPrincipalSignature &&
