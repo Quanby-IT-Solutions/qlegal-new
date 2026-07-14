@@ -437,28 +437,9 @@ export class NotarizedPdfArchiveService {
 		}
 
 		const projectUuid = row.doconchainProjectUuid?.trim() || null
-		let certificateOfCompletionPdf: Buffer | null = null
-		if (projectUuid) {
-			const [enp] = await db
-				.select({ email: users.email })
-				.from(enpProfiles)
-				.innerJoin(users, eq(users.id, enpProfiles.userId))
-				.where(eq(enpProfiles.userId, row.enpUserId))
-				.limit(1)
-
-			if (enp?.email?.trim()) {
-				const tokens = await this.listDoconchainTokenCandidates(enp.email)
-				for (const token of tokens) {
-					certificateOfCompletionPdf = await this.dc.fetchCertificateOfCompletionPdfBytes({
-						token,
-						projectUuid,
-						verificationUuid: null,
-						certificateUrl: null,
-					})
-					if (certificateOfCompletionPdf?.length) break
-				}
-			}
-		}
+		const certificateOfCompletionPdf = projectUuid
+			? await this.fetchCertificateOfCompletionPdfBestEffort(row.enpUserId, projectUuid)
+			: null
 
 		const bundle = await this.integratedBundle.buildBundle({
 			notarizedPdf,
@@ -474,6 +455,46 @@ export class NotarizedPdfArchiveService {
 			asAttachment: opts?.download === true,
 			filename: bundle.filename,
 		})
+	}
+
+	private async fetchCertificateOfCompletionPdfBestEffort(
+		enpUserId: string,
+		projectUuid: string
+	): Promise<Buffer | null> {
+		try {
+			const [enp] = await db
+				.select({ email: users.email })
+				.from(enpProfiles)
+				.innerJoin(users, eq(users.id, enpProfiles.userId))
+				.where(eq(enpProfiles.userId, enpUserId))
+				.limit(1)
+
+			if (!enp?.email?.trim()) return null
+
+			const tokens = await this.listDoconchainTokenCandidates(enp.email)
+			for (const token of tokens) {
+				try {
+					const certificate = await this.dc.fetchCertificateOfCompletionPdfBytes({
+						token,
+						projectUuid,
+						verificationUuid: null,
+						certificateUrl: null,
+					})
+					if (certificate?.length) return certificate
+				} catch (error) {
+					const msg = error instanceof Error ? error.message : String(error)
+					this.log.warn(
+						`Integrated bundle certificate fetch skipped project=${projectUuid}: ${msg.slice(0, 180)}`
+					)
+				}
+			}
+		} catch (error) {
+			const msg = error instanceof Error ? error.message : String(error)
+			this.log.warn(
+				`Integrated bundle certificate lookup skipped project=${projectUuid}: ${msg.slice(0, 180)}`
+			)
+		}
+		return null
 	}
 
 	/** Inline View: pass DocOnChain open-password to the web PDF.js viewer (do not re-save bytes — breaks signatures). */
