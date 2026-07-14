@@ -5,8 +5,10 @@ import type { Response } from "express"
 
 import {
 	appointmentDocuments,
+	appointments,
 	enpProfiles,
 	fileObjects,
+	quicksignProjects,
 	registryActs,
 	users,
 } from "@repo/db/schema"
@@ -55,6 +57,8 @@ function pagination(filter: ComplianceFilter): { limit: number; offset: number }
 }
 
 const MEETING_FILE_PREFIX = "qlegal-file:"
+
+const registryMeetingFileIdSql = sql<string>`nullif(split_part(split_part(${registryActs.description}, ${MEETING_FILE_PREFIX}, 2), '|', 1), '')`
 
 function meetingFileIdFromDescription(description: string | null | undefined): string | null {
 	if (!description?.trim()) return null
@@ -285,7 +289,13 @@ export class ComplianceAuditService {
 	}
 
 	async listNotarizedDocuments(filter: ComplianceFilter): Promise<NotarizedDocument[]> {
-		const conditions = [...dateRangeConditions(filter, registryActs.executedAt)]
+		const conditions = [
+			eq(quicksignProjects.status, "completed" as const),
+			isNotNull(quicksignProjects.completedAt),
+			isNotNull(quicksignProjects.notarizedFileObjectId),
+			eq(appointments.enbSigningStatus, "completed" as const),
+			...dateRangeConditions(filter, registryActs.executedAt),
+		]
 		if (filter.enpUserId) conditions.push(eq(registryActs.enpUserId, filter.enpUserId))
 		if (filter.bookNo) conditions.push(eq(registryActs.bookNo, filter.bookNo))
 		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
@@ -308,7 +318,15 @@ export class ComplianceAuditService {
 			})
 			.from(registryActs)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
-			.where(conditions.length ? and(...conditions) : undefined)
+			.innerJoin(
+				quicksignProjects,
+				and(
+					eq(quicksignProjects.documentFileObjectId, registryMeetingFileIdSql),
+					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
+				)
+			)
+			.innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.where(and(...conditions))
 			.limit(limit)
 			.offset(offset)
 
@@ -316,6 +334,13 @@ export class ComplianceAuditService {
 	}
 
 	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
+		const conditions = [
+			eq(registryActs.id, id),
+			eq(quicksignProjects.status, "completed" as const),
+			isNotNull(quicksignProjects.completedAt),
+			isNotNull(quicksignProjects.notarizedFileObjectId),
+			eq(appointments.enbSigningStatus, "completed" as const),
+		]
 		const [row] = await db
 			.select({
 				id: registryActs.id,
@@ -333,7 +358,15 @@ export class ComplianceAuditService {
 			})
 			.from(registryActs)
 			.innerJoin(enpProfiles, eq(enpProfiles.userId, registryActs.enpUserId))
-			.where(eq(registryActs.id, id))
+			.innerJoin(
+				quicksignProjects,
+				and(
+					eq(quicksignProjects.documentFileObjectId, registryMeetingFileIdSql),
+					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
+				)
+			)
+			.innerJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.where(and(...conditions))
 			.limit(1)
 		if (!row) throw new NotFoundException("Notarized document not found")
 		return mapNotarizedDocumentRow(row)
