@@ -18,7 +18,6 @@ import {
 	clientProfiles,
 	enpProfiles,
 	ienNotarialAttestations,
-	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
@@ -323,7 +322,6 @@ export class IenAttestationService {
 		if (role === "enp") {
 			if (project.signingMode !== "pre_signed") {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
-				await this.assertEnbCompleteBeforeEnpSign(appointmentId)
 			}
 			const gateOpen = await isPresenceGateOpenForUser(ctx.userId, appointmentId)
 			const priorPresence = await hasCapturedInPersonPresence(ctx.userId, appointmentId)
@@ -491,36 +489,6 @@ export class IenAttestationService {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"Wait for the principal and all witnesses to finish signing before opening your notary signing link",
-			})
-		}
-	}
-
-	/** IEN live: ENP DocOnChain seal waits until principal (+ witness) ENB acknowledgment is done. */
-	private async assertEnbCompleteBeforeEnpSign(appointmentId: string): Promise<void> {
-		const [apt] = await db
-			.select({
-				enbSigningStatus: appointments.enbSigningStatus,
-				sessionMode: appointments.sessionMode,
-				kind: appointments.kind,
-			})
-			.from(appointments)
-			.where(eq(appointments.id, appointmentId))
-			.limit(1)
-		if (!apt || apt.sessionMode !== "in_person" || apt.kind !== "quicksign") return
-
-		const enbRows = await db
-			.select({ status: meetingEnbSignatureRequests.status })
-			.from(meetingEnbSignatureRequests)
-			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
-
-		if (
-			!enbRows.length ||
-			apt.enbSigningStatus !== "completed" ||
-			enbRows.some(r => r.status !== "signed")
-		) {
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Wait for the principal and witnesses to finish the notarial book acknowledgment before opening your notary signing link",
 			})
 		}
 	}

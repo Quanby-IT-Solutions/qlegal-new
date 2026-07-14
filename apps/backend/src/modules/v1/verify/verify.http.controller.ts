@@ -13,6 +13,7 @@ import {
 	UseInterceptors,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import { randomUUID } from "node:crypto"
 import { readFile, unlink } from "node:fs/promises"
 import * as os from "node:os"
@@ -43,6 +44,7 @@ const verifyUploadMulter = {
  * Public HTTP endpoints for DocOnChain document verification (code JSON + multipart PDF).
  */
 @Controller({ path: "verify/document", version: "1" })
+@AllowAnonymous()
 export class VerifyHttpController {
 	constructor(
 		private readonly service: VerifyService,

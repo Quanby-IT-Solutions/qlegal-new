@@ -36,7 +36,7 @@ export function EnbSigningModal({
 	attestationRequired,
 	notarizationType,
 	sessionMode,
-	/** IEN live: record the principal's DocOnChain document signature (no pad). */
+	/** IEN/REN meeting: record the party's DocOnChain document signature (no pad). */
 	useDoconchainPrincipalSignature = false,
 	onSign,
 }: {

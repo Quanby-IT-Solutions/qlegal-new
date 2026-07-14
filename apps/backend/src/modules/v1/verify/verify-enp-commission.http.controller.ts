@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Query, Req } from "@nestjs/common"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { getClientIp } from "@/common/http/client-ip"
@@ -11,6 +12,7 @@ import { VerifyService } from "./verify.service"
  * Public HTTP endpoint for ENP commission status (DocOnChain seal QR via `quanby_url`).
  */
 @Controller({ path: "verify/enp-commission", version: "1" })
+@AllowAnonymous()
 export class VerifyEnpCommissionHttpController {
 	constructor(
 		private readonly service: VerifyService,
