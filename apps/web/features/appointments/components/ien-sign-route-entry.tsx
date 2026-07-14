@@ -557,7 +557,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}
 
 	// In-person QuickSign: acknowledgment + liveness + location on one page.
-	if (isInPersonQuickSign && (presenceGateRequired || !attestationSatisfied || !enpPresenceSatisfied)) {
+	if (
+		isInPersonQuickSign &&
+		(presenceGateRequired || !attestationSatisfied || !enpPresenceSatisfied)
+	) {
 		return (
 			<>
 				<IenPresenceGate

@@ -132,12 +132,7 @@ export function ClientAppointmentCard({
 	) : null
 
 	const noticeFooter = hasNotices ? (
-		<div
-			className={cn(
-				"border-t",
-				isCalendar ? "mt-3 space-y-2 pt-3" : "mt-5 space-y-3 pt-5"
-			)}
-		>
+		<div className={cn("border-t", isCalendar ? "mt-3 space-y-2 pt-3" : "mt-5 space-y-3 pt-5")}>
 			{a.appliedSavedPaymentCredit ? (
 				<AppointmentAppliedSavedPaymentNotice appointment={a} />
 			) : null}
@@ -157,7 +152,7 @@ export function ClientAppointmentCard({
 			<article className="px-3.5 py-3 sm:px-4">
 				<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
 					<div className="min-w-0 flex-1 space-y-0.5">
-						<p className="truncate text-sm font-semibold leading-snug">{a.enpName}</p>
+						<p className="truncate text-sm leading-snug font-semibold">{a.enpName}</p>
 						<p className="text-muted-foreground truncate text-xs">
 							{a.title} · {modeLabel}
 						</p>

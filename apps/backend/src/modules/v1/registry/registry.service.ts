@@ -1210,8 +1210,7 @@ export class RegistryService {
 							enpUserId: args.enpUserId,
 							row: inserted,
 							sessionMode: appt.sessionMode,
-							meetingDocumentType:
-								candidate.link.notarizationType ?? candidate.link.documentType,
+							meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
 						})
 					}
 				}
@@ -3191,10 +3190,7 @@ export class RegistryService {
 
 	/** Drop reserved DocOnChain stamp rows that never received a real meeting populate. */
 	private async purgeUnresolvedDoconchainStampActs(enpUserId: string): Promise<number> {
-		const rows = await db
-			.select()
-			.from(registryActs)
-			.where(eq(registryActs.enpUserId, enpUserId))
+		const rows = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enpUserId))
 
 		let removed = 0
 		for (const row of rows) {
@@ -3234,10 +3230,7 @@ export class RegistryService {
 				? enpProf.directoryBaseFeePhp
 				: 500
 
-		const rows = await db
-			.select()
-			.from(registryActs)
-			.where(eq(registryActs.enpUserId, enpUserId))
+		const rows = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enpUserId))
 
 		let updated = 0
 		for (const row of rows) {

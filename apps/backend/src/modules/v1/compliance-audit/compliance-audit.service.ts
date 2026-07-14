@@ -13,12 +13,12 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 
 type ComplianceFilter = V1Inputs["complianceAudit"]["listCommissionRecords"]
 type CommissionRecord = V1Outputs["complianceAudit"]["listCommissionRecords"][number]

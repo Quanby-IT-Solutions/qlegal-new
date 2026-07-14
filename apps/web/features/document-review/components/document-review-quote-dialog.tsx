@@ -203,8 +203,7 @@ export function DocumentReviewQuoteDialog({
 		if (!validateSlotBeforeAccept()) return
 		try {
 			const slot =
-				selectedSlot.trim() ||
-				(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
+				selectedSlot.trim() || (offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
 			const result = await ensureQuoteAppointment.mutateAsync({
 				id: request.id,
 				...(slot ? { selectedSlot: slot } : {}),

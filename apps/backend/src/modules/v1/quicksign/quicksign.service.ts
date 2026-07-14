@@ -575,7 +575,7 @@ export class QuicksignService {
 								ctx.userId
 							)
 						}
-			}
+					}
 				: undefined,
 		})
 	}
@@ -1252,7 +1252,10 @@ export class QuicksignService {
 			}
 		}
 
-		return this.shapeProject({ ...row, witnessSigningInvitesSentAt: null, enpSigningInviteSentAt: null }, updatedSigners)
+		return this.shapeProject(
+			{ ...row, witnessSigningInvitesSentAt: null, enpSigningInviteSentAt: null },
+			updatedSigners
+		)
 	}
 
 	private async isPrincipalDocumentSigned(args: {

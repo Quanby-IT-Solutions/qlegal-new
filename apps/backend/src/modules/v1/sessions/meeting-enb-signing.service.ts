@@ -23,9 +23,9 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -113,7 +113,11 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 
-		if (!(await this.isAllDocumentSigningComplete(appointmentId, apt.enpUserId, { includeNotary: true }))) {
+		if (
+			!(await this.isAllDocumentSigningComplete(appointmentId, apt.enpUserId, {
+				includeNotary: true,
+			}))
+		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"All assigned signers — including the notary — must finish signing the document before ending the session",
@@ -1313,7 +1317,8 @@ export class MeetingEnbSigningService {
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		if (!projectUuid) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "DocOnChain project is missing for this document — cannot record the ENB signature",
+				message:
+					"DocOnChain project is missing for this document — cannot record the ENB signature",
 			})
 		}
 

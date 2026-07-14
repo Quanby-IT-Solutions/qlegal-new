@@ -513,7 +513,11 @@ export class IenAttestationService {
 			.from(meetingEnbSignatureRequests)
 			.where(eq(meetingEnbSignatureRequests.appointmentId, appointmentId))
 
-		if (!enbRows.length || apt.enbSigningStatus !== "completed" || enbRows.some(r => r.status !== "signed")) {
+		if (
+			!enbRows.length ||
+			apt.enbSigningStatus !== "completed" ||
+			enbRows.some(r => r.status !== "signed")
+		) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
 					"Wait for the principal and witnesses to finish the notarial book acknowledgment before opening your notary signing link",

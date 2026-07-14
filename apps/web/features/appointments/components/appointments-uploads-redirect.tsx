@@ -45,9 +45,7 @@ export function AppointmentsUploadsRedirect() {
 				? "appointments"
 				: tabParam
 		)
-		router.replace(
-			bookAppointmentHref(tab === "uploads" ? "appointments" : tab) as Route
-		)
+		router.replace(bookAppointmentHref(tab === "uploads" ? "appointments" : tab) as Route)
 	}, [profile?.role, profileQ.isLoading, router, searchParams])
 
 	return null

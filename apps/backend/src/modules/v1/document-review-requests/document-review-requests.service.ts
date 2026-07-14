@@ -646,10 +646,7 @@ export class DocumentReviewRequestsService {
 
 		if (row.sessionMode === "remote") {
 			if (feeTotal > 0) {
-				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(
-					row,
-					input.selectedSlot
-				)
+				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
 					.select()
 					.from(appointments)

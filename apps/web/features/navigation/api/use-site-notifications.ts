@@ -131,7 +131,10 @@ export function useSiteNotifications() {
 		const offMessage = subscribeQlegalEvent("dm:message", invalidateMessages)
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", invalidateMessages)
 		const offRead = subscribeQlegalEvent("dm:read", invalidateMessages)
-		const offHearingScheduled = subscribeQlegalEvent("commission-hearing:scheduled", invalidateMessages)
+		const offHearingScheduled = subscribeQlegalEvent(
+			"commission-hearing:scheduled",
+			invalidateMessages
+		)
 
 		return () => {
 			offOpen()

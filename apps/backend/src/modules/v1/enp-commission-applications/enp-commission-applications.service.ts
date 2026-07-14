@@ -21,6 +21,8 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
@@ -28,8 +30,6 @@ import { publicAppUrl } from "@/config/env.config"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { computeCommissionTermEnd } from "./lib/commission-term"

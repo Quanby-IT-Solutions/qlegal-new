@@ -944,7 +944,7 @@ export class MeetingSignersService {
 								enp.email!,
 								apt.enpUserId
 							)
-			}
+						}
 					: undefined,
 		})
 	}
@@ -1099,7 +1099,9 @@ export class MeetingSignersService {
 				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Registry act sync before integrated bundle view skipped: ${msg.slice(0, 200)}`)
+				this.log.warn(
+					`Registry act sync before integrated bundle view skipped: ${msg.slice(0, 200)}`
+				)
 			}
 		}
 

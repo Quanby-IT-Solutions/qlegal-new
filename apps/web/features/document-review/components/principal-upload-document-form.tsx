@@ -214,11 +214,7 @@ export function PrincipalUploadDocumentForm({
 							type="submit"
 							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
 						>
-							{createMutation.isPending
-								? "Submitting…"
-								: docsUploading
-									? "Uploading…"
-									: "Submit"}
+							{createMutation.isPending ? "Submitting…" : docsUploading ? "Uploading…" : "Submit"}
 						</Button>
 					</div>
 				</form>

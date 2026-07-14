@@ -487,18 +487,14 @@ export function IenReviewDocumentCard({
 		if (link.role === "principal") {
 			const email = (principal.email || "").toLowerCase()
 			if (email && signerSignedAtByEmail.get(email)) return true
-			return (
-				meetingPrincipal?.status === "signed" || Boolean(meetingPrincipal?.signedAt)
-			)
+			return meetingPrincipal?.status === "signed" || Boolean(meetingPrincipal?.signedAt)
 		}
 
 		const email = link.key.replace(/^witness-/, "").toLowerCase()
 		if (email && signerSignedAtByEmail.get(email)) return true
 		const meetingSigner =
 			meetingSigners?.signers.find(
-				s =>
-					s.role === "witness" &&
-					(s.email.trim().toLowerCase() === email || s.userId === email)
+				s => s.role === "witness" && (s.email.trim().toLowerCase() === email || s.userId === email)
 			) ??
 			meetingSigners?.signers.find(
 				s =>
@@ -990,8 +986,7 @@ export function IenReviewDocumentCard({
 							</p>
 						) : linksSent ? (
 							<p className="text-muted-foreground text-[11px] leading-snug">
-								ENP signing unlocks after the principal{" "}
-								{hasWitnesses ? "and all witnesses " : ""}
+								ENP signing unlocks after the principal {hasWitnesses ? "and all witnesses " : ""}
 								finish document signing and the notarial book (ENB section below).
 							</p>
 						) : null}
