@@ -107,7 +107,7 @@ export function AppointmentsContent() {
 	const updateStatus = useAppointmentStatusMutation()
 	const cancelAppointment = useCancelAppointmentMutation()
 
-	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("list")
+	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("calendar")
 	const [layoutReady, setLayoutReady] = React.useState(false)
 	React.useEffect(() => {
 		setLayout(readClientAppointmentsLayout())

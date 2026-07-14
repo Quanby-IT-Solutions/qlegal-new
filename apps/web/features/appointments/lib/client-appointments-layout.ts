@@ -1,12 +1,12 @@
 export type ClientAppointmentsLayout = "list" | "grid" | "calendar"
 
-const STORAGE_KEY = "qlegal-client-appointments-layout"
+const STORAGE_KEY = "qlegal-client-appointments-layout-v2"
 
 export function readClientAppointmentsLayout(): ClientAppointmentsLayout {
-	if (typeof window === "undefined") return "list"
+	if (typeof window === "undefined") return "calendar"
 	const stored = window.localStorage.getItem(STORAGE_KEY)
-	if (stored === "grid" || stored === "calendar") return stored
-	return "list"
+	if (stored === "list" || stored === "grid" || stored === "calendar") return stored
+	return "calendar"
 }
 
 export function writeClientAppointmentsLayout(layout: ClientAppointmentsLayout): void {

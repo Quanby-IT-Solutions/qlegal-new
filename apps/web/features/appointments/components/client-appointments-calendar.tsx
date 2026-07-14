@@ -214,49 +214,57 @@ export function ClientAppointmentsCalendar({
 						}}
 						modifiersClassNames={{
 							hasNotarization:
-								"relative after:absolute after:bottom-1 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected=true]:after:bg-primary-foreground",
+								"relative after:absolute after:bottom-1 after:left-1/2 after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:after:bg-primary-foreground",
 						}}
 						className={cn(
-							"mx-auto w-full max-w-sm bg-transparent p-0 [--cell-radius:0px] [--cell-size:--spacing(9)] lg:max-w-none",
+							"mx-auto w-full max-w-sm bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(8)] lg:max-w-none",
 							"[&_[data-slot=calendar]]:w-full",
-							"[&_button[data-selected-single=true]]:rounded-none",
+							"[&_button]:rounded-(--cell-radius)",
+							"[&_button]:text-[13px] [&_button]:tabular-nums",
+							"[&_button]:transition-colors",
+							"[&_button:not([data-selected-single=true]):hover]:bg-muted/80",
 							"[&_button[data-selected-single=true]]:bg-primary",
-							"[&_button[data-selected-single=true]]:text-primary-foreground"
+							"[&_button[data-selected-single=true]]:text-primary-foreground",
+							"[&_button[data-selected-single=true]]:font-medium",
+							"[&_button[data-selected-single=true]:hover]:bg-primary",
+							"[&_button[data-selected-single=true]:hover]:text-primary-foreground"
 						)}
 						classNames={{
 							root: "w-full",
 							months: "relative w-full",
 							month: "w-full gap-3",
-							nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between",
+							nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between gap-1",
 							month_caption:
-								"relative z-0 flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)",
-							caption_label: "text-sm font-medium",
+								"pointer-events-none relative z-0 flex h-(--cell-size) w-full items-center justify-center px-[calc(var(--cell-size)+0.5rem)]",
+							caption_label: "truncate text-[13px] font-semibold tracking-tight",
 							table: "w-full",
-							weekdays: "w-full",
-							weekday: "text-[0.7rem] font-medium tracking-wide uppercase",
-							week: "mt-1.5 w-full",
-							day: "aspect-square w-full rounded-none p-0",
-							today: "bg-transparent rounded-none",
+							weekdays: "mb-0.5 w-full",
+							weekday:
+								"text-muted-foreground/70 text-[0.65rem] font-medium tracking-[0.08em] uppercase",
+							week: "mt-1 w-full",
+							day: "aspect-square w-full p-0.5",
+							today:
+								"rounded-(--cell-radius) bg-muted/60 font-medium text-foreground data-[selected=true]:bg-transparent",
+							outside: "text-muted-foreground/40",
 						}}
 					/>
 
-					<div className="mt-4 grid grid-cols-2 gap-2">
-						<div className="rounded-xl border bg-background/80 px-3 py-2.5">
-							<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
-								Busy days
-							</p>
-							<p className="mt-0.5 text-lg font-semibold tabular-nums">{monthDayCount}</p>
+					<div className="mt-3 flex items-center gap-3 text-xs">
+						<div className="text-muted-foreground flex min-w-0 flex-1 items-baseline gap-1.5">
+							<span className="shrink-0 tracking-wide uppercase">Busy days</span>
+							<span className="text-foreground font-semibold tabular-nums">{monthDayCount}</span>
 						</div>
-						<div className="rounded-xl border bg-background/80 px-3 py-2.5">
-							<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
-								Sessions
-							</p>
-							<p className="mt-0.5 text-lg font-semibold tabular-nums">{monthSessionCount}</p>
+						<div className="bg-border h-3 w-px shrink-0" aria-hidden />
+						<div className="text-muted-foreground flex min-w-0 flex-1 items-baseline gap-1.5">
+							<span className="shrink-0 tracking-wide uppercase">Sessions</span>
+							<span className="text-foreground font-semibold tabular-nums">
+								{monthSessionCount}
+							</span>
 						</div>
 					</div>
 
-					<div className="text-muted-foreground mt-3 flex items-center gap-2 text-xs">
-						<span className="bg-primary size-1.5 rounded-full" aria-hidden />
+					<div className="text-muted-foreground mt-2 flex items-center gap-2 text-xs">
+						<span className="bg-primary size-1 rounded-full" aria-hidden />
 						Marked days have notarizations
 					</div>
 				</aside>
@@ -315,16 +323,16 @@ export function ClientAppointmentsCalendar({
 						</div>
 					</div>
 
-					<div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+					<div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 sm:p-4">
 						{!hasDaySessions ? (
-							<div className="from-muted/40 to-muted/10 flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
+							<div className="from-muted/40 to-muted/10 flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
 								<p className="text-sm font-medium">No notarizations this day</p>
 								<p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
 									Choose a day with a marker on the calendar to review your scheduled sessions.
 								</p>
 							</div>
 						) : !hasSearchResults ? (
-							<div className="from-muted/40 to-muted/10 flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
+							<div className="from-muted/40 to-muted/10 flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
 								<p className="text-sm font-medium">No matching sessions</p>
 								<p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
 									Try another search term, or clear the search to see all sessions on this day.
@@ -334,12 +342,12 @@ export function ClientAppointmentsCalendar({
 							pagedAppointments.map(appointment => (
 								<div
 									key={appointment.id}
-									className="bg-card overflow-hidden rounded-xl border shadow-xs ring-1 ring-black/5"
+									className="bg-card overflow-hidden rounded-lg border shadow-xs ring-1 ring-black/5"
 								>
 									<ClientAppointmentCard
 										appointment={appointment}
 										kycVerified={kycVerified}
-										layout="list"
+										layout="calendar"
 									/>
 								</div>
 							))

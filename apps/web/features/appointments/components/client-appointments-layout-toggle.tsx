@@ -79,6 +79,20 @@ export function ClientAppointmentsLayoutToggle({
 			role="group"
 			aria-label="Appointments layout"
 		>
+			{showCalendar ? (
+				<Button
+					type="button"
+					size="icon-sm"
+					variant={effectiveLayout === "calendar" ? "secondary" : "ghost"}
+					className="size-8"
+					onClick={() => onChange("calendar")}
+					aria-label="Calendar view"
+					aria-pressed={effectiveLayout === "calendar"}
+					title="Calendar view"
+				>
+					<CalendarLayoutIcon />
+				</Button>
+			) : null}
 			<Button
 				type="button"
 				size="icon-sm"
@@ -103,20 +117,6 @@ export function ClientAppointmentsLayoutToggle({
 			>
 				<GridLayoutIcon />
 			</Button>
-			{showCalendar ? (
-				<Button
-					type="button"
-					size="icon-sm"
-					variant={effectiveLayout === "calendar" ? "secondary" : "ghost"}
-					className="size-8"
-					onClick={() => onChange("calendar")}
-					aria-label="Calendar view"
-					aria-pressed={effectiveLayout === "calendar"}
-					title="Calendar view"
-				>
-					<CalendarLayoutIcon />
-				</Button>
-			) : null}
 		</div>
 	)
 }
