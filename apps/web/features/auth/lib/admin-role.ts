@@ -1,0 +1,7 @@
+export function isAdminRole(role: string | null | undefined): boolean {
+	return role === "admin" || role === "super_admin" || role === "sub_org_admin"
+}
+
+export function homeHrefForRole(role: string | null | undefined): "/admin" | "/dashboard" {
+	return isAdminRole(role) ? "/admin" : "/dashboard"
+}

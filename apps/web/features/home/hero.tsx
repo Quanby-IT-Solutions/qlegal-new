@@ -63,9 +63,11 @@ const orbitItems = [
 export function Hero({
 	isLoggedIn = false,
 	user,
+	homeHref = "/dashboard",
 }: {
 	isLoggedIn?: boolean
 	user?: LandingAccountUser | null
+	homeHref?: "/admin" | "/dashboard"
 }) {
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
@@ -116,10 +118,10 @@ export function Hero({
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
 						{isLoggedIn ? (
 							<Link
-								href={"/dashboard" as Route}
+								href={homeHref as Route}
 								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
 							>
-								Go to dashboard
+								{homeHref === "/admin" ? "Go to admin" : "Go to dashboard"}
 							</Link>
 						) : (
 							<>

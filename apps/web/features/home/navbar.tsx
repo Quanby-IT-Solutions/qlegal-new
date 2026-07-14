@@ -16,7 +16,13 @@ const navItems = [
 	{ label: "Get started", href: "#contact-us" },
 ]
 
-export function Navbar({ user }: { user?: LandingAccountUser | null }) {
+export function Navbar({
+	user,
+	homeHref = "/dashboard",
+}: {
+	user?: LandingAccountUser | null
+	homeHref?: "/admin" | "/dashboard"
+}) {
 	const [isScrolled, setIsScrolled] = useState(false)
 
 	useEffect(() => {
@@ -49,7 +55,7 @@ export function Navbar({ user }: { user?: LandingAccountUser | null }) {
 				<div className="ml-auto flex items-center gap-2 md:ml-2">
 					<ThemeSwitcher />
 					{user ? (
-						<LandingAccountMenu user={user} />
+						<LandingAccountMenu user={user} homeHref={homeHref} />
 					) : (
 						<>
 							<Link
