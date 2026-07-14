@@ -187,8 +187,8 @@ export function PrincipalUploadDocumentForm({
 						</div>
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{isInPersonUpload
-								? "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the in-person session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."
-								: "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Notarization. During the remote video session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."}{" "}
+								? "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Appointment. During the in-person session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."
+								: "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Appointment. During the remote video session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."}{" "}
 							By checking this box, I confirm that I signed voluntarily and was not coerced,
 							threatened, or unduly influenced to sign.
 						</p>
@@ -218,7 +218,7 @@ export function PrincipalUploadDocumentForm({
 								? "Submitting…"
 								: docsUploading
 									? "Uploading…"
-									: "Submit upload"}
+									: "Submit"}
 						</Button>
 					</div>
 				</form>

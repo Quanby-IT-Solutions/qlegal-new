@@ -136,6 +136,49 @@ export class MessagesService {
 		return posted
 	}
 
+	/** System DM with the commission hearing lobby link (Quanby Legal chat parity). */
+	async postCommissionHearingInviteSystemMessage(args: {
+		applicantUserId: string
+		enaName: string
+		lobbyUrl: string
+		scheduledAtLabel?: string | null
+		/** `scheduled` = ENA just booked the hearing; `join` = session open / invite to enter. */
+		kind?: "scheduled" | "join"
+	}): Promise<boolean> {
+		const recipientUserId = args.applicantUserId.trim()
+		const lobbyUrl = args.lobbyUrl.trim()
+		if (!recipientUserId || !lobbyUrl) return false
+
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		if (recipientUserId === systemUserId) return false
+
+		const when = args.scheduledAtLabel?.trim()
+		const kind = args.kind ?? "join"
+		const title =
+			kind === "scheduled"
+				? "Commission summary hearing scheduled"
+				: "Commission summary hearing invite"
+		const lead =
+			kind === "scheduled"
+				? `${args.enaName.trim() || "Your Electronic Notary Administrator"} scheduled your virtual summary hearing.`
+				: `${args.enaName.trim() || "Your Electronic Notary Administrator"} invited you to join your virtual summary hearing.`
+		const content = [
+			title,
+			"",
+			lead,
+			when ? `Scheduled for: ${when}` : "The hearing session is open — join when you are ready.",
+			"",
+			"Open the lobby, complete identity and location checks, then enter the hearing:",
+			lobbyUrl,
+		].join("\n")
+
+		return this.postQuanbyLegalSystemDm({
+			systemUserId,
+			recipientUserId,
+			content,
+		})
+	}
+
 	private async postQuanbyLegalSystemDm(args: {
 		systemUserId: string
 		recipientUserId: string

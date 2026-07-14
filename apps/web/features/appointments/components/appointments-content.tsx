@@ -33,7 +33,6 @@ import {
 	useCancelAppointmentMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
-import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import {
@@ -46,11 +45,16 @@ import { env } from "@/env"
 
 import {
 	getClientAppointmentsListClassName,
+	readClientAppointmentsLayout,
+	writeClientAppointmentsLayout,
 	type ClientAppointmentsLayout,
 } from "../lib/client-appointments-layout"
 import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
+import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
+import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
+import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
@@ -93,7 +97,7 @@ function toRowAppointment(a: Appointment) {
 
 export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
 
-export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppointmentsLayout }) {
+export function AppointmentsContent() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
@@ -102,6 +106,13 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
 	const cancelAppointment = useCancelAppointmentMutation()
+
+	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("calendar")
+	const [layoutReady, setLayoutReady] = React.useState(false)
+	React.useEffect(() => {
+		setLayout(readClientAppointmentsLayout())
+		setLayoutReady(true)
+	}, [])
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [page, setPage] = React.useState(1)
@@ -114,15 +125,21 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 	const commissionBlocked = isEnpCommissionBlocked(profile)
 
 	const listStatus = activeTab === "all" ? undefined : activeTab
+	const isCalendarLayout = isClientView && layout === "calendar"
 	const listQuery = useAppointmentsQuery({
-		page,
-		limit: APPOINTMENTS_PAGE_SIZE,
+		page: isCalendarLayout ? 1 : page,
+		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
 		status: isClientView ? undefined : listStatus,
 	})
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
 	const savedPaymentCredit = listResponse?.savedPaymentCredit
+
+	function handleLayoutChange(next: ClientAppointmentsLayout) {
+		setLayout(next)
+		writeClientAppointmentsLayout(next)
+	}
 
 	React.useEffect(() => {
 		setPage(1)
@@ -252,21 +269,44 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 
 	if (isClientView) {
 		return (
-			<div className="w-full space-y-6">
+			<div className="w-full space-y-4">
 				{listQuery.isError && (
 					<p className="text-destructive text-sm">
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
 				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
-				{listQuery.isLoading ? (
-					<ClientAppointmentsSkeleton layout={layout} />
+				{listQuery.isLoading || !layoutReady ? (
+					<ClientAppointmentsSkeleton layout={layout === "calendar" ? "list" : layout} />
 				) : appointments.length === 0 ? (
-					<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
-						No appointments yet.
+					<div className="space-y-4">
+						<div className="flex justify-end">
+							<ClientAppointmentsLayoutToggle
+								layout={layout}
+								onChange={handleLayoutChange}
+								showCalendar
+							/>
+						</div>
+						<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
+							No appointments yet.
+						</div>
 					</div>
+				) : layout === "calendar" ? (
+					<ClientAppointmentsCalendar
+						appointments={appointments}
+						kycVerified={kycVerified}
+						layout={layout}
+						onLayoutChange={handleLayoutChange}
+					/>
 				) : (
 					<>
+						<div className="flex justify-end">
+							<ClientAppointmentsLayoutToggle
+								layout={layout}
+								onChange={handleLayoutChange}
+								showCalendar
+							/>
+						</div>
 						<div className={getClientAppointmentsListClassName(layout)}>
 							{appointments.map(a => (
 								<div

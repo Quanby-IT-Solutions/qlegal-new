@@ -60,6 +60,7 @@ import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-u
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
@@ -125,6 +126,13 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const appointmentsHomeHref = (
+		isGuestParticipant
+			? "/dashboard"
+			: isClient
+				? bookAppointmentHref("appointments")
+				: "/appointments"
+	) as Route
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const sessionFeesSatisfied =
@@ -298,10 +306,10 @@ export function AppointmentMeetingContent({
 				/* ignore quota / private mode */
 			}
 			clearJoinPayload(appointmentId)
-			router.replace((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
+			router.replace(appointmentsHomeHref)
 		})
 		return () => off()
-	}, [appointmentId, isGuestParticipant, router])
+	}, [appointmentId, appointmentsHomeHref, router])
 
 	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
@@ -438,7 +446,7 @@ export function AppointmentMeetingContent({
 			return
 		}
 		clearJoinPayload(appointmentId)
-		router.push((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
+		router.push(appointmentsHomeHref)
 	}
 
 	function onDisconnected() {
@@ -570,7 +578,7 @@ export function AppointmentMeetingContent({
 				"Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
 			)
 			clearJoinPayload(appointmentId)
-			router.replace("/appointments" as Route)
+			router.replace(appointmentsHomeHref)
 		} catch (e) {
 			endedLocallyRef.current = false
 			sessionEndedRef.current = false
@@ -606,7 +614,7 @@ export function AppointmentMeetingContent({
 		return (
 			<div className="space-y-4">
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
-				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
+				<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
 			</div>
@@ -618,7 +626,7 @@ export function AppointmentMeetingContent({
 				<p className="text-muted-foreground text-sm">
 					This meeting link is not active for the current time window.
 				</p>
-				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
+				<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
 			</div>
@@ -697,7 +705,7 @@ export function AppointmentMeetingContent({
 				<div className="flex flex-wrap items-center justify-between gap-3 border-b pt-0.5 pb-4">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
 						<Link
-							href={(isGuestParticipant ? "/dashboard" : "/appointments") as Route}
+							href={appointmentsHomeHref}
 							className={cn(
 								buttonVariants({ variant: "ghost", size: "sm" }),
 								"-ms-2 inline-flex shrink-0"

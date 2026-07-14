@@ -23,11 +23,10 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Legal Templates", shortLabel: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Book Notarization",
+		label: "Book Appointment",
 		shortLabel: "Book",
 		href: "/find-notary" as Route,
 	},
-	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Signed", href: "/signed" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
@@ -69,7 +68,7 @@ export const adminNavItems: NavItem[] = [
 	},
 	{ label: "Compliance Audit", shortLabel: "Audit", href: "/compliance" as Route },
 	{ label: "Reports", href: "/admin/payments" as Route },
-	{ label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
+	// { label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
 ]
 
 export const witnessNavItems: NavItem[] = [
