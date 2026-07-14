@@ -1,9 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { format, isSameMonth, parseISO, startOfDay } from "date-fns"
 import { SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { format, isSameMonth, parseISO, startOfDay } from "date-fns"
 
 import type { Appointment } from "@repo/contracts"
 
@@ -13,11 +13,7 @@ import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
-import {
-	NOTARIZATION_TYPE_LABELS,
-	SESSION_MODE_LABELS,
-	STATUS_LABELS,
-} from "../lib/labels"
+import { NOTARIZATION_TYPE_LABELS, SESSION_MODE_LABELS, STATUS_LABELS } from "../lib/labels"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
@@ -99,9 +95,7 @@ export function ClientAppointmentsCalendar({
 			}
 		}
 		for (const list of map.values()) {
-			list.sort(
-				(a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()
-			)
+			list.sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
 		}
 		return map
 	}, [appointments])
@@ -171,9 +165,11 @@ export function ClientAppointmentsCalendar({
 
 	const monthSessionCount = React.useMemo(
 		() =>
-			notarizationDays.filter(day => isSameMonth(day, month)).reduce((total, day) => {
-				return total + (appointmentsByDay.get(dayKey(day))?.length ?? 0)
-			}, 0),
+			notarizationDays
+				.filter(day => isSameMonth(day, month))
+				.reduce((total, day) => {
+					return total + (appointmentsByDay.get(dayKey(day))?.length ?? 0)
+				}, 0),
 		[appointmentsByDay, month, notarizationDays]
 	)
 
@@ -192,7 +188,7 @@ export function ClientAppointmentsCalendar({
 
 	return (
 		<div className="from-card via-card to-muted/40 overflow-hidden rounded-2xl border bg-gradient-to-br shadow-xs">
-			<div className="border-b bg-muted/20 px-4 py-3 sm:px-5">
+			<div className="bg-muted/20 border-b px-4 py-3 sm:px-5">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<div className="min-w-0 space-y-0.5">
 						<p className="text-sm font-semibold tracking-tight">Session calendar</p>
@@ -202,11 +198,7 @@ export function ClientAppointmentsCalendar({
 								: `${monthSessionCount} session${monthSessionCount === 1 ? "" : "s"} across ${monthDayCount} day${monthDayCount === 1 ? "" : "s"} in ${format(month, "MMMM")}`}
 						</p>
 					</div>
-					<ClientAppointmentsLayoutToggle
-						layout={layout}
-						onChange={onLayoutChange}
-						showCalendar
-					/>
+					<ClientAppointmentsLayoutToggle layout={layout} onChange={onLayoutChange} showCalendar />
 				</div>
 			</div>
 
@@ -292,7 +284,7 @@ export function ClientAppointmentsCalendar({
 				</aside>
 
 				<section className="flex min-h-0 min-w-0 flex-col lg:max-h-[min(42rem,75vh)]">
-					<div className="border-b bg-background/50 px-4 py-3 sm:px-5">
+					<div className="bg-background/50 border-b px-4 py-3 sm:px-5">
 						<div className="flex flex-col gap-3">
 							<div className="flex flex-wrap items-end justify-between gap-3">
 								<div className="min-w-0">
@@ -377,7 +369,7 @@ export function ClientAppointmentsCalendar({
 					</div>
 
 					{hasSearchResults && totalPages > 1 ? (
-						<div className="border-t bg-background/60 px-4 py-3 sm:px-5">
+						<div className="bg-background/60 border-t px-4 py-3 sm:px-5">
 							<AppointmentsListPagination
 								page={safePage}
 								limit={DAY_PAGE_SIZE}

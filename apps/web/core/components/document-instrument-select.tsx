@@ -87,7 +87,7 @@ export function DocumentInstrumentSelect({
 											onSelectedChange(option.value)
 											setOpen(false)
 										}}
-										className="items-start whitespace-normal py-2"
+										className="items-start py-2 whitespace-normal"
 									>
 										<span className="min-w-0 flex-1 leading-snug">{option.label}</span>
 									</CommandItem>

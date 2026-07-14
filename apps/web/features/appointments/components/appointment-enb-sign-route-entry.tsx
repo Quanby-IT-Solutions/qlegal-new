@@ -47,6 +47,8 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 
 	const [enbModalOpen, setEnbModalOpen] = React.useState(false)
 	const [signingEnbRequestId, setSigningEnbRequestId] = React.useState<string | null>(null)
+	/** True after the principal dismisses with Later — allow a quiet continue path. */
+	const [dismissedForLater, setDismissedForLater] = React.useState(false)
 
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
@@ -56,6 +58,7 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
+	const hasPending = myEnbPending.length > 0
 
 	React.useEffect(() => {
 		if (sessionPending || session?.user?.id) return
@@ -72,6 +75,12 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 		return () => off()
 	}, [appointmentId, enbSigningQ, userId])
 
+	/** Open the acknowledgment as soon as pending entries are ready (email / Messages lander). */
+	React.useEffect(() => {
+		if (enbSigningStatus !== "active" || !hasPending || dismissedForLater) return
+		setEnbModalOpen(true)
+	}, [dismissedForLater, enbSigningStatus, hasPending, myEnbPending[0]?.id])
+
 	async function onSignEnbEntry(
 		requestId: string,
 		acknowledgment: string,
@@ -86,9 +95,10 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 			})
 			if (result.status.pendingCount === 0) {
 				setEnbModalOpen(false)
+				setDismissedForLater(false)
 				toast.success("Thank you — your notarial book entries are signed.")
 			} else {
-				toast.success("Entry signed. Please sign the remaining entries.")
+				toast.success("Entry signed. Please confirm the remaining entries.")
 			}
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not sign the ENB entry."))
@@ -132,32 +142,50 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 	if (enbSigningStatus === "active") {
 		return (
 			<>
-				<Card className="mx-auto max-w-lg">
-					<CardHeader>
-						<CardTitle className="text-base">Sign notarial book</CardTitle>
-						<CardDescription>
-							{myEnbPending.length > 0
-								? "Rule §4 requires you to electronically sign the notarial book entry for this act."
-								: "The principal must sign the notarial book before witnesses are prompted. This page will update when it is your turn."}
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						{myEnbPending.length > 0 ? (
-							<Button className="w-full" onClick={() => setEnbModalOpen(true)}>
-								Sign notarial book
-								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+				{!hasPending ? (
+					<Card className="mx-auto max-w-lg">
+						<CardHeader>
+							<CardTitle className="text-base">Waiting for your turn</CardTitle>
+							<CardDescription>
+								The principal must confirm the notarial book before witnesses are prompted. This
+								page will update when it is your turn.
+							</CardDescription>
+						</CardHeader>
+					</Card>
+				) : dismissedForLater && !enbModalOpen ? (
+					<Card className="mx-auto max-w-lg">
+						<CardHeader>
+							<CardTitle className="text-base">Acknowledgment paused</CardTitle>
+							<CardDescription>
+								When you are ready, continue to check the acknowledgment and record your document
+								signature on the notarial book.
+							</CardDescription>
+						</CardHeader>
+						<CardContent>
+							<Button
+								className="w-full"
+								onClick={() => {
+									setDismissedForLater(false)
+									setEnbModalOpen(true)
+								}}
+							>
+								Continue acknowledgment
 							</Button>
-						) : (
-							<p className="text-muted-foreground text-sm">
-								Waiting for earlier signers to complete the notarial book…
-							</p>
-						)}
-					</CardContent>
-				</Card>
+						</CardContent>
+					</Card>
+				) : (
+					<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+						<Spinner />
+						Opening acknowledgment…
+					</div>
+				)}
 
 				<EnbSigningModal
-					open={enbModalOpen && myEnbPending.length > 0}
-					onOpenChange={setEnbModalOpen}
+					open={enbModalOpen && hasPending}
+					onOpenChange={open => {
+						setEnbModalOpen(open)
+						if (!open) setDismissedForLater(true)
+					}}
 					pending={myEnbPending}
 					signingRequestId={signingEnbRequestId}
 					attestationRequired={attestationRequired}

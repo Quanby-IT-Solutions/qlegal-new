@@ -148,9 +148,10 @@ export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: { id: string; selectedSlot?: string }) =>
-			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment(
-				input
-			) as Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }>,
+			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment(input) as Promise<{
+				appointmentId: string
+				reviewRequest: DocumentReviewRequest
+			}>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},

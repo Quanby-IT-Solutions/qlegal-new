@@ -52,7 +52,9 @@ export function parseCommissionHearingNotice(content: string): CommissionHearing
 		return null
 	}
 
-	const urlLine = [...lines].reverse().find(line => /^https?:\/\//i.test(line) || line.startsWith("/"))
+	const urlLine = [...lines]
+		.reverse()
+		.find(line => /^https?:\/\//i.test(line) || line.startsWith("/"))
 	const bodyLines = lines.slice(1).filter(line => line && line !== urlLine)
 
 	return {

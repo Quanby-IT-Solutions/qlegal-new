@@ -3,10 +3,7 @@
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
-import type {
-	ListPendingPrincipalIenQuicksignResponse,
-	UserProfile,
-} from "@repo/contracts"
+import type { ListPendingPrincipalIenQuicksignResponse, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"

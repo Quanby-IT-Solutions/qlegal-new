@@ -334,7 +334,12 @@ function CertificateCell({
 	return (
 		<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
 			{viewHref ? (
-				<a href={viewHref} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">
+				<a
+					href={viewHref}
+					target="_blank"
+					rel="noreferrer"
+					className="underline-offset-2 hover:underline"
+				>
 					{label}
 				</a>
 			) : (

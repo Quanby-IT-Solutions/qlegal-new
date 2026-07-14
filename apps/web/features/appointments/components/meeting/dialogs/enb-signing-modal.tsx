@@ -60,8 +60,7 @@ export function EnbSigningModal({
 	const [acknowledged, setAcknowledged] = React.useState(false)
 
 	const attestationRole = active?.signerRole === "witness" ? "witness" : "principal"
-	const recordFromDoconchain =
-		useDoconchainPrincipalSignature && attestationRole === "principal"
+	const recordFromDoconchain = useDoconchainPrincipalSignature
 
 	const attestationText = React.useMemo(() => {
 		if (!attestationRequired) return ENB_ACK_TEXT
@@ -88,6 +87,8 @@ export function EnbSigningModal({
 	const roleLabel = active.signerRole === "witness" ? "Witness" : "Principal"
 	const canSign = !attestationRequired || acknowledged
 	const signing = signingRequestId === active.id
+	const remainingEntries = pending.length
+	const coversAllDocs = remainingEntries > 1
 
 	return (
 		<Dialog
@@ -102,11 +103,17 @@ export function EnbSigningModal({
 				showCloseButton={false}
 			>
 				<DialogHeader className="text-left">
-					<DialogTitle>Sign notarial book entry</DialogTitle>
+					<DialogTitle>
+						{recordFromDoconchain ? "Confirm notarial book" : "Sign notarial book entry"}
+					</DialogTitle>
 					<DialogDescription className="text-sm leading-relaxed">
 						{recordFromDoconchain
-							? `Rule §4 requires each ${roleLabel.toLowerCase()} to confirm the electronic notarial book entry. Check the acknowledgment below — we will record the signature you already used on the document.`
-							: `Rule §4 requires each ${roleLabel.toLowerCase()} to electronically sign the ENB entry before the session ends. Read the acknowledgment, then draw your signature.`}
+							? coversAllDocs
+								? `Confirm once — this records your DocOnChain signature on all ${remainingEntries} notarial book entries for documents you signed.`
+								: `Check the acknowledgment below — we will record the signature you already used on the document.`
+							: coversAllDocs
+								? `Sign once — your signature applies to all ${remainingEntries} notarial book entries.`
+								: `Rule §4 requires each ${roleLabel.toLowerCase()} to electronically sign the ENB entry before the session ends. Read the acknowledgment, then draw your signature.`}
 					</DialogDescription>
 				</DialogHeader>
 

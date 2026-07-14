@@ -16,8 +16,8 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
@@ -342,8 +342,7 @@ export class CommissionHearingsService {
 			.limit(1)
 
 		const applicantName = applicant?.name?.trim() || "Applicant"
-		const applicantEmail =
-			input.recipientEmail?.trim() || applicant?.email?.trim() || null
+		const applicantEmail = input.recipientEmail?.trim() || applicant?.email?.trim() || null
 		const enaName = ena?.name?.trim() || "Electronic Notary Administrator"
 		const scheduledAtLabel = row.scheduledAt
 			? row.scheduledAt.toLocaleString("en-PH", {

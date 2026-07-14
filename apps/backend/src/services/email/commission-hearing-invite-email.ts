@@ -20,7 +20,9 @@ export function buildCommissionHearingInviteEmail(args: {
 		? [`Instructions from the ENA:`, args.instructions.trim(), ""]
 		: []
 	const headline =
-		kind === "scheduled" ? "Commission summary hearing scheduled" : "Commission summary hearing invite"
+		kind === "scheduled"
+			? "Commission summary hearing scheduled"
+			: "Commission summary hearing invite"
 	const lead =
 		kind === "scheduled"
 			? `${args.enaName} scheduled your electronic notarial commission summary hearing on Quanby Legal.`
@@ -61,8 +63,8 @@ export function buildCommissionHearingInviteEmail(args: {
               <strong style="color:#f1f5f9;">${escapeHtml(args.enaName)}</strong>
               ${
 								kind === "scheduled"
-									? " scheduled your electronic notarial commission <strong style=\"color:#f1f5f9;\">virtual summary hearing</strong>."
-									: " invited you to join your electronic notarial commission <strong style=\"color:#f1f5f9;\">virtual summary hearing</strong>."
+									? ' scheduled your electronic notarial commission <strong style="color:#f1f5f9;">virtual summary hearing</strong>.'
+									: ' invited you to join your electronic notarial commission <strong style="color:#f1f5f9;">virtual summary hearing</strong>.'
 							}
             </p>
             <p style="margin:0;"><span style="color:#8892a4;">When:</span> ${escapeHtml(whenLine)}</p>

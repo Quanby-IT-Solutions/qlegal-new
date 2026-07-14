@@ -1,8 +1,9 @@
 import { Module } from "@nestjs/common"
 
+import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
+
 import { FilesModule } from "../files/files.module"
 import { RegistryModule } from "../registry/registry.module"
-import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
 import { ComplianceAccessLogService } from "./access-log.service"
 import { ComplianceAuditController } from "./compliance-audit.controller"
 import { ComplianceAuditService } from "./compliance-audit.service"

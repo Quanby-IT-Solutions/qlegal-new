@@ -52,6 +52,7 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { isAdminRole } from "@/features/auth/lib/admin-role"
 import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
@@ -82,7 +83,6 @@ import {
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
-import { isAdminRole } from "@/features/auth/lib/admin-role"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 

@@ -42,6 +42,7 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
+import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
 import {
 	getClientAppointmentsListClassName,
 	readClientAppointmentsLayout,
@@ -53,7 +54,6 @@ import {
 	writeEnpAppointmentsLayout,
 	type EnpAppointmentsLayout,
 } from "../lib/enp-appointments-layout"
-import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
 import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
 import { AppointmentsListPagination } from "./appointments-list-pagination"
