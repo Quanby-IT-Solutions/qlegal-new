@@ -122,6 +122,7 @@ export class ComplianceDocumentNotarizedController {
 		try {
 			await this.registry.streamActIntegratedNotarizedBundle(doc.enpUserId, actId, res, {
 				download,
+				allowPasswordDecrypt: true,
 			})
 		} catch (e) {
 			if (res.headersSent) return

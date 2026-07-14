@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
-import { and, asc, count, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm"
 import type { Response } from "express"
 
 import {
@@ -81,6 +81,12 @@ function pagination(filter: ComplianceFilter): { limit: number; offset: number }
 const MEETING_FILE_PREFIX = "qlegal-file:"
 
 const registryMeetingFileIdSql = sql<string>`nullif(split_part(split_part(${registryActs.description}, ${MEETING_FILE_PREFIX}, 2), '|', 1), '')`
+
+function resolvedAppointmentIdSql() {
+	return sql<
+		string | null
+	>`coalesce(${quicksignProjects.appointmentId}, ${registryActs.appointmentId})`
+}
 
 function meetingFileIdFromDescription(description: string | null | undefined): string | null {
 	if (!description?.trim()) return null
@@ -176,10 +182,7 @@ function notarizedDocumentViewability(row: {
 		}
 	}
 	if (!row.notarizedFileObjectId) {
-		return {
-			canViewDocument: false,
-			notViewableReason: "The notarized PDF has not been archived into file storage yet.",
-		}
+		return { canViewDocument: true, notViewableReason: null }
 	}
 	return { canViewDocument: true, notViewableReason: null }
 }
@@ -380,6 +383,7 @@ export class ComplianceAuditService {
 		if (filter.scStatus) conditions.push(eq(registryActs.scStatus, filter.scStatus))
 		const { limit, offset } = pagination(filter)
 		const rawLimit = Math.max(200, limit + offset)
+		const resolvedAppointmentId = resolvedAppointmentIdSql()
 
 		const rows = await db
 			.select({
@@ -399,7 +403,7 @@ export class ComplianceAuditService {
 				quicksignStatus: quicksignProjects.status,
 				quicksignCompletedAt: quicksignProjects.completedAt,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-				appointmentId: quicksignProjects.appointmentId,
+				appointmentId: resolvedAppointmentId,
 				appointmentStatus: appointments.status,
 				enbSigningStatus: appointments.enbSigningStatus,
 			})
@@ -412,15 +416,17 @@ export class ComplianceAuditService {
 					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
 				)
 			)
-			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.leftJoin(appointments, eq(appointments.id, resolvedAppointmentId))
 			.where(conditions.length ? and(...conditions) : undefined)
+			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
 			.limit(rawLimit)
 
 		const mapped = await Promise.all(rows.map(row => this.mapNotarizedDocumentRowWithStorage(row)))
-		return mapped.filter(doc => doc.canViewDocument).slice(offset, offset + limit)
+		return mapped.slice(offset, offset + limit)
 	}
 
 	async getNotarizedDocument(id: string): Promise<NotarizedDocument> {
+		const resolvedAppointmentId = resolvedAppointmentIdSql()
 		const [row] = await db
 			.select({
 				id: registryActs.id,
@@ -439,7 +445,7 @@ export class ComplianceAuditService {
 				quicksignStatus: quicksignProjects.status,
 				quicksignCompletedAt: quicksignProjects.completedAt,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
-				appointmentId: quicksignProjects.appointmentId,
+				appointmentId: resolvedAppointmentId,
 				appointmentStatus: appointments.status,
 				enbSigningStatus: appointments.enbSigningStatus,
 			})
@@ -452,7 +458,7 @@ export class ComplianceAuditService {
 					eq(quicksignProjects.enpUserId, registryActs.enpUserId)
 				)
 			)
-			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
+			.leftJoin(appointments, eq(appointments.id, resolvedAppointmentId))
 			.where(eq(registryActs.id, id))
 			.limit(1)
 		if (!row) throw new NotFoundException("Notarized document not found")

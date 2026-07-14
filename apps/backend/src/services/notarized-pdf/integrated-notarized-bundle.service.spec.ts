@@ -24,6 +24,7 @@ describe("IntegratedNotarizedBundleService", () => {
 				notarizedPdf: Buffer.alloc(0),
 				certificateOfCompletionPdf: null,
 				notarialCertificatePdf: null,
+				documentPassword: null,
 				title: "Deed of Sale",
 				actNumber: "ACT-2026-001",
 				documentCode: null,
@@ -37,6 +38,7 @@ describe("IntegratedNotarizedBundleService", () => {
 			notarizedPdf: await createPdf(2),
 			certificateOfCompletionPdf: await createPdf(1),
 			notarialCertificatePdf: null,
+			documentPassword: null,
 			title: "Deed of Sale",
 			actNumber: "ACT-2026-001",
 			documentCode: null,
@@ -53,6 +55,7 @@ describe("IntegratedNotarizedBundleService", () => {
 			notarizedPdf: await createPdf(1),
 			certificateOfCompletionPdf: null,
 			notarialCertificatePdf: null,
+			documentPassword: null,
 			title: "SPA: Lot #12.pdf",
 			actNumber: "ACT-2026-001",
 			documentCode: null,
@@ -67,6 +70,7 @@ describe("IntegratedNotarizedBundleService", () => {
 			notarizedPdf: await createPdf(1),
 			certificateOfCompletionPdf: null,
 			notarialCertificatePdf: null,
+			documentPassword: null,
 			title: "Acknowledgment",
 			actNumber: null,
 			documentCode: null,
@@ -75,5 +79,36 @@ describe("IntegratedNotarizedBundleService", () => {
 
 		expect(result.warnings.join(" ")).toContain("review copy")
 		expect(result.warnings.join(" ")).toContain("authoritative DocOnChain-signed artifact")
+	})
+
+	it("rejects encrypted notarized PDFs when no document password is stored", async () => {
+		await expect(
+			service.buildBundle({
+				notarizedPdf: Buffer.from("%PDF-1.7\n/Encrypt\n"),
+				certificateOfCompletionPdf: null,
+				notarialCertificatePdf: null,
+				documentPassword: null,
+				title: "Acknowledgment",
+				actNumber: "ACT-2026-001",
+				documentCode: null,
+				doconchainProjectUuid: "project-uuid",
+			})
+		).rejects.toThrow("password-protected")
+	})
+
+	it("does not auto-decrypt encrypted notarized PDFs unless the route opts in", async () => {
+		await expect(
+			service.buildBundle({
+				notarizedPdf: Buffer.from("%PDF-1.7\n/Encrypt\n"),
+				certificateOfCompletionPdf: null,
+				notarialCertificatePdf: null,
+				documentPassword: "test-pass-12",
+				allowPasswordDecrypt: false,
+				title: "Acknowledgment",
+				actNumber: "ACT-2026-001",
+				documentCode: null,
+				doconchainProjectUuid: "project-uuid",
+			})
+		).rejects.toThrow("cannot auto-decrypt")
 	})
 })
