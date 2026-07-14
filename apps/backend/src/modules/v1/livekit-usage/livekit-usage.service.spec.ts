@@ -1,5 +1,7 @@
 import type { WebhookEvent } from "livekit-server-sdk"
 
+import { LivekitUsageService } from "./livekit-usage.service"
+
 const mockInsert = jest.fn()
 const mockSelect = jest.fn()
 const mockUpdate = jest.fn()
@@ -24,7 +26,12 @@ jest.mock("@orpc/server", () => ({
 }))
 
 jest.mock("@repo/db/schema", () => ({
-	appointments: { id: "appointments.id", enpUserId: "appointments.enp_user_id", title: "appointments.title", scheduledAt: "appointments.scheduled_at" },
+	appointments: {
+		id: "appointments.id",
+		enpUserId: "appointments.enp_user_id",
+		title: "appointments.title",
+		scheduledAt: "appointments.scheduled_at",
+	},
 	livekitParticipantSessions: {
 		id: "livekit_participant_sessions.id",
 		sessionRoomId: "livekit_participant_sessions.session_room_id",
@@ -75,8 +82,6 @@ const mockResolve = jest.fn()
 jest.mock("./lib/livekit-room-resolve", () => ({
 	resolveAppointmentRoom: (...args: unknown[]) => mockResolve(...args),
 }))
-
-import { LivekitUsageService } from "./livekit-usage.service"
 
 function webhookInsertChain(returningRows: unknown[]) {
 	const returning = jest.fn().mockResolvedValue(returningRows)

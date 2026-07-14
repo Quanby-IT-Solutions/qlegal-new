@@ -61,10 +61,10 @@ export function CommissionHearingInviteDialog({
 			const inviteUrl = toAbsoluteInviteUrl(result.inviteUrl)
 			setLastInviteUrl(inviteUrl)
 			if (sendEmail) {
-				toast.success(`Invite prepared for ${email}`)
+				toast.success(`Invite emailed to ${email}. A Messages notification was also sent.`)
 			} else {
 				await navigator.clipboard.writeText(inviteUrl)
-				toast.success("Invite link copied to clipboard")
+				toast.success("Invite link copied. A Messages notification was also sent to the applicant.")
 			}
 		} catch (error) {
 			toast.error(
@@ -94,7 +94,8 @@ export function CommissionHearingInviteDialog({
 				<DialogHeader>
 					<DialogTitle>Invite applicant</DialogTitle>
 					<DialogDescription>
-						Send or copy the applicant&apos;s dedicated commission hearing lobby link.
+						Email the applicant and post the hearing lobby link to their Quanby Legal Messages inbox.
+						You can also copy the link manually.
 					</DialogDescription>
 				</DialogHeader>
 

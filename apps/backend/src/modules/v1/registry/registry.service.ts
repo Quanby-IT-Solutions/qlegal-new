@@ -1052,6 +1052,12 @@ export class RegistryService {
 						})
 						.where(eq(registryActs.id, existingAct.id))
 					this.scheduleEnbBackup(existingAct.id)
+					void this.tryPersistNotarizedPdfUrl(
+						args.enpUserId,
+						existingAct.id,
+						link.fileObjectId,
+						args.appointmentId
+					)
 					skipped++
 					continue
 				}
@@ -1104,6 +1110,12 @@ export class RegistryService {
 						})
 						.where(eq(registryActs.id, existingBeforeInsert.id))
 					this.scheduleEnbBackup(existingBeforeInsert.id)
+					void this.tryPersistNotarizedPdfUrl(
+						args.enpUserId,
+						existingBeforeInsert.id,
+						candidate.link.fileObjectId,
+						args.appointmentId
+					)
 					skipped++
 					continue
 				}
@@ -1147,6 +1159,12 @@ export class RegistryService {
 				created++
 				if (inserted) {
 					this.scheduleEnbBackup(inserted.id)
+					void this.tryPersistNotarizedPdfUrl(
+						args.enpUserId,
+						inserted.id,
+						candidate.link.fileObjectId,
+						args.appointmentId
+					)
 					void this.tryScSyncRegistryActAfterInsert({
 						enpUserId: args.enpUserId,
 						row: inserted,
@@ -1176,10 +1194,15 @@ export class RegistryService {
 	private async tryPersistNotarizedPdfUrl(
 		enpUserId: string,
 		actId: string,
-		documentFileObjectId: string
+		documentFileObjectId: string,
+		appointmentId?: string | null
 	): Promise<void> {
 		try {
-			const url = await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)
+			const url = await this.resolveNotarizedPdfUrlForRegistryAct(
+				enpUserId,
+				documentFileObjectId,
+				appointmentId
+			)
 			if (!url) return
 			await db
 				.update(registryActs)
@@ -1190,6 +1213,28 @@ export class RegistryService {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Notarized PDF backfill skipped for act ${actId}: ${msg.slice(0, 160)}`)
 		}
+	}
+
+	/**
+	 * Backfill the sealed notarized PDF URL onto an existing registry act so the
+	 * ledger stops reporting "pending upload to ENF" once the document is sealed.
+	 * Idempotent and safe to call repeatedly (no-op when the URL is already set or
+	 * the sealed PDF is not yet retrievable from DocOnChain).
+	 */
+	async ensureNotarizedDocumentUrlForDocument(
+		enpUserId: string,
+		documentFileObjectId: string,
+		appointmentId?: string | null
+	): Promise<void> {
+		const fileObjectId = documentFileObjectId.trim()
+		if (!fileObjectId) return
+		const act = await this.findRegistryActForDocument({
+			enpUserId,
+			fileObjectId,
+			appointmentId: appointmentId ?? null,
+		})
+		if (!act || act.documentUrl?.trim()) return
+		await this.tryPersistNotarizedPdfUrl(enpUserId, act.id, fileObjectId, appointmentId ?? null)
 	}
 
 	/**

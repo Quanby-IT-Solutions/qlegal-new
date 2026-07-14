@@ -1,8 +1,14 @@
 /**
- * Dev-only: extend the government-ID expiry for specific accounts so the expiry
- * validation stops blocking them (and restore identity if it was already expired).
+ * Dev-only: stop identity/ID expiry from blocking specific test accounts.
  *
- * This edits data only — it does NOT weaken the compliance check in code.
+ * There are two independent expiry clocks; this resets BOTH for the targeted accounts:
+ *   1. Government-ID expiry  -> `government_id_valid_until` pushed +N years.
+ *   2. KYC re-verification window (`KYC_VERIFICATION_VALIDITY_DAYS`, default 14 days)
+ *      -> `identity_verified_at` set to a FUTURE date so its age never exceeds the
+ *         window, keeping `identity_status = 'verified'`.
+ *
+ * This edits data only — it does NOT weaken the compliance check in code, and it
+ * only touches the accounts you name (allowlist or CLI args).
  *
  * Usage (from repo root):
  *   pnpm -F @repo/db db:extend-gov-id
@@ -24,9 +30,13 @@ import { createDBClient } from "../src/client.js"
 import { clientProfiles, enpProfiles, users } from "../src/schema.js"
 
 /** Default accounts to unblock when no emails are passed on the CLI. */
-const DEFAULT_EMAILS = ["mavismontesor@gmail.com", "cmontesor122@gmail.com"]
+const DEFAULT_EMAILS = [
+	"mavismontesor@gmail.com",
+	"cmontesor122@gmail.com",
+	"07101471@dwc-legazpi.edu",
+]
 
-/** How far into the future to push the government-ID expiry (years). */
+/** How far into the future to push the expiry dates (years). */
 const EXTENSION_YEARS = 5
 
 function assertDevOnly(): void {
@@ -63,11 +73,15 @@ async function main(): Promise<void> {
 			continue
 		}
 
-		const sharedUpdate = {
+		// Reset both expiry clocks: government-ID date AND the KYC re-verification
+		// window (future identity_verified_at keeps its age under the validity window).
+		const profileUpdate = {
+			identityStatus: "verified" as const,
+			identityVerifiedAt: validUntil,
+			identityLastExpiredAt: null,
 			governmentIdValidUntil: validUntil,
 			governmentIdExpiryNoticeDismissals: [] as string[],
 			governmentIdExpiryNoticeSnoozeUntil: null,
-			identityLastExpiredAt: null,
 			updatedAt: now,
 		}
 
@@ -78,19 +92,8 @@ async function main(): Promise<void> {
 			.limit(1)
 
 		if (enp) {
-			// If a prior expiry reset the identity, restore it so notarial acts work again.
-			const restore =
-				enp.identityStatus !== "verified"
-					? { identityStatus: "verified" as const, identityVerifiedAt: enp.identityVerifiedAt ?? now }
-					: {}
-			await db
-				.update(enpProfiles)
-				.set({ ...sharedUpdate, ...restore })
-				.where(eq(enpProfiles.userId, user.id))
-			console.log(
-				`- ENP  ${email}: government ID valid until ${validUntil.toISOString().slice(0, 10)}` +
-					(Object.keys(restore).length ? " (identity restored to verified)" : "")
-			)
+			await db.update(enpProfiles).set(profileUpdate).where(eq(enpProfiles.userId, user.id))
+			console.log(`- ENP    ${email}: identity verified, both expiries pushed to ${validUntil.toISOString().slice(0, 10)}`)
 		}
 
 		const [client] = await db
@@ -100,21 +103,8 @@ async function main(): Promise<void> {
 			.limit(1)
 
 		if (client) {
-			const restore =
-				client.identityStatus !== "verified"
-					? {
-							identityStatus: "verified" as const,
-							identityVerifiedAt: client.identityVerifiedAt ?? now,
-						}
-					: {}
-			await db
-				.update(clientProfiles)
-				.set({ ...sharedUpdate, ...restore })
-				.where(eq(clientProfiles.userId, user.id))
-			console.log(
-				`- Client ${email}: government ID valid until ${validUntil.toISOString().slice(0, 10)}` +
-					(Object.keys(restore).length ? " (identity restored to verified)" : "")
-			)
+			await db.update(clientProfiles).set(profileUpdate).where(eq(clientProfiles.userId, user.id))
+			console.log(`- Client ${email}: identity verified, both expiries pushed to ${validUntil.toISOString().slice(0, 10)}`)
 		}
 
 		if (!enp && !client) {

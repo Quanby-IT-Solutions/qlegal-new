@@ -5,7 +5,13 @@ import Link from "next/link"
 
 import type { LivekitUsageEnpListResult } from "@repo/contracts"
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Label } from "@/core/components/ui/label"
 import {
 	Select,
@@ -23,8 +29,8 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import {
-	type LivekitUsagePeriod,
 	useEnpLivekitUsageQuery,
+	type LivekitUsagePeriod,
 } from "@/features/dashboard/api/livekit-usage.hooks"
 
 function formatPhp(amount: number): string {
@@ -83,10 +89,7 @@ export function EnpSessionUsageCard() {
 					<Label htmlFor="usage-period" className="text-xs">
 						Period
 					</Label>
-					<Select
-						value={period}
-						onValueChange={value => setPeriod(value as LivekitUsagePeriod)}
-					>
+					<Select value={period} onValueChange={value => setPeriod(value as LivekitUsagePeriod)}>
 						<SelectTrigger id="usage-period" className="w-full">
 							<SelectValue placeholder="All time" />
 						</SelectTrigger>
@@ -119,9 +122,7 @@ export function EnpSessionUsageCard() {
 							</div>
 							<div className="rounded-lg border p-3">
 								<p className="text-muted-foreground text-xs">Estimated cost</p>
-								<p className="text-lg font-semibold">
-									{formatPhp(summary?.estimatedCostPhp ?? 0)}
-								</p>
+								<p className="text-lg font-semibold">{formatPhp(summary?.estimatedCostPhp ?? 0)}</p>
 							</div>
 						</div>
 
@@ -157,8 +158,7 @@ export function EnpSessionUsageCard() {
 												{row.totalBillableMinutes}
 												{row.egressBillableMinutes > 0 ? (
 													<span className="text-muted-foreground ml-1 text-xs">
-														({row.webrtcBillableMinutes} conn + {row.egressBillableMinutes}{" "}
-														egress)
+														({row.webrtcBillableMinutes} conn + {row.egressBillableMinutes} egress)
 													</span>
 												) : null}
 											</TableCell>

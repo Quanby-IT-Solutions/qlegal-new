@@ -5,8 +5,8 @@ export default function FindNotaryLoading() {
 	return (
 		<div className="space-y-6">
 			<PageHeader
-				title="Book Notarization"
-				description="Upload documents for notarization or search for an electronic notary public. Choose remote (REN) or in-person (IEN) review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
+				title="Book Appointment"
+				description="Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN) or in-person (IEN) review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
 			/>
 			<BookNotarizationSkeleton />
 		</div>

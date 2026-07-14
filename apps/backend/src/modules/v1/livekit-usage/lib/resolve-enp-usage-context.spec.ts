@@ -1,3 +1,12 @@
+import { ORPCError } from "@orpc/server"
+import type { UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+
+import { isAdminRole, resolveEnpUsageContext } from "./resolve-enp-usage-context"
+
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "enp_profiles.user_id" },
 }))
@@ -10,21 +19,11 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
-import type { Request } from "express"
-import { ORPCError } from "@orpc/server"
-import type { UserSession } from "@thallesp/nestjs-better-auth"
-
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 	},
 }))
-
-import { db } from "@/common/database/database.client"
-
-import { isAdminRole, resolveEnpUsageContext } from "./resolve-enp-usage-context"
 
 describe("resolveEnpUsageContext", () => {
 	const req = {} as Request

@@ -112,7 +112,9 @@ function EnpSessionsDialog({
 										<TableCell className="text-right">{session.participantCount}</TableCell>
 										<TableCell className="text-right">{session.webrtcBillableMinutes}</TableCell>
 										<TableCell className="text-right">{session.egressBillableMinutes}</TableCell>
-										<TableCell className="text-right">{formatPhp(session.estimatedCostPhp)}</TableCell>
+										<TableCell className="text-right">
+											{formatPhp(session.estimatedCostPhp)}
+										</TableCell>
 									</TableRow>
 								))}
 							</TableBody>
@@ -163,7 +165,9 @@ export function AdminLivekitUsageContent() {
 					{usageQ.isLoading ? (
 						<p className="text-muted-foreground text-sm">Loading usage…</p>
 					) : rows.length === 0 ? (
-						<p className="text-muted-foreground text-sm">No finalized session usage for this month.</p>
+						<p className="text-muted-foreground text-sm">
+							No finalized session usage for this month.
+						</p>
 					) : (
 						<Table>
 							<TableHeader>

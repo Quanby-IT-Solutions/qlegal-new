@@ -57,13 +57,22 @@ export function LobbyHypervergeLivenessCheck({
 				returnShell?: "site" | "admin"
 				returnPath?: string
 				guestInviteToken?: string
-			}) => Promise<{ redirectUrl?: string | null }>
+			}) => Promise<{
+				redirectUrl?: string | null
+				alreadyVerified?: boolean
+			}>
 			const result = await startMutate({
 				appointmentId,
 				returnShell,
 				...(returnPath ? { returnPath } : {}),
 				...(guestInviteToken ? { guestInviteToken } : {}),
 			})
+			if (result.alreadyVerified) {
+				toast.success("Identity check complete")
+				await statusQ.refetch()
+				onVerifiedChange(true)
+				return
+			}
 			if (!result.redirectUrl) {
 				throw new Error("No redirect URL returned from HyperVerge")
 			}

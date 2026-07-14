@@ -4,7 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { useNextStep } from "nextstepjs"
 
-import { hasCompletedTour } from "@/features/guided-tours/lib/tour-completion"
+import { hasCompletedTour, markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { CLIENT_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 /**
@@ -33,6 +33,11 @@ export function ClientDashboardTourLauncher() {
 			if (isVisible) {
 				window.clearInterval(interval)
 				startedRef.current = true
+				// Mark as seen the moment it auto-starts so it never re-launches on a
+				// later login, even if the user dismisses it without pressing Skip/Done
+				// (navigating away, refreshing, pressing Escape, etc.). The header
+				// "Portal guide" button still replays it on demand (it resets the flag).
+				markTourCompleted(CLIENT_DASHBOARD_TOUR)
 				startNextStep(CLIENT_DASHBOARD_TOUR)
 				return
 			}

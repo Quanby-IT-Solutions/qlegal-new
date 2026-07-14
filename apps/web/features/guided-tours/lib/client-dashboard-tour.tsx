@@ -31,18 +31,10 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.pen,
-			title: "Book Notarization",
+			title: "Book Appointment",
 			content:
-				"Start a new notarization here. Upload your document and choose a remote (REN) video session or in-person (IEN) signing with a certified notary.",
+				"Start a new notarization here. Upload documents, review quotes, and open the Appointments tab to view, join, and track your sessions.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
-		},
-		{
-			...navStepOptions,
-			icon: tourIcon.calendar,
-			title: "Appointments",
-			content:
-				"View, schedule, and join your notarization sessions. Track upcoming, active, and completed appointments, and enter meetings when they start.",
-			selector: `#${tourAnchors.sidebarAppointments}`,
 		},
 		{
 			...navStepOptions,

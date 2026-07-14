@@ -1,8 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql, sum } from "drizzle-orm"
 import type { WebhookEvent } from "livekit-server-sdk"
 
-import { db } from "@/common/database/database.client"
 import {
 	appointments,
 	livekitParticipantSessions,
@@ -12,22 +12,19 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { ORPCError } from "@orpc/server"
 
-import {
-	computeLiveKitRoomCost,
-	liveKitCostRatesFromEnv,
-} from "./lib/livekit-cost"
 import {
 	billableMinutesFromDateRange,
 	billableMinutesFromSeconds,
 } from "./lib/livekit-billable-minutes"
+import { computeLiveKitRoomCost, liveKitCostRatesFromEnv } from "./lib/livekit-cost"
+import { resolveAppointmentRoom } from "./lib/livekit-room-resolve"
 import {
 	listSessionRoomIdsNeedingReconcile,
 	reconcileParticipantSessionsFromRoom,
 } from "./lib/livekit-usage-reconcile"
-import { resolveAppointmentRoom } from "./lib/livekit-room-resolve"
 
 type ParticipantRole = "enp" | "client" | "guest_signer" | "admin_host" | "unknown"
 
@@ -166,10 +163,7 @@ async function participantCountsBySessionRoom(
 	return new Map(counts.map(row => [row.sessionRoomId, Number(row.count ?? 0)]))
 }
 
-function mapUsageRowsToAppointments(
-	rows: EnpUsageRow[],
-	countsByRoom: Map<string, number>
-) {
+function mapUsageRowsToAppointments(rows: EnpUsageRow[], countsByRoom: Map<string, number>) {
 	return rows.map(row => ({
 		appointmentId: row.appointmentId,
 		title: row.title,
@@ -534,9 +528,7 @@ export class LivekitUsageService {
 				await this.finalizeRoomUsage(row.sessionRoomId)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`LiveKit usage backfill failed for room ${row.sessionRoomId}: ${msg}`
-				)
+				this.log.warn(`LiveKit usage backfill failed for room ${row.sessionRoomId}: ${msg}`)
 			}
 		}
 	}

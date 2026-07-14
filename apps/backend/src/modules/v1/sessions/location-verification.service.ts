@@ -11,7 +11,13 @@ import type {
 	VerifyLocationInput,
 	VerifyLocationResult,
 } from "@repo/contracts"
-import { appointments, auditEvents } from "@repo/db/schema"
+import {
+	appointments,
+	auditEvents,
+	commissionHearingOppositions,
+	commissionHearingRooms,
+	enpCommissionApplications,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
@@ -398,7 +404,11 @@ export class LocationVerificationService {
 	/** Caller must be a party (or guest signer) for the appointment they claim to be verifying. */
 	private async assertAppointmentAccess(userId: string, appointmentId: string): Promise<void> {
 		const [apt] = await db
-			.select({ enpUserId: appointments.enpUserId, clientUserId: appointments.clientUserId })
+			.select({
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				kind: appointments.kind,
+			})
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
@@ -409,6 +419,47 @@ export class LocationVerificationService {
 
 		const isParty = userId === apt.enpUserId || userId === apt.clientUserId
 		if (isParty) return
+
+		if (apt.kind === "commission_hearing") {
+			const [hearingParty] = await db
+				.select({
+					enaUserId: commissionHearingRooms.enaUserId,
+					applicantUserId: commissionHearingRooms.applicantUserId,
+				})
+				.from(enpCommissionApplications)
+				.innerJoin(
+					commissionHearingRooms,
+					eq(commissionHearingRooms.applicationId, enpCommissionApplications.id)
+				)
+				.where(eq(enpCommissionApplications.summaryHearingAppointmentId, appointmentId))
+				.limit(1)
+			if (
+				hearingParty &&
+				(hearingParty.enaUserId === userId || hearingParty.applicantUserId === userId)
+			) {
+				return
+			}
+
+			const [oppositor] = await db
+				.select({ id: commissionHearingOppositions.id })
+				.from(commissionHearingOppositions)
+				.innerJoin(
+					commissionHearingRooms,
+					eq(commissionHearingRooms.id, commissionHearingOppositions.hearingRoomId)
+				)
+				.innerJoin(
+					enpCommissionApplications,
+					eq(enpCommissionApplications.id, commissionHearingRooms.applicationId)
+				)
+				.where(
+					and(
+						eq(enpCommissionApplications.summaryHearingAppointmentId, appointmentId),
+						eq(commissionHearingOppositions.oppositorUserId, userId)
+					)
+				)
+				.limit(1)
+			if (oppositor) return
+		}
 
 		// Guests still need a recent location audit row; we permit verification without
 		// matching them to the appointment row directly (the lobby gate already

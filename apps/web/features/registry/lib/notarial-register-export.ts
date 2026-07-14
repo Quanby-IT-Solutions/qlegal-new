@@ -131,7 +131,7 @@ function resolveIncompleteColumn(act: RegistryAct): string {
 	if (act.pdfUploadPending) {
 		return "Not completed: notarized electronic document pending upload to ENF"
 	}
-	return "—"
+	return "Act completed"
 }
 
 /** Col. 11 — inspect/copy (and CTC) requests; separate ENB transactions when fees apply. */

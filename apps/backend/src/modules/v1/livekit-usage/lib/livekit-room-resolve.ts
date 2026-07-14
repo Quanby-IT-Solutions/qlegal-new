@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm"
 
-import { db } from "@/common/database/database.client"
 import { appointments, sessionRooms } from "@repo/db/schema"
+
+import { db } from "@/common/database/database.client"
 
 import { parseAppointmentIdFromRoomName } from "./livekit-room-name"
 

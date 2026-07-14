@@ -22,7 +22,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			icon: tourIcon.calendar,
 			title: "Go to Appointments",
 			content:
-				"Your confirmed remote booking shows here in Book Notarization. Open Appointments to reach the scheduled session.",
+				"Your confirmed remote booking shows here in Book Appointment. Open the Appointments tab to reach the scheduled session.",
 			selector: `#${tourAnchors.renPrincipalGoToAppts}`,
 			side: "left",
 		},
