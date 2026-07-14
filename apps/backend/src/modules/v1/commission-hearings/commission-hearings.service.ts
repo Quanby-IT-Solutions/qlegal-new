@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, or } from "drizzle-orm"
@@ -16,6 +16,8 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
+import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
@@ -24,7 +26,9 @@ import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
+import { publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { MessagesService } from "@/modules/v1/messages/messages.service"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -102,7 +106,9 @@ export class CommissionHearingsService {
 		private readonly livekit: LiveKitTokenService,
 		private readonly egress: LiveKitEgressService,
 		private readonly hitpay: HitpayService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly messages: MessagesService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
 	async getOne(ctx: QlegalSessionContext, id: string): Promise<CommissionHearingDto> {
@@ -309,7 +315,7 @@ export class CommissionHearingsService {
 
 	async inviteApplicant(ctx: QlegalSessionContext, input: InviteApplicantInput) {
 		assertCommissionHearingAdminRole(ctx)
-		await this.getRoomForEna(ctx, input.id)
+		const row = await this.getRoomForEna(ctx, input.id)
 		const token = randomBytes(24).toString("base64url")
 		const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
 		await db
@@ -321,7 +327,64 @@ export class CommissionHearingsService {
 			})
 			.where(eq(commissionHearingRooms.id, input.id))
 
-		const inviteUrl = `/commission-hearings/${input.id}/lobby?invite=${encodeURIComponent(token)}`
+		const relativeLobbyPath = `/commission-hearings/${input.id}/lobby?invite=${encodeURIComponent(token)}`
+		const inviteUrl = `${publicAppUrl().replace(/\/$/, "")}${relativeLobbyPath}`
+
+		const [applicant] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, row.applicantUserId))
+			.limit(1)
+		const [ena] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, row.enaUserId))
+			.limit(1)
+
+		const applicantName = applicant?.name?.trim() || "Applicant"
+		const applicantEmail =
+			input.recipientEmail?.trim() || applicant?.email?.trim() || null
+		const enaName = ena?.name?.trim() || "Electronic Notary Administrator"
+		const scheduledAtLabel = row.scheduledAt
+			? row.scheduledAt.toLocaleString("en-PH", {
+					dateStyle: "full",
+					timeStyle: "short",
+				})
+			: null
+
+		try {
+			await this.messages.postCommissionHearingInviteSystemMessage({
+				applicantUserId: row.applicantUserId,
+				enaName,
+				lobbyUrl: inviteUrl,
+				scheduledAtLabel,
+				kind: "join",
+			})
+		} catch (error) {
+			this.log.warn(
+				`Could not post hearing invite DM for room ${input.id}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+
+		if (input.sendEmail) {
+			if (!applicantEmail) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Applicant email is required to send the hearing invite.",
+				})
+			}
+			const invite = buildCommissionHearingInviteEmail({
+				applicantName,
+				enaName,
+				scheduledAtLabel,
+				lobbyUrl: inviteUrl,
+				instructions: row.instructions,
+				kind: "join",
+			})
+			await this.email.sendQuicksignSessionInvite(applicantEmail, invite)
+		}
+
 		return { inviteUrl, expiresAt: expiresAt.toISOString() }
 	}
 

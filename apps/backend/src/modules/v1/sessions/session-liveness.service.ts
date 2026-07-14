@@ -6,6 +6,9 @@ import { and, desc, eq } from "drizzle-orm"
 import {
 	appointments,
 	clientProfiles,
+	commissionHearingOppositions,
+	commissionHearingRooms,
+	enpCommissionApplications,
 	enpProfiles,
 	hypervergeTransactions,
 	livenessValidations,
@@ -72,6 +75,47 @@ export class SessionLivenessService {
 			.limit(1)
 		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		if (apt.clientUserId === userId || apt.enpUserId === userId) return apt
+
+		if (apt.kind === "commission_hearing") {
+			const [hearingParty] = await db
+				.select({
+					enaUserId: commissionHearingRooms.enaUserId,
+					applicantUserId: commissionHearingRooms.applicantUserId,
+				})
+				.from(enpCommissionApplications)
+				.innerJoin(
+					commissionHearingRooms,
+					eq(commissionHearingRooms.applicationId, enpCommissionApplications.id)
+				)
+				.where(eq(enpCommissionApplications.summaryHearingAppointmentId, appointmentId))
+				.limit(1)
+			if (
+				hearingParty &&
+				(hearingParty.enaUserId === userId || hearingParty.applicantUserId === userId)
+			) {
+				return apt
+			}
+
+			const [oppositor] = await db
+				.select({ id: commissionHearingOppositions.id })
+				.from(commissionHearingOppositions)
+				.innerJoin(
+					commissionHearingRooms,
+					eq(commissionHearingRooms.id, commissionHearingOppositions.hearingRoomId)
+				)
+				.innerJoin(
+					enpCommissionApplications,
+					eq(enpCommissionApplications.id, commissionHearingRooms.applicationId)
+				)
+				.where(
+					and(
+						eq(enpCommissionApplications.summaryHearingAppointmentId, appointmentId),
+						eq(commissionHearingOppositions.oppositorUserId, userId)
+					)
+				)
+				.limit(1)
+			if (oppositor) return apt
+		}
 
 		const [room] = await db
 			.select({ id: sessionRooms.id })
@@ -240,7 +284,7 @@ export class SessionLivenessService {
 		returnShell: "site" | "admin" = "site",
 		returnPathOverride?: string
 	): Promise<StartDto> {
-		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
+		const apt = await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
 		const transactionId = generateLivenessTransactionId(userId)
 		const trimmedGuest = guestInviteToken?.trim()
@@ -287,9 +331,77 @@ export class SessionLivenessService {
 			})
 		}
 
-		const referenceImage = await this.resolveReferenceInputImage(userId)
+		let referenceImage = await this.resolveReferenceInputImage(userId)
+		// Oversized base64 face refs can make HyperVerge hosted link-kyc crash mid-launch.
+		if (referenceImage && referenceImage.length > 1_500_000) {
+			this.logger.warn(
+				`Dropping oversized KYC face reference for user ${userId} (${referenceImage.length} chars)`
+			)
+			referenceImage = null
+		}
 
 		const now = new Date()
+		const workflowId = this.hypervergeLiveness.livenessWorkflowId()
+
+		/**
+		 * workflow_liveness is a face-match flow that needs `inputImage`. Starting link-kyc
+		 * without it still returns a URL, but HyperVerge then shows "Unexpected error".
+		 * Commission-hearing ENA hosts are platform admins who often have no KYC face on file —
+		 * record an authenticated-host pass instead of opening a broken hosted session.
+		 */
+		if (!referenceImage) {
+			if (platformIdentityAllowed && apt.kind === "commission_hearing") {
+				const decision: LivenessDecisionResult = {
+					isLive: true,
+					actionPassed: true,
+					isApproved: true,
+					message:
+						"Commission hearing host verified via authenticated platform-admin session (no KYC face reference for HyperVerge face-match).",
+					qualityIssues: [],
+					liveFaceValue: "unknown",
+					summaryAction: "pass",
+				}
+				try {
+					await db.insert(livenessValidations).values({
+						id: randomUUID(),
+						userId,
+						appointmentId,
+						transactionId,
+						status: "pass",
+						attemptNumber: 1,
+						decisionJson: decision,
+						errorMessage: null,
+						createdAt: now,
+						updatedAt: now,
+					})
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					if (msg.includes("liveness_validations") || msg.includes("does not exist")) {
+						throw new ORPCError("INTERNAL_SERVER_ERROR", {
+							message:
+								"Session liveness is not set up in the database yet. Run `pnpm db:push` from the repo root, then restart the API.",
+						})
+					}
+					throw e
+				}
+				this.logger.log(
+					`Hearing host liveness auto-pass userId=${userId} appointmentId=${appointmentId}`
+				)
+				return {
+					redirectUrl: null,
+					transactionId,
+					workflowId: "commission_hearing_host",
+					alreadyVerified: true,
+				}
+			}
+
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: trimmedGuest
+					? "Complete government ID verification first so we can confirm your face, then run the liveness check again."
+					: "Complete identity verification on your Profile first so we have a face reference for the liveness check, then try again.",
+			})
+		}
+
 		try {
 			await db.insert(livenessValidations).values({
 				id: randomUUID(),
@@ -312,7 +424,6 @@ export class SessionLivenessService {
 			throw e
 		}
 
-		const workflowId = this.hypervergeLiveness.livenessWorkflowId()
 		const baseAttempt = {
 			workflowId,
 			transactionId,
@@ -322,21 +433,12 @@ export class SessionLivenessService {
 
 		let startUrl: string
 		try {
-			if (referenceImage) {
-				startUrl = await this.launchHostedWorkflow({
-					...baseAttempt,
-					validateWorkflowInputs: "yes",
-					allowEmptyWorkflowInputs: "yes",
-					inputs: { inputImage: referenceImage },
-				})
-			} else {
-				// Selfie-only workflow_liveness when no face reference is on file.
-				startUrl = await this.launchHostedWorkflow({
-					...baseAttempt,
-					validateWorkflowInputs: "no",
-					allowEmptyWorkflowInputs: "yes",
-				})
-			}
+			startUrl = await this.launchHostedWorkflow({
+				...baseAttempt,
+				validateWorkflowInputs: "yes",
+				allowEmptyWorkflowInputs: "yes",
+				inputs: { inputImage: referenceImage },
+			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			if (!identityVerified) {
@@ -350,7 +452,7 @@ export class SessionLivenessService {
 			})
 		}
 
-		return { redirectUrl: startUrl, transactionId, workflowId }
+		return { redirectUrl: startUrl, transactionId, workflowId, alreadyVerified: false }
 	}
 
 	async getSessionLivenessStatus(

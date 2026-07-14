@@ -65,6 +65,12 @@ export type QlegalServerToClientEvents = {
 	"session:meeting-signing-updated": (payload: MeetingSigningWsEvent) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
+	/** Commission hearing: ENA scheduled the virtual summary hearing */
+	"commission-hearing:scheduled": (payload: {
+		hearingRoomId: string
+		scheduledAt: string
+		lobbyPath: string
+	}) => void
 	/** Commission hearing room: ENA ended the hearing */
 	"commission-hearing:ended": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing application: ENA granted or denied the application */
@@ -203,6 +209,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
 	forward("commission-hearing:opened")
+	forward("commission-hearing:scheduled")
 	forward("commission-hearing:ended")
 	forward("commission-hearing:decided")
 	forward("commission-hearing:chat")
