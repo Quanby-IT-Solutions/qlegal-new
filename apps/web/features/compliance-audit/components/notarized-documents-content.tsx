@@ -166,28 +166,25 @@ export function NotarizedDocumentsContent({
 										</TableCell>
 										<TableCell className="text-right">
 											<div className="flex justify-end gap-1.5">
-												{doc.documentFileObjectId ? (
-													<>
-														<Button
-															variant="outline"
-															size="sm"
-															className="h-7 px-2 text-xs"
-															disabled={!doc.canViewDocument || openingId === doc.id}
-															onClick={() => void handleViewPdf(doc.id)}
-														>
-															{openingId === doc.id ? "…" : "View PDF"}
-														</Button>
-														{showAuditTrailActions ? (
-															<IntegratedBundleActions
-																viewHref={getIntegratedComplianceBundleUrl(doc.id)}
-																downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
-																	download: true,
-																})}
-																downloadName={integratedBundleDownloadName(doc.title)}
-																disabled={!doc.canViewDocument || openingId === doc.id}
-															/>
-														) : null}
-													</>
+												{doc.documentFileObjectId && showAuditTrailActions ? (
+													<IntegratedBundleActions
+														viewHref={getIntegratedComplianceBundleUrl(doc.id)}
+														downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
+															download: true,
+														})}
+														downloadName={integratedBundleDownloadName(doc.title)}
+														disabled={!doc.canViewDocument}
+													/>
+												) : doc.documentFileObjectId ? (
+													<Button
+														variant="outline"
+														size="sm"
+														className="h-7 px-2 text-xs"
+														disabled={!doc.canViewDocument || openingId === doc.id}
+														onClick={() => void handleViewPdf(doc.id)}
+													>
+														{openingId === doc.id ? "..." : "View PDF"}
+													</Button>
 												) : (
 													<span className="text-muted-foreground text-xs">No PDF</span>
 												)}
@@ -263,7 +260,7 @@ export function NotarizedDocumentsContent({
 							<p className="text-muted-foreground">
 								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
 							</p>
-							{detail.data.documentFileObjectId && (
+							{!showAuditTrailActions && detail.data.documentFileObjectId && (
 								<Button
 									variant="outline"
 									size="sm"
@@ -271,7 +268,7 @@ export function NotarizedDocumentsContent({
 									disabled={!detail.data.canViewDocument || openingId === detail.data.id}
 									onClick={() => void handleViewPdf(detail.data!.id)}
 								>
-									{openingId === detail.data.id ? "Loading…" : "View notarized PDF"}
+									{openingId === detail.data.id ? "Loading..." : "View notarized PDF"}
 								</Button>
 							)}
 						</div>
