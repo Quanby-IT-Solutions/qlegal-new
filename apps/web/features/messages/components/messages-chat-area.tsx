@@ -9,7 +9,7 @@ import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Separator } from "@/core/components/ui/separator"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
@@ -25,6 +25,7 @@ import {
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
+	parseCommissionHearingNotice,
 	parseDocumentPasswordNotice,
 	QUANBY_LEGAL_SENDER_NAME,
 } from "@/features/messages/lib/quanby-legal-messages"
@@ -303,8 +304,8 @@ export function MessagesChatArea() {
 			<Separator className="shrink-0" />
 			{isQuanbyLegalChat ? (
 				<div className="bg-muted/20 text-muted-foreground shrink-0 border-t px-4 py-3 text-center text-xs">
-					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords are
-					delivered here automatically after notarization.
+					This is a read-only thread from {QUANBY_LEGAL_SENDER_NAME}. Document passwords and
+					commission hearing invites are delivered here automatically.
 				</div>
 			) : (
 				<form
@@ -391,6 +392,7 @@ function MessageBubble({
 }) {
 	if (message.type === "system" || message.type === "notification") {
 		const passwordNotice = parseDocumentPasswordNotice(message.content)
+		const hearingNotice = passwordNotice ? null : parseCommissionHearingNotice(message.content)
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
 				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
@@ -420,6 +422,32 @@ function MessageBubble({
 										</p>
 									))}
 								</div>
+							) : null}
+						</div>
+					) : hearingNotice ? (
+						<div className="mt-2 space-y-2 text-left">
+							<p className="text-foreground/90 text-xs font-semibold wrap-break-word">
+								{hearingNotice.title}
+							</p>
+							{hearingNotice.bodyLines.length > 0 ? (
+								<div className="text-muted-foreground space-y-0.5 text-[11px]">
+									{hearingNotice.bodyLines.map((line, index) => (
+										<p key={index} className="wrap-break-word">
+											{line}
+										</p>
+									))}
+								</div>
+							) : null}
+							{hearingNotice.lobbyUrl ? (
+								<a
+									href={hearingNotice.lobbyUrl}
+									className={cn(
+										buttonVariants({ size: "sm" }),
+										"mt-1 inline-flex w-full justify-center"
+									)}
+								>
+									Open hearing lobby
+								</a>
 							) : null}
 						</div>
 					) : (

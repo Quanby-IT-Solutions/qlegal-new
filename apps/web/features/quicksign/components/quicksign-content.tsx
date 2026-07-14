@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { witnessAttestationApplies, type QuicksignProject, type UserProfile } from "@repo/contracts"
 
+import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
@@ -707,48 +708,59 @@ export function QuickSignContent() {
 
 	return (
 		<div className="space-y-4">
-			<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
-				<CardContent className="py-3">
-					<div className="flex flex-wrap items-end gap-4">
-						<div className="flex items-center gap-2">
-							<Badge
-								variant="outline"
-								className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+			<PageHeader
+				title={state.ienFromReview ? "IEN Session" : "QuickSign"}
+				description={
+					state.ienFromReview
+						? "Performing in-person electronic notarization with the principal."
+						: "Quickly sign and send documents for e-signature."
+				}
+			/>
+
+			{!state.ienFromReview && (
+				<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
+					<CardContent className="py-3">
+						<div className="flex flex-wrap items-end gap-4">
+							<div className="flex items-center gap-2">
+								<Badge
+									variant="outline"
+									className="border-amber-500/40 text-amber-700 dark:text-amber-400"
+								>
+									Fixture
+								</Badge>
+								<span className="text-xs font-medium">Failure Scenario</span>
+							</div>
+							<Select
+								value={state.fixtureFailure}
+								onValueChange={v => patch({ fixtureFailure: v as FixtureFailure })}
 							>
-								Fixture
-							</Badge>
-							<span className="text-xs font-medium">Failure Scenario</span>
+								<SelectTrigger className="w-56">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{FIXTURE_FAILURE_OPTIONS.map(o => (
+										<SelectItem key={o.value} value={o.value}>
+											{o.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+							<Button variant="outline" size="sm" onClick={handleStartAnother}>
+								Reset
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								className="ml-auto"
+								onClick={handleStartNewQuicksign}
+								disabled={state.isLoading || !hasQuicksignProgress}
+							>
+								Start New Quick Sign
+							</Button>
 						</div>
-						<Select
-							value={state.fixtureFailure}
-							onValueChange={v => patch({ fixtureFailure: v as FixtureFailure })}
-						>
-							<SelectTrigger className="w-56">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{FIXTURE_FAILURE_OPTIONS.map(o => (
-									<SelectItem key={o.value} value={o.value}>
-										{o.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						<Button variant="outline" size="sm" onClick={handleStartAnother}>
-							Reset
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							className="ml-auto"
-							onClick={handleStartNewQuicksign}
-							disabled={state.isLoading || !hasQuicksignProgress}
-						>
-							Start New Quick Sign
-						</Button>
-					</div>
-				</CardContent>
-			</Card>
+					</CardContent>
+				</Card>
+			)}
 
 			{!sessionReady ? (
 				<Card className="mx-auto max-w-lg">

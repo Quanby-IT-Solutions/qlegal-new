@@ -94,9 +94,12 @@ export const SessionLivenessAppointmentInputSchema = z.object({
 })
 
 export const StartHostedLivenessResponseSchema = z.object({
-	redirectUrl: z.string().url(),
+	/** Null when liveness is already satisfied without a HyperVerge redirect (e.g. hearing host). */
+	redirectUrl: z.string().url().nullable(),
 	transactionId: z.string().min(1),
 	workflowId: z.string().min(1),
+	/** True when the server recorded a pass without opening HyperVerge. */
+	alreadyVerified: z.boolean().optional(),
 })
 
 export const SessionLivenessStatusSchema = z.object({

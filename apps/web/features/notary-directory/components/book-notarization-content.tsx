@@ -12,7 +12,7 @@ import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/com
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
-import { NotaryDirectoryContent } from "./notary-directory-content"
+// import { NotaryDirectoryContent } from "./notary-directory-content"
 
 type BookNotarizationTab = "uploads" | "notaries"
 
@@ -53,7 +53,7 @@ export function BookNotarizationContent() {
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 					<TabsList>
 						<TabsTrigger value="uploads">Uploads</TabsTrigger>
-						<TabsTrigger value="notaries">Notaries</TabsTrigger>
+						{/* <TabsTrigger value="notaries">Notaries</TabsTrigger> */}
 					</TabsList>
 					{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 				</div>
@@ -62,9 +62,9 @@ export function BookNotarizationContent() {
 					<DocumentReviewsContent showBookNotarizationActions />
 				</TabsContent>
 
-				<TabsContent value="notaries" className="mt-0">
+				{/* <TabsContent value="notaries" className="mt-0">
 					<NotaryDirectoryContent />
-				</TabsContent>
+				</TabsContent> */}
 			</Tabs>
 
 			{!isEnp ? <RenPrincipalSessionDemo /> : null}

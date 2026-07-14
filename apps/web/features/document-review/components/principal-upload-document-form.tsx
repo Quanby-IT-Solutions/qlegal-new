@@ -218,7 +218,7 @@ export function PrincipalUploadDocumentForm({
 								? "Submitting…"
 								: docsUploading
 									? "Uploading…"
-									: "Submit upload"}
+									: "Submit"}
 						</Button>
 					</div>
 				</form>
