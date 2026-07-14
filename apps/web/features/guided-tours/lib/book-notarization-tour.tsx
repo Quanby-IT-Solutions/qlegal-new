@@ -19,9 +19,9 @@ export const bookNotarizationTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.compass,
-			title: "Book Notarization",
+			title: "Book Appointment",
 			content:
-				"Open Book Notarization from the sidebar whenever you need to upload documents or track notarization requests.",
+				"Open Book Appointment from the sidebar whenever you need to upload documents or track notarization requests.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
 			side: "right",
 		},

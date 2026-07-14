@@ -95,14 +95,7 @@ const clientNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Notarization",
-		hrefs: [
-			"/legal-templates",
-			"/find-notary",
-			"/appointments",
-			"/recordings",
-			"/signed",
-			"/enb-access",
-		],
+		hrefs: ["/legal-templates", "/find-notary", "/recordings", "/signed", "/enb-access"],
 	},
 	{ label: "Tools", hrefs: ["/messages", "/contract-copilot"] },
 ] as const
@@ -114,7 +107,6 @@ const clientNavTourAnchorByHref: Record<string, string> = {
 	"/dashboard": tourAnchors.sidebarDashboard,
 	"/legal-templates": tourAnchors.sidebarLegalTemplates,
 	"/find-notary": tourAnchors.bookNotarizationNav,
-	"/appointments": tourAnchors.sidebarAppointments,
 	"/recordings": tourAnchors.sidebarRecordings,
 	"/signed": tourAnchors.sidebarSigned,
 	"/enb-access": tourAnchors.sidebarEnbAccess,

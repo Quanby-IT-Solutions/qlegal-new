@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import type { ListPendingPrincipalIenQuicksignResponse } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
@@ -8,24 +10,42 @@ import { env } from "@/env"
 
 import {
 	getClientAppointmentsListClassName,
+	readClientAppointmentsLayout,
+	resolveCardLayout,
+	writeClientAppointmentsLayout,
 	type ClientAppointmentsLayout,
 } from "../lib/client-appointments-layout"
+import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { PrincipalIenSigningCard } from "./principal-ien-signing-card"
 
-export function PrincipalIenSigningContent({
-	layout = "list",
-}: {
-	layout?: ClientAppointmentsLayout
-}) {
+export function PrincipalIenSigningContent() {
+	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("list")
+	const [layoutReady, setLayoutReady] = React.useState(false)
+	React.useEffect(() => {
+		setLayout(readClientAppointmentsLayout())
+		setLayoutReady(true)
+	}, [])
+
+	const cardLayout = resolveCardLayout(layout)
 	const listQ = usePendingPrincipalIenQuicksignQuery()
 	const items = (listQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items ?? []
 
+	function handleLayoutChange(next: ClientAppointmentsLayout) {
+		setLayout(next)
+		writeClientAppointmentsLayout(next)
+	}
+
 	return (
 		<div className="w-full space-y-6">
-			<p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-				Resume in-person QuickSign sessions when it is your turn to sign. You can leave and return
-				later — your progress is saved on the server.
-			</p>
+			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+				<p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
+					Resume in-person QuickSign sessions when it is your turn to sign. You can leave and return
+					later — your progress is saved on the server.
+				</p>
+				{layoutReady ? (
+					<ClientAppointmentsLayoutToggle layout={layout} onChange={handleLayoutChange} />
+				) : null}
+			</div>
 
 			{listQ.isError ? (
 				<p className="text-destructive text-sm">
@@ -33,7 +53,7 @@ export function PrincipalIenSigningContent({
 				</p>
 			) : null}
 
-			{listQ.isLoading ? (
+			{listQ.isLoading || !layoutReady ? (
 				<div className="text-muted-foreground text-sm">Loading…</div>
 			) : items.length === 0 ? (
 				<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
@@ -41,16 +61,16 @@ export function PrincipalIenSigningContent({
 					turn, it will appear here.
 				</div>
 			) : (
-				<div className={getClientAppointmentsListClassName(layout)}>
+				<div className={getClientAppointmentsListClassName(cardLayout)}>
 					{items.map(item => (
 						<div
 							key={`${item.appointmentId}:${item.documentFileId}:${item.signerRole}`}
 							className={cn(
 								"bg-card overflow-hidden rounded-xl border shadow-xs",
-								layout === "grid" && "h-full"
+								cardLayout === "grid" && "h-full"
 							)}
 						>
-							<PrincipalIenSigningCard item={item} layout={layout} />
+							<PrincipalIenSigningCard item={item} layout={cardLayout} />
 						</div>
 					))}
 				</div>

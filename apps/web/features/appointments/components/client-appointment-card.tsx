@@ -57,7 +57,7 @@ export function ClientAppointmentCard({
 	let statusHint: string | null = null
 	if (a.status === "pending") {
 		statusHint =
-			"Your notary will review your documents and send a quote. Review and pay under Book Notarization, then join here once confirmed."
+			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
 	} else if (meetingConfirmed && kycVerified) {
 		statusHint = "Join will be enabled once the notary starts this meeting."
 	}
