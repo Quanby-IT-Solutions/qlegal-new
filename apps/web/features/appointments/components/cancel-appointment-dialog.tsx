@@ -13,7 +13,20 @@ import {
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+
+import {
+	CLIENT_CANCEL_REASON_OPTIONS,
+	CLIENT_CANCEL_REASON_OTHER,
+	resolveAppointmentCancelReason,
+} from "../lib/appointment-cancel-reasons"
 
 interface CancelAppointmentDialogProps {
 	open: boolean
@@ -38,13 +51,28 @@ export function CancelAppointmentDialog({
 	creditToWalletPhp = 0,
 	requiresCancellationFeePayment = false,
 }: CancelAppointmentDialogProps) {
-	const [reason, setReason] = useState("")
+	const [selectedReason, setSelectedReason] = useState("")
+	const [otherReason, setOtherReason] = useState("")
+
+	const resolvedReason = resolveAppointmentCancelReason(
+		selectedReason,
+		otherReason,
+		CLIENT_CANCEL_REASON_OPTIONS
+	)
+	const showOtherField = selectedReason === CLIENT_CANCEL_REASON_OTHER
+	const selectedLabel =
+		CLIENT_CANCEL_REASON_OPTIONS.find(opt => opt.value === selectedReason)?.label ?? null
+
+	function reset() {
+		setSelectedReason("")
+		setOtherReason("")
+	}
 
 	return (
 		<AlertDialog
 			open={open}
 			onOpenChange={next => {
-				if (!next) setReason("")
+				if (!next) reset()
 				onOpenChange(next)
 			}}
 		>
@@ -76,7 +104,7 @@ export function CancelAppointmentDialog({
 									A cancellation fee of ₱{cancellationFeePhp.toLocaleString("en-PH")} will be
 									deducted from your QLegal Wallet
 									{requiresCancellationFeePayment
-										? " (or collected now if your balance is insufficient)"
+										? " after any credits from this booking are restored. You need enough wallet balance to cover the fee before cancelling."
 										: ""}
 									.
 								</p>
@@ -85,24 +113,52 @@ export function CancelAppointmentDialog({
 						</div>
 					</AlertDialogDescription>
 				</AlertDialogHeader>
-				<div className="space-y-2">
-					<Label htmlFor="client-cancel-reason">Reason</Label>
-					<Textarea
-						id="client-cancel-reason"
-						value={reason}
-						onChange={e => setReason(e.target.value)}
-						placeholder="Why are you cancelling?"
-						rows={3}
-						disabled={isPending}
-					/>
+				<div className="space-y-3">
+					<div className="space-y-2">
+						<Label htmlFor="client-cancel-reason">Reason</Label>
+						<Select
+							value={selectedReason || undefined}
+							onValueChange={value => setSelectedReason(String(value ?? ""))}
+							disabled={isPending}
+						>
+							<SelectTrigger id="client-cancel-reason" className="w-full">
+								{selectedLabel ? (
+									<span className="truncate text-left">{selectedLabel}</span>
+								) : (
+									<SelectValue placeholder="Select a reason" />
+								)}
+							</SelectTrigger>
+							<SelectContent>
+								{CLIENT_CANCEL_REASON_OPTIONS.map(option => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					{showOtherField ? (
+						<div className="space-y-2">
+							<Label htmlFor="client-cancel-reason-other">Tell us more</Label>
+							<Textarea
+								id="client-cancel-reason-other"
+								value={otherReason}
+								onChange={e => setOtherReason(e.target.value)}
+								placeholder="Why are you cancelling?"
+								rows={3}
+								disabled={isPending}
+							/>
+						</div>
+					) : null}
 				</div>
 				<AlertDialogFooter>
 					<AlertDialogCancel disabled={isPending}>Keep appointment</AlertDialogCancel>
 					<AlertDialogAction
-						disabled={isPending || reason.trim().length < 1}
+						disabled={isPending || !resolvedReason}
 						onClick={e => {
 							e.preventDefault()
-							onConfirm(reason.trim())
+							if (!resolvedReason) return
+							onConfirm(resolvedReason)
 						}}
 					>
 						{isPending ? "Cancelling…" : "Cancel appointment"}

@@ -12,14 +12,12 @@ import {
 	useCancelAppointmentMutation,
 	useClientCancelPreviewQuery,
 } from "../api/appointments.hooks"
-import { useCreateCancellationFeePaymentMutation } from "../api/wallet.hooks"
 import { canClientCancelAppointment } from "../lib/can-client-cancel-appointment"
 import { CancelAppointmentDialog } from "./cancel-appointment-dialog"
 
 export function ClientCancelAppointmentButton({ appointment }: { appointment: Appointment }) {
 	const [open, setOpen] = useState(false)
 	const cancel = useCancelAppointmentMutation()
-	const feePayment = useCreateCancellationFeePaymentMutation()
 	const previewQuery = useClientCancelPreviewQuery(appointment.id, open)
 
 	if (!canClientCancelAppointment(appointment.status)) return null
@@ -29,8 +27,10 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 	async function handleConfirm(reason: string) {
 		try {
 			if (preview?.requiresCancellationFeePayment) {
-				await feePayment.mutateAsync({ appointmentId: appointment.id })
-				toast.success("Cancellation fee paid")
+				toast.error(
+					`A ₱${Number(preview.cancellationFeePhp ?? 75).toLocaleString("en-PH")} cancellation fee is required. Your QLegal Wallet doesn’t have enough balance yet.`
+				)
+				return
 			}
 			await cancel.mutateAsync({ id: appointment.id, reason })
 			toast.success("Appointment cancelled")
@@ -47,7 +47,7 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 				size="sm"
 				variant="outline"
 				onClick={() => setOpen(true)}
-				disabled={cancel.isPending || feePayment.isPending}
+				disabled={cancel.isPending}
 			>
 				Cancel
 			</Button>
@@ -55,7 +55,7 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 				open={open}
 				onOpenChange={setOpen}
 				appointmentTitle={appointment.title}
-				isPending={cancel.isPending || feePayment.isPending || previewQuery.isLoading}
+				isPending={cancel.isPending || previewQuery.isLoading}
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}
 				creditToWalletPhp={preview?.creditToWalletPhp ?? 0}
