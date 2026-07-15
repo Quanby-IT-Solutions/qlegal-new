@@ -2665,13 +2665,25 @@ export class AppointmentsService {
 			})
 		}
 
+		/**
+		 * Restore applied wallet before fee debit. Previously we marked a stub
+		 * "cancellation_fee" intent as paid when balance looked empty (apply held
+		 * funds), skipped the debit, then restored apply — so 2nd+ cancels never
+		 * charged ₱75.
+		 */
+		await this.wallet.restoreQuoteApplyOnCancel({
+			userId: row.clientUserId,
+			appointmentId: row.id,
+			cancelledBy: "client",
+		})
+
 		if (preview.cancellationFeePhp > 0) {
 			const feePaid = await this.findSucceededCancellationFeeIntent(row.id, row.clientUserId)
 			if (!feePaid) {
 				const balance = await this.wallet.loadAvailableBalancePhp(row.clientUserId)
 				if (balance < preview.cancellationFeePhp) {
 					throw new ORPCError("BAD_REQUEST", {
-						message: `A ₱${preview.cancellationFeePhp} cancellation fee is required. Pay the fee from Appointments, then cancel again.`,
+						message: `A ₱${preview.cancellationFeePhp} cancellation fee is required. Ensure your QLegal Wallet has enough balance after this cancel, then try again.`,
 					})
 				}
 				await this.wallet.debitCancellationFee({
@@ -2692,6 +2704,7 @@ export class AppointmentsService {
 
 		return this.finalizeCancellation(ctx, row, input.reason, "client", {
 			skipWalletCredit: true,
+			skipQuoteApplyRestore: true,
 		})
 	}
 
@@ -2708,7 +2721,9 @@ export class AppointmentsService {
 					eq(paymentIntents.appointmentId, appointmentId),
 					eq(paymentIntents.userId, userId),
 					eq(paymentIntents.purpose, "cancellation_fee"),
-					eq(paymentIntents.status, "succeeded")
+					eq(paymentIntents.status, "succeeded"),
+					/** Stub intents never count — they previously waived the wallet fee. */
+					ne(paymentIntents.provider, "stub")
 				)
 			)
 			.orderBy(desc(paymentIntents.paidAt))
@@ -2734,7 +2749,7 @@ export class AppointmentsService {
 		row: typeof appointments.$inferSelect,
 		reason: string,
 		cancelledBy: "client" | "enp",
-		opts?: { skipWalletCredit?: boolean }
+		opts?: { skipWalletCredit?: boolean; skipQuoteApplyRestore?: boolean }
 	): Promise<Appointment> {
 		if (!opts?.skipWalletCredit) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
@@ -2750,11 +2765,13 @@ export class AppointmentsService {
 		}
 
 		/** Always reclaim wallet applied to the quote (ENP cancel must never keep those funds stuck). */
-		await this.wallet.restoreQuoteApplyOnCancel({
-			userId: row.clientUserId,
-			appointmentId: row.id,
-			cancelledBy,
-		})
+		if (!opts?.skipQuoteApplyRestore) {
+			await this.wallet.restoreQuoteApplyOnCancel({
+				userId: row.clientUserId,
+				appointmentId: row.id,
+				cancelledBy,
+			})
+		}
 
 		const now = new Date()
 		const [updated] = await db
@@ -2920,7 +2937,12 @@ export class AppointmentsService {
 		const amountDuePhp = expectedMeetingChargePhp(totalFeePhp, walletAppliedPhp)
 		const required = breakdown.notarialFeePhp > 0
 		const cashReceiptReady = isCashSettlement && opts?.appointmentStatus === "ended" && required
-		const paid = cashReceiptReady || !required || intent?.status === "succeeded"
+		/** Wallet-only (or fully covered) quotes have no succeeded intent — still treat as paid. */
+		const paid =
+			cashReceiptReady ||
+			!required ||
+			intent?.status === "succeeded" ||
+			(required && amountDuePhp <= 0 && walletAppliedPhp > 0)
 		const meta = intent
 			? this.meetingPaymentMetadata(intent)
 			: { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
@@ -4511,7 +4533,7 @@ export class AppointmentsService {
 				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 
-				const { notarialFeePhp } = await this.resolveMeetingPaymentFees(id)
+				const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(id)
 				if (notarialFeePhp > 0) {
 					if (row.bookingPaymentMethod === "cash") {
 						// Cash bookings are settled in person; no online intent required.
@@ -4519,8 +4541,14 @@ export class AppointmentsService {
 						row.bookingPaymentMethod === "online" ||
 						bookingQuoteRequiresOnlinePayment(row.sessionMode)
 					) {
+						const walletApplied =
+							await this.wallet.walletAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
-						if (!succeeded) {
+						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
+						const covered =
+							walletApplied >= breakdown.totalPhp ||
+							walletApplied + paidOnline >= breakdown.totalPhp
+						if (!covered) {
 							throw new ORPCError("FORBIDDEN", {
 								message:
 									"The client must complete online payment before you can start this meeting",

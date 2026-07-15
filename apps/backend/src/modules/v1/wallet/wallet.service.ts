@@ -334,8 +334,10 @@ export class WalletService {
 			.limit(1)
 
 		const creditToWalletPhp = intent ? Math.floor(intent.amount) : 0
+		const walletAppliedPhp = await this.walletAppliedPhpForAppointment(appointmentId)
 		const walletBalancePhp = await this.loadAvailableBalancePhp(ctx.userId)
-		const projectedBalance = walletBalancePhp + creditToWalletPhp
+		/** Applied funds are restored on cancel — include them so we don't fake a separate fee payment. */
+		const projectedBalance = walletBalancePhp + creditToWalletPhp + walletAppliedPhp
 		const requiresCancellationFeePayment =
 			cancellationFeePhp > 0 && projectedBalance < cancellationFeePhp
 		const netWalletAfterCancelPhp = projectedBalance - cancellationFeePhp
@@ -686,60 +688,14 @@ export class WalletService {
 			})
 		}
 
-		const existing = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.appointmentId, input.appointmentId),
-					eq(paymentIntents.userId, ctx.userId),
-					eq(paymentIntents.purpose, "cancellation_fee"),
-					eq(paymentIntents.status, "succeeded")
-				)
-			)
-			.limit(1)
-		if (existing[0]) {
-			return {
-				paymentIntentId: existing[0].id,
-				amountPhp: Math.floor(existing[0].amount),
-				status: existing[0].status,
-				checkoutUrl: null,
-			}
-		}
-
-		const feePhp = CLIENT_CANCELLATION_FEE_PHP
-		const now = new Date()
-		const [intent] = await db
-			.insert(paymentIntents)
-			.values({
-				userId: ctx.userId,
-				appointmentId: input.appointmentId,
-				amount: feePhp,
-				currency: "PHP",
-				status: "succeeded",
-				description: `Appointment cancellation fee · ${input.appointmentId}`,
-				purpose: "cancellation_fee",
-				provider: "stub",
-				externalId: `cancel_fee_${now.getTime()}`,
-				paidAt: now,
-				metadata: { cancellationFee: true },
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-
-		if (!intent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Could not create cancellation fee payment",
-			})
-		}
-
-		return {
-			paymentIntentId: intent.id,
-			amountPhp: feePhp,
-			status: intent.status,
-			checkoutUrl: null,
-		}
+		/**
+		 * Do not invent a free/stub "paid" intent. When the wallet (including funds
+		 * that will restore on cancel) cannot cover the fee, block until real money
+		 * is available — previously stub succeeded intents skipped the wallet debit.
+		 */
+		throw new ORPCError("BAD_REQUEST", {
+			message: `A ₱${preview.cancellationFeePhp} cancellation fee is required, but your QLegal Wallet balance is insufficient. Wait for available wallet credit or contact support before cancelling again.`,
+		})
 	}
 
 	async restoreWalletRefundRejected(refundRequestId: string): Promise<void> {
