@@ -179,7 +179,7 @@ export function useBookingQuotePaymentStatusQuery(
 		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input }),
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		placeholderData: previous => previous,
-	staleTime: 0,
+		staleTime: 0,
 		refetchOnWindowFocus: true,
 		// Let the in-flight TLPE /sync finish — fast polls were cancelling it before DB capture.
 		cancelRefetch: false,

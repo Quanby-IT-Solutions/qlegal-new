@@ -107,11 +107,11 @@ import {
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
 import { PaymentRefundService } from "../payments/payment-refund.service"
-import { WalletService } from "../wallet/wallet.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
@@ -120,10 +120,10 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
+import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -135,7 +135,6 @@ import {
 	loadAppliedSavedPaymentCreditsByAppointmentIds,
 	loadReleasedPaymentCreditsByAppointmentIds,
 } from "./lib/meeting-payment-credit"
-import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import {
 	expectedMeetingChargePhp,
 	isMeetingCheckoutAmountStale,
@@ -148,6 +147,7 @@ import {
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
+import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 
 // Lazy require to break the circular value dependency between

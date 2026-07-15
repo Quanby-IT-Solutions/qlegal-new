@@ -69,8 +69,7 @@ export function AppointmentRow({
 	const isCalendar = variant === "calendar"
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
 	const timeLabel = displayTime(a)
-	const note =
-		a.purpose?.trim() && a.purpose.trim() !== a.title.trim() ? a.purpose.trim() : null
+	const note = a.purpose?.trim() && a.purpose.trim() !== a.title.trim() ? a.purpose.trim() : null
 
 	return (
 		<Card size={isCalendar ? "default" : "sm"} className="w-full">
@@ -117,9 +116,7 @@ export function AppointmentRow({
 										</>
 									) : null}
 								</p>
-								{note ? (
-									<p className="text-muted-foreground line-clamp-2 text-sm">{note}</p>
-								) : null}
+								{note ? <p className="text-muted-foreground line-clamp-2 text-sm">{note}</p> : null}
 							</>
 						) : (
 							<>
@@ -127,29 +124,17 @@ export function AppointmentRow({
 									{a.title} · {isConsultation ? "Consultation · " : null}
 									{MODE_LABELS_ROW[a.mode]} · {a.scheduledDate} at {a.scheduledTime}
 								</p>
-								{note ? (
-									<p className="text-muted-foreground line-clamp-1 text-xs">{note}</p>
-								) : null}
+								{note ? <p className="text-muted-foreground line-clamp-1 text-xs">{note}</p> : null}
 							</>
 						)}
 
 						{a.status === "declined" && a.declineReason ? (
-							<p
-								className={cn(
-									"text-destructive italic",
-									isCalendar ? "text-sm" : "text-xs"
-								)}
-							>
+							<p className={cn("text-destructive italic", isCalendar ? "text-sm" : "text-xs")}>
 								Reason: {a.declineReason}
 							</p>
 						) : null}
 						{a.status === "cancelled" && a.declineReason ? (
-							<p
-								className={cn(
-									"text-destructive italic",
-									isCalendar ? "text-sm" : "text-xs"
-								)}
-							>
+							<p className={cn("text-destructive italic", isCalendar ? "text-sm" : "text-xs")}>
 								Reason: {a.declineReason}
 							</p>
 						) : null}

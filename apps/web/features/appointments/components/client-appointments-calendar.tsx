@@ -318,8 +318,7 @@ export function ClientAppointmentsCalendar({
 							caption_label: "truncate text-base font-semibold tracking-tight",
 							table: "w-full",
 							weekdays: "mb-1 w-full",
-							weekday:
-								"text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase",
+							weekday: "text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase",
 							week: "mt-1.5 w-full",
 							day: "aspect-square w-full p-0.5",
 							today:
