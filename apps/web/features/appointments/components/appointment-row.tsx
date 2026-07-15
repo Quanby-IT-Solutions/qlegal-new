@@ -59,12 +59,21 @@ export function AppointmentRow({
 					<div className="min-w-0 flex-1 space-y-0.5">
 						<div className="flex flex-wrap items-center gap-2">
 							<span className="truncate text-sm font-medium">{a.clientName}</span>
+							{(a.appointmentPurpose ?? "notarization") === "consultation" ? (
+								<Badge variant="outline" className="text-[10px]">
+									Consultation
+								</Badge>
+							) : null}
 							<Badge variant={STATUS_VARIANT[a.status]} className="text-[10px]">
 								{STATUS_LABELS[a.status]}
 							</Badge>
 						</div>
 						<p className="text-muted-foreground text-xs">
-							{a.title} · {MODE_LABELS_ROW[a.mode]} · {a.scheduledDate} at {a.scheduledTime}
+							{a.title} ·{" "}
+							{(a.appointmentPurpose ?? "notarization") === "consultation"
+								? "Consultation · "
+								: null}
+							{MODE_LABELS_ROW[a.mode]} · {a.scheduledDate} at {a.scheduledTime}
 						</p>
 						<p className="text-muted-foreground line-clamp-1 text-xs">{a.purpose}</p>
 						{a.status === "declined" && a.declineReason && (

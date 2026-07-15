@@ -55,10 +55,16 @@ function appointmentMatchesQuery(appointment: Appointment, query: string): boole
 	const q = query.trim().toLowerCase()
 	if (!q) return true
 
+	const purpose =
+		(appointment.appointmentPurpose ?? "notarization") === "consultation"
+			? "consultation"
+			: "notarization"
+
 	const haystack = [
 		appointment.clientName,
 		appointment.title,
 		appointment.description ?? "",
+		purpose,
 		NOTARIZATION_TYPE_LABELS[appointment.notarizationType],
 		SESSION_MODE_LABELS[appointment.sessionMode],
 		STATUS_LABELS[appointment.status],
@@ -69,6 +75,17 @@ function appointmentMatchesQuery(appointment: Appointment, query: string): boole
 		.toLowerCase()
 
 	return haystack.includes(q)
+}
+
+function isConsultationAppointment(appointment: Appointment): boolean {
+	return (appointment.appointmentPurpose ?? "notarization") === "consultation"
+}
+
+function datesFromDayKeys(keys: Iterable<string>): Date[] {
+	return [...keys].map(key => {
+		const [year, monthNum, day] = key.split("-").map(Number)
+		return new Date(year!, monthNum! - 1, day!)
+	})
 }
 
 export function EnpAppointmentsCalendar({
@@ -132,12 +149,34 @@ export function EnpAppointmentsCalendar({
 		setMonth(prev => (isSameMonth(prev, selected) ? prev : selected))
 	}, [selected])
 
+	const sessionDayMarkers = React.useMemo(() => {
+		const notarizationOnly = new Set<string>()
+		const consultationOnly = new Set<string>()
+		const mixed = new Set<string>()
+
+		for (const [key, list] of appointmentsByDay) {
+			let hasConsultation = false
+			let hasNotarization = false
+			for (const appointment of list) {
+				if (isConsultationAppointment(appointment)) hasConsultation = true
+				else hasNotarization = true
+				if (hasConsultation && hasNotarization) break
+			}
+			if (hasConsultation && hasNotarization) mixed.add(key)
+			else if (hasConsultation) consultationOnly.add(key)
+			else notarizationOnly.add(key)
+		}
+
+		return {
+			notarizationOnly: datesFromDayKeys(notarizationOnly),
+			consultationOnly: datesFromDayKeys(consultationOnly),
+			mixed: datesFromDayKeys(mixed),
+		}
+	}, [appointmentsByDay])
+
 	const notarizationDays = React.useMemo(
 		() =>
-			[...appointmentsByDay.keys()].map(key => {
-				const [year, monthNum, day] = key.split("-").map(Number)
-				return new Date(year!, monthNum! - 1, day!)
-			}),
+			datesFromDayKeys(appointmentsByDay.keys()),
 		[appointmentsByDay]
 	)
 
@@ -145,6 +184,9 @@ export function EnpAppointmentsCalendar({
 		if (!selected) return []
 		return appointmentsByDay.get(dayKey(selected)) ?? []
 	}, [appointmentsByDay, selected])
+
+	const consultationCount = selectedDayAppointments.filter(isConsultationAppointment).length
+	const notarizationCount = selectedDayAppointments.length - consultationCount
 
 	const filteredAppointments = React.useMemo(
 		() =>
@@ -209,7 +251,7 @@ export function EnpAppointmentsCalendar({
 						<p className="text-sm font-semibold tracking-tight">Session calendar</p>
 						<p className="text-muted-foreground text-xs">
 							{monthDayCount === 0
-								? `No notarizations in ${format(month, "MMMM")}`
+								? `No sessions in ${format(month, "MMMM")}`
 								: `${monthSessionCount} session${monthSessionCount === 1 ? "" : "s"} across ${monthDayCount} day${monthDayCount === 1 ? "" : "s"} in ${format(month, "MMMM")}`}
 						</p>
 					</div>
@@ -235,11 +277,17 @@ export function EnpAppointmentsCalendar({
 							setSelected(date)
 						}}
 						modifiers={{
-							hasNotarization: notarizationDays,
+							sessionNotarization: sessionDayMarkers.notarizationOnly,
+							sessionConsultation: sessionDayMarkers.consultationOnly,
+							sessionMixed: sessionDayMarkers.mixed,
 						}}
 						modifiersClassNames={{
-							hasNotarization:
+							sessionNotarization:
 								"relative after:absolute after:bottom-1 after:left-1/2 after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:after:bg-primary-foreground",
+							sessionConsultation:
+								"relative after:absolute after:bottom-1 after:left-1/2 after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-muted-foreground after:content-[''] data-[selected-single=true]:after:bg-primary-foreground/70",
+							sessionMixed:
+								"relative before:absolute before:bottom-1 before:left-[calc(50%-0.2rem)] before:z-20 before:size-1 before:-translate-x-1/2 before:rounded-full before:bg-muted-foreground before:content-[''] after:absolute after:bottom-1 after:left-[calc(50%+0.2rem)] after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:before:bg-primary-foreground/70 data-[selected-single=true]:after:bg-primary-foreground",
 						}}
 						className={cn(
 							"mx-auto w-full max-w-sm bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(8)] lg:max-w-none",
@@ -291,7 +339,11 @@ export function EnpAppointmentsCalendar({
 					<div className="text-muted-foreground mt-2 flex flex-col gap-1.5 text-xs">
 						<div className="flex items-center gap-2">
 							<span className="bg-primary size-1 rounded-full" aria-hidden />
-							Marked days have notarizations
+							Notarization session
+						</div>
+						<div className="flex items-center gap-2">
+							<span className="bg-muted-foreground size-1 rounded-full" aria-hidden />
+							Consultation session
 						</div>
 						<div className="flex items-center gap-2">
 							<span
@@ -325,6 +377,16 @@ export function EnpAppointmentsCalendar({
 										{selectedDayAppointments.length} session
 										{selectedDayAppointments.length === 1 ? "" : "s"}
 									</Badge>
+									{consultationCount > 0 ? (
+										<Badge variant="outline" className="font-normal">
+											{consultationCount} Consultation
+										</Badge>
+									) : null}
+									{notarizationCount > 0 && consultationCount > 0 ? (
+										<Badge variant="outline" className="font-normal">
+											{notarizationCount} Notarization
+										</Badge>
+									) : null}
 									{inPersonCount > 0 ? (
 										<Badge variant="outline" className="font-normal">
 											{inPersonCount} {SESSION_MODE_LABELS.in_person}
@@ -360,7 +422,7 @@ export function EnpAppointmentsCalendar({
 					<div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 sm:p-4">
 						{!hasDaySessions ? (
 							<div className="from-muted/40 to-muted/10 flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
-								<p className="text-sm font-medium">No notarizations this day</p>
+								<p className="text-sm font-medium">No sessions this day</p>
 								<p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
 									Choose a day with a marker on the calendar to review your scheduled sessions.
 								</p>

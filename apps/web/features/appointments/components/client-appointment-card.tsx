@@ -58,6 +58,10 @@ export function ClientAppointmentCard({
 		a.sessionMode === "in_person"
 			? SESSION_MODE_LABELS.in_person
 			: SESSION_MODE_LABELS[a.sessionMode]
+	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
+	const titleModeLine = isConsultation
+		? `${a.title} · Consultation · ${modeLabel}`
+		: `${a.title} · ${modeLabel}`
 
 	let statusHint: string | null = null
 	if (a.status === "pending") {
@@ -72,12 +76,22 @@ export function ClientAppointmentCard({
 	const showReceipt = a.status === "ended"
 
 	const statusBadge = (
-		<Badge
-			variant={STATUS_VARIANT[a.status]}
-			className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
-		>
-			{STATUS_LABELS[a.status]}
-		</Badge>
+		<>
+			{isConsultation ? (
+				<Badge
+					variant="outline"
+					className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
+				>
+					Consultation
+				</Badge>
+			) : null}
+			<Badge
+				variant={STATUS_VARIANT[a.status]}
+				className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
+			>
+				{STATUS_LABELS[a.status]}
+			</Badge>
+		</>
 	)
 
 	const joinButtonSize = isCalendar ? "xs" : "sm"
@@ -155,9 +169,7 @@ export function ClientAppointmentCard({
 				<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
 					<div className="min-w-0 flex-1 space-y-0.5">
 						<p className="truncate text-sm leading-snug font-semibold">{a.enpName}</p>
-						<p className="text-muted-foreground truncate text-xs">
-							{a.title} · {modeLabel}
-						</p>
+						<p className="text-muted-foreground truncate text-xs">{titleModeLine}</p>
 						<p className="text-muted-foreground text-xs tabular-nums">
 							{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
 						</p>
@@ -187,9 +199,7 @@ export function ClientAppointmentCard({
 						{statusBadge}
 						<div className="min-w-0 flex-1 space-y-2">
 							<p className="line-clamp-2 text-sm font-semibold">{a.enpName}</p>
-							<p className="text-muted-foreground line-clamp-2 text-sm">
-								{a.title} · {modeLabel}
-							</p>
+							<p className="text-muted-foreground line-clamp-2 text-sm">{titleModeLine}</p>
 							<p className="text-muted-foreground text-sm">
 								{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
 							</p>
@@ -213,9 +223,7 @@ export function ClientAppointmentCard({
 								{actionControls}
 							</div>
 							<p className="text-sm font-semibold">{a.enpName}</p>
-							<p className="text-muted-foreground text-sm">
-								{a.title} · {modeLabel}
-							</p>
+							<p className="text-muted-foreground text-sm">{titleModeLine}</p>
 							<p className="text-muted-foreground text-sm">
 								{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
 							</p>

@@ -88,6 +88,7 @@ export type {
 export {
 	DirectorySearchSchema,
 	MeetingDocumentTypePresetEnum,
+	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
 export type {
 	Conversation,
