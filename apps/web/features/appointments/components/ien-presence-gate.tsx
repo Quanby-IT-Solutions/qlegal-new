@@ -2,7 +2,11 @@
 
 import * as React from "react"
 
-import type { IenAttestationRole, PresenceStatusResult } from "@repo/contracts"
+import type {
+	IenAttestationRole,
+	NotarialAttestationActType,
+	PresenceStatusResult,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
@@ -18,6 +22,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 
 interface IenPresenceGateAttestation {
 	role: IenAttestationRole
+	notarizationType: NotarialAttestationActType
 	attestationText: string
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
@@ -34,7 +39,7 @@ interface IenPresenceGateProps {
 	onGateOpen: () => void
 	/**
 	 * When set, notarial acknowledgment appears on the same page as liveness + location
-	 * (IEN document sign for principal / witness).
+	 * (IEN document sign for principal / witness / ENP).
 	 */
 	attestation?: IenPresenceGateAttestation | null
 	/** Persist attestation (and any other prep) before opening DocOnChain. */
@@ -175,13 +180,11 @@ export function IenPresenceGate({
 	}, [lobbyLocationVerified, recordPresenceCapture])
 
 	const roleHint =
-		role === "principal"
-			? "Acknowledge the statement, then complete identity and location before opening the document."
-			: role === "enp"
-				? "Complete identity liveness and location before signing as notary (ENP)."
-				: "Acknowledge the statement, then complete identity and location before opening the document."
+		role === "enp"
+			? "Acknowledge the notarial certification, then complete identity and location before signing as notary (ENP)."
+			: "Acknowledge the statement, then complete identity and location before opening the document."
 
-	const showAttestation = Boolean(attestation) && !attestation?.alreadyRecorded
+	const showAttestation = Boolean(attestation)
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
@@ -192,28 +195,21 @@ export function IenPresenceGate({
 					</h1>
 					<p className="text-muted-foreground text-sm leading-snug">
 						{roleHint}
-						{!acknowledgmentOk
+						{showAttestation && !acknowledgmentOk
 							? " Check the acknowledgment first — identity and location unlock after that."
 							: null}
 					</p>
 				</header>
 
-				{attestation?.alreadyRecorded ? (
-					<p className="text-muted-foreground rounded-lg border px-3 py-2 text-xs leading-relaxed">
-						Notarial acknowledgment is already on file for this session.
-					</p>
-				) : null}
-
-				{/* Top tile: acknowledgment across full width */}
 				{showAttestation && attestation ? (
 					<IenAttestationPrompt
 						role={attestation.role}
+						notarizationType={attestation.notarizationType}
 						attestationText={attestation.attestationText}
 						acknowledged={attestation.acknowledged}
 						onAcknowledgedChange={attestation.onAcknowledgedChange}
 						disabled={attestation.disabled || preparingOpen}
-						compact
-						layout="banner"
+						layout="stack"
 					/>
 				) : null}
 

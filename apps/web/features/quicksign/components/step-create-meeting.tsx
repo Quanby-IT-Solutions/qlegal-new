@@ -8,9 +8,7 @@ import { AnimatePresence, motion } from "motion/react"
 import { toast } from "sonner"
 
 import {
-	notarialAttestationTextFor,
 	type DocumentReviewQuicksignQueue,
-	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type QuicksignProject,
 	type SigningMode,
@@ -37,19 +35,13 @@ import {
 } from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
-import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import {
-	useListQuicksignIenAttestationsQuery,
-	useRecordQuicksignIenAttestationMutation,
-} from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIenEnpSignCompletion } from "@/features/appointments/api/use-ien-enp-sign-completion"
-import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { SignConfirmDialog } from "@/features/appointments/components/meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { useQuicksignProjectQuery } from "@/features/quicksign/api/quicksign.hooks"
@@ -159,13 +151,6 @@ export function StepCreateMeeting({
 	onSessionModeChange,
 }: StepCreateMeetingProps) {
 	const [copied, setCopied] = React.useState<"client" | "sign" | null>(null)
-	const [enpAcknowledged, setEnpAcknowledged] = React.useState(false)
-	const [attestError, setAttestError] = React.useState<string | null>(null)
-
-	// In-person QuickSign is an IEN act: the ENP must record their notarial certification
-	// before signing links are sent. This applies to any in-person session, not only the
-	// ones bootstrapped from a document-review approval.
-	const requiresEnpAttestation = sessionMode === "in_person"
 
 	const projectQuery = useQuicksignProjectQuery(quicksignProjectId, {
 		enabled: Boolean(quicksignProjectId),
@@ -174,47 +159,6 @@ export function StepCreateMeeting({
 	const effectiveMeetingCreated = meetingCreated || Boolean(project?.appointmentId)
 	const effectiveAppointmentId = appointmentId ?? project?.appointmentId ?? null
 	const effectiveDocumentFileId = documentFileId ?? project?.documentFileId ?? null
-
-	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(quicksignProjectId, {
-		enabled: requiresEnpAttestation && Boolean(quicksignProjectId) && !effectiveMeetingCreated,
-	})
-	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
-	const enpAlreadyAttested = React.useMemo(() => {
-		const rows =
-			(ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
-		return rows.some(a => a.role === "enp")
-	}, [ienAttestationsQ.data])
-	const enpAttestationReady = !requiresEnpAttestation || enpAlreadyAttested || enpAcknowledged
-
-	const enpAttestationText = React.useMemo(
-		() =>
-			notarialAttestationTextFor({
-				notarizationType,
-				sessionMode: "in_person",
-				role: "enp",
-				signingMode,
-			}) ?? "",
-		[notarizationType, signingMode]
-	)
-
-	async function handleSendForSigning() {
-		if (!enpAttestationReady) return
-		setAttestError(null)
-		if (requiresEnpAttestation && quicksignProjectId && !enpAlreadyAttested) {
-			try {
-				await recordEnpAttestation.mutateAsync({
-					id: quicksignProjectId,
-					role: "enp",
-					acknowledged: true,
-					notarizationType,
-				})
-			} catch (e) {
-				setAttestError(getOrpcMutationErrorMessage(e))
-				return
-			}
-		}
-		onSubmit()
-	}
 
 	const isPreSigned = signingMode === "pre_signed"
 	const presignedPlotComplete = Boolean(project?.plotCompletedAt)
@@ -657,7 +601,7 @@ export function StepCreateMeeting({
 									<p className="text-muted-foreground text-[11px] leading-snug">
 										All signatures complete.
 										{isIenSession
-											? " Complete notarization below for notarial book signing."
+											? " Pre-sign acknowledgments and DocOnChain signatures are recorded on the notarial book automatically."
 											: registrySynced
 												? " Added to your notarial registry."
 												: " Registry entry pending finalization."}
@@ -734,7 +678,8 @@ export function StepCreateMeeting({
 					enbSectionVisible &&
 					effectiveAppointmentId &&
 					effectiveDocumentFileId &&
-					(!reviewQueue || !reviewQueue.hasMore || reviewQueue.totalDocuments <= 1) ? (
+					(!reviewQueue || !reviewQueue.hasMore || reviewQueue.totalDocuments <= 1) &&
+					sessionMode !== "in_person" ? (
 						<QuicksignEnbSigningSection
 							appointmentId={effectiveAppointmentId}
 							documentFileId={effectiveDocumentFileId}
@@ -747,8 +692,8 @@ export function StepCreateMeeting({
 
 					{signingComplete && reviewQueue?.hasMore && reviewQueue.totalDocuments <= 1 ? (
 						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
-							Continue to the next document before completing notarization and notarial book (ENB)
-							signing.
+							Continue to the next document. After every document is sealed, the notarial book is
+							updated automatically from the pre-sign acknowledgments.
 						</p>
 					) : signingComplete && reviewQueue && reviewQueue.totalDocuments > 1 ? (
 						<p className="text-muted-foreground rounded-md border border-dashed p-2 text-[11px] leading-snug">
@@ -1010,33 +955,14 @@ export function StepCreateMeeting({
 						)}
 					</div>
 
-					{requiresEnpAttestation && !enpAlreadyAttested ? (
-						<IenAttestationPrompt
-							role="enp"
-							attestationText={enpAttestationText}
-							documentTitle={documentTitle}
-							acknowledged={enpAcknowledged}
-							onAcknowledgedChange={setEnpAcknowledged}
-							disabled={isLoading || recordEnpAttestation.isPending}
-							compact={!(ienFromReview && !isPreSigned)}
-							hideDocumentTitle={isPreSigned && ienFromReview}
-						/>
-					) : null}
 				</div>
 			</CardContent>
 			<CardFooter className="shrink-0 flex-col gap-2 border-t pt-3">
-				{attestError || error ? (
+				{error ? (
 					<div className="w-full space-y-1">
-						{attestError ? (
-							<p className="text-destructive text-xs" role="alert">
-								{attestError}
-							</p>
-						) : null}
-						{error ? (
-							<p className="text-destructive text-xs" role="alert">
-								{error}
-							</p>
-						) : null}
+						<p className="text-destructive text-xs" role="alert">
+							{error}
+						</p>
 					</div>
 				) : null}
 				<div className="flex w-full items-center justify-between gap-2">
@@ -1045,16 +971,10 @@ export function StepCreateMeeting({
 					</Button>
 					<Button
 						size="sm"
-						onClick={() => void handleSendForSigning()}
-						disabled={
-							isLoading ||
-							recordEnpAttestation.isPending ||
-							!signerEmail ||
-							!enpAttestationReady ||
-							(isPreSigned && !presignedPlotComplete)
-						}
+						onClick={onSubmit}
+						disabled={isLoading || !signerEmail || (isPreSigned && !presignedPlotComplete)}
 					>
-						{(isLoading || recordEnpAttestation.isPending) && <Spinner className="mr-2" />}
+						{isLoading && <Spinner className="mr-2" />}
 						{isPreSigned
 							? "Create session"
 							: ienFromReview

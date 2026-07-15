@@ -131,23 +131,7 @@ export function QuicksignEnbSigningSection({
 			}),
 		[participants, showPrincipalEnbHandoff]
 	)
-	/** Party ENB rows waiting for checkbox confirmation via email / Messages. */
-	const partyEnbPending = React.useMemo(() => {
-		if (!ienLiveUsesDoconchainPrincipalSignature) return []
-		return enbRequests.filter(
-			r => (r.signerRole === "principal" || r.signerRole === "witness") && r.status === "pending"
-		)
-	}, [enbRequests, ienLiveUsesDoconchainPrincipalSignature])
-	const enbModalPending = myEnbPending
-	const waitingOnPartyInvite =
-		ienLiveUsesDoconchainPrincipalSignature &&
-		enbSigningStatus === "active" &&
-		!enbSigningComplete &&
-		myEnbPending.length === 0 &&
-		partyEnbPending.length > 0
-	const pendingWitnessCount = partyEnbPending.filter(r => r.signerRole === "witness").length
-	const pendingPrincipalCount = partyEnbPending.filter(r => r.signerRole === "principal").length
-
+	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
 	const attestationRequired = requiresNotarialAttestation({
 		kind: "quicksign",
 		sessionMode: "in_person",
@@ -180,6 +164,9 @@ export function QuicksignEnbSigningSection({
 
 	if (!documentSigningComplete) return null
 
+	// DocOnChain IEN/REN: pre-sign attestation + ENP seal auto-records the ENB. No separate book UI.
+	if (ienLiveUsesDoconchainPrincipalSignature) return null
+
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
@@ -190,16 +177,12 @@ export function QuicksignEnbSigningSection({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? hasWitnesses
-						? "Acknowledgment checkbox links resent by email and Messages to principals and witnesses who finished their documents."
-						: "Acknowledgment checkbox link resent to the principal by email and Messages."
+					? "Notarial book is ready. Party DocOnChain signatures are recorded automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who finished their documents."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				hasWitnesses
-					? "Notarization started. Sent acknowledgment checkbox links by email and Messages to everyone who already finished signing their documents."
-					: `Notarization started. Sent the acknowledgment checkbox link to ${signerEmail || "the principal"} by email and Messages.`
+				"Notarization opened. Seal as ENP to finish — principal and witness DocOnChain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -297,16 +280,10 @@ export function QuicksignEnbSigningSection({
 									<>All required notarial book signatures are recorded for this act.</>
 								) : enbSigningStatus === "active" && ienLiveUsesDoconchainPrincipalSignature ? (
 									<>
-										{enbSignedPrincipalCount}/{enbProgressTotal} principals confirmed.
-										{waitingOnPartyInvite
-											? hasWitnesses
-												? " We sent acknowledgment checkbox links by email and Messages to principals and witnesses who already finished their documents — they can confirm in any order."
-												: " We sent the principal an acknowledgment checkbox link by email and Messages — once they check it, their DocOnChain signature is recorded on the book."
-											: myEnbPending.length > 0
-												? " Confirm the acknowledgment below to record your DocOnChain signature on the book."
-												: participants.length > 0 && participants.every(p => p.signed)
-													? " All party confirmations are recorded. Completing the notarial book…"
-													: " Waiting for confirmation…"}
+										{enbSignedPrincipalCount}/{enbProgressTotal} principals on the book.
+										{participants.length > 0 && participants.every(p => p.signed)
+											? " Completing the notarial book…"
+											: " The pre-sign acknowledgment is already recorded. DocOnChain signatures are written to the notarial book automatically when you seal as ENP."}
 									</>
 								) : enbSigningStatus === "active" ? (
 									<>
@@ -351,7 +328,7 @@ export function QuicksignEnbSigningSection({
 							</Button>
 						) : null}
 
-						{/* IEN live: principal/witness confirm via email / Messages — no pad/QR */}
+						{/* DocOnChain IEN: auto-record ENB when ENP seals — no party checkbox handoff */}
 						{enbSigningStatus === "active" &&
 						!enbSigningComplete &&
 						ienLiveUsesDoconchainPrincipalSignature ? (
@@ -361,30 +338,15 @@ export function QuicksignEnbSigningSection({
 										<span className="text-foreground font-medium">
 											{p.role === "witness" ? "Witness" : "Principal"}: {p.label}
 										</span>
-										{p.signed ? " — confirmed" : " — checkbox link sent (email + Messages)"}
+										{p.signed
+											? " — recorded on notarial book"
+											: " — waiting for ENP seal to record DocOnChain signature on the book"}
 									</p>
 								))}
-								{myEnbPending.length > 0 ? (
-									<Button className="h-10 w-full" onClick={() => setEnbModalOpen(true)}>
-										Confirm notarial book
-										{myEnbPending.length > 1 ? ` (${myEnbPending.length} documents)` : ""}
-									</Button>
-								) : waitingOnPartyInvite ? (
-									<Button
-										className="h-10 w-full"
-										variant="outline"
-										disabled={startEnbSigning.isPending}
-										onClick={() => void onCompleteNotarization()}
-									>
-										{startEnbSigning.isPending
-											? "Sending…"
-											: pendingWitnessCount > 0 && pendingPrincipalCount > 0
-												? "Resend acknowledgment checkboxes"
-												: pendingWitnessCount > 0
-													? "Send acknowledgment checkbox to witnesses"
-													: "Send acknowledgment checkbox to principal"}
-									</Button>
-								) : null}
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Seal as ENP on the document above to finish. No separate notarial-book checkbox is
+									sent to parties.
+								</p>
 							</div>
 						) : null}
 
@@ -475,16 +437,18 @@ export function QuicksignEnbSigningSection({
 					}
 				}}
 				role="enp"
+				notarizationType={notarizationType}
 				attestationText={enpAttestationText}
 				documentName={documentTitle}
 				acknowledged={enpAttestationAcknowledged}
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Principals can sign the book as they finish the document without waiting for everyone else."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
+			{ienLiveUsesDoconchainPrincipalSignature ? null : (
 			<EnbSigningModal
 				open={enbModalOpen && enbModalPending.length > 0}
 				onOpenChange={setEnbModalOpen}
@@ -493,9 +457,10 @@ export function QuicksignEnbSigningSection({
 				attestationRequired={attestationRequired}
 				notarizationType={notarizationType}
 				sessionMode="in_person"
-				useDoconchainPrincipalSignature={ienLiveUsesDoconchainPrincipalSignature}
+				useDoconchainPrincipalSignature={false}
 				onSign={onSignEnbEntry}
 			/>
+			)}
 		</>
 	)
 }

@@ -319,6 +319,18 @@ export class IenAttestationService {
 		const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 
+		if (this.isAttestationRequired(apt)) {
+			const rows = await this.loadAttestationRows(project.id)
+			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
+			if (!hasAttestation) {
+				return {
+					signDocumentUrl: null,
+					attestationRequired: true,
+					attestationComplete: false,
+				}
+			}
+		}
+
 		if (role === "enp") {
 			if (project.signingMode !== "pre_signed") {
 				await this.assertNonNotarySignersComplete(appointmentId, documentFileId)
@@ -332,16 +344,6 @@ export class IenAttestationService {
 				})
 			}
 		} else {
-			const rows = await this.loadAttestationRows(project.id)
-			const hasAttestation = rows.some(r => r.role === role && r.userId === ctx.userId)
-			if (!hasAttestation) {
-				return {
-					signDocumentUrl: null,
-					attestationRequired: true,
-					attestationComplete: false,
-				}
-			}
-
 			if (role === "witness") {
 				await this.assertPrincipalSignedBeforeWitness(appointmentId, documentFileId)
 			}

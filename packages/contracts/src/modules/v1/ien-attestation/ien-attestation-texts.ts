@@ -7,8 +7,10 @@ import {
 } from "./notarial-attestation-texts.js"
 
 export {
+	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
+	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 	type NotarialAttestationActType,

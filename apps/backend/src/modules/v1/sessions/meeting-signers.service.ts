@@ -768,6 +768,12 @@ export class MeetingSignersService {
 			if (anyNewlySigned) {
 				this.scheduleProgressiveEnbSync(appointmentId, documentFileId)
 				void this.emitMeetingSigningUpdated(appointmentId, documentFileId)
+				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(
+						`IEN finalize after DocOnChain sync appointment=${appointmentId}: ${msg.slice(0, 200)}`
+					)
+				})
 			}
 
 			return isDoconchainProjectCompleted(details)
@@ -1650,6 +1656,15 @@ export class MeetingSignersService {
 		this.markDcSignerSyncRan(apt.id, documentId)
 		await this.emitMeetingSigningUpdated(apt.id, documentId)
 		this.scheduleProgressiveEnbSync(apt.id, documentId)
+
+		if (allSigned) {
+			void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(apt.id).catch(e => {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`IEN finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`
+				)
+			})
+		}
 
 		return { ok: true }
 	}

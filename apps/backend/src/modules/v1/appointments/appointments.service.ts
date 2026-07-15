@@ -332,8 +332,9 @@ export class AppointmentsService {
 
 	/**
 	 * IEN document-review QuickSign has no video "end session" step. End the linked appointment
-	 * once ENB signing is done and the ENP has sealed the document(s) (live), so registry acts
-	 * are finalized for the notarial book.
+	 * once every document is sealed (ENP last), so reserved DocOnChain stamp rows are filled and
+	 * appear in the notarial book. DocOnChain ENB acknowledgments are auto-recorded from pre-sign
+	 * attestations — do not block book populate on a separate ENB checkbox step.
 	 */
 	async completeIenQuicksignAppointmentForNotarialBook(
 		appointmentId: string,
@@ -356,14 +357,7 @@ export class AppointmentsService {
 
 		if (row.status !== "in_session") return false
 
-		if (row.enbSigningStatus !== "completed") {
-			this.log.debug(
-				`IEN QuickSign appointment ${appointmentId}: defer end until ENB signing completes`
-			)
-			return false
-		}
-
-		// Live IEN: ENP DocOnChain seal happens after ENB — do not end the session before that.
+		// Live IEN: ENP DocOnChain seal is the final gate for book populate.
 		const notaryRows = await db
 			.select({ status: meetingSignatureRequests.status })
 			.from(meetingSignatureRequests)
@@ -378,6 +372,28 @@ export class AppointmentsService {
 				`IEN QuickSign appointment ${appointmentId}: defer end until ENP seals the document`
 			)
 			return false
+		}
+
+		const allDocRows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.appointmentId, appointmentId))
+		if (allDocRows.length > 0 && allDocRows.some(r => r.status !== "signed")) {
+			this.log.debug(
+				`IEN QuickSign appointment ${appointmentId}: defer end until all document signatures are complete`
+			)
+			return false
+		}
+
+		if (row.enbSigningStatus !== "completed") {
+			await db
+				.update(appointments)
+				.set({
+					enbSigningStatus: "completed",
+					enbSigningCompletedAt: row.enbSigningCompletedAt ?? now,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, appointmentId))
 		}
 
 		const [updated] = await db
@@ -404,7 +420,7 @@ export class AppointmentsService {
 		}
 
 		this.log.log(
-			`IEN QuickSign appointment ${appointmentId} ended for notarial book (document-review path)`
+			`IEN QuickSign appointment ${appointmentId} ended for notarial book after ENP seal`
 		)
 		return true
 	}
@@ -472,7 +488,7 @@ export class AppointmentsService {
 					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
 				}
 
-				if (enbCompleted && apt.status === "in_session") {
+				if (apt.status === "in_session" && (enbCompleted || allProjectsCompleted)) {
 					await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
 				}
 			} catch (e) {

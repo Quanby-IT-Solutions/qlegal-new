@@ -167,29 +167,14 @@ export function AppointmentMeetingContent({
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const canEndSession = enbSigningData?.canEndSession ?? false
-	const enbSigningBlocked = isEnp ? !canEndSession : !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
 	const ienLiveUsesDoconchainPrincipalSignature =
 		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
-	const partyEnbPendingForInvite = React.useMemo(() => {
-		if (!isEnp || !ienLiveUsesDoconchainPrincipalSignature) return []
-		const requests = (enbRequestsQ.data as MeetingEnbSignatureRequest[] | undefined) ?? []
-		return requests.filter(
-			r => (r.signerRole === "principal" || r.signerRole === "witness") && r.status === "pending"
-		)
-	}, [enbRequestsQ.data, ienLiveUsesDoconchainPrincipalSignature, isEnp])
-	const waitingOnPartyInvite =
-		isEnp &&
-		myEnbPending.length === 0 &&
-		partyEnbPendingForInvite.length > 0 &&
-		enbSigningStatus === "active"
-	const pendingWitnessInviteCount = partyEnbPendingForInvite.filter(
-		r => r.signerRole === "witness"
-	).length
-	const pendingPrincipalInviteCount = partyEnbPendingForInvite.filter(
-		r => r.signerRole === "principal"
-	).length
-	const enbModalPending = myEnbPending
+	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
+	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
+	const enbSigningBlocked = isEnp
+		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
+		: !enbSigningComplete
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
@@ -303,7 +288,8 @@ export function AppointmentMeetingContent({
 	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
-	const showCompleteNotarization = isEnp && !enbSigningComplete
+	const showCompleteNotarization =
+		isEnp && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -504,12 +490,12 @@ export function AppointmentMeetingContent({
 		} else if (wasAlreadyActive) {
 			toast.info(
 				usesDoconchainSignature
-					? "Acknowledgment checkbox links resent by email and Messages to parties who finished their documents."
+					? "Notarial book is ready. Party DocOnChain signatures record automatically when you seal as ENP."
 					: "Signing prompts emailed again to participants who have not signed yet."
 			)
 		} else if (usesDoconchainSignature) {
 			toast.success(
-				"Notarization started. Sent acknowledgment checkbox links by email and Messages to parties who already finished signing their documents."
+				"Notarization opened. Seal as ENP to finish — party DocOnChain signatures are recorded on the notarial book automatically."
 			)
 		} else {
 			toast.success(
@@ -600,11 +586,13 @@ export function AppointmentMeetingContent({
 		}
 		if (enbSigningBlocked) {
 			toast.error(
-				canEndSession
-					? "Complete notarization before ending the session."
-					: enbSigningStatus === "active"
-						? "All signers must finish document and notarial book signing before you can end the session."
-						: "Use Complete notarization to open notarial book signing before ending the session."
+				ienLiveUsesDoconchainPrincipalSignature
+					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
+					: canEndSession
+						? "Complete notarization before ending the session."
+						: enbSigningStatus === "active"
+							? "All signers must finish document and notarial book signing before you can end the session."
+							: "Use Complete notarization to open notarial book signing before ending the session."
 			)
 			return
 		}
@@ -777,36 +765,17 @@ export function AppointmentMeetingContent({
 								Invite guest
 							</Button>
 						) : null}
-						{myEnbPending.length > 0 && enbSigningStatus === "active" ? (
+						{myEnbPending.length > 0 &&
+						enbSigningStatus === "active" &&
+						!ienLiveUsesDoconchainPrincipalSignature ? (
 							<Button
 								variant="default"
 								size="sm"
 								onClick={() => setEnbModalOpen(true)}
-								title={
-									ienLiveUsesDoconchainPrincipalSignature
-										? "Confirm the notarial book acknowledgment — your DocOnChain document signature will be recorded"
-										: "Open the notarial book signing pad"
-								}
+								title="Open the notarial book signing pad"
 							>
 								Sign notarial book
 								{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
-							</Button>
-						) : null}
-						{waitingOnPartyInvite ? (
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={startEnbSigning.isPending}
-								onClick={() => void onCompleteNotarization()}
-								title="Send acknowledgment checkbox links by email and Messages"
-							>
-								{startEnbSigning.isPending
-									? "Sending…"
-									: pendingWitnessInviteCount > 0 && pendingPrincipalInviteCount > 0
-										? "Resend acknowledgment checkboxes"
-										: pendingWitnessInviteCount > 0
-											? "Send acknowledgment checkbox to witnesses"
-											: "Send acknowledgment checkbox to principal"}
 							</Button>
 						) : null}
 						{showCompleteNotarization ? (
@@ -1096,13 +1065,14 @@ export function AppointmentMeetingContent({
 					}
 				}}
 				role="enp"
+				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				attestationText={enpAttestationText}
 				documentName={null}
 				acknowledged={enpAttestationAcknowledged}
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Principals can sign the book as they finish the document without waiting for everyone else."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
@@ -1128,7 +1098,7 @@ export function AppointmentMeetingContent({
 				attestationRequired={attestationRequired}
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
-				useDoconchainPrincipalSignature={ienLiveUsesDoconchainPrincipalSignature}
+				useDoconchainPrincipalSignature={false}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}

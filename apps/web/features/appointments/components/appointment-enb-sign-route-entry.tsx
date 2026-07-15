@@ -140,6 +140,21 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 	}
 
 	if (enbSigningStatus === "active") {
+		if (ienLiveUsesDoconchainPrincipalSignature) {
+			return (
+				<Card className="mx-auto max-w-lg">
+					<CardHeader>
+						<CardTitle className="text-base">No action needed here</CardTitle>
+						<CardDescription>
+							Your notarial acknowledgment was recorded before you signed the document. Your
+							DocOnChain signature is written to the Electronic Notarial Book automatically when the
+							notary seals the document. You may close this page.
+						</CardDescription>
+					</CardHeader>
+				</Card>
+			)
+		}
+
 		return (
 			<>
 				{!hasPending ? (
@@ -191,7 +206,7 @@ export function AppointmentEnbSignRouteEntry({ appointmentId }: { appointmentId:
 					attestationRequired={attestationRequired}
 					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					sessionMode={apt?.sessionMode ?? "in_person"}
-					useDoconchainPrincipalSignature={ienLiveUsesDoconchainPrincipalSignature}
+					useDoconchainPrincipalSignature={false}
 					onSign={onSignEnbEntry}
 				/>
 			</>

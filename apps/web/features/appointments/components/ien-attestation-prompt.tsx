@@ -1,6 +1,7 @@
 "use client"
 
-import type { IenAttestationRole } from "@repo/contracts"
+import type { IenAttestationRole, NotarialAttestationActType } from "@repo/contracts"
+import { notarialActAttestationHeading } from "@repo/contracts"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
@@ -13,6 +14,7 @@ import {
 
 export function IenAttestationPrompt({
 	role,
+	notarizationType = "acknowledgment",
 	attestationText,
 	documentTitle,
 	acknowledged,
@@ -24,6 +26,8 @@ export function IenAttestationPrompt({
 	className,
 }: {
 	role: IenAttestationRole
+	/** Drives the heading label (Acknowledgment / Jurat / …). Body text is still passed via attestationText. */
+	notarizationType?: NotarialAttestationActType
 	/** When omitted, falls back to generic IEN acknowledgment text for the role. */
 	attestationText?: string
 	documentTitle?: string
@@ -42,8 +46,19 @@ export function IenAttestationPrompt({
 	className?: string
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
+	const heading = notarialActAttestationHeading({ notarizationType, role })
 	const bodyText = attestationText?.trim() || IEN_ATTESTATION_TEXTS[role]
 	const isBanner = layout === "banner"
+	const hint =
+		notarizationType === "jurat"
+			? "Before proceeding, read the statement below and confirm your jurat attestation."
+			: notarizationType === "oath_affirmation"
+				? "Before proceeding, read the statement below and confirm your oath or affirmation."
+				: notarizationType === "signature_witnessing"
+					? "Before proceeding, read the statement below and confirm your signature-witnessing attestation."
+					: notarizationType === "copy_certification"
+						? "Before proceeding, read the statement below and confirm your copy-certification attestation."
+						: "Before proceeding, read the statement below and confirm your acknowledgment."
 
 	return (
 		<div
@@ -59,7 +74,7 @@ export function IenAttestationPrompt({
 		>
 			<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
 				<p className={cn("font-medium", isBanner ? "text-sm" : compact ? "text-xs" : "text-sm")}>
-					Notarial acknowledgment ({roleLabel})
+					{heading}
 				</p>
 				{documentTitle && !hideDocumentTitle ? (
 					<p className="text-muted-foreground text-xs">
@@ -67,9 +82,7 @@ export function IenAttestationPrompt({
 					</p>
 				) : null}
 				{!compact && !isBanner ? (
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						Before proceeding, read the statement below and confirm your acknowledgment.
-					</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>
 				) : null}
 			</div>
 
@@ -113,6 +126,9 @@ export function IenAttestationPrompt({
 					{IEN_ATTESTATION_CHECKBOX_LABEL}
 				</Label>
 			</div>
+			<span className="sr-only">
+				Notarial attestation for {roleLabel}, act {notarizationType}
+			</span>
 		</div>
 	)
 }

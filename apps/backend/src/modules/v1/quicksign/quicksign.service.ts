@@ -3384,9 +3384,6 @@ export class QuicksignService {
 								"Plot signature fields for each signer before sending signing links"
 							)
 						}
-						if (row.signingMode !== "pre_signed") {
-							await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
-						}
 						return this.finalizeProjectOnSharedReviewQueueAppointment(
 							ctx,
 							row,
@@ -3424,9 +3421,6 @@ export class QuicksignService {
 					"INVALID_STATE",
 					"Plot your notary signature fields before creating the session"
 				)
-			}
-			if (input.sessionMode === "in_person" && !isPreSigned) {
-				await this.ienAttestation.assertEnpAttestationBeforeFinalize(row.id, ctx.userId)
 			}
 
 			const sharedAppointmentId =

@@ -3,7 +3,8 @@
 import { Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { IenAttestationRole } from "@repo/contracts"
+import type { IenAttestationRole, NotarialAttestationActType } from "@repo/contracts"
+import { NOTARIAL_ACT_ATTESTATION_LABELS } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -20,6 +21,7 @@ export function NotarialAttestationDialog({
 	open,
 	onOpenChange,
 	role,
+	notarizationType = "acknowledgment",
 	attestationText,
 	documentName,
 	acknowledged,
@@ -32,6 +34,7 @@ export function NotarialAttestationDialog({
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	role: IenAttestationRole
+	notarizationType?: NotarialAttestationActType
 	attestationText: string
 	documentName: string | null
 	acknowledged: boolean
@@ -42,15 +45,16 @@ export function NotarialAttestationDialog({
 	description?: string
 }) {
 	const label = documentName?.trim() || "this document"
+	const actLabel = NOTARIAL_ACT_ATTESTATION_LABELS[notarizationType]
 	const dialogDescription =
 		description ??
-		`Before signing ${label} in DocOnChain, read and confirm the legal statement below.`
+		`Before signing ${label} in DocOnChain, read and confirm the ${actLabel.toLowerCase()} statement below.`
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="z-[200] max-w-lg">
 				<DialogHeader>
-					<DialogTitle className="text-sm">Notarial acknowledgment required</DialogTitle>
+					<DialogTitle className="text-sm">{actLabel} required</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
 						{dialogDescription}
 					</DialogDescription>
@@ -58,6 +62,7 @@ export function NotarialAttestationDialog({
 
 				<IenAttestationPrompt
 					role={role}
+					notarizationType={notarizationType}
 					attestationText={attestationText}
 					documentTitle={documentName ?? undefined}
 					acknowledged={acknowledged}
@@ -87,10 +92,10 @@ export function NotarialAttestationDialog({
 							<>
 								<HugeiconsIcon
 									icon={Loading03Icon}
-									className="mr-1.5 size-4 animate-spin"
+									className="mr-1.5 size-3.5 animate-spin"
 									strokeWidth={2}
 								/>
-								Confirming…
+								Saving…
 							</>
 						) : (
 							confirmLabel

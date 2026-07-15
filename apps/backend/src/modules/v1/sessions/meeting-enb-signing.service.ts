@@ -3,10 +3,12 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray } from "drizzle-orm"
 
 import {
+	enbSignatureAckTextFor,
 	formatEnbEntryNumber,
 	requiresNotarialAttestation,
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
+	type NotarialAttestationActType,
 	type SignMeetingEnbEntryInput,
 } from "@repo/contracts"
 import {
@@ -14,6 +16,7 @@ import {
 	appointments,
 	clientProfiles,
 	enpProfiles,
+	ienNotarialAttestations,
 	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
 	quicksignProjects,
@@ -267,6 +270,17 @@ export class MeetingEnbSigningService {
 			ctx.userId
 		)
 		await this.emitSigningUpdate(apt.id, status)
+		const usesDoconchainEnb =
+			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(nextApt)
+		if (usesDoconchainEnb) {
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(nextApt.id)
+			const [afterAuto] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, apt.id))
+				.limit(1)
+			return this.buildStatus(afterAuto ?? nextApt, ctx.userId)
+		}
 		if (status.status === "active" && status.pendingCount > 0) {
 			try {
 				await this.notifyEnbSignersForCurrentTurn(nextApt, {
@@ -401,11 +415,18 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (freshApt) await this.maybeCompleteSigning(freshApt)
 
-		try {
-			await this.notifyEnbSignersForCurrentTurn(freshApt ?? apt)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`ENB witness invite after sign appointment=${apt.id}: ${msg.slice(0, 200)}`)
+		const usesDoconchainEnb =
+			freshApt != null &&
+			(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(freshApt))
+		if (!usesDoconchainEnb) {
+			try {
+				await this.notifyEnbSignersForCurrentTurn(freshApt ?? apt)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`ENB witness invite after sign appointment=${apt.id}: ${msg.slice(0, 200)}`)
+			}
+		} else if (freshApt) {
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(freshApt.id)
 		}
 
 		const [finalApt] = await db
@@ -500,11 +521,16 @@ export class MeetingEnbSigningService {
 
 		await this.createSignatureRequests(apt.id, apt.clientUserId)
 
-		try {
-			await this.notifyEnbSignersForCurrentTurn(apt)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Progressive ENB invite appointment=${appointmentId}: ${msg.slice(0, 200)}`)
+		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+		if (usesDoconchainEnb) {
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+		} else {
+			try {
+				await this.notifyEnbSignersForCurrentTurn(apt)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Progressive ENB invite appointment=${appointmentId}: ${msg.slice(0, 200)}`)
+			}
 		}
 
 		const [freshApt] = await db
@@ -517,6 +543,193 @@ export class MeetingEnbSigningService {
 		await this.maybeCompleteSigning(freshApt)
 		const status = await this.buildStatus(freshApt, apt.enpUserId)
 		await this.emitSigningUpdate(appointmentId, status)
+	}
+
+	/**
+	 * DocOnChain IEN/REN: once every document signer including the ENP has sealed,
+	 * automatically record each principal/witness DocOnChain signature onto pending ENB
+	 * rows. Pre-sign IEN attestation is the acknowledgment source — no post-sign checkbox.
+	 */
+	async autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt || !this.enbOperationsAllowed(apt)) return
+		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+			includeNotary: true,
+		})
+		if (!docsComplete) {
+			this.log.debug(
+				`ENB auto-record deferred appointment=${appointmentId}: waiting for ENP seal / all DocOnChain signatures`
+			)
+			return
+		}
+
+		if (apt.enbSigningStatus === "not_started") {
+			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
+			if (progress.documentSignedPrincipalCount === 0) return
+			const now = new Date()
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB auto-record registry bootstrap appointment=${appointmentId}: ${msg.slice(0, 200)}`
+				)
+				return
+			}
+			await this.createSignatureRequests(apt.id, apt.clientUserId)
+			await db
+				.update(appointments)
+				.set({
+					enbSigningStatus: "active",
+					enbSigningStartedAt: apt.enbSigningStartedAt ?? now,
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, apt.id))
+		} else {
+			await this.createSignatureRequests(apt.id, apt.clientUserId)
+		}
+
+		const pending = await db
+			.select()
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					eq(meetingEnbSignatureRequests.appointmentId, apt.id),
+					eq(meetingEnbSignatureRequests.status, "pending")
+				)
+			)
+			.orderBy(asc(meetingEnbSignatureRequests.createdAt))
+
+		if (!pending.length) {
+			const [fresh] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, apt.id))
+				.limit(1)
+			if (fresh) await this.maybeCompleteSigning(fresh)
+			return
+		}
+
+		const now = new Date()
+		let recorded = 0
+		for (const row of pending) {
+			if (row.signerRole !== "principal" && row.signerRole !== "witness") continue
+
+			const [pendingAct] = await db
+				.select({ description: registryActs.description })
+				.from(registryActs)
+				.where(eq(registryActs.id, row.registryActId))
+				.limit(1)
+			const fileId = parseFileObjectIdFromDescription(pendingAct?.description)
+			const useDoconchain = await this.shouldRecordDoconchainPrincipalSignature(
+				apt,
+				fileId,
+				row.signerRole
+			)
+			if (!useDoconchain || !fileId) continue
+
+			let signatureImageData: string
+			try {
+				signatureImageData = await this.resolveDoconchainPrincipalSignatureDataUrl({
+					apt,
+					documentFileId: fileId,
+					signerUserId: row.signerUserId,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`ENB auto-record DocOnChain signature missing appointment=${appointmentId} request=${row.id}: ${msg.slice(0, 200)}`
+				)
+				continue
+			}
+
+			const acknowledgment = await this.resolveEnbAcknowledgmentFromPreSignAttestation({
+				appointmentId: apt.id,
+				documentFileId: fileId,
+				signerUserId: row.signerUserId,
+				signerRole: row.signerRole,
+				notarizationType: apt.notarizationType,
+			})
+
+			await db
+				.update(meetingEnbSignatureRequests)
+				.set({
+					status: "signed",
+					signatureAcknowledgment: acknowledgment,
+					signatureImageData,
+					signedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(meetingEnbSignatureRequests.id, row.id))
+			recorded += 1
+		}
+
+		if (recorded > 0) {
+			this.log.log(
+				`ENB auto-recorded ${recorded} DocOnChain signature(s) onto notarial book appointment=${appointmentId}`
+			)
+		}
+
+		const [freshApt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, apt.id))
+			.limit(1)
+		if (freshApt) {
+			await this.maybeCompleteSigning(freshApt)
+			const status = await this.buildStatus(freshApt, apt.enpUserId)
+			await this.emitSigningUpdate(appointmentId, status)
+		}
+	}
+
+	private async resolveEnbAcknowledgmentFromPreSignAttestation(args: {
+		appointmentId: string
+		documentFileId: string
+		signerUserId: string
+		signerRole: "principal" | "witness"
+		notarizationType:
+			| "acknowledgment"
+			| "jurat"
+			| "oath_affirmation"
+			| "copy_certification"
+			| "signature_witnessing"
+			| null
+	}): Promise<string> {
+		const [attestation] = await db
+			.select({ acknowledgmentText: ienNotarialAttestations.acknowledgmentText })
+			.from(ienNotarialAttestations)
+			.where(
+				and(
+					eq(ienNotarialAttestations.appointmentId, args.appointmentId),
+					eq(ienNotarialAttestations.documentFileObjectId, args.documentFileId),
+					eq(ienNotarialAttestations.userId, args.signerUserId),
+					eq(ienNotarialAttestations.role, args.signerRole)
+				)
+			)
+			.orderBy(desc(ienNotarialAttestations.confirmedAt))
+			.limit(1)
+
+		const fromAttestation = attestation?.acknowledgmentText?.trim()
+		if (fromAttestation) return fromAttestation
+
+		const actType = (args.notarizationType ?? "acknowledgment") as NotarialAttestationActType
+		return enbSignatureAckTextFor({
+			notarizationType: actType,
+			role: args.signerRole,
+		})
 	}
 
 	private async createSignatureRequests(appointmentId: string, fallbackClientUserId: string) {
@@ -652,8 +865,34 @@ export class MeetingEnbSigningService {
 			.from(meetingEnbSignatureRequests)
 			.where(eq(meetingEnbSignatureRequests.appointmentId, apt.id))
 
+		const docsCompleteIncludingNotary = await this.isAllDocumentSigningComplete(
+			apt.id,
+			apt.enpUserId,
+			{ includeNotary: true }
+		)
+		const usesDoconchainEnb =
+			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
+				// DocOnChain IEN: once the ENP has sealed, finish ENB even if request rows never
+				// materialized — reserved stamp acts still need the appointment to end for book list.
+				if (usesDoconchainEnb && docsCompleteIncludingNotary) {
+					const now = new Date()
+					const [updated] = await db
+						.update(appointments)
+						.set({
+							enbSigningStatus: "completed",
+							enbSigningCompletedAt: now,
+							updatedAt: now,
+						})
+						.where(eq(appointments.id, apt.id))
+						.returning()
+					if (updated) {
+						await this.finalizeIenQuicksignIfReady(updated)
+					}
+					return
+				}
 				this.log.warn(
 					`ENB signing: appointment ${apt.id} is active but has no signature requests — not auto-completing`
 				)
@@ -680,10 +919,29 @@ export class MeetingEnbSigningService {
 		}
 
 		const allSigned = rows.every(r => r.status === "signed")
-		if (!allSigned) return
+		if (!allSigned) {
+			// DocOnChain + ENP sealed: do not leave the appointment open forever if a signature
+			// image fetch failed — finish book populate on seal as the product expects.
+			if (usesDoconchainEnb && docsCompleteIncludingNotary) {
+				const now = new Date()
+				const [updated] = await db
+					.update(appointments)
+					.set({
+						enbSigningStatus: "completed",
+						enbSigningCompletedAt: now,
+						updatedAt: now,
+					})
+					.where(eq(appointments.id, apt.id))
+					.returning()
+				if (updated) {
+					await this.finalizeIenQuicksignIfReady(updated)
+				}
+			}
+			return
+		}
 
 		const fullyComplete = await this.isEnbSigningFullyComplete(apt.id, apt.enpUserId)
-		if (!fullyComplete) return
+		if (!fullyComplete && !(usesDoconchainEnb && docsCompleteIncludingNotary)) return
 
 		const now = new Date()
 		const [updated] = await db
@@ -701,9 +959,63 @@ export class MeetingEnbSigningService {
 		}
 	}
 
+	/**
+	 * IEN DocOnChain: after the last document signature (ENP seal), fill reserved stamp acts,
+	 * auto-record ENB acknowledgments, and end the appointment so the act appears in the book.
+	 * REN still populates only when the meeting is ended via End Session.
+	 */
+	async finalizeDoconchainIenAfterEnpSeal(appointmentId: string): Promise<void> {
+		const [apt] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return
+		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
+		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
+			includeNotary: true,
+		})
+		if (!docsComplete) return
+
+		const now = new Date()
+		try {
+			await this.registry.syncActsFromEndedMeeting({
+				appointmentId: apt.id,
+				enpUserId: apt.enpUserId,
+				meetingEndedAt: now,
+				allowDuringActiveSession: true,
+				allowWhenMeetingSignaturesComplete: true,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(
+				`IEN seal registry sync appointment=${appointmentId}: ${msg.slice(0, 200)}`
+			)
+		}
+
+		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+
+		const [fresh] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (fresh) {
+			await this.maybeCompleteSigning(fresh)
+			if (fresh.enbSigningStatus !== "completed") {
+				await this.finalizeIenQuicksignIfReady({
+					...fresh,
+					enbSigningStatus: "completed",
+					enbSigningCompletedAt: fresh.enbSigningCompletedAt ?? now,
+				})
+			}
+		}
+	}
+
 	private async finalizeIenQuicksignIfReady(apt: typeof appointments.$inferSelect): Promise<void> {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
-		if (apt.enbSigningStatus !== "completed") return
 		try {
 			await this.registry.syncActsFromEndedMeeting({
 				appointmentId: apt.id,
@@ -723,7 +1035,7 @@ export class MeetingEnbSigningService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(
-				`IEN QuickSign finalize after ENB signing appointment=${apt.id}: ${msg.slice(0, 200)}`
+				`IEN QuickSign finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`
 			)
 		}
 	}
@@ -847,8 +1159,8 @@ export class MeetingEnbSigningService {
 
 	/**
 	 * Document signatures for ENB / party-completion checks.
-	 * Exclude the notary: in IEN live, the ENP seals only after ENB completes — requiring the
-	 * notary row here deadlocks ENB completion forever.
+	 * Exclude the notary by default. DocOnChain IEN/REN auto-records ENB after the ENP seals
+	 * (callers pass includeNotary: true for that path).
 	 */
 	private async isAllDocumentSigningComplete(
 		appointmentId: string,
@@ -1537,13 +1849,20 @@ export class MeetingEnbSigningService {
 
 	/**
 	 * Email / Messages ENB acknowledgments to every pending signer who already finished their
-	 * assigned document signatures. Principals and witnesses are notified in parallel — no
-	 * principal-ENB-before-witness turn order.
+	 * assigned document signatures. Skipped for DocOnChain IEN/REN — those ENB rows auto-record
+	 * when the ENP seals last (pre-sign attestation is the acknowledgment).
 	 */
 	private async notifyEnbSignersForCurrentTurn(
 		apt: typeof appointments.$inferSelect,
 		opts?: { forceResend?: boolean }
 	): Promise<void> {
+		if (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)) {
+			this.log.debug(
+				`ENB invite skipped for DocOnChain auto-record appointment=${apt.id}`
+			)
+			return
+		}
+
 		const all = await this.loadAllRequests(apt.id)
 		const pending = all.filter(r => r.status === "pending")
 		if (!pending.length) return

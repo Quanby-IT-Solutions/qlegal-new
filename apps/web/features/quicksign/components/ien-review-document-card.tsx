@@ -7,7 +7,6 @@ import { toast } from "sonner"
 
 import {
 	witnessAttestationApplies,
-	type ListIenAttestationsResponse,
 	type ListMeetingDocumentSignersResult,
 	type QuicksignProject,
 } from "@repo/contracts"
@@ -18,10 +17,6 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import {
-	useListQuicksignIenAttestationsQuery,
-	useRecordQuicksignIenAttestationMutation,
-} from "@/features/appointments/api/ien-attestation.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
 	useMeetingSigningUpdatedSync,
@@ -155,16 +150,6 @@ export function IenReviewDocumentCard({
 	const plotting = useQuicksignPlotting(projectId)
 	const finalizeMeeting = useFinalizeQuicksignMutation()
 	const setWitnessesMutation = useSetQuicksignWitnessesMutation()
-	const recordEnpAttestation = useRecordQuicksignIenAttestationMutation()
-
-	const ienAttestationsQ = useListQuicksignIenAttestationsQuery(projectId, {
-		enabled: Boolean(projectId) && !project?.appointmentId,
-	})
-	const enpAlreadyAttested = React.useMemo(() => {
-		const rows =
-			(ienAttestationsQ.data as ListIenAttestationsResponse | undefined)?.attestations ?? []
-		return rows.some(a => a.role === "enp")
-	}, [ienAttestationsQ.data])
 
 	const witnessesAllowed = witnessAttestationApplies(notarizationType)
 	const plotDone = Boolean(project?.plotCompletedAt)
@@ -540,15 +525,6 @@ export function IenReviewDocumentCard({
 		if (linksSent) return
 
 		try {
-			if (!enpAlreadyAttested) {
-				await recordEnpAttestation.mutateAsync({
-					id: projectId,
-					role: "enp",
-					acknowledged: true,
-					notarizationType,
-				})
-			}
-
 			const result = (await finalizeMeeting.mutateAsync({
 				id: projectId,
 				scheduledAt: buildScheduledAtIso(meeting.date, meeting.time),
@@ -676,7 +652,6 @@ export function IenReviewDocumentCard({
 
 	const sendLoading =
 		finalizeMeeting.isPending ||
-		recordEnpAttestation.isPending ||
 		setWitnessesMutation.isPending ||
 		initiateSigning.isPending
 

@@ -281,8 +281,10 @@ export {
 	IEN_ATTESTATION_TEXTS,
 	ienAttestationTextForRole,
 	meetingAttestationRoleForUser,
+	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
+	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"

@@ -227,17 +227,19 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return attestations.some(a => a.role === role && a.userId === userId)
 	}, [attestations, role, userId])
 
-	const attestationSatisfied = role === "enp" || userAttested
+	const enpMustConfirmOnSignPage = role === "enp"
+	const attestationSatisfied = enpMustConfirmOnSignPage ? acknowledged : userAttested
 
 	// Restore checkbox after HyperVerge full-page redirect (sessionStorage only).
+	// ENP always re-confirms on this page even if attestation was saved at meeting setup.
 	React.useLayoutEffect(() => {
-		if (userAttested) {
+		if (userAttested && !enpMustConfirmOnSignPage) {
 			setAcknowledged(true)
 			writeIenAttestAck(ackStorageKey, false)
 			return
 		}
 		setAcknowledged(readIenAttestAck(ackStorageKey))
-	}, [ackStorageKey, userAttested])
+	}, [ackStorageKey, enpMustConfirmOnSignPage, userAttested])
 
 	React.useEffect(() => {
 		if (userAttested) return
@@ -312,7 +314,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [redirectToSign])
 
 	const ensureAttestationRecorded = React.useCallback(async (): Promise<boolean> => {
-		if (role === "enp" || userAttested) return true
+		if (userAttested && !enpMustConfirmOnSignPage) return true
 		if (!documentFileId) return false
 		try {
 			await recordAttestation.mutateAsync({
@@ -336,6 +338,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		recordAttestation,
 		role,
 		userAttested,
+		enpMustConfirmOnSignPage,
 	])
 
 	React.useEffect(() => {
@@ -363,7 +366,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	React.useEffect(() => {
 		if (!userId || !documentFileId || !apt) return
 		if (error) return
-		if (role !== "enp" && attestationsQ.isPending) return
+		if (attestationsQ.isPending) return
 		if (!isInPersonQuickSign) {
 			if (!attestationSatisfied) return
 			void redirectToSign()
@@ -379,7 +382,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		setWaitingForPrincipal(false)
 		if (presenceGateCompletedRef.current || redirectAttemptedRef.current) return
-		if (enpPresenceSatisfied && (role === "enp" || attestationSatisfied)) {
+		if (enpPresenceSatisfied && attestationSatisfied) {
 			presenceGateCompletedRef.current = true
 			setPresenceGateRequired(false)
 			void redirectToSign()
@@ -524,7 +527,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	if (role === "enp" && error) {
+	if (role === "enp" && error && attestationSatisfied) {
 		return (
 			<Card className="mx-auto max-w-lg">
 				<CardHeader>
@@ -556,29 +559,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					</Button>
 				</CardContent>
 			</Card>
-		)
-	}
-
-	if (role === "enp" && isInPersonQuickSign && presenceGateRequired && !redirecting) {
-		return (
-			<IenPresenceGate
-				appointmentId={appointmentId}
-				role={role}
-				returnPath={returnPath}
-				onGateOpen={() => {
-					void handlePresenceGateOpen()
-				}}
-				onBack={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
-			/>
-		)
-	}
-
-	if (role === "enp") {
-		return (
-			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
-				<Spinner />
-				{redirecting ? "Opening notary signing…" : "Preparing notary signing…"}
-			</div>
 		)
 	}
 
@@ -615,7 +595,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
-				Opening document signing…
+				{role === "enp" ? "Opening notary signing…" : "Opening document signing…"}
 			</div>
 		)
 	}
@@ -633,10 +613,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					returnPath={returnPath}
 					attestation={{
 						role,
+						notarizationType: apt?.notarizationType ?? "acknowledgment",
 						attestationText,
-						acknowledged: userAttested || acknowledged,
+						acknowledged: enpMustConfirmOnSignPage ? acknowledged : userAttested || acknowledged,
 						onAcknowledgedChange,
-						alreadyRecorded: userAttested,
+						alreadyRecorded: enpMustConfirmOnSignPage ? false : userAttested,
 						disabled: recordAttestation.isPending || resolveSignUrl.isPending,
 					}}
 					onBeforeGateOpen={ensureAttestationRecorded}
@@ -670,6 +651,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			<CardContent className="space-y-4">
 				<IenAttestationPrompt
 					role={role}
+					notarizationType={apt?.notarizationType ?? "acknowledgment"}
 					attestationText={attestationText}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}
