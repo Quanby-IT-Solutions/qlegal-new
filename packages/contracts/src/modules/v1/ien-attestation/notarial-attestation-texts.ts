@@ -138,23 +138,25 @@ const OATH_AFFIRMATION_PRE_SIGNED: Record<
 }
 
 /** Signature witnessing — principal signs in full view of the ENP (Rule IV). */
-const SIGNATURE_WITNESSING_LIVE: Record<"ien" | "ren", Partial<Record<IenAttestationRole, string>>> =
-	{
-		ien: {
-			enp: `I certify that the Principal personally appeared before me through the Electronic Notarization Facility (ENF) and, in my full view, electronically signed the electronic document. I further certify that the electronic document presented for notarization is the same document signed before me. ${LOCATION}`,
+const SIGNATURE_WITNESSING_LIVE: Record<
+	"ien" | "ren",
+	Partial<Record<IenAttestationRole, string>>
+> = {
+	ien: {
+		enp: `I certify that the Principal personally appeared before me through the Electronic Notarization Facility (ENF) and, in my full view, electronically signed the electronic document. I further certify that the electronic document presented for notarization is the same document signed before me. ${LOCATION}`,
 
-			principal: `I confirm that I personally affixed my electronic signature to this electronic document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and that I signed for the purposes stated therein. ${LOCATION}`,
+		principal: `I confirm that I personally affixed my electronic signature to this electronic document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and that I signed for the purposes stated therein. ${LOCATION}`,
 
-			witness: `I confirm that I personally appeared before the Notary Public and presented competent evidence of my identity. I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and I voluntarily affixed my electronic signature thereto as a witness. ${LOCATION}`,
-		},
-		ren: {
-			enp: `I certify that the Principal appeared virtually before me through the Electronic Notarization Facility (ENF) and, in my full virtual view, electronically signed the electronic document. I further certify that the electronic document presented for notarization is the same document signed before me. ${LOCATION}`,
+		witness: `I confirm that I personally appeared before the Notary Public and presented competent evidence of my identity. I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and I voluntarily affixed my electronic signature thereto as a witness. ${LOCATION}`,
+	},
+	ren: {
+		enp: `I certify that the Principal appeared virtually before me through the Electronic Notarization Facility (ENF) and, in my full virtual view, electronically signed the electronic document. I further certify that the electronic document presented for notarization is the same document signed before me. ${LOCATION}`,
 
-			principal: `I confirm that I personally affixed my electronic signature to this electronic document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and that I signed for the purposes stated therein. ${LOCATION}`,
+		principal: `I confirm that I personally affixed my electronic signature to this electronic document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and that I signed for the purposes stated therein. ${LOCATION}`,
 
-			witness: `I confirm that I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP). I voluntarily affixed my electronic signature to this document as a witness. ${LOCATION}`,
-		},
-	}
+		witness: `I confirm that I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP). I voluntarily affixed my electronic signature to this document as a witness. ${LOCATION}`,
+	},
+}
 
 function resolveActType(
 	notarizationType: NotarialAttestationActType

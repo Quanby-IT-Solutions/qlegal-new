@@ -954,7 +954,6 @@ export function StepCreateMeeting({
 							</p>
 						)}
 					</div>
-
 				</div>
 			</CardContent>
 			<CardFooter className="shrink-0 flex-col gap-2 border-t pt-3">

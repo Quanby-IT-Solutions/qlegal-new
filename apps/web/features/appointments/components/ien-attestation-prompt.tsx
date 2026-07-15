@@ -1,7 +1,10 @@
 "use client"
 
-import type { IenAttestationRole, NotarialAttestationActType } from "@repo/contracts"
-import { notarialActAttestationHeading } from "@repo/contracts"
+import {
+	notarialActAttestationHeading,
+	type IenAttestationRole,
+	type NotarialAttestationActType,
+} from "@repo/contracts"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"

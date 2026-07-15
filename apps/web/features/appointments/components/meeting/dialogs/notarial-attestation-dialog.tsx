@@ -3,8 +3,11 @@
 import { Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { IenAttestationRole, NotarialAttestationActType } from "@repo/contracts"
-import { NOTARIAL_ACT_ATTESTATION_LABELS } from "@repo/contracts"
+import {
+	NOTARIAL_ACT_ATTESTATION_LABELS,
+	type IenAttestationRole,
+	type NotarialAttestationActType,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {

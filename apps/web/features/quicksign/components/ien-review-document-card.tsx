@@ -651,9 +651,7 @@ export function IenReviewDocumentCard({
 	}
 
 	const sendLoading =
-		finalizeMeeting.isPending ||
-		setWitnessesMutation.isPending ||
-		initiateSigning.isPending
+		finalizeMeeting.isPending || setWitnessesMutation.isPending || initiateSigning.isPending
 
 	React.useEffect(() => {
 		// Pre-signed: after plotting completes, immediately create the session so the ENP can sign & seal.

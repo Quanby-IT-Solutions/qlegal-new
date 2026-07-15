@@ -1660,9 +1660,7 @@ export class MeetingSignersService {
 		if (allSigned) {
 			void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(apt.id).catch(e => {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`IEN finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`
-				)
+				this.log.warn(`IEN finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`)
 			})
 		}
 

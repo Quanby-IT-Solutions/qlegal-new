@@ -140,9 +140,9 @@ export function IenReviewDocumentsPanel({
 					</>
 				) : (
 					<>
-						All {rows.length} documents are ready. Live signing order: principal and witnesses finish
-						assigned documents → you seal as ENP. That finishes the session; the notarial book
-						records DocOnChain signatures from the pre-sign acknowledgments automatically.
+						All {rows.length} documents are ready. Live signing order: principal and witnesses
+						finish assigned documents → you seal as ENP. That finishes the session; the notarial
+						book records DocOnChain signatures from the pre-sign acknowledgments automatically.
 					</>
 				)}
 			</p>

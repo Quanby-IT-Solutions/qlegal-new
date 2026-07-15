@@ -270,8 +270,7 @@ export class MeetingEnbSigningService {
 			ctx.userId
 		)
 		await this.emitSigningUpdate(apt.id, status)
-		const usesDoconchainEnb =
-			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(nextApt)
+		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(nextApt)
 		if (usesDoconchainEnb) {
 			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(nextApt.id)
 			const [afterAuto] = await db
@@ -416,8 +415,7 @@ export class MeetingEnbSigningService {
 		if (freshApt) await this.maybeCompleteSigning(freshApt)
 
 		const usesDoconchainEnb =
-			freshApt != null &&
-			(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(freshApt))
+			freshApt != null && (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(freshApt))
 		if (!usesDoconchainEnb) {
 			try {
 				await this.notifyEnbSignersForCurrentTurn(freshApt ?? apt)
@@ -870,8 +868,7 @@ export class MeetingEnbSigningService {
 			apt.enpUserId,
 			{ includeNotary: true }
 		)
-		const usesDoconchainEnb =
-			await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
+		const usesDoconchainEnb = await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)
 
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
@@ -990,9 +987,7 @@ export class MeetingEnbSigningService {
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`IEN seal registry sync appointment=${appointmentId}: ${msg.slice(0, 200)}`
-			)
+			this.log.warn(`IEN seal registry sync appointment=${appointmentId}: ${msg.slice(0, 200)}`)
 		}
 
 		await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
@@ -1857,9 +1852,7 @@ export class MeetingEnbSigningService {
 		opts?: { forceResend?: boolean }
 	): Promise<void> {
 		if (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt)) {
-			this.log.debug(
-				`ENB invite skipped for DocOnChain auto-record appointment=${apt.id}`
-			)
+			this.log.debug(`ENB invite skipped for DocOnChain auto-record appointment=${apt.id}`)
 			return
 		}
 

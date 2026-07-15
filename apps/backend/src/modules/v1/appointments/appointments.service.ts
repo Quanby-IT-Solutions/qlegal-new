@@ -4541,8 +4541,7 @@ export class AppointmentsService {
 						row.bookingPaymentMethod === "online" ||
 						bookingQuoteRequiresOnlinePayment(row.sessionMode)
 					) {
-						const walletApplied =
-							await this.wallet.walletAppliedPhpForAppointment(id)
+						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
 						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
 						const covered =

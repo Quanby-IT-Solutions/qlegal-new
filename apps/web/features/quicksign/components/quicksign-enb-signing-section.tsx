@@ -449,17 +449,17 @@ export function QuicksignEnbSigningSection({
 			/>
 
 			{ienLiveUsesDoconchainPrincipalSignature ? null : (
-			<EnbSigningModal
-				open={enbModalOpen && enbModalPending.length > 0}
-				onOpenChange={setEnbModalOpen}
-				pending={enbModalPending}
-				signingRequestId={signingEnbRequestId}
-				attestationRequired={attestationRequired}
-				notarizationType={notarizationType}
-				sessionMode="in_person"
-				useDoconchainPrincipalSignature={false}
-				onSign={onSignEnbEntry}
-			/>
+				<EnbSigningModal
+					open={enbModalOpen && enbModalPending.length > 0}
+					onOpenChange={setEnbModalOpen}
+					pending={enbModalPending}
+					signingRequestId={signingEnbRequestId}
+					attestationRequired={attestationRequired}
+					notarizationType={notarizationType}
+					sessionMode="in_person"
+					useDoconchainPrincipalSignature={false}
+					onSign={onSignEnbEntry}
+				/>
 			)}
 		</>
 	)
