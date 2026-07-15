@@ -27,6 +27,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
 	TableBody,
@@ -55,6 +56,8 @@ const STATUS_BADGE: Record<string, "default" | "secondary" | "destructive"> = {
 	cancelled: "secondary",
 }
 
+const PAYMENT_RECORDS_PAGE_SIZE = 10
+
 function formatDate(value: string | null | undefined): string {
 	if (!value) return "—"
 	return new Date(value).toLocaleDateString()
@@ -76,6 +79,7 @@ export function AdminPaymentsContent() {
 	const [refundReason, setRefundReason] = React.useState("")
 	const [rejectTarget, setRejectTarget] = React.useState<PaymentRefundRequest | null>(null)
 	const [rejectReason, setRejectReason] = React.useState("")
+	const [paymentPage, setPaymentPage] = React.useState(0)
 
 	const totalRevenue = payments.reduce((sum, p) => sum + p.amount, 0)
 	const collected = payments
@@ -84,6 +88,18 @@ export function AdminPaymentsContent() {
 	const pending = payments
 		.filter(p => p.status === "pending" || p.status === "processing")
 		.reduce((sum, p) => sum + p.amount, 0)
+	const paymentPageOffset = paymentPage * PAYMENT_RECORDS_PAGE_SIZE
+	const visiblePayments = payments.slice(
+		paymentPageOffset,
+		paymentPageOffset + PAYMENT_RECORDS_PAGE_SIZE
+	)
+	const paymentRangeStart = payments.length > 0 ? paymentPageOffset + 1 : 0
+	const paymentRangeEnd = Math.min(paymentPageOffset + visiblePayments.length, payments.length)
+
+	React.useEffect(() => {
+		if (payments.length === 0 || paymentPageOffset < payments.length) return
+		setPaymentPage(Math.max(0, Math.ceil(payments.length / PAYMENT_RECORDS_PAGE_SIZE) - 1))
+	}, [paymentPageOffset, payments.length])
 
 	return (
 		<div className="space-y-6">
@@ -183,91 +199,124 @@ export function AdminPaymentsContent() {
 				</CardHeader>
 				<CardContent>
 					{paymentsQ.isLoading ? (
-						<p className="text-muted-foreground text-sm">Loading payments…</p>
+						<PaymentRecordsTableSkeleton />
 					) : (
-						<Table>
-							<TableHeader>
-								<TableRow>
-									<TableHead>User</TableHead>
-									<TableHead>Description</TableHead>
-									<TableHead>Amount</TableHead>
-									<TableHead>Status</TableHead>
-									<TableHead>Settlement</TableHead>
-									<TableHead>Paid At</TableHead>
-									<TableHead className="text-right">Actions</TableHead>
-								</TableRow>
-							</TableHeader>
-							<TableBody>
-								{payments.map(p => (
-									<TableRow key={p.id}>
-										<TableCell className="max-w-[120px] truncate text-sm font-medium">
-											{p.userId}
-										</TableCell>
-										<TableCell className="text-muted-foreground text-sm">{p.description}</TableCell>
-										<TableCell className="text-sm">
-											{p.currency} {p.amount.toLocaleString()}
-										</TableCell>
-										<TableCell>
-											<div className="flex flex-wrap items-center gap-1">
-												<Badge variant={STATUS_BADGE[p.status] ?? "secondary"}>{p.status}</Badge>
-												{p.paidViaAdminOverride && (
-													<span className="text-muted-foreground text-[10px]">(admin)</span>
-												)}
-												{p.openRefundRequestStatus === "pending_approval" && (
-													<Badge variant="secondary" className="text-[10px]">
-														refund pending
+						<div className="space-y-4">
+							<Table>
+								<TableHeader>
+									<TableRow>
+										<TableHead>User</TableHead>
+										<TableHead>Description</TableHead>
+										<TableHead>Amount</TableHead>
+										<TableHead>Status</TableHead>
+										<TableHead>Settlement</TableHead>
+										<TableHead>Paid At</TableHead>
+										<TableHead className="text-right">Actions</TableHead>
+									</TableRow>
+								</TableHeader>
+								<TableBody>
+									{visiblePayments.map(p => (
+										<TableRow key={p.id}>
+											<TableCell className="max-w-[120px] truncate text-sm font-medium">
+												{p.userId}
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{p.description}
+											</TableCell>
+											<TableCell className="text-sm">
+												{p.currency} {p.amount.toLocaleString()}
+											</TableCell>
+											<TableCell>
+												<div className="flex flex-wrap items-center gap-1">
+													<Badge variant={STATUS_BADGE[p.status] ?? "secondary"}>{p.status}</Badge>
+													{p.paidViaAdminOverride && (
+														<span className="text-muted-foreground text-[10px]">(admin)</span>
+													)}
+													{p.openRefundRequestStatus === "pending_approval" && (
+														<Badge variant="secondary" className="text-[10px]">
+															refund pending
+														</Badge>
+													)}
+													{p.openRefundRequestStatus === "processing" && (
+														<Badge variant="secondary" className="text-[10px]">
+															refund processing
+														</Badge>
+													)}
+												</div>
+											</TableCell>
+											<TableCell>
+												{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
+													<Badge
+														variant={p.settlementStatus === "settled" ? "default" : "secondary"}
+														className="text-[10px] capitalize"
+													>
+														{p.settlementStatus}
 													</Badge>
+												) : (
+													<span className="text-muted-foreground text-sm">—</span>
 												)}
-												{p.openRefundRequestStatus === "processing" && (
-													<Badge variant="secondary" className="text-[10px]">
-														refund processing
-													</Badge>
-												)}
-											</div>
-										</TableCell>
-										<TableCell>
-											{p.settlementStatus && p.settlementStatus !== "not_applicable" ? (
-												<Badge
-													variant={p.settlementStatus === "settled" ? "default" : "secondary"}
-													className="text-[10px] capitalize"
-												>
-													{p.settlementStatus}
-												</Badge>
-											) : (
-												<span className="text-muted-foreground text-sm">—</span>
-											)}
-										</TableCell>
-										<TableCell className="text-muted-foreground text-sm">
-											{formatDate(p.paidAt)}
-										</TableCell>
-										<TableCell className="text-right">
-											<div className="flex justify-end gap-2">
-												{(p.status === "pending" || p.status === "failed") && (
-													<Button variant="outline" size="sm" onClick={() => setMarkPaidTarget(p)}>
-														Mark Paid
-													</Button>
-												)}
-												{p.status === "succeeded" &&
-													p.provider === "tlpe" &&
-													!p.paidViaAdminOverride &&
-													!p.openRefundRequestStatus && (
+											</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{formatDate(p.paidAt)}
+											</TableCell>
+											<TableCell className="text-right">
+												<div className="flex justify-end gap-2">
+													{(p.status === "pending" || p.status === "failed") && (
 														<Button
 															variant="outline"
 															size="sm"
-															onClick={() => {
-																setRefundTarget(p)
-																setRefundReason("")
-															}}
+															onClick={() => setMarkPaidTarget(p)}
 														>
-															Refund
+															Mark Paid
 														</Button>
 													)}
-											</div>
-										</TableCell>
-									</TableRow>
-								))}
-							</TableBody>
-						</Table>
+													{p.status === "succeeded" &&
+														p.provider === "tlpe" &&
+														!p.paidViaAdminOverride &&
+														!p.openRefundRequestStatus && (
+															<Button
+																variant="outline"
+																size="sm"
+																onClick={() => {
+																	setRefundTarget(p)
+																	setRefundReason("")
+																}}
+															>
+																Refund
+															</Button>
+														)}
+												</div>
+											</TableCell>
+										</TableRow>
+									))}
+								</TableBody>
+							</Table>
+							<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+								<p className="text-muted-foreground text-xs">
+									{payments.length > 0
+										? `Showing ${paymentRangeStart}–${paymentRangeEnd} of ${payments.length}`
+										: "No payment records"}
+								</p>
+								<div className="flex gap-2">
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={paymentPage === 0}
+										onClick={() => setPaymentPage(page => Math.max(0, page - 1))}
+									>
+										Previous
+									</Button>
+									<Button
+										variant="outline"
+										size="sm"
+										disabled={paymentPageOffset + PAYMENT_RECORDS_PAGE_SIZE >= payments.length}
+										onClick={() => setPaymentPage(page => page + 1)}
+									>
+										Next
+									</Button>
+								</div>
+							</div>
+						</div>
 					)}
 				</CardContent>
 			</Card>
@@ -385,5 +434,53 @@ export function AdminPaymentsContent() {
 				</DialogContent>
 			</Dialog>
 		</div>
+	)
+}
+
+function PaymentRecordsTableSkeleton() {
+	return (
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>User</TableHead>
+					<TableHead>Description</TableHead>
+					<TableHead>Amount</TableHead>
+					<TableHead>Status</TableHead>
+					<TableHead>Settlement</TableHead>
+					<TableHead>Paid At</TableHead>
+					<TableHead className="text-right">Actions</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{Array.from({ length: 10 }).map((_, index) => (
+					<TableRow key={index}>
+						<TableCell>
+							<Skeleton className="h-4 w-28 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-4 w-48 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-4 w-24 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-5 w-20 rounded-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-5 w-24 rounded-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-4 w-24 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<div className="flex justify-end gap-2">
+								<Skeleton className="h-8 w-20 rounded-md" />
+								<Skeleton className="h-8 w-16 rounded-md" />
+							</div>
+						</TableCell>
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
 	)
 }

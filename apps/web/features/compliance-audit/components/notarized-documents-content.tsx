@@ -8,6 +8,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
 	TableBody,
@@ -60,7 +61,7 @@ export function NotarizedDocumentsContent({
 	const [scStatus, setScStatus] = React.useState("")
 	const [selectedId, setSelectedId] = React.useState<string | null>(null)
 	const [offset, setOffset] = React.useState(0)
-	const limit = 5
+	const limit = 10
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim() || undefined,
@@ -124,9 +125,7 @@ export function NotarizedDocumentsContent({
 					/>
 				</div>
 
-				{docs.isPending && (
-					<p className="text-muted-foreground text-center text-sm">Loading documents…</p>
-				)}
+				{docs.isPending && <NotarizedDocumentsTableSkeleton />}
 
 				{!docs.isPending && rows.length > 0 && (
 					<div className="overflow-x-auto rounded-lg border">
@@ -150,10 +149,10 @@ export function NotarizedDocumentsContent({
 											{doc.title}
 										</TableCell>
 										<TableCell className="text-xs capitalize">{doc.actType}</TableCell>
-										<TableCell className="whitespace-nowrap text-xs">
+										<TableCell className="text-xs whitespace-nowrap">
 											{doc.bookNo ?? "—"} / {doc.pageNo ?? "—"}
 										</TableCell>
-										<TableCell className="whitespace-nowrap text-xs">
+										<TableCell className="text-xs whitespace-nowrap">
 											{formatExecutedAt(doc.executedAt)}
 										</TableCell>
 										<TableCell>
@@ -249,7 +248,7 @@ export function NotarizedDocumentsContent({
 					)}
 					{detail.data && (
 						<div className="space-y-2 text-sm">
-							<p className="break-words font-medium">{detail.data.title}</p>
+							<p className="font-medium break-words">{detail.data.title}</p>
 							<p>
 								Act {detail.data.actNumber} - {detail.data.actType}
 							</p>
@@ -279,5 +278,55 @@ export function NotarizedDocumentsContent({
 				</DialogContent>
 			</Dialog>
 		</Card>
+	)
+}
+
+function NotarizedDocumentsTableSkeleton() {
+	return (
+		<div className="overflow-x-auto rounded-lg border">
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead className="min-w-[9rem]">Act</TableHead>
+						<TableHead className="min-w-[10rem]">Document</TableHead>
+						<TableHead>Type</TableHead>
+						<TableHead>Book / page</TableHead>
+						<TableHead>Executed</TableHead>
+						<TableHead>SC status</TableHead>
+						<TableHead className="text-right">Actions</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{Array.from({ length: 10 }).map((_, index) => (
+						<TableRow key={index} className="align-middle">
+							<TableCell>
+								<Skeleton className="h-4 w-28 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-40 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-20 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-24 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-24 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-5 w-20 rounded-full" />
+							</TableCell>
+							<TableCell>
+								<div className="flex justify-end gap-1.5">
+									<Skeleton className="h-7 w-20 rounded-md" />
+									<Skeleton className="h-7 w-16 rounded-md" />
+								</div>
+							</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</div>
 	)
 }

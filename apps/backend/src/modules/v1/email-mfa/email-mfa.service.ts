@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common"
+import { ForbiddenException, Inject, Injectable, Logger } from "@nestjs/common"
 import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
@@ -179,6 +179,26 @@ export class EmailMfaService {
 			expiresAt: expiresAt.toISOString(),
 			resendAvailableAt: resendAvailableAt.toISOString(),
 		}
+	}
+
+	async markAdminSessionVerified(opts: { userId: string; sessionId: string }) {
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, opts.userId))
+			.limit(1)
+
+		if (user?.platformRole !== "admin" && user?.platformRole !== "super_admin") {
+			throw new ForbiddenException("Admin session required")
+		}
+
+		const now = new Date()
+		await db
+			.update(sessions)
+			.set({ mfaVerifiedAt: now, updatedAt: now })
+			.where(and(eq(sessions.id, opts.sessionId), eq(sessions.userId, opts.userId)))
+
+		return { ok: true as const }
 	}
 
 	async verifyOtp(opts: { userId: string; sessionId: string; otp: string }) {

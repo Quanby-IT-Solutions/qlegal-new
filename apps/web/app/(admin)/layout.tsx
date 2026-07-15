@@ -31,7 +31,7 @@ export default async function AdminLayout({
 	const auth = await resolveProtectedSession()
 
 	if (auth.kind === "unauthenticated") {
-		redirect("/")
+		redirect("/admin/signin")
 	}
 
 	if (auth.kind === "recoverable") {
