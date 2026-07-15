@@ -20,6 +20,8 @@ export function IenAttestationPrompt({
 	disabled = false,
 	compact = false,
 	hideDocumentTitle = false,
+	layout = "stack",
+	className,
 }: {
 	role: IenAttestationRole
 	/** When omitted, falls back to generic IEN acknowledgment text for the role. */
@@ -32,21 +34,36 @@ export function IenAttestationPrompt({
 	compact?: boolean
 	/** Hide document title when it is already shown elsewhere on the page. */
 	hideDocumentTitle?: boolean
+	/**
+	 * `banner` — short horizontal tile for the signing gate (text + checkbox in one band).
+	 * `stack` — classic vertical prompt.
+	 */
+	layout?: "stack" | "banner"
+	className?: string
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
 	const bodyText = attestationText?.trim() || IEN_ATTESTATION_TEXTS[role]
+	const isBanner = layout === "banner"
 
 	return (
 		<div
 			className={cn(
-				"rounded-lg border",
-				compact
-					? "bg-muted/30 border-border space-y-2 p-2.5"
-					: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4"
+				"rounded-xl border",
+				isBanner
+					? "bg-card border-border space-y-2.5 p-3 shadow-xs"
+					: compact
+						? "bg-muted/30 border-border space-y-2 p-2.5"
+						: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4",
+				className
 			)}
 		>
-			<div className={compact ? "space-y-0.5" : "space-y-1"}>
-				<p className={cn("font-medium", compact ? "text-xs" : "text-sm")}>
+			<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
+				<p
+					className={cn(
+						"font-medium",
+						isBanner ? "text-sm" : compact ? "text-xs" : "text-sm"
+					)}
+				>
 					Notarial acknowledgment ({roleLabel})
 				</p>
 				{documentTitle && !hideDocumentTitle ? (
@@ -54,7 +71,7 @@ export function IenAttestationPrompt({
 						Document: <span className="text-foreground font-medium">{documentTitle}</span>
 					</p>
 				) : null}
-				{!compact ? (
+				{!compact && !isBanner ? (
 					<p className="text-muted-foreground text-xs leading-relaxed">
 						Before proceeding, read the statement below and confirm your acknowledgment.
 					</p>
@@ -63,17 +80,25 @@ export function IenAttestationPrompt({
 
 			<div
 				className={cn(
-					"bg-background overflow-y-auto rounded-md border px-2.5 py-1.5",
-					compact ? "max-h-28" : "max-h-56 min-h-36 flex-1 px-3 py-2"
+					"bg-muted/40 overflow-y-auto rounded-lg border px-3 py-2",
+					isBanner
+						? "max-h-20"
+						: compact
+							? "bg-background max-h-28 px-2.5 py-1.5"
+							: "bg-background max-h-56 min-h-36 flex-1"
 				)}
 			>
-				<p className="text-xs leading-snug whitespace-pre-wrap">{bodyText}</p>
+				<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+					{bodyText}
+				</p>
 			</div>
 
 			<div
 				className={cn(
-					"flex items-start gap-3 rounded-md border p-3",
-					compact ? "border-primary/50 bg-primary/10" : "border-primary/40 bg-muted/50"
+					"flex items-start gap-2.5 rounded-lg border",
+					isBanner || compact
+						? "border-primary/40 bg-primary/5 p-2.5"
+						: "border-primary/40 bg-muted/50 p-3"
 				)}
 			>
 				<Checkbox
@@ -87,7 +112,7 @@ export function IenAttestationPrompt({
 					htmlFor={`ien-attest-${role}`}
 					className={cn(
 						"cursor-pointer leading-snug font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70",
-						compact ? "text-sm" : "text-sm"
+						isBanner || compact ? "text-sm" : "text-sm"
 					)}
 				>
 					{IEN_ATTESTATION_CHECKBOX_LABEL}

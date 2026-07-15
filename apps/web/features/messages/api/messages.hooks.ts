@@ -61,10 +61,11 @@ export function useSendMessageMutation() {
 			conversationId: string
 			content: string
 			type?: "text" | "file"
+			fileUrl?: string
 		}) =>
 			(orpcClient as any).message.send({
 				...input,
-				type: input.type ?? "text",
+				type: input.fileUrl ? "file" : (input.type ?? "text"),
 			}),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })

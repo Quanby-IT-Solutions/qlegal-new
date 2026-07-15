@@ -5,15 +5,9 @@ import * as React from "react"
 import type { IenAttestationRole, PresenceStatusResult } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useCapturePresenceMutation,
 	usePresenceStatusQuery,
@@ -182,106 +176,110 @@ export function IenPresenceGate({
 
 	const roleHint =
 		role === "principal"
-			? "As the principal, acknowledge the statement, then complete identity and location checks before opening the document."
+			? "Acknowledge the statement, then complete identity and location before opening the document."
 			: role === "enp"
-				? "Complete identity liveness and location verification before signing as notary (ENP)."
-				: "As the witness, acknowledge the statement, then complete identity and location checks before opening the document."
+				? "Complete identity liveness and location before signing as notary (ENP)."
+				: "Acknowledge the statement, then complete identity and location before opening the document."
 
 	const showAttestation = Boolean(attestation) && !attestation?.alreadyRecorded
 
 	return (
-		<div className="mx-auto max-w-lg space-y-4 py-6">
-			<Card>
-				<CardHeader>
-					<CardTitle className="text-base">
+		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
+			<div className="space-y-3">
+				<header className="space-y-1">
+					<h1 className="text-foreground text-lg font-semibold tracking-tight">
 						{showAttestation ? "Acknowledge & verify before signing" : "Verify before signing"}
-					</CardTitle>
-					<CardDescription>{roleHint}</CardDescription>
-				</CardHeader>
-				<CardContent className="space-y-5">
-					{showAttestation && attestation ? (
-						<section className="space-y-2">
-							<p className="text-xs font-medium tracking-wide uppercase">1. Acknowledgment</p>
-							<IenAttestationPrompt
-								role={attestation.role}
-								attestationText={attestation.attestationText}
-								acknowledged={attestation.acknowledged}
-								onAcknowledgedChange={attestation.onAcknowledgedChange}
-								disabled={attestation.disabled || preparingOpen}
-								compact
-							/>
-						</section>
-					) : null}
+					</h1>
+					<p className="text-muted-foreground text-sm leading-snug">
+						{roleHint}
+						{!acknowledgmentOk
+							? " Check the acknowledgment first — identity and location unlock after that."
+							: null}
+					</p>
+				</header>
 
-					{attestation?.alreadyRecorded ? (
-						<p className="text-muted-foreground text-xs leading-relaxed">
-							Notarial acknowledgment is already on file for this session.
+				{attestation?.alreadyRecorded ? (
+					<p className="text-muted-foreground rounded-lg border px-3 py-2 text-xs leading-relaxed">
+						Notarial acknowledgment is already on file for this session.
+					</p>
+				) : null}
+
+				{/* Top tile: acknowledgment across full width */}
+				{showAttestation && attestation ? (
+					<IenAttestationPrompt
+						role={attestation.role}
+						attestationText={attestation.attestationText}
+						acknowledged={attestation.acknowledged}
+						onAcknowledgedChange={attestation.onAcknowledgedChange}
+						disabled={attestation.disabled || preparingOpen}
+						compact
+						layout="banner"
+					/>
+				) : null}
+
+				{/* Bottom bento row: equal identity + location tiles */}
+				<div
+					className={cn(
+						"grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-stretch",
+						!acknowledgmentOk && "pointer-events-none opacity-50"
+					)}
+				>
+					<LobbyHypervergeLivenessCheck
+						appointmentId={appointmentId}
+						returnPath={returnPath}
+						onVerifiedChange={setLivenessVerified}
+						compact
+						className="h-full"
+					/>
+					<LobbyLocationBlocker
+						appointmentId={appointmentId}
+						role={role === "enp" ? "enp" : "client"}
+						livenessVerified={acknowledgmentOk && livenessVerified}
+						onVerifiedChange={setLobbyLocationVerified}
+						compact
+						className="h-full"
+					/>
+				</div>
+
+				{capturingPresence || preparingOpen ? (
+					<div className="text-muted-foreground flex items-center gap-2 text-sm">
+						<Spinner className="size-4" />
+						{preparingOpen
+							? "Verification complete — opening document to sign…"
+							: "Recording your verified presence…"}
+					</div>
+				) : null}
+
+				{presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
+					<div className="flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
+						<Spinner className="size-4" />
+						Verification complete — opening document to sign…
+					</div>
+				) : null}
+
+				{captureError ? (
+					<div className="space-y-2">
+						<p className="text-destructive text-sm" role="alert">
+							{captureError}
 						</p>
-					) : null}
+						<button
+							type="button"
+							className="text-primary text-sm underline"
+							onClick={() => recordPresenceCapture(true)}
+						>
+							Retry presence capture
+						</button>
+					</div>
+				) : null}
 
-					<section className="space-y-3">
-						<p className="text-xs font-medium tracking-wide uppercase">
-							{showAttestation ? "2. Identity & location" : "Identity & location"}
-						</p>
-						{!acknowledgmentOk ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								Check the acknowledgment above first. Liveness and location unlock after that.
-							</p>
-						) : null}
-						<div className={!acknowledgmentOk ? "pointer-events-none opacity-50" : undefined}>
-							<LobbyHypervergeLivenessCheck
-								appointmentId={appointmentId}
-								returnPath={returnPath}
-								onVerifiedChange={setLivenessVerified}
-							/>
-
-							<LobbyLocationBlocker
-								appointmentId={appointmentId}
-								role={role === "enp" ? "enp" : "client"}
-								livenessVerified={acknowledgmentOk && livenessVerified}
-								onVerifiedChange={setLobbyLocationVerified}
-							/>
-						</div>
-					</section>
-
-					{capturingPresence || preparingOpen ? (
-						<div className="text-muted-foreground flex items-center gap-2 text-sm">
-							<Spinner className="size-4" />
-							{preparingOpen
-								? "Verification complete — opening document to sign…"
-								: "Recording your verified presence…"}
-						</div>
-					) : null}
-
-					{presence?.gateOpen && acknowledgmentOk && !preparingOpen ? (
-						<div className="text-muted-foreground flex items-center gap-2 text-sm text-emerald-700 dark:text-emerald-400">
-							<Spinner className="size-4" />
-							Verification complete — opening document to sign…
-						</div>
-					) : null}
-
-					{captureError ? (
-						<div className="space-y-2">
-							<p className="text-destructive text-sm" role="alert">
-								{captureError}
-							</p>
-							<button
-								type="button"
-								className="text-primary text-sm underline"
-								onClick={() => recordPresenceCapture(true)}
-							>
-								Retry presence capture
-							</button>
-						</div>
-					) : null}
-
-					{onBack ? (
-						<Button type="button" variant="outline" className="w-full" onClick={onBack}>
+				{onBack ? (
+					<div className="pt-1">
+						<Button type="button" variant="ghost" size="sm" className="-ml-2" onClick={onBack}>
 							Back to meeting
 						</Button>
-					) : null}
-				</CardContent>
-			</Card>
+					</div>
+				) : null}
+			</div>
 		</div>
 	)
 }

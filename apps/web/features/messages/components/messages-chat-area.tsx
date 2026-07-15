@@ -1,9 +1,16 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft01Icon, Sent02Icon, TickDouble01Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowLeft01Icon,
+	Attachment01Icon,
+	Cancel01Icon,
+	Sent02Icon,
+	TickDouble01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameDay } from "date-fns"
+import { toast } from "sonner"
 
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
@@ -22,6 +29,7 @@ import {
 	type DmPeerProfile,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
@@ -29,6 +37,7 @@ import {
 	parseDocumentPasswordNotice,
 	QUANBY_LEGAL_SENDER_NAME,
 } from "@/features/messages/lib/quanby-legal-messages"
+import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
 function formatAbsoluteTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -100,6 +109,8 @@ export function MessagesChatArea() {
 		loadOlderMessages,
 	} = useMessagesContext()
 	const scrollRef = React.useRef<HTMLDivElement>(null)
+	const fileInputRef = React.useRef<HTMLInputElement>(null)
+	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
 
 	const peerId = React.useMemo(() => {
@@ -152,7 +163,27 @@ export function MessagesChatArea() {
 
 	function handleSubmit() {
 		setTyping(false)
-		sendMessage()
+		const file = pendingFile
+		sendMessage({ file })
+		setPendingFile(null)
+		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
+
+	function handlePickFile(event: React.ChangeEvent<HTMLInputElement>) {
+		const file = event.target.files?.[0] ?? null
+		if (!file) return
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
+			event.target.value = ""
+			return
+		}
+		setPendingFile(file)
+	}
+
+	function clearPendingFile() {
+		setPendingFile(null)
+		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
 	if (!selectedConversation || !userId) {
@@ -315,12 +346,48 @@ export function MessagesChatArea() {
 						handleSubmit()
 					}}
 				>
+					{pendingFile ? (
+						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
+							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
+							<p className="text-muted-foreground shrink-0 text-[10px]">
+								{(pendingFile.size / 1024).toFixed(0)} KB
+							</p>
+							<Button
+								type="button"
+								size="icon"
+								variant="ghost"
+								className="size-7 shrink-0"
+								onClick={clearPendingFile}
+								aria-label="Remove attachment"
+							>
+								<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+							</Button>
+						</div>
+					) : null}
 					<div
 						className={cn(
 							"border-input bg-muted/30 focus-within:border-ring focus-within:ring-ring/30 flex items-end gap-2 rounded-2xl border p-2 transition-colors focus-within:ring-3",
 							draftHasBlock && "border-destructive ring-destructive/20 ring-3"
 						)}
 					>
+						<input
+							ref={fileInputRef}
+							type="file"
+							className="sr-only"
+							accept="image/*,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+							onChange={handlePickFile}
+						/>
+						<Button
+							type="button"
+							size="icon"
+							variant="ghost"
+							className="size-9 shrink-0 rounded-full"
+							onClick={() => fileInputRef.current?.click()}
+							disabled={isSending}
+							aria-label="Attach image or file"
+						>
+							<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
+						</Button>
 						<Textarea
 							placeholder="Type a message…"
 							value={draft}
@@ -340,7 +407,10 @@ export function MessagesChatArea() {
 							size="icon"
 							className="size-9 shrink-0 rounded-full"
 							disabled={
-								!draft.trim() || isSending || draftHasBlock || draft.length > DM_MESSAGE_MAX_LENGTH
+								(!draft.trim() && !pendingFile) ||
+								isSending ||
+								draftHasBlock ||
+								draft.length > DM_MESSAGE_MAX_LENGTH
 							}
 							aria-label="Send message"
 						>
@@ -363,7 +433,8 @@ export function MessagesChatArea() {
 								</p>
 							) : (
 								<p className="text-muted-foreground text-xs">
-									Press Enter to send, Shift + Enter for a new line.
+									Press Enter to send, Shift + Enter for a new line. Attach images, PDF, or DOCX
+									(max 10MB).
 								</p>
 							)}
 						</div>
@@ -470,6 +541,13 @@ function MessageBubble({
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
 	const avatarFallback = getInitials(message.senderName ?? "")
+	const content = message.content?.trim() ?? ""
+	const looksLikeFilenameOnly =
+		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
+	const showCaption =
+		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const attachmentName =
+		content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
 		<Chat.Bubble
@@ -486,11 +564,23 @@ function MessageBubble({
 			/>
 			<div className="space-y-0.5">
 				<Chat.BubbleMessage>
-					<LinkifiedText
-						text={message.content}
-						className="wrap-break-word whitespace-pre-wrap"
-						linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
-					/>
+					{showCaption ? (
+						<LinkifiedText
+							text={content}
+							className="wrap-break-word whitespace-pre-wrap"
+							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+						/>
+					) : null}
+					{message.fileUrl ? (
+						<DmMessageAttachment
+							fileUrl={message.fileUrl}
+							fileName={attachmentName}
+							variant={variant}
+						/>
+					) : null}
+					{!message.fileUrl && !showCaption ? (
+						<span className="text-muted-foreground text-xs italic">Empty message</span>
+					) : null}
 				</Chat.BubbleMessage>
 				{isLast ? (
 					<Chat.BubbleTimestamp>
