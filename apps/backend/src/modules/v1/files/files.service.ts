@@ -5,7 +5,7 @@ import { stat, unlink, writeFile } from "node:fs/promises"
 import * as os from "node:os"
 import { basename, join } from "node:path"
 import { finished, pipeline } from "node:stream/promises"
-import { and, eq, inArray, isNull } from "drizzle-orm"
+import { and, eq, inArray, isNull, like, or } from "drizzle-orm"
 import type { Express, Response } from "express"
 
 import {
@@ -13,6 +13,8 @@ import {
 	appointments,
 	clientProfiles,
 	commissionHearingRooms,
+	dmConversations,
+	dmMessages,
 	documentReviewRequestFiles,
 	documentReviewRequests,
 	enpCommissionApplicationDocuments,
@@ -31,6 +33,7 @@ import {
 	assertFileSizeForBucket,
 	assertMimeAllowedForBucket,
 	assertPurposeForBucket,
+	DM_ATTACHMENT_MAX_BYTES,
 	type QlegalFileBucket,
 	type QlegalFilePurpose,
 } from "./file-buckets"
@@ -77,6 +80,7 @@ const PURPOSES = [
 	"commission_application",
 	"commission_opposition",
 	"compliance_export",
+	"dm_attachment",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -216,6 +220,56 @@ export class FilesService {
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
 		})
+	}
+
+	/**
+	 * DM attachment upload for any authenticated conversation participant.
+	 * Stores under the sender's ENP or personal client sub-org; peers gain access
+	 * after the file id is referenced from a `dm_messages.file_url`.
+	 */
+	async uploadDmAttachment(args: {
+		conversationId: string
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [conv] = await db
+			.select({
+				lowUserId: dmConversations.lowUserId,
+				highUserId: dmConversations.highUserId,
+			})
+			.from(dmConversations)
+			.where(eq(dmConversations.id, args.conversationId))
+			.limit(1)
+		if (!conv) {
+			throw new BadRequestException("Conversation not found")
+		}
+		if (conv.lowUserId !== args.userId && conv.highUserId !== args.userId) {
+			throw new BadRequestException("You are not a participant in this conversation")
+		}
+		if (args.file.size > DM_ATTACHMENT_MAX_BYTES) {
+			throw new BadRequestException(
+				`Attachment must be ${Math.floor(DM_ATTACHMENT_MAX_BYTES / (1024 * 1024))}MB or smaller`
+			)
+		}
+
+		const subOrgId = await this.resolveUploaderSubOrgId(args.userId)
+		return this.uploadMultipart({
+			subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "dm_attachment",
+		})
+	}
+
+	private async resolveUploaderSubOrgId(userId: string): Promise<string> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (enp?.subOrgId) return enp.subOrgId
+		return this.ensureClientPersonalSubOrgId(userId)
 	}
 
 	private async ensureClientPersonalSubOrgId(clientUserId: string): Promise<string> {
@@ -438,6 +492,26 @@ export class FilesService {
 				if (enp?.certificateStatus === "certified") {
 					return row
 				}
+			}
+		}
+
+		if (row.purpose === "dm_attachment") {
+			const [dmHit] = await db
+				.select({ id: dmMessages.id })
+				.from(dmMessages)
+				.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+				.where(
+					and(
+						like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
+						or(
+							eq(dmConversations.lowUserId, ctx.userId),
+							eq(dmConversations.highUserId, ctx.userId)
+						)
+					)
+				)
+				.limit(1)
+			if (dmHit) {
+				return row
 			}
 		}
 

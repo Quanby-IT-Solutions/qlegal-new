@@ -60,6 +60,34 @@ function ienSignRedirectLockKey(
 	return `qlegal:ien-sign-redirect:${appointmentId}:${documentFileId}:${role}`
 }
 
+/** Survives HyperVerge redirect so the acknowledgment checkbox stays checked. */
+function ienAttestAckStorageKey(
+	appointmentId: string,
+	documentFileId: string,
+	role: IenAttestationRole
+) {
+	return `qlegal:ien-attest-ack:${appointmentId}:${documentFileId || "_"}:${role}`
+}
+
+function readIenAttestAck(storageKey: string): boolean {
+	if (typeof sessionStorage === "undefined") return false
+	try {
+		return sessionStorage.getItem(storageKey) === "1"
+	} catch {
+		return false
+	}
+}
+
+function writeIenAttestAck(storageKey: string, acknowledged: boolean) {
+	if (typeof sessionStorage === "undefined") return
+	try {
+		if (acknowledged) sessionStorage.setItem(storageKey, "1")
+		else sessionStorage.removeItem(storageKey)
+	} catch {
+		/* private mode / quota */
+	}
+}
+
 function hasActiveIenSignRedirectLock(lockKey: string): boolean {
 	if (typeof sessionStorage === "undefined") return false
 	const raw = sessionStorage.getItem(lockKey)
@@ -114,6 +142,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		{ pollWhileSigning: role !== "principal" }
 	)
 
+	const ackStorageKey = React.useMemo(
+		() => ienAttestAckStorageKey(appointmentId, documentFileId, role),
+		[appointmentId, documentFileId, role]
+	)
 	const [acknowledged, setAcknowledged] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [redirecting, setRedirecting] = React.useState(false)
@@ -197,6 +229,29 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	const attestationSatisfied = role === "enp" || userAttested
 
+	// Restore checkbox after HyperVerge full-page redirect (sessionStorage only).
+	React.useLayoutEffect(() => {
+		if (userAttested) {
+			setAcknowledged(true)
+			writeIenAttestAck(ackStorageKey, false)
+			return
+		}
+		setAcknowledged(readIenAttestAck(ackStorageKey))
+	}, [ackStorageKey, userAttested])
+
+	React.useEffect(() => {
+		if (userAttested) return
+		writeIenAttestAck(ackStorageKey, acknowledged)
+	}, [ackStorageKey, acknowledged, userAttested])
+
+	const onAcknowledgedChange = React.useCallback(
+		(checked: boolean) => {
+			setAcknowledged(checked)
+			writeIenAttestAck(ackStorageKey, checked)
+		},
+		[ackStorageKey]
+	)
+
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
 
@@ -266,13 +321,22 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 				acknowledged: true,
 			})
+			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
 			return true
 		} catch (e) {
 			setError(getOrpcMutationErrorMessage(e))
 			return false
 		}
-	}, [appointmentId, attestationsQ, documentFileId, recordAttestation, role, userAttested])
+	}, [
+		ackStorageKey,
+		appointmentId,
+		attestationsQ,
+		documentFileId,
+		recordAttestation,
+		role,
+		userAttested,
+	])
 
 	React.useEffect(() => {
 		if (!waitingForPrincipal || role !== "witness") return
@@ -571,7 +635,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						role,
 						attestationText,
 						acknowledged: userAttested || acknowledged,
-						onAcknowledgedChange: setAcknowledged,
+						onAcknowledgedChange,
 						alreadyRecorded: userAttested,
 						disabled: recordAttestation.isPending || resolveSignUrl.isPending,
 					}}
@@ -608,7 +672,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 					role={role}
 					attestationText={attestationText}
 					acknowledged={acknowledged}
-					onAcknowledgedChange={setAcknowledged}
+					onAcknowledgedChange={onAcknowledgedChange}
 					disabled={busy}
 				/>
 
