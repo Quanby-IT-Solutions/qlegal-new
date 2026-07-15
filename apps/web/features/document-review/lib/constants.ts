@@ -15,6 +15,14 @@ export const SESSION_MODE_OPTIONS = [
 export type WizardNotarizationType = (typeof NOTARIZATION_TYPE_OPTIONS)[number]["value"]
 export type WizardSessionMode = (typeof SESSION_MODE_OPTIONS)[number]["value"]
 
+/** Principal-facing choice: notarization vs consultation for upload / booking. */
+export const APPOINTMENT_PURPOSE_OPTIONS = [
+	{ value: "notarization", label: "Notarization" },
+	{ value: "consultation", label: "Consultation" },
+] as const
+
+export type WizardAppointmentPurpose = (typeof APPOINTMENT_PURPOSE_OPTIONS)[number]["value"]
+
 /** Principal-facing REN / IEN choice for document review uploads. */
 export const REVIEW_SESSION_MODES = [
 	{
@@ -47,6 +55,11 @@ export function notarizationLabel(value: string | null | undefined): string {
 
 export function sessionModeLabel(value: string): string {
 	return SESSION_MODE_OPTIONS.find(o => o.value === value)?.label ?? value
+}
+
+export function appointmentPurposeLabel(value: string | null | undefined): string {
+	if (!value) return "Notarization"
+	return APPOINTMENT_PURPOSE_OPTIONS.find(o => o.value === value)?.label ?? value
 }
 
 export function formatSlotIso(iso: string): string {

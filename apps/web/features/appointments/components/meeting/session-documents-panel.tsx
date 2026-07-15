@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type {
@@ -70,6 +71,7 @@ import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upl
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
+import { orpc } from "@/services/orpc/client"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -95,6 +97,10 @@ import { MeetingFeeBreakdownView } from "./meeting-fee-breakdown"
 import { MeetingPaymentStatusStrip } from "./meeting-payment-status-strip"
 import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 import { UploadDocumentModal } from "./upload-document-modal"
+
+/** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
 
 function formatBytes(bytes: number | undefined): string {
 	if (!bytes || bytes <= 0) return "Unknown size"
@@ -442,6 +448,7 @@ function DocumentInstrumentCard({
 	isClientViewer,
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
+	isConsultationViewOnly = false,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -463,13 +470,19 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign: boolean
 	/** Only poll DocOnChain while the live session (or confirmed pre-start) is active. */
 	sessionPollsDoconchain: boolean
+	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
+	isConsultationViewOnly?: boolean
 }) {
-	const signersQ = useListMeetingDocumentSignersQuery(meetingId, attachment.fileObjectId, {
-		pollWhileSigning: sessionPollsDoconchain,
-	})
+	const signersQ = useListMeetingDocumentSignersQuery(
+		isConsultationViewOnly ? undefined : meetingId,
+		isConsultationViewOnly ? undefined : attachment.fileObjectId,
+		{
+			pollWhileSigning: sessionPollsDoconchain && !isConsultationViewOnly,
+		}
+	)
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(
-		meetingId,
-		attachment.fileObjectId
+		isConsultationViewOnly ? undefined : meetingId,
+		isConsultationViewOnly ? undefined : attachment.fileObjectId
 	)
 	const updateFee = useUpdateMeetingDocumentFeeMutation(meetingId)
 	const deleteDocument = useDeleteMeetingDocumentMutation(meetingId)
@@ -640,9 +653,13 @@ function DocumentInstrumentCard({
 	}
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
-	const showFeeEditor = isEnp && !signingComplete
+	const showFeeEditor = !isConsultationViewOnly && isEnp && !signingComplete
 	const showFeeReadOnly =
-		!showFeeEditor && savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0
+		!showFeeEditor &&
+		!isConsultationViewOnly &&
+		savedFeePhp !== null &&
+		savedFeePhp !== undefined &&
+		savedFeePhp > 0
 
 	return (
 		<Card data-size="sm" className="flex min-h-0 flex-col gap-3 overflow-visible py-3 shadow-sm">
@@ -654,7 +671,7 @@ function DocumentInstrumentCard({
 						</CardTitle>
 						<CardDescription className="text-xs leading-relaxed">{metaLine}</CardDescription>
 					</div>
-					{isEnp ? (
+					{isEnp && !isConsultationViewOnly ? (
 						<Button
 							type="button"
 							variant="ghost"
@@ -674,7 +691,34 @@ function DocumentInstrumentCard({
 				</div>
 			</CardHeader>
 			<CardContent className="flex flex-1 flex-col gap-3 px-3 pt-0 pb-4">
-				{showFeeEditor ? (
+				{isConsultationViewOnly ? (
+					<div className="flex flex-wrap items-center gap-2">
+						<a
+							href={originalHref}
+							target="_blank"
+							rel="noopener noreferrer"
+							title="View document (requires sign-in)"
+							className={cn(
+								buttonVariants({ variant: "outline", size: "sm" }),
+								"inline-flex h-8 text-xs"
+							)}
+						>
+							View
+						</a>
+						<a
+							href={originalHref}
+							download={downloadName}
+							title="Download document (requires sign-in)"
+							className={cn(
+								buttonVariants({ variant: "outline", size: "sm" }),
+								"inline-flex h-8 text-xs"
+							)}
+						>
+							Download
+						</a>
+					</div>
+				) : null}
+				{!isConsultationViewOnly && showFeeEditor ? (
 					<div className="space-y-2 rounded-md border border-dashed p-2.5">
 						<Label htmlFor={`fee-edit-${attachment.fileObjectId}`} className="text-xs">
 							Notarization fee (PHP)
@@ -718,7 +762,7 @@ function DocumentInstrumentCard({
 				) : showFeeReadOnly ? (
 					<p className="text-muted-foreground text-xs">Fee: ₱{savedFeePhp.toLocaleString()}</p>
 				) : null}
-				{needsDcProjectInitiation ? (
+				{!isConsultationViewOnly && needsDcProjectInitiation ? (
 					isEnp ? (
 						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
 							<p className="text-xs leading-relaxed">
@@ -754,6 +798,7 @@ function DocumentInstrumentCard({
 					</p>
 				) : null}
 				*/}
+				{!isConsultationViewOnly ? (
 				<div className="flex flex-wrap items-center gap-2">
 					{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
 						notarizedPdfLocked ? (
@@ -917,108 +962,117 @@ function DocumentInstrumentCard({
 						</>
 					)}
 				</div>
-				<AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-					<AlertDialogContent size="sm">
-						<AlertDialogHeader>
-							<AlertDialogTitle>Delete document?</AlertDialogTitle>
-							<AlertDialogDescription>
-								Remove &quot;{docName}&quot; from this session. This cannot be undone. You can only
-								delete documents that do not have signers assigned yet.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel disabled={isDeletingThis}>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								variant="destructive"
-								disabled={isDeletingThis}
-								onClick={() => void handleDeleteDocument()}
-							>
-								{isDeletingThis ? "Deleting…" : "Delete document"}
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
-
-				<Dialog open={feeDialogOpen} onOpenChange={setFeeDialogOpen}>
-					<DialogContent className="max-w-sm">
-						<DialogHeader>
-							<DialogTitle>Notarization fee</DialogTitle>
-							<DialogDescription>
-								Set the fee for this instrument before creating the signing project. It is recorded
-								for the notarial book.
-							</DialogDescription>
-						</DialogHeader>
-						<div className="space-y-1.5">
-							<Label htmlFor={`fee-php-${attachment.fileObjectId}`}>Fee (PHP)</Label>
-							<Input
-								id={`fee-php-${attachment.fileObjectId}`}
-								type="number"
-								min={1}
-								step={1}
-								inputMode="numeric"
-								value={feeInput}
-								onChange={e => {
-									setFeeInput(e.target.value)
-									setFeeInputError(null)
-								}}
-								placeholder="e.g. 500"
-							/>
-							{feeInputError ? (
-								<p className="text-destructive text-xs" role="alert">
-									{feeInputError}
-								</p>
-							) : null}
-						</div>
-						<DialogFooter className="gap-2 sm:gap-0">
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setFeeDialogOpen(false)}
-								disabled={isCreatingProjectThis}
-							>
-								Cancel
-							</Button>
-							<Button
-								type="button"
-								disabled={isCreatingProjectThis}
-								onClick={() => void confirmFeeAndCreateProject()}
-							>
-								{isCreatingProjectThis ? "Creating…" : "Continue"}
-							</Button>
-						</DialogFooter>
-					</DialogContent>
-				</Dialog>
-
-				{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
-					<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
-						Plot your notary signature fields on this pre-signed document, then sign in DocOnChain.
-						The principal&apos;s signature is already on the uploaded PDF.
-					</p>
 				) : null}
+				{!isConsultationViewOnly ? (
+					<>
+						<AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+							<AlertDialogContent size="sm">
+								<AlertDialogHeader>
+									<AlertDialogTitle>Delete document?</AlertDialogTitle>
+									<AlertDialogDescription>
+										Remove &quot;{docName}&quot; from this session. This cannot be undone. You can
+										only delete documents that do not have signers assigned yet.
+									</AlertDialogDescription>
+								</AlertDialogHeader>
+								<AlertDialogFooter>
+									<AlertDialogCancel disabled={isDeletingThis}>Cancel</AlertDialogCancel>
+									<AlertDialogAction
+										variant="destructive"
+										disabled={isDeletingThis}
+										onClick={() => void handleDeleteDocument()}
+									>
+										{isDeletingThis ? "Deleting…" : "Delete document"}
+									</AlertDialogAction>
+								</AlertDialogFooter>
+							</AlertDialogContent>
+						</AlertDialog>
 
-				{showDocumentActions ? (
-					<DocumentActions
-						meetingId={meetingId}
-						documentId={attachment.fileObjectId}
-						hasDoconchainProject={hasSigningProject}
-						participants={participants}
-						participantsLoaded={participantsLoaded}
-						isEnp={isEnp}
-						enpUserId={enpUserId}
-						currentUserId={currentUserId}
-						currentUserEmail={currentUserEmail}
-						signingComplete={signingComplete}
-						onSignClick={documentSigning.handleSignClick}
-						isLocallySigned={documentSigning.isLocallySigned}
-						isSigningThisDocument={documentSigning.signingDocumentId === attachment.fileObjectId}
-						isSigningPending={documentSigning.isSigningPending}
-						onPlotClick={documentPlotting.handlePlotClick}
-						isPlottingThisDocument={documentPlotting.plottingDocumentId === attachment.fileObjectId}
-						isPlottingPending={documentPlotting.isPlottingPending}
-						isInPersonQuickSign={isInPersonQuickSign}
-						isPreSigned={isPreSigned}
-						presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
-					/>
+						<Dialog open={feeDialogOpen} onOpenChange={setFeeDialogOpen}>
+							<DialogContent className="max-w-sm">
+								<DialogHeader>
+									<DialogTitle>Notarization fee</DialogTitle>
+									<DialogDescription>
+										Set the fee for this instrument before creating the signing project. It is
+										recorded for the notarial book.
+									</DialogDescription>
+								</DialogHeader>
+								<div className="space-y-1.5">
+									<Label htmlFor={`fee-php-${attachment.fileObjectId}`}>Fee (PHP)</Label>
+									<Input
+										id={`fee-php-${attachment.fileObjectId}`}
+										type="number"
+										min={1}
+										step={1}
+										inputMode="numeric"
+										value={feeInput}
+										onChange={e => {
+											setFeeInput(e.target.value)
+											setFeeInputError(null)
+										}}
+										placeholder="e.g. 500"
+									/>
+									{feeInputError ? (
+										<p className="text-destructive text-xs" role="alert">
+											{feeInputError}
+										</p>
+									) : null}
+								</div>
+								<DialogFooter className="gap-2 sm:gap-0">
+									<Button
+										type="button"
+										variant="outline"
+										onClick={() => setFeeDialogOpen(false)}
+										disabled={isCreatingProjectThis}
+									>
+										Cancel
+									</Button>
+									<Button
+										type="button"
+										disabled={isCreatingProjectThis}
+										onClick={() => void confirmFeeAndCreateProject()}
+									>
+										{isCreatingProjectThis ? "Creating…" : "Continue"}
+									</Button>
+								</DialogFooter>
+							</DialogContent>
+						</Dialog>
+
+						{presignedEnpDoconchain && hasDoconchainProject && !signingComplete && isEnp ? (
+							<p className="text-muted-foreground rounded-md border border-dashed p-3 text-xs leading-relaxed">
+								Plot your notary signature fields on this pre-signed document, then sign in
+								DocOnChain. The principal&apos;s signature is already on the uploaded PDF.
+							</p>
+						) : null}
+
+						{showDocumentActions ? (
+							<DocumentActions
+								meetingId={meetingId}
+								documentId={attachment.fileObjectId}
+								hasDoconchainProject={hasSigningProject}
+								participants={participants}
+								participantsLoaded={participantsLoaded}
+								isEnp={isEnp}
+								enpUserId={enpUserId}
+								currentUserId={currentUserId}
+								currentUserEmail={currentUserEmail}
+								signingComplete={signingComplete}
+								onSignClick={documentSigning.handleSignClick}
+								isLocallySigned={documentSigning.isLocallySigned}
+								isSigningThisDocument={
+									documentSigning.signingDocumentId === attachment.fileObjectId
+								}
+								isSigningPending={documentSigning.isSigningPending}
+								onPlotClick={documentPlotting.handlePlotClick}
+								isPlottingThisDocument={
+									documentPlotting.plottingDocumentId === attachment.fileObjectId
+								}
+								isPlottingPending={documentPlotting.isPlottingPending}
+								isInPersonQuickSign={isInPersonQuickSign}
+								isPreSigned={isPreSigned}
+								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
+							/>
+						) : null}
+					</>
 				) : null}
 			</CardContent>
 		</Card>
@@ -1088,13 +1142,24 @@ export function SessionDocumentsPanel({
 	} | null>(null)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
+	const isConsultationViewOnly = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
 	const sessionPollsDoconchain =
-		appointment?.status === "in_session" || appointment?.status === "confirmed"
+		!isConsultationViewOnly &&
+		(appointment?.status === "in_session" || appointment?.status === "confirmed")
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
 		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
 	})
+	const queryClient = useQueryClient()
+
+	React.useEffect(() => {
+		if (!q.isSuccess || !appointmentId) return
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+	}, [appointmentId, q.isSuccess, q.dataUpdatedAt, queryClient])
+
 	const bookedTypesQ = useAppointmentBookedDocumentTypesQuery(appointmentId)
 	const linkDoc = useLinkMeetingDocumentMutation(appointmentId)
 	const principalUpload = usePrincipalMeetingDocumentUploadMutation(appointmentId)
@@ -1107,7 +1172,10 @@ export function SessionDocumentsPanel({
 		const raw = (q.data as AppointmentAttachment[] | undefined) ?? []
 		return [...raw].sort((a, b) => new Date(b.linkedAt).getTime() - new Date(a.linkedAt).getTime())
 	}, [q.data])
-	const bookedTypes = (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? []
+	const bookedTypes = React.useMemo(
+		() => (bookedTypesQ.data as AppointmentBookedDocumentType[] | undefined) ?? [],
+		[bookedTypesQ.data]
+	)
 	const hasBookedSections = bookedTypes.length > 0
 	const grouped = React.useMemo(
 		() => groupAttachmentsByBookedType(items, bookedTypes),
@@ -1135,10 +1203,12 @@ export function SessionDocumentsPanel({
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
-		() => items.filter(attachmentNeedsSigningProjectInitiation),
-		[items]
+		() =>
+			isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation),
+		[items, isConsultationViewOnly]
 	)
-	const showInitiateAllButton = isEnp && pendingInitiationDocs.length > 0 && items.length >= 2
+	const showInitiateAllButton =
+		!isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0 && items.length >= 2
 	const pendingInitiationDialogDocs = React.useMemo(
 		() =>
 			pendingInitiationDocs.map((att, idx) => ({
@@ -1307,6 +1377,7 @@ export function SessionDocumentsPanel({
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
+				isConsultationViewOnly={isConsultationViewOnly}
 			/>
 		))
 	}
@@ -1317,23 +1388,26 @@ export function SessionDocumentsPanel({
 				<div className="space-y-2">
 					<h3 className="text-sm font-semibold tracking-tight">Documents</h3>
 					<p className="text-muted-foreground max-w-prose text-xs leading-relaxed">
-						{uploadsLocked
-							? "Session payment is complete. You can continue signing and reviewing session documents."
-							: isEnp
-								? items.length > 0 || hasBookedSections
-									? "Documents attached when the booking was approved appear here. Create signing projects, assign signers, then plot and sign."
-									: "Upload instruments for this live session. Everyone in the meeting can view them here."
-								: isGuestParticipant
-									? "Documents for this session appear here. Sign when the notary assigns you as a witness."
-									: items.length > 0
-										? "Your reviewed document is attached. The ENP will create the signing project."
-										: "Upload documents for this session. The ENP will create the signing project."}
+						{isConsultationViewOnly
+							? "Consultation session — both parties can view and download the documents below. DocOnChain signing is not available."
+							: uploadsLocked
+								? "Session payment is complete. You can continue signing and reviewing session documents."
+								: isEnp
+									? items.length > 0 || hasBookedSections
+										? "Documents attached when the booking was approved appear here. Create signing projects, assign signers, then plot and sign."
+										: "Upload instruments for this live session. Everyone in the meeting can view them here."
+									: isGuestParticipant
+										? "Documents for this session appear here. Sign when the notary assigns you as a witness."
+										: items.length > 0
+											? "Your reviewed document is attached. The ENP will create the signing project."
+											: "Upload documents for this session. The ENP will create the signing project."}
 					</p>
 					{uploadsLocked ? (
 						<p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-relaxed text-emerald-800 dark:text-emerald-200">
 							Payment received — uploads are locked for this session.
 						</p>
 					) : null}
+					{!isConsultationViewOnly ? (
 					<details className="bg-muted/40 rounded-md border px-3 py-2">
 						<summary className="cursor-pointer list-none text-xs font-medium">
 							Signing flow (3 steps)
@@ -1363,6 +1437,7 @@ export function SessionDocumentsPanel({
 							</li>
 						</ol>
 					</details>
+					) : null}
 					{showInitiateAllButton ? (
 						<div className="rounded-md border border-dashed px-3 py-2.5">
 							<p className="text-muted-foreground mb-2 text-xs leading-relaxed">

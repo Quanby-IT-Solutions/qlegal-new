@@ -896,6 +896,12 @@ export const appointments = createTable(
 				| "signature_witnessing"
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
+		/** Notarization (DocOnChain/signing) vs consultation (view-only documents in REN). */
+		appointmentPurpose: t
+			.text("appointment_purpose")
+			.notNull()
+			.default("notarization")
+			.$type<"notarization" | "consultation">(),
 		declineReason: t.text("decline_reason"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
@@ -1523,6 +1529,12 @@ export const documentReviewRequests = createTable(
 			.default("remote")
 			.$type<"remote" | "in_person" | "hybrid">(),
 		signingMode: t.text("signing_mode").notNull().default("live").$type<"live" | "pre_signed">(),
+		/** Notarization vs consultation — same quote/payment flow; consultation REN is view-only. */
+		appointmentPurpose: t
+			.text("appointment_purpose")
+			.notNull()
+			.default("notarization")
+			.$type<"notarization" | "consultation">(),
 		status: t
 			.text("status")
 			.notNull()

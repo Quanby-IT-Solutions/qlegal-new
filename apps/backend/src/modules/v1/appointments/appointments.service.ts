@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
+	asc,
 	count,
 	desc,
 	eq,
@@ -1170,6 +1171,8 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		await this.assertAppointmentParticipantAccess(ctx, row)
 
+		await this.ensureConsultationMeetingDocumentsFromReview(row)
+
 		try {
 			const links = await db
 				.select({
@@ -1555,17 +1558,20 @@ export class AppointmentsService {
 				)
 		}
 
-		const resolvedFileId = await this.ensureDoconchainProjectForMeetingDocument({
-			appointmentId,
-			enpUserId: ctx.userId,
-			ctx,
-			sessionMode: row.sessionMode,
-			fileObjectId: input.fileObjectId,
-			documentName: displayName,
-			documentType,
-			notarizationType,
-			feePhp,
-		})
+		const isConsultation = (row.appointmentPurpose ?? "notarization") === "consultation"
+		const resolvedFileId = isConsultation
+			? input.fileObjectId
+			: await this.ensureDoconchainProjectForMeetingDocument({
+					appointmentId,
+					enpUserId: ctx.userId,
+					ctx,
+					sessionMode: row.sessionMode,
+					fileObjectId: input.fileObjectId,
+					documentName: displayName,
+					documentType,
+					notarizationType,
+					feePhp,
+				})
 
 		const list = await this.listAttachments(ctx, appointmentId)
 		const linked = list.find(a => a.fileObjectId === resolvedFileId)
@@ -1794,6 +1800,12 @@ export class AppointmentsService {
 		if (row.status !== "in_session") {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Signing projects can only be created while the meeting is in session",
+			})
+		}
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"DocOnChain signing is not available for consultation sessions. Documents are view-only.",
 			})
 		}
 
@@ -2298,6 +2310,7 @@ export class AppointmentsService {
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
 				sessionMode: input.sessionMode,
+				appointmentPurpose: input.appointmentPurpose ?? "notarization",
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -4610,6 +4623,137 @@ export class AppointmentsService {
 	}
 
 	/**
+	 * Consultation REN/IEN: carry reviewed upload PDFs into the meeting Docs tab.
+	 * No-ops for notarization. Dedupes by file id and sha256 so reloads never duplicate.
+	 * Does not create DocOnChain / QuickSign projects.
+	 */
+	private async ensureConsultationMeetingDocumentsFromReview(
+		appointment: typeof appointments.$inferSelect
+	): Promise<void> {
+		if (appointment.sessionMode !== "remote" && appointment.sessionMode !== "in_person") return
+
+		const [review] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(
+				or(
+					eq(documentReviewRequests.approvedAppointmentId, appointment.id),
+					eq(documentReviewRequests.quoteAppointmentId, appointment.id)
+				)
+			)
+			.limit(1)
+		if (!review) return
+
+		const purpose =
+			review.appointmentPurpose ?? appointment.appointmentPurpose ?? "notarization"
+		if (purpose !== "consultation") return
+
+		const now = new Date()
+		if ((appointment.appointmentPurpose ?? "notarization") !== "consultation") {
+			await db
+				.update(appointments)
+				.set({ appointmentPurpose: "consultation", updatedAt: now })
+				.where(eq(appointments.id, appointment.id))
+			appointment.appointmentPurpose = "consultation"
+		}
+
+		const existing = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				sha256: fileObjects.sha256,
+				purpose: fileObjects.purpose,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointment.id),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+
+		const existingIds = new Set(existing.map(e => e.fileObjectId))
+		const existingSha = new Set(
+			existing
+				.filter(e => e.purpose === "appointment_attachment" || e.purpose === "qs_original")
+				.map(e => e.sha256)
+				.filter((sha): sha is string => typeof sha === "string" && sha.length > 0)
+		)
+
+		const reviewFiles = await db
+			.select({
+				fileObjectId: documentReviewRequestFiles.fileObjectId,
+				displayName: documentReviewRequestFiles.displayName,
+				notarizationType: documentReviewRequestFiles.notarizationType,
+				feePhp: documentReviewRequestFiles.feePhp,
+				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
+				sha256: fileObjects.sha256,
+				s3Key: fileObjects.s3Key,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(fileObjects, eq(fileObjects.id, documentReviewRequestFiles.fileObjectId))
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, review.id),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.orderBy(
+				asc(documentReviewRequestFiles.sortOrder),
+				asc(documentReviewRequestFiles.createdAt)
+			)
+
+		if (reviewFiles.length === 0) return
+
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, appointment.enpUserId))
+			.limit(1)
+		if (!enp?.subOrgId) {
+			this.log.warn(
+				`Consultation doc sync skipped appointment=${appointment.id}: ENP has no sub-org`
+			)
+			return
+		}
+
+		const primaryNotarizationType =
+			review.notarizationType ??
+			reviewFiles.find(f => f.notarizationType)?.notarizationType ??
+			appointment.notarizationType
+
+		for (const file of reviewFiles) {
+			if (existingIds.has(file.fileObjectId)) continue
+			if (file.sha256 && existingSha.has(file.sha256)) continue
+
+			const displayName =
+				file.displayName?.trim() ||
+				(file.s3Key ? fileNameFromS3Key(file.s3Key) : "document.pdf")
+
+			const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
+				sourceFileId: file.fileObjectId,
+				enpUserId: appointment.enpUserId,
+				subOrgId: enp.subOrgId,
+				displayName,
+			})
+
+			await db.insert(appointmentDocuments).values({
+				appointmentId: appointment.id,
+				fileObjectId,
+				displayName,
+				documentType: review.title,
+				notarizationType: file.notarizationType ?? primaryNotarizationType,
+				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
+				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
+				createdAt: now,
+			})
+
+			existingIds.add(fileObjectId)
+			if (file.sha256) existingSha.add(file.sha256)
+		}
+	}
+
+	/**
 	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
 	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
 	 */
@@ -4894,6 +5038,7 @@ export class AppointmentsService {
 				notes: row.notes,
 				notarizationType: row.notarizationType,
 				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				kind: row.kind,
 				declineReason: row.declineReason,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,

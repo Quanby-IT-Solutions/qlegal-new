@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import {
 	AppointmentNotarizationTypeEnum,
+	AppointmentPurposeEnum,
 	AppointmentSchema,
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
@@ -58,6 +59,7 @@ export const DocumentReviewRequestSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	sessionMode: AppointmentSessionModeEnum,
 	signingMode: SigningModeEnum,
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 	status: DocumentReviewRequestStatusEnum,
 	/** ISO timestamps the client suggested (may be empty) */
 	proposedSlots: z.array(z.string()),
@@ -92,6 +94,8 @@ export const CreateDocumentReviewRequestSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum.default("remote"),
 	/** IEN uploads: principal confirms signatures were affixed before the notary session. */
 	signingMode: SigningModeEnum.default("live").optional(),
+	/** Notarization (signing) vs consultation (same quote flow; REN meeting is view-only). */
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 	/** Optional ENP catalog IDs pre-selected by the client (legacy). ENP sets services at quote time. */
 	documentTypeIds: z.array(z.string().min(1)).max(10).optional().default([]),
 	/** Files already uploaded as `appointment_attachment` in `qlegal-documents` */

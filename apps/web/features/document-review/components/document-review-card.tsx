@@ -199,6 +199,8 @@ export function DocumentReviewCard({
 	const isQuoted = r.status === "quote_sent" || (r.status === "approved" && hasQuotedFees(r))
 	const quotedTotal =
 		typeof r.quoteTotalPhp === "number" && r.quoteTotalPhp > 0 ? r.quoteTotalPhp : null
+	const isConsultation = (r.appointmentPurpose ?? "notarization") === "consultation"
+	const showConsultationBadge = isEnp && isConsultation
 	const partyLine = isEnp
 		? r.status === "open"
 			? `From ${r.clientName} · shared pool`
@@ -354,9 +356,16 @@ export function DocumentReviewCard({
 				<CardHeader className="border-b pb-3">
 					<div className="flex items-start justify-between gap-2">
 						<CardTitle className="line-clamp-2 text-sm leading-snug">{r.title}</CardTitle>
-						<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="shrink-0 text-[10px]">
-							{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
-						</Badge>
+						<div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+							{showConsultationBadge ? (
+								<Badge variant="outline" className="text-[10px]">
+									Consultation
+								</Badge>
+							) : null}
+							<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
+								{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
+							</Badge>
+						</div>
 					</div>
 					<CardDescription className="line-clamp-2 text-xs leading-snug">
 						{partyLine}
@@ -430,6 +439,11 @@ export function DocumentReviewCard({
 					<div className="min-w-0 flex-1 space-y-1">
 						<div className="flex flex-wrap items-center gap-2">
 							<h3 className="text-sm font-semibold wrap-break-word">{r.title}</h3>
+							{showConsultationBadge ? (
+								<Badge variant="outline" className="text-[10px]">
+									Consultation
+								</Badge>
+							) : null}
 							<Badge variant={REVIEW_STATUS_VARIANT[r.status]} className="text-[10px]">
 								{reviewStatusLabel(r.status, r.approvedPath, r.notarizationComplete)}
 							</Badge>

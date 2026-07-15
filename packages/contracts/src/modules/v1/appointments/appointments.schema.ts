@@ -18,6 +18,9 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
 
+/** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
+export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
+
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({
 	amountPhp: z.number().int().nonnegative(),
@@ -56,6 +59,7 @@ export const AppointmentSchema = z.object({
 	notes: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
@@ -95,6 +99,7 @@ export const CreateAppointmentSchema = z.object({
 	notes: z.string().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
 	/** ENP-configured document type IDs selected by the client (1+ required). */
 	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
 	/** PDFs uploaded at booking (via `/files/for-notary`). At least one required. */
