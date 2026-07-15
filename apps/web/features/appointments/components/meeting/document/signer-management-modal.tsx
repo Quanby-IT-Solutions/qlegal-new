@@ -75,9 +75,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	React.useEffect(() => {
 		if (!isOpen) return
 		setStep("select")
-		setSelectedUserIds(signerUserIds.length ? [...signerUserIds] : [])
+		const initialSelected = [...signerUserIds]
+		if (enpUserId && !initialSelected.includes(enpUserId)) {
+			initialSelected.push(enpUserId)
+		}
+		setSelectedUserIds(initialSelected)
 		setRoles({ ...signerRoles })
-		setOrderedUserIds(signerUserIds.length ? buildSigningOrder(signerUserIds, enpUserId) : [])
+		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
 	}, [isOpen, signerUserIds, signerRoles, enpUserId])
 
 	const selectedNonEnp = React.useMemo(
@@ -85,54 +89,78 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		[selectedUserIds, enpUserId]
 	)
 
-	const toggleUser = React.useCallback((userId: string, checked: boolean) => {
-		setSelectedUserIds(prev => {
-			if (checked) return prev.includes(userId) ? prev : [...prev, userId]
-			return prev.filter(id => id !== userId)
-		})
-	}, [])
+	const toggleUser = React.useCallback(
+		(userId: string, checked: boolean) => {
+			// ENP/notary is always included and cannot be removed from the signing list.
+			if (enpUserId && userId === enpUserId) return
+			setSelectedUserIds(prev => {
+				if (checked) return prev.includes(userId) ? prev : [...prev, userId]
+				return prev.filter(id => id !== userId)
+			})
+		},
+		[enpUserId]
+	)
 
 	const goNextFromSelect = React.useCallback(() => {
-		if (selectedUserIds.length === 0) {
+		const withEnp =
+			enpUserId && !selectedUserIds.includes(enpUserId)
+				? [...selectedUserIds, enpUserId]
+				: selectedUserIds
+		const nonEnp = withEnp.filter(id => id !== enpUserId)
+		if (withEnp.length === 0) {
 			toast.error("Select at least one signer.")
 			return
 		}
-		if (selectedNonEnp.length === 0) {
+		if (nonEnp.length === 0) {
 			toast.error("Select at least one signer besides the ENP (notary).")
 			return
 		}
+		setSelectedUserIds(withEnp)
 		const nextRoles: Record<string, SignerRole> = { ...roles }
-		for (const id of selectedNonEnp) {
+		for (const id of nonEnp) {
 			if (!nextRoles[id]) nextRoles[id] = "principal"
 		}
 		setRoles(nextRoles)
-		setOrderedUserIds(buildSigningOrder(selectedUserIds, enpUserId))
+		setOrderedUserIds(buildSigningOrder(withEnp, enpUserId))
 		setStep("roles")
-	}, [selectedUserIds, selectedNonEnp, roles, enpUserId])
+	}, [selectedUserIds, roles, enpUserId])
 
 	const goNextFromRoles = React.useCallback(() => {
 		setStep("order")
 	}, [])
 
-	const moveOrder = React.useCallback((index: number, direction: -1 | 1) => {
-		setOrderedUserIds(prev => {
-			const next = [...prev]
-			const target = index + direction
-			if (target < 0 || target >= next.length) return prev
-			const tmp = next[index]!
-			next[index] = next[target]!
-			next[target] = tmp
-			return next
-		})
-	}, [])
+	const moveOrder = React.useCallback(
+		(index: number, direction: -1 | 1) => {
+			setOrderedUserIds(prev => {
+				if (enpUserId && prev[index] === enpUserId) return prev
+				const next = [...prev]
+				const target = index + direction
+				if (target < 0 || target >= next.length) return prev
+				// Never move anyone into/out of the notary's last slot.
+				if (enpUserId && (next[target] === enpUserId || index === next.length - 1)) {
+					return prev
+				}
+				const tmp = next[index]!
+				next[index] = next[target]!
+				next[target] = tmp
+				return buildSigningOrder(next, enpUserId)
+			})
+		},
+		[enpUserId]
+	)
 
 	const handleSave = React.useCallback(async () => {
-		if (!orderedUserIds.length) {
+		const ordered = buildSigningOrder(orderedUserIds, enpUserId)
+		if (!ordered.length) {
 			toast.error("Signing order is empty.")
 			return
 		}
+		if (enpUserId && ordered[ordered.length - 1] !== enpUserId) {
+			toast.error("The notary must sign last.")
+			return
+		}
 		const finalRoles: Record<string, SignerRole> = {}
-		for (const userId of orderedUserIds) {
+		for (const userId of ordered) {
 			if (userId === enpUserId) {
 				finalRoles[userId] = "principal"
 			} else {
@@ -141,7 +169,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		}
 		setSaving(true)
 		try {
-			await onSignersChange(orderedUserIds, finalRoles)
+			await onSignersChange(ordered, finalRoles)
 			onOpenChange(false)
 			toast.success("Signers assigned")
 		} catch {
@@ -178,17 +206,20 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				{step === "select" ? (
 					<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
 						{participants.map(p => {
-							const checked = selectedUserIds.includes(p.userId)
+							const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
+							const checked = isEnpParticipant || selectedUserIds.includes(p.userId)
 							return (
 								<label
 									key={p.userId}
 									className={cn(
 										"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
-										checked && "bg-muted/60"
+										checked && "bg-muted/60",
+										isEnpParticipant && "cursor-default"
 									)}
 								>
 									<Checkbox
 										checked={checked}
+										disabled={isEnpParticipant}
 										onCheckedChange={v => toggleUser(p.userId, v === true)}
 									/>
 									<HugeiconsIcon
@@ -200,8 +231,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 										<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 									</div>
-									{p.role === "enp" ? (
-										<span className="text-muted-foreground text-xs">ENP</span>
+									{isEnpParticipant ? (
+										<span className="text-muted-foreground text-xs">ENP · signs last</span>
 									) : null}
 								</label>
 							)
@@ -244,8 +275,11 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				{step === "order" ? (
 					<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
 						{orderRows.map((p, index) => {
-							const isNotary = p.role === "enp"
+							const isNotary = Boolean(enpUserId && p.userId === enpUserId)
 							const roleLabel = isNotary ? "notary" : (roles[p.userId] ?? "principal")
+							const reorderableCount = enpUserId
+								? Math.max(orderRows.length - 1, 0)
+								: orderRows.length
 							return (
 								<div
 									key={p.userId}
@@ -258,9 +292,10 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 										<p className="text-muted-foreground truncate text-xs">
 											{p.email} · {roleLabel}
+											{isNotary ? " · always last" : ""}
 										</p>
 									</div>
-									{isEnp ? (
+									{isEnp && !isNotary ? (
 										<div className="flex shrink-0 flex-col">
 											<Button
 												type="button"
@@ -278,13 +313,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 												variant="ghost"
 												size="icon"
 												className="size-8"
-												disabled={index === orderRows.length - 1}
+												disabled={index >= reorderableCount - 1}
 												onClick={() => moveOrder(index, 1)}
 												aria-label="Move down"
 											>
 												<HugeiconsIcon icon={ArrowDown01Icon} className="size-4" strokeWidth={2} />
 											</Button>
 										</div>
+									) : isNotary ? (
+										<span className="text-muted-foreground shrink-0 text-[10px] font-medium tracking-wide uppercase">
+											Fixed
+										</span>
 									) : null}
 								</div>
 							)

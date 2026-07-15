@@ -4,6 +4,8 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
+import type { IenAttestationRole } from "@repo/contracts"
+
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
@@ -193,7 +195,7 @@ export function useDocumentSigning(meetingId: string) {
 	)
 
 	const handleSignClick = React.useCallback(
-		async (email: string, documentId: string) => {
+		async (email: string, documentId: string, _role?: IenAttestationRole) => {
 			const signerEmail = email?.trim()
 			if (!signerEmail) {
 				toast.error("Missing signer email.")

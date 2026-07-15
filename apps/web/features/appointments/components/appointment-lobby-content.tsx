@@ -6,7 +6,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, JoinTokenPayload, LobbyCheckResult, UserProfile } from "@repo/contracts"
+import type {
+	Appointment,
+	IenAttestationRole,
+	JoinTokenPayload,
+	LobbyCheckResult,
+	UserProfile,
+} from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -33,11 +39,17 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
+import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	lobbyCheckErrorMessage,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import {
+	renSessionAttestationRequired,
+	roleNeedsRenAttestation,
+} from "@/features/appointments/lib/ren-session-attestation"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
@@ -51,6 +63,10 @@ import { storeJoinPayload } from "../lib/livekit-join-storage"
 import { canAccessMeetingLobby } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
+import {
+	RenSessionAttestationPanel,
+	useRenLobbyAttestationState,
+} from "./ren-session-attestation-panel"
 
 function useIsClient() {
 	return React.useSyncExternalStore(
@@ -189,6 +205,33 @@ export function AppointmentLobbyContent({
 	const authRedirectedRef = React.useRef(false)
 	const lobbyCheckedRef = React.useRef(false)
 	const isClient = useIsClient()
+	const recordAttestation = useRecordAppointmentIenAttestationMutation()
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
+		enabled: !isGuestInvite,
+	})
+
+	const aptHint = q.data as Appointment | undefined
+	const currentUserIdHint = session?.user?.id
+	const lobbyAttestationRole: IenAttestationRole = React.useMemo(() => {
+		if (isGuestInvite) {
+			const intended = lobbyCheck?.kind === "ok" ? lobbyCheck.guestIntendedRole : null
+			return intended === "witness" ? "witness" : "principal"
+		}
+		if (aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint) return "enp"
+		return "principal"
+	}, [aptHint, currentUserIdHint, isGuestInvite, lobbyCheck])
+
+	const lobbyAttestationNeeded = Boolean(
+		aptHint && !isGuestInvite && renSessionAttestationRequired(aptHint)
+	)
+	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
+		useRenLobbyAttestationState(appointmentId, lobbyAttestationRole, lobbyAttestationNeeded)
+
+	const documentSigningMode = React.useMemo(() => {
+		const rows = (attachmentsQ.data as { signingMode?: string }[] | undefined) ?? []
+		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
+		return "live" as const
+	}, [attachmentsQ.data])
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
@@ -394,7 +437,11 @@ export function AppointmentLobbyContent({
 		: isCommissionHearing
 			? (meetingApt?.clientName ?? "Electronic Notary Administrator")
 			: (meetingApt?.clientName ?? "Client")
-	const busy = startSession.isPending || issueJoin.isPending || issueGuestJoin.isPending
+	const busy =
+		startSession.isPending ||
+		issueJoin.isPending ||
+		issueGuestJoin.isPending ||
+		recordAttestation.isPending
 	const currentUserId = session?.user?.id
 	const isEnpForAppointment = Boolean(
 		!isGuestInvite && meetingApt && currentUserId && meetingApt.enpId === currentUserId
@@ -434,24 +481,62 @@ export function AppointmentLobbyContent({
 				: isEnpForAppointment && meetingApt?.status === "confirmed" && !isCommissionHearing
 					? "Start encrypted meeting"
 					: "Enter encrypted meeting"
+	const attestationGateActive =
+		Boolean(meetingApt) &&
+		!isCommissionHearing &&
+		renSessionAttestationRequired(meetingApt!) &&
+		roleNeedsRenAttestation({
+			role: lobbyAttestationRole,
+			notarizationType: meetingApt!.notarizationType,
+		})
+	const attestationOk = !attestationGateActive || attestationAcknowledged
+
 	const enterBlockedReason = !identityOk
 		? "Complete the liveness check before entering this session."
 		: !geoOk
 			? "Complete the location verification before entering this session."
-			: hearingOutsideStartWindow
-				? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-				: isGuestInvite && !guestPrejoinReady
-					? "Complete the guest pre-join checks before entering this session."
-					: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-						? "Your notarial commission must be active to start this session."
-						: !canEnterMeeting && meetingNotStartedYet
-							? isCommissionHearing
-								? "The ENA has not started this hearing yet."
-								: "The notary has not started this meeting yet."
-							: !canEnterMeeting
-								? "You cannot enter this session from the lobby yet."
-								: null
+			: !attestationOk
+				? "Confirm the notarial acknowledgment before entering this session."
+				: hearingOutsideStartWindow
+					? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+					: isGuestInvite && !guestPrejoinReady
+						? "Complete the guest pre-join checks before entering this session."
+						: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+							? "Your notarial commission must be active to start this session."
+							: !canEnterMeeting && meetingNotStartedYet
+								? isCommissionHearing
+									? "The ENA has not started this hearing yet."
+									: "The notary has not started this meeting yet."
+								: !canEnterMeeting
+									? "You cannot enter this session from the lobby yet."
+									: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
+
+	async function persistLobbyAttestations(): Promise<boolean> {
+		if (!attestationGateActive || !meetingApt) return true
+		const documentIds = (
+			(attachmentsQ.data as
+				| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
+				| undefined) ?? []
+		)
+			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
+			.map(a => a.fileObjectId)
+		if (!documentIds.length) return true
+		try {
+			for (const documentFileId of documentIds) {
+				await recordAttestation.mutateAsync({
+					id: appointmentId,
+					documentFileId,
+					role: lobbyAttestationRole,
+					acknowledged: true,
+				})
+			}
+			return true
+		} catch (e) {
+			setMeetErr(getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment."))
+			return false
+		}
+	}
 
 	async function enterMeeting() {
 		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
@@ -460,6 +545,7 @@ export function AppointmentLobbyContent({
 		}
 		try {
 			setMeetErr(null)
+			if (!(await persistLobbyAttestations())) return
 			if (isGuestInvite && guestInviteToken) {
 				const join = (await issueGuestJoin.mutateAsync({
 					appointmentId,
@@ -573,6 +659,20 @@ export function AppointmentLobbyContent({
 					/>
 				) : null}
 
+				{attestationGateActive && meetingApt ? (
+					<RenSessionAttestationPanel
+						className="lg:col-span-12"
+						appointmentId={appointmentId}
+						role={lobbyAttestationRole}
+						notarizationType={meetingApt.notarizationType}
+						sessionMode={meetingApt.sessionMode}
+						signingMode={documentSigningMode}
+						acknowledged={attestationAcknowledged}
+						onAcknowledgedChange={onAttestationChange}
+						disabled={busy}
+					/>
+				) : null}
+
 				<Card className="bg-muted/20 lg:col-span-12">
 					<CardHeader className="border-b">
 						<CardTitle className="text-base">Ready to join</CardTitle>
@@ -583,9 +683,20 @@ export function AppointmentLobbyContent({
 					</CardHeader>
 					<CardContent className="space-y-4 pt-4">
 						{!isGuestInvite ? (
-							<div className="grid gap-2 sm:grid-cols-3">
+							<div
+								className={cn(
+									"grid gap-2",
+									attestationGateActive ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"
+								)}
+							>
 								<LobbyReadinessStep label="Identity liveness" done={identityOk} />
 								<LobbyReadinessStep label="Location verified" done={geoOk} />
+								{attestationGateActive ? (
+									<LobbyReadinessStep
+										label="Notarial acknowledgment"
+										done={attestationAcknowledged}
+									/>
+								) : null}
 								<LobbyReadinessStep
 									label={isCommissionHearing ? "Hearing open" : "Session open"}
 									done={sessionOpen}

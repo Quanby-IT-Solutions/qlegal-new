@@ -507,11 +507,15 @@ export class NotarizedPdfArchiveService {
 		row: { documentPassword?: string | null },
 		streamOpts: { asAttachment: boolean; filename: string }
 	): void {
+		const password = row.documentPassword?.trim() || undefined
+		if (password && !pdfBufferLooksEncrypted(pdf)) {
+			this.log.warn(
+				`Notarized PDF stream: document_password is set but PDF has no /Encrypt dictionary (${streamOpts.filename})`
+			)
+		}
 		this.dc.streamPdfBufferToExpressResponse(res, pdf, {
 			...streamOpts,
-			documentPasswordForViewer: !streamOpts.asAttachment
-				? row.documentPassword?.trim()
-				: undefined,
+			documentPasswordForViewer: !streamOpts.asAttachment ? password : undefined,
 		})
 	}
 

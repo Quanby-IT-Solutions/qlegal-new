@@ -7,6 +7,7 @@ import { Edit02Icon, Loading03Icon, MapsIcon, UserMultiple02Icon } from "@hugeic
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type {
+	IenAttestationRole,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 } from "@repo/contracts"
@@ -67,7 +68,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
 	signingComplete?: boolean
-	onSignClick: (email: string, documentId: string) => void
+	onSignClick: (email: string, documentId: string, role: IenAttestationRole) => void
 	isLocallySigned: (documentId: string) => boolean
 	isSigningThisDocument: boolean
 	isSigningPending: boolean
@@ -169,7 +170,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const handleSignersChange = React.useCallback(
 		async (userIds: string[], roles: Record<string, SignerRole>) => {
-			const signers = userIds.map(userId => {
+			const orderedIds = enpUserId
+				? [...userIds.filter(id => id !== enpUserId), enpUserId]
+				: userIds
+			const uniqueOrdered = [...new Set(orderedIds)]
+			const signers = uniqueOrdered.map(userId => {
 				if (userId === enpUserId) {
 					return { userId, role: "notary" as const }
 				}
@@ -324,19 +329,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 					className="h-9 w-full text-xs"
 					disabled={!isUsersTurnToSign || signLoading}
 					onClick={() => {
+						const role: IenAttestationRole = isEnp
+							? "enp"
+							: currentUserId && signerRoles[currentUserId] === "witness"
+								? "witness"
+								: "principal"
 						if (isInPersonQuickSign) {
-							const role = isEnp
-								? "enp"
-								: currentUserId && signerRoles[currentUserId] === "witness"
-									? "witness"
-									: "principal"
 							router.push(
 								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
 							)
 							return
 						}
 						if (!currentUserEmail) return
-						onSignClick(currentUserEmail, documentId)
+						onSignClick(currentUserEmail, documentId, role)
 					}}
 				>
 					{signLoading ? (
