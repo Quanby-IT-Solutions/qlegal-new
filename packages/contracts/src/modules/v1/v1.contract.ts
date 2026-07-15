@@ -31,6 +31,7 @@ import { signedContract } from "./signed/signed.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
+import { walletContract } from "./wallet/wallet.contract.js"
 
 /**
  * V1 contract router (versioned paths: /v1/*)
@@ -69,6 +70,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		integration: integrationContract,
 		legalTemplates: legalTemplatesContract,
 		livekitUsage: livekitUsageContract,
+		wallet: walletContract,
 	})
 )
 

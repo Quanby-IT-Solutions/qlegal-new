@@ -66,4 +66,32 @@ export class MeetingDocumentNotarizedController {
 			throw e
 		}
 	}
+
+	@Get(":meetingId/documents/:documentId/integrated-notarized-bundle")
+	@UseInterceptors(SessionContextInterceptor)
+	async streamIntegratedNotarizedBundle(
+		@Param("meetingId") meetingId: string,
+		@Param("documentId") documentId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+		try {
+			await this.meetingSigners.streamMeetingDocumentIntegratedNotarizedBundle(
+				req.qlegalSessionContext ?? null,
+				meetingId,
+				documentId,
+				res,
+				{ download }
+			)
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			if (e instanceof ORPCError) throw orpcErrorToHttpException(e)
+			throw e
+		}
+	}
 }

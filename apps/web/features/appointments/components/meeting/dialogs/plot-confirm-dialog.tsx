@@ -69,7 +69,7 @@ export function PlotConfirmDialog({
 								Saving…
 							</>
 						) : (
-							"Yes, I plotted"
+							"Yes"
 						)}
 					</Button>
 				</DialogFooter>

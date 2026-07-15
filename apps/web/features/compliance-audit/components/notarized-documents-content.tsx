@@ -8,6 +8,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
 	TableBody,
@@ -24,6 +25,8 @@ import {
 	useNotarizedDocumentQuery,
 	useNotarizedDocumentsQuery,
 } from "@/features/compliance-audit/api/compliance-audit.hooks"
+import { IntegratedBundleActions } from "@/features/document-verification/components/integrated-bundle-actions"
+import { getIntegratedComplianceBundleUrl } from "@/features/document-verification/lib/verify-document-api"
 import { env } from "@/env"
 
 function scStatusBadgeVariant(status: string): "default" | "secondary" | "destructive" {
@@ -36,19 +39,29 @@ function formatExecutedAt(iso: string): string {
 	return new Date(iso).toISOString().slice(0, 10)
 }
 
+function integratedBundleDownloadName(title: string): string {
+	const name = title.trim() || "notarized-document.pdf"
+	const pdfName = name.toLowerCase().endsWith(".pdf") ? name : `${name}.pdf`
+	return `${pdfName.replace(/\.pdf$/i, "")}-integrated-notarized-bundle.pdf`
+}
+
 export function NotarizedDocumentsContent({
 	initialEnpUserId,
 	initialBookNo,
+	title = "Notarized Documents",
+	showAuditTrailActions = false,
 }: {
 	initialEnpUserId?: string
 	initialBookNo?: string
+	title?: string
+	showAuditTrailActions?: boolean
 }) {
 	const [enpUserId, setEnpUserId] = React.useState(initialEnpUserId ?? "")
 	const [bookNo, setBookNo] = React.useState(initialBookNo ?? "")
 	const [scStatus, setScStatus] = React.useState("")
 	const [selectedId, setSelectedId] = React.useState<string | null>(null)
 	const [offset, setOffset] = React.useState(0)
-	const limit = 5
+	const limit = 10
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim() || undefined,
@@ -85,7 +98,7 @@ export function NotarizedDocumentsContent({
 	return (
 		<Card className="min-w-0 overflow-hidden">
 			<CardHeader>
-				<CardTitle>Notarized Documents</CardTitle>
+				<CardTitle>{title}</CardTitle>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -112,9 +125,7 @@ export function NotarizedDocumentsContent({
 					/>
 				</div>
 
-				{docs.isPending && (
-					<p className="text-muted-foreground text-center text-sm">Loading documents…</p>
-				)}
+				{docs.isPending && <NotarizedDocumentsTableSkeleton />}
 
 				{!docs.isPending && rows.length > 0 && (
 					<div className="overflow-x-auto rounded-lg border">
@@ -154,15 +165,24 @@ export function NotarizedDocumentsContent({
 										</TableCell>
 										<TableCell className="text-right">
 											<div className="flex justify-end gap-1.5">
-												{doc.documentFileObjectId ? (
+												{doc.documentFileObjectId && showAuditTrailActions ? (
+													<IntegratedBundleActions
+														viewHref={getIntegratedComplianceBundleUrl(doc.id)}
+														downloadHref={getIntegratedComplianceBundleUrl(doc.id, {
+															download: true,
+														})}
+														downloadName={integratedBundleDownloadName(doc.title)}
+														disabled={!doc.canViewDocument}
+													/>
+												) : doc.documentFileObjectId ? (
 													<Button
 														variant="outline"
 														size="sm"
 														className="h-7 px-2 text-xs"
-														disabled={openingId === doc.id}
+														disabled={!doc.canViewDocument || openingId === doc.id}
 														onClick={() => void handleViewPdf(doc.id)}
 													>
-														{openingId === doc.id ? "…" : "View PDF"}
+														{openingId === doc.id ? "..." : "View PDF"}
 													</Button>
 												) : (
 													<span className="text-muted-foreground text-xs">No PDF</span>
@@ -237,17 +257,20 @@ export function NotarizedDocumentsContent({
 								Linked file: {detail.data.documentFileObjectId ?? "—"}
 							</p>
 							<p className="text-muted-foreground">
-								Cached URL: {detail.data.hasDocument ? "Yes" : "No"}
+								Source document: {detail.data.hasDocument ? "Linked" : "Not linked"}
 							</p>
-							{detail.data.documentFileObjectId && (
+							{detail.data.notViewableReason && (
+								<p className="text-destructive text-xs">{detail.data.notViewableReason}</p>
+							)}
+							{!showAuditTrailActions && detail.data.documentFileObjectId && (
 								<Button
 									variant="outline"
 									size="sm"
 									className="mt-2 w-full sm:w-auto"
-									disabled={openingId === detail.data.id}
+									disabled={!detail.data.canViewDocument || openingId === detail.data.id}
 									onClick={() => void handleViewPdf(detail.data!.id)}
 								>
-									{openingId === detail.data.id ? "Loading…" : "View notarized PDF"}
+									{openingId === detail.data.id ? "Loading..." : "View notarized PDF"}
 								</Button>
 							)}
 						</div>
@@ -255,5 +278,55 @@ export function NotarizedDocumentsContent({
 				</DialogContent>
 			</Dialog>
 		</Card>
+	)
+}
+
+function NotarizedDocumentsTableSkeleton() {
+	return (
+		<div className="overflow-x-auto rounded-lg border">
+			<Table>
+				<TableHeader>
+					<TableRow>
+						<TableHead className="min-w-[9rem]">Act</TableHead>
+						<TableHead className="min-w-[10rem]">Document</TableHead>
+						<TableHead>Type</TableHead>
+						<TableHead>Book / page</TableHead>
+						<TableHead>Executed</TableHead>
+						<TableHead>SC status</TableHead>
+						<TableHead className="text-right">Actions</TableHead>
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{Array.from({ length: 10 }).map((_, index) => (
+						<TableRow key={index} className="align-middle">
+							<TableCell>
+								<Skeleton className="h-4 w-28 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-40 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-20 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-24 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-4 w-24 max-w-full" />
+							</TableCell>
+							<TableCell>
+								<Skeleton className="h-5 w-20 rounded-full" />
+							</TableCell>
+							<TableCell>
+								<div className="flex justify-end gap-1.5">
+									<Skeleton className="h-7 w-20 rounded-md" />
+									<Skeleton className="h-7 w-16 rounded-md" />
+								</div>
+							</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+		</div>
 	)
 }

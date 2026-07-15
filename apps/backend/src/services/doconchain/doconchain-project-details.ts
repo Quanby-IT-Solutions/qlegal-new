@@ -8,6 +8,9 @@ export type DoconchainSignerSnapshot = {
 	signedAt: Date | null
 	sequence: number
 	role: string
+	/** DocOnChain signer signature image URL (S3), when the signer has signed. */
+	signatureUrl: string | null
+	signatureSource: string | null
 }
 
 export type DoconchainProjectDetailsSnapshot = {
@@ -90,6 +93,13 @@ function normalizeDoconchainSigners(raw: unknown): DoconchainSignerSnapshot[] {
 			sequence,
 			role:
 				pickString(row, ["role", "signer_role", "signerRole", "signer_type", "signerType"]) ?? "",
+			signatureUrl: pickString(row, ["signature", "signature_url", "signatureUrl"]),
+			signatureSource: pickString(row, [
+				"signature_source",
+				"signatureSource",
+				"signature_type",
+				"signatureType",
+			]),
 		})
 	}
 	return out

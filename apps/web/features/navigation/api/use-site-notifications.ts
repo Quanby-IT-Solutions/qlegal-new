@@ -85,12 +85,23 @@ function buildMessageNotifications(
 		.map(conversation => {
 			const peer = getPeerName(conversation, userId)
 			const count = conversation.unreadCount
+			const preview = conversation.lastMessagePreview?.trim() ?? ""
+			const hearingPreview =
+				preview.startsWith("Commission summary hearing") ||
+				preview.includes("virtual summary hearing")
+			const message = hearingPreview
+				? preview.length > 120
+					? `${preview.slice(0, 117)}…`
+					: preview
+				: count === 1
+					? `New message from ${peer}`
+					: `${count} unread messages from ${peer}`
 			return {
 				id: `message-${conversation.id}`,
-				message: count === 1 ? `New message from ${peer}` : `${count} unread messages from ${peer}`,
+				message,
 				time: formatNotificationTime(conversation.lastMessageAt),
 				href: "/messages",
-				urgency: "info" as const,
+				urgency: hearingPreview ? ("critical" as const) : ("info" as const),
 				sortAt: conversation.lastMessageAt ? new Date(conversation.lastMessageAt).getTime() : 0,
 			}
 		})
@@ -120,6 +131,10 @@ export function useSiteNotifications() {
 		const offMessage = subscribeQlegalEvent("dm:message", invalidateMessages)
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", invalidateMessages)
 		const offRead = subscribeQlegalEvent("dm:read", invalidateMessages)
+		const offHearingScheduled = subscribeQlegalEvent(
+			"commission-hearing:scheduled",
+			invalidateMessages
+		)
 
 		return () => {
 			offOpen()
@@ -127,6 +142,7 @@ export function useSiteNotifications() {
 			offMessage()
 			offConversation()
 			offRead()
+			offHearingScheduled()
 		}
 	}, [queryClient])
 

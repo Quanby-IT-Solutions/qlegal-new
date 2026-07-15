@@ -18,6 +18,9 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
 
+/** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
+export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
+
 /** Online payment released when an ENP cancels — reusable on a future quote. */
 export const AppointmentReleasedPaymentCreditSchema = z.object({
 	amountPhp: z.number().int().nonnegative(),
@@ -56,8 +59,10 @@ export const AppointmentSchema = z.object({
 	notes: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
+	cancelledBy: z.enum(["client", "enp"]).nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
 	quoteNotes: z.string().nullable().optional(),
@@ -95,6 +100,7 @@ export const CreateAppointmentSchema = z.object({
 	notes: z.string().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
 	/** ENP-configured document type IDs selected by the client (1+ required). */
 	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
 	/** PDFs uploaded at booking (via `/files/for-notary`). At least one required. */
@@ -322,6 +328,10 @@ export const MeetingPaymentStatusSchema = z.object({
 	reusablePaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when payment succeeded via saved credit from a prior ENP cancellation. */
 	paidWithSavedPaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** QLegal Wallet amount already applied to this quote (partial pay-the-difference). */
+	walletAppliedPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Remaining online amount due after wallet apply (equals totalFeePhp when no wallet applied). */
+	amountDuePhp: z.number().int().nonnegative().optional(),
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
@@ -392,6 +402,8 @@ export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 	reason: z.string().min(1).max(2000),
 })
+
+export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
 
 export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 

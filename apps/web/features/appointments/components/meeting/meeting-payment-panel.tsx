@@ -297,7 +297,7 @@ export function MeetingPaymentPanel({
 		createPayment,
 	})
 
-	if (statusQ.isLoading) {
+	if (statusQ.isLoading && !status) {
 		return <p className="text-muted-foreground text-xs">Loading payment status…</p>
 	}
 
@@ -401,11 +401,11 @@ export function MeetingPaymentPanel({
 								</p>
 							) : brands.length > 0 ? (
 								<MeetingPaymentBrandPicker
+									key={appointmentId}
 									brands={brands}
 									selectedLabel={selectedBrandLabel}
 									onSelect={setSelectedBrandLabel}
 									disabled={preparing}
-									defaultOpen={!linkReady || qrStale}
 								/>
 							) : null
 						) : null}

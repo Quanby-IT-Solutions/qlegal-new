@@ -11,7 +11,7 @@ import { ContentFilterAdminService } from "./content-filter-admin.service"
 
 @Controller()
 @UseGuards(QlegalSessionGuard, RoleGuard)
-@Roles("admin", "super_admin")
+@Roles("super_admin")
 export class ContentFilterAdminController {
 	constructor(private readonly service: ContentFilterAdminService) {}
 

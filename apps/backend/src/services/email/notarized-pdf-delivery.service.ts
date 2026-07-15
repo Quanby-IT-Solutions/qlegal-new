@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from "@nestjs/common"
 import { and, eq, inArray, sql } from "drizzle-orm"
 
 import {
+	appointmentDocuments,
 	appointments,
 	enpProfiles,
 	meetingSignatureRequests,
@@ -246,6 +247,35 @@ export class NotarizedPdfDeliveryService {
 		return "retry"
 	}
 
+	/**
+	 * Meeting instruments intentionally leave quicksign_projects.appointment_id null
+	 * (multiple docs per appointment). Resolve via appointment_documents / meeting signatures.
+	 */
+	private async resolveLinkedAppointmentId(row: {
+		appointmentId: string | null
+		documentFileObjectId: string
+	}): Promise<string | null> {
+		const linked = row.appointmentId?.trim()
+		if (linked) return linked
+
+		const fileId = row.documentFileObjectId?.trim()
+		if (!fileId) return null
+
+		const [docLink] = await db
+			.select({ appointmentId: appointmentDocuments.appointmentId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.fileObjectId, fileId))
+			.limit(1)
+		if (docLink?.appointmentId?.trim()) return docLink.appointmentId
+
+		const [sigLink] = await db
+			.select({ appointmentId: meetingSignatureRequests.appointmentId })
+			.from(meetingSignatureRequests)
+			.where(eq(meetingSignatureRequests.documentFileObjectId, fileId))
+			.limit(1)
+		return sigLink?.appointmentId?.trim() || null
+	}
+
 	private async isSigningComplete(
 		row: {
 			id: string
@@ -259,13 +289,14 @@ export class NotarizedPdfDeliveryService {
 	): Promise<boolean> {
 		if (row.status === "completed") return true
 
-		if (row.appointmentId) {
+		const appointmentId = await this.resolveLinkedAppointmentId(row)
+		if (appointmentId) {
 			const sigRows = await db
 				.select({ status: meetingSignatureRequests.status })
 				.from(meetingSignatureRequests)
 				.where(
 					and(
-						eq(meetingSignatureRequests.appointmentId, row.appointmentId),
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
 						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
 					)
 				)
@@ -314,7 +345,8 @@ export class NotarizedPdfDeliveryService {
 			else if (s.role === "witness") witnesses.set(email.toLowerCase(), email)
 		}
 
-		if (row.appointmentId) {
+		const appointmentId = await this.resolveLinkedAppointmentId(row)
+		if (appointmentId) {
 			const meetingSigners = await db
 				.select({
 					signerUserId: meetingSignatureRequests.signerUserId,
@@ -323,7 +355,7 @@ export class NotarizedPdfDeliveryService {
 				.from(meetingSignatureRequests)
 				.where(
 					and(
-						eq(meetingSignatureRequests.appointmentId, row.appointmentId),
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
 						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId)
 					)
 				)
@@ -352,7 +384,7 @@ export class NotarizedPdfDeliveryService {
 					.select({ email: users.email })
 					.from(appointments)
 					.innerJoin(users, eq(users.id, appointments.clientUserId))
-					.where(eq(appointments.id, row.appointmentId))
+					.where(eq(appointments.id, appointmentId))
 					.limit(1)
 				const clientEmail = clientRow?.email?.trim()
 				if (clientEmail && clientEmail.toLowerCase() !== enpNorm) {
@@ -404,12 +436,14 @@ export class NotarizedPdfDeliveryService {
 	/** REN when the linked appointment is remote/hybrid; otherwise IEN (in-person / standalone). */
 	private async resolveNotarizationMode(row: {
 		appointmentId: string | null
+		documentFileObjectId: string
 	}): Promise<"REN" | "IEN"> {
-		if (!row.appointmentId) return "IEN"
+		const appointmentId = await this.resolveLinkedAppointmentId(row)
+		if (!appointmentId) return "IEN"
 		const [appt] = await db
 			.select({ sessionMode: appointments.sessionMode })
 			.from(appointments)
-			.where(eq(appointments.id, row.appointmentId))
+			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 		return appt?.sessionMode === "in_person" ? "IEN" : "REN"
 	}
@@ -419,26 +453,41 @@ export class NotarizedPdfDeliveryService {
 		appointmentId: string | null
 		documentFileObjectId: string
 	}): Promise<string | null> {
-		if (row.appointmentId) {
-			const [appt] = await db
-				.select({ clientUserId: appointments.clientUserId })
-				.from(appointments)
-				.where(eq(appointments.id, row.appointmentId))
-				.limit(1)
-			if (appt?.clientUserId?.trim()) return appt.clientUserId
-
+		const appointmentId = await this.resolveLinkedAppointmentId(row)
+		if (appointmentId) {
+			// Prefer the document principal signer (covers proxy / multi-party meetings).
 			const [principalSigner] = await db
 				.select({ signerUserId: meetingSignatureRequests.signerUserId })
 				.from(meetingSignatureRequests)
 				.where(
 					and(
-						eq(meetingSignatureRequests.appointmentId, row.appointmentId),
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
 						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId),
 						eq(meetingSignatureRequests.signerRole, "principal")
 					)
 				)
 				.limit(1)
 			if (principalSigner?.signerUserId?.trim()) return principalSigner.signerUserId
+
+			const [appt] = await db
+				.select({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (appt?.clientUserId?.trim()) return appt.clientUserId
+		} else {
+			// Signature rows without a file→appointment document link (rare race).
+			const [principalByFile] = await db
+				.select({ signerUserId: meetingSignatureRequests.signerUserId })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.documentFileObjectId, row.documentFileObjectId),
+						eq(meetingSignatureRequests.signerRole, "principal")
+					)
+				)
+				.limit(1)
+			if (principalByFile?.signerUserId?.trim()) return principalByFile.signerUserId
 		}
 
 		const principalSigners = await db

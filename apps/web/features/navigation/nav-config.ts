@@ -1,6 +1,13 @@
 import type { Route } from "next"
 
-export type SiteRole = "client" | "enp" | "admin" | "super_admin" | "witness" | "attorney_enp"
+export type SiteRole =
+	| "client"
+	| "enp"
+	| "admin"
+	| "super_admin"
+	| "sub_org_admin"
+	| "witness"
+	| "attorney_enp"
 
 export interface NavItem {
 	label: string
@@ -16,11 +23,10 @@ export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Legal Templates", shortLabel: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Book Notarization",
+		label: "Book Appointment",
 		shortLabel: "Book",
 		href: "/find-notary" as Route,
 	},
-	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Signed", href: "/signed" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
@@ -47,16 +53,32 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/commission-applications" as Route,
 	},
 	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
-	{ label: "Message Filters", shortLabel: "Filters", href: "/admin/content-filter" as Route },
+	{
+		label: "Message Filters",
+		shortLabel: "Filters",
+		href: "/admin/content-filter" as Route,
+		roles: ["super_admin"],
+	},
 	{
 		label: "Configuration",
 		shortLabel: "Config",
 		href: "/admin/settings" as Route,
 	},
 	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
-	{ label: "Compliance Audit", shortLabel: "Audit", href: "/compliance" as Route },
+	{
+		label: "Audit Trails",
+		shortLabel: "Audit Trails",
+		href: "/audit-trails" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Compliance Audit",
+		shortLabel: "Audit",
+		href: "/admin/compliance" as Route,
+		roles: ["admin", "super_admin"],
+	},
 	{ label: "Reports", href: "/admin/payments" as Route },
-	{ label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
+	// { label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
 ]
 
 export const witnessNavItems: NavItem[] = [
@@ -77,6 +99,7 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 			return enpNavItems
 		case "admin":
 		case "super_admin":
+		case "sub_org_admin":
 			return adminNavItems
 		case "witness":
 			return witnessNavItems

@@ -2,7 +2,6 @@
 
 import * as React from "react"
 
-import { PageHeader } from "@/core/components/page-header"
 import {
 	getIenLiveDemoSnapshot,
 	isSessionDemoActive,
@@ -21,12 +20,6 @@ export function QuicksignPageShell() {
 
 	return (
 		<div className={hideMarketingHeader ? "w-full" : "space-y-6"}>
-			{hideMarketingHeader ? null : (
-				<PageHeader
-					title="QuickSign"
-					description="Quickly sign and send documents for e-signature."
-				/>
-			)}
 			<QuickSignPageBody />
 		</div>
 	)

@@ -152,8 +152,15 @@ export function patchBookingQuotePaymentStatusCache(
 	appointmentId: string,
 	data: BookingQuotePaymentStatus
 ) {
-	queryClient.setQueryData(
-		api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+	queryClient.setQueriesData(
+		{
+			predicate: query => {
+				const key = JSON.stringify(query.queryKey)
+				return (
+					key.includes("getBookingQuotePaymentStatus") && key.includes(`"id":"${appointmentId}"`)
+				)
+			},
+		},
 		data
 	)
 }
@@ -171,6 +178,7 @@ export function useBookingQuotePaymentStatusQuery(
 		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
 		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input }),
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		placeholderData: previous => previous,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
 		// Let the in-flight TLPE /sync finish — fast polls were cancelling it before DB capture.
@@ -257,6 +265,15 @@ export function useCancelAppointmentMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
 		},
+	})
+}
+
+export function useClientCancelPreviewQuery(appointmentId: string, enabled: boolean) {
+	return useQuery({
+		queryKey: ["appointment", "cancel-preview", appointmentId],
+		enabled: enabled && Boolean(appointmentId),
+		queryFn: async () =>
+			(orpcClient as any).appointment.getClientCancelPreview({ id: appointmentId }),
 	})
 }
 

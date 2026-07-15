@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
@@ -36,6 +37,31 @@ describe("witnessAttestationApplies", () => {
 		expect(witnessAttestationApplies("signature_witnessing")).toBe(true)
 		expect(witnessAttestationApplies("jurat")).toBe(false)
 		expect(witnessAttestationApplies("oath_affirmation")).toBe(false)
+	})
+})
+
+describe("notarialActAttestationHeading", () => {
+	it("builds act-specific headings for checkbox UI", () => {
+		expect(
+			notarialActAttestationHeading({
+				notarizationType: "acknowledgment",
+				role: "principal",
+			})
+		).toBe("Acknowledgment (Principal)")
+
+		expect(
+			notarialActAttestationHeading({
+				notarizationType: "jurat",
+				role: "principal",
+			})
+		).toBe("Jurat (Principal)")
+
+		expect(
+			notarialActAttestationHeading({
+				notarizationType: "oath_affirmation",
+				role: "enp",
+			})
+		).toBe("Oath / affirmation (Electronic Notary Public (ENP))")
 	})
 })
 
@@ -113,7 +139,24 @@ describe("notarialAttestationTextFor", () => {
 		).toBeNull()
 	})
 
-	it("keeps live attestation paths available", () => {
+	it("keeps live attestation paths available and differs by act and channel", () => {
+		const ienAckPrincipal = notarialAttestationTextFor({
+			notarizationType: "acknowledgment",
+			sessionMode: "in_person",
+			role: "principal",
+			signingMode: "live",
+		})
+		const renAckPrincipal = notarialAttestationTextFor({
+			notarizationType: "acknowledgment",
+			sessionMode: "remote",
+			role: "principal",
+			signingMode: "live",
+		})
+
+		expect(ienAckPrincipal).toContain("personally appeared before the Notary Public")
+		expect(renAckPrincipal).toContain("By proceeding, I certify")
+		expect(ienAckPrincipal).not.toEqual(renAckPrincipal)
+
 		expect(
 			notarialAttestationTextFor({
 				notarizationType: "acknowledgment",
@@ -134,6 +177,24 @@ describe("notarialAttestationTextFor", () => {
 
 		expect(
 			notarialAttestationTextFor({
+				notarizationType: "oath_affirmation",
+				sessionMode: "in_person",
+				role: "principal",
+				signingMode: "live",
+			})
+		).toContain("under penalty of law")
+
+		expect(
+			notarialAttestationTextFor({
+				notarizationType: "signature_witnessing",
+				sessionMode: "in_person",
+				role: "principal",
+				signingMode: "live",
+			})
+		).toContain("full view of the Electronic Notary Public")
+
+		expect(
+			notarialAttestationTextFor({
 				notarizationType: "copy_certification",
 				sessionMode: "hybrid",
 				role: "witness",
@@ -144,6 +205,15 @@ describe("notarialAttestationTextFor", () => {
 		expect(
 			notarialAttestationTextFor({
 				notarizationType: "oath_affirmation",
+				sessionMode: "in_person",
+				role: "witness",
+				signingMode: "live",
+			})
+		).toBeNull()
+
+		expect(
+			notarialAttestationTextFor({
+				notarizationType: "jurat",
 				sessionMode: "in_person",
 				role: "witness",
 				signingMode: "live",

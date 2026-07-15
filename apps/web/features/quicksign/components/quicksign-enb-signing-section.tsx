@@ -60,23 +60,17 @@ function groupEnbParticipants(requests: MeetingEnbSignatureRequest[]): EnbPartic
 		bySigner.set(row.signerUserId, list)
 	}
 
-	const principalComplete = requests
-		.filter(r => r.signerRole === "principal")
-		.every(r => r.status === "signed")
-
 	return [...bySigner.entries()].map(([userId, rows]) => {
 		const first = rows[0]!
 		const signed = rows.every(r => r.status === "signed")
 		const role = first.signerRole
 		const label = first.signerName?.trim() || (role === "witness" ? "Witness" : "Principal")
-		const canHandoff =
-			!signed && (role === "principal" || (role === "witness" && principalComplete))
 		return {
 			key: userId,
 			label,
 			role,
 			signed,
-			canHandoff,
+			canHandoff: !signed,
 		}
 	})
 }
@@ -114,6 +108,8 @@ export function QuicksignEnbSigningSection({
 	const enbSigningStatus = enbSigningData?.status ?? "not_started"
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const ienLiveUsesDoconchainPrincipalSignature =
+		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
 	const assignedPrincipalCount = enbSigningData?.assignedPrincipalCount ?? 0
 	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
@@ -124,7 +120,18 @@ export function QuicksignEnbSigningSection({
 	const enbSignUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const participants = React.useMemo(() => groupEnbParticipants(enbRequests), [enbRequests])
 	const hasWitnesses = participants.some(p => p.role === "witness")
-
+	/** Hide principal ENB QR/link when IEN live records DocOnChain signatures instead. */
+	const showPrincipalEnbHandoff = !ienLiveUsesDoconchainPrincipalSignature
+	const handoffParticipants = React.useMemo(
+		() =>
+			participants.filter(p => {
+				if (!p.canHandoff) return false
+				if (p.role === "principal" && !showPrincipalEnbHandoff) return false
+				return true
+			}),
+		[participants, showPrincipalEnbHandoff]
+	)
+	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
 	const attestationRequired = requiresNotarialAttestation({
 		kind: "quicksign",
 		sessionMode: "in_person",
@@ -157,18 +164,30 @@ export function QuicksignEnbSigningSection({
 
 	if (!documentSigningComplete) return null
 
+	// DocOnChain IEN/REN: pre-sign attestation + ENP seal auto-records the ENB. No separate book UI.
+	if (ienLiveUsesDoconchainPrincipalSignature) return null
+
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
 		void enbRequestsQ.refetch()
+		const usesDoconchainSignature = result.ienLiveUsesDoconchainPrincipalSignature === true
 		if (result.status === "completed") {
 			toast.success("ENB signing complete.")
 		} else if (wasAlreadyActive) {
-			toast.info("Signing prompts emailed again to participants whose turn it is.")
+			toast.info(
+				usesDoconchainSignature
+					? "Notarial book is ready. Party DocOnChain signatures are recorded automatically when you seal as ENP."
+					: "Signing prompts emailed again to participants who finished their documents."
+			)
+		} else if (usesDoconchainSignature) {
+			toast.success(
+				"Notarization opened. Seal as ENP to finish — principal and witness DocOnChain signatures are recorded on the notarial book automatically."
+			)
 		} else {
 			toast.success(
 				hasWitnesses
-					? `Notarization started. ${signerEmail || "The principal"} signs the notarial book first, then witnesses.`
+					? "Notarization started. Principals and witnesses who finished their documents can confirm the notarial book now."
 					: `Notarization started. ${signerEmail || "The principal"} can scan the QR code below or use the email we sent.`
 			)
 		}
@@ -216,7 +235,7 @@ export function QuicksignEnbSigningSection({
 	async function onSignEnbEntry(
 		requestId: string,
 		acknowledgment: string,
-		signatureImageData: string
+		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
 		try {
@@ -259,26 +278,42 @@ export function QuicksignEnbSigningSection({
 							<p className="text-muted-foreground text-xs leading-relaxed">
 								{enbSigningComplete ? (
 									<>All required notarial book signatures are recorded for this act.</>
+								) : enbSigningStatus === "active" && ienLiveUsesDoconchainPrincipalSignature ? (
+									<>
+										{enbSignedPrincipalCount}/{enbProgressTotal} principals on the book.
+										{participants.length > 0 && participants.every(p => p.signed)
+											? " Completing the notarial book…"
+											: " The pre-sign acknowledgment is already recorded. DocOnChain signatures are written to the notarial book automatically when you seal as ENP."}
+									</>
 								) : enbSigningStatus === "active" ? (
 									<>
 										ENB signing in progress ({enbSignedPrincipalCount}/{enbProgressTotal} principals
 										signed).
 										{hasWitnesses
-											? " Each principal signs when ready; witnesses sign after principals."
+											? " Anyone who finished their document can confirm the notarial book now."
 											: " Principals can sign the electronic notarial book as they finish the document."}
 									</>
 								) : (
 									<>
 										After the first principal finishes the document, use{" "}
 										<strong className="text-foreground">Complete notarization</strong> to open ENB
-										signing. Later principals can sign the book when they finish without returning
-										for a separate session.
+										signing.
 									</>
 								)}
 							</p>
 						</div>
 
-						{!enbSigningComplete ? (
+						{enbSigningComplete ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								Notarial book is complete.
+								{!participants.every(p => p.signed)
+									? null
+									: " If a document still needs your seal, use Sign as notary (ENP) on that card above."}
+							</p>
+						) : null}
+
+						{/* Start ENB — only before signing is open */}
+						{!enbSigningComplete && enbSigningStatus === "not_started" ? (
 							<Button
 								className="h-10 w-full"
 								disabled={completeNotarizationDisabled}
@@ -289,76 +324,104 @@ export function QuicksignEnbSigningSection({
 										: "Waiting for at least one principal to finish signing the document"
 								}
 							>
-								{startEnbSigning.isPending
-									? "Starting…"
-									: enbSigningStatus === "active"
-										? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
-										: "Complete notarization"}
+								{startEnbSigning.isPending ? "Starting…" : "Complete notarization"}
 							</Button>
 						) : null}
 
-						{enbSigningStatus === "active" && !enbSigningComplete && !singleButton
-							? participants.map(participant => (
-									<div
-										key={participant.key}
-										className="bg-muted/20 space-y-2.5 rounded-lg border p-3"
-									>
-										<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
-											<p className="text-sm font-medium">
-												{participant.role === "witness" ? "Witness" : "Principal"}:{" "}
-												{participant.label}
-											</p>
-											{participant.signed ? (
-												<span className="text-primary text-xs font-medium">Signed</span>
-											) : null}
-										</div>
-										{!participant.signed && !participant.canHandoff ? (
+						{/* DocOnChain IEN: auto-record ENB when ENP seals — no party checkbox handoff */}
+						{enbSigningStatus === "active" &&
+						!enbSigningComplete &&
+						ienLiveUsesDoconchainPrincipalSignature ? (
+							<div className="space-y-2">
+								{participants.map(p => (
+									<p key={p.key} className="text-muted-foreground text-xs">
+										<span className="text-foreground font-medium">
+											{p.role === "witness" ? "Witness" : "Principal"}: {p.label}
+										</span>
+										{p.signed
+											? " — recorded on notarial book"
+											: " — waiting for ENP seal to record DocOnChain signature on the book"}
+									</p>
+								))}
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Seal as ENP on the document above to finish. No separate notarial-book checkbox is
+									sent to parties.
+								</p>
+							</div>
+						) : null}
+
+						{/* Non–DocOnChain ENB (REN / pad / QR) */}
+						{enbSigningStatus === "active" &&
+						!enbSigningComplete &&
+						!ienLiveUsesDoconchainPrincipalSignature ? (
+							<div className="space-y-2">
+								{myEnbPending.length > 0 ? (
+									<Button className="h-10 w-full" onClick={() => setEnbModalOpen(true)}>
+										Sign notarial book
+										{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+									</Button>
+								) : null}
+								{!singleButton
+									? participants.map(participant => {
+											const showHandoff = participant.canHandoff && enbSignUrl
+											return (
+												<div
+													key={participant.key}
+													className="bg-muted/20 space-y-2.5 rounded-lg border p-3"
+												>
+													<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+														<p className="text-sm font-medium">
+															{participant.role === "witness" ? "Witness" : "Principal"}:{" "}
+															{participant.label}
+														</p>
+														{participant.signed ? (
+															<span className="text-primary text-xs font-medium">Signed</span>
+														) : null}
+													</div>
+													{!participant.signed && !participant.canHandoff ? (
+														<p className="text-muted-foreground text-xs leading-relaxed">
+															{participant.role === "witness"
+																? "Waiting for principals to sign the notarial book first."
+																: "Waiting for this principal to finish signing the document."}
+														</p>
+													) : null}
+													{showHandoff ? (
+														<EnbPrincipalHandoffPanel
+															signUrl={enbSignUrl}
+															principalLabel={participant.label}
+															qrLabel={`QR code for ${participant.label} to sign the notarial book`}
+															compact
+														/>
+													) : null}
+												</div>
+											)
+										})
+									: null}
+								{singleButton ? (
+									<div className="space-y-2">
+										{handoffParticipants.map(p => (
+											<div key={p.key} className="bg-muted/20 space-y-2.5 rounded-lg border p-3">
+												<p className="text-sm font-medium">
+													{p.role === "witness" ? "Witness" : "Principal"}: {p.label}
+												</p>
+												{enbSignUrl ? (
+													<EnbPrincipalHandoffPanel
+														signUrl={enbSignUrl}
+														principalLabel={p.label}
+														qrLabel={`QR code for ${p.label} to sign the notarial book`}
+														compact
+													/>
+												) : null}
+											</div>
+										))}
+										{handoffParticipants.length === 0 && myEnbPending.length === 0 ? (
 											<p className="text-muted-foreground text-xs leading-relaxed">
-												{participant.role === "witness"
-													? "Waiting for principals to sign the notarial book first."
-													: "Waiting for this principal to finish signing the document."}
+												Waiting for the next signer to finish the document before ENB signing can
+												continue.
 											</p>
-										) : null}
-										{participant.canHandoff && enbSignUrl ? (
-											<EnbPrincipalHandoffPanel
-												signUrl={enbSignUrl}
-												principalLabel={participant.label}
-												qrLabel={`QR code for ${participant.label} to sign the notarial book`}
-												compact
-											/>
 										) : null}
 									</div>
-								))
-							: null}
-
-						{enbSigningStatus === "active" && !enbSigningComplete && singleButton ? (
-							<div className="space-y-2">
-								{participants
-									.filter(p => p.canHandoff)
-									.map(p => (
-										<div key={p.key} className="bg-muted/20 space-y-2.5 rounded-lg border p-3">
-											<p className="text-sm font-medium">
-												{p.role === "witness" ? "Witness" : "Principal"}: {p.label}
-											</p>
-											<EnbPrincipalHandoffPanel
-												signUrl={enbSignUrl}
-												principalLabel={p.label}
-												qrLabel={`QR code for ${p.label} to sign the notarial book`}
-												compact
-											/>
-											<p className="text-muted-foreground text-xs leading-relaxed">
-												{p.role === "witness"
-													? "Witness can sign the notarial book after the principal."
-													: "Principal signs the notarial book first."}
-											</p>
-										</div>
-									))}
-								{participants.some(p => p.canHandoff) ? null : (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Waiting for the next signer to finish the document before ENB signing can
-										continue.
-									</p>
-								)}
+								) : null}
 							</div>
 						) : null}
 					</div>
@@ -374,26 +437,30 @@ export function QuicksignEnbSigningSection({
 					}
 				}}
 				role="enp"
+				notarizationType={notarizationType}
 				attestationText={enpAttestationText}
 				documentName={documentTitle}
 				acknowledged={enpAttestationAcknowledged}
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Principals can sign the book as they finish the document without waiting for everyone else."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
-			<EnbSigningModal
-				open={enbModalOpen && myEnbPending.length > 0}
-				onOpenChange={setEnbModalOpen}
-				pending={myEnbPending}
-				signingRequestId={signingEnbRequestId}
-				attestationRequired={attestationRequired}
-				notarizationType={notarizationType}
-				sessionMode="in_person"
-				onSign={onSignEnbEntry}
-			/>
+			{ienLiveUsesDoconchainPrincipalSignature ? null : (
+				<EnbSigningModal
+					open={enbModalOpen && enbModalPending.length > 0}
+					onOpenChange={setEnbModalOpen}
+					pending={enbModalPending}
+					signingRequestId={signingEnbRequestId}
+					attestationRequired={attestationRequired}
+					notarizationType={notarizationType}
+					sessionMode="in_person"
+					useDoconchainPrincipalSignature={false}
+					onSign={onSignEnbEntry}
+				/>
+			)}
 		</>
 	)
 }

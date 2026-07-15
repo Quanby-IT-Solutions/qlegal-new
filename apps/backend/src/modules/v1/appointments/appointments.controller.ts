@@ -450,6 +450,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.getClientCancelPreview)
+	async getClientCancelPreview(@Session() session: UserSession) {
+		return implement(v1.appointment.getClientCancelPreview).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.getClientCancelPreview(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.appointment.recordIenAttestation)
 	async recordIenAttestation(@Session() session: UserSession) {
 		return implement(v1.appointment.recordIenAttestation).handler(async ({ input, context }) => {

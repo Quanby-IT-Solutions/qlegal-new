@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import type {
 	AcceptDocumentReviewQuote,
@@ -270,6 +270,7 @@ export class DocumentReviewRequestsService {
 				notarizationType: input.notarizationType ?? null,
 				sessionMode: input.sessionMode,
 				signingMode: normalizeReviewSigningMode(input.sessionMode, input.signingMode),
+				appointmentPurpose: input.appointmentPurpose ?? "notarization",
 				status: targetEnpId ? "pending" : "open",
 				proposedSlots,
 				createdAt: now,
@@ -497,10 +498,11 @@ export class DocumentReviewRequestsService {
 
 	async ensureQuoteAppointment(
 		ctx: QlegalSessionContext | null,
-		reviewId: string
+		input: { id: string; selectedSlot?: string }
 	): Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
+		const reviewId = input.id
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -516,7 +518,7 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const appointmentId = await this.ensureQuoteAppointmentForRow(row)
+		const appointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 		const [refreshed] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -545,7 +547,13 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
 		}
 		if (row.status === "approved") {
-			return this.buildAcceptQuoteResponseForApproved(row)
+			await this.applyAcceptedQuoteSlotToAppointment(row, input.selectedSlot)
+			const [refreshed] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, reviewId))
+				.limit(1)
+			return this.buildAcceptQuoteResponseForApproved(refreshed ?? row)
 		}
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -567,7 +575,7 @@ export class DocumentReviewRequestsService {
 		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
 
 		if (feeTotal > 0) {
-			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 			const [apt] = await db
 				.select()
 				.from(appointments)
@@ -639,7 +647,7 @@ export class DocumentReviewRequestsService {
 
 		if (row.sessionMode === "remote") {
 			if (feeTotal > 0) {
-				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
 					.select()
 					.from(appointments)
@@ -650,6 +658,7 @@ export class DocumentReviewRequestsService {
 						message: "Complete payment before accepting this quote",
 					})
 				}
+				await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
 				const enpCtx = await this.buildEnpSessionContext(enpUserId)
 				const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignForAppointment(
 					enpCtx,
@@ -657,7 +666,9 @@ export class DocumentReviewRequestsService {
 					quoteAppointmentId,
 					primaryNotarizationType
 				)
-				await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				if (activeQuicksignProjectId) {
+					await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				}
 				const now = new Date()
 				await db
 					.update(documentReviewRequests)
@@ -706,12 +717,72 @@ export class DocumentReviewRequestsService {
 			return result
 		}
 
+		// IEN consultation: approve onto the in-person appointment with view-only docs (no QuickSign/DocOnChain).
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
+			if (feeTotal <= 0) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Consultation quotes require a fee before the session can be confirmed",
+				})
+			}
+			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
+			const [apt] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, quoteAppointmentId))
+				.limit(1)
+			if (!apt || apt.status !== "confirmed") {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Complete payment before accepting this quote",
+				})
+			}
+			const now = new Date()
+			await db
+				.update(appointments)
+				.set({
+					scheduledAt,
+					appointmentPurpose: "consultation",
+					updatedAt: now,
+				})
+				.where(eq(appointments.id, quoteAppointmentId))
+			await this.ensureConsultationDocumentsLinkedToAppointment(row, quoteAppointmentId)
+			await db
+				.update(documentReviewRequests)
+				.set({
+					status: "approved",
+					approvedPath: "meeting",
+					approvedAppointmentId: apt.id,
+					activeQuicksignProjectId: null,
+					quoteScheduledAt: scheduledAt,
+					respondedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(documentReviewRequests.id, reviewId))
+			const [approved] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, reviewId))
+				.limit(1)
+			if (!approved) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to approve review" })
+			}
+			this.events.emitToUser(row.clientUserId, "appointments:updated", {
+				appointmentId: quoteAppointmentId,
+				status: "confirmed",
+			})
+			this.events.emitToUser(enpUserId, "document-review:updated", {
+				reviewRequestId: row.id,
+				status: "approved",
+				appointmentId: apt.id,
+			})
+			return this.buildAcceptQuoteResponseForApproved(approved)
+		}
+
 		const enpCtx = await this.buildEnpSessionContext(enpUserId)
 		const now = new Date()
 
 		let paidQuoteAppointmentId: string | null = null
 		if (feeTotal > 0) {
-			paidQuoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+			paidQuoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 			await db
 				.update(appointments)
 				.set({
@@ -1099,6 +1170,7 @@ export class DocumentReviewRequestsService {
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
 				sessionMode: "remote",
+				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				confirmedAt: now,
 				createdAt: now,
 				updatedAt: now,
@@ -1124,6 +1196,8 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
+		await this.ensureConsultationDocumentsLinkedToAppointment(row, createdAppt.id)
+
 		if (reviewDocTypes.length) {
 			await db.insert(appointmentDocumentTypes).values(
 				reviewDocTypes.map(t => ({
@@ -1143,7 +1217,9 @@ export class DocumentReviewRequestsService {
 			input.notarizationType,
 			createdAppt.id
 		)
-		await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+		if (activeQuicksignProjectId) {
+			await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+		}
 
 		const [updated] = await db
 			.update(documentReviewRequests)
@@ -1212,6 +1288,7 @@ export class DocumentReviewRequestsService {
 				notes: createdAppt.notes,
 				notarizationType: createdAppt.notarizationType,
 				sessionMode: createdAppt.sessionMode,
+				appointmentPurpose: createdAppt.appointmentPurpose ?? "notarization",
 				kind: createdAppt.kind,
 				declineReason: createdAppt.declineReason,
 				documentsCount: fileLinks.length,
@@ -1236,6 +1313,12 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, input.id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${input.id} not found` })
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Consultation sessions do not use QuickSign or DocOnChain. Documents stay view-only on the appointment.",
+			})
+		}
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		if (!fileLinks.length) {
@@ -1576,6 +1659,7 @@ export class DocumentReviewRequestsService {
 		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"],
 		appointmentId?: string | null
 	): Promise<string | null> {
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") return null
 		if (row.signingMode !== "pre_signed") return null
 
 		let firstProjectId: string | null = null
@@ -1616,6 +1700,7 @@ export class DocumentReviewRequestsService {
 		appointmentId: string,
 		defaultNotarizationType: ApproveDocumentReviewRequest["notarizationType"]
 	): Promise<string | null> {
+		if ((row.appointmentPurpose ?? "notarization") === "consultation") return null
 		if (row.signingMode !== "pre_signed") return null
 
 		const reviewFiles = await this.loadOrderedReviewFiles(row.id)
@@ -1955,7 +2040,14 @@ export class DocumentReviewRequestsService {
 		return row ?? null
 	}
 
-	private async ensureQuoteAppointmentForRow(row: DocumentReviewRequestRow): Promise<string> {
+	private async ensureQuoteAppointmentForRow(
+		row: DocumentReviewRequestRow,
+		selectedSlot?: string | null
+	): Promise<string> {
+		const lockedScheduledAt = selectedSlot?.trim()
+			? resolveAcceptedQuoteSlot(row, selectedSlot)
+			: null
+
 		if (row.quoteAppointmentId) {
 			const [existing] = await db
 				.select({ id: appointments.id, status: appointments.status })
@@ -1963,9 +2055,25 @@ export class DocumentReviewRequestsService {
 				.where(eq(appointments.id, row.quoteAppointmentId))
 				.limit(1)
 			if (existing && (existing.status === "quote_sent" || existing.status === "confirmed")) {
-				if (row.sessionMode === "in_person") {
+				// Notarization IEN: drop unused quote staging PDFs. Consultation keeps linked meeting docs.
+				if (
+					row.sessionMode === "in_person" &&
+					(row.appointmentPurpose ?? "notarization") !== "consultation"
+				) {
 					await pruneOrphanAppointmentDocumentLinks(existing.id)
 				}
+				if (lockedScheduledAt) {
+					const now = new Date()
+					await db
+						.update(appointments)
+						.set({ scheduledAt: lockedScheduledAt, updatedAt: now })
+						.where(eq(appointments.id, existing.id))
+					await db
+						.update(documentReviewRequests)
+						.set({ quoteScheduledAt: lockedScheduledAt, updatedAt: now })
+						.where(eq(documentReviewRequests.id, row.id))
+				}
+				await this.ensureConsultationDocumentsLinkedToAppointment(row, existing.id)
 				return existing.id
 			}
 		}
@@ -1985,7 +2093,7 @@ export class DocumentReviewRequestsService {
 			row.notarizationType ??
 			fileLinks.find(f => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
-		const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(row)
+		const scheduledAt = lockedScheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
 		const isInPersonQuote = row.sessionMode === "in_person"
 
@@ -2040,6 +2148,7 @@ export class DocumentReviewRequestsService {
 				notes: row.quoteNotes ?? null,
 				notarizationType: primaryNotarizationType,
 				sessionMode: row.sessionMode,
+				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				quoteSentAt: row.quoteSentAt ?? now,
 				quoteNotes: row.quoteNotes,
 				createdAt: now,
@@ -2065,12 +2174,122 @@ export class DocumentReviewRequestsService {
 			)
 		}
 
+		await this.ensureConsultationDocumentsLinkedToAppointment(row, createdAppt.id)
+
 		await db
 			.update(documentReviewRequests)
-			.set({ quoteAppointmentId: createdAppt.id, updatedAt: now })
+			.set({
+				quoteAppointmentId: createdAppt.id,
+				...(lockedScheduledAt ? { quoteScheduledAt: lockedScheduledAt } : {}),
+				updatedAt: now,
+			})
 			.where(eq(documentReviewRequests.id, row.id))
 
 		return createdAppt.id
+	}
+
+	/**
+	 * Consultation (REN + IEN): attach reviewed PDFs onto the meeting appointment if missing.
+	 * Dedupes by file id / content hash. No-op for notarization. Never creates DocOnChain projects.
+	 */
+	private async ensureConsultationDocumentsLinkedToAppointment(
+		row: DocumentReviewRequestRow,
+		appointmentId: string
+	): Promise<void> {
+		if ((row.appointmentPurpose ?? "notarization") !== "consultation") return
+		if (row.sessionMode !== "remote" && row.sessionMode !== "in_person") return
+
+		const now = new Date()
+		await db
+			.update(appointments)
+			.set({ appointmentPurpose: "consultation", updatedAt: now })
+			.where(
+				and(eq(appointments.id, appointmentId), ne(appointments.appointmentPurpose, "consultation"))
+			)
+
+		const existing = await db
+			.select({
+				fileObjectId: appointmentDocuments.fileObjectId,
+				sha256: fileObjects.sha256,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
+			)
+
+		const existingIds = new Set(existing.map(e => e.fileObjectId))
+		const existingSha = new Set(
+			existing
+				.map(e => e.sha256)
+				.filter((sha): sha is string => typeof sha === "string" && sha.length > 0)
+		)
+
+		const fileLinks = await this.loadOrderedReviewFiles(row.id)
+		if (fileLinks.length === 0) return
+
+		const enpUserId = requireAssignedEnpUserId(row)
+		const subOrgId = await this.resolveEnpSubOrgId(enpUserId)
+		const primaryNotarizationType =
+			row.notarizationType ??
+			fileLinks.find(f => f.notarizationType)?.notarizationType ??
+			"acknowledgment"
+
+		for (const f of fileLinks) {
+			if (existingIds.has(f.fileObjectId)) continue
+
+			const [src] = await db
+				.select({ sha256: fileObjects.sha256, s3Key: fileObjects.s3Key })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, f.fileObjectId))
+				.limit(1)
+			if (src?.sha256 && existingSha.has(src.sha256)) continue
+
+			const displayName =
+				f.displayName?.trim() || (src?.s3Key ? fileNameFromS3Key(src.s3Key) : "document.pdf")
+			const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
+				sourceFileId: f.fileObjectId,
+				enpUserId,
+				subOrgId,
+				displayName,
+			})
+
+			await db.insert(appointmentDocuments).values({
+				appointmentId,
+				fileObjectId,
+				displayName,
+				documentType: row.title,
+				notarizationType: f.notarizationType ?? primaryNotarizationType,
+				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
+				createdAt: now,
+			})
+
+			existingIds.add(fileObjectId)
+			if (src?.sha256) existingSha.add(src.sha256)
+		}
+	}
+
+	/** Applies the client's chosen quote time after payment when the review was already auto-approved. */
+	private async applyAcceptedQuoteSlotToAppointment(
+		row: DocumentReviewRequestRow,
+		selectedSlot?: string | null
+	): Promise<void> {
+		if (!selectedSlot?.trim()) return
+
+		const scheduledAt = resolveAcceptedQuoteSlot(row, selectedSlot)
+		const appointmentId = row.approvedAppointmentId ?? row.quoteAppointmentId
+		if (!appointmentId) return
+
+		const now = new Date()
+		await db
+			.update(appointments)
+			.set({ scheduledAt, updatedAt: now })
+			.where(eq(appointments.id, appointmentId))
+		await db
+			.update(documentReviewRequests)
+			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
+			.where(eq(documentReviewRequests.id, row.id))
 	}
 
 	private async buildAcceptQuoteResponseForApproved(
@@ -2108,6 +2327,7 @@ export class DocumentReviewRequestsService {
 				notes: apt.notes,
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
+				appointmentPurpose: apt.appointmentPurpose ?? "notarization",
 				kind: apt.kind,
 				declineReason: apt.declineReason,
 				bookingPaymentMethod: apt.bookingPaymentMethod ?? null,
@@ -2334,6 +2554,7 @@ export class DocumentReviewRequestsService {
 				notarizationType: row.notarizationType,
 				sessionMode: row.sessionMode,
 				signingMode: row.signingMode,
+				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				status: row.status,
 				proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
 				rejectionReason: row.rejectionReason,

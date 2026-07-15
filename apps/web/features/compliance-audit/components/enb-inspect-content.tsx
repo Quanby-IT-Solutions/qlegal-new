@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 
 import type { EnbEntry, EnbInspectResult } from "@repo/contracts"
@@ -57,7 +59,7 @@ function BookSummary({ data }: { data: EnbInspectResult }) {
 	)
 }
 
-export function EnbInspectContent() {
+export function EnbInspectContent({ basePath = "/compliance" }: { basePath?: string }) {
 	const searchParams = useSearchParams()
 	const [enpUserId, setEnpUserId] = React.useState("")
 	const [bookNo, setBookNo] = React.useState("")
@@ -129,9 +131,12 @@ export function EnbInspectContent() {
 					</form>
 					<p className="text-muted-foreground mt-3 text-sm">
 						Select a book from{" "}
-						<a href="/compliance/enbs" className="text-foreground font-medium underline">
+						<Link
+							href={`${basePath}/enbs` as Route}
+							className="text-foreground font-medium underline"
+						>
 							Electronic Notarial Books
-						</a>{" "}
+						</Link>{" "}
 						or enter ENP user ID and book number. Entries load automatically and access is logged
 						for the ENF.
 					</p>

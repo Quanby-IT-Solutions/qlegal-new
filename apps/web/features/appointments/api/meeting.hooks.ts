@@ -580,14 +580,14 @@ export function useSignMeetingEnbEntryMutation(meetingId: string) {
 		mutationFn: async (input: {
 			requestId: string
 			signatureAcknowledgment: string
-			signatureImageData: string
+			signatureImageData?: string
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.signMeetingEnbEntry({
 				meetingId,
 				requestId: input.requestId,
 				signatureAcknowledgment: input.signatureAcknowledgment,
-				signatureImageData: input.signatureImageData,
+				...(input.signatureImageData ? { signatureImageData: input.signatureImageData } : {}),
 			}) as Promise<{ ok: boolean; status: MeetingEnbSigningStatus }>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

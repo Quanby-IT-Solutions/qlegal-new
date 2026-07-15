@@ -136,6 +136,84 @@ export class MessagesService {
 		return posted
 	}
 
+	/** System DM with the commission hearing lobby link (Quanby Legal chat parity). */
+	async postCommissionHearingInviteSystemMessage(args: {
+		applicantUserId: string
+		enaName: string
+		lobbyUrl: string
+		scheduledAtLabel?: string | null
+		/** `scheduled` = ENA just booked the hearing; `join` = session open / invite to enter. */
+		kind?: "scheduled" | "join"
+	}): Promise<boolean> {
+		const recipientUserId = args.applicantUserId.trim()
+		const lobbyUrl = args.lobbyUrl.trim()
+		if (!recipientUserId || !lobbyUrl) return false
+
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		if (recipientUserId === systemUserId) return false
+
+		const when = args.scheduledAtLabel?.trim()
+		const kind = args.kind ?? "join"
+		const title =
+			kind === "scheduled"
+				? "Commission summary hearing scheduled"
+				: "Commission summary hearing invite"
+		const lead =
+			kind === "scheduled"
+				? `${args.enaName.trim() || "Your Electronic Notary Administrator"} scheduled your virtual summary hearing.`
+				: `${args.enaName.trim() || "Your Electronic Notary Administrator"} invited you to join your virtual summary hearing.`
+		const content = [
+			title,
+			"",
+			lead,
+			when ? `Scheduled for: ${when}` : "The hearing session is open — join when you are ready.",
+			"",
+			"Open the lobby, complete identity and location checks, then enter the hearing:",
+			lobbyUrl,
+		].join("\n")
+
+		return this.postQuanbyLegalSystemDm({
+			systemUserId,
+			recipientUserId,
+			content,
+		})
+	}
+
+	/**
+	 * Sends a normal (non-system) DM from one user to another, creating the
+	 * conversation if needed. Used when an ENP should message a principal from
+	 * their own chat account (e.g. IEN signing links).
+	 */
+	async sendDirectTextMessage(args: {
+		senderUserId: string
+		recipientUserId: string
+		content: string
+	}): Promise<boolean> {
+		const senderUserId = args.senderUserId.trim()
+		const recipientUserId = args.recipientUserId.trim()
+		const content = args.content.trim()
+		if (!senderUserId || !recipientUserId || !content) return false
+		if (senderUserId === recipientUserId) return false
+		if (isQuanbyLegalSystemUserId(senderUserId) || isQuanbyLegalSystemUserId(recipientUserId)) {
+			return false
+		}
+
+		const [peer] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(eq(users.id, recipientUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!peer) return false
+
+		const conv = await this.ensureConversationForUsers(senderUserId, recipientUserId)
+		await this.sendMessage(senderUserId, {
+			conversationId: conv.id,
+			content,
+			type: "text",
+		})
+		return true
+	}
+
 	private async postQuanbyLegalSystemDm(args: {
 		systemUserId: string
 		recipientUserId: string
@@ -639,10 +717,24 @@ export class MessagesService {
 				},
 			})
 		}
-		const safeContent = verdict.maskedText
+		const safeContent =
+			verdict.maskedText.trim().length > 0
+				? verdict.maskedText
+				: data.fileUrl
+					? "Shared a file"
+					: verdict.maskedText
+		if (!safeContent.trim() && !data.fileUrl) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Message content or an attachment is required",
+			})
+		}
 
 		const now = new Date()
-		const msgType = (data.type ?? "text") as "text" | "file" | "system" | "notification"
+		const msgType = (data.fileUrl ? "file" : (data.type ?? "text")) as
+			| "text"
+			| "file"
+			| "system"
+			| "notification"
 		const [inserted] = await db
 			.insert(dmMessages)
 			.values({

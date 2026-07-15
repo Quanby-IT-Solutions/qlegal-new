@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 
 import { Button } from "@/core/components/ui/button"
@@ -22,7 +23,7 @@ function fmt(iso: string | null): string {
 	return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toISOString().slice(0, 10)
 }
 
-export function EnbsContent() {
+export function EnbsContent({ basePath = "/compliance" }: { basePath?: string }) {
 	const [enpUserId, setEnpUserId] = React.useState("")
 	const [bookNo, setBookNo] = React.useState("")
 	const [offset, setOffset] = React.useState(0)
@@ -37,6 +38,8 @@ export function EnbsContent() {
 		[bookNo, enpUserId, offset]
 	)
 	const { data: enbs = [], isPending, isError, error, refetch } = useEnbsQuery(filter)
+	const inspectPath = `${basePath}/enbs/inspect`
+	const documentsPath = `${basePath}/documents`
 
 	return (
 		<Card>
@@ -107,7 +110,9 @@ export function EnbsContent() {
 												nativeButton={false}
 												render={
 													<Link
-														href={`/compliance/enbs/inspect?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}`}
+														href={
+															`${inspectPath}?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}` as Route
+														}
 													/>
 												}
 											>
@@ -119,7 +124,9 @@ export function EnbsContent() {
 												nativeButton={false}
 												render={
 													<Link
-														href={`/compliance/documents?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}`}
+														href={
+															`${documentsPath}?enpUserId=${encodeURIComponent(enb.enpUserId)}&bookNo=${encodeURIComponent(enb.bookNo)}` as Route
+														}
 													/>
 												}
 											>

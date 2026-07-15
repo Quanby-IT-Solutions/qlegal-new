@@ -88,6 +88,7 @@ export type {
 export {
 	DirectorySearchSchema,
 	MeetingDocumentTypePresetEnum,
+	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
 export type {
 	Conversation,
@@ -280,8 +281,10 @@ export {
 	IEN_ATTESTATION_TEXTS,
 	ienAttestationTextForRole,
 	meetingAttestationRoleForUser,
+	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
+	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"
@@ -359,3 +362,26 @@ export type {
 	StartLmsTrainingResponse,
 	SyncAccountToLmsResponse,
 } from "./modules/v1/integration/integration.schema.js"
+export {
+	CLIENT_CANCELLATION_FEE_PHP,
+	ClientCancelPreviewSchema,
+	WalletApplyToQuoteInputSchema,
+	WalletApplyToQuoteResultSchema,
+	WalletListLedgerResultSchema,
+	WalletRemoveFromQuoteInputSchema,
+	WalletRemoveFromQuoteResultSchema,
+	WalletRequestRefundInputSchema,
+	WalletRequestRefundResultSchema,
+	WalletSchema,
+} from "./modules/v1/wallet/wallet.schema.js"
+export type {
+	ClientCancelPreview,
+	Wallet,
+	WalletApplyToQuoteInput,
+	WalletApplyToQuoteResult,
+	WalletLedgerEntry,
+	WalletRemoveFromQuoteInput,
+	WalletRemoveFromQuoteResult,
+	WalletRequestRefundInput,
+	WalletRequestRefundResult,
+} from "./modules/v1/wallet/wallet.schema.js"

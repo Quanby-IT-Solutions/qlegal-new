@@ -5,7 +5,10 @@ import { redirect } from "next/navigation"
 import { PageHeader } from "@/core/components/page-header"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { StartEnpProfileTourButton } from "@/features/guided-tours/components/start-enp-profile-tour-button"
-import { ProfilePageContent } from "@/features/profile/components/profile-page-content"
+import {
+	ProfilePageContent,
+	ProfilePageSkeleton,
+} from "@/features/profile/components/profile-page-content"
 import { profilePath, usesAdminProfileShell } from "@/features/profile/lib/profile-routes"
 
 export const metadata: Metadata = {
@@ -37,8 +40,8 @@ export default async function ProfilePage({
 				description="Manage your personal information and credentials."
 				actions={isEnp ? <StartEnpProfileTourButton /> : undefined}
 			/>
-			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading profile…</p>}>
-				<ProfilePageContent />
+			<Suspense fallback={<ProfilePageSkeleton variant={isEnp ? "enp" : "principal"} />}>
+				<ProfilePageContent initialSkeletonVariant={isEnp ? "enp" : "principal"} />
 			</Suspense>
 		</div>
 	)

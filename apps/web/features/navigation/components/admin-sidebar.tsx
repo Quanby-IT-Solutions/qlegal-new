@@ -15,7 +15,7 @@ import { adminNavItems, type SiteRole } from "@/features/navigation/nav-config"
 const SIDEBAR_WIDTH_CLASS = "w-56"
 
 function sidebarNavItemsForRole(role: SiteRole | null): typeof adminNavItems {
-	return adminNavItems
+	return adminNavItems.filter(item => !item.roles || (role ? item.roles.includes(role) : false))
 }
 
 interface AdminSidebarProps {

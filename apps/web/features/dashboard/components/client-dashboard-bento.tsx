@@ -24,8 +24,10 @@ import type {
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { AppointmentStatusBarChart } from "./enp-activity-charts"
@@ -197,7 +199,7 @@ export function ClientActivityBento({
 			? {
 					label: "Pay booking quote",
 					detail: `${quoteAppointments.length} quote${quoteAppointments.length === 1 ? "" : "s"} awaiting payment.`,
-					href: "/appointments" as Route,
+					href: bookAppointmentHref("appointments") as Route,
 				}
 			: null,
 		nextSession
@@ -205,7 +207,7 @@ export function ClientActivityBento({
 					label:
 						nextSession.status === "in_session" ? "Join active session" : "Prepare for session",
 					detail: `${nextSession.enpName} · ${formatSessionTime(nextSession.scheduledAt)}`,
-					href: "/appointments" as Route,
+					href: bookAppointmentHref("appointments") as Route,
 				}
 			: null,
 	].filter((item): item is { label: string; detail: string; href: Route } => Boolean(item))
@@ -265,12 +267,27 @@ export function ClientActivityBento({
 									<p className="text-muted-foreground text-xs">pending quote payment</p>
 								</div>
 								{savedPaymentCredit && savedPaymentCredit.amountPhp > 0 ? (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										{formatPhp(savedPaymentCredit.amountPhp)} saved credit available.
-									</p>
+									<div
+										className={cn(
+											"relative overflow-hidden rounded-xl p-3 text-white",
+											"bg-[linear-gradient(145deg,#3a015c_0%,#4a0173_45%,#8b30ec_100%)]"
+										)}
+									>
+										<div
+											aria-hidden
+											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
+										/>
+										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
+											QLegal Wallet
+										</p>
+										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
+											{formatPhp(savedPaymentCredit.amountPhp)}
+										</p>
+										<p className="mt-0.5 text-[0.7rem] text-white/65">Ready for your next quote</p>
+									</div>
 								) : null}
 								<Link
-									href="/appointments"
+									href={bookAppointmentHref("appointments") as Route}
 									className={buttonVariants({ variant: "outline", size: "sm" })}
 								>
 									View receipts
@@ -283,7 +300,7 @@ export function ClientActivityBento({
 						fillHeight
 						label="Next session"
 						icon={Calendar03FreeIcons}
-						href="/appointments"
+						href={bookAppointmentHref("appointments") as Route}
 					>
 						{appointmentsLoading ? (
 							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
@@ -313,7 +330,7 @@ export function ClientActivityBento({
 						fillHeight
 						label="Appointments"
 						icon={CalendarUserFreeIcons}
-						href="/appointments"
+						href={bookAppointmentHref("appointments") as Route}
 						className="min-h-[360px]"
 					>
 						{appointmentsLoading ? (
@@ -382,7 +399,7 @@ export function ClientActivityBento({
 					>
 						<div className="flex h-full min-h-0 flex-col gap-3">
 							<QuickActionRow
-								href="/appointments"
+								href={bookAppointmentHref("appointments") as Route}
 								icon={CalendarUserFreeIcons}
 								title="Appointments"
 								description="View, schedule, and join your notary sessions."

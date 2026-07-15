@@ -31,6 +31,29 @@ export function requiresNotarialAttestation(args: {
 	return false
 }
 
+/** Short UI labels for checkbox headings (e.g. "Acknowledgment (Principal)"). */
+export const NOTARIAL_ACT_ATTESTATION_LABELS: Record<NotarialAttestationActType, string> = {
+	acknowledgment: "Acknowledgment",
+	jurat: "Jurat",
+	oath_affirmation: "Oath / affirmation",
+	copy_certification: "Copy certification",
+	signature_witnessing: "Signature witnessing",
+}
+
+export function notarialActAttestationHeading(args: {
+	notarizationType: NotarialAttestationActType
+	role: IenAttestationRole
+}): string {
+	const actLabel = NOTARIAL_ACT_ATTESTATION_LABELS[args.notarizationType]
+	const roleLabel =
+		args.role === "enp"
+			? "Electronic Notary Public (ENP)"
+			: args.role === "witness"
+				? "Witness"
+				: "Principal"
+	return `${actLabel} (${roleLabel})`
+}
+
 export function witnessAttestationApplies(notarizationType: NotarialAttestationActType): boolean {
 	return (
 		notarizationType === "acknowledgment" ||
@@ -43,9 +66,9 @@ const ACKNOWLEDGMENT_LIVE: Record<"ien" | "ren", Record<IenAttestationRole, stri
 	ien: {
 		enp: `I certify that the Principal and the Witnesses, if any, personally appeared before me, were properly identified through competent evidence of identity, and voluntarily executed the electronic document with full understanding of its nature and legal consequences. I further certify that the document presented for notarization is the same document acknowledged, sworn to, affirmed, executed, or signed before me, and that all parties concerned were physically located within the Philippines or, where permitted, within a Philippine Embassy, Consular Office, or Office of a Philippine Honorary Consul abroad at the time of the electronic notarial act.`,
 
-		principal: `By proceeding, I certify that I have reviewed the electronic document, that the electronic signature affixed by me was voluntarily applied through the Electronic Notarization Facility (ENF), and that it was affixed for the purposes stated in the document. I further confirm that the electronic document presented for notarization is the same document that I executed, acknowledged, or witnessed, as applicable, and that all statements made herein are true and correct. ${LOCATION}`,
+		principal: `I confirm that I personally appeared before the Notary Public and presented competent evidence of my identity. I voluntarily executed, acknowledged, swore to, affirmed, or signed this document, fully understanding its nature, contents, and legal consequences. I further confirm that the document presented for notarization is the same document that I executed and intended to be notarized, and that all signatures appearing therein that are attributed to me were affixed by me voluntarily and for the purposes stated therein. ${LOCATION}`,
 
-		witness: `I confirm that I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP). I voluntarily affixed my electronic signature to this document as a witness and affirm that the electronic document presented for notarization is the same document that I witnessed being executed by the Principal. ${LOCATION}`,
+		witness: `I confirm that I personally appeared before the Notary Public and presented competent evidence of my identity. I personally witnessed the Principal execute, acknowledge, swear to, affirm, or sign this document, as applicable, and I voluntarily affixed my signature thereto as a witness. I further confirm that the document presented for notarization is the same document that I witnessed being executed, acknowledged, sworn to, affirmed, or signed by the Principal, and that my signature was voluntarily affixed for the purpose of witnessing such an act. ${LOCATION}`,
 	},
 	ren: {
 		enp: `I certify that I verified the identities of the Principal and the Witness(es), if any, through the Electronic Notarization Facility (ENF); personally virtually observed them affix their electronic signatures to the electronic document in my full view; and confirmed that such signatures were voluntarily affixed for the purposes stated therein. The Principal declared that the electronic signature was affixed as his/her free and voluntary act and deed. I further certify that the electronic document presented for notarization is the same electronic document executed, acknowledged, sworn to, affirmed, or signed by the Principal and the Witness(es), if any. ${LOCATION}`,
@@ -114,11 +137,34 @@ const OATH_AFFIRMATION_PRE_SIGNED: Record<
 	},
 }
 
+/** Signature witnessing — principal signs in full view of the ENP (Rule IV). */
+const SIGNATURE_WITNESSING_LIVE: Record<
+	"ien" | "ren",
+	Partial<Record<IenAttestationRole, string>>
+> = {
+	ien: {
+		enp: `I certify that the Principal personally appeared before me through the Electronic Notarization Facility (ENF) and, in my full view, electronically signed the electronic document. I further certify that the electronic document presented for notarization is the same document signed before me. ${LOCATION}`,
+
+		principal: `I confirm that I personally affixed my electronic signature to this electronic document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and that I signed for the purposes stated therein. ${LOCATION}`,
+
+		witness: `I confirm that I personally appeared before the Notary Public and presented competent evidence of my identity. I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and I voluntarily affixed my electronic signature thereto as a witness. ${LOCATION}`,
+	},
+	ren: {
+		enp: `I certify that the Principal appeared virtually before me through the Electronic Notarization Facility (ENF) and, in my full virtual view, electronically signed the electronic document. I further certify that the electronic document presented for notarization is the same document signed before me. ${LOCATION}`,
+
+		principal: `I confirm that I personally affixed my electronic signature to this electronic document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP), and that I signed for the purposes stated therein. ${LOCATION}`,
+
+		witness: `I confirm that I personally witnessed the Principal electronically sign this document through the Electronic Notarization Facility (ENF) in the full view of the Electronic Notary Public (ENP). I voluntarily affixed my electronic signature to this document as a witness. ${LOCATION}`,
+	},
+}
+
 function resolveActType(
 	notarizationType: NotarialAttestationActType
-): "acknowledgment" | "jurat" | "oath_affirmation" {
+): "acknowledgment" | "jurat" | "oath_affirmation" | "signature_witnessing" {
 	if (notarizationType === "jurat") return "jurat"
 	if (notarizationType === "oath_affirmation") return "oath_affirmation"
+	if (notarizationType === "signature_witnessing") return "signature_witnessing"
+	// copy_certification uses acknowledgment-style party statements until SC supplies distinct copy text
 	return "acknowledgment"
 }
 
@@ -153,6 +199,9 @@ export function notarialAttestationTextFor(args: {
 	}
 	if (act === "jurat") {
 		return JURAT_LIVE[channel][args.role] ?? null
+	}
+	if (act === "signature_witnessing") {
+		return SIGNATURE_WITNESSING_LIVE[channel][args.role] ?? null
 	}
 	return OATH_AFFIRMATION_LIVE[channel][args.role] ?? null
 }

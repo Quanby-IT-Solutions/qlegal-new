@@ -235,6 +235,40 @@ function parseFeesFromDescription(description: string | null): number | null {
 	return Number.isFinite(n) ? n : null
 }
 
+/** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
+function positiveFeePhp(value: number | null | undefined): number | null {
+	if (value == null || !Number.isFinite(value) || value <= 0) return null
+	return value
+}
+
+function resolveRegistryFeePhp(args: {
+	appointmentDocumentFeePhp?: number | null
+	projectDescription?: string | null
+	defaultFeePhp: number
+}): number {
+	return (
+		positiveFeePhp(args.appointmentDocumentFeePhp) ??
+		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
+		args.defaultFeePhp
+	)
+}
+
+/** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
+function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): boolean {
+	const parties = row.parties as { name?: string }[]
+	const pendingOnly =
+		parties.length > 0 &&
+		parties.every(p => {
+			const name = p.name?.trim() ?? ""
+			return !name || name === "Pending"
+		})
+	if (!pendingOnly) return false
+	const noDocument = !row.documentUrl?.trim()
+	const noPositiveFee = positiveFeePhp(row.feePhp) == null
+	const pendingTitle = /pending notarization/i.test(row.title ?? "")
+	return noDocument && (noPositiveFee || pendingTitle)
+}
+
 function formatEnpPartyName(row: {
 	prefix: string | null
 	firstName: string
@@ -993,7 +1027,11 @@ export class RegistryService {
 					project.description,
 					project.title
 				)
-				const feePhp = parseFeesFromDescription(project.description) ?? defaultFeePhp
+				const feePhp = resolveRegistryFeePhp({
+					appointmentDocumentFeePhp: link.feePhp,
+					projectDescription: project.description,
+					defaultFeePhp,
+				})
 				const parties = await this.buildPartiesForRegistryAct(
 					args.enpUserId,
 					enpDisplayName,
@@ -1165,12 +1203,16 @@ export class RegistryService {
 						candidate.link.fileObjectId,
 						args.appointmentId
 					)
-					void this.tryScSyncRegistryActAfterInsert({
-						enpUserId: args.enpUserId,
-						row: inserted,
-						sessionMode: appt.sessionMode,
-						meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
-					})
+					// Mid-session ENB populate must not SC-sync yet — early NRIDs race onto sibling
+					// stamp rows and surface as duplicate Synced entries (often with ₱0 fees).
+					if (!args.allowDuringActiveSession) {
+						void this.tryScSyncRegistryActAfterInsert({
+							enpUserId: args.enpUserId,
+							row: inserted,
+							sessionMode: appt.sessionMode,
+							meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
+						})
+					}
 				}
 			}
 
@@ -1318,6 +1360,20 @@ export class RegistryService {
 	async runDeferredRegistryMaintenance(enpUserId: string): Promise<void> {
 		await this.refreshRecentRegistryExecutedDates(enpUserId)
 
+		const removedStamps = await this.purgeUnresolvedDoconchainStampActs(enpUserId)
+		if (removedStamps > 0) {
+			this.log.warn(
+				`Purged ${removedStamps} unresolved DocOnChain stamp act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+
+		const backfilledFees = await this.backfillMissingRegistryFees(enpUserId)
+		if (backfilledFees > 0) {
+			this.log.warn(
+				`Backfilled fee on ${backfilledFees} registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+
 		const removed = await this.consolidateDuplicateRegistryActs(enpUserId)
 		if (removed > 0) {
 			this.log.warn(
@@ -1357,7 +1413,9 @@ export class RegistryService {
 		const canonicalRowIds = new Set(
 			this.dedupeRegistryActRows(rows.map(r => r.row)).map(row => row.id)
 		)
-		const visibleRows = rows.filter(({ row }) => canonicalRowIds.has(row.id))
+		const visibleRows = rows.filter(
+			({ row }) => canonicalRowIds.has(row.id) && !isUnresolvedDoconchainStampAct(row)
+		)
 
 		const acts = visibleRows.map(({ row, sessionMode, appointmentPurpose }) =>
 			rowToAct(row, sessionMode ?? null, appointmentPurpose)
@@ -2020,6 +2078,42 @@ export class RegistryService {
 		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
 			download: opts?.download === true,
 			fetchFromDoconchain: opts?.download === true,
+		})
+	}
+
+	async streamActIntegratedNotarizedBundle(
+		enpUserId: string,
+		actId: string,
+		res: Response,
+		opts?: { download?: boolean; allowPasswordDecrypt?: boolean }
+	): Promise<void> {
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(row)
+		const parsed = parseRegistryActDescription(row.description)
+		if (!parsed.documentFileObjectId) {
+			throw new BadRequestException(
+				"This registry entry has no linked meeting document for DocOnChain"
+			)
+		}
+
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			parsed.documentFileObjectId,
+			row.appointmentId
+		)
+		if (!qs?.id) {
+			throw new BadRequestException("QuickSign project is required")
+		}
+		if (!qs.doconchainProjectUuid?.trim() && parsed.signingMode !== "pre_signed") {
+			throw new BadRequestException("DocOnChain project is required")
+		}
+
+		await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(qs.id, res, {
+			download: opts?.download === true,
+			actNumber: row.actNumber,
+			documentCode: parsed.doconchainDocumentCode,
+			title: row.title,
+			allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
 		})
 	}
 
@@ -2779,6 +2873,21 @@ export class RegistryService {
 		const appointmentId = args.appointmentId?.trim() || null
 		const now = new Date()
 
+		let reservedFeePhp: number | null = null
+		if (appointmentId) {
+			const [docLink] = await db
+				.select({ feePhp: appointmentDocuments.feePhp })
+				.from(appointmentDocuments)
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, fileObjectId)
+					)
+				)
+				.limit(1)
+			reservedFeePhp = positiveFeePhp(docLink?.feePhp)
+		}
+
 		const [row] = await db
 			.insert(registryActs)
 			.values({
@@ -2792,7 +2901,7 @@ export class RegistryService {
 				documentUrl: null,
 				bookNo,
 				pageNo,
-				feePhp: null,
+				feePhp: reservedFeePhp,
 				description: `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
 				scStatus: "draft",
 				scSubmittedAt: null,
@@ -2876,6 +2985,10 @@ export class RegistryService {
 	}
 
 	private registryActDedupeKey(row: typeof registryActs.$inferSelect): string {
+		// Shared live NRID = duplicate SC submission / mid-session race; keep one row.
+		if (hasLiveScExternalRef(row.scExternalRef)) {
+			return `nrid:${row.scExternalRef!.trim()}`
+		}
 		const parsed = parseRegistryActDescription(row.description)
 		if (parsed.documentFileObjectId) return `file:${parsed.documentFileObjectId}`
 		if (parsed.doconchainProjectUuid) return `dc:${parsed.doconchainProjectUuid}`
@@ -2894,7 +3007,7 @@ export class RegistryService {
 		const parties = row.parties as { name: string }[]
 		if (parties.length > 0 && parties[0]?.name !== "Pending") score += 15
 		if (row.appointmentId) score += 5
-		if (row.feePhp !== null && row.feePhp !== undefined) score += 5
+		if (positiveFeePhp(row.feePhp) != null) score += 20
 		return score
 	}
 
@@ -2950,7 +3063,6 @@ export class RegistryService {
 			apply("documentUrl", loser.documentUrl)
 			apply("scSyncedAt", loser.scSyncedAt)
 			apply("scSubmittedAt", loser.scSubmittedAt)
-			apply("feePhp", loser.feePhp)
 			apply("appointmentId", loser.appointmentId)
 			if (
 				(winner.scStatus === "draft" || winner.scStatus === "pending_upload") &&
@@ -2983,6 +3095,16 @@ export class RegistryService {
 			) {
 				apply("parties", loser.parties)
 			}
+		}
+
+		let bestFee = positiveFeePhp(patch.feePhp ?? winner.feePhp)
+		for (const loser of losers) {
+			const fee = positiveFeePhp(loser.feePhp)
+			if (fee != null && (bestFee == null || fee > bestFee)) bestFee = fee
+		}
+		if (bestFee != null && bestFee !== winner.feePhp) {
+			patch.feePhp = bestFee
+			dirty = true
 		}
 
 		return dirty ? patch : null
@@ -3065,6 +3187,86 @@ export class RegistryService {
 		}
 
 		return removed
+	}
+
+	/** Drop reserved DocOnChain stamp rows that never received a real meeting populate. */
+	private async purgeUnresolvedDoconchainStampActs(enpUserId: string): Promise<number> {
+		const rows = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enpUserId))
+
+		let removed = 0
+		for (const row of rows) {
+			if (!isUnresolvedDoconchainStampAct(row)) continue
+			// Keep stamps that are the only act for their file (still needed for live ENB numbers).
+			const parsed = parseRegistryActDescription(row.description)
+			const fileId = parsed.documentFileObjectId
+			if (fileId) {
+				const siblings = await this.findRegistryActsForDocument({
+					enpUserId,
+					fileObjectId: fileId,
+					appointmentId: row.appointmentId,
+					doconchainProjectUuid: parsed.doconchainProjectUuid,
+				})
+				const hasFilledSibling = siblings.some(
+					s => s.id !== row.id && !isUnresolvedDoconchainStampAct(s)
+				)
+				if (!hasFilledSibling) continue
+			}
+			await db.delete(registryActs).where(eq(registryActs.id, row.id))
+			removed++
+		}
+		return removed
+	}
+
+	/** Repair acts that stored fee as null/0 (UI showed ₱0). */
+	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
+		const [enpProf] = await db
+			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		const defaultFeePhp =
+			enpProf?.directoryBaseFeePhp !== null &&
+			enpProf?.directoryBaseFeePhp !== undefined &&
+			enpProf.directoryBaseFeePhp > 0
+				? enpProf.directoryBaseFeePhp
+				: 500
+
+		const rows = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enpUserId))
+
+		let updated = 0
+		for (const row of rows) {
+			if (positiveFeePhp(row.feePhp) != null) continue
+			if (isUnresolvedDoconchainStampAct(row)) continue
+
+			let appointmentFee: number | null = null
+			const parsed = parseRegistryActDescription(row.description)
+			if (row.appointmentId && parsed.documentFileObjectId) {
+				const [docLink] = await db
+					.select({ feePhp: appointmentDocuments.feePhp })
+					.from(appointmentDocuments)
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, row.appointmentId),
+							eq(appointmentDocuments.fileObjectId, parsed.documentFileObjectId)
+						)
+					)
+					.limit(1)
+				appointmentFee = positiveFeePhp(docLink?.feePhp)
+			}
+
+			const feePhp = resolveRegistryFeePhp({
+				appointmentDocumentFeePhp: appointmentFee,
+				projectDescription: row.description,
+				defaultFeePhp,
+			})
+			await db
+				.update(registryActs)
+				.set({ feePhp, updatedAt: new Date() })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated++
+		}
+		return updated
 	}
 
 	private async findRegistryActsForDocument(args: {

@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common"
+import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
@@ -21,11 +21,15 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
+import { publicAppUrl } from "@/config/env.config"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { MessagesService } from "@/modules/v1/messages/messages.service"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { computeCommissionTermEnd } from "./lib/commission-term"
@@ -55,9 +59,13 @@ function isReviewerRole(role: QlegalSessionContext["role"]): boolean {
 
 @Injectable()
 export class EnpCommissionApplicationsService {
+	private readonly log = new Logger(EnpCommissionApplicationsService.name)
+
 	constructor(
 		private readonly commissionHearings: CommissionHearingsService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly messages: MessagesService,
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
 
 	async submit(
@@ -263,7 +271,87 @@ export class EnpCommissionApplicationsService {
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not schedule hearing" })
 		}
 
+		await this.notifyApplicantHearingScheduled({
+			applicantUserId: updated.applicantUserId,
+			enaUserId: ctx.userId,
+			hearingRoomId: hearingRoom.id,
+			scheduledAt,
+			instructions: updated.summaryHearingInstructions,
+		})
+
 		return (await this.shapeMany([updated]))[0]!
+	}
+
+	private async notifyApplicantHearingScheduled(args: {
+		applicantUserId: string
+		enaUserId: string
+		hearingRoomId: string
+		scheduledAt: Date
+		instructions: string | null
+	}): Promise<void> {
+		const lobbyPath = `/commission-hearings/${args.hearingRoomId}/lobby`
+		const lobbyUrl = `${publicAppUrl().replace(/\/$/, "")}${lobbyPath}`
+		const scheduledAtLabel = args.scheduledAt.toLocaleString("en-PH", {
+			dateStyle: "full",
+			timeStyle: "short",
+		})
+
+		const [applicant] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, args.applicantUserId))
+			.limit(1)
+		const [ena] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, args.enaUserId))
+			.limit(1)
+
+		const applicantName = applicant?.name?.trim() || "Applicant"
+		const applicantEmail = applicant?.email?.trim() || null
+		const enaName = ena?.name?.trim() || "Electronic Notary Administrator"
+
+		try {
+			await this.messages.postCommissionHearingInviteSystemMessage({
+				applicantUserId: args.applicantUserId,
+				enaName,
+				lobbyUrl,
+				scheduledAtLabel,
+				kind: "scheduled",
+			})
+		} catch (error) {
+			this.log.warn(
+				`Could not post hearing scheduled DM for room ${args.hearingRoomId}: ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
+
+		if (applicantEmail) {
+			try {
+				const invite = buildCommissionHearingInviteEmail({
+					applicantName,
+					enaName,
+					scheduledAtLabel,
+					lobbyUrl,
+					instructions: args.instructions,
+					kind: "scheduled",
+				})
+				await this.email.sendQuicksignSessionInvite(applicantEmail, invite)
+			} catch (error) {
+				this.log.warn(
+					`Could not email hearing schedule for room ${args.hearingRoomId}: ${
+						error instanceof Error ? error.message : String(error)
+					}`
+				)
+			}
+		}
+
+		this.events.emitToUser(args.applicantUserId, "commission-hearing:scheduled", {
+			hearingRoomId: args.hearingRoomId,
+			scheduledAt: args.scheduledAt.toISOString(),
+			lobbyPath,
+		})
 	}
 
 	async getOne(ctx: QlegalSessionContext, id: string): Promise<EnpCommissionApplicationDto> {

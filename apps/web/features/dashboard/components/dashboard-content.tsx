@@ -52,6 +52,7 @@ import {
 	selectAppointmentList,
 	useAppointmentsQuery,
 } from "@/features/appointments/api/appointments.hooks"
+import { isAdminRole } from "@/features/auth/lib/admin-role"
 import {
 	useAuthProfileMeQuery,
 	useMaintenanceNoticesQuery,
@@ -64,7 +65,7 @@ import {
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
-import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
+// import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
@@ -531,7 +532,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 					/>
 				) : null}
 
-				{profile.role === "enp" ? <EnpSessionUsageCard /> : null}
+				{/* {profile.role === "enp" ? <EnpSessionUsageCard /> : null} */}
 
 				<EnpAccountStatusBento
 					onboarding={ob}
@@ -967,12 +968,12 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 
 	const profile = q.data as UserProfile
 
-	if (
-		profile.role === "enp" ||
-		profile.role === "admin" ||
-		profile.role === "super_admin" ||
-		profile.role === "sub_org_admin"
-	) {
+	if (isAdminRole(profile.role)) {
+		if (typeof window !== "undefined") window.location.replace("/admin")
+		return null
+	}
+
+	if (profile.role === "enp") {
 		return <EnpDashboard profile={profile} />
 	}
 

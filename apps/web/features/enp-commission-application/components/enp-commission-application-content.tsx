@@ -502,7 +502,7 @@ export function EnpCommissionApplicationContent({
 													event.preventDefault()
 												}}
 											>
-												{submitting ? "Submitting…" : "Sign & submit to ENA"}
+												{submitting ? "Submitting…" : "Sign & Submit to ENA"}
 											</Button>
 										}
 									/>

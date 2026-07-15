@@ -27,6 +27,7 @@ import {
 	type RefundExecutionResult,
 } from "../payments/payment-refund.service"
 import { PaymentsService } from "../payments/payments.service"
+import { WalletService } from "../wallet/wallet.service"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
 	if (!raw || typeof raw !== "object") return {}
@@ -95,7 +96,8 @@ function mapAdminScCommissionStatus(
 export class AdminService {
 	constructor(
 		private readonly payments: PaymentsService,
-		private readonly paymentRefunds: PaymentRefundService
+		private readonly paymentRefunds: PaymentRefundService,
+		private readonly wallet: WalletService
 	) {}
 
 	private async insertAudit(
@@ -229,6 +231,8 @@ export class AdminService {
 				| "active"
 				| "expired"
 				| "revoked"
+			certificateId?: string | null
+			certificateFileObjectId?: string | null
 			scCommissionStatus?:
 				| "active"
 				| "inactive"
@@ -274,6 +278,8 @@ export class AdminService {
 				certificateStatus,
 				...(enp
 					? {
+							certificateId: enp.certificateId,
+							certificateFileObjectId: enp.certificateFileObjectId,
 							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
 							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
 						}
@@ -720,6 +726,9 @@ export class AdminService {
 			requestId,
 			actorUserId,
 		})
+		if (execution.attemptStatus === "succeeded" || execution.attemptStatus === "pending") {
+			await this.wallet.finalizeWalletRefundCompleted(requestId)
+		}
 		await this.insertAudit(
 			actorUserId,
 			"admin_refund_request_approved",
@@ -733,6 +742,7 @@ export class AdminService {
 
 	async rejectRefundRequest(requestId: string, reason: string, actorUserId: string) {
 		const dto = await this.paymentRefunds.rejectRefundRequest({ requestId, actorUserId, reason })
+		await this.wallet.restoreWalletRefundRejected(requestId)
 		await this.insertAudit(
 			actorUserId,
 			"admin_refund_request_rejected",

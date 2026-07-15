@@ -33,6 +33,7 @@ import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { VerifyModule } from "./verify/verify.module"
+import { WalletModule } from "./wallet/wallet.module"
 
 @Module({
 	imports: [
@@ -69,6 +70,7 @@ import { VerifyModule } from "./verify/verify.module"
 		EnpDocumentTypesModule,
 		LegalTemplatesModule,
 		LivekitUsageModule,
+		WalletModule,
 	],
 })
 export class V1Module {}

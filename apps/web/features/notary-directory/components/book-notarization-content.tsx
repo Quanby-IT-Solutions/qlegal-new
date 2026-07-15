@@ -3,40 +3,49 @@
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
-import type { UserProfile } from "@repo/contracts"
+import type { ListPendingPrincipalIenQuicksignResponse, UserProfile } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
+import { AppointmentsContent } from "@/features/appointments/components/appointments-content"
+import { PrincipalIenSigningContent } from "@/features/appointments/components/principal-ien-signing-content"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { DocumentReviewsContent } from "@/features/document-review/components/document-reviews-content"
 import { PrincipalBookNotarizationGuidesMenu } from "@/features/guided-tours/components/principal-book-notarization-guides-menu"
 import { RenPrincipalSessionDemo } from "@/features/guided-tours/components/ren-principal-session-demo"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import {
+	bookAppointmentTabFromParam,
+	type BookAppointmentTab,
+} from "@/features/notary-directory/lib/book-appointment-tabs"
 
 import { BookNotarizationBookingQuotes } from "./book-notarization-booking-quotes"
-import { NotaryDirectoryContent } from "./notary-directory-content"
-
-type BookNotarizationTab = "uploads" | "notaries"
-
-function tabFromParam(value: string | null): BookNotarizationTab {
-	return value === "notaries" ? "notaries" : "uploads"
-}
 
 export function BookNotarizationContent() {
 	const router = useRouter()
 	const pathname = usePathname()
 	const searchParams = useSearchParams()
 
-	const activeTab = tabFromParam(searchParams.get("tab"))
+	const activeTab = bookAppointmentTabFromParam(searchParams.get("tab"))
 
 	const profileQ = useAuthProfileMeQuery()
 	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
 	const showGuides = !isEnp && activeTab === "uploads"
 
-	function setActiveTab(tab: BookNotarizationTab) {
+	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
+		enabled: !profileQ.isLoading && !isEnp,
+	})
+	const pendingPrincipalCount =
+		(pendingPrincipalQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items
+			.length ?? 0
+
+	function setActiveTab(tab: BookAppointmentTab) {
 		const params = new URLSearchParams(searchParams.toString())
 		if (tab === "uploads") {
 			params.delete("tab")
 		} else {
-			params.set("tab", "notaries")
+			params.set("tab", tab)
 		}
 		const qs = params.toString()
 		router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false })
@@ -44,16 +53,26 @@ export function BookNotarizationContent() {
 
 	return (
 		<div className="space-y-6">
-			<BookNotarizationBookingQuotes />
+			{activeTab === "uploads" ? <BookNotarizationBookingQuotes /> : null}
 			<Tabs
 				value={activeTab}
-				onValueChange={value => setActiveTab(value as BookNotarizationTab)}
+				onValueChange={value => setActiveTab(value as BookAppointmentTab)}
 				className="w-full space-y-4"
 			>
 				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-					<TabsList>
+					<TabsList className="h-auto w-full max-w-lg flex-wrap justify-start sm:w-auto">
 						<TabsTrigger value="uploads">Uploads</TabsTrigger>
-						<TabsTrigger value="notaries">Notaries</TabsTrigger>
+						<TabsTrigger id={tourAnchors.sidebarAppointments} value="appointments">
+							Appointments
+						</TabsTrigger>
+						<TabsTrigger value="ien-signing" className="gap-1.5">
+							Principal signing
+							{pendingPrincipalCount > 0 ? (
+								<Badge variant="secondary" className="px-1.5 text-[10px]">
+									{pendingPrincipalCount}
+								</Badge>
+							) : null}
+						</TabsTrigger>
 					</TabsList>
 					{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 				</div>
@@ -62,8 +81,12 @@ export function BookNotarizationContent() {
 					<DocumentReviewsContent showBookNotarizationActions />
 				</TabsContent>
 
-				<TabsContent value="notaries" className="mt-0">
-					<NotaryDirectoryContent />
+				<TabsContent value="appointments" className="mt-0">
+					<AppointmentsContent />
+				</TabsContent>
+
+				<TabsContent value="ien-signing" className="mt-0">
+					<PrincipalIenSigningContent />
 				</TabsContent>
 			</Tabs>
 

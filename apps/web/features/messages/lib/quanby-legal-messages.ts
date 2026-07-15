@@ -34,3 +34,32 @@ export function parseDocumentPasswordNotice(content: string): DocumentPasswordNo
 
 	return { documentName, password, metaLines }
 }
+
+export type CommissionHearingNotice = {
+	title: string
+	bodyLines: string[]
+	lobbyUrl: string | null
+}
+
+/** Parse a Quanby Legal commission hearing schedule/invite system DM. */
+export function parseCommissionHearingNotice(content: string): CommissionHearingNotice | null {
+	const lines = content.split("\n").map(line => line.trim())
+	const title = lines[0] ?? ""
+	if (
+		title !== "Commission summary hearing scheduled" &&
+		title !== "Commission summary hearing invite"
+	) {
+		return null
+	}
+
+	const urlLine = [...lines]
+		.reverse()
+		.find(line => /^https?:\/\//i.test(line) || line.startsWith("/"))
+	const bodyLines = lines.slice(1).filter(line => line && line !== urlLine)
+
+	return {
+		title,
+		bodyLines,
+		lobbyUrl: urlLine ?? null,
+	}
+}

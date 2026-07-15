@@ -138,7 +138,7 @@ export class DocumentReviewRequestsController {
 			async ({ input, context }) => {
 				requireAuthSession(session)
 				const qlegal = resolveQlegalContext(context, session, req)
-				return this.service.ensureQuoteAppointment(qlegal, input.id)
+				return this.service.ensureQuoteAppointment(qlegal, input)
 			}
 		)
 	}

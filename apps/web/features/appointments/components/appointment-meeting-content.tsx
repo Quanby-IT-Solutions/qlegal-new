@@ -14,6 +14,7 @@ import {
 	type Appointment,
 	type AppointmentAttachment,
 	type JoinTokenPayload,
+	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
@@ -45,6 +46,7 @@ import {
 	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
 	useLinkMeetingRecordingMutation,
+	useMeetingEnbSignatureRequestsQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -60,6 +62,7 @@ import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-u
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
@@ -125,6 +128,13 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const appointmentsHomeHref = (
+		isGuestParticipant
+			? "/dashboard"
+			: isClient
+				? bookAppointmentHref("appointments")
+				: "/appointments"
+	) as Route
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
 	const sessionFeesSatisfied =
@@ -136,6 +146,12 @@ export function AppointmentMeetingContent({
 		enabled: Boolean(payload?.sessionRoomId),
 		refetchInterval:
 			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
+	})
+	const enbRequestsQ = useMeetingEnbSignatureRequestsQuery(appointmentId, {
+		enabled:
+			Boolean(payload?.sessionRoomId) &&
+			isEnp &&
+			(apt?.enbSigningStatus ?? "not_started") === "active",
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
@@ -151,8 +167,14 @@ export function AppointmentMeetingContent({
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
 	const enbSigningComplete = enbSigningStatus === "completed"
 	const canEndSession = enbSigningData?.canEndSession ?? false
-	const enbSigningBlocked = isEnp ? !canEndSession : !enbSigningComplete
 	const myEnbPending = enbSigningData?.myPending ?? []
+	const ienLiveUsesDoconchainPrincipalSignature =
+		enbSigningData?.ienLiveUsesDoconchainPrincipalSignature === true
+	/** DocOnChain IEN/REN: no party checkbox invites — ENB auto-records on ENP seal. */
+	const enbModalPending = ienLiveUsesDoconchainPrincipalSignature ? [] : myEnbPending
+	const enbSigningBlocked = isEnp
+		? !(canEndSession || (ienLiveUsesDoconchainPrincipalSignature && enbSigningComplete))
+		: !enbSigningComplete
 	const principalEnbUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
@@ -266,7 +288,8 @@ export function AppointmentMeetingContent({
 	const enbSignedPrincipalCount = enbSigningData?.enbSignedPrincipalCount ?? 0
 	const documentSignedPrincipalCount = enbSigningData?.documentSignedPrincipalCount ?? 0
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
-	const showCompleteNotarization = isEnp && !enbSigningComplete
+	const showCompleteNotarization =
+		isEnp && !enbSigningComplete && !ienLiveUsesDoconchainPrincipalSignature
 	const completeNotarizationDisabled =
 		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
@@ -298,10 +321,10 @@ export function AppointmentMeetingContent({
 				/* ignore quota / private mode */
 			}
 			clearJoinPayload(appointmentId)
-			router.replace((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
+			router.replace(appointmentsHomeHref)
 		})
 		return () => off()
-	}, [appointmentId, isGuestParticipant, router])
+	}, [appointmentId, appointmentsHomeHref, router])
 
 	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
@@ -438,7 +461,7 @@ export function AppointmentMeetingContent({
 			return
 		}
 		clearJoinPayload(appointmentId)
-		router.push((isGuestParticipant ? "/dashboard" : "/appointments") as Route)
+		router.push(appointmentsHomeHref)
 	}
 
 	function onDisconnected() {
@@ -461,10 +484,19 @@ export function AppointmentMeetingContent({
 	async function runStartEnbSigning() {
 		const wasAlreadyActive = enbSigningStatus === "active"
 		const result = await startEnbSigning.mutateAsync()
+		const usesDoconchainSignature = result.ienLiveUsesDoconchainPrincipalSignature === true
 		if (result.status === "completed") {
 			toast.success("ENB signing complete. You may end the session.")
 		} else if (wasAlreadyActive) {
-			toast.info("Signing prompts emailed again to participants who have not signed yet.")
+			toast.info(
+				usesDoconchainSignature
+					? "Notarial book is ready. Party DocOnChain signatures record automatically when you seal as ENP."
+					: "Signing prompts emailed again to participants who have not signed yet."
+			)
+		} else if (usesDoconchainSignature) {
+			toast.success(
+				"Notarization opened. Seal as ENP to finish — party DocOnChain signatures are recorded on the notarial book automatically."
+			)
 		} else {
 			toast.success(
 				"Notarization started. Principals can scan the QR code or use the email link to sign the notarial book."
@@ -525,7 +557,7 @@ export function AppointmentMeetingContent({
 	async function onSignEnbEntry(
 		requestId: string,
 		acknowledgment: string,
-		signatureImageData: string
+		signatureImageData: string | undefined
 	) {
 		setSigningEnbRequestId(requestId)
 		try {
@@ -554,11 +586,13 @@ export function AppointmentMeetingContent({
 		}
 		if (enbSigningBlocked) {
 			toast.error(
-				canEndSession
-					? "Complete notarization before ending the session."
-					: enbSigningStatus === "active"
-						? "All signers must finish document and notarial book signing before you can end the session."
-						: "Use Complete notarization to open notarial book signing before ending the session."
+				ienLiveUsesDoconchainPrincipalSignature
+					? "Wait for all document signatures (including your ENP seal) to finish before ending the session."
+					: canEndSession
+						? "Complete notarization before ending the session."
+						: enbSigningStatus === "active"
+							? "All signers must finish document and notarial book signing before you can end the session."
+							: "Use Complete notarization to open notarial book signing before ending the session."
 			)
 			return
 		}
@@ -570,7 +604,7 @@ export function AppointmentMeetingContent({
 				"Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
 			)
 			clearJoinPayload(appointmentId)
-			router.replace("/appointments" as Route)
+			router.replace(appointmentsHomeHref)
 		} catch (e) {
 			endedLocallyRef.current = false
 			sessionEndedRef.current = false
@@ -606,7 +640,7 @@ export function AppointmentMeetingContent({
 		return (
 			<div className="space-y-4">
 				<p className="text-destructive text-sm">We could not load this appointment.</p>
-				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
+				<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
 			</div>
@@ -618,7 +652,7 @@ export function AppointmentMeetingContent({
 				<p className="text-muted-foreground text-sm">
 					This meeting link is not active for the current time window.
 				</p>
-				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
+				<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "outline" })}>
 					Back
 				</Link>
 			</div>
@@ -697,7 +731,7 @@ export function AppointmentMeetingContent({
 				<div className="flex flex-wrap items-center justify-between gap-3 border-b pt-0.5 pb-4">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
 						<Link
-							href={(isGuestParticipant ? "/dashboard" : "/appointments") as Route}
+							href={appointmentsHomeHref}
 							className={cn(
 								buttonVariants({ variant: "ghost", size: "sm" }),
 								"-ms-2 inline-flex shrink-0"
@@ -731,7 +765,9 @@ export function AppointmentMeetingContent({
 								Invite guest
 							</Button>
 						) : null}
-						{myEnbPending.length > 0 && enbSigningStatus === "active" ? (
+						{myEnbPending.length > 0 &&
+						enbSigningStatus === "active" &&
+						!ienLiveUsesDoconchainPrincipalSignature ? (
 							<Button
 								variant="default"
 								size="sm"
@@ -765,7 +801,10 @@ export function AppointmentMeetingContent({
 											: "Complete notarization"}
 							</Button>
 						) : null}
-						{isEnp && enbSigningStatus === "active" && !enbSigningComplete ? (
+						{isEnp &&
+						enbSigningStatus === "active" &&
+						!enbSigningComplete &&
+						!ienLiveUsesDoconchainPrincipalSignature ? (
 							<Button
 								variant="outline"
 								size="sm"
@@ -1026,36 +1065,40 @@ export function AppointmentMeetingContent({
 					}
 				}}
 				role="enp"
+				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				attestationText={enpAttestationText}
 				documentName={null}
 				acknowledged={enpAttestationAcknowledged}
 				onAcknowledgedChange={setEnpAttestationAcknowledged}
 				isSubmitting={isSubmittingEnpAttestation}
 				confirmLabel="Complete notarization"
-				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Principals can sign the book as they finish the document without waiting for everyone else."
+				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
-			<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
-				<DialogContent className="max-w-sm">
-					<DialogHeader>
-						<DialogTitle>Principal notarial book signing</DialogTitle>
-						<DialogDescription>
-							Share this with principals who are in the room — no need to open email.
-						</DialogDescription>
-					</DialogHeader>
-					<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
-				</DialogContent>
-			</Dialog>
+			{!ienLiveUsesDoconchainPrincipalSignature ? (
+				<Dialog open={enbHandoffOpen} onOpenChange={setEnbHandoffOpen}>
+					<DialogContent className="max-w-sm">
+						<DialogHeader>
+							<DialogTitle>Principal notarial book signing</DialogTitle>
+							<DialogDescription>
+								Share this with principals who are in the room — no need to open email.
+							</DialogDescription>
+						</DialogHeader>
+						<EnbPrincipalHandoffPanel signUrl={principalEnbUrl} principalLabel="the principal" />
+					</DialogContent>
+				</Dialog>
+			) : null}
 
 			<EnbSigningModal
-				open={enbModalOpen && myEnbPending.length > 0}
+				open={enbModalOpen && enbModalPending.length > 0}
 				onOpenChange={setEnbModalOpen}
-				pending={myEnbPending}
+				pending={enbModalPending}
 				signingRequestId={signingEnbRequestId}
 				attestationRequired={attestationRequired}
 				notarizationType={apt?.notarizationType ?? "acknowledgment"}
 				sessionMode={apt?.sessionMode ?? "remote"}
+				useDoconchainPrincipalSignature={false}
 				onSign={(requestId, acknowledgment, signatureImageData) =>
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}

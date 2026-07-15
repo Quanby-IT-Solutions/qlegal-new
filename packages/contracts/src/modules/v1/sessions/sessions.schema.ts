@@ -94,9 +94,12 @@ export const SessionLivenessAppointmentInputSchema = z.object({
 })
 
 export const StartHostedLivenessResponseSchema = z.object({
-	redirectUrl: z.string().url(),
+	/** Null when liveness is already satisfied without a HyperVerge redirect (e.g. hearing host). */
+	redirectUrl: z.string().url().nullable(),
 	transactionId: z.string().min(1),
 	workflowId: z.string().min(1),
+	/** True when the server recorded a pass without opening HyperVerge. */
+	alreadyVerified: z.boolean().optional(),
 })
 
 export const SessionLivenessStatusSchema = z.object({
@@ -467,6 +470,11 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	canEndSession: z.boolean(),
 	/** Pending requests for the current user (empty for ENP unless they are also a signer). */
 	myPending: z.array(MeetingEnbSignatureRequestSchema),
+	/**
+	 * IEN or REN meeting (live or pre-signed): party ENB uses their DocOnChain document signature —
+	 * no pad and no QR/signing-link handoff for principals/witnesses.
+	 */
+	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
 })
 
 export const StartMeetingEnbSigningResultSchema = MeetingEnbSigningStatusSchema
@@ -476,12 +484,17 @@ export const SignMeetingEnbEntryInputSchema = z.object({
 	requestId: z.string().min(1),
 	/** Typed legal name attestation captured in-session. */
 	signatureAcknowledgment: z.string().min(3).max(500),
-	/** PNG data URL from in-app signature pad (required). */
+	/**
+	 * PNG data URL from in-app signature pad.
+	 * Optional for IEN/REN meeting parties (live or pre-signed) — server records their DocOnChain
+	 * document signature instead.
+	 */
 	signatureImageData: z
 		.string()
 		.min(32)
 		.max(600_000)
-		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL"),
+		.refine(v => v.startsWith("data:image/"), "Signature image must be a data URL")
+		.optional(),
 })
 
 export const SignMeetingEnbEntryResultSchema = z.object({
