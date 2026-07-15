@@ -233,6 +233,13 @@ jest.mock("../enp-document-types/enp-document-types.service", () => ({
 	EnpDocumentTypesService: class EnpDocumentTypesService {},
 }))
 
+jest.mock("../wallet/wallet.service", () => ({
+	WalletService: class WalletService {},
+}))
+jest.mock("../appointments/appointments.service", () => ({
+	AppointmentsService: class AppointmentsService {},
+}))
+
 type DbMock = {
 	insert: jest.Mock
 	update: jest.Mock
