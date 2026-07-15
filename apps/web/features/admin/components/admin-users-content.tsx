@@ -66,6 +66,8 @@ const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
 	deleted: "destructive",
 }
 
+const USERS_PAGE_SIZE = 10
+
 const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 function formatCreatedAt(iso: string): string {
@@ -102,6 +104,7 @@ export function AdminUsersContent() {
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
+	const [page, setPage] = React.useState(0)
 	const kpis = React.useMemo(() => {
 		const active = users.filter(u => u.isActive).length
 		const deleted = users.filter(u => !u.isActive).length
@@ -125,6 +128,19 @@ export function AdminUsersContent() {
 			return true
 		})
 	}, [users, showDeleted, roleFilter, search])
+	const pageOffset = page * USERS_PAGE_SIZE
+	const visibleUsers = filtered.slice(pageOffset, pageOffset + USERS_PAGE_SIZE)
+	const rangeStart = filtered.length > 0 ? pageOffset + 1 : 0
+	const rangeEnd = Math.min(pageOffset + visibleUsers.length, filtered.length)
+
+	React.useEffect(() => {
+		setPage(0)
+	}, [search, roleFilter, showDeleted])
+
+	React.useEffect(() => {
+		if (filtered.length === 0 || pageOffset < filtered.length) return
+		setPage(Math.max(0, Math.ceil(filtered.length / USERS_PAGE_SIZE) - 1))
+	}, [filtered.length, pageOffset])
 
 	const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
 		await complianceAccess.mutateAsync({ userId: user.id, granted })
@@ -195,7 +211,7 @@ export function AdminUsersContent() {
 							<TableBody>
 								{isPending && <AdminUsersTableSkeleton />}
 								{!isPending &&
-									filtered.map(user => {
+									visibleUsers.map(user => {
 										const status = userStatus(user)
 										const isEnp = user.role === "enp"
 										return (
@@ -308,6 +324,31 @@ export function AdminUsersContent() {
 							</TableBody>
 						</Table>
 					</div>
+					{!isPending && !isError && filtered.length > 0 && (
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+							<p className="text-muted-foreground text-xs">
+								Showing {rangeStart}–{rangeEnd} of {filtered.length}
+							</p>
+							<div className="flex gap-2">
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={page === 0}
+									onClick={() => setPage(current => Math.max(0, current - 1))}
+								>
+									Previous
+								</Button>
+								<Button
+									variant="outline"
+									size="sm"
+									disabled={pageOffset + USERS_PAGE_SIZE >= filtered.length}
+									onClick={() => setPage(current => current + 1)}
+								>
+									Next
+								</Button>
+							</div>
+						</div>
+					)}
 				</CardContent>
 			</Card>
 		</div>
@@ -317,7 +358,7 @@ export function AdminUsersContent() {
 function AdminUsersTableSkeleton() {
 	return (
 		<>
-			{Array.from({ length: 5 }).map((_, index) => (
+			{Array.from({ length: 10 }).map((_, index) => (
 				<TableRow key={index} className="align-middle">
 					<TableCell>
 						<div className="space-y-2">

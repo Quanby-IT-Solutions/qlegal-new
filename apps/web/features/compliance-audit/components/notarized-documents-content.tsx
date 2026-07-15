@@ -61,7 +61,7 @@ export function NotarizedDocumentsContent({
 	const [scStatus, setScStatus] = React.useState("")
 	const [selectedId, setSelectedId] = React.useState<string | null>(null)
 	const [offset, setOffset] = React.useState(0)
-	const limit = 5
+	const limit = 10
 	const filter = React.useMemo(
 		() => ({
 			enpUserId: enpUserId.trim() || undefined,
@@ -297,7 +297,7 @@ function NotarizedDocumentsTableSkeleton() {
 					</TableRow>
 				</TableHeader>
 				<TableBody>
-					{Array.from({ length: 5 }).map((_, index) => (
+					{Array.from({ length: 10 }).map((_, index) => (
 						<TableRow key={index} className="align-middle">
 							<TableCell>
 								<Skeleton className="h-4 w-28 max-w-full" />
