@@ -24,6 +24,7 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { uploadDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
 type MessagesContextValue = {
 	loadingConversations: boolean
@@ -49,7 +50,7 @@ type MessagesContextValue = {
 	clearSelectedConversation: () => void
 	setTyping: (isTyping: boolean) => void
 	loadOlderMessages: () => void
-	sendMessage: () => void
+	sendMessage: (opts?: { file?: File | null }) => void
 	startConversationWithPeer: (
 		peerUserId: string,
 		existingConversationId?: string | null
@@ -179,26 +180,53 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		[conversations, selectedId]
 	)
 
-	const sendMessage = React.useCallback(() => {
-		const text = draft.trim()
-		if (!text || !selectedId) return
-		if (text.length > DM_MESSAGE_MAX_LENGTH) return
-		if (draftFilter.blocked.length > 0) return
+	const [isUploadingAttachment, setIsUploadingAttachment] = React.useState(false)
 
-		send.mutate(
-			{ conversationId: selectedId, content: text, type: "text" },
-			{
-				onSuccess: () => setDraft(""),
-				onError: error => {
+	const sendMessage = React.useCallback(
+		(opts?: { file?: File | null }) => {
+			const text = draft.trim()
+			const file = opts?.file ?? null
+			if ((!text && !file) || !selectedId) return
+			if (text.length > DM_MESSAGE_MAX_LENGTH) return
+			if (text && draftFilter.blocked.length > 0) return
+
+			const run = async () => {
+				try {
+					let fileUrl: string | undefined
+					if (file) {
+						setIsUploadingAttachment(true)
+						const uploaded = await uploadDmAttachmentFile({
+							file,
+							conversationId: selectedId,
+						})
+						fileUrl = uploaded.fileUrl
+					}
+					await send.mutateAsync({
+						conversationId: selectedId,
+						content: text || (file ? file.name : ""),
+						type: fileUrl ? "file" : "text",
+						fileUrl,
+					})
+					setDraft("")
+				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
 						return
 					}
-					toast.error("Could not send message. Please try again.")
-				},
+					const message =
+						error instanceof Error && error.message.trim()
+							? error.message
+							: "Could not send message. Please try again."
+					toast.error(message)
+				} finally {
+					setIsUploadingAttachment(false)
+				}
 			}
-		)
-	}, [draft, draftFilter.blocked.length, selectedId, send])
+
+			void run()
+		},
+		[draft, draftFilter.blocked.length, selectedId, send]
+	)
 
 	const loadOlderMessages = React.useCallback(() => {
 		if (!hasOlderMessages || loadingOlderMessages) return
@@ -260,7 +288,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draftMasked: draftFilter.masked,
 			draftMaskedText: draftFilter.maskedText,
 			userId,
-			isSending: send.isPending,
+			isSending: send.isPending || isUploadingAttachment,
 			isOpeningConversation: openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
@@ -285,6 +313,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draftFilter,
 			userId,
 			send.isPending,
+			isUploadingAttachment,
 			openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,

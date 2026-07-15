@@ -717,10 +717,22 @@ export class MessagesService {
 				},
 			})
 		}
-		const safeContent = verdict.maskedText
+		const safeContent =
+			verdict.maskedText.trim().length > 0
+				? verdict.maskedText
+				: data.fileUrl
+					? "Shared a file"
+					: verdict.maskedText
+		if (!safeContent.trim() && !data.fileUrl) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Message content or an attachment is required",
+			})
+		}
 
 		const now = new Date()
-		const msgType = (data.type ?? "text") as "text" | "file" | "system" | "notification"
+		const msgType = (
+			data.fileUrl ? "file" : (data.type ?? "text")
+		) as "text" | "file" | "system" | "notification"
 		const [inserted] = await db
 			.insert(dmMessages)
 			.values({

@@ -2,10 +2,16 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { Sent02Icon, TickDouble01Icon } from "@hugeicons/core-free-icons"
+import {
+	Attachment01Icon,
+	Cancel01Icon,
+	Sent02Icon,
+	TickDouble01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { format, isSameDay } from "date-fns"
+import { toast } from "sonner"
 
 import { Chat } from "@/core/components/chat"
 import { LinkifiedText } from "@/core/components/linkified-text"
@@ -21,6 +27,7 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from "@/core/components/ui/sheet"
+import { Spinner } from "@/core/components/ui/spinner"
 import { getInitials } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
@@ -42,6 +49,11 @@ import {
 	type DmPeerProfile,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import {
+	uploadDmAttachmentFile,
+	validateDmAttachmentFile,
+} from "@/features/messages/lib/upload-dm-attachment"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -126,8 +138,11 @@ export function DmPeerChatSheet({
 
 	const [conversationId, setConversationId] = React.useState<string | null>(null)
 	const [draft, setDraft] = React.useState("")
+	const [pendingFile, setPendingFile] = React.useState<File | null>(null)
+	const [uploading, setUploading] = React.useState(false)
 	const [opening, setOpening] = React.useState(false)
 	const [openError, setOpenError] = React.useState<string | null>(null)
+	const fileInputRef = React.useRef<HTMLInputElement>(null)
 
 	const openConversation = useOpenDmConversationMutation()
 	const messagesQuery = useConversationMessagesQuery(conversationId)
@@ -283,16 +298,56 @@ export function DmPeerChatSheet({
 		}
 	}
 
+	function handlePickFile(event: React.ChangeEvent<HTMLInputElement>) {
+		const file = event.target.files?.[0] ?? null
+		if (!file) return
+		const error = validateDmAttachmentFile(file)
+		if (error) {
+			toast.error(error)
+			event.target.value = ""
+			return
+		}
+		setPendingFile(file)
+	}
+
+	function clearPendingFile() {
+		setPendingFile(null)
+		if (fileInputRef.current) fileInputRef.current.value = ""
+	}
+
 	function handleSend() {
 		const text = draft.trim()
-		if (!text || !conversationId || text.length > DM_MESSAGE_MAX_LENGTH) return
+		const file = pendingFile
+		if ((!text && !file) || !conversationId || text.length > DM_MESSAGE_MAX_LENGTH) return
 
-		send.mutate(
-			{ conversationId, content: text, type: "text" },
-			{
-				onSettled: () => setDraft(""),
+		const run = async () => {
+			try {
+				let fileUrl: string | undefined
+				if (file) {
+					setUploading(true)
+					const uploaded = await uploadDmAttachmentFile({ file, conversationId })
+					fileUrl = uploaded.fileUrl
+				}
+				await send.mutateAsync({
+					conversationId,
+					content: text || (file ? file.name : ""),
+					type: fileUrl ? "file" : "text",
+					fileUrl,
+				})
+				setDraft("")
+				clearPendingFile()
+			} catch (error) {
+				toast.error(
+					error instanceof Error && error.message.trim()
+						? error.message
+						: "Could not send message."
+				)
+			} finally {
+				setUploading(false)
 			}
-		)
+		}
+
+		void run()
 	}
 
 	return (
@@ -396,34 +451,74 @@ export function DmPeerChatSheet({
 
 					<Separator />
 					<form
-						className="flex shrink-0 items-center gap-2 p-3"
+						className="flex shrink-0 flex-col gap-2 p-3"
 						onSubmit={event => {
 							event.preventDefault()
 							handleSend()
 						}}
 					>
-						<Input
-							placeholder="Type a message…"
-							value={draft}
-							maxLength={DM_MESSAGE_MAX_LENGTH}
-							onChange={event => setDraft(event.target.value)}
-							className="flex-1"
-							disabled={!conversationId || opening || Boolean(openError)}
-						/>
-						<Button
-							type="submit"
-							size="icon"
-							className="size-9 shrink-0"
-							disabled={
-								!draft.trim() ||
-								!conversationId ||
-								send.isPending ||
-								draft.length > DM_MESSAGE_MAX_LENGTH
-							}
-							aria-label="Send message"
-						>
-							<HugeiconsIcon icon={Sent02Icon} className="size-4" />
-						</Button>
+						{pendingFile ? (
+							<div className="flex items-center gap-2 rounded-xl border px-3 py-2">
+								<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
+								<Button
+									type="button"
+									size="icon"
+									variant="ghost"
+									className="size-7 shrink-0"
+									onClick={clearPendingFile}
+									aria-label="Remove attachment"
+								>
+									<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+								</Button>
+							</div>
+						) : null}
+						<div className="flex items-center gap-2">
+							<input
+								ref={fileInputRef}
+								type="file"
+								className="sr-only"
+								accept="image/*,.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+								onChange={handlePickFile}
+							/>
+							<Button
+								type="button"
+								size="icon"
+								variant="ghost"
+								className="size-9 shrink-0"
+								onClick={() => fileInputRef.current?.click()}
+								disabled={!conversationId || opening || Boolean(openError) || uploading}
+								aria-label="Attach image or file"
+							>
+								<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
+							</Button>
+							<Input
+								placeholder="Type a message…"
+								value={draft}
+								maxLength={DM_MESSAGE_MAX_LENGTH}
+								onChange={event => setDraft(event.target.value)}
+								className="flex-1"
+								disabled={!conversationId || opening || Boolean(openError)}
+							/>
+							<Button
+								type="submit"
+								size="icon"
+								className="size-9 shrink-0"
+								disabled={
+									(!draft.trim() && !pendingFile) ||
+									!conversationId ||
+									send.isPending ||
+									uploading ||
+									draft.length > DM_MESSAGE_MAX_LENGTH
+								}
+								aria-label="Send message"
+							>
+								{send.isPending || uploading ? (
+									<Spinner className="size-4" />
+								) : (
+									<HugeiconsIcon icon={Sent02Icon} className="size-4" />
+								)}
+							</Button>
+						</div>
 					</form>
 
 					<div className="text-muted-foreground shrink-0 border-t px-3 py-2 text-center text-[11px]">
@@ -458,6 +553,13 @@ function DmMessageBubble({
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
 	const avatarFallback = getInitials(message.senderName ?? "")
+	const content = message.content?.trim() ?? ""
+	const looksLikeFilenameOnly =
+		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
+	const showCaption =
+		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const attachmentName =
+		content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
 		<Chat.Bubble
@@ -474,11 +576,23 @@ function DmMessageBubble({
 			/>
 			<div className="space-y-0.5">
 				<Chat.BubbleMessage>
-					<LinkifiedText
-						text={message.content}
-						className="text-sm"
-						linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
-					/>
+					{showCaption ? (
+						<LinkifiedText
+							text={content}
+							className="text-sm"
+							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+						/>
+					) : null}
+					{message.fileUrl ? (
+						<DmMessageAttachment
+							fileUrl={message.fileUrl}
+							fileName={attachmentName}
+							variant={variant}
+						/>
+					) : null}
+					{!message.fileUrl && !showCaption ? (
+						<span className="text-muted-foreground text-xs italic">Empty message</span>
+					) : null}
 				</Chat.BubbleMessage>
 				{isLast ? (
 					<Chat.BubbleTimestamp>

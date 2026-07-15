@@ -32,12 +32,28 @@ export const MessageSchema = z.object({
 	...TimestampFields,
 })
 
-export const SendMessageSchema = z.object({
-	conversationId: z.string(),
-	content: z.string().min(1).max(DM_MESSAGE_MAX_LENGTH),
-	type: MessageTypeEnum.default("text"),
-	fileUrl: z.string().url().optional(),
-})
+export const SendMessageSchema = z
+	.object({
+		conversationId: z.string(),
+		/** Caption or filename; empty allowed when `fileUrl` is set. */
+		content: z.string().max(DM_MESSAGE_MAX_LENGTH).default(""),
+		type: MessageTypeEnum.default("text"),
+		fileUrl: z.string().url().optional(),
+	})
+	.superRefine((value, ctx) => {
+		const hasText = value.content.trim().length > 0
+		const hasFile = Boolean(value.fileUrl)
+		if (!hasText && !hasFile) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Message content or an attachment is required",
+				path: ["content"],
+			})
+		}
+		if (hasFile && value.type === "text") {
+			// Clients may omit type; send handler coerces to "file" when fileUrl is present.
+		}
+	})
 
 export const ConversationIdSchema = z.object({
 	id: z.coerce.string(),
