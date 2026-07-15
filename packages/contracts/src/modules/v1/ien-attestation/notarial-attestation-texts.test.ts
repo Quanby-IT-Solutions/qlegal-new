@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	ENB_SIGNATURE_ACK_TEXT,
+	enbSignatureAckTextFor,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
@@ -62,6 +64,24 @@ describe("notarialActAttestationHeading", () => {
 				role: "enp",
 			})
 		).toBe("Oath / affirmation (Electronic Notary Public (ENP))")
+	})
+})
+
+describe("enbSignatureAckTextFor", () => {
+	it("returns the book-entry confirmation independent of act attestation text", () => {
+		expect(
+			enbSignatureAckTextFor({
+				notarizationType: "jurat",
+				role: "principal",
+			})
+		).toBe(ENB_SIGNATURE_ACK_TEXT)
+
+		expect(
+			enbSignatureAckTextFor({
+				notarizationType: "signature_witnessing",
+				role: "witness",
+			})
+		).toContain("Electronic Notarial Book")
 	})
 })
 

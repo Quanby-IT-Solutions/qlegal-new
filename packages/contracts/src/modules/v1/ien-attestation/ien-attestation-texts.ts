@@ -1,21 +1,20 @@
 import type { IenAttestationRole } from "./ien-attestation.schema.js"
-import {
-	notarialAttestationTextFor,
-	type NotarialAttestationActType,
-	type NotarialAttestationSessionMode,
-	type NotarialAttestationSigningMode,
-} from "./notarial-attestation-texts.js"
+import { notarialAttestationTextFor } from "./notarial-attestation-texts.js"
 
 export {
+	ENB_SIGNATURE_ACK_TEXT,
+	enbSignatureAckTextFor,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
 	NOTARIAL_ACT_ATTESTATION_LABELS,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
-	type NotarialAttestationActType,
-	type NotarialAttestationSessionMode,
-	type NotarialAttestationSigningMode,
+} from "./notarial-attestation-texts.js"
+export type {
+	NotarialAttestationActType,
+	NotarialAttestationSessionMode,
+	NotarialAttestationSigningMode,
 } from "./notarial-attestation-texts.js"
 
 export const IEN_ATTESTATION_ROLE_LABELS: Record<IenAttestationRole, string> = {

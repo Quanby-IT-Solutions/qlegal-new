@@ -276,9 +276,11 @@ export type {
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
+	ENB_SIGNATURE_ACK_TEXT,
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
+	enbSignatureAckTextFor,
 	ienAttestationTextForRole,
 	meetingAttestationRoleForUser,
 	notarialActAttestationHeading,
