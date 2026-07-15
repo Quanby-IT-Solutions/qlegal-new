@@ -71,10 +71,13 @@ export function useAutoTlpePaymentLink({
 		mutateAsyncRef.current = createPayment.mutateAsync
 	}, [createPayment.mutateAsync])
 
+	/** Reset failure state when the brand changes; keep an in-flight create for the same brand. */
 	React.useEffect(() => {
 		failedBrandRef.current = null
-		creatingForBrandRef.current = null
-		setCheckoutError(null)
+		if (creatingForBrandRef.current !== selectedBrandLabel) {
+			creatingForBrandRef.current = null
+		}
+		setCheckoutError(prev => (prev === null ? prev : null))
 	}, [selectedBrandLabel])
 
 	React.useEffect(() => {
@@ -82,13 +85,11 @@ export function useAutoTlpePaymentLink({
 		if (paymentStatus?.paid) {
 			creatingForBrandRef.current = null
 			failedBrandRef.current = null
-			setCheckoutError(null)
 			return
 		}
 		if (linkReady) {
 			creatingForBrandRef.current = null
 			failedBrandRef.current = null
-			setCheckoutError(null)
 			return
 		}
 		if (failedBrandRef.current === selectedBrandLabel) return
@@ -100,13 +101,17 @@ export function useAutoTlpePaymentLink({
 			.current({ paymentOptionCode: selectedBrandLabel })
 			.then(() => {
 				failedBrandRef.current = null
-				creatingForBrandRef.current = null
-				setCheckoutError(null)
+				if (creatingForBrandRef.current === selectedBrandLabel) {
+					creatingForBrandRef.current = null
+				}
+				setCheckoutError(prev => (prev === null ? prev : null))
 			})
 			.catch(error => {
 				const message = formatCheckoutError(error)
 				failedBrandRef.current = selectedBrandLabel
-				creatingForBrandRef.current = null
+				if (creatingForBrandRef.current === selectedBrandLabel) {
+					creatingForBrandRef.current = null
+				}
 				setCheckoutError(message)
 				toast.error(message)
 			})
@@ -144,7 +149,7 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 		if (!qrStale) return
 		failedRef.current = false
 		attemptRef.current = false
-		setCheckoutError(null)
+		setCheckoutError(prev => (prev === null ? prev : null))
 	}, [qrStale])
 
 	React.useEffect(() => {
@@ -152,7 +157,7 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 		if (linkReady) {
 			attemptRef.current = false
 			failedRef.current = false
-			setCheckoutError(null)
+			setCheckoutError(prev => (prev === null ? prev : null))
 			return
 		}
 		if (failedRef.current) return
@@ -166,7 +171,7 @@ export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVa
 		void startCheckout(undefined)
 			.then(() => {
 				failedRef.current = false
-				setCheckoutError(null)
+				setCheckoutError(prev => (prev === null ? prev : null))
 			})
 			.catch(error => {
 				failedRef.current = true

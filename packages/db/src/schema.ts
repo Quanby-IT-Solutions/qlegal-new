@@ -313,6 +313,11 @@ export const clientProfiles = createTable("client_profiles", t => ({
 		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	retakeCount: t.integer("retake_count").notNull().default(0),
+	/** Lifetime count of client-initiated appointment cancellations (fee after first). */
+	appointmentCancellationCount: t
+		.integer("appointment_cancellation_count")
+		.notNull()
+		.default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -620,6 +625,7 @@ export const paymentIntents = createTable(
 				| "commission_hearing"
 				| "ctc_request"
 				| "enb_access_request"
+				| "cancellation_fee"
 				| "other"
 			>(),
 		provider: t
@@ -743,6 +749,70 @@ export const paymentRefundAttempts = createTable(
 		index("payment_refund_attempts_intent_idx").on(t.paymentIntentId),
 		index("payment_refund_attempts_status_idx").on(t.status),
 		index("payment_refund_attempts_request_idx").on(t.refundRequestId),
+	]
+)
+
+/** Per-client QLegal Wallet balance (cancelled meeting payments). */
+export const clientWallets = createTable("client_wallets", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	availableBalancePhp: t.integer("available_balance_php").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export type ClientWalletLedgerEntryType =
+	| "cancel_credit"
+	| "cancellation_fee"
+	| "quote_apply"
+	| "quote_apply_reversal"
+	| "refund_pending"
+	| "refund_completed"
+	| "refund_rejected"
+	| "migration"
+
+/** Append-only ledger for QLegal Wallet movements. */
+export const clientWalletLedger = createTable(
+	"client_wallet_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Signed amount: positive = credit, negative = debit. */
+		amountPhp: t.integer("amount_php").notNull(),
+		balanceAfterPhp: t.integer("balance_after_php").notNull(),
+		/**
+		 * Remaining spendable amount on credit rows (cancel_credit / migration).
+		 * Debit rows leave this null.
+		 */
+		remainingPhp: t.integer("remaining_php"),
+		entryType: t.text("entry_type").notNull().$type<ClientWalletLedgerEntryType>(),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		refundRequestId: t
+			.text("refund_request_id")
+			.references(() => paymentRefundRequests.id, { onDelete: "set null" }),
+		/** When this debit draws from a prior credit ledger row. */
+		sourceLedgerId: t.text("source_ledger_id"),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_wallet_ledger_user_id_idx").on(t.userId),
+		index("client_wallet_ledger_entry_type_idx").on(t.entryType),
+		index("client_wallet_ledger_payment_intent_idx").on(t.paymentIntentId),
+		index("client_wallet_ledger_appointment_idx").on(t.appointmentId),
 	]
 )
 
@@ -896,6 +966,8 @@ export const appointments = createTable(
 			>(),
 		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
 		declineReason: t.text("decline_reason"),
+		/** Who cancelled the appointment when status is cancelled. */
+		cancelledBy: t.text("cancelled_by").$type<"client" | "enp" | null>(),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
@@ -2352,6 +2424,10 @@ export const relations = defineRelations(
 		maintenanceWindows,
 		maintenanceMode,
 		paymentIntents,
+		paymentRefundRequests,
+		paymentRefundAttempts,
+		clientWallets,
+		clientWalletLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -2407,6 +2483,10 @@ export const relations = defineRelations(
 			enpProfile: r.one.enpProfiles({
 				from: r.users.id,
 				to: r.enpProfiles.userId,
+			}),
+			wallet: r.one.clientWallets({
+				from: r.users.id,
+				to: r.clientWallets.userId,
 			}),
 			appointmentsAsClient: r.many.appointments({
 				from: r.users.id,
@@ -2583,6 +2663,40 @@ export const relations = defineRelations(
 			appointment: r.one.appointments({
 				from: r.paymentIntents.appointmentId,
 				to: r.appointments.id,
+			}),
+		},
+		paymentRefundRequests: {
+			paymentIntent: r.one.paymentIntents({
+				from: r.paymentRefundRequests.paymentIntentId,
+				to: r.paymentIntents.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.paymentRefundRequests.appointmentId,
+				to: r.appointments.id,
+			}),
+			requestedBy: r.one.users({
+				from: r.paymentRefundRequests.requestedByUserId,
+				to: r.users.id,
+			}),
+		},
+		clientWallets: {
+			user: r.one.users({
+				from: r.clientWallets.userId,
+				to: r.users.id,
+			}),
+		},
+		clientWalletLedger: {
+			user: r.one.users({
+				from: r.clientWalletLedger.userId,
+				to: r.users.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.clientWalletLedger.appointmentId,
+				to: r.appointments.id,
+			}),
+			paymentIntent: r.one.paymentIntents({
+				from: r.clientWalletLedger.paymentIntentId,
+				to: r.paymentIntents.id,
 			}),
 		},
 		examVersions: {
@@ -3001,6 +3115,10 @@ export const schema = Object.assign(
 		maintenanceWindows,
 		maintenanceMode,
 		paymentIntents,
+		paymentRefundRequests,
+		paymentRefundAttempts,
+		clientWallets,
+		clientWalletLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,

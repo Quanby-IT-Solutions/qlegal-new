@@ -359,3 +359,26 @@ export type {
 	StartLmsTrainingResponse,
 	SyncAccountToLmsResponse,
 } from "./modules/v1/integration/integration.schema.js"
+export {
+	CLIENT_CANCELLATION_FEE_PHP,
+	ClientCancelPreviewSchema,
+	WalletApplyToQuoteInputSchema,
+	WalletApplyToQuoteResultSchema,
+	WalletListLedgerResultSchema,
+	WalletRemoveFromQuoteInputSchema,
+	WalletRemoveFromQuoteResultSchema,
+	WalletRequestRefundInputSchema,
+	WalletRequestRefundResultSchema,
+	WalletSchema,
+} from "./modules/v1/wallet/wallet.schema.js"
+export type {
+	ClientCancelPreview,
+	Wallet,
+	WalletApplyToQuoteInput,
+	WalletApplyToQuoteResult,
+	WalletLedgerEntry,
+	WalletRemoveFromQuoteInput,
+	WalletRemoveFromQuoteResult,
+	WalletRequestRefundInput,
+	WalletRequestRefundResult,
+} from "./modules/v1/wallet/wallet.schema.js"

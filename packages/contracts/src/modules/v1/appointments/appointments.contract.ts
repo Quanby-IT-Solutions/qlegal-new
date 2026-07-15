@@ -8,6 +8,7 @@ import {
 	ResolveIenSignUrlResponseSchema,
 	ResolveIenSignUrlSchema,
 } from "../ien-attestation/ien-attestation.schema.js"
+import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
 import {
 	AcceptBookingQuoteSchema,
 	AppointmentAttachmentSchema,
@@ -31,6 +32,7 @@ import {
 	DirectorySearchSchema,
 	EnpDocumentTypeOverviewSchema,
 	GetBookingQuotePaymentStatusInputSchema,
+	GetClientCancelPreviewInputSchema,
 	GetMeetingPaymentStatusInputSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
@@ -425,11 +427,21 @@ export const appointmentsContract = {
 		.route({
 			method: "POST",
 			path: "/appointments/{id}/cancel",
-			summary: "ENP cancels a pending, quote-sent, or confirmed appointment",
+			summary: "ENP or client cancels an appointment (client: first free, then ₱75 wallet fee)",
 			tags: ["Appointments"],
 		})
 		.input(CancelAppointmentSchema)
 		.output(AppointmentSchema),
+
+	getClientCancelPreview: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/cancel-preview",
+			summary: "Preview client cancellation fee and QLegal Wallet impact",
+			tags: ["Appointments"],
+		})
+		.input(GetClientCancelPreviewInputSchema)
+		.output(ClientCancelPreviewSchema),
 
 	recordIenAttestation: oc
 		.route({

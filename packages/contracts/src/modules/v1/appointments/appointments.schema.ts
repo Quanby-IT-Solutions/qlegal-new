@@ -58,6 +58,7 @@ export const AppointmentSchema = z.object({
 	sessionMode: AppointmentSessionModeEnum,
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
+	cancelledBy: z.enum(["client", "enp"]).nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
 	quoteNotes: z.string().nullable().optional(),
@@ -322,6 +323,10 @@ export const MeetingPaymentStatusSchema = z.object({
 	reusablePaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Set when payment succeeded via saved credit from a prior ENP cancellation. */
 	paidWithSavedPaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** QLegal Wallet amount already applied to this quote (partial pay-the-difference). */
+	walletAppliedPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Remaining online amount due after wallet apply (equals totalFeePhp when no wallet applied). */
+	amountDuePhp: z.number().int().nonnegative().optional(),
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
@@ -392,6 +397,8 @@ export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 	reason: z.string().min(1).max(2000),
 })
+
+export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
 
 export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 
