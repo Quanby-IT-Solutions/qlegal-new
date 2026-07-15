@@ -232,10 +232,7 @@ export class QuicksignService {
 		const count = args.documentCount
 		const index = args.documentIndex
 		const multiDocLabel =
-			typeof count === "number" &&
-			count > 1 &&
-			typeof index === "number" &&
-			index >= 1
+			typeof count === "number" && count > 1 && typeof index === "number" && index >= 1
 				? `\nDocument ${index} of ${count}`
 				: ""
 

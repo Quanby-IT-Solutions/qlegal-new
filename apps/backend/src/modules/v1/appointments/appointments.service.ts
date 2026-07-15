@@ -4803,8 +4803,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!review) return
 
-		const purpose =
-			review.appointmentPurpose ?? appointment.appointmentPurpose ?? "notarization"
+		const purpose = review.appointmentPurpose ?? appointment.appointmentPurpose ?? "notarization"
 		if (purpose !== "consultation") return
 
 		const now = new Date()
@@ -4825,10 +4824,7 @@ export class AppointmentsService {
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointment.id),
-					isNull(fileObjects.deletedAt)
-				)
+				and(eq(appointmentDocuments.appointmentId, appointment.id), isNull(fileObjects.deletedAt))
 			)
 
 		const existingIds = new Set(existing.map(e => e.fileObjectId))
@@ -4857,10 +4853,7 @@ export class AppointmentsService {
 					isNull(fileObjects.deletedAt)
 				)
 			)
-			.orderBy(
-				asc(documentReviewRequestFiles.sortOrder),
-				asc(documentReviewRequestFiles.createdAt)
-			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 
 		if (reviewFiles.length === 0) return
 
@@ -4886,8 +4879,7 @@ export class AppointmentsService {
 			if (file.sha256 && existingSha.has(file.sha256)) continue
 
 			const displayName =
-				file.displayName?.trim() ||
-				(file.s3Key ? fileNameFromS3Key(file.s3Key) : "document.pdf")
+				file.displayName?.trim() || (file.s3Key ? fileNameFromS3Key(file.s3Key) : "document.pdf")
 
 			const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
 				sourceFileId: file.fileObjectId,

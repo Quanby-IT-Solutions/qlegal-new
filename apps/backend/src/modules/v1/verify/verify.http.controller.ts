@@ -13,11 +13,11 @@ import {
 	UseInterceptors,
 } from "@nestjs/common"
 import { FileInterceptor } from "@nestjs/platform-express"
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import { randomUUID } from "node:crypto"
 import { readFile, unlink } from "node:fs/promises"
 import * as os from "node:os"
 import * as path from "node:path"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Express, Request, Response } from "express"
 import { diskStorage } from "multer"
 

@@ -544,10 +544,8 @@ function MessageBubble({
 	const content = message.content?.trim() ?? ""
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
-	const showCaption =
-		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
-	const attachmentName =
-		content && content !== "Shared a file" ? content : "Attachment"
+	const showCaption = Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
 		<Chat.Bubble

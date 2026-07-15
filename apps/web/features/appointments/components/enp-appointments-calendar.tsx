@@ -175,8 +175,7 @@ export function EnpAppointmentsCalendar({
 	}, [appointmentsByDay])
 
 	const notarizationDays = React.useMemo(
-		() =>
-			datesFromDayKeys(appointmentsByDay.keys()),
+		() => datesFromDayKeys(appointmentsByDay.keys()),
 		[appointmentsByDay]
 	)
 

@@ -338,9 +338,7 @@ export function DmPeerChatSheet({
 				clearPendingFile()
 			} catch (error) {
 				toast.error(
-					error instanceof Error && error.message.trim()
-						? error.message
-						: "Could not send message."
+					error instanceof Error && error.message.trim() ? error.message : "Could not send message."
 				)
 			} finally {
 				setUploading(false)
@@ -556,10 +554,8 @@ function DmMessageBubble({
 	const content = message.content?.trim() ?? ""
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
-	const showCaption =
-		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
-	const attachmentName =
-		content && content !== "Shared a file" ? content : "Attachment"
+	const showCaption = Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
 		<Chat.Bubble

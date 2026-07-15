@@ -225,8 +225,8 @@ export function IenReviewDocumentsPanel({
 				) : (
 					<>
 						All {rows.length} documents are ready. Order for live signing: principal and witnesses
-						finish their assigned documents → you seal as ENP → notarial book (ENB) confirmations can
-						run in parallel once each party has finished their documents.
+						finish their assigned documents → you seal as ENP → notarial book (ENB) confirmations
+						can run in parallel once each party has finished their documents.
 					</>
 				)}
 			</p>

@@ -730,9 +730,11 @@ export class MessagesService {
 		}
 
 		const now = new Date()
-		const msgType = (
-			data.fileUrl ? "file" : (data.type ?? "text")
-		) as "text" | "file" | "system" | "notification"
+		const msgType = (data.fileUrl ? "file" : (data.type ?? "text")) as
+			| "text"
+			| "file"
+			| "system"
+			| "notification"
 		const [inserted] = await db
 			.insert(dmMessages)
 			.values({

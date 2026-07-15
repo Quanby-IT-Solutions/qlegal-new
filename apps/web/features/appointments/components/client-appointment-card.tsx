@@ -78,10 +78,7 @@ export function ClientAppointmentCard({
 	const statusBadge = (
 		<>
 			{isConsultation ? (
-				<Badge
-					variant="outline"
-					className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
-				>
+				<Badge variant="outline" className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}>
 					Consultation
 				</Badge>
 			) : null}

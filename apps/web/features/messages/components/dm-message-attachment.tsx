@@ -8,11 +8,11 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import { env } from "@/env"
 import {
 	fileObjectIdFromDmFileUrl,
 	isDmImageAttachment,
 } from "@/features/messages/lib/upload-dm-attachment"
+import { env } from "@/env"
 
 async function fetchDmFileBlob(fileObjectId: string): Promise<Blob> {
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -110,11 +110,7 @@ export function DmMessageAttachment({
 						</div>
 					) : previewUrl ? (
 						// eslint-disable-next-line @next/next/no-img-element -- authenticated blob preview
-						<img
-							src={previewUrl}
-							alt={label}
-							className="max-h-64 max-w-xs object-contain"
-						/>
+						<img src={previewUrl} alt={label} className="max-h-64 max-w-xs object-contain" />
 					) : (
 						<button
 							type="button"

@@ -2204,10 +2204,7 @@ export class DocumentReviewRequestsService {
 			.update(appointments)
 			.set({ appointmentPurpose: "consultation", updatedAt: now })
 			.where(
-				and(
-					eq(appointments.id, appointmentId),
-					ne(appointments.appointmentPurpose, "consultation")
-				)
+				and(eq(appointments.id, appointmentId), ne(appointments.appointmentPurpose, "consultation"))
 			)
 
 		const existing = await db
@@ -2218,10 +2215,7 @@ export class DocumentReviewRequestsService {
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointmentId),
-					isNull(fileObjects.deletedAt)
-				)
+				and(eq(appointmentDocuments.appointmentId, appointmentId), isNull(fileObjects.deletedAt))
 			)
 
 		const existingIds = new Set(existing.map(e => e.fileObjectId))
@@ -2252,8 +2246,7 @@ export class DocumentReviewRequestsService {
 			if (src?.sha256 && existingSha.has(src.sha256)) continue
 
 			const displayName =
-				f.displayName?.trim() ||
-				(src?.s3Key ? fileNameFromS3Key(src.s3Key) : "document.pdf")
+				f.displayName?.trim() || (src?.s3Key ? fileNameFromS3Key(src.s3Key) : "document.pdf")
 			const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
 				sourceFileId: f.fileObjectId,
 				enpUserId,
