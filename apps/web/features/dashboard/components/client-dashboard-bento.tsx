@@ -24,6 +24,7 @@ import type {
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
@@ -266,9 +267,24 @@ export function ClientActivityBento({
 									<p className="text-muted-foreground text-xs">pending quote payment</p>
 								</div>
 								{savedPaymentCredit && savedPaymentCredit.amountPhp > 0 ? (
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										{formatPhp(savedPaymentCredit.amountPhp)} saved credit available.
-									</p>
+									<div
+										className={cn(
+											"relative overflow-hidden rounded-xl p-3 text-white",
+											"bg-[linear-gradient(145deg,#3a015c_0%,#4a0173_45%,#8b30ec_100%)]"
+										)}
+									>
+										<div
+											aria-hidden
+											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
+										/>
+										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
+											QLegal Wallet
+										</p>
+										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
+											{formatPhp(savedPaymentCredit.amountPhp)}
+										</p>
+										<p className="mt-0.5 text-[0.7rem] text-white/65">Ready for your next quote</p>
+									</div>
 								) : null}
 								<Link
 									href={bookAppointmentHref("appointments") as Route}

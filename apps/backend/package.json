@@ -112,9 +112,9 @@
 		"coverageDirectory": "../coverage",
 		"testEnvironment": "node",
 		"moduleNameMapper": {
-			"^(\\.{1,2}/.*)\\.js$": "$1",
 			"^@repo/db/(.*)$": "<rootDir>/../../../packages/db/src/$1",
-			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src",
+			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
+			"^(\\.{1,2}/.*)\\.js$": "$1",
 			"^@/(.*)$": "<rootDir>/$1"
 		}
 	}

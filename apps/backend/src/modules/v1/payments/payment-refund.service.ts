@@ -230,6 +230,50 @@ export class PaymentRefundService {
 		return rows.map(({ request, intent }) => this.shapeRefundRequest(request, intent))
 	}
 
+	async createWalletRefundRequest(input: {
+		paymentIntent: PaymentRow
+		clientUserId: string
+		amountPhp: number
+		sourceLedgerId: string
+	}): Promise<PaymentRefundRequestDto | null> {
+		try {
+			await this.assertRefundableIntent(input.paymentIntent)
+		} catch {
+			return null
+		}
+
+		const [existing] = await db
+			.select()
+			.from(paymentRefundRequests)
+			.where(
+				and(
+					eq(paymentRefundRequests.paymentIntentId, input.paymentIntent.id),
+					inArray(paymentRefundRequests.status, ["pending_approval", "processing"])
+				)
+			)
+			.limit(1)
+		if (existing) {
+			return this.shapeRefundRequest(existing, input.paymentIntent)
+		}
+
+		const now = new Date()
+		const [request] = await db
+			.insert(paymentRefundRequests)
+			.values({
+				paymentIntentId: input.paymentIntent.id,
+				appointmentId: null,
+				reason: `QLegal Wallet refund (${input.amountPhp} PHP)`,
+				appointmentStatusBeforeCancel: null,
+				requestedByUserId: input.clientUserId,
+				status: "pending_approval",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!request) return null
+		return this.shapeRefundRequest(request, input.paymentIntent)
+	}
+
 	async createRefundRequestForCancelledAppointment(input: {
 		appointmentId: string
 		clientUserId: string

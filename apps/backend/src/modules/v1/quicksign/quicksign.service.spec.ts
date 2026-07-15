@@ -233,6 +233,10 @@ jest.mock("../enp-document-types/enp-document-types.service", () => ({
 	EnpDocumentTypesService: class EnpDocumentTypesService {},
 }))
 
+jest.mock("../wallet/wallet.service", () => ({
+	WalletService: class WalletService {},
+}))
+
 jest.mock("../messages/messages.service", () => ({
 	MessagesService: class MessagesService {},
 }))

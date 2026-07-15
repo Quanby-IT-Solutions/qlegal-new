@@ -18,6 +18,7 @@ import { AppointmentEnpCancelledPaymentNotice } from "./appointment-enp-cancelle
 import { AppointmentPaymentReceiptDisclosure } from "./appointment-payment-receipt-disclosure"
 import { AppointmentQuotePaymentHoldNotice } from "./appointment-quote-payment-hold-notice"
 import { AppointmentRefundStatusNotice } from "./appointment-refund-status-notice"
+import { ClientCancelAppointmentButton } from "./client-cancel-appointment-button"
 
 const STATUS_VARIANT: Record<
 	AppointmentStatus,
@@ -131,6 +132,7 @@ export function ClientAppointmentCard({
 					Verify identity on Profile to join
 				</span>
 			) : null}
+			<ClientCancelAppointmentButton appointment={a} />
 		</>
 	)
 

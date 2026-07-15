@@ -2,18 +2,67 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import { Wallet02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type { ClientSavedPaymentCredit } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+
+import { useRequestWalletRefundMutation } from "../api/wallet.hooks"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function WalletCardChip({ className }: { className?: string }) {
+	return (
+		<div
+			aria-hidden
+			className={cn(
+				"relative h-9 w-11 overflow-hidden rounded-md border border-white/25",
+				"bg-linear-to-br from-amber-200/90 via-amber-300/80 to-amber-500/70",
+				className
+			)}
+		>
+			<div className="absolute inset-x-0 top-1/3 h-px bg-amber-700/25" />
+			<div className="absolute inset-x-0 top-2/3 h-px bg-amber-700/25" />
+			<div className="absolute inset-y-0 left-1/3 w-px bg-amber-700/25" />
+			<div className="absolute inset-y-0 left-2/3 w-px bg-amber-700/25" />
+		</div>
+	)
+}
+
+function ContactlessMark({ className }: { className?: string }) {
+	return (
+		<svg
+			aria-hidden
+			viewBox="0 0 24 24"
+			fill="none"
+			className={cn("size-6 text-white/70", className)}
+		>
+			<path
+				d="M8 8.5c2.2 2.1 2.2 4.9 0 7"
+				stroke="currentColor"
+				strokeWidth="1.6"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M11 6.5c3.2 3 3.2 8 0 11"
+				stroke="currentColor"
+				strokeWidth="1.6"
+				strokeLinecap="round"
+			/>
+			<path
+				d="M14 4.5c4.2 4 4.2 11 0 15"
+				stroke="currentColor"
+				strokeWidth="1.6"
+				strokeLinecap="round"
+			/>
+		</svg>
+	)
 }
 
 export function ClientSavedPaymentCreditBanner({
@@ -21,46 +70,113 @@ export function ClientSavedPaymentCreditBanner({
 }: {
 	credit: ClientSavedPaymentCredit | null | undefined
 }) {
+	const refund = useRequestWalletRefundMutation()
+
 	if (!credit || credit.totalAmountPhp <= 0) return null
 
-	const multipleCredits = credit.totalAmountPhp > credit.amountPhp
-
 	return (
-		<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
-			<HugeiconsIcon icon={Wallet02Icon} strokeWidth={2} className="text-sky-600" />
-			<AlertTitle className="text-sky-900 dark:text-sky-100">
-				{formatPhp(credit.totalAmountPhp)} on hold from cancelled bookings
-			</AlertTitle>
-			<AlertDescription className="space-y-2 text-left">
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					{multipleCredits ? (
-						<>
-							You have <strong>{formatPhp(credit.totalAmountPhp)}</strong> in saved online payments
-							across cancelled appointments. The most recent balance of{" "}
-							<strong>{formatPhp(credit.amountPhp)}</strong> can be applied to your next quote
-							first.
-						</>
-					) : (
-						<>
-							This amount is saved after a notary cancelled your appointment. It was{" "}
-							<strong>not refunded</strong> and can be applied when you pay for your next quote.
-						</>
-					)}
-				</p>
-				<PaymentSettlementHint
-					variant="reusable"
-					settlementStatus={credit.settlementStatus}
-					settlementDueAt={credit.settlementDueAt}
-					settledAt={credit.settledAt}
-					className="text-muted-foreground text-left text-xs leading-relaxed"
+		<section className="flex flex-col gap-4 sm:flex-row sm:items-stretch sm:gap-6">
+			<article
+				className={cn(
+					"relative isolate w-full max-w-[22rem] shrink-0 overflow-hidden rounded-2xl",
+					"aspect-[1.586/1] text-white shadow-lg",
+					"bg-[linear-gradient(145deg,#3a015c_0%,#4a0173_42%,#8b30ec_100%)]",
+					"transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:shadow-xl"
+				)}
+			>
+				{/* Soft light sheen */}
+				<div
+					aria-hidden
+					className="pointer-events-none absolute -top-16 -right-10 size-44 rounded-full bg-white/15 blur-2xl"
 				/>
-				<Link
-					href={"/find-notary" as Route}
-					className={cn(buttonVariants({ size: "sm", variant: "outline" }), "mt-1")}
-				>
-					Use on a new quote
-				</Link>
-			</AlertDescription>
-		</Alert>
+				<div
+					aria-hidden
+					className="pointer-events-none absolute -bottom-20 -left-8 size-40 rounded-full bg-fuchsia-400/20 blur-3xl"
+				/>
+				{/* Fine diagonal texture */}
+				<div
+					aria-hidden
+					className="pointer-events-none absolute inset-0 opacity-[0.12]"
+					style={{
+						backgroundImage:
+							"repeating-linear-gradient(135deg, transparent 0 10px, rgba(255,255,255,0.35) 10px 11px)",
+					}}
+				/>
+
+				<div className="relative flex h-full flex-col justify-between p-5 sm:p-6">
+					<div className="flex items-start justify-between gap-3">
+						<div>
+							<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
+								QLegal
+							</p>
+							<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
+						</div>
+						<ContactlessMark />
+					</div>
+
+					<div className="flex items-end justify-between gap-3">
+						<WalletCardChip />
+						<div className="text-right">
+							<p className="text-[0.65rem] tracking-wide text-white/65 uppercase">Available</p>
+							<p className="font-poppins text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
+								{formatPhp(credit.totalAmountPhp)}
+							</p>
+						</div>
+					</div>
+
+					<div className="flex items-end justify-between gap-3">
+						<p className="max-w-[12rem] text-[0.7rem] leading-snug text-white/70">
+							From cancelled bookings · ready for your next quote
+						</p>
+						<p className="font-mono text-[0.65rem] tracking-wider text-white/55">•••• QLEGAL</p>
+					</div>
+				</div>
+			</article>
+
+			<div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
+				<div className="space-y-1.5">
+					<h2 className="font-poppins text-foreground text-base font-semibold tracking-tight">
+						Your QLegal Wallet
+					</h2>
+					<p className="text-muted-foreground text-sm leading-relaxed">
+						Use this balance on your next notarization quote, or request a refund to your original
+						payment method.
+					</p>
+					<PaymentSettlementHint
+						variant="reusable"
+						settlementStatus={credit.settlementStatus}
+						settlementDueAt={credit.settlementDueAt}
+						settledAt={credit.settledAt}
+						className="text-muted-foreground text-left text-xs leading-relaxed"
+					/>
+				</div>
+				<div className="flex flex-wrap gap-2">
+					<Link
+						href={"/find-notary" as Route}
+						className={cn(buttonVariants({ size: "sm" }))}
+					>
+						Use on a new quote
+					</Link>
+					<Button
+						type="button"
+						size="sm"
+						variant="outline"
+						disabled={refund.isPending}
+						onClick={() => {
+							refund.mutate(undefined, {
+								onSuccess: () => {
+									toast.success("Refund requested — pending admin approval")
+								},
+								onError: err => {
+									toast.error(getOrpcMutationErrorMessage(err, "Could not request refund"))
+								},
+							})
+						}}
+					>
+						{refund.isPending ? "Requesting…" : "Request refund"}
+					</Button>
+				</div>
+			</div>
+		</section>
 	)
 }

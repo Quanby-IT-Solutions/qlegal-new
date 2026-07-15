@@ -28,6 +28,10 @@ import {
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
+import {
+	useApplyWalletToQuoteMutation,
+	useRemoveWalletFromQuoteMutation,
+} from "@/features/appointments/api/wallet.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	defaultPaymentBrandLabel,
@@ -53,13 +57,15 @@ export function BookingQuotePaymentPanel({
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
-	const [statusPreviewBrand, setStatusPreviewBrand] = React.useState<string | undefined>(undefined)
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
 		enabled,
-		paymentOptionCode: statusPreviewBrand,
+		/** Preview MDR for the selected brand; backend still prefers the in-flight checkout brand. */
+		paymentOptionCode: selectedBrandLabel || undefined,
 	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
+	const applyWallet = useApplyWalletToQuoteMutation()
+	const removeWallet = useRemoveWalletFromQuoteMutation()
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
@@ -68,20 +74,8 @@ export function BookingQuotePaymentPanel({
 	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
 	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
 	const remoteSyncPending = status?.remoteSyncPending ?? false
+	const qrStale = status?.qrStale ?? false
 
-	React.useEffect(() => {
-		if (paid) {
-			setStatusPreviewBrand(undefined)
-			return
-		}
-		if (hasActiveCheckout) {
-			setStatusPreviewBrand(undefined)
-			return
-		}
-		setStatusPreviewBrand(selectedBrandLabel || undefined)
-	}, [hasActiveCheckout, paid, selectedBrandLabel])
-
-	// Restore the in-flight brand only when reopening an existing checkout — never while preparing.
 	const syncedCheckoutBrandRef = React.useRef(false)
 	React.useEffect(() => {
 		syncedCheckoutBrandRef.current = false
@@ -96,8 +90,7 @@ export function BookingQuotePaymentPanel({
 	const brandsQ = useBookingQuotePaymentBrandsQuery(appointmentId, {
 		enabled: enabled && statusQ.isSuccess && !paid && !devSimulateEnabled,
 	})
-
-	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
+	const brands = brandsQ.data?.brands
 	const brandsErrorMessage = brandsQ.isError
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
@@ -109,7 +102,7 @@ export function BookingQuotePaymentPanel({
 	}, [enabled])
 
 	React.useEffect(() => {
-		if (!brands.length) return
+		if (!brands?.length) return
 		setSelectedBrandLabel(prev => {
 			if (prev && brands.some(b => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
@@ -120,7 +113,7 @@ export function BookingQuotePaymentPanel({
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
 		const input = {
 			id: appointmentId,
-			...(statusPreviewBrand ? { paymentOptionCode: statusPreviewBrand } : {}),
+			...(selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : {}),
 			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
 			...(tlpeTransactionId || remoteSyncPending ? { syncFromRemote: true } : {}),
 		}
@@ -131,7 +124,7 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
-	}, [appointmentId, queryClient, remoteSyncPending, statusPreviewBrand])
+	}, [appointmentId, queryClient, remoteSyncPending, selectedBrandLabel])
 
 	const triggerStatusRefetch = React.useCallback(() => {
 		void refetchStatus()
@@ -166,7 +159,7 @@ export function BookingQuotePaymentPanel({
 		paidNotifiedRef.current = true
 		onPaid?.()
 		void queryClient.invalidateQueries({
-			queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: { id: appointmentId } }),
+			predicate: q => JSON.stringify(q.queryKey).includes("getBookingQuotePaymentStatus"),
 		})
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
@@ -177,21 +170,28 @@ export function BookingQuotePaymentPanel({
 	}, [appointmentId, onPaid, paid, queryClient])
 
 	const selectedBrand = React.useMemo(
-		() => brands.find(brand => brand.label === selectedBrandLabel) ?? null,
+		() => brands?.find(brand => brand.label === selectedBrandLabel) ?? null,
 		[brands, selectedBrandLabel]
 	)
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
+	/**
+	 * Only block auto-checkout while we are waiting on remote sync and still have no
+	 * usable link. Never tie this to isRefetching — that caused enabled/disabled flapping.
+	 */
 	const confirmingPayment =
-		!paid && (remoteSyncPending || (hasActiveCheckout && statusQ.isRefetching))
+		!paid && !hasActiveCheckout && !qrStale && remoteSyncPending
 
 	const useLiveCheckout =
 		enabled &&
 		!paid &&
 		!devSimulateEnabled &&
-		brands.length > 0 &&
+		Boolean(brands?.length) &&
 		!visaClickToPaySelected &&
-		!confirmingPayment
+		!confirmingPayment &&
+		!applyWallet.isPending &&
+		!removeWallet.isPending
+
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
@@ -209,7 +209,7 @@ export function BookingQuotePaymentPanel({
 		clearStoredTlpeCheckoutTransactionId(appointmentId)
 	}, [appointmentId, paid])
 
-	if (statusQ.isLoading) {
+	if (statusQ.isLoading && !status) {
 		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
 	}
 	if (statusQ.isError) {
@@ -226,17 +226,49 @@ export function BookingQuotePaymentPanel({
 
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
 	const reusableCreditPhp = status?.reusablePaymentCreditPhp ?? 0
-	const creditCoversQuote = reusableCreditPhp > 0 && reusableCreditPhp >= (status?.totalFeePhp ?? 0)
+	const walletAppliedPhp = Math.max(0, Math.floor(status?.walletAppliedPhp ?? 0))
+	const totalFeePhp = status?.totalFeePhp ?? 0
+	const amountDuePhp =
+		typeof status?.amountDuePhp === "number"
+			? status.amountDuePhp
+			: Math.max(0, totalFeePhp - walletAppliedPhp)
+	const creditCoversQuote = reusableCreditPhp > 0 && reusableCreditPhp >= totalFeePhp
+	const creditPartial = reusableCreditPhp > 0 && reusableCreditPhp < totalFeePhp
+	const remainingAfterWallet = Math.max(0, totalFeePhp - reusableCreditPhp)
+	const showAppliedWallet = walletAppliedPhp > 0 && !paid && amountDuePhp > 0
+	const showWalletOffer =
+		!paid && walletAppliedPhp <= 0 && reusableCreditPhp > 0 && totalFeePhp > 0
+	const walletBusy = applyWallet.isPending || removeWallet.isPending || createPayment.isPending
 
-	function handleApplySavedPayment() {
-		if (createPayment.isPending) return
-		createPayment.mutate(undefined, {
-			onSuccess: () => {
-				toast.success("Saved payment applied — your booking is confirmed")
-				onPaid?.()
+	function handleApplyWallet() {
+		if (walletBusy) return
+		applyWallet.mutate(appointmentId, {
+			onSuccess: result => {
+				if (result?.fullyCovered || result?.remainingDuePhp === 0) {
+					toast.success("QLegal Wallet applied — your booking is confirmed")
+					onPaid?.()
+				} else {
+					toast.success(
+						`Applied ₱${Number(result?.appliedPhp ?? 0).toLocaleString("en-PH")} from QLegal Wallet — pay the remaining difference`
+					)
+				}
 			},
 			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not apply saved payment"))
+				toast.error(getOrpcMutationErrorMessage(err, "Could not apply QLegal Wallet balance"))
+			},
+		})
+	}
+
+	function handleRemoveWallet() {
+		if (walletBusy) return
+		removeWallet.mutate(appointmentId, {
+			onSuccess: result => {
+				toast.success(
+					`Removed ₱${Number(result?.restoredPhp ?? 0).toLocaleString("en-PH")} wallet balance from this quote`
+				)
+			},
+			onError: err => {
+				toast.error(getOrpcMutationErrorMessage(err, "Could not remove QLegal Wallet balance"))
 			},
 		})
 	}
@@ -289,25 +321,54 @@ export function BookingQuotePaymentPanel({
 
 	return (
 		<div className="space-y-3">
-			{creditCoversQuote ? (
+			{showAppliedWallet ? (
 				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">Saved payment on hold</AlertTitle>
+					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet applied</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} from a previous booking that
-							your notary cancelled. It is still on hold (T+3) and covers this quote — no new
-							checkout needed.
+							₱{walletAppliedPhp.toLocaleString("en-PH")} from your QLegal Wallet is applied. Pay the
+							remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
 						</p>
 						<Button
 							type="button"
 							size="sm"
+							variant="outline"
 							className="w-full sm:w-auto"
-							onClick={handleApplySavedPayment}
-							disabled={createPayment.isPending}
+							onClick={handleRemoveWallet}
+							disabled={walletBusy}
 						>
-							{createPayment.isPending ? "Applying…" : "Apply saved payment"}
+							{removeWallet.isPending ? "Removing…" : "Don't use wallet"}
 						</Button>
+					</AlertDescription>
+				</Alert>
+			) : showWalletOffer ? (
+				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
+					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
+					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet</AlertTitle>
+					<AlertDescription className="space-y-3">
+						<p className="text-muted-foreground text-left text-xs leading-relaxed">
+							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} in your QLegal Wallet.
+							{creditCoversQuote
+								? " Apply it to cover this quote with no new checkout."
+								: creditPartial
+									? ` Apply it to reduce what you pay online to ₱${remainingAfterWallet.toLocaleString("en-PH")}.`
+									: null}
+						</p>
+						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								size="sm"
+								className="w-full sm:w-auto"
+								onClick={handleApplyWallet}
+								disabled={walletBusy}
+							>
+								{applyWallet.isPending ? "Applying…" : "Apply wallet balance"}
+							</Button>
+							<p className="text-muted-foreground self-center text-xs">
+								Or skip and pay the full amount with a payment method below.
+							</p>
+						</div>
 					</AlertDescription>
 				</Alert>
 			) : null}
@@ -348,13 +409,13 @@ export function BookingQuotePaymentPanel({
 				<p className="text-destructive text-xs" role="alert">
 					{brandsErrorMessage}
 				</p>
-			) : !devSimulateEnabled && brands.length > 0 ? (
+			) : !devSimulateEnabled && brands && brands.length > 0 ? (
 				<MeetingPaymentBrandPicker
+					key={appointmentId}
 					brands={brands}
 					selectedLabel={selectedBrandLabel}
 					onSelect={setSelectedBrandLabel}
-					disabled={preparing}
-					defaultOpen={!linkReady}
+					disabled={preparing || walletBusy}
 				/>
 			) : null}
 
