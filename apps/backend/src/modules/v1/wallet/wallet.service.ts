@@ -2,15 +2,15 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, gt, inArray, isNotNull } from "drizzle-orm"
 
-import type {
-	ClientCancelPreview,
-	Wallet,
-	WalletApplyToQuoteResult,
-	WalletLedgerEntry,
-	WalletRemoveFromQuoteResult,
-	WalletRequestRefundResult,
+import {
+	CLIENT_CANCELLATION_FEE_PHP,
+	type ClientCancelPreview,
+	type Wallet,
+	type WalletApplyToQuoteResult,
+	type WalletLedgerEntry,
+	type WalletRemoveFromQuoteResult,
+	type WalletRequestRefundResult,
 } from "@repo/contracts"
-import { CLIENT_CANCELLATION_FEE_PHP } from "@repo/contracts"
 import {
 	appointments,
 	clientProfiles,
@@ -305,7 +305,8 @@ export class WalletService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (ctx.userId !== row.clientUserId) {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can preview cancel fees" })
 		}

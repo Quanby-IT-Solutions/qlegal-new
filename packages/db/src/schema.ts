@@ -315,10 +315,7 @@ export const clientProfiles = createTable("client_profiles", t => ({
 	kycSkippedAt: t.timestamp("kyc_skipped_at"),
 	retakeCount: t.integer("retake_count").notNull().default(0),
 	/** Lifetime count of client-initiated appointment cancellations (fee after first). */
-	appointmentCancellationCount: t
-		.integer("appointment_cancellation_count")
-		.notNull()
-		.default(0),
+	appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))

@@ -107,11 +107,11 @@ import {
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
 import { PaymentRefundService } from "../payments/payment-refund.service"
-import { WalletService } from "../wallet/wallet.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
+import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
@@ -120,10 +120,10 @@ import {
 	bookingQuoteCashAllowed,
 	bookingQuoteRequiresOnlinePayment,
 } from "./lib/booking-quote-payment"
+import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -135,7 +135,6 @@ import {
 	loadAppliedSavedPaymentCreditsByAppointmentIds,
 	loadReleasedPaymentCreditsByAppointmentIds,
 } from "./lib/meeting-payment-credit"
-import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import {
 	expectedMeetingChargePhp,
 	isMeetingCheckoutAmountStale,
@@ -148,6 +147,7 @@ import {
 	type MeetingPaymentProviderName,
 } from "./lib/meeting-payment-provider"
 import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document-type"
+import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 
 // Lazy require to break the circular value dependency between
@@ -4831,8 +4831,7 @@ export class AppointmentsService {
 			.limit(1)
 		if (!review) return
 
-		const purpose =
-			review.appointmentPurpose ?? appointment.appointmentPurpose ?? "notarization"
+		const purpose = review.appointmentPurpose ?? appointment.appointmentPurpose ?? "notarization"
 		if (purpose !== "consultation") return
 
 		const now = new Date()
@@ -4853,10 +4852,7 @@ export class AppointmentsService {
 			.from(appointmentDocuments)
 			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
 			.where(
-				and(
-					eq(appointmentDocuments.appointmentId, appointment.id),
-					isNull(fileObjects.deletedAt)
-				)
+				and(eq(appointmentDocuments.appointmentId, appointment.id), isNull(fileObjects.deletedAt))
 			)
 
 		const existingIds = new Set(existing.map(e => e.fileObjectId))
@@ -4885,10 +4881,7 @@ export class AppointmentsService {
 					isNull(fileObjects.deletedAt)
 				)
 			)
-			.orderBy(
-				asc(documentReviewRequestFiles.sortOrder),
-				asc(documentReviewRequestFiles.createdAt)
-			)
+			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
 
 		if (reviewFiles.length === 0) return
 
@@ -4914,8 +4907,7 @@ export class AppointmentsService {
 			if (file.sha256 && existingSha.has(file.sha256)) continue
 
 			const displayName =
-				file.displayName?.trim() ||
-				(file.s3Key ? fileNameFromS3Key(file.s3Key) : "document.pdf")
+				file.displayName?.trim() || (file.s3Key ? fileNameFromS3Key(file.s3Key) : "document.pdf")
 
 			const { fileObjectId } = await this.files.copyReviewAttachmentToMeetingDocument({
 				sourceFileId: file.fileObjectId,

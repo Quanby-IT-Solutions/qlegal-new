@@ -8,8 +8,8 @@ import type { ClientSavedPaymentCredit } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 
 import { useRequestWalletRefundMutation } from "../api/wallet.hooks"
 
@@ -151,10 +151,7 @@ export function ClientSavedPaymentCreditBanner({
 					/>
 				</div>
 				<div className="flex flex-wrap gap-2">
-					<Link
-						href={"/find-notary" as Route}
-						className={cn(buttonVariants({ size: "sm" }))}
-					>
+					<Link href={"/find-notary" as Route} className={cn(buttonVariants({ size: "sm" }))}>
 						Use on a new quote
 					</Link>
 					<Button

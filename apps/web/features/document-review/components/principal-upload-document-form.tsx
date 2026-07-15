@@ -82,9 +82,7 @@ export function PrincipalUploadDocumentForm({
 		: null
 	const isConsultation = appointmentPurpose === "consultation"
 	const modeLabel = isConsultation ? "Consultation mode" : "Notarization mode"
-	const modePlaceholder = isConsultation
-		? "Choose consultation mode"
-		: "Choose notarization mode"
+	const modePlaceholder = isConsultation ? "Choose consultation mode" : "Choose notarization mode"
 	const isInPersonUpload = sessionMode === "in_person"
 	const isValid =
 		appointmentPurpose !== null &&
@@ -94,7 +92,14 @@ export function PrincipalUploadDocumentForm({
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || !sessionMode || !appointmentPurpose || createMutation.isPending || docsUploading)
+		if (
+			!kycVerified ||
+			!isValid ||
+			!sessionMode ||
+			!appointmentPurpose ||
+			createMutation.isPending ||
+			docsUploading
+		)
 			return
 
 		try {
@@ -157,9 +162,7 @@ export function PrincipalUploadDocumentForm({
 							}}
 						>
 							<SelectTrigger id="upload-appointment-purpose" className="w-full">
-								<SelectValue>
-									{selectedPurpose?.label ?? "Choose appointment type"}
-								</SelectValue>
+								<SelectValue>{selectedPurpose?.label ?? "Choose appointment type"}</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
 								{APPOINTMENT_PURPOSE_OPTIONS.map(option => (

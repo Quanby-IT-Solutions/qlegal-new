@@ -36,9 +36,6 @@ const STATUS_VARIANT: Record<
 const STATUS_BADGE_UI =
 	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
 
-const STATUS_BADGE_COMPACT_UI =
-	"h-6 min-h-6 rounded-[min(var(--radius-md),10px)] px-2 py-0 text-[0.7rem] font-medium"
-
 export function ClientAppointmentCard({
 	appointment: a,
 	kycVerified,
@@ -78,23 +75,20 @@ export function ClientAppointmentCard({
 	const statusBadge = (
 		<>
 			{isConsultation ? (
-				<Badge
-					variant="outline"
-					className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
-				>
+				<Badge variant="outline" className={isCalendar ? "text-xs" : STATUS_BADGE_UI}>
 					Consultation
 				</Badge>
 			) : null}
 			<Badge
 				variant={STATUS_VARIANT[a.status]}
-				className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
+				className={isCalendar ? "text-xs" : STATUS_BADGE_UI}
 			>
 				{STATUS_LABELS[a.status]}
 			</Badge>
 		</>
 	)
 
-	const joinButtonSize = isCalendar ? "xs" : "sm"
+	const joinButtonSize = isCalendar ? "default" : "sm"
 
 	const actionControls = (
 		<>
@@ -165,27 +159,43 @@ export function ClientAppointmentCard({
 
 	if (isCalendar) {
 		return (
-			<article className="px-3.5 py-3 sm:px-4">
-				<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
-					<div className="min-w-0 flex-1 space-y-0.5">
-						<p className="truncate text-sm leading-snug font-semibold">{a.enpName}</p>
-						<p className="text-muted-foreground truncate text-xs">{titleModeLine}</p>
-						<p className="text-muted-foreground text-xs tabular-nums">
-							{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+			<article className="px-4 py-3.5 sm:px-5">
+				<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+					<div className="min-w-0 flex-1 space-y-1.5">
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="truncate text-base leading-snug font-semibold sm:text-lg">
+								{a.enpName}
+							</p>
+							{statusBadge}
+						</div>
+						<p className="text-foreground text-sm font-medium sm:text-base">{a.title}</p>
+						<p className="text-muted-foreground text-sm">
+							{format(parseISO(a.scheduledAt), "h:mm a")}
+							<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+								·
+							</span>
+							{modeLabel}
+							{isConsultation ? null : (
+								<>
+									<span className="text-muted-foreground/50 mx-1.5" aria-hidden>
+										·
+									</span>
+									Notarization
+								</>
+							)}
 						</p>
 						{statusHint ? (
-							<p className="text-muted-foreground line-clamp-2 pt-0.5 text-[11px] leading-relaxed">
+							<p className="text-muted-foreground line-clamp-2 text-sm leading-relaxed">
 								{statusHint}
 							</p>
 						) : null}
 					</div>
 
-					<div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
-						{statusBadge}
+					<div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
 						{actionControls}
 					</div>
 				</div>
-				{receiptDisclosure ? <div className="mt-2.5">{receiptDisclosure}</div> : null}
+				{receiptDisclosure ? <div className="mt-3">{receiptDisclosure}</div> : null}
 				{noticeFooter}
 			</article>
 		)

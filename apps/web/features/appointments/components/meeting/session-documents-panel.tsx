@@ -53,6 +53,7 @@ import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	canDownloadSessionChargesReceipt,
@@ -71,7 +72,6 @@ import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upl
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
-import { orpc } from "@/services/orpc/client"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -799,169 +799,169 @@ function DocumentInstrumentCard({
 				) : null}
 				*/}
 				{!isConsultationViewOnly ? (
-				<div className="flex flex-wrap items-center gap-2">
-					{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
-						notarizedPdfLocked ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								{isClientViewer
-									? "Complete session fee payment in the Payment tab to view or download notarized documents."
-									: "Notarized PDF is available after the client completes session fee payment."}
-							</p>
+					<div className="flex flex-wrap items-center gap-2">
+						{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
+							notarizedPdfLocked ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{isClientViewer
+										? "Complete session fee payment in the Payment tab to view or download notarized documents."
+										: "Notarized PDF is available after the client completes session fee payment."}
+								</p>
+							) : (
+								<>
+									<Button
+										type="button"
+										size="sm"
+										className="h-8 text-xs"
+										title="Sealed notarized PDF with electronic notarial certificate"
+										disabled={notarizedActionsBusy}
+										onClick={() => void handleViewNotarizedPdf()}
+									>
+										{notarizedPdfOpening ? (
+											<>
+												<Spinner className="mr-1.5 size-3.5" />
+												Opening…
+											</>
+										) : viewPreparing ? (
+											<>
+												<Spinner className="mr-1.5 size-3.5" />
+												Preparing seal…
+											</>
+										) : (
+											"View"
+										)}
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="h-8 text-xs"
+										title="Download sealed notarized PDF with electronic notarial certificate"
+										disabled={notarizedActionsBusy}
+										onClick={() => void handleDownloadNotarizedPdf()}
+									>
+										{notarizedPdfOpening ? (
+											<>
+												<Spinner className="mr-1.5 size-3.5" />
+												Downloading…
+											</>
+										) : viewPreparing ? (
+											"Preparing seal…"
+										) : (
+											"Download"
+										)}
+									</Button>
+								</>
+							)
+						) : isPreSigned ? (
+							<>
+								<a
+									href={originalHref}
+									target="_blank"
+									rel="noopener noreferrer"
+									title="Pre-signed document (requires sign-in)"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "sm" }),
+										"inline-flex h-8 text-xs"
+									)}
+								>
+									View
+								</a>
+								<a
+									href={originalHref}
+									download={downloadName}
+									title="Pre-signed document (requires sign-in)"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "sm" }),
+										"inline-flex h-8 text-xs"
+									)}
+								>
+									Download
+								</a>
+							</>
+						) : signersStatusLoading ? (
+							<p className="text-muted-foreground text-xs">Loading…</p>
+						) : signingComplete ? (
+							notarizedPdfLocked ? (
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									{isClientViewer
+										? "Complete session fee payment in the Payment tab to view or download notarized documents."
+										: "Notarized PDF is available after the client completes session fee payment."}
+								</p>
+							) : (
+								<>
+									<Button
+										type="button"
+										size="sm"
+										className="h-8 text-xs"
+										title="Sealed notarized PDF with electronic notarial certificate"
+										disabled={notarizedActionsBusy}
+										onClick={() => void handleViewNotarizedPdf()}
+									>
+										{notarizedPdfOpening ? (
+											<>
+												<Spinner className="mr-1.5 size-3.5" />
+												Opening…
+											</>
+										) : viewPreparing ? (
+											<>
+												<Spinner className="mr-1.5 size-3.5" />
+												Preparing seal…
+											</>
+										) : (
+											"View"
+										)}
+									</Button>
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										className="h-8 text-xs"
+										title="Download sealed notarized PDF with electronic notarial certificate"
+										disabled={notarizedActionsBusy}
+										onClick={() => void handleDownloadNotarizedPdf()}
+									>
+										{notarizedPdfOpening ? (
+											<>
+												<Spinner className="mr-1.5 size-3.5" />
+												Downloading…
+											</>
+										) : viewPreparing ? (
+											"Preparing seal…"
+										) : (
+											"Download"
+										)}
+									</Button>
+								</>
+							)
 						) : (
 							<>
-								<Button
-									type="button"
-									size="sm"
-									className="h-8 text-xs"
-									title="Sealed notarized PDF with electronic notarial certificate"
-									disabled={notarizedActionsBusy}
-									onClick={() => void handleViewNotarizedPdf()}
-								>
-									{notarizedPdfOpening ? (
-										<>
-											<Spinner className="mr-1.5 size-3.5" />
-											Opening…
-										</>
-									) : viewPreparing ? (
-										<>
-											<Spinner className="mr-1.5 size-3.5" />
-											Preparing seal…
-										</>
-									) : (
-										"View"
+								<a
+									href={originalHref}
+									target="_blank"
+									rel="noopener noreferrer"
+									title="Original upload (requires sign-in)"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "sm" }),
+										"inline-flex h-8 text-xs"
 									)}
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									className="h-8 text-xs"
-									title="Download sealed notarized PDF with electronic notarial certificate"
-									disabled={notarizedActionsBusy}
-									onClick={() => void handleDownloadNotarizedPdf()}
 								>
-									{notarizedPdfOpening ? (
-										<>
-											<Spinner className="mr-1.5 size-3.5" />
-											Downloading…
-										</>
-									) : viewPreparing ? (
-										"Preparing seal…"
-									) : (
-										"Download"
+									View
+								</a>
+								<a
+									href={originalHref}
+									download={downloadName}
+									title="Original upload (requires sign-in)"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "sm" }),
+										"inline-flex h-8 text-xs"
 									)}
-								</Button>
+								>
+									Download
+								</a>
 							</>
-						)
-					) : isPreSigned ? (
-						<>
-							<a
-								href={originalHref}
-								target="_blank"
-								rel="noopener noreferrer"
-								title="Pre-signed document (requires sign-in)"
-								className={cn(
-									buttonVariants({ variant: "outline", size: "sm" }),
-									"inline-flex h-8 text-xs"
-								)}
-							>
-								View
-							</a>
-							<a
-								href={originalHref}
-								download={downloadName}
-								title="Pre-signed document (requires sign-in)"
-								className={cn(
-									buttonVariants({ variant: "outline", size: "sm" }),
-									"inline-flex h-8 text-xs"
-								)}
-							>
-								Download
-							</a>
-						</>
-					) : signersStatusLoading ? (
-						<p className="text-muted-foreground text-xs">Loading…</p>
-					) : signingComplete ? (
-						notarizedPdfLocked ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								{isClientViewer
-									? "Complete session fee payment in the Payment tab to view or download notarized documents."
-									: "Notarized PDF is available after the client completes session fee payment."}
-							</p>
-						) : (
-							<>
-								<Button
-									type="button"
-									size="sm"
-									className="h-8 text-xs"
-									title="Sealed notarized PDF with electronic notarial certificate"
-									disabled={notarizedActionsBusy}
-									onClick={() => void handleViewNotarizedPdf()}
-								>
-									{notarizedPdfOpening ? (
-										<>
-											<Spinner className="mr-1.5 size-3.5" />
-											Opening…
-										</>
-									) : viewPreparing ? (
-										<>
-											<Spinner className="mr-1.5 size-3.5" />
-											Preparing seal…
-										</>
-									) : (
-										"View"
-									)}
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									className="h-8 text-xs"
-									title="Download sealed notarized PDF with electronic notarial certificate"
-									disabled={notarizedActionsBusy}
-									onClick={() => void handleDownloadNotarizedPdf()}
-								>
-									{notarizedPdfOpening ? (
-										<>
-											<Spinner className="mr-1.5 size-3.5" />
-											Downloading…
-										</>
-									) : viewPreparing ? (
-										"Preparing seal…"
-									) : (
-										"Download"
-									)}
-								</Button>
-							</>
-						)
-					) : (
-						<>
-							<a
-								href={originalHref}
-								target="_blank"
-								rel="noopener noreferrer"
-								title="Original upload (requires sign-in)"
-								className={cn(
-									buttonVariants({ variant: "outline", size: "sm" }),
-									"inline-flex h-8 text-xs"
-								)}
-							>
-								View
-							</a>
-							<a
-								href={originalHref}
-								download={downloadName}
-								title="Original upload (requires sign-in)"
-								className={cn(
-									buttonVariants({ variant: "outline", size: "sm" }),
-									"inline-flex h-8 text-xs"
-								)}
-							>
-								Download
-							</a>
-						</>
-					)}
-				</div>
+						)}
+					</div>
 				) : null}
 				{!isConsultationViewOnly ? (
 					<>
@@ -1142,7 +1142,8 @@ export function SessionDocumentsPanel({
 	} | null>(null)
 	const aptQ = useAppointmentQuery(appointmentId)
 	const appointment = aptQ.data as Appointment | undefined
-	const isConsultationViewOnly = (appointment?.appointmentPurpose ?? "notarization") === "consultation"
+	const isConsultationViewOnly =
+		(appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
 	const sessionPollsDoconchain =
@@ -1203,8 +1204,7 @@ export function SessionDocumentsPanel({
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
-		() =>
-			isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation),
+		() => (isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation)),
 		[items, isConsultationViewOnly]
 	)
 	const showInitiateAllButton =
@@ -1408,35 +1408,36 @@ export function SessionDocumentsPanel({
 						</p>
 					) : null}
 					{!isConsultationViewOnly ? (
-					<details className="bg-muted/40 rounded-md border px-3 py-2">
-						<summary className="cursor-pointer list-none text-xs font-medium">
-							Signing flow (3 steps)
-						</summary>
-						<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
-							<li>
-								{items.length > 0 || hasBookedSections ? (
-									<>
-										<span className="font-medium">Initiate signing:</span> create the DocOnChain
-										project for each document (use Initiate All when there are multiple). Pre-signed
-										uploads still need this step before plotting.
-									</>
-								) : (
-									<>
-										<span className="font-medium">Upload document:</span> add the PDF for each
-										booked document type section.
-									</>
-								)}
-							</li>
-							<li>
-								<span className="font-medium">Plot fields:</span> for pre-signed documents, only the
-								ENP plots notary signature fields; for live documents, add signers first, then plot.
-							</li>
-							<li>
-								<span className="font-medium">Sign and finalize:</span> complete signing in order,
-								confirm all signers are done, then view/download the notarized PDF.
-							</li>
-						</ol>
-					</details>
+						<details className="bg-muted/40 rounded-md border px-3 py-2">
+							<summary className="cursor-pointer list-none text-xs font-medium">
+								Signing flow (3 steps)
+							</summary>
+							<ol className="mt-2 space-y-1.5 pl-4 text-xs leading-relaxed">
+								<li>
+									{items.length > 0 || hasBookedSections ? (
+										<>
+											<span className="font-medium">Initiate signing:</span> create the DocOnChain
+											project for each document (use Initiate All when there are multiple).
+											Pre-signed uploads still need this step before plotting.
+										</>
+									) : (
+										<>
+											<span className="font-medium">Upload document:</span> add the PDF for each
+											booked document type section.
+										</>
+									)}
+								</li>
+								<li>
+									<span className="font-medium">Plot fields:</span> for pre-signed documents, only
+									the ENP plots notary signature fields; for live documents, add signers first, then
+									plot.
+								</li>
+								<li>
+									<span className="font-medium">Sign and finalize:</span> complete signing in order,
+									confirm all signers are done, then view/download the notarized PDF.
+								</li>
+							</ol>
+						</details>
 					) : null}
 					{showInitiateAllButton ? (
 						<div className="rounded-md border border-dashed px-3 py-2.5">

@@ -179,8 +179,7 @@ export function BookingQuotePaymentPanel({
 	 * Only block auto-checkout while we are waiting on remote sync and still have no
 	 * usable link. Never tie this to isRefetching — that caused enabled/disabled flapping.
 	 */
-	const confirmingPayment =
-		!paid && !hasActiveCheckout && !qrStale && remoteSyncPending
+	const confirmingPayment = !paid && !hasActiveCheckout && !qrStale && remoteSyncPending
 
 	const useLiveCheckout =
 		enabled &&
@@ -236,8 +235,7 @@ export function BookingQuotePaymentPanel({
 	const creditPartial = reusableCreditPhp > 0 && reusableCreditPhp < totalFeePhp
 	const remainingAfterWallet = Math.max(0, totalFeePhp - reusableCreditPhp)
 	const showAppliedWallet = walletAppliedPhp > 0 && !paid && amountDuePhp > 0
-	const showWalletOffer =
-		!paid && walletAppliedPhp <= 0 && reusableCreditPhp > 0 && totalFeePhp > 0
+	const showWalletOffer = !paid && walletAppliedPhp <= 0 && reusableCreditPhp > 0 && totalFeePhp > 0
 	const walletBusy = applyWallet.isPending || removeWallet.isPending || createPayment.isPending
 
 	function handleApplyWallet() {
@@ -327,8 +325,8 @@ export function BookingQuotePaymentPanel({
 					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet applied</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							₱{walletAppliedPhp.toLocaleString("en-PH")} from your QLegal Wallet is applied. Pay the
-							remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
+							₱{walletAppliedPhp.toLocaleString("en-PH")} from your QLegal Wallet is applied. Pay
+							the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
 						</p>
 						<Button
 							type="button"

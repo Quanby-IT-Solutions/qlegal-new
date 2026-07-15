@@ -7,7 +7,6 @@ import { format, isSameMonth, parseISO, startOfDay } from "date-fns"
 
 import type { Appointment } from "@repo/contracts"
 
-import { Badge } from "@/core/components/ui/badge"
 import { Calendar } from "@/core/components/ui/calendar"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
@@ -86,6 +85,10 @@ function datesFromDayKeys(keys: Iterable<string>): Date[] {
 		const [year, monthNum, day] = key.split("-").map(Number)
 		return new Date(year!, monthNum! - 1, day!)
 	})
+}
+
+function formatCount(count: number, singular: string, plural = `${singular}s`): string {
+	return `${count} ${count === 1 ? singular : plural}`
 }
 
 export function EnpAppointmentsCalendar({
@@ -174,9 +177,8 @@ export function EnpAppointmentsCalendar({
 		}
 	}, [appointmentsByDay])
 
-	const notarizationDays = React.useMemo(
-		() =>
-			datesFromDayKeys(appointmentsByDay.keys()),
+	const busyDays = React.useMemo(
+		() => datesFromDayKeys(appointmentsByDay.keys()),
 		[appointmentsByDay]
 	)
 
@@ -218,41 +220,60 @@ export function EnpAppointmentsCalendar({
 
 	const monthSessionCount = React.useMemo(
 		() =>
-			notarizationDays
+			busyDays
 				.filter(day => isSameMonth(day, month))
 				.reduce((total, day) => {
 					return total + (appointmentsByDay.get(dayKey(day))?.length ?? 0)
 				}, 0),
-		[appointmentsByDay, month, notarizationDays]
+		[appointmentsByDay, busyDays, month]
 	)
 
 	const monthDayCount = React.useMemo(
-		() => notarizationDays.filter(day => isSameMonth(day, month)).length,
-		[month, notarizationDays]
+		() => busyDays.filter(day => isSameMonth(day, month)).length,
+		[busyDays, month]
 	)
 
-	const selectedLabel = selected ? format(selected, "EEEE") : "Select a day"
-	const selectedDateLabel = selected ? format(selected, "MMM d, yyyy") : null
+	const selectedHeading = selected ? format(selected, "EEEE, MMM d") : "Select a day"
+	const selectedYear = selected ? format(selected, "yyyy") : null
 
 	const remoteCount = selectedDayAppointments.filter(a => a.sessionMode === "remote").length
 	const inPersonCount = selectedDayAppointments.filter(a => a.sessionMode === "in_person").length
 	const hasDaySessions = selectedDayAppointments.length > 0
 	const hasSearchResults = filteredAppointments.length > 0
 
+	const daySummaryParts = React.useMemo(() => {
+		if (!hasDaySessions) return []
+		const parts = [formatCount(selectedDayAppointments.length, "session")]
+		if (consultationCount > 0) parts.push(formatCount(consultationCount, "consultation"))
+		if (notarizationCount > 0 && consultationCount > 0) {
+			parts.push(formatCount(notarizationCount, "notarization"))
+		}
+		if (inPersonCount > 0) parts.push(`${inPersonCount} in-person`)
+		if (remoteCount > 0) parts.push(`${remoteCount} remote`)
+		return parts
+	}, [
+		consultationCount,
+		hasDaySessions,
+		inPersonCount,
+		notarizationCount,
+		remoteCount,
+		selectedDayAppointments.length,
+	])
+
 	function handleLayoutChange(next: "list" | "grid" | "calendar") {
 		if (next === "list" || next === "calendar") onLayoutChange(next)
 	}
 
 	return (
-		<div className="from-card via-card to-muted/40 overflow-hidden rounded-2xl border bg-gradient-to-br shadow-xs">
-			<div className="bg-muted/20 border-b px-4 py-3 sm:px-5">
-				<div className="flex flex-wrap items-center justify-between gap-3">
-					<div className="min-w-0 space-y-0.5">
-						<p className="text-sm font-semibold tracking-tight">Session calendar</p>
-						<p className="text-muted-foreground text-xs">
+		<div className="from-card via-card to-muted/30 overflow-hidden rounded-2xl border bg-gradient-to-br shadow-xs">
+			<div className="bg-muted/20 border-b px-5 py-4 sm:px-6">
+				<div className="flex flex-wrap items-center justify-between gap-4">
+					<div className="min-w-0 space-y-1">
+						<p className="text-lg font-semibold tracking-tight sm:text-xl">Session calendar</p>
+						<p className="text-muted-foreground text-sm">
 							{monthDayCount === 0
 								? `No sessions in ${format(month, "MMMM")}`
-								: `${monthSessionCount} session${monthSessionCount === 1 ? "" : "s"} across ${monthDayCount} day${monthDayCount === 1 ? "" : "s"} in ${format(month, "MMMM")}`}
+								: `${formatCount(monthSessionCount, "session")} on ${formatCount(monthDayCount, "day")} in ${format(month, "MMMM")}`}
 						</p>
 					</div>
 					<ClientAppointmentsLayoutToggle
@@ -264,8 +285,11 @@ export function EnpAppointmentsCalendar({
 				</div>
 			</div>
 
-			<div className="grid lg:grid-cols-[minmax(17rem,20rem)_minmax(0,1fr)] lg:items-stretch">
-				<aside className="border-b p-4 sm:p-5 lg:border-r lg:border-b-0">
+			<div className="grid lg:grid-cols-[minmax(22rem,26rem)_minmax(0,1fr)] lg:items-stretch">
+				<aside className="border-b p-5 sm:p-6 lg:border-r lg:border-b-0">
+					<p className="text-muted-foreground mb-3 text-sm font-medium">
+						Pick a day to see its sessions
+					</p>
 					<Calendar
 						mode="single"
 						required
@@ -283,38 +307,39 @@ export function EnpAppointmentsCalendar({
 						}}
 						modifiersClassNames={{
 							sessionNotarization:
-								"relative after:absolute after:bottom-1 after:left-1/2 after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:after:bg-primary-foreground",
+								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:after:bg-sky-200",
 							sessionConsultation:
-								"relative after:absolute after:bottom-1 after:left-1/2 after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-muted-foreground after:content-[''] data-[selected-single=true]:after:bg-primary-foreground/70",
+								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-amber-500 after:content-[''] data-[selected-single=true]:after:bg-amber-200",
 							sessionMixed:
-								"relative before:absolute before:bottom-1 before:left-[calc(50%-0.2rem)] before:z-20 before:size-1 before:-translate-x-1/2 before:rounded-full before:bg-muted-foreground before:content-[''] after:absolute after:bottom-1 after:left-[calc(50%+0.2rem)] after:z-20 after:size-1 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:before:bg-primary-foreground/70 data-[selected-single=true]:after:bg-primary-foreground",
+								"relative before:absolute before:bottom-1.5 before:left-[calc(50%-0.28rem)] before:z-20 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-amber-500 before:content-[''] after:absolute after:bottom-1.5 after:left-[calc(50%+0.28rem)] after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:before:bg-amber-200 data-[selected-single=true]:after:bg-sky-200",
 						}}
 						className={cn(
-							"mx-auto w-full max-w-sm bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(8)] lg:max-w-none",
+							"mx-auto w-full max-w-md bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(11)] lg:max-w-none",
 							"[&_[data-slot=calendar]]:w-full",
 							"[&_button]:rounded-(--cell-radius)",
-							"[&_button]:text-[13px] [&_button]:tabular-nums",
+							"[&_button]:text-base [&_button]:tabular-nums",
 							"[&_button]:transition-colors",
 							"[&_button:not([data-selected-single=true]):hover]:bg-muted/80",
 							"[&_button[data-selected-single=true]]:bg-primary",
 							"[&_button[data-selected-single=true]]:text-primary-foreground",
-							"[&_button[data-selected-single=true]]:font-medium",
+							"[&_button[data-selected-single=true]]:font-semibold",
 							"[&_button[data-selected-single=true]:hover]:bg-primary",
 							"[&_button[data-selected-single=true]:hover]:text-primary-foreground"
 						)}
 						classNames={{
 							root: "w-full",
 							months: "relative w-full",
-							month: "w-full gap-3",
+							month: "w-full gap-4",
 							nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between gap-1",
+							button_previous: "size-10",
+							button_next: "size-10",
 							month_caption:
-								"pointer-events-none relative z-0 flex h-(--cell-size) w-full items-center justify-center px-[calc(var(--cell-size)+0.5rem)]",
-							caption_label: "truncate text-[13px] font-semibold tracking-tight",
+								"pointer-events-none relative z-0 flex h-10 w-full items-center justify-center px-12",
+							caption_label: "truncate text-base font-semibold tracking-tight",
 							table: "w-full",
-							weekdays: "mb-0.5 w-full",
-							weekday:
-								"text-muted-foreground/70 text-[0.65rem] font-medium tracking-[0.08em] uppercase",
-							week: "mt-1 w-full",
+							weekdays: "mb-1 w-full",
+							weekday: "text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase",
+							week: "mt-1.5 w-full",
 							day: "aspect-square w-full p-0.5",
 							today:
 								"rounded-(--cell-radius) font-semibold [&_button]:font-semibold [&_button]:ring-2 [&_button]:ring-inset [&_button]:ring-primary data-[selected=true]:[&_button]:ring-primary-foreground",
@@ -322,86 +347,54 @@ export function EnpAppointmentsCalendar({
 						}}
 					/>
 
-					<div className="mt-3 flex items-center gap-3 text-xs">
-						<div className="text-muted-foreground flex min-w-0 flex-1 items-baseline gap-1.5">
-							<span className="shrink-0 tracking-wide uppercase">Busy days</span>
-							<span className="text-foreground font-semibold tabular-nums">{monthDayCount}</span>
-						</div>
-						<div className="bg-border h-3 w-px shrink-0" aria-hidden />
-						<div className="text-muted-foreground flex min-w-0 flex-1 items-baseline gap-1.5">
-							<span className="shrink-0 tracking-wide uppercase">Sessions</span>
-							<span className="text-foreground font-semibold tabular-nums">
-								{monthSessionCount}
-							</span>
-						</div>
-					</div>
-
-					<div className="text-muted-foreground mt-2 flex flex-col gap-1.5 text-xs">
-						<div className="flex items-center gap-2">
-							<span className="bg-primary size-1 rounded-full" aria-hidden />
-							Notarization session
-						</div>
-						<div className="flex items-center gap-2">
-							<span className="bg-muted-foreground size-1 rounded-full" aria-hidden />
-							Consultation session
-						</div>
-						<div className="flex items-center gap-2">
-							<span
-								className="ring-primary size-3 shrink-0 rounded-[3px] ring-2 ring-inset"
-								aria-hidden
-							/>
-							Outlined day is today
-						</div>
+					<div className="bg-muted/40 mt-5 rounded-xl border px-4 py-3">
+						<p className="text-foreground text-sm font-medium">
+							{monthDayCount === 0
+								? `Nothing scheduled in ${format(month, "MMMM")}`
+								: `${formatCount(monthSessionCount, "session")} · ${formatCount(monthDayCount, "busy day")}`}
+						</p>
+						<ul className="text-muted-foreground mt-3 space-y-2.5 text-sm">
+							<li className="flex items-center gap-2.5">
+								<span className="size-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden />
+								Notarization
+							</li>
+							<li className="flex items-center gap-2.5">
+								<span className="size-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+								Consultation
+							</li>
+							<li className="flex items-center gap-2.5">
+								<span
+									className="ring-primary size-4 shrink-0 rounded-md ring-2 ring-inset"
+									aria-hidden
+								/>
+								Today
+							</li>
+						</ul>
 					</div>
 				</aside>
 
-				<section className="flex min-h-0 min-w-0 flex-col lg:max-h-[min(42rem,75vh)]">
-					<div className="bg-background/50 border-b px-4 py-3 sm:px-5">
-						<div className="flex flex-col gap-3">
-							<div className="flex flex-wrap items-end justify-between gap-3">
-								<div className="min-w-0">
-									<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
-										Selected day
-									</p>
-									<div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-										<h3 className="text-base font-semibold tracking-tight sm:text-lg">
-											{selectedLabel}
-										</h3>
-										{selectedDateLabel ? (
-											<span className="text-muted-foreground text-sm">{selectedDateLabel}</span>
+				<section className="flex min-h-0 min-w-0 flex-col lg:max-h-[min(48rem,80vh)]">
+					<div className="bg-background/50 border-b px-4 py-2.5 sm:px-5">
+						<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+							<div className="min-w-0">
+								<div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+									<p className="text-muted-foreground text-xs font-medium">Selected day</p>
+									<h3 className="text-base font-semibold tracking-tight sm:text-lg">
+										{selectedHeading}
+										{selectedYear ? (
+											<span className="text-muted-foreground font-normal"> {selectedYear}</span>
 										) : null}
-									</div>
+									</h3>
 								</div>
-								<div className="flex flex-wrap items-center gap-1.5">
-									<Badge variant="secondary" className="font-medium tabular-nums">
-										{selectedDayAppointments.length} session
-										{selectedDayAppointments.length === 1 ? "" : "s"}
-									</Badge>
-									{consultationCount > 0 ? (
-										<Badge variant="outline" className="font-normal">
-											{consultationCount} Consultation
-										</Badge>
-									) : null}
-									{notarizationCount > 0 && consultationCount > 0 ? (
-										<Badge variant="outline" className="font-normal">
-											{notarizationCount} Notarization
-										</Badge>
-									) : null}
-									{inPersonCount > 0 ? (
-										<Badge variant="outline" className="font-normal">
-											{inPersonCount} {SESSION_MODE_LABELS.in_person}
-										</Badge>
-									) : null}
-									{remoteCount > 0 ? (
-										<Badge variant="outline" className="font-normal">
-											{remoteCount} {SESSION_MODE_LABELS.remote}
-										</Badge>
-									) : null}
-								</div>
+								<p className="text-muted-foreground mt-0.5 text-xs sm:text-sm">
+									{daySummaryParts.length > 0
+										? daySummaryParts.join(" · ")
+										: "No sessions on this day"}
+								</p>
 							</div>
 
 							{hasDaySessions ? (
-								<div className="relative max-w-md">
+								<div className="relative w-full max-w-sm shrink-0 sm:max-w-xs">
 									<HugeiconsIcon
 										icon={SearchIcon}
 										strokeWidth={2}
@@ -411,7 +404,7 @@ export function EnpAppointmentsCalendar({
 										value={search}
 										onChange={event => setSearch(event.target.value)}
 										placeholder="Search client, document, or status…"
-										className="h-9 pl-8"
+										className="h-9 pl-8 text-sm"
 										aria-label="Search sessions on this day"
 									/>
 								</div>
@@ -419,19 +412,19 @@ export function EnpAppointmentsCalendar({
 						</div>
 					</div>
 
-					<div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 sm:p-4">
+					<div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
 						{!hasDaySessions ? (
-							<div className="from-muted/40 to-muted/10 flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
-								<p className="text-sm font-medium">No sessions this day</p>
-								<p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
-									Choose a day with a marker on the calendar to review your scheduled sessions.
+							<div className="from-muted/40 to-muted/10 flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
+								<p className="text-base font-medium">No sessions this day</p>
+								<p className="text-muted-foreground mt-2 max-w-sm text-sm leading-relaxed">
+									Choose a day with a colored dot on the calendar to review scheduled sessions.
 								</p>
 							</div>
 						) : !hasSearchResults ? (
-							<div className="from-muted/40 to-muted/10 flex min-h-32 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
-								<p className="text-sm font-medium">No matching sessions</p>
-								<p className="text-muted-foreground mt-1 max-w-xs text-xs leading-relaxed">
-									Try another search term, or clear the search to see all sessions on this day.
+							<div className="from-muted/40 to-muted/10 flex min-h-40 flex-col items-center justify-center rounded-xl border border-dashed bg-gradient-to-b px-6 text-center">
+								<p className="text-base font-medium">No matching sessions</p>
+								<p className="text-muted-foreground mt-2 max-w-sm text-sm leading-relaxed">
+									Try another search term, or clear the search to see all sessions for this day.
 								</p>
 							</div>
 						) : (
@@ -439,6 +432,7 @@ export function EnpAppointmentsCalendar({
 								<AppointmentRow
 									key={appointment.id}
 									appointment={toRowAppointment(appointment)}
+									variant="calendar"
 									onConfirm={onConfirm}
 									onSendQuote={onSendQuote}
 									onCancel={onCancel}
@@ -451,7 +445,7 @@ export function EnpAppointmentsCalendar({
 					</div>
 
 					{hasSearchResults && totalPages > 1 ? (
-						<div className="bg-background/60 border-t px-4 py-3 sm:px-5">
+						<div className="bg-background/60 border-t px-5 py-4 sm:px-6">
 							<AppointmentsListPagination
 								page={safePage}
 								limit={DAY_PAGE_SIZE}

@@ -58,12 +58,7 @@ export function IenAttestationPrompt({
 			)}
 		>
 			<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
-				<p
-					className={cn(
-						"font-medium",
-						isBanner ? "text-sm" : compact ? "text-xs" : "text-sm"
-					)}
-				>
+				<p className={cn("font-medium", isBanner ? "text-sm" : compact ? "text-xs" : "text-sm")}>
 					Notarial acknowledgment ({roleLabel})
 				</p>
 				{documentTitle && !hideDocumentTitle ? (
