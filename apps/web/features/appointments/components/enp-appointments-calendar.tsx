@@ -307,11 +307,11 @@ export function EnpAppointmentsCalendar({
 						}}
 						modifiersClassNames={{
 							sessionNotarization:
-								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:after:bg-primary-foreground",
+								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:after:bg-sky-200",
 							sessionConsultation:
-								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-violet-500 after:content-[''] data-[selected-single=true]:after:bg-primary-foreground/80",
+								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-amber-500 after:content-[''] data-[selected-single=true]:after:bg-amber-200",
 							sessionMixed:
-								"relative before:absolute before:bottom-1.5 before:left-[calc(50%-0.28rem)] before:z-20 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-violet-500 before:content-[''] after:absolute after:bottom-1.5 after:left-[calc(50%+0.28rem)] after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-primary after:content-[''] data-[selected-single=true]:before:bg-primary-foreground/80 data-[selected-single=true]:after:bg-primary-foreground",
+								"relative before:absolute before:bottom-1.5 before:left-[calc(50%-0.28rem)] before:z-20 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-amber-500 before:content-[''] after:absolute after:bottom-1.5 after:left-[calc(50%+0.28rem)] after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:before:bg-amber-200 data-[selected-single=true]:after:bg-sky-200",
 						}}
 						className={cn(
 							"mx-auto w-full max-w-md bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(11)] lg:max-w-none",
@@ -356,25 +356,19 @@ export function EnpAppointmentsCalendar({
 						</p>
 						<ul className="text-muted-foreground mt-3 space-y-2.5 text-sm">
 							<li className="flex items-center gap-2.5">
-								<span className="bg-primary size-2.5 shrink-0 rounded-full" aria-hidden />
-								<span>
-									<span className="text-foreground font-medium">Blue dot</span> — notarization
-								</span>
+								<span className="size-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden />
+								Notarization
 							</li>
 							<li className="flex items-center gap-2.5">
-								<span className="size-2.5 shrink-0 rounded-full bg-violet-500" aria-hidden />
-								<span>
-									<span className="text-foreground font-medium">Purple dot</span> — consultation
-								</span>
+								<span className="size-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+								Consultation
 							</li>
 							<li className="flex items-center gap-2.5">
 								<span
 									className="ring-primary size-4 shrink-0 rounded-md ring-2 ring-inset"
 									aria-hidden
 								/>
-								<span>
-									<span className="text-foreground font-medium">Outline</span> — today
-								</span>
+								Today
 							</li>
 						</ul>
 					</div>
