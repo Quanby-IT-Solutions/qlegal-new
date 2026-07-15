@@ -64,7 +64,10 @@ import {
 } from "@repo/db/schema"
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
-import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import {
+	DoconchainProjectProvisionService,
+	resolveDoconchainDocumentPassword,
+} from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
 import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
@@ -4949,7 +4952,8 @@ export class AppointmentsService {
 
 	/**
 	 * Mint DocOnChain token for the uploading ENP email, create project from PDF, persist uuid on quicksign_projects.
-	 * `appointment_id` is left null so multiple meeting instruments per appointment are allowed (unique is per appointment on that column).
+	 * Always assigns `appointmentId` so multi-document sessions sync every instrument into the notarial book.
+	 * Always persists a non-empty `documentPassword` so sealed View/Download open-password is consistent.
 	 */
 	private async ensureDoconchainProjectForMeetingDocument(args: {
 		appointmentId: string
@@ -4976,6 +4980,8 @@ export class AppointmentsService {
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				signingMode: quicksignProjects.signingMode,
 				documentPassword: quicksignProjects.documentPassword,
+				plotCompletedAt: quicksignProjects.plotCompletedAt,
+				appointmentId: quicksignProjects.appointmentId,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -4987,7 +4993,34 @@ export class AppointmentsService {
 			.limit(1)
 
 		if (existingQs?.doconchainProjectUuid?.trim()) {
-			return fileObjectId
+			const hasPassword = Boolean(existingQs.documentPassword?.trim())
+			const needsAppointmentLink = existingQs.appointmentId !== args.appointmentId
+			const mustRecreateForPassword = !hasPassword && !existingQs.plotCompletedAt
+
+			if (!mustRecreateForPassword) {
+				if (!hasPassword) {
+					this.log.warn(
+						`Meeting DC project missing document_password after plot file=${fileObjectId} — sealed PDF may open without a password`
+					)
+				}
+				if (needsAppointmentLink || !hasPassword) {
+					const password =
+						existingQs.documentPassword?.trim() || resolveDoconchainDocumentPassword()
+					await db
+						.update(quicksignProjects)
+						.set({
+							...(needsAppointmentLink ? { appointmentId: args.appointmentId } : {}),
+							...(!hasPassword ? { documentPassword: password } : {}),
+							updatedAt: new Date(),
+						})
+						.where(eq(quicksignProjects.id, existingQs.id))
+				}
+				return fileObjectId
+			}
+
+			this.log.warn(
+				`Meeting DC project missing document_password before plot — recreating file=${fileObjectId}`
+			)
 		}
 
 		const [linkedReview] = await db
@@ -5005,7 +5038,11 @@ export class AppointmentsService {
 		const subOrgIds = await this.resolveSubOrgIdsForEnp(args.ctx, args.enpUserId)
 
 		try {
-			let uuid = existingQs?.doconchainProjectUuid?.trim()
+			const recreateMissingPassword =
+				Boolean(existingQs?.doconchainProjectUuid?.trim()) &&
+				!existingQs?.documentPassword?.trim() &&
+				!existingQs?.plotCompletedAt
+			let uuid = recreateMissingPassword ? undefined : existingQs?.doconchainProjectUuid?.trim()
 			let documentPassword = existingQs?.documentPassword?.trim() || null
 			if (!uuid) {
 				const created = await createDoconchainProjectWithEnbStamp(
@@ -5022,7 +5059,8 @@ export class AppointmentsService {
 						signingMode: isPreSigned ? "pre_signed" : "live",
 						appointmentId: args.appointmentId,
 						creatorAsViewer: false,
-						documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
+						documentPassword:
+							args.documentPassword ?? existingQs?.documentPassword ?? undefined,
 					}
 				)
 				uuid = created.uuid
@@ -5032,11 +5070,30 @@ export class AppointmentsService {
 			const now = new Date()
 			const qsDescription = meetingQuickSignDescription(args.documentType, args.feePhp)
 			if (existingQs) {
+				if (recreateMissingPassword) {
+					await db
+						.update(quicksignProjects)
+						.set({
+							doconchainProjectUuid: uuid,
+							documentPassword,
+							appointmentId: args.appointmentId,
+							title: args.documentName,
+							description: qsDescription,
+							signingMode,
+							status: "draft",
+							plotCompletedAt: null,
+							updatedAt: now,
+						})
+						.where(eq(quicksignProjects.id, existingQs.id))
+					return fileObjectId
+				}
+
 				const [updated] = await db
 					.update(quicksignProjects)
 					.set({
 						doconchainProjectUuid: uuid,
 						documentPassword: documentPassword ?? existingQs.documentPassword,
+						appointmentId: args.appointmentId,
 						title: args.documentName,
 						description: qsDescription,
 						signingMode,
@@ -5067,7 +5124,7 @@ export class AppointmentsService {
 				doconchainProjectUuid: uuid,
 				documentPassword,
 				plotCompletedAt: null,
-				appointmentId: null,
+				appointmentId: args.appointmentId,
 				expiresAt: new Date(now.getTime() + 14 * 86400000),
 				createdAt: now,
 				updatedAt: now,

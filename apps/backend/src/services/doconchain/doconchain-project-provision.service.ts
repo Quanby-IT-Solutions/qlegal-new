@@ -15,7 +15,9 @@ import {
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
-import { generateDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
+import {
+	resolveDoconchainDocumentPassword,
+} from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
 
@@ -23,6 +25,8 @@ export type DoconchainProjectCreateResult = {
 	uuid: string
 	documentPassword: string
 }
+
+export { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 function pdfFilenameForDoconchain(name: string): string {
 	const base = name.trim() || "document"
@@ -150,6 +154,8 @@ export class DoconchainProjectProvisionService {
 			allowMock: devMock || !this.dc.isConfigured(),
 		}
 		const maxCreateAttempts = 3
+		// One password for the whole create/retry series so DC + our DB never drift across attempts.
+		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
 			if (attempt > 0) {
@@ -159,10 +165,6 @@ export class DoconchainProjectProvisionService {
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}
-			const documentPassword =
-				args.documentPassword?.trim() ||
-				env.DOCONCHAIN_DOCUMENT_PASSWORD?.trim() ||
-				generateDoconchainDocumentPassword()
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
 				pdf,
@@ -188,7 +190,7 @@ export class DoconchainProjectProvisionService {
 					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
 				} else {
 					this.log.debug(
-						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"}`
+						`DC project created ${args.logContext} uuid=…${uuid.slice(-12)} email=${enp.email} apiIntegrated=${apiIntegrated ?? "unknown"} password=set`
 					)
 				}
 				return { uuid, documentPassword }

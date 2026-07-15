@@ -504,9 +504,12 @@ export class DoconchainAdapterService {
 			type: args.projectType ?? "DOCUMENT",
 		}
 		const documentPassword = args.documentPassword?.trim()
-		if (documentPassword) {
-			fields.document_password = documentPassword
+		if (!documentPassword) {
+			throw new Error(
+				"DocOnChain create-project requires a non-empty document_password for the sealed PDF."
+			)
 		}
+		fields.document_password = documentPassword
 
 		const body = buildMultipartBody(boundary, fields, {
 			file: { filename: args.filename, contentType: "application/pdf", data: args.pdf },

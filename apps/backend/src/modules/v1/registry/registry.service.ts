@@ -92,6 +92,7 @@ import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain
 
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
 import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -3328,6 +3329,10 @@ export class RegistryService {
 		return this.pickCanonicalRegistryActRow(matches)
 	}
 
+	/**
+	 * Match a registry act to one meeting document on an appointment.
+	 * Never reuse another document's act — multi-document REN/IEN meetings must get one act per file.
+	 */
 	private async findRegistryActForAppointmentDocument(
 		appointmentId: string,
 		documentFileId: string
@@ -3337,17 +3342,7 @@ export class RegistryService {
 			.from(registryActs)
 			.where(eq(registryActs.appointmentId, appointmentId))
 
-		if (actRows.length === 0) return null
-
-		const byParsedFileId = actRows.find(
-			row => parseRegistryActDescription(row.description).documentFileObjectId === documentFileId
-		)
-		if (byParsedFileId) return byParsedFileId
-
-		if (actRows.length === 1) return actRows[0] ?? null
-
-		const byDescriptionContains = actRows.find(row => row.description?.includes(documentFileId))
-		return byDescriptionContains ?? null
+		return selectRegistryActRowForMeetingDocument(actRows, documentFileId)
 	}
 
 	/** Map `{appointmentId}:{documentFileId}` → compliance entry label for CTC prefill. */
@@ -3380,15 +3375,8 @@ export class RegistryService {
 			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
 			if (actRowsForApt.length === 0) continue
 
-			const byParsedFileId = actRowsForApt.find(
-				row =>
-					parseRegistryActDescription(row.description).documentFileObjectId === pair.documentFileId
-			)
 			const act =
-				byParsedFileId ??
-				(actRowsForApt.length === 1 ? actRowsForApt[0] : null) ??
-				actRowsForApt.find(row => row.description?.includes(pair.documentFileId)) ??
-				null
+				selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
 			if (!act) continue
 
 			const label = formatEnbEntryRequested({

@@ -3,9 +3,18 @@
 import * as React from "react"
 import type { Route } from "next"
 
-import type { LobbyCheckResult, UserProfile } from "@repo/contracts"
+import type { Appointment, LobbyCheckResult, UserProfile } from "@repo/contracts"
 
 import { useLobbyCheckQuery } from "@/features/appointments/api/session-guest.hooks"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import {
+	RenSessionAttestationPanel,
+	useRenLobbyAttestationState,
+} from "@/features/appointments/components/ren-session-attestation-panel"
+import {
+	renSessionAttestationRequired,
+	roleNeedsRenAttestation,
+} from "@/features/appointments/lib/ren-session-attestation"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
@@ -38,6 +47,8 @@ export function GuestMeetingPrejoinChecks({
 		appointmentId,
 		guestInviteToken,
 	})
+	const aptQ = useAppointmentQuery(appointmentId)
+	const apt = aptQ.data as Appointment | undefined
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const ok = lobbyOk(lobbyQ.data)
@@ -45,9 +56,22 @@ export function GuestMeetingPrejoinChecks({
 	const [localKycOk, setLocalKycOk] = React.useState(false)
 
 	const intendedRole = ok?.guestIntendedRole
+	const attestationRole = intendedRole === "witness" ? "witness" : "principal"
 	const witnessInvite = intendedRole === "witness" || intendedRole === undefined
 	const kycComplete = ok?.guestKycComplete === true || localKycOk
 	const livenessComplete = ok?.guestLivenessComplete === true || localLivenessOk
+
+	const attestationNeeded = Boolean(
+		apt &&
+			renSessionAttestationRequired(apt) &&
+			roleNeedsRenAttestation({
+				role: attestationRole,
+				notarizationType: apt.notarizationType,
+			})
+	)
+	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
+		useRenLobbyAttestationState(appointmentId, attestationRole, attestationNeeded)
+	const attestationOk = !attestationNeeded || attestationAcknowledged
 
 	const refreshLobby = React.useCallback(() => {
 		void lobbyQ.refetch()
@@ -59,10 +83,10 @@ export function GuestMeetingPrejoinChecks({
 	}, [ok?.guestKycComplete, ok?.guestLivenessComplete])
 
 	React.useEffect(() => {
-		onAllStepsReady(kycComplete && livenessComplete && geoOk)
-	}, [kycComplete, geoOk, livenessComplete, onAllStepsReady])
+		onAllStepsReady(kycComplete && livenessComplete && geoOk && attestationOk)
+	}, [attestationOk, kycComplete, geoOk, livenessComplete, onAllStepsReady])
 
-	if (lobbyQ.isLoading || profileQ.isLoading) {
+	if (lobbyQ.isLoading || profileQ.isLoading || aptQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
 	}
 
@@ -85,7 +109,7 @@ export function GuestMeetingPrejoinChecks({
 			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
 				{witnessInvite
-					? "Complete identity verification, liveness, and location here — then you will enter the meeting automatically."
+					? "Complete identity verification, acknowledgment, liveness, and location here — then you will enter the meeting automatically."
 					: "Complete the checks below, then you will enter the meeting automatically."}
 			</p>
 
@@ -111,12 +135,27 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			<LobbyLocationBlocker
-				appointmentId={appointmentId}
-				role="guest_signer"
-				livenessVerified={kycComplete && livenessComplete}
-				onVerifiedChange={onGeoVerifiedChange}
-			/>
+			{kycComplete && livenessComplete && attestationNeeded && apt ? (
+				<RenSessionAttestationPanel
+					appointmentId={appointmentId}
+					role={attestationRole}
+					notarizationType={apt.notarizationType}
+					sessionMode={apt.sessionMode}
+					signingMode="live"
+					acknowledged={attestationAcknowledged}
+					onAcknowledgedChange={onAttestationChange}
+					compact
+				/>
+			) : null}
+
+			{kycComplete && livenessComplete && attestationOk ? (
+				<LobbyLocationBlocker
+					appointmentId={appointmentId}
+					role="guest_signer"
+					livenessVerified
+					onVerifiedChange={onGeoVerifiedChange}
+				/>
+			) : null}
 
 			{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}
 

@@ -33,7 +33,10 @@ import {
 	isDoconchainProjectCompleted,
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
-import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
+import {
+	DoconchainProjectProvisionService,
+	resolveDoconchainDocumentPassword,
+} from "@/services/doconchain/doconchain-project-provision.service"
 import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
@@ -274,8 +277,19 @@ export class MeetingSignersService {
 			})
 		}
 
-		const userMeta = await this.loadSignerUserMeta(signers.map(s => s.userId))
-		for (const s of signers) {
+		// ENP/notary always signs last — ignore client-provided notarial order.
+		const orderedSigners = preSignedEnpOnly
+			? [{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole }]
+			: [
+					...nonEnp.map(s => ({
+						userId: s.userId,
+						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+					})),
+					{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole },
+				]
+
+		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
+		for (const s of orderedSigners) {
 			if (!userMeta.has(s.userId)) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Each signer must have a profile with email before assignment",
@@ -303,7 +317,7 @@ export class MeetingSignersService {
 			)
 
 		let order = 1
-		for (const s of signers) {
+		for (const s of orderedSigners) {
 			const role: MeetingSignerRole =
 				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
 			const preSignedPrincipalAlreadySigned =
@@ -325,7 +339,7 @@ export class MeetingSignersService {
 		await db.delete(quicksignSigners).where(eq(quicksignSigners.projectId, quicksignProject.id))
 
 		order = 1
-		for (const s of signers) {
+		for (const s of orderedSigners) {
 			const meta = userMeta.get(s.userId)
 			if (!meta) continue
 			await db.insert(quicksignSigners).values({
@@ -341,7 +355,7 @@ export class MeetingSignersService {
 		}
 
 		this.log.debug(
-			`setMeetingDocumentSigners appointment=${apt.id} document=${documentId} count=${signers.length}`
+			`setMeetingDocumentSigners appointment=${apt.id} document=${documentId} count=${orderedSigners.length}`
 		)
 
 		if (!isPreSigned && hadPlotted && options?.preservePlottedProject) {
@@ -351,7 +365,7 @@ export class MeetingSignersService {
 					message: "DocOnChain project is required before sending signing links",
 				})
 			}
-			const signersForDc = signers.map(s => ({
+			const signersForDc = orderedSigners.map(s => ({
 				userId: s.userId,
 				role: s.role as MeetingSignerRole,
 			}))
@@ -1172,6 +1186,12 @@ export class MeetingSignersService {
 			enpUserId: apt.enpUserId,
 		})
 
+		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
+			apt,
+			documentFileId: documentId,
+			signerUserId: ctx.userId,
+		})
+
 		const enp = await this.loadEnpRow(apt.enpUserId)
 		if (!enp?.email) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -1249,6 +1269,12 @@ export class MeetingSignersService {
 			documentId,
 			signerUserId: ctx.userId,
 			enpUserId: apt.enpUserId,
+		})
+
+		await this.ienAttestation.assertUserAttestationBeforeMeetingSign({
+			apt,
+			documentFileId: documentId,
+			signerUserId: ctx.userId,
 		})
 
 		const enp = await this.loadEnpRow(apt.enpUserId)
@@ -2461,7 +2487,7 @@ export class MeetingSignersService {
 				signingMode: qsRow?.signingMode ?? (stampLayout === "presigned" ? "pre_signed" : "live"),
 				appointmentId: args.apt.id,
 				creatorAsViewer: false,
-				documentPassword: qsRow?.documentPassword ?? undefined,
+				documentPassword: qsRow?.documentPassword?.trim() || resolveDoconchainDocumentPassword(),
 			}
 		)
 

@@ -460,7 +460,13 @@ function DocumentInstrumentCard({
 	enpUserId: string | undefined
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
-	documentSigning: ReturnType<typeof useDocumentSigning>
+	documentSigning: Omit<ReturnType<typeof useDocumentSigning>, "handleSignClick"> & {
+		handleSignClick: (
+			email: string,
+			documentId: string,
+			role?: import("@repo/contracts").IenAttestationRole
+		) => void
+	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
 	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
 	/** Clients/witnesses: hide notarized view/download until session payment succeeds. */
@@ -1122,7 +1128,13 @@ export function SessionDocumentsPanel({
 	isClient: boolean
 	isGuestParticipant?: boolean
 	paymentStatus?: MeetingPaymentStatus
-	documentSigning: ReturnType<typeof useDocumentSigning>
+	documentSigning: Omit<ReturnType<typeof useDocumentSigning>, "handleSignClick"> & {
+		handleSignClick: (
+			email: string,
+			documentId: string,
+			role?: import("@repo/contracts").IenAttestationRole
+		) => void
+	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)

@@ -13,6 +13,7 @@ import {
 	requiresNotarialAttestation,
 	type Appointment,
 	type AppointmentAttachment,
+	type IenAttestationRole,
 	type JoinTokenPayload,
 	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
@@ -60,6 +61,14 @@ import { useDocumentSigning } from "@/features/appointments/api/use-document-sig
 import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plotting"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
+import {
+	readRenLobbyAttestationAck,
+	renLobbyAttestationStorageKey,
+	renSessionAttestationRequired,
+	resolveRenAttestationText,
+	roleNeedsRenAttestation,
+	writeRenLobbyAttestationAck,
+} from "@/features/appointments/lib/ren-session-attestation"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
@@ -161,7 +170,21 @@ export function AppointmentMeetingContent({
 	const [enpAttestationOpen, setEnpAttestationOpen] = React.useState(false)
 	const [enpAttestationAcknowledged, setEnpAttestationAcknowledged] = React.useState(false)
 	const [isSubmittingEnpAttestation, setIsSubmittingEnpAttestation] = React.useState(false)
+	const [signAttestationOpen, setSignAttestationOpen] = React.useState(false)
+	const [signAttestationAcknowledged, setSignAttestationAcknowledged] = React.useState(false)
+	const [isSubmittingSignAttestation, setIsSubmittingSignAttestation] = React.useState(false)
+	const pendingSignAttestationRef = React.useRef<{
+		email: string
+		documentId: string
+		role: IenAttestationRole
+	} | null>(null)
+	const [pendingSignAttestation, setPendingSignAttestation] = React.useState<{
+		email: string
+		documentId: string
+		role: IenAttestationRole
+	} | null>(null)
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
+	const recordSignAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbSigningStatus = enbSigningData?.status ?? apt?.enbSigningStatus ?? "not_started"
@@ -296,6 +319,7 @@ export function AppointmentMeetingContent({
 	const attestationRequired = apt
 		? requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 		: false
+	const renMeetingAttestationActive = Boolean(apt && renSessionAttestationRequired(apt))
 	const enpAttestationText = React.useMemo(() => {
 		if (!apt) return ""
 		return (
@@ -306,6 +330,102 @@ export function AppointmentMeetingContent({
 			}) ?? ""
 		)
 	}, [apt])
+
+	const signAttestationDocumentName = React.useMemo(() => {
+		if (!pendingSignAttestation) return null
+		const rows = (attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+		return (
+			rows.find(r => r.fileObjectId === pendingSignAttestation.documentId)?.documentName?.trim() ||
+			null
+		)
+	}, [attachmentsQ.data, pendingSignAttestation])
+
+	const signAttestationText = React.useMemo(() => {
+		if (!apt || !pendingSignAttestation) return ""
+		const rows = (attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
+		const attachment = rows.find(r => r.fileObjectId === pendingSignAttestation.documentId)
+		const signingMode = attachment?.signingMode === "pre_signed" ? "pre_signed" : "live"
+		return resolveRenAttestationText({
+			notarizationType: apt.notarizationType,
+			sessionMode: apt.sessionMode,
+			role: pendingSignAttestation.role,
+			signingMode,
+		})
+	}, [apt, attachmentsQ.data, pendingSignAttestation])
+
+	const gatedDocumentSigning = React.useMemo(
+		() => ({
+			...documentSigning,
+			handleSignClick: (email: string, documentId: string, role: IenAttestationRole = "principal") => {
+				void (async () => {
+					if (
+						!apt ||
+						!renMeetingAttestationActive ||
+						!roleNeedsRenAttestation({
+							role,
+							notarizationType: apt.notarizationType,
+						})
+					) {
+						await documentSigning.handleSignClick(email, documentId, role)
+						return
+					}
+
+					const storageKey = renLobbyAttestationStorageKey(appointmentId, role)
+					const lobbyAcked = readRenLobbyAttestationAck(storageKey)
+
+					if (lobbyAcked) {
+						try {
+							await recordSignAttestation.mutateAsync({
+								id: appointmentId,
+								documentFileId: documentId,
+								role,
+								acknowledged: true,
+							})
+							await documentSigning.handleSignClick(email, documentId, role)
+							return
+						} catch (e) {
+							toast.error(
+								getOrpcMutationErrorMessage(e, "Could not record your notarial acknowledgment.")
+							)
+							return
+						}
+					}
+
+					pendingSignAttestationRef.current = { email, documentId, role }
+					setPendingSignAttestation({ email, documentId, role })
+					setSignAttestationAcknowledged(false)
+					setSignAttestationOpen(true)
+				})()
+			},
+		}),
+		[
+			appointmentId,
+			apt,
+			documentSigning,
+			recordSignAttestation,
+			renMeetingAttestationActive,
+		]
+	)
+
+	async function recordEnpAttestationsForDocuments(): Promise<boolean> {
+		const documentIds = ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
+			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
+			.map(a => a.fileObjectId)
+		if (!documentIds.length) {
+			toast.error("No session documents found for notarial acknowledgment.")
+			return false
+		}
+		for (const documentFileId of documentIds) {
+			await recordEnpAttestation.mutateAsync({
+				id: appointmentId,
+				documentFileId,
+				role: "enp",
+				acknowledged: true,
+			})
+		}
+		writeRenLobbyAttestationAck(renLobbyAttestationStorageKey(appointmentId, "enp"), true)
+		return true
+	}
 
 	React.useEffect(() => {
 		const off = subscribeQlegalEvent("appointments:updated", p => {
@@ -506,6 +626,26 @@ export function AppointmentMeetingContent({
 
 	async function onCompleteNotarization() {
 		if (attestationRequired && enbSigningStatus === "not_started") {
+			const lobbyAcked = readRenLobbyAttestationAck(
+				renLobbyAttestationStorageKey(appointmentId, "enp")
+			)
+			if (lobbyAcked) {
+				setIsSubmittingEnpAttestation(true)
+				try {
+					if (!(await recordEnpAttestationsForDocuments())) return
+					await runStartEnbSigning()
+				} catch (e) {
+					toast.error(
+						getOrpcMutationErrorMessage(
+							e,
+							"Could not start ENB signing. At least one principal must finish signing the document first."
+						)
+					)
+				} finally {
+					setIsSubmittingEnpAttestation(false)
+				}
+				return
+			}
 			setEnpAttestationAcknowledged(false)
 			setEnpAttestationOpen(true)
 			return
@@ -526,24 +666,9 @@ export function AppointmentMeetingContent({
 	async function onConfirmEnpAttestation() {
 		if (!enpAttestationAcknowledged) return
 
-		const documentIds = ((attachmentsQ.data as AppointmentAttachment[] | undefined) ?? [])
-			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
-			.map(a => a.fileObjectId)
-		if (!documentIds.length) {
-			toast.error("No session documents found for notarial acknowledgment.")
-			return
-		}
-
 		setIsSubmittingEnpAttestation(true)
 		try {
-			for (const documentFileId of documentIds) {
-				await recordEnpAttestation.mutateAsync({
-					id: appointmentId,
-					documentFileId,
-					role: "enp",
-					acknowledged: true,
-				})
-			}
+			if (!(await recordEnpAttestationsForDocuments())) return
 			setEnpAttestationOpen(false)
 			setEnpAttestationAcknowledged(false)
 			await runStartEnbSigning()
@@ -551,6 +676,34 @@ export function AppointmentMeetingContent({
 			toast.error(getOrpcMutationErrorMessage(e, "Could not record your acknowledgment."))
 		} finally {
 			setIsSubmittingEnpAttestation(false)
+		}
+	}
+
+	async function onConfirmSignAttestation() {
+		const pending = pendingSignAttestationRef.current ?? pendingSignAttestation
+		if (!pending || !signAttestationAcknowledged) return
+
+		setIsSubmittingSignAttestation(true)
+		try {
+			await recordSignAttestation.mutateAsync({
+				id: appointmentId,
+				documentFileId: pending.documentId,
+				role: pending.role,
+				acknowledged: true,
+			})
+			writeRenLobbyAttestationAck(
+				renLobbyAttestationStorageKey(appointmentId, pending.role),
+				true
+			)
+			setSignAttestationOpen(false)
+			setPendingSignAttestation(null)
+			pendingSignAttestationRef.current = null
+			setSignAttestationAcknowledged(false)
+			await documentSigning.handleSignClick(pending.email, pending.documentId, pending.role)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not record your acknowledgment."))
+		} finally {
+			setIsSubmittingSignAttestation(false)
 		}
 	}
 
@@ -986,7 +1139,7 @@ export function AppointmentMeetingContent({
 											isClient={isClient}
 											isGuestParticipant={isGuestParticipant}
 											paymentStatus={paymentStatus}
-											documentSigning={documentSigning}
+											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
 										/>
 									</TabsContent>
@@ -1074,6 +1227,27 @@ export function AppointmentMeetingContent({
 				confirmLabel="Complete notarization"
 				description="After at least one principal has signed the document, confirm the legal statement below to open notarial book signing. Party DocOnChain signatures are recorded on the book automatically when you seal as ENP."
 				onConfirm={() => void onConfirmEnpAttestation()}
+			/>
+
+			<NotarialAttestationDialog
+				open={signAttestationOpen}
+				onOpenChange={open => {
+					if (!open && !isSubmittingSignAttestation) {
+						setSignAttestationOpen(false)
+						setPendingSignAttestation(null)
+						pendingSignAttestationRef.current = null
+						setSignAttestationAcknowledged(false)
+					}
+				}}
+				role={pendingSignAttestation?.role ?? "principal"}
+				notarizationType={apt?.notarizationType ?? "acknowledgment"}
+				attestationText={signAttestationText}
+				documentName={signAttestationDocumentName}
+				acknowledged={signAttestationAcknowledged}
+				onAcknowledgedChange={setSignAttestationAcknowledged}
+				isSubmitting={isSubmittingSignAttestation}
+				confirmLabel="Continue to sign"
+				onConfirm={() => void onConfirmSignAttestation()}
 			/>
 
 			{!ienLiveUsesDoconchainPrincipalSignature ? (
