@@ -40,6 +40,18 @@ export const NOTARIAL_ACT_ATTESTATION_LABELS: Record<NotarialAttestationActType,
 	signature_witnessing: "Signature witnessing",
 }
 
+/** Book-entry confirmation, distinct from act-specific pre-sign attestations. */
+export const ENB_SIGNATURE_ACK_TEXT =
+	"I acknowledge that the foregoing entry in the Electronic Notarial Book is true and correct, and I electronically sign this entry through the Electronic Notarization Facility (ENF)."
+
+export function enbSignatureAckTextFor(args: {
+	notarizationType: NotarialAttestationActType
+	role: Extract<IenAttestationRole, "principal" | "witness">
+}): string {
+	void args
+	return ENB_SIGNATURE_ACK_TEXT
+}
+
 export function notarialActAttestationHeading(args: {
 	notarizationType: NotarialAttestationActType
 	role: IenAttestationRole
