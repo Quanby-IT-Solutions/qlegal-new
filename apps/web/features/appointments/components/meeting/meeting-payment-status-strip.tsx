@@ -37,8 +37,11 @@ export function MeetingPaymentStatusStrip({
 				<p className="font-medium">
 					{role === "enp" ? (
 						<>
-							Client payment received ({formatFeePhp(paymentStatus.totalFeePhp)}). You can end the
-							session when ready.
+							Client payment received ({formatFeePhp(paymentStatus.totalFeePhp)}
+							{paymentStatus.walletAppliedPhp
+								? ` · ₱${paymentStatus.walletAppliedPhp.toLocaleString("en-PH")} from QLegal Wallet`
+								: ""}
+							). You can end the session when ready.
 						</>
 					) : (
 						<>Payment complete ({formatFeePhp(paymentStatus.totalFeePhp)}).</>
@@ -48,13 +51,22 @@ export function MeetingPaymentStatusStrip({
 				<p>
 					<span className="font-medium">Awaiting client payment</span>
 					{" — "}
-					{formatFeePhp(paymentStatus.totalFeePhp)} due via QRPH (Payment tab on the client&apos;s
-					screen).
+					{formatFeePhp(
+						typeof paymentStatus.amountDuePhp === "number"
+							? paymentStatus.amountDuePhp
+							: paymentStatus.totalFeePhp
+					)}{" "}
+					due via QRPH (Payment tab on the client&apos;s screen).
 				</p>
 			) : (
 				<p>
 					<span className="font-medium">Payment required:</span>{" "}
-					{formatFeePhp(paymentStatus.totalFeePhp)}. Open the Payment tab to pay via QRPH.
+					{formatFeePhp(
+						typeof paymentStatus.amountDuePhp === "number"
+							? paymentStatus.amountDuePhp
+							: paymentStatus.totalFeePhp
+					)}
+					. Open the Payment tab to pay via QRPH.
 				</p>
 			)}
 		</div>

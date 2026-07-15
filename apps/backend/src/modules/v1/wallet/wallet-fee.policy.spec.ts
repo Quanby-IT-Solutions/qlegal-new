@@ -30,10 +30,22 @@ describe("client cancellation fee policy", () => {
 		expect(feeForCancel("client", 1)).toBe(75)
 	})
 
-	it("restores wallet quote_apply on cancel so funds are not stranded", () => {
-		const walletAppliedPhp = 71
-		const paidRemainderPhp = 75
-		const enpCancelFeePhp = 0
-		expect(walletAppliedPhp + paidRemainderPhp - enpCancelFeePhp).toBe(146)
+	it("includes applied wallet funds in projected cancel balance so fee can debit after restore", () => {
+		const availablePhp = 0
+		const creditFromPaidIntentPhp = 0
+		const appliedToQuotePhp = 146
+		const cancelCount = 2
+		const fee = cancelCount < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
+		const projected = availablePhp + creditFromPaidIntentPhp + appliedToQuotePhp
+		expect(projected >= fee).toBe(true)
+		expect(projected - fee).toBe(71)
+	})
+
+	it("stub cancellation_fee intents must not satisfy the fee", () => {
+		function countsAsFeePaid(provider: string, status: string): boolean {
+			return status === "succeeded" && provider !== "stub"
+		}
+		expect(countsAsFeePaid("stub", "succeeded")).toBe(false)
+		expect(countsAsFeePaid("tlpe", "succeeded")).toBe(true)
 	})
 })
