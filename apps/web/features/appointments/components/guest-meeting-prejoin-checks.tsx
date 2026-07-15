@@ -5,8 +5,8 @@ import type { Route } from "next"
 
 import type { Appointment, LobbyCheckResult, UserProfile } from "@repo/contracts"
 
-import { useLobbyCheckQuery } from "@/features/appointments/api/session-guest.hooks"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { useLobbyCheckQuery } from "@/features/appointments/api/session-guest.hooks"
 import {
 	RenSessionAttestationPanel,
 	useRenLobbyAttestationState,
@@ -63,11 +63,11 @@ export function GuestMeetingPrejoinChecks({
 
 	const attestationNeeded = Boolean(
 		apt &&
-			renSessionAttestationRequired(apt) &&
-			roleNeedsRenAttestation({
-				role: attestationRole,
-				notarizationType: apt.notarizationType,
-			})
+		renSessionAttestationRequired(apt) &&
+		roleNeedsRenAttestation({
+			role: attestationRole,
+			notarizationType: apt.notarizationType,
+		})
 	)
 	const { acknowledged: attestationAcknowledged, onAcknowledgedChange: onAttestationChange } =
 		useRenLobbyAttestationState(appointmentId, attestationRole, attestationNeeded)

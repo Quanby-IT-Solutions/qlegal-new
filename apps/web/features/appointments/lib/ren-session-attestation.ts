@@ -9,7 +9,9 @@ import {
 	type NotarialAttestationSigningMode,
 } from "@repo/contracts"
 
-export function renSessionAttestationRequired(apt: Pick<Appointment, "kind" | "sessionMode">): boolean {
+export function renSessionAttestationRequired(
+	apt: Pick<Appointment, "kind" | "sessionMode">
+): boolean {
 	if (apt.kind === "commission_hearing") return false
 	if (apt.sessionMode === "in_person") return false
 	return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })

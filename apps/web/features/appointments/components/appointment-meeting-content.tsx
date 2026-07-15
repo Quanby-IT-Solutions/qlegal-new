@@ -356,7 +356,11 @@ export function AppointmentMeetingContent({
 	const gatedDocumentSigning = React.useMemo(
 		() => ({
 			...documentSigning,
-			handleSignClick: (email: string, documentId: string, role: IenAttestationRole = "principal") => {
+			handleSignClick: (
+				email: string,
+				documentId: string,
+				role: IenAttestationRole = "principal"
+			) => {
 				void (async () => {
 					if (
 						!apt ||
@@ -398,13 +402,7 @@ export function AppointmentMeetingContent({
 				})()
 			},
 		}),
-		[
-			appointmentId,
-			apt,
-			documentSigning,
-			recordSignAttestation,
-			renMeetingAttestationActive,
-		]
+		[appointmentId, apt, documentSigning, recordSignAttestation, renMeetingAttestationActive]
 	)
 
 	async function recordEnpAttestationsForDocuments(): Promise<boolean> {
@@ -691,10 +689,7 @@ export function AppointmentMeetingContent({
 				role: pending.role,
 				acknowledged: true,
 			})
-			writeRenLobbyAttestationAck(
-				renLobbyAttestationStorageKey(appointmentId, pending.role),
-				true
-			)
+			writeRenLobbyAttestationAck(renLobbyAttestationStorageKey(appointmentId, pending.role), true)
 			setSignAttestationOpen(false)
 			setPendingSignAttestation(null)
 			pendingSignAttestationRef.current = null

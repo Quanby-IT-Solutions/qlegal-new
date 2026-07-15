@@ -6,8 +6,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type { Appointment, JoinTokenPayload, LobbyCheckResult, UserProfile } from "@repo/contracts"
-import type { IenAttestationRole } from "@repo/contracts"
+import type {
+	Appointment,
+	IenAttestationRole,
+	JoinTokenPayload,
+	LobbyCheckResult,
+	UserProfile,
+} from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -509,7 +514,11 @@ export function AppointmentLobbyContent({
 
 	async function persistLobbyAttestations(): Promise<boolean> {
 		if (!attestationGateActive || !meetingApt) return true
-		const documentIds = ((attachmentsQ.data as { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[] | undefined) ?? [])
+		const documentIds = (
+			(attachmentsQ.data as
+				| { fileObjectId: string; quicksignProjectId?: string | null; signingMode?: string }[]
+				| undefined) ?? []
+		)
 			.filter(a => Boolean(a.quicksignProjectId) || a.signingMode === "pre_signed")
 			.map(a => a.fileObjectId)
 		if (!documentIds.length) return true

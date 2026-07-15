@@ -5059,8 +5059,7 @@ export class AppointmentsService {
 						signingMode: isPreSigned ? "pre_signed" : "live",
 						appointmentId: args.appointmentId,
 						creatorAsViewer: false,
-						documentPassword:
-							args.documentPassword ?? existingQs?.documentPassword ?? undefined,
+						documentPassword: args.documentPassword ?? existingQs?.documentPassword ?? undefined,
 					}
 				)
 				uuid = created.uuid

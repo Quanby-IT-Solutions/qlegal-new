@@ -3375,8 +3375,7 @@ export class RegistryService {
 			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
 			if (actRowsForApt.length === 0) continue
 
-			const act =
-				selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
+			const act = selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
 			if (!act) continue
 
 			const label = formatEnbEntryRequested({

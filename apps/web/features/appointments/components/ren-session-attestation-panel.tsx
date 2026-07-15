@@ -9,7 +9,14 @@ import type {
 	NotarialAttestationSigningMode,
 } from "@repo/contracts"
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import { cn } from "@/core/lib/utils"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import {
 	readRenLobbyAttestationAck,
@@ -18,7 +25,6 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
-import { cn } from "@/core/lib/utils"
 
 interface RenSessionAttestationPanelProps {
 	appointmentId: string
@@ -92,9 +98,9 @@ export function RenSessionAttestationPanel({
 				<CardHeader>
 					<CardTitle className="text-base">Notarial acknowledgment</CardTitle>
 					<CardDescription>
-						Confirm the statement for this {sessionMode === "remote" ? "remote" : "hybrid"}{" "}
-						session before entering the meeting. The same acknowledgment is used when the
-						notarial book records DocOnChain signatures.
+						Confirm the statement for this {sessionMode === "remote" ? "remote" : "hybrid"} session
+						before entering the meeting. The same acknowledgment is used when the notarial book
+						records DocOnChain signatures.
 					</CardDescription>
 				</CardHeader>
 			) : null}
