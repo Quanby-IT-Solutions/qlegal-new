@@ -231,6 +231,8 @@ export class AdminService {
 				| "active"
 				| "expired"
 				| "revoked"
+			certificateId?: string | null
+			certificateFileObjectId?: string | null
 			scCommissionStatus?:
 				| "active"
 				| "inactive"
@@ -276,6 +278,8 @@ export class AdminService {
 				certificateStatus,
 				...(enp
 					? {
+							certificateId: enp.certificateId,
+							certificateFileObjectId: enp.certificateFileObjectId,
 							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
 							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
 						}

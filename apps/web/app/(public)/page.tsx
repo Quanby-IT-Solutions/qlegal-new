@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 
 import { getSession } from "@/services/better-auth/auth-server"
+import { homeHrefForRole } from "@/features/auth/lib/admin-role"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Compliance } from "@/features/home/compliance"
 import { CTA } from "@/features/home/cta"
 import { FAQ } from "@/features/home/faq"
@@ -19,13 +21,19 @@ export const metadata: Metadata = {
 export default async function Page() {
 	const session = await getSession()
 	const user = session?.user ?? null
+	const profile = user ? await loadDashboardProfile() : null
+	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
 		<div className="relative">
-			<Navbar user={user ? { name: user.name, email: user.email, image: user.image } : null} />
+			<Navbar
+				user={user ? { name: user.name, email: user.email, image: user.image } : null}
+				homeHref={homeHref}
+			/>
 			<Hero
 				isLoggedIn={Boolean(user)}
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
+				homeHref={homeHref}
 			/>
 			<TrustedBy />
 			<Features />

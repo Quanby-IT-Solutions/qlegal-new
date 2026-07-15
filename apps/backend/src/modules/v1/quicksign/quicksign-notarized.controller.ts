@@ -61,4 +61,30 @@ export class QuicksignNotarizedController {
 			throw e
 		}
 	}
+
+	@Get(":projectId/integrated-notarized-bundle")
+	@UseInterceptors(SessionContextInterceptor)
+	async streamIntegratedNotarizedBundle(
+		@Param("projectId") projectId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+		try {
+			await this.quicksign.streamIntegratedNotarizedBundle(
+				req.qlegalSessionContext ?? null,
+				projectId,
+				res,
+				{ download }
+			)
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			if (e instanceof ORPCError) throw orpcErrorToHttpException(e)
+			throw e
+		}
+	}
 }

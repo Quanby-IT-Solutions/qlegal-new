@@ -65,6 +65,8 @@ interface LobbyLocationBlockerProps {
 	livenessVerified: boolean
 	onVerifiedChange: (verified: boolean) => void
 	className?: string
+	/** Denser card for bento / side-by-side gates. */
+	compact?: boolean
 }
 
 interface VpnInfo {
@@ -118,6 +120,7 @@ export function LobbyLocationBlocker({
 	livenessVerified,
 	onVerifiedChange,
 	className,
+	compact = false,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
 	const {
@@ -480,16 +483,19 @@ export function LobbyLocationBlocker({
 
 	return (
 		<>
-			<div className={cn("h-full min-h-0", className)}>
-				<Card className="h-full">
-					<CardHeader>
-						<CardTitle className="text-base">Confirm your location</CardTitle>
-						<CardDescription>
-							After identity liveness is complete, we check for VPN or proxy first. Only when your
-							network is clear do we request GPS and verify you are in the Philippines.
+			<div className={cn("flex h-full min-h-0 flex-col", className)}>
+				<Card className="flex h-full flex-col shadow-xs">
+					<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
+						<CardTitle className={compact ? "text-sm" : "text-base"}>
+							Confirm your location
+						</CardTitle>
+						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
+							{compact
+								? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
+								: "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."}
 						</CardDescription>
 					</CardHeader>
-					<CardContent>
+					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>
 						<div className="flex items-start gap-3">
 							<HugeiconsIcon
 								icon={statusIcon}
@@ -497,7 +503,9 @@ export function LobbyLocationBlocker({
 								strokeWidth={2}
 							/>
 							<div className="space-y-1">
-								<p className="text-sm font-medium">{statusLabel}</p>
+								<p className={cn("font-medium", compact ? "text-xs sm:text-sm" : "text-sm")}>
+									{statusLabel}
+								</p>
 								{locationStatus === "verified" &&
 									verificationResult?.details?.formattedAddress &&
 									verificationResult.details.formattedAddress !== statusLabel && (

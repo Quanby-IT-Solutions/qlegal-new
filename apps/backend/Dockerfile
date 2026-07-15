@@ -3,7 +3,7 @@
 # ========================================
 FROM node:22-alpine AS base
 RUN apk update
-RUN apk add --no-cache libc6-compat wget
+RUN apk add --no-cache libc6-compat qpdf wget
 RUN npm install -g pnpm@10.27.0
 WORKDIR /app
 

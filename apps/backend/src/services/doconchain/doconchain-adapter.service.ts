@@ -1565,14 +1565,18 @@ export class DoconchainAdapterService {
 	async getProjectDetails(args: {
 		token: string
 		projectUuid: string
+		/** Skip the short-lived in-memory cache (e.g. when reading a freshly applied signature). */
+		bypassCache?: boolean
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid) return null
 
 		const cacheKey = projectUuid
-		const cached = this.projectDetailsCache.get(cacheKey)
-		if (cached && Date.now() < cached.expiresAt) {
-			return cached.details
+		if (!args.bypassCache) {
+			const cached = this.projectDetailsCache.get(cacheKey)
+			if (cached && Date.now() < cached.expiresAt) {
+				return cached.details
+			}
 		}
 
 		const parsed = await this.fetchProjectGetJson(args.token, projectUuid)
@@ -1582,6 +1586,25 @@ export class DoconchainAdapterService {
 			details,
 		})
 		return details
+	}
+
+	/**
+	 * Download a DocOnChain signer `signature` image URL into a data URL for durable ENB storage.
+	 */
+	async fetchSignatureImageAsDataUrl(signatureUrl: string): Promise<string | null> {
+		const url = signatureUrl.trim()
+		if (!url.startsWith("http")) return null
+		try {
+			const res = await fetch(url, { headers: { Accept: "image/*,*/*" } })
+			if (!res.ok) return null
+			const buf = Buffer.from(await res.arrayBuffer())
+			if (!buf.length) return null
+			const contentType = (res.headers.get("content-type") ?? "image/png").split(";")[0]!.trim()
+			const mime = contentType.startsWith("image/") ? contentType : "image/png"
+			return `data:${mime};base64,${buf.toString("base64")}`
+		} catch {
+			return null
+		}
 	}
 
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
@@ -3838,6 +3861,15 @@ export class DoconchainAdapterService {
 
 		if (!certificateUrl) return null
 		return this.fetchPdfBytesFromUrl(certificateUrl, args.token)
+	}
+
+	async fetchCertificateOfCompletionPdfBytes(args: {
+		token: string
+		projectUuid: string | null
+		verificationUuid: string | null
+		certificateUrl: string | null
+	}): Promise<Buffer | null> {
+		return this.fetchCertificateOfCompletionPdf(args)
 	}
 
 	async streamCertificateOfCompletionToResponse(

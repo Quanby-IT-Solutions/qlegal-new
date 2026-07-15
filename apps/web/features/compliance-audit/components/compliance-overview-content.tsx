@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -12,26 +13,26 @@ import { useVerifyChainQuery } from "@/features/compliance-audit/api/compliance-
 const datasetLinks = [
 	{
 		title: "Commission records",
-		href: "/compliance/commission-records",
+		path: "/commission-records",
 		detail: "ENP notarial credentials",
 	},
 	{
 		title: "Electronic notarial books",
-		href: "/compliance/enbs",
+		path: "/enbs",
 		detail: "Inspect entries and request virtual copies through the ENF",
 	},
 	{
 		title: "Notarized documents",
-		href: "/compliance/documents",
+		path: "/documents",
 		detail: "Registry act document index",
 	},
 	{
 		title: "AV recordings",
-		href: "/compliance/recordings",
+		path: "/recordings",
 		detail: "Session recordings with hashes",
 	},
-	{ title: "Exports", href: "/compliance/exports", detail: "CSV/JSON with signed manifests" },
-	{ title: "Access log", href: "/compliance/access-log", detail: "Your tamper-evident trail" },
+	{ title: "Exports", path: "/exports", detail: "CSV/JSON with signed manifests" },
+	{ title: "Access log", path: "/access-log", detail: "Your tamper-evident trail" },
 ] as const
 const MIN_VERIFY_SPINNER_MS = 2000
 
@@ -39,7 +40,7 @@ function delay(ms: number) {
 	return new Promise(resolve => window.setTimeout(resolve, ms))
 }
 
-export function ComplianceOverviewContent() {
+export function ComplianceOverviewContent({ basePath = "/compliance" }: { basePath?: string }) {
 	const verify = useVerifyChainQuery()
 	const [isVerifyCoolingDown, setIsVerifyCoolingDown] = React.useState(false)
 
@@ -96,24 +97,27 @@ export function ComplianceOverviewContent() {
 			</Card>
 
 			<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-				{datasetLinks.map(item => (
-					<Card key={item.href}>
-						<CardHeader>
-							<CardTitle className="text-base">{item.title}</CardTitle>
-						</CardHeader>
-						<CardContent className="space-y-4">
-							<p className="text-muted-foreground text-sm">{item.detail}</p>
-							<Button
-								variant="outline"
-								size="sm"
-								nativeButton={false}
-								render={<Link href={item.href} />}
-							>
-								Open
-							</Button>
-						</CardContent>
-					</Card>
-				))}
+				{datasetLinks.map(item => {
+					const href = `${basePath}${item.path}` as Route
+					return (
+						<Card key={item.path}>
+							<CardHeader>
+								<CardTitle className="text-base">{item.title}</CardTitle>
+							</CardHeader>
+							<CardContent className="space-y-4">
+								<p className="text-muted-foreground text-sm">{item.detail}</p>
+								<Button
+									variant="outline"
+									size="sm"
+									nativeButton={false}
+									render={<Link href={href} />}
+								>
+									Open
+								</Button>
+							</CardContent>
+						</Card>
+					)
+				})}
 			</div>
 		</div>
 	)

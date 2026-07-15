@@ -331,7 +331,8 @@ export class AppointmentsService {
 
 	/**
 	 * IEN document-review QuickSign has no video "end session" step. End the linked appointment
-	 * once ENB signing completes so registry acts are finalized for the notarial book.
+	 * once ENB signing is done and the ENP has sealed the document(s) (live), so registry acts
+	 * are finalized for the notarial book.
 	 */
 	async completeIenQuicksignAppointmentForNotarialBook(
 		appointmentId: string,
@@ -357,6 +358,23 @@ export class AppointmentsService {
 		if (row.enbSigningStatus !== "completed") {
 			this.log.debug(
 				`IEN QuickSign appointment ${appointmentId}: defer end until ENB signing completes`
+			)
+			return false
+		}
+
+		// Live IEN: ENP DocOnChain seal happens after ENB — do not end the session before that.
+		const notaryRows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.signerRole, "notary")
+				)
+			)
+		if (notaryRows.length > 0 && notaryRows.some(r => r.status !== "signed")) {
+			this.log.debug(
+				`IEN QuickSign appointment ${appointmentId}: defer end until ENP seals the document`
 			)
 			return false
 		}

@@ -16,6 +16,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Tooltip,
 	TooltipContent,
@@ -75,6 +76,80 @@ function LobbyReadinessStep({ label, done }: { label: string; done: boolean }) {
 				aria-hidden
 			/>
 			<span className="text-xs font-medium">{label}</span>
+		</div>
+	)
+}
+
+export function AppointmentLobbySkeleton() {
+	return (
+		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+			<header className="space-y-2">
+				<Skeleton className="h-8 w-28 rounded-md" />
+				<Skeleton className="h-6 w-40" />
+				<Skeleton className="h-4 w-full max-w-2xl" />
+				<Skeleton className="h-4 w-4/5 max-w-xl" />
+			</header>
+
+			<div className="grid auto-rows-min gap-4 md:grid-cols-2 lg:grid-cols-12">
+				<Card className="h-full lg:col-span-4">
+					<CardHeader>
+						<Skeleton className="h-5 w-16" />
+						<Skeleton className="h-4 w-36" />
+					</CardHeader>
+					<CardContent>
+						<Skeleton className="h-5 w-48 max-w-full" />
+					</CardContent>
+				</Card>
+
+				<Card className="h-full lg:col-span-8">
+					<CardHeader>
+						<Skeleton className="h-5 w-24" />
+						<Skeleton className="h-4 w-44" />
+					</CardHeader>
+					<CardContent className="grid gap-3 sm:grid-cols-2">
+						<Skeleton className="h-20 rounded-lg" />
+						<Skeleton className="h-20 rounded-lg" />
+					</CardContent>
+				</Card>
+
+				<Card className="h-full lg:col-span-6">
+					<CardHeader>
+						<Skeleton className="h-5 w-36" />
+						<Skeleton className="h-4 w-64 max-w-full" />
+					</CardHeader>
+					<CardContent className="space-y-3">
+						<Skeleton className="h-10 w-full rounded-lg" />
+						<Skeleton className="h-9 w-36 rounded-md" />
+					</CardContent>
+				</Card>
+
+				<Card className="h-full lg:col-span-6">
+					<CardHeader>
+						<Skeleton className="h-5 w-36" />
+						<Skeleton className="h-4 w-64 max-w-full" />
+					</CardHeader>
+					<CardContent className="space-y-3">
+						<Skeleton className="h-10 w-full rounded-lg" />
+						<Skeleton className="h-9 w-36 rounded-md" />
+					</CardContent>
+				</Card>
+
+				<Card className="bg-muted/20 lg:col-span-12">
+					<CardHeader className="border-b">
+						<Skeleton className="h-5 w-28" />
+						<Skeleton className="h-4 w-80 max-w-full" />
+					</CardHeader>
+					<CardContent className="space-y-4 pt-4">
+						<div className="grid gap-2 sm:grid-cols-3">
+							<Skeleton className="h-11 rounded-lg" />
+							<Skeleton className="h-11 rounded-lg" />
+							<Skeleton className="h-11 rounded-lg" />
+						</div>
+						<Skeleton className="h-16 w-full rounded-lg" />
+						<Skeleton className="h-11 w-48 rounded-md" />
+					</CardContent>
+				</Card>
+			</div>
 		</div>
 	)
 }
@@ -215,19 +290,19 @@ export function AppointmentLobbyContent({
 	}, [isGuestInvite, session?.user?.id, appointmentId, guestInviteToken])
 
 	if (!isClient) {
-		return <p className="text-muted-foreground text-sm">Loading…</p>
+		return <AppointmentLobbySkeleton />
 	}
 
 	if (sessionPending) {
-		return <p className="text-muted-foreground text-sm">Checking sign-in…</p>
+		return <AppointmentLobbySkeleton />
 	}
 
 	if (!session?.user?.id) {
-		return <p className="text-muted-foreground text-sm">Redirecting to sign in…</p>
+		return <AppointmentLobbySkeleton />
 	}
 
 	if (isGuestInvite && lobbyCheckPending) {
-		return <p className="text-muted-foreground text-sm">Verifying your invite…</p>
+		return <AppointmentLobbySkeleton />
 	}
 
 	if (isGuestInvite && guestInviteToken && !guestPrejoinReady) {
@@ -257,7 +332,7 @@ export function AppointmentLobbyContent({
 	}
 
 	if (!isGuestInvite && q.isLoading) {
-		return <p className="text-muted-foreground text-sm">Loading appointment…</p>
+		return <AppointmentLobbySkeleton />
 	}
 	if (!isGuestInvite && (q.isError || !apt)) {
 		return (
@@ -285,7 +360,7 @@ export function AppointmentLobbyContent({
 	}
 
 	if (!isGuestInvite && profileQ.isLoading) {
-		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
+		return <AppointmentLobbySkeleton />
 	}
 
 	if (!isGuestInvite && profile && !kycVerified) {

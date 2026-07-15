@@ -497,10 +497,11 @@ export class DocumentReviewRequestsService {
 
 	async ensureQuoteAppointment(
 		ctx: QlegalSessionContext | null,
-		reviewId: string
+		input: { id: string; selectedSlot?: string }
 	): Promise<{ appointmentId: string; reviewRequest: DocumentReviewRequest }> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
+		const reviewId = input.id
 		const [row] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -516,7 +517,7 @@ export class DocumentReviewRequestsService {
 			})
 		}
 
-		const appointmentId = await this.ensureQuoteAppointmentForRow(row)
+		const appointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 		const [refreshed] = await db
 			.select()
 			.from(documentReviewRequests)
@@ -545,7 +546,13 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
 		}
 		if (row.status === "approved") {
-			return this.buildAcceptQuoteResponseForApproved(row)
+			await this.applyAcceptedQuoteSlotToAppointment(row, input.selectedSlot)
+			const [refreshed] = await db
+				.select()
+				.from(documentReviewRequests)
+				.where(eq(documentReviewRequests.id, reviewId))
+				.limit(1)
+			return this.buildAcceptQuoteResponseForApproved(refreshed ?? row)
 		}
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -567,7 +574,7 @@ export class DocumentReviewRequestsService {
 		const scheduledAt = resolveAcceptedQuoteSlot(row, input.selectedSlot)
 
 		if (feeTotal > 0) {
-			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+			const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 			const [apt] = await db
 				.select()
 				.from(appointments)
@@ -639,7 +646,7 @@ export class DocumentReviewRequestsService {
 
 		if (row.sessionMode === "remote") {
 			if (feeTotal > 0) {
-				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
 					.select()
 					.from(appointments)
@@ -657,7 +664,9 @@ export class DocumentReviewRequestsService {
 					quoteAppointmentId,
 					primaryNotarizationType
 				)
-				await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				if (activeQuicksignProjectId) {
+					await pruneOrphanAppointmentDocumentLinks(quoteAppointmentId)
+				}
 				const now = new Date()
 				await db
 					.update(documentReviewRequests)
@@ -711,7 +720,7 @@ export class DocumentReviewRequestsService {
 
 		let paidQuoteAppointmentId: string | null = null
 		if (feeTotal > 0) {
-			paidQuoteAppointmentId = await this.ensureQuoteAppointmentForRow(row)
+			paidQuoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 			await db
 				.update(appointments)
 				.set({
@@ -1143,7 +1152,9 @@ export class DocumentReviewRequestsService {
 			input.notarizationType,
 			createdAppt.id
 		)
-		await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+		if (activeQuicksignProjectId) {
+			await pruneOrphanAppointmentDocumentLinks(createdAppt.id)
+		}
 
 		const [updated] = await db
 			.update(documentReviewRequests)
@@ -1955,7 +1966,14 @@ export class DocumentReviewRequestsService {
 		return row ?? null
 	}
 
-	private async ensureQuoteAppointmentForRow(row: DocumentReviewRequestRow): Promise<string> {
+	private async ensureQuoteAppointmentForRow(
+		row: DocumentReviewRequestRow,
+		selectedSlot?: string | null
+	): Promise<string> {
+		const lockedScheduledAt = selectedSlot?.trim()
+			? resolveAcceptedQuoteSlot(row, selectedSlot)
+			: null
+
 		if (row.quoteAppointmentId) {
 			const [existing] = await db
 				.select({ id: appointments.id, status: appointments.status })
@@ -1965,6 +1983,17 @@ export class DocumentReviewRequestsService {
 			if (existing && (existing.status === "quote_sent" || existing.status === "confirmed")) {
 				if (row.sessionMode === "in_person") {
 					await pruneOrphanAppointmentDocumentLinks(existing.id)
+				}
+				if (lockedScheduledAt) {
+					const now = new Date()
+					await db
+						.update(appointments)
+						.set({ scheduledAt: lockedScheduledAt, updatedAt: now })
+						.where(eq(appointments.id, existing.id))
+					await db
+						.update(documentReviewRequests)
+						.set({ quoteScheduledAt: lockedScheduledAt, updatedAt: now })
+						.where(eq(documentReviewRequests.id, row.id))
 				}
 				return existing.id
 			}
@@ -1985,7 +2014,7 @@ export class DocumentReviewRequestsService {
 			row.notarizationType ??
 			fileLinks.find(f => f.notarizationType)?.notarizationType ??
 			"acknowledgment"
-		const scheduledAt = resolveQuoteAppointmentPlaceholderSlot(row)
+		const scheduledAt = lockedScheduledAt ?? resolveQuoteAppointmentPlaceholderSlot(row)
 		const now = new Date()
 		const isInPersonQuote = row.sessionMode === "in_person"
 
@@ -2067,10 +2096,36 @@ export class DocumentReviewRequestsService {
 
 		await db
 			.update(documentReviewRequests)
-			.set({ quoteAppointmentId: createdAppt.id, updatedAt: now })
+			.set({
+				quoteAppointmentId: createdAppt.id,
+				...(lockedScheduledAt ? { quoteScheduledAt: lockedScheduledAt } : {}),
+				updatedAt: now,
+			})
 			.where(eq(documentReviewRequests.id, row.id))
 
 		return createdAppt.id
+	}
+
+	/** Applies the client's chosen quote time after payment when the review was already auto-approved. */
+	private async applyAcceptedQuoteSlotToAppointment(
+		row: DocumentReviewRequestRow,
+		selectedSlot?: string | null
+	): Promise<void> {
+		if (!selectedSlot?.trim()) return
+
+		const scheduledAt = resolveAcceptedQuoteSlot(row, selectedSlot)
+		const appointmentId = row.approvedAppointmentId ?? row.quoteAppointmentId
+		if (!appointmentId) return
+
+		const now = new Date()
+		await db
+			.update(appointments)
+			.set({ scheduledAt, updatedAt: now })
+			.where(eq(appointments.id, appointmentId))
+		await db
+			.update(documentReviewRequests)
+			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
+			.where(eq(documentReviewRequests.id, row.id))
 	}
 
 	private async buildAcceptQuoteResponseForApproved(

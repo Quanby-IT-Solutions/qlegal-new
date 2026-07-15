@@ -5,7 +5,6 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { format, parseISO } from "date-fns"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
@@ -33,7 +32,6 @@ import {
 	useCancelAppointmentMutation,
 	type Appointment,
 } from "@/features/appointments/api/appointments.hooks"
-import { AppointmentsListPagination } from "@/features/appointments/components/appointments-list-pagination"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import {
@@ -44,15 +42,27 @@ import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
 
+import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
 import {
 	getClientAppointmentsListClassName,
+	readClientAppointmentsLayout,
+	writeClientAppointmentsLayout,
 	type ClientAppointmentsLayout,
 } from "../lib/client-appointments-layout"
+import {
+	readEnpAppointmentsLayout,
+	writeEnpAppointmentsLayout,
+	type EnpAppointmentsLayout,
+} from "../lib/enp-appointments-layout"
 import { MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
 import { AppointmentRow } from "./appointment-row"
+import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
+import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
+import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
+import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
 
 type TabKey = Appointment["status"] | "all"
@@ -68,32 +78,9 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 	{ key: "cancelled", label: "Cancelled" },
 ]
 
-function scheduledParts(scheduledAt: string): { date: string; time: string } {
-	try {
-		const d = parseISO(scheduledAt)
-		return { date: format(d, "yyyy-MM-dd"), time: format(d, "HH:mm") }
-	} catch {
-		return { date: "", time: "" }
-	}
-}
+export type { AppointmentRowModel }
 
-/** Map API appointment to row view model used by `AppointmentRow`. */
-function toRowAppointment(a: Appointment) {
-	const { date, time } = scheduledParts(a.scheduledAt)
-	return {
-		...a,
-		notaryName: a.enpName,
-		notaryId: a.enpId,
-		scheduledDate: date,
-		scheduledTime: time,
-		purpose: a.description ?? a.title,
-		mode: a.sessionMode === "in_person" ? ("in-person" as const) : a.sessionMode,
-	}
-}
-
-export type AppointmentRowModel = ReturnType<typeof toRowAppointment>
-
-export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppointmentsLayout }) {
+export function AppointmentsContent() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
@@ -102,6 +89,15 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
 	const cancelAppointment = useCancelAppointmentMutation()
+
+	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("calendar")
+	const [enpLayout, setEnpLayout] = React.useState<EnpAppointmentsLayout>("calendar")
+	const [layoutReady, setLayoutReady] = React.useState(false)
+	React.useEffect(() => {
+		setLayout(readClientAppointmentsLayout())
+		setEnpLayout(readEnpAppointmentsLayout())
+		setLayoutReady(true)
+	}, [])
 
 	const [activeTab, setActiveTab] = React.useState<TabKey>("all")
 	const [page, setPage] = React.useState(1)
@@ -114,15 +110,28 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 	const commissionBlocked = isEnpCommissionBlocked(profile)
 
 	const listStatus = activeTab === "all" ? undefined : activeTab
+	const isClientCalendarLayout = isClientView && layout === "calendar"
+	const isEnpCalendarLayout = !isClientView && enpLayout === "calendar"
+	const isCalendarLayout = isClientCalendarLayout || isEnpCalendarLayout
 	const listQuery = useAppointmentsQuery({
-		page,
-		limit: APPOINTMENTS_PAGE_SIZE,
+		page: isCalendarLayout ? 1 : page,
+		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
 		status: isClientView ? undefined : listStatus,
 	})
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
 	const savedPaymentCredit = listResponse?.savedPaymentCredit
+
+	function handleLayoutChange(next: ClientAppointmentsLayout) {
+		setLayout(next)
+		writeClientAppointmentsLayout(next)
+	}
+
+	function handleEnpLayoutChange(next: EnpAppointmentsLayout) {
+		setEnpLayout(next)
+		writeEnpAppointmentsLayout(next)
+	}
 
 	React.useEffect(() => {
 		setPage(1)
@@ -252,21 +261,44 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 
 	if (isClientView) {
 		return (
-			<div className="w-full space-y-6">
+			<div className="w-full space-y-4">
 				{listQuery.isError && (
 					<p className="text-destructive text-sm">
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
 				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
-				{listQuery.isLoading ? (
-					<ClientAppointmentsSkeleton layout={layout} />
+				{listQuery.isLoading || !layoutReady ? (
+					<ClientAppointmentsSkeleton layout={layout === "calendar" ? "list" : layout} />
 				) : appointments.length === 0 ? (
-					<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
-						No appointments yet.
+					<div className="space-y-4">
+						<div className="flex justify-end">
+							<ClientAppointmentsLayoutToggle
+								layout={layout}
+								onChange={handleLayoutChange}
+								showCalendar
+							/>
+						</div>
+						<div className="text-muted-foreground rounded-xl border border-dashed p-10 text-center text-sm">
+							No appointments yet.
+						</div>
 					</div>
+				) : layout === "calendar" ? (
+					<ClientAppointmentsCalendar
+						appointments={appointments}
+						kycVerified={kycVerified}
+						layout={layout}
+						onLayoutChange={handleLayoutChange}
+					/>
 				) : (
 					<>
+						<div className="flex justify-end">
+							<ClientAppointmentsLayoutToggle
+								layout={layout}
+								onChange={handleLayoutChange}
+								showCalendar
+							/>
+						</div>
 						<div className={getClientAppointmentsListClassName(layout)}>
 							{appointments.map(a => (
 								<div
@@ -313,25 +345,49 @@ export function AppointmentsContent({ layout = "list" }: { layout?: ClientAppoin
 				}}
 				className="w-full"
 			>
-				<TabsList className="h-auto w-full max-w-full flex-wrap justify-start gap-1">
-					{TAB_ORDER.map(t => (
-						<TabsTrigger key={t.key} value={t.key} className="shrink-0">
-							{t.label}
-							<Badge variant="secondary" className="ml-1.5 text-[10px]">
-								{counts[t.key]}
-							</Badge>
-						</TabsTrigger>
-					))}
-				</TabsList>
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<TabsList className="h-auto min-w-0 flex-1 flex-wrap justify-start gap-1">
+						{TAB_ORDER.map(t => (
+							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
+								{t.label}
+								<Badge variant="secondary" className="ml-1.5 text-[10px]">
+									{counts[t.key]}
+								</Badge>
+							</TabsTrigger>
+						))}
+					</TabsList>
+					{layoutReady ? (
+						<ClientAppointmentsLayoutToggle
+							layout={enpLayout}
+							onChange={next => {
+								if (next === "list" || next === "calendar") handleEnpLayoutChange(next)
+							}}
+							showCalendar
+							showGrid={false}
+						/>
+					) : null}
+				</div>
 
 				<TabsContent value={activeTab} className="w-full space-y-2.5 pt-3">
-					{listQuery.isLoading ? (
+					{listQuery.isLoading || !layoutReady ? (
 						<EnpAppointmentsSkeleton />
 					) : appointments.length === 0 ? (
 						<div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
 							appointments.
 						</div>
+					) : enpLayout === "calendar" ? (
+						<EnpAppointmentsCalendar
+							appointments={appointments}
+							layout={enpLayout}
+							onLayoutChange={handleEnpLayoutChange}
+							onConfirm={handleConfirm}
+							onSendQuote={handleSendQuote}
+							onCancel={handleCancelRequest}
+							onJoinLobby={handleJoinLobby}
+							kycVerified={kycVerified}
+							commissionBlocked={commissionBlocked}
+						/>
 					) : (
 						<>
 							{appointments.map(a => (

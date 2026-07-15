@@ -86,6 +86,8 @@ export const NotarizedDocumentSchema = z.object({
 	hasDocument: z.boolean(),
 	/** Meeting document linked from registry act description (`qlegal-file:{id}`). */
 	documentFileObjectId: z.string().nullable(),
+	canViewDocument: z.boolean(),
+	notViewableReason: z.string().nullable(),
 })
 
 export const AvRecordingSchema = z.object({

@@ -22,6 +22,9 @@ jest.mock("@repo/db/schema", () => ({
 	complianceExports: {
 		id: "id",
 	},
+	registryActs: {
+		description: "description",
+	},
 }))
 
 describe("ComplianceExportService", () => {

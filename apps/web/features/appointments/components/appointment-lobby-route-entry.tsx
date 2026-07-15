@@ -4,7 +4,10 @@ import * as React from "react"
 import type { Route } from "next"
 import { useRouter, useSearchParams } from "next/navigation"
 
-import { AppointmentLobbyContent } from "@/features/appointments/components/appointment-lobby-content"
+import {
+	AppointmentLobbyContent,
+	AppointmentLobbySkeleton,
+} from "@/features/appointments/components/appointment-lobby-content"
 import {
 	buildGuestMeetingPath,
 	readGuestInviteTokenFromSearchParams,
@@ -27,7 +30,7 @@ export function AppointmentLobbyRouteEntry({
 	}, [appointmentId, guestInviteToken, router])
 
 	if (guestInviteToken) {
-		return <p className="text-muted-foreground text-sm">Opening the meeting…</p>
+		return <AppointmentLobbySkeleton />
 	}
 
 	return <AppointmentLobbyContent appointmentId={appointmentId} adminShell={adminShell} />

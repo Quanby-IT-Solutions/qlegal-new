@@ -36,6 +36,9 @@ const STATUS_VARIANT: Record<
 const STATUS_BADGE_UI =
 	"h-7 min-h-7 rounded-[min(var(--radius-md),12px)] px-2.5 py-0 text-[0.8rem] font-medium"
 
+const STATUS_BADGE_COMPACT_UI =
+	"h-6 min-h-6 rounded-[min(var(--radius-md),10px)] px-2 py-0 text-[0.7rem] font-medium"
+
 export function ClientAppointmentCard({
 	appointment: a,
 	kycVerified,
@@ -46,6 +49,7 @@ export function ClientAppointmentCard({
 	layout?: ClientAppointmentsLayout
 }) {
 	const isGrid = layout === "grid"
+	const isCalendar = layout === "calendar"
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
 	const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
@@ -58,7 +62,7 @@ export function ClientAppointmentCard({
 	let statusHint: string | null = null
 	if (a.status === "pending") {
 		statusHint =
-			"Your notary will review your documents and send a quote. Review and pay under Book Notarization, then join here once confirmed."
+			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
 	} else if (meetingConfirmed && kycVerified) {
 		statusHint = "Join will be enabled once the notary starts this meeting."
 	}
@@ -68,10 +72,15 @@ export function ClientAppointmentCard({
 	const showReceipt = a.status === "ended"
 
 	const statusBadge = (
-		<Badge variant={STATUS_VARIANT[a.status]} className={STATUS_BADGE_UI}>
+		<Badge
+			variant={STATUS_VARIANT[a.status]}
+			className={isCalendar ? STATUS_BADGE_COMPACT_UI : STATUS_BADGE_UI}
+		>
 			{STATUS_LABELS[a.status]}
 		</Badge>
 	)
+
+	const joinButtonSize = isCalendar ? "xs" : "sm"
 
 	const actionControls = (
 		<>
@@ -79,7 +88,10 @@ export function ClientAppointmentCard({
 				meetingStarted ? (
 					<Link
 						href={`/appointments/${a.id}/lobby` as Route}
-						className={cn(buttonVariants({ size: "sm", variant: "default" }), "inline-flex")}
+						className={cn(
+							buttonVariants({ size: joinButtonSize, variant: "default" }),
+							"inline-flex"
+						)}
 					>
 						Join meeting
 					</Link>
@@ -90,7 +102,7 @@ export function ClientAppointmentCard({
 						aria-disabled="true"
 						title="The notary hasn't started this meeting yet"
 						className={cn(
-							buttonVariants({ size: "sm", variant: "default" }),
+							buttonVariants({ size: joinButtonSize, variant: "default" }),
 							"inline-flex cursor-not-allowed opacity-50"
 						)}
 					>
@@ -122,7 +134,7 @@ export function ClientAppointmentCard({
 	) : null
 
 	const noticeFooter = hasNotices ? (
-		<div className="mt-5 space-y-3 border-t pt-5">
+		<div className={cn("border-t", isCalendar ? "mt-3 space-y-2 pt-3" : "mt-5 space-y-3 pt-5")}>
 			{a.appliedSavedPaymentCredit ? (
 				<AppointmentAppliedSavedPaymentNotice appointment={a} />
 			) : null}
@@ -136,6 +148,36 @@ export function ClientAppointmentCard({
 			) : null}
 		</div>
 	) : null
+
+	if (isCalendar) {
+		return (
+			<article className="px-3.5 py-3 sm:px-4">
+				<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
+					<div className="min-w-0 flex-1 space-y-0.5">
+						<p className="truncate text-sm leading-snug font-semibold">{a.enpName}</p>
+						<p className="text-muted-foreground truncate text-xs">
+							{a.title} · {modeLabel}
+						</p>
+						<p className="text-muted-foreground text-xs tabular-nums">
+							{format(parseISO(a.scheduledAt), "MMM d, yyyy · h:mm a")}
+						</p>
+						{statusHint ? (
+							<p className="text-muted-foreground line-clamp-2 pt-0.5 text-[11px] leading-relaxed">
+								{statusHint}
+							</p>
+						) : null}
+					</div>
+
+					<div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:justify-end">
+						{statusBadge}
+						{actionControls}
+					</div>
+				</div>
+				{receiptDisclosure ? <div className="mt-2.5">{receiptDisclosure}</div> : null}
+				{noticeFooter}
+			</article>
+		)
+	}
 
 	return (
 		<article className={cn("px-5 py-5 sm:px-6 sm:py-6", isGrid && "flex h-full flex-col")}>

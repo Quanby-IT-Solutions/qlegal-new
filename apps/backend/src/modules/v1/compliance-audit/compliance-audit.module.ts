@@ -1,5 +1,7 @@
 import { Module } from "@nestjs/common"
 
+import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pdf-archive.module"
+
 import { FilesModule } from "../files/files.module"
 import { RegistryModule } from "../registry/registry.module"
 import { ComplianceAccessLogService } from "./access-log.service"
@@ -10,7 +12,7 @@ import { ComplianceDocumentNotarizedController } from "./compliance-document-not
 import { ComplianceExportService } from "./compliance-export.service"
 
 @Module({
-	imports: [FilesModule, RegistryModule],
+	imports: [FilesModule, RegistryModule, NotarizedPdfArchiveModule],
 	controllers: [
 		ComplianceAuditController,
 		ComplianceDocumentNotarizedController,

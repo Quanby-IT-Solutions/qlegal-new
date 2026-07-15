@@ -12,6 +12,7 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
@@ -86,6 +87,8 @@ type ProfileFormState = {
 	commissionArea: string
 }
 
+type ProfileSkeletonVariant = "principal" | "enp"
+
 function emptyProfileForm(): ProfileFormState {
 	return {
 		firstName: "",
@@ -137,7 +140,76 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 	}
 }
 
-export function ProfilePageContent() {
+function ProfileCardSkeleton({
+	titleWidth = "w-36",
+	rows = 4,
+}: {
+	titleWidth?: string
+	rows?: number
+}) {
+	return (
+		<Card className="border-border/80 shadow-sm">
+			<CardHeader className="pb-3">
+				<Skeleton className={cn("h-5 max-w-full", titleWidth)} />
+			</CardHeader>
+			<CardContent>
+				<div className="grid gap-4 sm:grid-cols-2">
+					{Array.from({ length: rows }).map((_, index) => (
+						<div key={index} className="space-y-2">
+							<Skeleton className="h-3 w-24" />
+							<Skeleton className="h-5 w-full max-w-56" />
+						</div>
+					))}
+				</div>
+			</CardContent>
+		</Card>
+	)
+}
+
+export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVariant }) {
+	const isEnp = variant === "enp"
+
+	return (
+		<div className={isEnp ? "flex flex-col gap-5" : "space-y-6"} aria-busy="true">
+			<span className="sr-only">Loading profile...</span>
+			{isEnp ? (
+				<div className="grid gap-4 lg:grid-cols-12">
+					<div className="lg:col-span-4 xl:col-span-3">
+						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
+					</div>
+					<div className="lg:col-span-8 xl:col-span-9">
+						<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+					</div>
+				</div>
+			) : (
+				<>
+					<ProfileCardSkeleton titleWidth="w-28" rows={1} />
+					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+				</>
+			)}
+
+			<ProfileCardSkeleton titleWidth="w-40" rows={isEnp ? 6 : 5} />
+
+			{isEnp ? (
+				<>
+					<ProfileCardSkeleton titleWidth="w-44" rows={10} />
+					<div className="grid gap-4 lg:grid-cols-3">
+						<div className="lg:col-span-2">
+							<ProfileCardSkeleton titleWidth="w-40" rows={4} />
+						</div>
+						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
+					</div>
+				</>
+			) : null}
+		</div>
+	)
+}
+
+export function ProfilePageContent({
+	initialSkeletonVariant = "principal",
+}: {
+	initialSkeletonVariant?: ProfileSkeletonVariant
+}) {
 	const searchParams = useSearchParams()
 	const queryClient = useQueryClient()
 	const { data: profileData, isPending, isError, refetch } = useAuthProfileMeQuery()
@@ -234,7 +306,7 @@ export function ProfilePageContent() {
 	}
 
 	if (isPending) {
-		return <p className="text-muted-foreground text-sm">Loading profile…</p>
+		return <ProfilePageSkeleton variant={initialSkeletonVariant} />
 	}
 	if (isError || !profile) {
 		return <p className="text-destructive text-sm">Could not load your profile.</p>

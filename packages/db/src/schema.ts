@@ -236,6 +236,7 @@ export const fileObjects = createTable(
 				| "commission_application"
 				| "commission_opposition"
 				| "compliance_export"
+				| "dm_attachment"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")

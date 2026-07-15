@@ -949,6 +949,179 @@ export class MeetingSignersService {
 		})
 	}
 
+	async streamMeetingDocumentIntegratedNotarizedBundle(
+		ctx: QlegalSessionContext | null,
+		meetingId: string,
+		documentId: string,
+		res: Response,
+		opts?: { download?: boolean }
+	): Promise<void> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
+		await this.assertCanParticipateInMeeting(ctx, apt)
+		await this.assertDocumentOnAppointment(apt.id, documentId)
+		await assertMeetingNotarizedPdfViewAllowed(apt.id, ctx.userId, apt.enpUserId, {
+			documentFileObjectId: documentId,
+			appointmentStatus: apt.status,
+			clientUserId: apt.clientUserId,
+		})
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		if (!qs?.id) {
+			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
+		}
+
+		await ensureReviewFileQuicksignLink(qs.id)
+
+		const isPreSigned = await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
+		const preSignedArchiveOnly = isPreSigned && !presignedHasDoconchainProject(qs)
+		if (!preSignedArchiveOnly && !qs.doconchainProjectUuid?.trim()) {
+			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain project is required" })
+		}
+
+		await this.backfillMeetingSignatureRequestsIfMissing(
+			apt.id,
+			documentId,
+			apt.enpUserId,
+			apt.clientUserId
+		)
+
+		const rowsBeforeSync = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+
+		if (!rowsBeforeSync.length) {
+			throw new ORPCError("BAD_REQUEST", { message: "No signers assigned for this document" })
+		}
+
+		if (preSignedArchiveOnly) {
+			const allSignedLocally = rowsBeforeSync.every(r => r.status === "signed")
+			if (!allSignedLocally) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Integrated bundle is available after the session is created for this document",
+				})
+			}
+
+			const now = new Date()
+			if (qs.status !== "completed") {
+				await db
+					.update(quicksignProjects)
+					.set({ status: "completed", completedAt: now, updatedAt: now })
+					.where(eq(quicksignProjects.id, qs.id))
+			}
+
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					onlyFileObjectId: documentId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Registry act sync before pre-signed integrated bundle view skipped: ${msg.slice(0, 200)}`
+				)
+			}
+
+			await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(qs.id, res, {
+				download: opts?.download === true,
+			})
+			return
+		}
+
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain vault access",
+			})
+		}
+
+		const projectUuid = qs.doconchainProjectUuid!.trim()
+		const dcCompleted = await this.syncMeetingSignaturesFromDoconchain(
+			apt.id,
+			documentId,
+			projectUuid,
+			enp.email,
+			apt.enpUserId
+		)
+
+		const rows = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentId)
+				)
+			)
+
+		const allSignedLocally = rows.every(r => r.status === "signed")
+		if (!allSignedLocally && !dcCompleted) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Integrated bundle is available after all assigned signers have signed",
+			})
+		}
+
+		const now = new Date()
+		if ((dcCompleted || allSignedLocally) && qs.status !== "completed") {
+			await db
+				.update(quicksignProjects)
+				.set({ status: "completed", completedAt: now, updatedAt: now })
+				.where(eq(quicksignProjects.id, qs.id))
+		}
+
+		if (dcCompleted || allSignedLocally) {
+			if (!qs.notarizedPdfEmailedAt) {
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+			}
+			this.notarizedArchive.scheduleArchiveToS3(qs.id)
+		}
+
+		if (dcCompleted || allSignedLocally) {
+			try {
+				await this.registry.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId: apt.enpUserId,
+					meetingEndedAt: now,
+					onlyFileObjectId: documentId,
+					allowDuringActiveSession: true,
+					allowWhenMeetingSignaturesComplete: allSignedLocally,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Registry act sync before integrated bundle view skipped: ${msg.slice(0, 200)}`
+				)
+			}
+		}
+
+		await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(qs.id, res, {
+			download: opts?.download === true,
+			beforeResolveAttempt:
+				enp?.email && projectUuid
+					? async () => {
+							await this.syncMeetingSignaturesFromDoconchain(
+								apt.id,
+								documentId,
+								projectUuid,
+								enp.email!,
+								apt.enpUserId
+							)
+						}
+					: undefined,
+		})
+	}
+
 	async initiateMeetingSigning(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
@@ -960,11 +1133,7 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing is only allowed during an active session",
-			})
-		}
+		this.assertMeetingDocumentSigningSession(apt, ctx.userId)
 
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 		await this.backfillMeetingSignatureRequestsIfMissing(
@@ -1051,11 +1220,7 @@ export class MeetingSignersService {
 
 		const apt = await this.loadAppointmentForMeeting(ctx, meetingId)
 		await this.assertCanParticipateInMeeting(ctx, apt)
-		if (apt.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Signing is only allowed during an active session",
-			})
-		}
+		this.assertMeetingDocumentSigningSession(apt, ctx.userId)
 		await this.assertDocumentOnAppointment(apt.id, documentId)
 
 		const qs = await this.prepareMeetingDocumentForLiveSigning(apt.enpUserId, documentId, apt.id)
@@ -1727,6 +1892,30 @@ export class MeetingSignersService {
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })
 		}
+	}
+
+	/**
+	 * Document signing normally requires `in_session`. For IEN QuickSign, if ENB finished while the
+	 * appointment was already marked `ended` (premature end before ENP seal), allow the ENP to open
+	 * DocOnChain signing to finish the notary seal.
+	 */
+	private assertMeetingDocumentSigningSession(
+		apt: typeof appointments.$inferSelect,
+		signerUserId: string
+	): void {
+		if (apt.status === "in_session") return
+		if (
+			apt.kind === "quicksign" &&
+			apt.sessionMode === "in_person" &&
+			apt.status === "ended" &&
+			apt.enbSigningStatus === "completed" &&
+			signerUserId === apt.enpUserId
+		) {
+			return
+		}
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Signing is only allowed during an active session",
+		})
 	}
 
 	private async loadAppointmentForMeeting(ctx: QlegalSessionContext | null, meetingId: string) {

@@ -345,8 +345,9 @@ export function VerifyDocumentContent() {
 						<DialogHeader className="border-b px-4 py-3">
 							<DialogTitle className="text-sm">Certificate of Completion</DialogTitle>
 							<DialogDescription className="text-xs">
-								Official DocOnChain audit trail for this notarized document (signature timestamps,
-								authentication key, and recipient activity).
+								DocOnChain Certificate of Completion is the transaction audit trail for this
+								notarization, including signature timestamps, authentication key, and recipient
+								activity.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="min-h-0 flex-1 p-2">

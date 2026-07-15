@@ -27,6 +27,8 @@ interface LobbyHypervergeLivenessCheckProps {
 	/** When true, parent enables "Enter encrypted meeting". */
 	onVerifiedChange: (verified: boolean) => void
 	className?: string
+	/** Denser card for bento / side-by-side gates. */
+	compact?: boolean
 }
 
 export function LobbyHypervergeLivenessCheck({
@@ -36,6 +38,7 @@ export function LobbyHypervergeLivenessCheck({
 	returnPath,
 	onVerifiedChange,
 	className,
+	compact = false,
 }: LobbyHypervergeLivenessCheckProps) {
 	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
@@ -57,13 +60,22 @@ export function LobbyHypervergeLivenessCheck({
 				returnShell?: "site" | "admin"
 				returnPath?: string
 				guestInviteToken?: string
-			}) => Promise<{ redirectUrl?: string | null }>
+			}) => Promise<{
+				redirectUrl?: string | null
+				alreadyVerified?: boolean
+			}>
 			const result = await startMutate({
 				appointmentId,
 				returnShell,
 				...(returnPath ? { returnPath } : {}),
 				...(guestInviteToken ? { guestInviteToken } : {}),
 			})
+			if (result.alreadyVerified) {
+				toast.success("Identity check complete")
+				await statusQ.refetch()
+				onVerifiedChange(true)
+				return
+			}
 			if (!result.redirectUrl) {
 				throw new Error("No redirect URL returned from HyperVerge")
 			}
@@ -80,15 +92,16 @@ export function LobbyHypervergeLivenessCheck({
 	}
 
 	return (
-		<Card className={cn("h-full", className)}>
-			<CardHeader>
-				<CardTitle className="text-base">Identity liveness</CardTitle>
-				<CardDescription>
-					Complete a quick selfie liveness check so we can confirm you are the signed-in account
-					holder before the encrypted meeting opens.
+		<Card className={cn("flex h-full flex-col shadow-xs", className)}>
+			<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>Identity liveness</CardTitle>
+				<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
+					{compact
+						? "Quick selfie check to confirm you are the signed-in account holder."
+						: "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens."}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-3">
+			<CardContent className={cn("space-y-3", compact && "mt-auto space-y-2 px-3 pt-0 pb-3")}>
 				<div className="flex flex-wrap items-center gap-2">
 					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Liveness
@@ -103,8 +116,15 @@ export function LobbyHypervergeLivenessCheck({
 					</Button>
 				</div>
 				{isVerified && (
-					<p className="text-sm text-emerald-600 dark:text-emerald-400">
-						Liveness check complete for this booking. Confirm your location below to continue.
+					<p
+						className={cn(
+							"text-emerald-600 dark:text-emerald-400",
+							compact ? "text-xs" : "text-sm"
+						)}
+					>
+						{compact
+							? "Liveness complete. Confirm location next."
+							: "Liveness check complete for this booking. Confirm your location below to continue."}
 					</p>
 				)}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}

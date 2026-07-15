@@ -355,10 +355,16 @@ export function StepCreateMeeting({
 
 	React.useEffect(() => {
 		if (principalHasSigned && !prevPrincipalSignedRef.current && !isPreSigned) {
-			toast.success(`${principalLabel} has signed — your notary signature is now available.`)
+			if (witnessSignerRows.length > 0) {
+				toast.success(
+					`${principalLabel} has signed — share the witness QR / link (email + Messages also sent).`
+				)
+			} else {
+				toast.success(`${principalLabel} has signed — your notary signature is now available.`)
+			}
 		}
 		prevPrincipalSignedRef.current = principalHasSigned
-	}, [isPreSigned, principalHasSigned, principalLabel])
+	}, [isPreSigned, principalHasSigned, principalLabel, witnessSignerRows.length])
 
 	function buildIenSignUrl(role: "principal" | "witness" | "enp"): string {
 		if (!effectiveAppointmentId || !effectiveDocumentFileId || typeof window === "undefined")

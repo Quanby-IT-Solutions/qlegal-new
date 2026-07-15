@@ -4,6 +4,8 @@ import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+import { normalizeQuoteProposedSlots } from "./quote-proposed-slots"
+
 export type DocumentReviewQuoteFinalizeEmitter = (
 	clientUserId: string,
 	enpUserId: string | null,
@@ -35,7 +37,20 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 	if (!apt || apt.status !== "confirmed") return false
 	if (review.sessionMode !== "remote") return false
 
+	/** Multi-slot quotes need the client's chosen time locked (`quoteScheduledAt`) before auto-approve. */
+	const offered = normalizeQuoteProposedSlots(review.quoteProposedSlots)
+	if (offered.length > 1 && !review.quoteScheduledAt) {
+		return false
+	}
+
 	const now = new Date()
+	if (review.quoteScheduledAt) {
+		await db
+			.update(appointments)
+			.set({ scheduledAt: review.quoteScheduledAt, updatedAt: now })
+			.where(eq(appointments.id, appointmentId))
+	}
+
 	await db
 		.update(documentReviewRequests)
 		.set({

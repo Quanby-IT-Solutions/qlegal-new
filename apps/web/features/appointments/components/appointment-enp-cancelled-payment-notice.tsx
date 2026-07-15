@@ -153,7 +153,7 @@ export function AppointmentEnpCancelledPaymentNotice({
 				<div className="space-y-1.5">
 					<p className="text-foreground text-xs font-medium">How to use your saved payment</p>
 					<ol className="text-muted-foreground list-decimal space-y-1 pl-4 text-xs leading-relaxed">
-						<li>Book a notary or open a new quote under Book Notarization.</li>
+						<li>Book a notary or open a new quote under Book Appointment.</li>
 						<li>When you review the quote, open Pay session fees.</li>
 						<li>
 							If your saved balance covers the new quote total, tap{" "}

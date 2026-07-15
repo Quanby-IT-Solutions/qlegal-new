@@ -25,7 +25,13 @@ export interface LandingAccountUser {
 const lightPrimaryMenuContentClassName =
 	"w-60 **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:bg-primar5y! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:**:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:bg-primary! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:**:text-primary-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:bg-foreground/10! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:**:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:bg-foreground/10! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground!"
 
-export function LandingAccountMenu({ user }: { user: LandingAccountUser }) {
+export function LandingAccountMenu({
+	user,
+	homeHref = "/dashboard",
+}: {
+	user: LandingAccountUser
+	homeHref?: "/admin" | "/dashboard"
+}) {
 	const signOut = useSignOutMutation()
 
 	return (
@@ -59,9 +65,9 @@ export function LandingAccountMenu({ user }: { user: LandingAccountUser }) {
 					</div>
 				</div>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem render={<Link href={"/dashboard" as Route} className="gap-2" />}>
+				<DropdownMenuItem render={<Link href={homeHref as Route} className="gap-2" />}>
 					<HugeiconsIcon icon={Home01Icon} className="size-4" strokeWidth={2} />
-					Dashboard
+					{homeHref === "/admin" ? "Admin" : "Dashboard"}
 				</DropdownMenuItem>
 				<DropdownMenuItem render={<Link href={"/profile" as Route} className="gap-2" />}>
 					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />

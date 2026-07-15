@@ -4,6 +4,7 @@ import {
 	Get,
 	HttpException,
 	Logger,
+	Param,
 	Req,
 	Res,
 	UseGuards,
@@ -13,7 +14,9 @@ import { ORPCError } from "@orpc/server"
 import type { Request, Response } from "express"
 
 import { SessionContextInterceptor } from "@/common/session/session-context.interceptor"
+import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { IntegrationService } from "./integration.service"
 
@@ -71,6 +74,42 @@ export class LmsCertificateDownloadController {
 			}
 			this.log.error(
 				`Certificate download failed user=${userId}: ${err instanceof Error ? err.message : String(err)}`
+			)
+			throw new BadGatewayException(
+				err instanceof Error ? err.message : "Could not download QLearn certificate"
+			)
+		}
+	}
+
+	@Get("admin/:userId/download")
+	@UseGuards(RoleGuard)
+	@Roles("admin", "super_admin")
+	async downloadCertificateForAdmin(
+		@Param("userId") userId: string,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+		try {
+			await this.integration.streamCertificateDownload(userId, res, { download })
+		} catch (err) {
+			if (res.headersSent) {
+				this.log.error(
+					`Admin certificate download failed after response started user=${userId}: ${err instanceof Error ? err.message : String(err)}`
+				)
+				return
+			}
+			if (err instanceof HttpException) {
+				throw err
+			}
+			if (err instanceof ORPCError) {
+				throw orpcErrorToHttpException(err)
+			}
+			this.log.error(
+				`Admin certificate download failed user=${userId}: ${err instanceof Error ? err.message : String(err)}`
 			)
 			throw new BadGatewayException(
 				err instanceof Error ? err.message : "Could not download QLearn certificate"
