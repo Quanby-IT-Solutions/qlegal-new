@@ -16,6 +16,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import { Switch } from "@/core/components/ui/switch"
 import {
 	Table,
@@ -192,13 +193,7 @@ export function AdminUsersContent() {
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{isPending && (
-									<TableRow>
-										<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
-											Loading users…
-										</TableCell>
-									</TableRow>
-								)}
+								{isPending && <AdminUsersTableSkeleton />}
 								{!isPending &&
 									filtered.map(user => {
 										const status = userStatus(user)
@@ -316,6 +311,47 @@ export function AdminUsersContent() {
 				</CardContent>
 			</Card>
 		</div>
+	)
+}
+
+function AdminUsersTableSkeleton() {
+	return (
+		<>
+			{Array.from({ length: 5 }).map((_, index) => (
+				<TableRow key={index} className="align-middle">
+					<TableCell>
+						<div className="space-y-2">
+							<Skeleton className="h-4 w-40 max-w-full" />
+							<Skeleton className="h-3 w-56 max-w-full" />
+							<Skeleton className="h-3 w-32 max-w-full" />
+						</div>
+					</TableCell>
+					<TableCell>
+						<Skeleton className="h-5 w-24 rounded-full" />
+					</TableCell>
+					<TableCell>
+						<div className="flex items-center gap-2">
+							<Skeleton className="h-5 w-16 rounded-full" />
+							<Skeleton className="h-3 w-20" />
+						</div>
+					</TableCell>
+					<TableCell className="text-center">
+						<Skeleton className="mx-auto h-5 w-9 rounded-full" />
+					</TableCell>
+					<TableCell>
+						<Skeleton className="h-5 w-24 rounded-full" />
+					</TableCell>
+					<TableCell>
+						<Skeleton className="h-4 w-40 max-w-full" />
+					</TableCell>
+					<TableCell>
+						<div className="flex justify-end">
+							<Skeleton className="h-8 w-24 rounded-md" />
+						</div>
+					</TableCell>
+				</TableRow>
+			))}
+		</>
 	)
 }
 

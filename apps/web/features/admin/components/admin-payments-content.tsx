@@ -27,6 +27,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
 	TableBody,
@@ -183,7 +184,7 @@ export function AdminPaymentsContent() {
 				</CardHeader>
 				<CardContent>
 					{paymentsQ.isLoading ? (
-						<p className="text-muted-foreground text-sm">Loading payments…</p>
+						<PaymentRecordsTableSkeleton />
 					) : (
 						<Table>
 							<TableHeader>
@@ -385,5 +386,53 @@ export function AdminPaymentsContent() {
 				</DialogContent>
 			</Dialog>
 		</div>
+	)
+}
+
+function PaymentRecordsTableSkeleton() {
+	return (
+		<Table>
+			<TableHeader>
+				<TableRow>
+					<TableHead>User</TableHead>
+					<TableHead>Description</TableHead>
+					<TableHead>Amount</TableHead>
+					<TableHead>Status</TableHead>
+					<TableHead>Settlement</TableHead>
+					<TableHead>Paid At</TableHead>
+					<TableHead className="text-right">Actions</TableHead>
+				</TableRow>
+			</TableHeader>
+			<TableBody>
+				{Array.from({ length: 5 }).map((_, index) => (
+					<TableRow key={index}>
+						<TableCell>
+							<Skeleton className="h-4 w-28 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-4 w-48 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-4 w-24 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-5 w-20 rounded-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-5 w-24 rounded-full" />
+						</TableCell>
+						<TableCell>
+							<Skeleton className="h-4 w-24 max-w-full" />
+						</TableCell>
+						<TableCell>
+							<div className="flex justify-end gap-2">
+								<Skeleton className="h-8 w-20 rounded-md" />
+								<Skeleton className="h-8 w-16 rounded-md" />
+							</div>
+						</TableCell>
+					</TableRow>
+				))}
+			</TableBody>
+		</Table>
 	)
 }
