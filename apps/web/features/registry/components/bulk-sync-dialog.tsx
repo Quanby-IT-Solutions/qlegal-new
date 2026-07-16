@@ -99,10 +99,7 @@ export function BulkSyncDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onDialogOpenChange}>
-			<DialogContent
-				className="gap-0 overflow-hidden p-0 sm:max-w-md"
-				showCloseButton={!running}
-			>
+			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={!running}>
 				<DialogHeader className="gap-1 border-b px-5 py-4 pr-12">
 					<DialogTitle>Bulk SC Sync</DialogTitle>
 					<DialogDescription>
@@ -123,7 +120,7 @@ export function BulkSyncDialog({
 						<ul
 							className={cn(
 								"max-h-56 overflow-x-hidden overflow-y-auto overscroll-contain",
-								"[scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--muted-foreground)_35%,transparent)_transparent]",
+								"[scrollbar-color:color-mix(in_oklab,var(--muted-foreground)_35%,transparent)_transparent] [scrollbar-width:thin]",
 								"[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full",
 								"[&::-webkit-scrollbar-thumb]:bg-foreground/20 [&::-webkit-scrollbar-track]:bg-transparent",
 								"divide-border divide-y"
@@ -153,10 +150,7 @@ export function BulkSyncDialog({
 													Synced
 												</Badge>
 											) : status === "failed" ? (
-												<Badge
-													variant="destructive"
-													className="h-5 px-1.5 text-[10px] font-normal"
-												>
+												<Badge variant="destructive" className="h-5 px-1.5 text-[10px] font-normal">
 													Failed
 												</Badge>
 											) : (
@@ -187,7 +181,11 @@ export function BulkSyncDialog({
 							<Button type="button" variant="outline" onClick={handleClose}>
 								Cancel
 							</Button>
-							<Button type="button" onClick={() => void handleStart()} disabled={pendingIds.length === 0}>
+							<Button
+								type="button"
+								onClick={() => void handleStart()}
+								disabled={pendingIds.length === 0}
+							>
 								Start sync
 							</Button>
 						</>

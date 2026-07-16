@@ -55,6 +55,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -72,7 +73,6 @@ import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upl
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
-import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -527,8 +527,7 @@ function DocumentInstrumentCard({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
-	const showNotarizedPassword =
-		signingComplete && !notarizedPdfLocked && Boolean(documentPassword)
+	const showNotarizedPassword = signingComplete && !notarizedPdfLocked && Boolean(documentPassword)
 
 	React.useEffect(() => {
 		if (signingComplete && (!isPreSigned || hasDoconchainProject)) {
@@ -808,171 +807,169 @@ function DocumentInstrumentCard({
 				*/}
 				{!isConsultationViewOnly ? (
 					<div className="space-y-2">
-						{showNotarizedPassword ? (
-							<DocumentPasswordCopy password={documentPassword} />
-						) : null}
+						{showNotarizedPassword ? <DocumentPasswordCopy password={documentPassword} /> : null}
 						<div className="flex flex-wrap items-center gap-2">
-						{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
-							notarizedPdfLocked ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									{isClientViewer
-										? "Complete session fee payment in the Payment tab to view or download notarized documents."
-										: "Notarized PDF is available after the client completes session fee payment."}
-								</p>
+							{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
+								notarizedPdfLocked ? (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{isClientViewer
+											? "Complete session fee payment in the Payment tab to view or download notarized documents."
+											: "Notarized PDF is available after the client completes session fee payment."}
+									</p>
+								) : (
+									<>
+										<Button
+											type="button"
+											size="sm"
+											className="h-8 text-xs"
+											title="Sealed notarized PDF with electronic notarial certificate"
+											disabled={notarizedActionsBusy}
+											onClick={() => void handleViewNotarizedPdf()}
+										>
+											{notarizedPdfOpening ? (
+												<>
+													<Spinner className="mr-1.5 size-3.5" />
+													Opening…
+												</>
+											) : viewPreparing ? (
+												<>
+													<Spinner className="mr-1.5 size-3.5" />
+													Preparing seal…
+												</>
+											) : (
+												"View"
+											)}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="h-8 text-xs"
+											title="Download sealed notarized PDF with electronic notarial certificate"
+											disabled={notarizedActionsBusy}
+											onClick={() => void handleDownloadNotarizedPdf()}
+										>
+											{notarizedPdfOpening ? (
+												<>
+													<Spinner className="mr-1.5 size-3.5" />
+													Downloading…
+												</>
+											) : viewPreparing ? (
+												"Preparing seal…"
+											) : (
+												"Download"
+											)}
+										</Button>
+									</>
+								)
+							) : isPreSigned ? (
+								<>
+									<a
+										href={originalHref}
+										target="_blank"
+										rel="noopener noreferrer"
+										title="Pre-signed document (requires sign-in)"
+										className={cn(
+											buttonVariants({ variant: "outline", size: "sm" }),
+											"inline-flex h-8 text-xs"
+										)}
+									>
+										View
+									</a>
+									<a
+										href={originalHref}
+										download={downloadName}
+										title="Pre-signed document (requires sign-in)"
+										className={cn(
+											buttonVariants({ variant: "outline", size: "sm" }),
+											"inline-flex h-8 text-xs"
+										)}
+									>
+										Download
+									</a>
+								</>
+							) : signersStatusLoading ? (
+								<p className="text-muted-foreground text-xs">Loading…</p>
+							) : signingComplete ? (
+								notarizedPdfLocked ? (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										{isClientViewer
+											? "Complete session fee payment in the Payment tab to view or download notarized documents."
+											: "Notarized PDF is available after the client completes session fee payment."}
+									</p>
+								) : (
+									<>
+										<Button
+											type="button"
+											size="sm"
+											className="h-8 text-xs"
+											title="Sealed notarized PDF with electronic notarial certificate"
+											disabled={notarizedActionsBusy}
+											onClick={() => void handleViewNotarizedPdf()}
+										>
+											{notarizedPdfOpening ? (
+												<>
+													<Spinner className="mr-1.5 size-3.5" />
+													Opening…
+												</>
+											) : viewPreparing ? (
+												<>
+													<Spinner className="mr-1.5 size-3.5" />
+													Preparing seal…
+												</>
+											) : (
+												"View"
+											)}
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											className="h-8 text-xs"
+											title="Download sealed notarized PDF with electronic notarial certificate"
+											disabled={notarizedActionsBusy}
+											onClick={() => void handleDownloadNotarizedPdf()}
+										>
+											{notarizedPdfOpening ? (
+												<>
+													<Spinner className="mr-1.5 size-3.5" />
+													Downloading…
+												</>
+											) : viewPreparing ? (
+												"Preparing seal…"
+											) : (
+												"Download"
+											)}
+										</Button>
+									</>
+								)
 							) : (
 								<>
-									<Button
-										type="button"
-										size="sm"
-										className="h-8 text-xs"
-										title="Sealed notarized PDF with electronic notarial certificate"
-										disabled={notarizedActionsBusy}
-										onClick={() => void handleViewNotarizedPdf()}
-									>
-										{notarizedPdfOpening ? (
-											<>
-												<Spinner className="mr-1.5 size-3.5" />
-												Opening…
-											</>
-										) : viewPreparing ? (
-											<>
-												<Spinner className="mr-1.5 size-3.5" />
-												Preparing seal…
-											</>
-										) : (
-											"View"
+									<a
+										href={originalHref}
+										target="_blank"
+										rel="noopener noreferrer"
+										title="Original upload (requires sign-in)"
+										className={cn(
+											buttonVariants({ variant: "outline", size: "sm" }),
+											"inline-flex h-8 text-xs"
 										)}
-									</Button>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="h-8 text-xs"
-										title="Download sealed notarized PDF with electronic notarial certificate"
-										disabled={notarizedActionsBusy}
-										onClick={() => void handleDownloadNotarizedPdf()}
 									>
-										{notarizedPdfOpening ? (
-											<>
-												<Spinner className="mr-1.5 size-3.5" />
-												Downloading…
-											</>
-										) : viewPreparing ? (
-											"Preparing seal…"
-										) : (
-											"Download"
+										View
+									</a>
+									<a
+										href={originalHref}
+										download={downloadName}
+										title="Original upload (requires sign-in)"
+										className={cn(
+											buttonVariants({ variant: "outline", size: "sm" }),
+											"inline-flex h-8 text-xs"
 										)}
-									</Button>
+									>
+										Download
+									</a>
 								</>
-							)
-						) : isPreSigned ? (
-							<>
-								<a
-									href={originalHref}
-									target="_blank"
-									rel="noopener noreferrer"
-									title="Pre-signed document (requires sign-in)"
-									className={cn(
-										buttonVariants({ variant: "outline", size: "sm" }),
-										"inline-flex h-8 text-xs"
-									)}
-								>
-									View
-								</a>
-								<a
-									href={originalHref}
-									download={downloadName}
-									title="Pre-signed document (requires sign-in)"
-									className={cn(
-										buttonVariants({ variant: "outline", size: "sm" }),
-										"inline-flex h-8 text-xs"
-									)}
-								>
-									Download
-								</a>
-							</>
-						) : signersStatusLoading ? (
-							<p className="text-muted-foreground text-xs">Loading…</p>
-						) : signingComplete ? (
-							notarizedPdfLocked ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									{isClientViewer
-										? "Complete session fee payment in the Payment tab to view or download notarized documents."
-										: "Notarized PDF is available after the client completes session fee payment."}
-								</p>
-							) : (
-								<>
-									<Button
-										type="button"
-										size="sm"
-										className="h-8 text-xs"
-										title="Sealed notarized PDF with electronic notarial certificate"
-										disabled={notarizedActionsBusy}
-										onClick={() => void handleViewNotarizedPdf()}
-									>
-										{notarizedPdfOpening ? (
-											<>
-												<Spinner className="mr-1.5 size-3.5" />
-												Opening…
-											</>
-										) : viewPreparing ? (
-											<>
-												<Spinner className="mr-1.5 size-3.5" />
-												Preparing seal…
-											</>
-										) : (
-											"View"
-										)}
-									</Button>
-									<Button
-										type="button"
-										variant="outline"
-										size="sm"
-										className="h-8 text-xs"
-										title="Download sealed notarized PDF with electronic notarial certificate"
-										disabled={notarizedActionsBusy}
-										onClick={() => void handleDownloadNotarizedPdf()}
-									>
-										{notarizedPdfOpening ? (
-											<>
-												<Spinner className="mr-1.5 size-3.5" />
-												Downloading…
-											</>
-										) : viewPreparing ? (
-											"Preparing seal…"
-										) : (
-											"Download"
-										)}
-									</Button>
-								</>
-							)
-						) : (
-							<>
-								<a
-									href={originalHref}
-									target="_blank"
-									rel="noopener noreferrer"
-									title="Original upload (requires sign-in)"
-									className={cn(
-										buttonVariants({ variant: "outline", size: "sm" }),
-										"inline-flex h-8 text-xs"
-									)}
-								>
-									View
-								</a>
-								<a
-									href={originalHref}
-									download={downloadName}
-									title="Original upload (requires sign-in)"
-									className={cn(
-										buttonVariants({ variant: "outline", size: "sm" }),
-										"inline-flex h-8 text-xs"
-									)}
-								>
-									Download
-								</a>
-							</>
-						)}
+							)}
 						</div>
 					</div>
 				) : null}
@@ -1226,8 +1223,7 @@ export function SessionDocumentsPanel({
 		() => (isConsultationViewOnly ? [] : items.filter(attachmentNeedsSigningProjectInitiation)),
 		[items, isConsultationViewOnly]
 	)
-	const showInitiateAllButton =
-		!isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0
+	const showInitiateAllButton = !isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0
 	const pendingInitiationDialogDocs = React.useMemo(
 		() =>
 			pendingInitiationDocs.map((att, idx) => ({

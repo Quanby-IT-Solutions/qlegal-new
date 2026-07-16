@@ -93,8 +93,7 @@ export function QuicksignNotarizedPdfActions({
 	const [opening, setOpening] = React.useState(false)
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const notarizedPdfReady = signers?.notarizedPdfReady === true
-	const documentPassword =
-		signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
+	const documentPassword = signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const waitForSealedPdf = canAccessNotarized && !isPreSigned && !notarizedPdfReady
 	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
 	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
