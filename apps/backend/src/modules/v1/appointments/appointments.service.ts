@@ -428,12 +428,15 @@ export class AppointmentsService {
 		return true
 	}
 
-	/** Backfill IEN review QuickSign rows that finished ENB but stayed in_session, or lack registry acts. */
+	/** Backfill IEN review QuickSign rows that finished sealing but stayed in_session, or lack registry acts. */
 	async repairCompletedIenQuicksignAppointmentsForEnp(enpUserId: string): Promise<void> {
 		const candidates = await db
-			.selectDistinct({ appointmentId: appointments.id })
+			.select({
+				appointmentId: appointments.id,
+				status: appointments.status,
+				enbSigningStatus: appointments.enbSigningStatus,
+			})
 			.from(appointments)
-			.innerJoin(quicksignProjects, eq(quicksignProjects.appointmentId, appointments.id))
 			.where(
 				and(
 					eq(appointments.enpUserId, enpUserId),
@@ -445,26 +448,85 @@ export class AppointmentsService {
 
 		for (const row of candidates) {
 			try {
+				const allDocRows = await db
+					.select({ status: meetingSignatureRequests.status })
+					.from(meetingSignatureRequests)
+					.where(eq(meetingSignatureRequests.appointmentId, row.appointmentId))
+
+				const allDocsSigned =
+					allDocRows.length > 0 && allDocRows.every(r => r.status === "signed")
+
+				if (allDocsSigned) {
+					const docs = await db
+						.select({ fileObjectId: appointmentDocuments.fileObjectId })
+						.from(appointmentDocuments)
+						.where(eq(appointmentDocuments.appointmentId, row.appointmentId))
+					const now = new Date()
+					for (const doc of docs) {
+						if (!doc.fileObjectId) continue
+						await db
+							.update(quicksignProjects)
+							.set({ appointmentId: row.appointmentId, updatedAt: now })
+							.where(
+								and(
+									eq(quicksignProjects.enpUserId, enpUserId),
+									eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
+									isNull(quicksignProjects.appointmentId)
+								)
+							)
+					}
+
+					let missingActs = false
+					for (const doc of docs) {
+						if (!doc.fileObjectId) continue
+						const marker = `qlegal-file:${doc.fileObjectId}`
+						const [act] = await db
+							.select({ id: registryActs.id })
+							.from(registryActs)
+							.where(
+								and(
+									eq(registryActs.appointmentId, row.appointmentId),
+									like(registryActs.description, `%${marker}%`)
+								)
+							)
+							.limit(1)
+						if (!act) {
+							missingActs = true
+							break
+						}
+					}
+
+					// Stuck live sessions only — do not re-finalize every ended IEN on each book load.
+					if (row.status === "in_session") {
+						await this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(row.appointmentId)
+					} else if (missingActs) {
+						this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, now)
+					}
+					continue
+				}
+
 				const docs = await db
 					.select({ fileObjectId: appointmentDocuments.fileObjectId })
 					.from(appointmentDocuments)
 					.where(eq(appointmentDocuments.appointmentId, row.appointmentId))
 
-				const projects = await db
-					.select({ status: quicksignProjects.status })
-					.from(quicksignProjects)
-					.where(eq(quicksignProjects.appointmentId, row.appointmentId))
+				const fileIds = docs.map(d => d.fileObjectId).filter(Boolean)
+				const projects =
+					fileIds.length > 0
+						? await db
+								.select({ status: quicksignProjects.status })
+								.from(quicksignProjects)
+								.where(
+									and(
+										eq(quicksignProjects.enpUserId, enpUserId),
+										inArray(quicksignProjects.documentFileObjectId, fileIds)
+									)
+								)
+						: []
 
 				const allProjectsCompleted =
 					projects.length > 0 && projects.every(p => p.status === "completed")
-				const [apt] = await db
-					.select({ enbSigningStatus: appointments.enbSigningStatus, status: appointments.status })
-					.from(appointments)
-					.where(eq(appointments.id, row.appointmentId))
-					.limit(1)
-
-				if (!apt) continue
-				const enbCompleted = apt.enbSigningStatus === "completed"
+				const enbCompleted = row.enbSigningStatus === "completed"
 				if (!allProjectsCompleted && !enbCompleted) continue
 
 				let missingActs = false
@@ -491,7 +553,7 @@ export class AppointmentsService {
 					this.populateNotarialRegistryOnMeetingEnd(row.appointmentId, enpUserId, new Date())
 				}
 
-				if (apt.status === "in_session" && (enbCompleted || allProjectsCompleted)) {
+				if (row.status === "in_session" && (enbCompleted || allProjectsCompleted)) {
 					await this.completeIenQuicksignAppointmentForNotarialBook(row.appointmentId, enpUserId)
 				}
 			} catch (e) {

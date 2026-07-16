@@ -32,6 +32,7 @@ import {
 	closeDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
+import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import {
 	useFinalizeQuicksignMutation,
@@ -155,6 +156,7 @@ export function IenReviewDocumentCard({
 	const plotDone = Boolean(project?.plotCompletedAt)
 	const linksSent = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const isPreSigned = project?.signingMode === "pre_signed"
+	const showWitnessEditor = !isPreSigned
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
@@ -714,8 +716,11 @@ export function IenReviewDocumentCard({
 					</div>
 				</div>
 
-				{witnessesAllowed && !isPreSigned ? (
-					<div className="space-y-2 rounded-md border border-dashed p-2.5">
+				{showWitnessEditor ? (
+					<div
+						id={tourAnchors.ienAddWitnesses}
+						className="space-y-2 rounded-md border border-dashed p-2.5"
+					>
 						<div className="flex items-center justify-between gap-2">
 							<p className="text-xs font-medium">Signers for this document</p>
 							<Button
@@ -768,7 +773,9 @@ export function IenReviewDocumentCard({
 									? `${savedWitnessCount} witness${savedWitnessCount === 1 ? "" : "es"} saved for this document.`
 									: meetingWitnesses.length > 0
 										? `${meetingWitnesses.length} witness${meetingWitnesses.length === 1 ? "" : "es"} on this session (shown under Signing links). Save them here if you need to edit the list.`
-										: "No witnesses yet. Add them here if this document requires witness attestation."}
+										: witnessesAllowed
+											? "No witnesses yet. Add them here if this document requires witness attestation."
+											: "Witnesses are optional for this notarial act. Add them here if the instrument requires witness signatures."}
 							</p>
 						)}
 					</div>

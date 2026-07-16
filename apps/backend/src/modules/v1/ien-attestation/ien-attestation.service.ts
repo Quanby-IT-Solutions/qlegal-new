@@ -544,34 +544,40 @@ export class IenAttestationService {
 			role: args.role,
 			signingMode: args.signingMode,
 		})
-		if (!text) {
-			if (
-				args.signingMode === "pre_signed" &&
-				(args.notarizationType === "jurat" ||
-					args.notarizationType === "signature_witnessing" ||
-					args.notarizationType === "copy_certification")
-			) {
-				throw new ORPCError("BAD_REQUEST", {
-					message: "Pre-signed notarization is not available for this notarial act",
-				})
-			}
-			// Some roles have no pre-signed-specific statement (e.g. the ENP for a pre-signed
-			// acknowledgment). The ENP's notarial certification still applies, so fall back to the
-			// live certificate for that role rather than blocking the act.
-			if (args.signingMode === "pre_signed") {
-				const liveText = notarialAttestationTextFor({
-					notarizationType: args.notarizationType,
-					sessionMode: args.sessionMode,
-					role: args.role,
-					signingMode: "live",
-				})
-				if (liveText) return liveText
-			}
+		if (text) return text
+
+		if (
+			args.signingMode === "pre_signed" &&
+			(args.notarizationType === "jurat" ||
+				args.notarizationType === "signature_witnessing" ||
+				args.notarizationType === "copy_certification")
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: `No notarial attestation text is configured for role ${args.role}`,
+				message: "Pre-signed notarization is not available for this notarial act",
 			})
 		}
-		return text
+
+		// Prefer live act text when pre-signed (or stale packaging) has no role-specific statement.
+		const liveText = notarialAttestationTextFor({
+			notarizationType: args.notarizationType,
+			sessionMode: args.sessionMode,
+			role: args.role,
+			signingMode: "live",
+		})
+		if (liveText) return liveText
+
+		// Last resort: acknowledgment wording for this role (covers optional witnesses on any act).
+		const ackFallback = notarialAttestationTextFor({
+			notarizationType: "acknowledgment",
+			sessionMode: args.sessionMode,
+			role: args.role,
+			signingMode: "live",
+		})
+		if (ackFallback) return ackFallback
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: `No notarial attestation text is configured for role ${args.role}`,
+		})
 	}
 
 	private async resolveUserAttestationRole(

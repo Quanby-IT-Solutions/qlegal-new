@@ -104,15 +104,12 @@ export class RegistryController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry Acts")
 			try {
-				// Cheap and self-guarding (no-op unless the most recent ended meeting lacks an act),
-				// so it stays inline to guarantee the just-finished session shows immediately.
+				// Cheap and self-guarding (no-op unless the most recent ended meeting lacks an act).
 				await this.service.repopulateLatestEndedMeetingIfMissing(enpUserId)
 			} catch {
-				/* best-effort: latest ended meeting may have been missed at end-session */
+				/* best-effort */
 			}
-			// Heavier catch-up maintenance (IEN QuickSign repair, executed-date refresh with external
-			// DocOnChain syncs, duplicate consolidation) runs in the background so it never blocks the
-			// read. Primary population is unaffected — it happens on meeting/QuickSign completion.
+			// Heavy IEN finalize / DocOnChain repair must not block the notarial book read.
 			this.scheduleRegistryMaintenance(enpUserId)
 			return this.service.findAllForEnp(enpUserId, { runMaintenance: false })
 		})
