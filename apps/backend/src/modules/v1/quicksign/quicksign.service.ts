@@ -379,6 +379,7 @@ export class QuicksignService {
 			registrySynced: opts?.registrySynced,
 			registryActId: opts?.registryActId ?? null,
 			notarizedPdfReady: opts?.notarizedPdfReady,
+			documentPassword: row.documentPassword?.trim() || null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}

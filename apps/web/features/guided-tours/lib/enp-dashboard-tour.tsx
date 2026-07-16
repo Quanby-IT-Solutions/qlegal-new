@@ -72,7 +72,7 @@ export const enpDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.sparkles,
-			title: "Contract Copilot",
+			title: "Contract Agent",
 			content:
 				"Use the AI assistant to review, summarize, and draft contracts quickly before you notarize them — all in plain language.",
 			selector: `#${tourAnchors.enpSidebarContractCopilot}`,

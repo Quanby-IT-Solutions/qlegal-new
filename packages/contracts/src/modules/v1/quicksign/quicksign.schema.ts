@@ -73,6 +73,8 @@ export const QuicksignProjectSchema = z.object({
 	registryActId: z.string().nullable().optional(),
 	/** Present on GET after all signatures complete — sealed DocOnChain PDF is fetchable. */
 	notarizedPdfReady: z.boolean().optional(),
+	/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
+	documentPassword: z.string().nullable().optional(),
 	...TimestampFields,
 })
 

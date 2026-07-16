@@ -92,7 +92,7 @@ export function EnbSigningModal({
 	attestationRequired: _attestationRequired,
 	notarizationType: _notarizationType,
 	sessionMode: _sessionMode,
-	/** IEN/REN meeting: record the party's DocOnChain document signature (no pad). */
+	/** IEN/REN live meeting: record the party's DocOnChain document signature (no pad). */
 	useDoconchainPrincipalSignature = false,
 	onSign,
 }: {

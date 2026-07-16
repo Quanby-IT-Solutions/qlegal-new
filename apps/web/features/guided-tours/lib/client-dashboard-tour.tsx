@@ -71,7 +71,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.sparkles,
-			title: "Contract Copilot",
+			title: "Contract Agent",
 			content:
 				"Get AI-powered help understanding and drafting contracts before you send them for notarization. Ask questions and refine your document in plain language.",
 			selector: `#${tourAnchors.sidebarContractCopilot}`,

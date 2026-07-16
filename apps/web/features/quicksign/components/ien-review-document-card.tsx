@@ -1000,6 +1000,7 @@ export function IenReviewDocumentCard({
 							registryActId={project?.registryActId ?? null}
 							canAccessNotarized
 							isPreSigned={isPreSigned && !presignedUsesDoconchainSeal}
+							documentPassword={project?.documentPassword ?? null}
 						/>
 					</div>
 				) : null}

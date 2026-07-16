@@ -11,6 +11,7 @@ import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
@@ -42,6 +43,9 @@ interface QuicksignNotarizedPdfActionsProps {
 	/** Pre-signed uploads use the original PDF instead of a DocOnChain sealed copy. */
 
 	isPreSigned?: boolean
+
+	/** Optional password from QuickSign project GET (fallback while signers poll). */
+	documentPassword?: string | null
 }
 
 export function QuicksignNotarizedPdfActions({
@@ -58,6 +62,8 @@ export function QuicksignNotarizedPdfActions({
 	canAccessNotarized,
 
 	isPreSigned = false,
+
+	documentPassword: documentPasswordProp = null,
 }: QuicksignNotarizedPdfActionsProps) {
 	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
@@ -87,6 +93,8 @@ export function QuicksignNotarizedPdfActions({
 	const [opening, setOpening] = React.useState(false)
 	const signers = meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
 	const notarizedPdfReady = signers?.notarizedPdfReady === true
+	const documentPassword =
+		signers?.documentPassword?.trim() || documentPasswordProp?.trim() || null
 	const waitForSealedPdf = canAccessNotarized && !isPreSigned && !notarizedPdfReady
 	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
 	const viewPreparing = waitForSealedPdf && !sealDelayElapsed
@@ -136,53 +144,56 @@ export function QuicksignNotarizedPdfActions({
 			</p>
 
 			{canAccessNotarized ? (
-				<div className="flex flex-wrap gap-2">
-					<Button
-						type="button"
-						size="sm"
-						title={
-							isPreSigned
-								? "Open the pre-signed document uploaded by the principal"
-								: "Sealed notarized PDF with electronic notarial certificate"
-						}
-						disabled={isPreSigned ? opening : notarizedActionsBusy}
-						onClick={() => void handleViewNotarizedPdf()}
-					>
-						{opening ? (
-							<>
-								<Spinner className="mr-1.5 size-3.5" />
-								Loading PDF…
-							</>
-						) : viewPreparing ? (
-							<>
-								<Spinner className="mr-1.5 size-3.5" />
-								Preparing seal…
-							</>
-						) : (
-							"View"
-						)}
-					</Button>
-
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						title="Download sealed notarized PDF"
-						disabled={isPreSigned ? opening : notarizedActionsBusy}
-						onClick={() => void handleDownloadNotarizedPdf()}
-					>
-						{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
-					</Button>
-
-					{registrySynced ? (
-						<Link
-							href={"/registry" as Route}
-							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+				<>
+					<DocumentPasswordCopy password={documentPassword} />
+					<div className="flex flex-wrap gap-2">
+						<Button
+							type="button"
+							size="sm"
+							title={
+								isPreSigned
+									? "Open the pre-signed document uploaded by the principal"
+									: "Sealed notarized PDF with electronic notarial certificate"
+							}
+							disabled={isPreSigned ? opening : notarizedActionsBusy}
+							onClick={() => void handleViewNotarizedPdf()}
 						>
-							Open registry
-						</Link>
-					) : null}
-				</div>
+							{opening ? (
+								<>
+									<Spinner className="mr-1.5 size-3.5" />
+									Loading PDF…
+								</>
+							) : viewPreparing ? (
+								<>
+									<Spinner className="mr-1.5 size-3.5" />
+									Preparing seal…
+								</>
+							) : (
+								"View"
+							)}
+						</Button>
+
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							title="Download sealed notarized PDF"
+							disabled={isPreSigned ? opening : notarizedActionsBusy}
+							onClick={() => void handleDownloadNotarizedPdf()}
+						>
+							{opening ? "Downloading…" : viewPreparing ? "Preparing seal…" : "Download"}
+						</Button>
+
+						{registrySynced ? (
+							<Link
+								href={"/registry" as Route}
+								className={cn(buttonVariants({ variant: "outline", size: "sm" }), "inline-flex")}
+							>
+								Open registry
+							</Link>
+						) : null}
+					</div>
+				</>
 			) : null}
 		</div>
 	)

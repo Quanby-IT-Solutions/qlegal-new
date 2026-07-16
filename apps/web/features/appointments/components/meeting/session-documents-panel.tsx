@@ -72,6 +72,7 @@ import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upl
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -512,6 +513,7 @@ function DocumentInstrumentCard({
 			signersResult.totalCount > 0 &&
 			signersResult.signedCount === signersResult.totalCount)
 	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
+	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const waitForSealedPdf =
 		signingComplete && (!isPreSigned || hasDoconchainProject) && !notarizedPdfReady
 	const { viewReady: sealDelayElapsed } = useNotarizedViewReadyDelay(waitForSealedPdf)
@@ -525,6 +527,8 @@ function DocumentInstrumentCard({
 	const notarizedDownloadName = `${downloadName.replace(/\.pdf$/i, "")}-notarized.pdf`
 	const typeLabel = formatMeetingDocumentType(attachment.documentType)
 	const sizeText = formatBytes(attachment.sizeBytes)
+	const showNotarizedPassword =
+		signingComplete && !notarizedPdfLocked && Boolean(documentPassword)
 
 	React.useEffect(() => {
 		if (signingComplete && (!isPreSigned || hasDoconchainProject)) {
@@ -542,7 +546,6 @@ function DocumentInstrumentCard({
 	)
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
-	const isPrincipalUpload = attachment.uploadedByPrincipal === true
 	const isCreatingProjectThis =
 		createProject.isPending && createProject.variables?.fileObjectId === attachment.fileObjectId
 	const assignedSignerCount = assignments?.signers.length ?? 0
@@ -770,24 +773,23 @@ function DocumentInstrumentCard({
 				) : null}
 				{!isConsultationViewOnly && needsDcProjectInitiation ? (
 					isEnp ? (
-						<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
-							<p className="text-xs leading-relaxed">
-								{isPreSigned
-									? "Pre-signed document — create the DocOnChain project, then plot your notary signature fields and sign. Only the ENP signs in DocOnChain."
-									: isPrincipalUpload
-										? "The principal added this document. Create the signing project and assign signers."
-										: "Create the signing project and assign signers."}
-							</p>
-							<Button
-								type="button"
-								size="sm"
-								className="w-full sm:w-auto"
-								disabled={isCreatingProjectThis}
-								onClick={() => openCreateProjectFlow()}
-							>
-								{isCreatingProjectThis ? "Creating project…" : "Initiate Signing Process"}
-							</Button>
-						</div>
+						isPreSigned ? (
+							<div className="flex flex-col gap-2 rounded-md border border-dashed p-3">
+								<p className="text-xs leading-relaxed">
+									Pre-signed document — create the DocOnChain project, then plot your notary
+									signature fields and sign. Only the ENP signs in DocOnChain.
+								</p>
+								<Button
+									type="button"
+									size="sm"
+									className="w-full sm:w-auto"
+									disabled={isCreatingProjectThis}
+									onClick={() => openCreateProjectFlow()}
+								>
+									{isCreatingProjectThis ? "Creating project…" : "Initiate Signing Process"}
+								</Button>
+							</div>
+						) : null
 					) : (
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{isPreSigned
@@ -805,7 +807,11 @@ function DocumentInstrumentCard({
 				) : null}
 				*/}
 				{!isConsultationViewOnly ? (
-					<div className="flex flex-wrap items-center gap-2">
+					<div className="space-y-2">
+						{showNotarizedPassword ? (
+							<DocumentPasswordCopy password={documentPassword} />
+						) : null}
+						<div className="flex flex-wrap items-center gap-2">
 						{presignedEnpDoconchain && hasDoconchainProject && signingComplete ? (
 							notarizedPdfLocked ? (
 								<p className="text-muted-foreground text-xs leading-relaxed">
@@ -967,6 +973,7 @@ function DocumentInstrumentCard({
 								</a>
 							</>
 						)}
+						</div>
 					</div>
 				) : null}
 				{!isConsultationViewOnly ? (
@@ -1220,7 +1227,7 @@ export function SessionDocumentsPanel({
 		[items, isConsultationViewOnly]
 	)
 	const showInitiateAllButton =
-		!isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0 && items.length >= 2
+		!isConsultationViewOnly && isEnp && pendingInitiationDocs.length > 0
 	const pendingInitiationDialogDocs = React.useMemo(
 		() =>
 			pendingInitiationDocs.map((att, idx) => ({

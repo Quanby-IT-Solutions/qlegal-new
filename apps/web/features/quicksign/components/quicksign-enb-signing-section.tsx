@@ -120,7 +120,7 @@ export function QuicksignEnbSigningSection({
 	const enbSignUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const participants = React.useMemo(() => groupEnbParticipants(enbRequests), [enbRequests])
 	const hasWitnesses = participants.some(p => p.role === "witness")
-	/** Hide principal ENB QR/link when IEN live records DocOnChain signatures instead. */
+	/** Hide principal ENB QR/link when IEN/REN live records DocOnChain signatures instead. */
 	const showPrincipalEnbHandoff = !ienLiveUsesDoconchainPrincipalSignature
 	const handoffParticipants = React.useMemo(
 		() =>
@@ -164,7 +164,8 @@ export function QuicksignEnbSigningSection({
 
 	if (!documentSigningComplete) return null
 
-	// DocOnChain IEN/REN: pre-sign attestation + ENP seal auto-records the ENB. No separate book UI.
+	// IEN/REN live DocOnChain: pre-sign attestation + ENP seal auto-records the ENB. No separate book UI.
+	// Pre-signed keeps the pad UI below (flag is false).
 	if (ienLiveUsesDoconchainPrincipalSignature) return null
 
 	async function runStartEnbSigning() {

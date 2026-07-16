@@ -629,6 +629,7 @@ export class MeetingSignersService {
 			notarizationStatus,
 			notarizedStoredInDb,
 			notarizedPdfReady,
+			documentPassword: qs?.documentPassword?.trim() || null,
 		}
 	}
 
@@ -2114,6 +2115,7 @@ export class MeetingSignersService {
 		signingMode: quicksignProjects.signingMode,
 		notarizedPdfEmailedAt: quicksignProjects.notarizedPdfEmailedAt,
 		notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+		documentPassword: quicksignProjects.documentPassword,
 	} as const
 
 	private async prepareMeetingDocumentForLiveSigning(
