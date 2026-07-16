@@ -114,10 +114,13 @@ export function RegistryExpandPanel({
 	act,
 	accessRequests = [],
 	onReviewAccessRequest,
+	variant = "inline",
 }: {
 	act: RegistryAct
 	accessRequests?: EnbAccessRequest[]
 	onReviewAccessRequest?: (request: EnbAccessRequest) => void
+	/** `dialog` drops the nested page chrome used for the old table expand. */
+	variant?: "inline" | "dialog"
 }) {
 	const refreshNotarizedDocument = useRegistryRefreshNotarizedDocumentMutation()
 	const [documentCode, setDocumentCode] = useState<string | null>(act.documentCode)
@@ -215,8 +218,14 @@ export function RegistryExpandPanel({
 	const canOpenPdf = canProxyNotarizedPdf || Boolean(storedUrl)
 
 	return (
-		<div className="bg-muted/20 w-full min-w-0 space-y-4 overflow-x-hidden p-4 sm:p-5">
-			{/* Header */}
+		<div
+			className={cn(
+				"w-full min-w-0 space-y-4 overflow-x-hidden",
+				variant === "dialog" ? "bg-transparent p-5 sm:p-6" : "bg-muted/20 p-4 sm:p-5"
+			)}
+		>
+			{/* Header — hidden in dialog (title lives in DialogHeader) */}
+			{variant === "inline" ? (
 			<div className="min-w-0 space-y-2">
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
 					<Badge variant="outline" className="font-mono text-xs">
@@ -243,6 +252,23 @@ export function RegistryExpandPanel({
 					{act.documentTitle}
 				</h3>
 			</div>
+			) : (
+				<div className="flex min-w-0 flex-wrap items-center gap-2">
+					<Badge variant="outline" className="text-xs">
+						{scMode}
+					</Badge>
+					{act.signingMode === "pre_signed" ? (
+						<Badge variant="secondary" className="text-xs">
+							Pre-signed
+						</Badge>
+					) : null}
+					{act.completionStatus === "incomplete" ? (
+						<Badge variant="outline" className="text-xs">
+							Incomplete
+						</Badge>
+					) : null}
+				</div>
+			)}
 
 			{act.completionStatus === "incomplete" ? (
 				<div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
