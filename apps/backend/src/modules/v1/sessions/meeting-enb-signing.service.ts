@@ -1652,8 +1652,8 @@ export class MeetingEnbSigningService {
 	}
 
 	/**
-	 * IEN (in-person) and REN (remote/hybrid) meeting notarization — live or pre-signed:
-	 * principals and witnesses ENB records the signature they already applied on DocOnChain.
+	 * IEN/REN live meetings: ENB records the signature already applied on DocOnChain.
+	 * Pre-signed IEN/REN are excluded — parties never sign on DocOnChain, so they use the in-app pad.
 	 * Commission hearings are excluded.
 	 */
 	private async shouldRecordDoconchainPrincipalSignature(
@@ -1671,11 +1671,14 @@ export class MeetingEnbSigningService {
 		) {
 			return false
 		}
+		// Pre-signed: ENP-only on DocOnChain — principals/witnesses draw on the ENB pad.
+		if (await isPreSignedMeetingDocument(apt.id, documentFileId)) return false
 		const qs = await this.loadMeetingDoconchainProject(apt.enpUserId, documentFileId, apt.id)
+		if (qs?.signingMode === "pre_signed") return false
 		return Boolean(qs?.doconchainProjectUuid?.trim())
 	}
 
-	/** True when this meeting uses DocOnChain signatures for ENB (IEN or REN, live or pre-signed). */
+	/** True when this meeting uses DocOnChain signatures for ENB (IEN/REN live only — not pre-signed). */
 	private async appointmentUsesIenLiveDoconchainPrincipalSignature(
 		apt: typeof appointments.$inferSelect
 	): Promise<boolean> {
@@ -1922,8 +1925,9 @@ export class MeetingEnbSigningService {
 
 	/**
 	 * Email / Messages ENB acknowledgments to every pending signer who already finished their
-	 * assigned document signatures. Skipped for DocOnChain IEN/REN — those ENB rows auto-record
-	 * when the ENP seals last (pre-sign attestation is the acknowledgment).
+	 * assigned document signatures. Skipped for IEN/REN live DocOnChain — those ENB rows
+	 * auto-record when the ENP seals (pre-sign attestation is the acknowledgment).
+	 * Pre-signed IEN/REN still receive pad invites.
 	 */
 	private async notifyEnbSignersForCurrentTurn(
 		apt: typeof appointments.$inferSelect,

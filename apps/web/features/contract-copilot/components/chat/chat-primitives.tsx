@@ -25,7 +25,7 @@ export function Conversation({
 			)}
 			role="log"
 			aria-live="polite"
-			aria-label="Contract Copilot conversation"
+			aria-label="Contract Agent conversation"
 		>
 			{children}
 			<div ref={endRef} />

@@ -96,7 +96,7 @@ const SLASH_COMMANDS = [
 	{ name: "create", description: "Draft a new contract from a description" },
 	{ name: "suggest", description: "Get 3 rewrite alternatives for a clause" },
 	{ name: "review", description: "Find risks and issues in a contract" },
-	{ name: "chat", description: "Ask a normal Contract Copilot question" },
+	{ name: "chat", description: "Ask a normal Contract Agent question" },
 	{ name: "help", description: "Show available commands" },
 ] as const
 
@@ -469,7 +469,7 @@ export function ContractCopilotChat() {
 							<div className="bg-primary/10 text-primary flex size-12 items-center justify-center rounded-full text-lg font-semibold">
 								CC
 							</div>
-							<p className="text-base font-medium">Contract Copilot</p>
+							<p className="text-base font-medium">Contract Agent</p>
 							<p className="text-muted-foreground max-w-sm text-sm">
 								Ask a question, describe a contract to draft, paste a clause to improve, or upload a
 								document as context. Use <code className="bg-muted rounded px-1">/create</code>,{" "}

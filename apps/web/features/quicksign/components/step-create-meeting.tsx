@@ -616,6 +616,7 @@ export function StepCreateMeeting({
 									registryActId={project?.registryActId ?? null}
 									canAccessNotarized={canAccessNotarizedDocument}
 									isPreSigned={presignedServesOriginalPdf}
+									documentPassword={project?.documentPassword ?? null}
 								/>
 							</div>
 						</div>

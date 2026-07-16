@@ -400,6 +400,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizedStoredInDb: z.boolean(),
 	/** View/Download enabled when DocOnChain has published the sealed notarized PDF (`Document Completed` or vault completed). */
 	notarizedPdfReady: z.boolean(),
+	/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
+	documentPassword: z.string().nullable(),
 })
 
 export type NotarialSession = z.infer<typeof NotarialSessionSchema>
@@ -471,8 +473,9 @@ export const MeetingEnbSigningStatusSchema = z.object({
 	/** Pending requests for the current user (empty for ENP unless they are also a signer). */
 	myPending: z.array(MeetingEnbSignatureRequestSchema),
 	/**
-	 * IEN or REN meeting (live or pre-signed): party ENB uses their DocOnChain document signature —
+	 * IEN/REN live meeting: party ENB uses their DocOnChain document signature —
 	 * no pad and no QR/signing-link handoff for principals/witnesses.
+	 * Pre-signed IEN/REN keep the in-app pad (parties do not sign on DocOnChain).
 	 */
 	ienLiveUsesDoconchainPrincipalSignature: z.boolean().default(false),
 })
@@ -486,8 +489,8 @@ export const SignMeetingEnbEntryInputSchema = z.object({
 	signatureAcknowledgment: z.string().min(3).max(500),
 	/**
 	 * PNG data URL from in-app signature pad.
-	 * Optional for IEN/REN meeting parties (live or pre-signed) — server records their DocOnChain
-	 * document signature instead.
+	 * Optional for IEN/REN live meeting parties — server records their DocOnChain
+	 * document signature instead. Required for pre-signed IEN/REN (pad path).
 	 */
 	signatureImageData: z
 		.string()
