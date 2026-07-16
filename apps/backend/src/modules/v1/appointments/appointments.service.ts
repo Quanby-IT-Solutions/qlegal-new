@@ -19,30 +19,33 @@ import {
 	sql,
 } from "drizzle-orm"
 
-import type {
-	AcceptBookingQuote,
-	Appointment,
-	AppointmentAttachment,
-	AppointmentBookedDocumentType,
-	AppointmentListResponse,
-	AppointmentStatusCounts,
-	BookingQuotePaymentStatus,
-	CancelAppointment,
-	CreateAppointment,
-	CreateBookingQuotePaymentResult,
-	CreateMeetingPaymentResult,
-	DeclineBookingQuote,
-	DirectorySearchInput,
-	EnpDocumentTypeOverview,
-	ListAppointmentsInput,
-	ListPendingPrincipalIenQuicksignResponse,
-	MeetingFeeBreakdown,
-	MeetingPaymentBrands,
-	MeetingPaymentStatus,
-	MeetingRecording,
-	NotaryDirectoryEntry,
-	ResolvedBookingInvite,
-	SendBookingQuote,
+import {
+	CLIENT_CANCEL_REASON_OPTIONS,
+	ENP_CANCEL_REASON_OPTIONS,
+	normalizeAppointmentCancelReasonCode,
+	type AcceptBookingQuote,
+	type Appointment,
+	type AppointmentAttachment,
+	type AppointmentBookedDocumentType,
+	type AppointmentListResponse,
+	type AppointmentStatusCounts,
+	type BookingQuotePaymentStatus,
+	type CancelAppointment,
+	type CreateAppointment,
+	type CreateBookingQuotePaymentResult,
+	type CreateMeetingPaymentResult,
+	type DeclineBookingQuote,
+	type DirectorySearchInput,
+	type EnpDocumentTypeOverview,
+	type ListAppointmentsInput,
+	type ListPendingPrincipalIenQuicksignResponse,
+	type MeetingFeeBreakdown,
+	type MeetingPaymentBrands,
+	type MeetingPaymentStatus,
+	type MeetingRecording,
+	type NotaryDirectoryEntry,
+	type ResolvedBookingInvite,
+	type SendBookingQuote,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -2704,7 +2707,9 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
 
-			return this.finalizeCancellation(ctx, row, input.reason, "enp")
+			return this.finalizeCancellation(ctx, row, input.reason, "enp", {
+				reasonCode: input.reasonCode,
+			})
 		}
 
 		if (!canClientCancelAppointment(row.status)) {
@@ -2769,6 +2774,7 @@ export class AppointmentsService {
 		return this.finalizeCancellation(ctx, row, input.reason, "client", {
 			skipWalletCredit: true,
 			skipQuoteApplyRestore: true,
+			reasonCode: input.reasonCode,
 		})
 	}
 
@@ -2813,7 +2819,7 @@ export class AppointmentsService {
 		row: typeof appointments.$inferSelect,
 		reason: string,
 		cancelledBy: "client" | "enp",
-		opts?: { skipWalletCredit?: boolean; skipQuoteApplyRestore?: boolean }
+		opts?: { skipWalletCredit?: boolean; skipQuoteApplyRestore?: boolean; reasonCode?: string }
 	): Promise<Appointment> {
 		if (!opts?.skipWalletCredit) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
@@ -2838,12 +2844,19 @@ export class AppointmentsService {
 		}
 
 		const now = new Date()
+		const reasonOptions =
+			cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
+		const cancelReasonCode = normalizeAppointmentCancelReasonCode(
+			opts?.reasonCode ?? "other",
+			reasonOptions
+		)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "cancelled",
 				declineReason: reason.trim(),
 				cancelledBy,
+				cancelReasonCode,
 				canStart: false,
 				canRejoin: false,
 				updatedAt: now,
@@ -4467,7 +4480,8 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		id: string,
 		status: Appointment["status"],
-		declineReason?: string
+		declineReason?: string,
+		reasonCode?: string
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -4683,6 +4697,13 @@ export class AppointmentsService {
 				declineReason:
 					status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
 				cancelledBy: status === "cancelled" ? "enp" : row.cancelledBy,
+				cancelReasonCode:
+					status === "cancelled"
+						? normalizeAppointmentCancelReasonCode(
+								reasonCode ?? "other",
+								ENP_CANCEL_REASON_OPTIONS
+							)
+						: row.cancelReasonCode,
 				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
 				canStart: nextCanStart,
 				canRejoin: status === "cancelled" ? false : nextCanRejoin,
@@ -5353,6 +5374,7 @@ export class AppointmentsService {
 				kind: row.kind,
 				declineReason: row.declineReason,
 				cancelledBy: row.cancelledBy ?? null,
+				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,

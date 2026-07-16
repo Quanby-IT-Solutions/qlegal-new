@@ -972,6 +972,11 @@ export const appointments = createTable(
 		declineReason: t.text("decline_reason"),
 		/** Who cancelled the appointment when status is cancelled. */
 		cancelledBy: t.text("cancelled_by").$type<"client" | "enp" | null>(),
+		/**
+		 * Stable cancel-reason code for analytics (e.g. schedule_conflict, other).
+		 * Human-readable text stays in decline_reason.
+		 */
+		cancelReasonCode: t.text("cancel_reason_code"),
 		/** When the ENP sent a per-document booking quote to the client. */
 		quoteSentAt: t.timestamp("quote_sent_at"),
 		quoteNotes: t.text("quote_notes"),
@@ -999,6 +1004,8 @@ export const appointments = createTable(
 		index("appointments_status_idx").on(t.status),
 		index("appointments_scheduled_at_idx").on(t.scheduledAt),
 		index("appointments_kind_idx").on(t.kind),
+		index("appointments_cancel_reason_code_idx").on(t.cancelReasonCode),
+		index("appointments_status_cancelled_by_idx").on(t.status, t.cancelledBy),
 	]
 )
 

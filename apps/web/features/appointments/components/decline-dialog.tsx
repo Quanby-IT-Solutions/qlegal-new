@@ -25,14 +25,16 @@ import {
 	CLIENT_CANCEL_REASON_OTHER,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
+	normalizeAppointmentCancelReasonCode,
 	resolveAppointmentCancelReason,
 } from "../lib/appointment-cancel-reasons"
+import type { CancelReasonPayload } from "./cancel-appointment-dialog"
 
 interface DeclineDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	appointmentId: string
-	onConfirm: (reason: string) => void
+	onConfirm: (payload: CancelReasonPayload) => void
 	/** When true, copy reflects ENP cancellation (refund may apply). */
 	cancelMode?: boolean
 }
@@ -59,7 +61,10 @@ export function DeclineDialog({
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		if (!resolvedReason) return
-		onConfirm(resolvedReason)
+		onConfirm({
+			reason: resolvedReason,
+			reasonCode: normalizeAppointmentCancelReasonCode(selectedReason, options),
+		})
 		reset()
 		onOpenChange(false)
 	}

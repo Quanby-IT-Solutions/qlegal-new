@@ -25,14 +25,20 @@ import { Textarea } from "@/core/components/ui/textarea"
 import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	CLIENT_CANCEL_REASON_OTHER,
+	normalizeAppointmentCancelReasonCode,
 	resolveAppointmentCancelReason,
 } from "../lib/appointment-cancel-reasons"
+
+export type CancelReasonPayload = {
+	reason: string
+	reasonCode: string
+}
 
 interface CancelAppointmentDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	appointmentTitle?: string
-	onConfirm: (reason: string) => void
+	onConfirm: (payload: CancelReasonPayload) => void
 	isPending?: boolean
 	isFirstFreeCancellation?: boolean
 	cancellationFeePhp?: number
@@ -158,7 +164,13 @@ export function CancelAppointmentDialog({
 						onClick={e => {
 							e.preventDefault()
 							if (!resolvedReason) return
-							onConfirm(resolvedReason)
+							onConfirm({
+								reason: resolvedReason,
+								reasonCode: normalizeAppointmentCancelReasonCode(
+									selectedReason,
+									CLIENT_CANCEL_REASON_OPTIONS
+								),
+							})
 						}}
 					>
 						{isPending ? "Cancelling…" : "Cancel appointment"}

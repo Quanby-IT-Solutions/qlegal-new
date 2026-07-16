@@ -260,7 +260,7 @@ export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 export function useCancelAppointmentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { id: string; reason: string }) =>
+		mutationFn: async (input: { id: string; reason: string; reasonCode?: string }) =>
 			(orpcClient as any).appointment.cancelAppointment(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()

@@ -24,7 +24,7 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 
 	const preview = previewQuery.data
 
-	async function handleConfirm(reason: string) {
+	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
 		try {
 			if (preview?.requiresCancellationFeePayment) {
 				toast.error(
@@ -32,7 +32,11 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 				)
 				return
 			}
-			await cancel.mutateAsync({ id: appointment.id, reason })
+			await cancel.mutateAsync({
+				id: appointment.id,
+				reason: payload.reason,
+				reasonCode: payload.reasonCode,
+			})
 			toast.success("Appointment cancelled")
 			setOpen(false)
 		} catch (err) {

@@ -275,7 +275,13 @@ export class AppointmentsController {
 		return implement(v1.appointment.updateStatus).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.updateStatus(qlegal, input.id, input.status, input.declineReason)
+			return this.service.updateStatus(
+				qlegal,
+				input.id,
+				input.status,
+				input.declineReason,
+				input.reasonCode
+			)
 		})
 	}
 
