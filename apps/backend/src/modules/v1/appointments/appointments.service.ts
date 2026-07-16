@@ -244,7 +244,6 @@ function resolveMeetingNotarizationType(value: string | null | undefined): Meeti
 @Injectable()
 export class AppointmentsService {
 	private readonly log = new Logger(AppointmentsService.name)
-	private readonly meetingPaymentBackgroundSyncInFlight = new Set<string>()
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -767,6 +766,8 @@ export class AppointmentsService {
 		input: ListAppointmentsInput = { page: 1, limit: 10 }
 	): Promise<AppointmentListResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		await this.syncPendingOnlineBookingQuotePaymentsForClient(ctx.userId)
 
 		const page = input.page ?? 1
 		const limit = input.limit ?? 10
@@ -3235,48 +3236,36 @@ export class AppointmentsService {
 		)
 	}
 
-	/** Non-blocking TLPE/HitPay sync while the client polls booking-quote payment status. */
-	private scheduleMeetingPaymentRemoteSync(
-		appointmentId: string,
-		intentId: string,
-		apt: { clientUserId: string; enpUserId: string }
-	): void {
-		if (this.meetingPaymentBackgroundSyncInFlight.has(intentId)) return
-		this.meetingPaymentBackgroundSyncInFlight.add(intentId)
-		void this.runMeetingPaymentBackgroundRemoteSync(appointmentId, intentId, apt).finally(() => {
-			this.meetingPaymentBackgroundSyncInFlight.delete(intentId)
-		})
-	}
+	/** Sync open booking-quote checkouts before list reads (mirrors ENB access list sync). */
+	private async syncPendingOnlineBookingQuotePaymentsForClient(clientUserId: string): Promise<void> {
+		if (!this.tlpe.isConfigured()) return
 
-	private async runMeetingPaymentBackgroundRemoteSync(
-		appointmentId: string,
-		intentId: string,
-		apt: { clientUserId: string; enpUserId: string }
-	): Promise<void> {
-		try {
-			const [intent] = await db
-				.select()
-				.from(paymentIntents)
-				.where(eq(paymentIntents.id, intentId))
-				.limit(1)
-			if (!intent || intent.appointmentId !== appointmentId) return
-			if (intent.status !== "pending" && intent.status !== "processing") return
-			await this.trySyncMeetingPaymentFromRemote(intent, apt, {
-				force: intent.status === "processing",
+		const rows = await db
+			.select({
+				id: appointments.id,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
 			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`Background meeting payment sync failed for appointment ${appointmentId}: ${msg}`
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.clientUserId, clientUserId),
+					eq(appointments.status, "quote_sent"),
+					isNull(appointments.bookingPaymentMethod)
+				)
+			)
+
+		for (const row of rows) {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveMeetingPaymentIntent(row.id)
+			if (!active) continue
+			await this.trySyncMeetingPaymentFromRemote(
+				active,
+				{ clientUserId: row.clientUserId, enpUserId: row.enpUserId },
+				{ force: true }
 			)
 		}
-	}
-
-	private shouldAwaitBookingQuoteRemoteSync(opts?: {
-		syncFromRemote?: boolean
-		tlpeTransactionId?: string | null
-	}): boolean {
-		return Boolean(opts?.syncFromRemote || opts?.tlpeTransactionId?.trim())
 	}
 
 	/** Cancel in-flight HitPay requests when session document fees change. */
@@ -3956,22 +3945,17 @@ export class AppointmentsService {
 				clientUserId: row.clientUserId,
 				enpUserId: row.enpUserId,
 			}
-			if (this.shouldAwaitBookingQuoteRemoteSync(opts)) {
-				const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
-					force: true,
-					transactionIdHint: opts?.tlpeTransactionId,
-				})
-				const intent = synced ?? active
-				return withCredit(
-					this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
-				)
-			}
-
-			this.scheduleMeetingPaymentRemoteSync(appointmentId, active.id, aptCtx)
-			return withCredit({
-				...this.shapeMeetingPaymentStatus(appointmentId, breakdown, active, paymentCtx),
-				remoteSyncPending: true,
+			const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
+				force:
+					active.status === "processing" ||
+					active.status === "pending" ||
+					Boolean(opts?.syncFromRemote),
+				transactionIdHint: opts?.tlpeTransactionId,
 			})
+			const intent = synced ?? active
+			return withCredit(
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+			)
 		}
 		return withCredit(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
 	}

@@ -1,7 +1,7 @@
 /** List / documents poll while an online TLPE payment is still pending. */
 export const TLPE_UNPAID_LIST_POLL_MS = 5_000
 
-/** Payment status poll when checkout URL or QR is active (status reads are non-blocking). */
+/** Payment status poll when checkout URL or QR is active. */
 export const TLPE_UNPAID_CHECKOUT_POLL_MS = 5_000
 
 /** Payment status poll before checkout has been started. */

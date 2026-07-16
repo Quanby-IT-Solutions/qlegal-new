@@ -18,7 +18,7 @@ import type {
 } from "@repo/contracts"
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
-import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
+import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import { resolveTlpeTransactionIdForAppointment } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
@@ -42,10 +42,13 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
-			refetchInterval: 12 * 1000,
-			refetchIntervalInBackground: false,
 			refetchOnWindowFocus: true,
 		}),
+		refetchInterval: () => {
+			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
+			return 12 * 1000
+		},
+		refetchIntervalInBackground: false,
 	})
 }
 
@@ -205,6 +208,7 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 	const refetch = React.useCallback(async () => {
 		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
 		if (!appointmentId) return
+		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
 		const input = bookingQuotePaymentStatusInput(appointmentId, {
 			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
@@ -217,7 +221,6 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 		await queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
-		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 		onSyncedRef.current?.({ appointmentId, status: data })
 	}, [queryClient])
