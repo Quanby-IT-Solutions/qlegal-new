@@ -73,8 +73,6 @@ export function BookingQuotePaymentPanel({
 	const devSimulateEnabled = status?.devSimulateEnabled ?? false
 	const activeCheckoutBrand = status?.selectedPaymentBrand ?? null
 	const hasActiveCheckout = Boolean(status?.checkoutUrl?.trim() || status?.qrCode?.trim())
-	const remoteSyncPending = status?.remoteSyncPending ?? false
-	const qrStale = status?.qrStale ?? false
 
 	const syncedCheckoutBrandRef = React.useRef(false)
 	React.useEffect(() => {
@@ -111,26 +109,27 @@ export function BookingQuotePaymentPanel({
 
 	const refetchStatus = React.useCallback(async () => {
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
-		const input = {
-			id: appointmentId,
-			...(selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : {}),
-			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
-			...(tlpeTransactionId || remoteSyncPending ? { syncFromRemote: true } : {}),
+		if (tlpeTransactionId) {
+			const input = {
+				id: appointmentId,
+				...(selectedBrandLabel ? { paymentOptionCode: selectedBrandLabel } : {}),
+				tlpeTransactionId,
+				syncFromRemote: true,
+			}
+			const data = (await queryClient.fetchQuery({
+				...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+			})) as BookingQuotePaymentStatus
+			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
+		} else {
+			await statusQ.refetch()
 		}
-		const data = (await queryClient.fetchQuery({
-			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
-		})) as BookingQuotePaymentStatus
-		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
-	}, [appointmentId, queryClient, remoteSyncPending, selectedBrandLabel])
+		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+	}, [appointmentId, queryClient, selectedBrandLabel, statusQ])
 
-	const triggerStatusRefetch = React.useCallback(() => {
-		void refetchStatus()
-	}, [refetchStatus])
-
-	useRefetchOnPaymentReturn(triggerStatusRefetch, enabled && !paid)
+	useRefetchOnPaymentReturn(() => void statusQ.refetch(), enabled && !paid)
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
@@ -164,6 +163,7 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
+		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		void queryClient.invalidateQueries({
 			queryKey: api.documentReviewRequest.list.key(),
 		})
@@ -176,18 +176,14 @@ export function BookingQuotePaymentPanel({
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
 	/**
-	 * Only block auto-checkout while we are waiting on remote sync and still have no
-	 * usable link. Never tie this to isRefetching — that caused enabled/disabled flapping.
+	 * Never tie auto-checkout to isRefetching — that caused enabled/disabled flapping.
 	 */
-	const confirmingPayment = !paid && !hasActiveCheckout && !qrStale && remoteSyncPending
-
 	const useLiveCheckout =
 		enabled &&
 		!paid &&
 		!devSimulateEnabled &&
 		Boolean(brands?.length) &&
 		!visaClickToPaySelected &&
-		!confirmingPayment &&
 		!applyWallet.isPending &&
 		!removeWallet.isPending
 
@@ -421,22 +417,11 @@ export function BookingQuotePaymentPanel({
 				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 			) : null}
 
-			{!devSimulateEnabled && confirmingPayment ? (
-				<p className="text-muted-foreground text-center text-xs">
-					Confirming payment with AltPayNet…
+			{!devSimulateEnabled && hasActiveCheckout ? (
+				<p className="text-muted-foreground text-center text-xs leading-relaxed">
+					Already paid? Return to this tab after checkout — payment status refreshes automatically
+					when AltPayNet confirms.
 				</p>
-			) : null}
-
-			{!devSimulateEnabled && hasActiveCheckout && !confirmingPayment ? (
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					className="mx-auto w-full text-xs"
-					onClick={() => void refetchStatus()}
-				>
-					Already paid? Refresh status
-				</Button>
 			) : null}
 
 			{!devSimulateEnabled && checkoutError ? (

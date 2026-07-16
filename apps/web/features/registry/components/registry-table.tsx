@@ -1,9 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { Copy01Icon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, Copy01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { motion } from "motion/react"
 import { toast } from "sonner"
 
 import type { EnbAccessRequest } from "@repo/contracts"
@@ -23,7 +22,7 @@ import {
 } from "../lib/fixtures"
 import { bookNoFromAct } from "../lib/notarial-book-filters"
 import { scNotarialActLabel } from "../lib/sc-notarial-act-labels"
-import { RegistryExpandPanel } from "./registry-expand-panel"
+import { RegistryActDetailDialog } from "./registry-act-detail-dialog"
 import { RegistryNotarizedPdfCell } from "./registry-notarized-pdf-cell"
 import { ScSyncButton } from "./sc-sync-button"
 
@@ -70,6 +69,18 @@ function RegistryPasswordCell({ password }: { password: string | null }) {
 	)
 }
 
+function resolveActAccessRequests(
+	act: RegistryAct,
+	enbAccessRequests: EnbAccessRequest[]
+): EnbAccessRequest[] {
+	if (act.enbAccessRequests.length > 0) return act.enbAccessRequests
+	return enbAccessRequests.filter(
+		r =>
+			r.registryActId === act.id ||
+			(Boolean(act.documentFileObjectId) && r.documentFileObjectId === act.documentFileObjectId)
+	)
+}
+
 export function RegistryTable({
 	acts,
 	runSync,
@@ -77,41 +88,16 @@ export function RegistryTable({
 	enbAccessRequests = [],
 	onReviewEnbRequest,
 }: RegistryTableProps) {
-	const [expandedId, setExpandedId] = React.useState<string | null>(null)
-	const [closingId, setClosingId] = React.useState<string | null>(null)
-	const scrollRef = React.useRef<HTMLDivElement>(null)
-	const [scrollportWidth, setScrollportWidth] = React.useState(0)
+	const [selectedId, setSelectedId] = React.useState<string | null>(null)
 
-	React.useEffect(() => {
-		const el = scrollRef.current
-		if (!el) return
-
-		const updateWidth = () => setScrollportWidth(el.clientWidth)
-		updateWidth()
-
-		const observer = new ResizeObserver(updateWidth)
-		observer.observe(el)
-		return () => observer.disconnect()
-	}, [])
-
-	const toggleExpanded = React.useCallback((id: string) => {
-		setExpandedId(current => {
-			if (current === id) {
-				setClosingId(id)
-				return null
-			}
-			if (current) {
-				setClosingId(current)
-			} else {
-				setClosingId(null)
-			}
-			return id
-		})
-	}, [])
-
-	const clearClosingId = React.useCallback((id: string) => {
-		setClosingId(current => (current === id ? null : current))
-	}, [])
+	const selectedAct = React.useMemo(
+		() => (selectedId ? (acts.find(a => a.id === selectedId) ?? null) : null),
+		[acts, selectedId]
+	)
+	const selectedAccessRequests = React.useMemo(
+		() => (selectedAct ? resolveActAccessRequests(selectedAct, enbAccessRequests) : []),
+		[selectedAct, enbAccessRequests]
+	)
 
 	if (acts.length === 0) {
 		return (
@@ -122,78 +108,60 @@ export function RegistryTable({
 	}
 
 	return (
-		<div className="min-w-0 overflow-hidden rounded-lg border">
-			<div
-				ref={scrollRef}
-				className="relative max-w-full min-w-0 overflow-x-auto"
-				style={
-					scrollportWidth > 0
-						? ({ "--registry-scrollport-width": `${scrollportWidth}px` } as React.CSSProperties)
-						: undefined
-				}
-			>
-				<table
-					data-slot="table"
-					className={cn(
-						"w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
-					)}
-				>
-					<TableHeader>
-						<TableRow>
-							<TableHead className="w-8" />
-							<TableHead className="w-[4.5rem] text-center">Doc No.</TableHead>
-							<TableHead className="w-[4rem] text-center">Page</TableHead>
-							<TableHead className="w-[4.5rem] text-center">Book</TableHead>
-							<TableHead className="w-[8.5rem]">Entry no.</TableHead>
-							<TableHead className="w-[6.5rem]">Date</TableHead>
-							<TableHead className="w-[11rem]">Document</TableHead>
-							<TableHead className="w-[7.5rem]">Notarial act</TableHead>
-							<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
-							<TableHead className="w-[6.5rem]">SC Sync</TableHead>
-							<TableHead className="w-[9rem]">NRID</TableHead>
-							<TableHead className="w-[10rem]">Project UUID</TableHead>
-							<TableHead className="w-[7rem]">Password</TableHead>
-							<TableHead className="w-[11rem]">Notarized PDF</TableHead>
-							<TableHead className="w-[5.5rem]">Sync</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{acts.map((act, index) => {
-							const isTourRow = index === 0
-							const actAccessRequests =
-								act.enbAccessRequests.length > 0
-									? act.enbAccessRequests
-									: enbAccessRequests.filter(
-											r =>
-												r.registryActId === act.id ||
-												(Boolean(act.documentFileObjectId) &&
-													r.documentFileObjectId === act.documentFileObjectId)
-										)
-							const pendingCtc = actAccessRequests.find(
-								r => r.certifiedTrueCopy && r.outcome === "pending"
-							)
+		<>
+			<div className="min-w-0 overflow-hidden rounded-lg border">
+				<div className="relative max-w-full min-w-0 overflow-x-auto">
+					<table
+						data-slot="table"
+						className={cn(
+							"w-full min-w-[80rem] table-fixed caption-bottom border-separate border-spacing-0 text-sm"
+						)}
+					>
+						<TableHeader>
+							<TableRow>
+								<TableHead className="w-8" />
+								<TableHead className="w-[4.5rem] text-center">Doc No.</TableHead>
+								<TableHead className="w-[4rem] text-center">Page</TableHead>
+								<TableHead className="w-[4.5rem] text-center">Book</TableHead>
+								<TableHead className="w-[8.5rem]">Entry no.</TableHead>
+								<TableHead className="w-[6.5rem]">Date</TableHead>
+								<TableHead className="w-[11rem]">Document</TableHead>
+								<TableHead className="w-[7.5rem]">Notarial act</TableHead>
+								<TableHead className="w-[4.5rem] text-right">Fee</TableHead>
+								<TableHead className="w-[6.5rem]">SC Sync</TableHead>
+								<TableHead className="w-[9rem]">NRID</TableHead>
+								<TableHead className="w-[10rem]">Project UUID</TableHead>
+								<TableHead className="w-[7rem]">Password</TableHead>
+								<TableHead className="w-[11rem]">Notarized PDF</TableHead>
+								<TableHead className="w-[5.5rem]">Sync</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{acts.map((act, index) => {
+								const isTourRow = index === 0
+								const actAccessRequests = resolveActAccessRequests(act, enbAccessRequests)
+								const pendingCtc = actAccessRequests.find(
+									r => r.certifiedTrueCopy && r.outcome === "pending"
+								)
+								const isSelected = selectedId === act.id
 
-							const isExpanded = expandedId === act.id
-							const isPanelVisible = isExpanded || closingId === act.id
-
-							return (
-								<React.Fragment key={act.id}>
+								return (
 									<TableRow
-										className={cn("cursor-pointer", isExpanded && "bg-muted/40 hover:bg-muted/40")}
-										onClick={() => toggleExpanded(act.id)}
+										key={act.id}
+										className={cn("cursor-pointer", isSelected && "bg-muted/40 hover:bg-muted/40")}
+										onClick={() => setSelectedId(act.id)}
 									>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowExpand : undefined}
-											className="text-muted-foreground text-xs"
+											className="text-muted-foreground"
 										>
-											<motion.span
-												animate={{ rotate: isExpanded ? 90 : 0 }}
-												transition={{ duration: 0.18, ease: "easeOut" }}
-												className="inline-block"
+											<span className="sr-only">Open details</span>
+											<HugeiconsIcon
+												icon={ArrowRight01Icon}
+												className="size-3.5"
+												strokeWidth={2}
 												aria-hidden
-											>
-												▸
-											</motion.span>
+											/>
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowDocNo : undefined}
@@ -302,44 +270,22 @@ export function RegistryTable({
 											<ScSyncButton act={act} runSync={runSync} />
 										</TableCell>
 									</TableRow>
-									{isPanelVisible ? (
-										<TableRow className="hover:bg-transparent">
-											<TableCell colSpan={14} className="min-w-0 p-0 align-top whitespace-normal">
-												<motion.div
-													initial={{ height: 0, opacity: 0 }}
-													animate={
-														isExpanded ? { height: "auto", opacity: 1 } : { height: 0, opacity: 0 }
-													}
-													transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-													className={isExpanded ? "overflow-visible" : "overflow-hidden"}
-													onAnimationComplete={() => {
-														if (!isExpanded && closingId === act.id) {
-															clearClosingId(act.id)
-														}
-													}}
-												>
-													<div
-														className={cn(
-															"bg-background sticky left-0 z-10 min-w-[var(--registry-scrollport-width)] border-t shadow-sm",
-															scrollportWidth > 0 && "w-[var(--registry-scrollport-width)]"
-														)}
-													>
-														<RegistryExpandPanel
-															act={act}
-															accessRequests={actAccessRequests}
-															onReviewAccessRequest={onReviewEnbRequest}
-														/>
-													</div>
-												</motion.div>
-											</TableCell>
-										</TableRow>
-									) : null}
-								</React.Fragment>
-							)
-						})}
-					</TableBody>
-				</table>
+								)
+							})}
+						</TableBody>
+					</table>
+				</div>
 			</div>
-		</div>
+
+			<RegistryActDetailDialog
+				act={selectedAct}
+				open={selectedAct != null}
+				onOpenChange={open => {
+					if (!open) setSelectedId(null)
+				}}
+				accessRequests={selectedAccessRequests}
+				onReviewAccessRequest={onReviewEnbRequest}
+			/>
+		</>
 	)
 }

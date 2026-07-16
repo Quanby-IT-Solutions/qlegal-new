@@ -242,10 +242,10 @@ export function AppointmentsContent() {
 		router.push(`/appointments/${id}/lobby` as Route)
 	}
 
-	function handleCancelConfirm(reason: string) {
+	function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
 		if (!cancelTarget) return
 		cancelAppointment.mutate(
-			{ id: cancelTarget, reason },
+			{ id: cancelTarget, reason: payload.reason, reasonCode: payload.reasonCode },
 			{
 				onSuccess: () => {
 					toast.success("Appointment cancelled")

@@ -1,8 +1,15 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray, isNull, notInArray, or } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm"
 
 import {
+	labelForCancelReasonCode,
+	resolveCancelReasonCodeFromStored,
+	type AdminCancellationAnalytics,
+	type AdminCancellationAnalyticsInput,
+} from "@repo/contracts"
+import {
+	appointments,
 	auditEvents,
 	clientProfiles,
 	enpProfiles,
@@ -901,5 +908,135 @@ export class AdminService {
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)
+	}
+
+	async cancellationAnalytics(
+		input: AdminCancellationAnalyticsInput
+	): Promise<AdminCancellationAnalytics> {
+		const from = new Date(input.from)
+		const to = new Date(input.to)
+		if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid from/to date range" })
+		}
+		if (from > to) {
+			throw new ORPCError("BAD_REQUEST", { message: "`from` must be on or before `to`" })
+		}
+
+		const rangeEnd = new Date(to)
+		rangeEnd.setHours(23, 59, 59, 999)
+
+		const filters = [
+			eq(appointments.status, "cancelled"),
+			gte(appointments.updatedAt, from),
+			lte(appointments.updatedAt, rangeEnd),
+		]
+		if (input.cancelledBy === "client" || input.cancelledBy === "enp") {
+			filters.push(eq(appointments.cancelledBy, input.cancelledBy))
+		}
+
+		const rows = await db
+			.select({
+				id: appointments.id,
+				title: appointments.title,
+				scheduledAt: appointments.scheduledAt,
+				updatedAt: appointments.updatedAt,
+				cancelledBy: appointments.cancelledBy,
+				declineReason: appointments.declineReason,
+				cancelReasonCode: appointments.cancelReasonCode,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(and(...filters))
+			.orderBy(desc(appointments.updatedAt))
+
+		const totals = { all: 0, client: 0, enp: 0 }
+		const breakdownMap = new Map<
+			string,
+			{ code: string; cancelledBy: "client" | "enp"; count: number }
+		>()
+		const trendMap = new Map<string, { clientCount: number; enpCount: number }>()
+
+		for (const row of rows) {
+			const cancelledBy = row.cancelledBy === "enp" ? "enp" : "client"
+			totals.all++
+			if (cancelledBy === "client") totals.client++
+			else totals.enp++
+
+			const code = resolveCancelReasonCodeFromStored({
+				cancelledBy,
+				declineReason: row.declineReason,
+				cancelReasonCode: row.cancelReasonCode,
+			})
+			const key = `${cancelledBy}:${code}`
+			const cur = breakdownMap.get(key) ?? { code, cancelledBy, count: 0 }
+			cur.count++
+			breakdownMap.set(key, cur)
+
+			const day = row.updatedAt.toISOString().slice(0, 10)
+			const trend = trendMap.get(day) ?? { clientCount: 0, enpCount: 0 }
+			if (cancelledBy === "client") trend.clientCount++
+			else trend.enpCount++
+			trendMap.set(day, trend)
+		}
+
+		const reasonBreakdown = [...breakdownMap.values()]
+			.map(item => ({
+				code: item.code,
+				label: labelForCancelReasonCode(item.code, item.cancelledBy),
+				cancelledBy: item.cancelledBy,
+				count: item.count,
+			}))
+			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+
+		const trend: AdminCancellationAnalytics["trend"] = []
+		const cursor = new Date(from)
+		cursor.setHours(0, 0, 0, 0)
+		const endDay = new Date(to)
+		endDay.setHours(0, 0, 0, 0)
+		while (cursor <= endDay) {
+			const date = cursor.toISOString().slice(0, 10)
+			const point = trendMap.get(date) ?? { clientCount: 0, enpCount: 0 }
+			trend.push({ date, ...point })
+			cursor.setDate(cursor.getDate() + 1)
+		}
+
+		const recentRows = rows.slice(0, 25)
+		const userIds = [
+			...new Set(recentRows.flatMap(r => [r.clientUserId, r.enpUserId].filter(Boolean))),
+		]
+		const nameById = new Map<string, string>()
+		if (userIds.length > 0) {
+			const nameRows = await db
+				.select({ id: users.id, name: users.name })
+				.from(users)
+				.where(inArray(users.id, userIds))
+			for (const u of nameRows) {
+				nameById.set(u.id, u.name)
+			}
+		}
+
+		const recent = recentRows.map(row => {
+			const cancelledBy: "client" | "enp" = row.cancelledBy === "enp" ? "enp" : "client"
+			const reasonCode = resolveCancelReasonCodeFromStored({
+				cancelledBy,
+				declineReason: row.declineReason,
+				cancelReasonCode: row.cancelReasonCode,
+			})
+			return {
+				id: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt.toISOString(),
+				cancelledAt: row.updatedAt.toISOString(),
+				cancelledBy,
+				reasonCode,
+				reasonLabel: labelForCancelReasonCode(reasonCode, cancelledBy),
+				reasonText: row.declineReason ?? null,
+				clientName: nameById.get(row.clientUserId) ?? null,
+				enpName: nameById.get(row.enpUserId) ?? null,
+			}
+		})
+
+		return { totals, reasonBreakdown, trend, recent }
 	}
 }

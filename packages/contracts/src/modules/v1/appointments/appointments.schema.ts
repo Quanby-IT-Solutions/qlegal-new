@@ -63,6 +63,8 @@ export const AppointmentSchema = z.object({
 	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
 	cancelledBy: z.enum(["client", "enp"]).nullable().optional(),
+	/** Stable cancel-reason code for analytics; free-text remains in declineReason. */
+	cancelReasonCode: z.string().nullable().optional(),
 	/** Set when ENP sends a per-document booking quote. */
 	quoteSentAt: z.string().nullable().optional(),
 	quoteNotes: z.string().nullable().optional(),
@@ -381,6 +383,8 @@ export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),
 	status: AppointmentStatusEnum,
 	declineReason: z.string().min(1).optional(),
+	/** Preset cancel/decline reason code when status is cancelled or declined. */
+	reasonCode: z.string().min(1).max(64).optional(),
 })
 
 export const BookingQuoteLineItemSchema = z.object({
@@ -401,6 +405,8 @@ export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
 
 export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 	reason: z.string().min(1).max(2000),
+	/** Preset cancel reason code (e.g. schedule_conflict); defaults to other when omitted. */
+	reasonCode: z.string().min(1).max(64).optional(),
 })
 
 export const GetClientCancelPreviewInputSchema = AppointmentIdSchema

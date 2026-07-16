@@ -233,10 +233,29 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type {
+	AdminCancellationAnalytics,
+	AdminCancellationAnalyticsInput,
+	AdminCancellationReasonBreakdown,
+	AdminCancellationRecentItem,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
+export {
+	APPOINTMENT_CANCEL_REASON_OTHER,
+	CLIENT_CANCEL_REASON_OPTIONS,
+	ENP_CANCEL_REASON_OPTIONS,
+	ENP_DECLINE_REASON_OPTIONS,
+	labelForCancelReasonCode,
+	normalizeAppointmentCancelReasonCode,
+	resolveAppointmentCancelReason,
+	resolveCancelReasonCodeFromStored,
+} from "./modules/v1/appointments/appointment-cancel-reasons.js"
+export type {
+	ClientCancelReasonCode,
+	EnpCancelReasonCode,
+	EnpDeclineReasonCode,
+} from "./modules/v1/appointments/appointment-cancel-reasons.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type {
 	LivekitUsageAdminListResult,

@@ -126,9 +126,9 @@ export const notarialBookTour: Tour = {
 			...stepDefaults,
 			side: "top",
 			icon: tourIcon.expand,
-			title: "Expand a row",
+			title: "Act details",
 			content:
-				"Click any row to expand it and reveal the full details of that act, including signers and access requests.",
+				"Click any row to open a dialog with the full details of that act, including signers, acknowledgments, and access requests.",
 			selector: `#${tourAnchors.notarialBookRowExpand}`,
 		},
 		{

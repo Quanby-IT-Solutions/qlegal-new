@@ -19,30 +19,33 @@ import {
 	sql,
 } from "drizzle-orm"
 
-import type {
-	AcceptBookingQuote,
-	Appointment,
-	AppointmentAttachment,
-	AppointmentBookedDocumentType,
-	AppointmentListResponse,
-	AppointmentStatusCounts,
-	BookingQuotePaymentStatus,
-	CancelAppointment,
-	CreateAppointment,
-	CreateBookingQuotePaymentResult,
-	CreateMeetingPaymentResult,
-	DeclineBookingQuote,
-	DirectorySearchInput,
-	EnpDocumentTypeOverview,
-	ListAppointmentsInput,
-	ListPendingPrincipalIenQuicksignResponse,
-	MeetingFeeBreakdown,
-	MeetingPaymentBrands,
-	MeetingPaymentStatus,
-	MeetingRecording,
-	NotaryDirectoryEntry,
-	ResolvedBookingInvite,
-	SendBookingQuote,
+import {
+	CLIENT_CANCEL_REASON_OPTIONS,
+	ENP_CANCEL_REASON_OPTIONS,
+	normalizeAppointmentCancelReasonCode,
+	type AcceptBookingQuote,
+	type Appointment,
+	type AppointmentAttachment,
+	type AppointmentBookedDocumentType,
+	type AppointmentListResponse,
+	type AppointmentStatusCounts,
+	type BookingQuotePaymentStatus,
+	type CancelAppointment,
+	type CreateAppointment,
+	type CreateBookingQuotePaymentResult,
+	type CreateMeetingPaymentResult,
+	type DeclineBookingQuote,
+	type DirectorySearchInput,
+	type EnpDocumentTypeOverview,
+	type ListAppointmentsInput,
+	type ListPendingPrincipalIenQuicksignResponse,
+	type MeetingFeeBreakdown,
+	type MeetingPaymentBrands,
+	type MeetingPaymentStatus,
+	type MeetingRecording,
+	type NotaryDirectoryEntry,
+	type ResolvedBookingInvite,
+	type SendBookingQuote,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -241,7 +244,6 @@ function resolveMeetingNotarizationType(value: string | null | undefined): Meeti
 @Injectable()
 export class AppointmentsService {
 	private readonly log = new Logger(AppointmentsService.name)
-	private readonly meetingPaymentBackgroundSyncInFlight = new Set<string>()
 
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
@@ -764,6 +766,8 @@ export class AppointmentsService {
 		input: ListAppointmentsInput = { page: 1, limit: 10 }
 	): Promise<AppointmentListResponse> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		await this.syncPendingOnlineBookingQuotePaymentsForClient(ctx.userId)
 
 		const page = input.page ?? 1
 		const limit = input.limit ?? 10
@@ -2704,7 +2708,9 @@ export class AppointmentsService {
 				throw new ORPCError("BAD_REQUEST", { message: blockReason })
 			}
 
-			return this.finalizeCancellation(ctx, row, input.reason, "enp")
+			return this.finalizeCancellation(ctx, row, input.reason, "enp", {
+				reasonCode: input.reasonCode,
+			})
 		}
 
 		if (!canClientCancelAppointment(row.status)) {
@@ -2769,6 +2775,7 @@ export class AppointmentsService {
 		return this.finalizeCancellation(ctx, row, input.reason, "client", {
 			skipWalletCredit: true,
 			skipQuoteApplyRestore: true,
+			reasonCode: input.reasonCode,
 		})
 	}
 
@@ -2813,7 +2820,7 @@ export class AppointmentsService {
 		row: typeof appointments.$inferSelect,
 		reason: string,
 		cancelledBy: "client" | "enp",
-		opts?: { skipWalletCredit?: boolean; skipQuoteApplyRestore?: boolean }
+		opts?: { skipWalletCredit?: boolean; skipQuoteApplyRestore?: boolean; reasonCode?: string }
 	): Promise<Appointment> {
 		if (!opts?.skipWalletCredit) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
@@ -2838,12 +2845,19 @@ export class AppointmentsService {
 		}
 
 		const now = new Date()
+		const reasonOptions =
+			cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
+		const cancelReasonCode = normalizeAppointmentCancelReasonCode(
+			opts?.reasonCode ?? "other",
+			reasonOptions
+		)
 		const [updated] = await db
 			.update(appointments)
 			.set({
 				status: "cancelled",
 				declineReason: reason.trim(),
 				cancelledBy,
+				cancelReasonCode,
 				canStart: false,
 				canRejoin: false,
 				updatedAt: now,
@@ -3222,48 +3236,38 @@ export class AppointmentsService {
 		)
 	}
 
-	/** Non-blocking TLPE/HitPay sync while the client polls booking-quote payment status. */
-	private scheduleMeetingPaymentRemoteSync(
-		appointmentId: string,
-		intentId: string,
-		apt: { clientUserId: string; enpUserId: string }
-	): void {
-		if (this.meetingPaymentBackgroundSyncInFlight.has(intentId)) return
-		this.meetingPaymentBackgroundSyncInFlight.add(intentId)
-		void this.runMeetingPaymentBackgroundRemoteSync(appointmentId, intentId, apt).finally(() => {
-			this.meetingPaymentBackgroundSyncInFlight.delete(intentId)
-		})
-	}
-
-	private async runMeetingPaymentBackgroundRemoteSync(
-		appointmentId: string,
-		intentId: string,
-		apt: { clientUserId: string; enpUserId: string }
+	/** Sync open booking-quote checkouts before list reads (mirrors ENB access list sync). */
+	private async syncPendingOnlineBookingQuotePaymentsForClient(
+		clientUserId: string
 	): Promise<void> {
-		try {
-			const [intent] = await db
-				.select()
-				.from(paymentIntents)
-				.where(eq(paymentIntents.id, intentId))
-				.limit(1)
-			if (!intent || intent.appointmentId !== appointmentId) return
-			if (intent.status !== "pending" && intent.status !== "processing") return
-			await this.trySyncMeetingPaymentFromRemote(intent, apt, {
-				force: intent.status === "processing",
+		if (!this.tlpe.isConfigured()) return
+
+		const rows = await db
+			.select({
+				id: appointments.id,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
 			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`Background meeting payment sync failed for appointment ${appointmentId}: ${msg}`
+			.from(appointments)
+			.where(
+				and(
+					eq(appointments.clientUserId, clientUserId),
+					eq(appointments.status, "quote_sent"),
+					isNull(appointments.bookingPaymentMethod)
+				)
+			)
+
+		for (const row of rows) {
+			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+			if (succeeded) continue
+			const active = await this.findActiveMeetingPaymentIntent(row.id)
+			if (!active) continue
+			await this.trySyncMeetingPaymentFromRemote(
+				active,
+				{ clientUserId: row.clientUserId, enpUserId: row.enpUserId },
+				{ force: true }
 			)
 		}
-	}
-
-	private shouldAwaitBookingQuoteRemoteSync(opts?: {
-		syncFromRemote?: boolean
-		tlpeTransactionId?: string | null
-	}): boolean {
-		return Boolean(opts?.syncFromRemote || opts?.tlpeTransactionId?.trim())
 	}
 
 	/** Cancel in-flight HitPay requests when session document fees change. */
@@ -3943,22 +3947,17 @@ export class AppointmentsService {
 				clientUserId: row.clientUserId,
 				enpUserId: row.enpUserId,
 			}
-			if (this.shouldAwaitBookingQuoteRemoteSync(opts)) {
-				const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
-					force: true,
-					transactionIdHint: opts?.tlpeTransactionId,
-				})
-				const intent = synced ?? active
-				return withCredit(
-					this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
-				)
-			}
-
-			this.scheduleMeetingPaymentRemoteSync(appointmentId, active.id, aptCtx)
-			return withCredit({
-				...this.shapeMeetingPaymentStatus(appointmentId, breakdown, active, paymentCtx),
-				remoteSyncPending: true,
+			const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
+				force:
+					active.status === "processing" ||
+					active.status === "pending" ||
+					Boolean(opts?.syncFromRemote),
+				transactionIdHint: opts?.tlpeTransactionId,
 			})
+			const intent = synced ?? active
+			return withCredit(
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
+			)
 		}
 		return withCredit(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
 	}
@@ -4467,7 +4466,8 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		id: string,
 		status: Appointment["status"],
-		declineReason?: string
+		declineReason?: string,
+		reasonCode?: string
 	): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -4683,6 +4683,10 @@ export class AppointmentsService {
 				declineReason:
 					status === "declined" || status === "cancelled" ? (declineReason ?? null) : null,
 				cancelledBy: status === "cancelled" ? "enp" : row.cancelledBy,
+				cancelReasonCode:
+					status === "cancelled"
+						? normalizeAppointmentCancelReasonCode(reasonCode ?? "other", ENP_CANCEL_REASON_OPTIONS)
+						: row.cancelReasonCode,
 				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
 				canStart: nextCanStart,
 				canRejoin: status === "cancelled" ? false : nextCanRejoin,
@@ -5353,6 +5357,7 @@ export class AppointmentsService {
 				kind: row.kind,
 				declineReason: row.declineReason,
 				cancelledBy: row.cancelledBy ?? null,
+				cancelReasonCode: row.cancelReasonCode ?? null,
 				quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
 				quoteNotes: row.quoteNotes,
 				quoteTotalPhp: row.quoteSentAt !== null ? (feeTotalMap.get(row.id) ?? 0) : null,

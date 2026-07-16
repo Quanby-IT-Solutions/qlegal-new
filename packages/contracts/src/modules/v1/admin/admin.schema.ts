@@ -167,6 +167,56 @@ export const AdminRegistryOversightEntrySchema = z.object({
 
 export type AdminRegistryOversightEntry = z.infer<typeof AdminRegistryOversightEntrySchema>
 
+export const AdminCancellationAnalyticsInputSchema = z.object({
+	from: z.string().min(1),
+	to: z.string().min(1),
+	cancelledBy: z.enum(["client", "enp", "all"]).default("all"),
+})
+
+export const AdminCancellationReasonBreakdownSchema = z.object({
+	code: z.string(),
+	label: z.string(),
+	cancelledBy: z.enum(["client", "enp"]),
+	count: z.number().int().nonnegative(),
+})
+
+export const AdminCancellationTrendPointSchema = z.object({
+	date: z.string(),
+	clientCount: z.number().int().nonnegative(),
+	enpCount: z.number().int().nonnegative(),
+})
+
+export const AdminCancellationRecentItemSchema = z.object({
+	id: z.string(),
+	title: z.string(),
+	scheduledAt: z.string(),
+	cancelledAt: z.string(),
+	cancelledBy: z.enum(["client", "enp"]),
+	reasonCode: z.string(),
+	reasonLabel: z.string(),
+	reasonText: z.string().nullable(),
+	clientName: z.string().nullable(),
+	enpName: z.string().nullable(),
+})
+
+export const AdminCancellationAnalyticsSchema = z.object({
+	totals: z.object({
+		all: z.number().int().nonnegative(),
+		client: z.number().int().nonnegative(),
+		enp: z.number().int().nonnegative(),
+	}),
+	reasonBreakdown: z.array(AdminCancellationReasonBreakdownSchema),
+	trend: z.array(AdminCancellationTrendPointSchema),
+	recent: z.array(AdminCancellationRecentItemSchema),
+})
+
+export type AdminCancellationAnalyticsInput = z.infer<typeof AdminCancellationAnalyticsInputSchema>
+export type AdminCancellationAnalytics = z.infer<typeof AdminCancellationAnalyticsSchema>
+export type AdminCancellationReasonBreakdown = z.infer<
+	typeof AdminCancellationReasonBreakdownSchema
+>
+export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
+
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
