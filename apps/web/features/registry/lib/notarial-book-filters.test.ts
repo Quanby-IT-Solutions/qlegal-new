@@ -77,12 +77,7 @@ describe("notarial book sort", () => {
 		]
 
 		const byBook = [...rows].sort(compareActsByBookOrder).map(r => r.registryNo)
-		expect(byBook).toEqual([
-			"ACT-2026-052",
-			"ACT-2026-025",
-			"ACT-2026-024",
-			"ACT-2026-019",
-		])
+		expect(byBook).toEqual(["ACT-2026-052", "ACT-2026-025", "ACT-2026-024", "ACT-2026-019"])
 	})
 
 	it("keeps same-day newest sort stable by page/doc instead of seal milliseconds", () => {

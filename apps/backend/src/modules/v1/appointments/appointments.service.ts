@@ -453,8 +453,7 @@ export class AppointmentsService {
 					.from(meetingSignatureRequests)
 					.where(eq(meetingSignatureRequests.appointmentId, row.appointmentId))
 
-				const allDocsSigned =
-					allDocRows.length > 0 && allDocRows.every(r => r.status === "signed")
+				const allDocsSigned = allDocRows.length > 0 && allDocRows.every(r => r.status === "signed")
 
 				if (allDocsSigned) {
 					const docs = await db

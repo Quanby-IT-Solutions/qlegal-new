@@ -1050,9 +1050,7 @@ export class MeetingEnbSigningService {
 
 		void this.continueDoconchainEnbSignatureBackfill(appointmentId).catch(e => {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(
-				`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`
-			)
+			this.log.warn(`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`)
 		})
 	}
 
