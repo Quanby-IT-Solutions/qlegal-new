@@ -5,6 +5,8 @@ import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/pay
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
 	AdminAuditEventSchema,
+	AdminCancellationAnalyticsInputSchema,
+	AdminCancellationAnalyticsSchema,
 	AdminDashboardStatsSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
@@ -270,4 +272,14 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminRegistryOversightEntrySchema)),
+
+	cancellationAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/cancellations",
+			summary: "Cancellation reason analytics by client vs ENP",
+			tags: ["Admin"],
+		})
+		.input(AdminCancellationAnalyticsInputSchema)
+		.output(AdminCancellationAnalyticsSchema),
 }

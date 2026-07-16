@@ -250,4 +250,21 @@ export class AdminController {
 			return this.service.registryOversight()
 		})
 	}
+
+	@Implement(v1.admin.cancellationAnalytics)
+	async cancellationAnalytics(@Req() req: Request) {
+		return implement(v1.admin.cancellationAnalytics).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					totals: { all: 0, client: 0, enp: 0 },
+					reasonBreakdown: [],
+					trend: [],
+					recent: [],
+				}
+			}
+			applyCommonScenario(scenario, "Cancellation analytics")
+			return this.service.cancellationAnalytics(input)
+		})
+	}
 }
