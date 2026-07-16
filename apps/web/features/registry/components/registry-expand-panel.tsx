@@ -226,32 +226,32 @@ export function RegistryExpandPanel({
 		>
 			{/* Header — hidden in dialog (title lives in DialogHeader) */}
 			{variant === "inline" ? (
-			<div className="min-w-0 space-y-2">
-				<div className="flex min-w-0 flex-wrap items-center gap-2">
-					<Badge variant="outline" className="font-mono text-xs">
-						{displayEntryNumber(act)}
-					</Badge>
-					<Badge variant="secondary" className="text-xs">
-						{scActLabel}
-					</Badge>
-					<Badge variant="outline" className="text-xs">
-						{scMode}
-					</Badge>
-					{act.signingMode === "pre_signed" ? (
+				<div className="min-w-0 space-y-2">
+					<div className="flex min-w-0 flex-wrap items-center gap-2">
+						<Badge variant="outline" className="font-mono text-xs">
+							{displayEntryNumber(act)}
+						</Badge>
 						<Badge variant="secondary" className="text-xs">
-							Pre-signed
+							{scActLabel}
 						</Badge>
-					) : null}
-					{act.completionStatus === "incomplete" ? (
 						<Badge variant="outline" className="text-xs">
-							Incomplete
+							{scMode}
 						</Badge>
-					) : null}
+						{act.signingMode === "pre_signed" ? (
+							<Badge variant="secondary" className="text-xs">
+								Pre-signed
+							</Badge>
+						) : null}
+						{act.completionStatus === "incomplete" ? (
+							<Badge variant="outline" className="text-xs">
+								Incomplete
+							</Badge>
+						) : null}
+					</div>
+					<h3 className="text-base leading-snug font-semibold wrap-break-word">
+						{act.documentTitle}
+					</h3>
 				</div>
-				<h3 className="text-base leading-snug font-semibold wrap-break-word">
-					{act.documentTitle}
-				</h3>
-			</div>
 			) : (
 				<div className="flex min-w-0 flex-wrap items-center gap-2">
 					<Badge variant="outline" className="text-xs">

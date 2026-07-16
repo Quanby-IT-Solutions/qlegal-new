@@ -148,10 +148,7 @@ export function RegistryTable({
 								return (
 									<TableRow
 										key={act.id}
-										className={cn(
-											"cursor-pointer",
-											isSelected && "bg-muted/40 hover:bg-muted/40"
-										)}
+										className={cn("cursor-pointer", isSelected && "bg-muted/40 hover:bg-muted/40")}
 										onClick={() => setSelectedId(act.id)}
 									>
 										<TableCell

@@ -51,7 +51,7 @@ export function RegistryActDetailDialog({
 						<div
 							className={cn(
 								"min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain",
-								"[scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--muted-foreground)_35%,transparent)_transparent]",
+								"[scrollbar-color:color-mix(in_oklab,var(--muted-foreground)_35%,transparent)_transparent] [scrollbar-width:thin]",
 								"[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full",
 								"[&::-webkit-scrollbar-thumb]:bg-foreground/20 [&::-webkit-scrollbar-track]:bg-transparent"
 							)}
