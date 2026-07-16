@@ -1,9 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
-import type {
-	AdminCancellationAnalytics,
-	AdminCancellationAnalyticsInput,
-} from "@repo/contracts"
+import type { AdminCancellationAnalytics, AdminCancellationAnalyticsInput } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 

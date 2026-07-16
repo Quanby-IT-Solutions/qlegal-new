@@ -4699,10 +4699,7 @@ export class AppointmentsService {
 				cancelledBy: status === "cancelled" ? "enp" : row.cancelledBy,
 				cancelReasonCode:
 					status === "cancelled"
-						? normalizeAppointmentCancelReasonCode(
-								reasonCode ?? "other",
-								ENP_CANCEL_REASON_OPTIONS
-							)
+						? normalizeAppointmentCancelReasonCode(reasonCode ?? "other", ENP_CANCEL_REASON_OPTIONS)
 						: row.cancelReasonCode,
 				confirmedAt: status === "confirmed" ? now : row.confirmedAt,
 				canStart: nextCanStart,

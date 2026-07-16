@@ -951,7 +951,10 @@ export class AdminService {
 			.orderBy(desc(appointments.updatedAt))
 
 		const totals = { all: 0, client: 0, enp: 0 }
-		const breakdownMap = new Map<string, { code: string; cancelledBy: "client" | "enp"; count: number }>()
+		const breakdownMap = new Map<
+			string,
+			{ code: string; cancelledBy: "client" | "enp"; count: number }
+		>()
 		const trendMap = new Map<string, { clientCount: number; enpCount: number }>()
 
 		for (const row of rows) {

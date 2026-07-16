@@ -85,10 +85,7 @@ export function resolveCancelReasonCodeFromStored(input: {
 	return APPOINTMENT_CANCEL_REASON_OTHER
 }
 
-export function labelForCancelReasonCode(
-	code: string,
-	cancelledBy: "client" | "enp"
-): string {
+export function labelForCancelReasonCode(code: string, cancelledBy: "client" | "enp"): string {
 	const options = cancelledBy === "enp" ? ENP_CANCEL_REASON_OPTIONS : CLIENT_CANCEL_REASON_OPTIONS
 	const match = options.find(opt => opt.value === code)
 	if (match) return match.label

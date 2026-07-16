@@ -17,12 +17,18 @@ import {
 import type { AdminCancellationAnalytics } from "@repo/contracts"
 
 import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
+import {
 	ChartContainer,
 	ChartTooltip,
 	ChartTooltipContent,
 	type ChartConfig,
 } from "@/core/components/ui/chart"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -195,13 +201,7 @@ function ReasonPie({
 	)
 }
 
-function ReasonBar({
-	title,
-	items,
-}: {
-	title: string
-	items: { label: string; count: number }[]
-}) {
+function ReasonBar({ title, items }: { title: string; items: { label: string; count: number }[] }) {
 	const data = items.filter(i => i.count > 0).slice(0, 8)
 
 	return (
@@ -274,7 +274,7 @@ function RecentTable({ recent }: { recent: AdminCancellationAnalytics["recent"] 
 												</div>
 											) : null}
 										</TableCell>
-										<TableCell className="whitespace-nowrap text-sm">
+										<TableCell className="text-sm whitespace-nowrap">
 											{formatDateTime(row.cancelledAt)}
 										</TableCell>
 										<TableCell className="text-sm">
