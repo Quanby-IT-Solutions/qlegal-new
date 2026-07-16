@@ -3237,7 +3237,9 @@ export class AppointmentsService {
 	}
 
 	/** Sync open booking-quote checkouts before list reads (mirrors ENB access list sync). */
-	private async syncPendingOnlineBookingQuotePaymentsForClient(clientUserId: string): Promise<void> {
+	private async syncPendingOnlineBookingQuotePaymentsForClient(
+		clientUserId: string
+	): Promise<void> {
 		if (!this.tlpe.isConfigured()) return
 
 		const rows = await db
