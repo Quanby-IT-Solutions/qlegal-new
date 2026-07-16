@@ -35,12 +35,6 @@ function escapeHtml(input: string): string {
 		.replaceAll("'", "&#39;")
 }
 
-function formatOtpForDisplay(otp: string): string {
-	const d = otp.replace(/\D+/g, "")
-	if (d.length === 6) return `${d.slice(0, 3)} ${d.slice(3)}`
-	return otp
-}
-
 function otpEmailCopy(template: "email_verification_otp" | "login_mfa_otp") {
 	if (template === "login_mfa_otp") {
 		return {
@@ -72,8 +66,8 @@ function renderOtpEmail(
 ): RenderedEmail {
 	const otp = String(vars.otp ?? "").trim()
 	const expiresMinutes = String(vars.expiresMinutes ?? "5").trim()
-	const safeOtp = otp.replace(/\s+/g, "")
-	const displayOtp = formatOtpForDisplay(safeOtp)
+	// Continuous digits only — a mid-code space breaks copy/paste in email clients.
+	const safeOtp = otp.replace(/\D+/g, "")
 	const copy = otpEmailCopy(template)
 	const name = firstName(String(vars.name ?? ""))
 	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
@@ -159,7 +153,7 @@ function renderOtpEmail(
                               Your verification code
                             </div>
                             <div style="margin-top:12px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace; font-size:34px; line-height:1.1; font-weight:800; color:${BRAND.text}; letter-spacing:0.2em;">
-                              ${escapeHtml(displayOtp)}
+                              ${escapeHtml(safeOtp)}
                             </div>
                           </td>
                         </tr>

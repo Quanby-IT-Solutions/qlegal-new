@@ -26,7 +26,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		TlpeModule,
 		VisaSrcModule,
 		PaymentsModule,
-		RegistryModule,
+		forwardRef(() => RegistryModule),
 		WalletModule,
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],

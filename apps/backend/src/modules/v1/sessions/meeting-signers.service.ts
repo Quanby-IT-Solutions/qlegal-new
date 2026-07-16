@@ -1421,6 +1421,8 @@ export class MeetingSignersService {
 			const maxPlotAttempts = 3
 
 			// Drop stale ENP tokens so the first tab open does not land on DC ?action=login.
+			// generateDoconchainPlotLink warm-remints after settle so the tab is not half-ready
+			// (Digital Certificate NONE / SAVE disabled) on the first open.
 			this.dc.clearTokenCacheForEmail(enp.email)
 
 			// Fresh API-integrated project before first plot (legacy/non-API rows only).

@@ -1595,6 +1595,8 @@ export class QuicksignService {
 			const maxPlotAttempts = 3
 
 			// Drop stale ENP tokens so doc 2+ does not open DC ?action=login or signer UI.
+			// generateDoconchainPlotLink warm-remints after settle so the tab is not half-ready
+			// (Digital Certificate NONE / SAVE disabled) on the first open.
 			this.dc.clearTokenCacheForEmail(enp.email)
 
 			if (!row.plotCompletedAt) {
