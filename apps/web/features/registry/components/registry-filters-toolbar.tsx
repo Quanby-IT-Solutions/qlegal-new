@@ -116,7 +116,7 @@ export function RegistryFiltersToolbar({
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="book">Latest page first</SelectItem>
-							<SelectItem value="newest">Newest first</SelectItem>
+							<SelectItem value="newest">Newest day first</SelectItem>
 						</SelectContent>
 					</Select>
 				</FilterField>

@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import {
 	enbSignatureAckTextFor,
@@ -41,9 +41,20 @@ import {
 	ensurePreSignedMeetingQuicksignRow,
 	isPreSignedMeetingDocument,
 } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
-import { RegistryService } from "@/modules/v1/registry/registry.service"
+
+// Lazy require breaks the circular value dependency with RegistryService at module load time.
+const getRegistryService = () =>
+	require("../registry/registry.service")
+		.RegistryService as typeof import("../registry/registry.service").RegistryService
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
+
+/** Brief backoff while DocOnChain propagates signature image URLs after ENP seal. */
+const ENB_AUTO_RECORD_RETRY_DELAYS_MS = [0, 2_000, 5_000, 10_000] as const
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
 
 function parseFileObjectIdFromDescription(description: string | null | undefined): string | null {
 	if (!description?.trim()) return null
@@ -87,7 +98,8 @@ export class MeetingEnbSigningService {
 	private readonly log = new Logger(MeetingEnbSigningService.name)
 
 	constructor(
-		private readonly registry: RegistryService,
+		@Inject(forwardRef(() => getRegistryService()))
+		private readonly registry: InstanceType<ReturnType<typeof getRegistryService>>,
 		private readonly events: EventsService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
@@ -547,6 +559,9 @@ export class MeetingEnbSigningService {
 	 * DocOnChain IEN/REN: once every document signer including the ENP has sealed,
 	 * automatically record each principal/witness DocOnChain signature onto pending ENB
 	 * rows. Pre-sign IEN attestation is the acknowledgment source — no post-sign checkbox.
+	 *
+	 * Also safe to call after the appointment ended / ENB was marked completed, to backfill
+	 * signatures that a premature finalize previously skipped.
 	 */
 	async autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId: string): Promise<void> {
 		const [apt] = await db
@@ -554,29 +569,31 @@ export class MeetingEnbSigningService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!apt || !this.enbOperationsAllowed(apt)) return
+		if (!apt) return
+		if (apt.kind === "commission_hearing") return
+		if (apt.status !== "in_session" && apt.status !== "ended") return
 		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
 
 		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
 			includeNotary: true,
 		})
-		if (!docsComplete) {
+		if (!docsComplete && apt.status !== "ended") {
 			this.log.debug(
 				`ENB auto-record deferred appointment=${appointmentId}: waiting for ENP seal / all DocOnChain signatures`
 			)
 			return
 		}
 
-		if (apt.enbSigningStatus === "not_started") {
+		if (apt.enbSigningStatus === "not_started" || apt.enbSigningStatus === "completed") {
 			const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)
-			if (progress.documentSignedPrincipalCount === 0) return
+			if (progress.documentSignedPrincipalCount === 0 && apt.status !== "ended") return
 			const now = new Date()
 			try {
 				await this.registry.syncActsFromEndedMeeting({
 					appointmentId: apt.id,
 					enpUserId: apt.enpUserId,
 					meetingEndedAt: now,
-					allowDuringActiveSession: true,
+					allowDuringActiveSession: apt.status === "in_session",
 					allowWhenMeetingSignaturesComplete: true,
 					allowPartialMeetingSignatures: true,
 				})
@@ -585,17 +602,19 @@ export class MeetingEnbSigningService {
 				this.log.warn(
 					`ENB auto-record registry bootstrap appointment=${appointmentId}: ${msg.slice(0, 200)}`
 				)
-				return
+				if (apt.enbSigningStatus === "not_started") return
 			}
 			await this.createSignatureRequests(apt.id, apt.clientUserId)
-			await db
-				.update(appointments)
-				.set({
-					enbSigningStatus: "active",
-					enbSigningStartedAt: apt.enbSigningStartedAt ?? now,
-					updatedAt: now,
-				})
-				.where(eq(appointments.id, apt.id))
+			if (apt.enbSigningStatus === "not_started") {
+				await db
+					.update(appointments)
+					.set({
+						enbSigningStatus: "active",
+						enbSigningStartedAt: apt.enbSigningStartedAt ?? now,
+						updatedAt: now,
+					})
+					.where(eq(appointments.id, apt.id))
+			}
 		} else {
 			await this.createSignatureRequests(apt.id, apt.clientUserId)
 		}
@@ -872,9 +891,10 @@ export class MeetingEnbSigningService {
 
 		if (!rows.length) {
 			if (apt.enbSigningStatus === "active") {
-				// DocOnChain IEN: once the ENP has sealed, finish ENB even if request rows never
-				// materialized — reserved stamp acts still need the appointment to end for book list.
 				if (usesDoconchainEnb && docsCompleteIncludingNotary) {
+					// DocOnChain IEN/REN: parties already attested + signed the document; create ENB
+					// rows if missing, then publish the book. Signature images backfill if lagged.
+					await this.createSignatureRequests(apt.id, apt.clientUserId)
 					const now = new Date()
 					const [updated] = await db
 						.update(appointments)
@@ -917,8 +937,7 @@ export class MeetingEnbSigningService {
 
 		const allSigned = rows.every(r => r.status === "signed")
 		if (!allSigned) {
-			// DocOnChain + ENP sealed: do not leave the appointment open forever if a signature
-			// image fetch failed — finish book populate on seal as the product expects.
+			// DocOnChain IEN/REN: do not block notarial-book publish on signature-image fetch lag.
 			if (usesDoconchainEnb && docsCompleteIncludingNotary) {
 				const now = new Date()
 				const [updated] = await db
@@ -958,8 +977,8 @@ export class MeetingEnbSigningService {
 
 	/**
 	 * IEN DocOnChain: after the last document signature (ENP seal), fill reserved stamp acts,
-	 * auto-record ENB acknowledgments, and end the appointment so the act appears in the book.
-	 * REN still populates only when the meeting is ended via End Session.
+	 * end the appointment so acts appear in the notarial book, and best-effort record DocOnChain
+	 * ENB signature images (from document signing — no separate ENB signing step).
 	 */
 	async finalizeDoconchainIenAfterEnpSeal(appointmentId: string): Promise<void> {
 		const [apt] = await db
@@ -970,6 +989,12 @@ export class MeetingEnbSigningService {
 		if (!apt) return
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		if (!(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(apt))) return
+
+		// Already in the notarial book — only backfill ENB signature images, skip heavy re-sync.
+		if (apt.status === "ended") {
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+			return
+		}
 
 		const docsComplete = await this.isAllDocumentSigningComplete(apt.id, apt.enpUserId, {
 			includeNotary: true,
@@ -997,25 +1022,78 @@ export class MeetingEnbSigningService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (fresh) {
-			await this.maybeCompleteSigning(fresh)
-			if (fresh.enbSigningStatus !== "completed") {
-				await this.finalizeIenQuicksignIfReady({
-					...fresh,
+		if (!fresh) return
+
+		if (fresh.enbSigningStatus !== "completed") {
+			await db
+				.update(appointments)
+				.set({
 					enbSigningStatus: "completed",
 					enbSigningCompletedAt: fresh.enbSigningCompletedAt ?? now,
+					updatedAt: now,
 				})
-			}
+				.where(eq(appointments.id, appointmentId))
+		}
+
+		const [after] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (after) {
+			await this.finalizeIenQuicksignIfReady({
+				...after,
+				enbSigningStatus: "completed",
+				enbSigningCompletedAt: after.enbSigningCompletedAt ?? now,
+			})
+		}
+
+		void this.continueDoconchainEnbSignatureBackfill(appointmentId).catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`IEN ENB signature backfill appointment=${appointmentId}: ${msg.slice(0, 200)}`)
+		})
+	}
+
+	private async continueDoconchainEnbSignatureBackfill(appointmentId: string): Promise<void> {
+		for (const delay of ENB_AUTO_RECORD_RETRY_DELAYS_MS) {
+			if (delay > 0) await sleep(delay)
+			await this.autoRecordDoconchainEnbSignaturesIfDocumentComplete(appointmentId)
+			const [apt] = await db
+				.select({ enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (!apt) return
+			if (await this.isEnbSigningFullyComplete(appointmentId, apt.enpUserId)) return
 		}
 	}
 
 	private async finalizeIenQuicksignIfReady(apt: typeof appointments.$inferSelect): Promise<void> {
 		if (apt.kind !== "quicksign" || apt.sessionMode !== "in_person") return
 		try {
+			const now = new Date()
+			const docs = await db
+				.select({ fileObjectId: appointmentDocuments.fileObjectId })
+				.from(appointmentDocuments)
+				.where(eq(appointmentDocuments.appointmentId, apt.id))
+			for (const doc of docs) {
+				if (!doc.fileObjectId) continue
+				await db
+					.update(quicksignProjects)
+					.set({ appointmentId: apt.id, updatedAt: now })
+					.where(
+						and(
+							eq(quicksignProjects.enpUserId, apt.enpUserId),
+							eq(quicksignProjects.documentFileObjectId, doc.fileObjectId),
+							isNull(quicksignProjects.appointmentId)
+						)
+					)
+			}
+
 			await this.registry.syncActsFromEndedMeeting({
 				appointmentId: apt.id,
 				enpUserId: apt.enpUserId,
-				meetingEndedAt: new Date(),
+				meetingEndedAt: now,
 				allowDuringActiveSession: true,
 				allowWhenMeetingSignaturesComplete: true,
 			})

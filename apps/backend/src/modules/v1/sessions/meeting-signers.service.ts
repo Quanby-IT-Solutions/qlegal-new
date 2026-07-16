@@ -782,6 +782,10 @@ export class MeetingSignersService {
 			if (anyNewlySigned) {
 				this.scheduleProgressiveEnbSync(appointmentId, documentFileId)
 				void this.emitMeetingSigningUpdated(appointmentId, documentFileId)
+			}
+
+			const projectComplete = isDoconchainProjectCompleted(details)
+			if (anyNewlySigned || projectComplete) {
 				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.warn(
@@ -790,7 +794,7 @@ export class MeetingSignersService {
 				})
 			}
 
-			return isDoconchainProjectCompleted(details)
+			return projectComplete
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Meeting DC signer sync skipped: ${msg.slice(0, 160)}`)

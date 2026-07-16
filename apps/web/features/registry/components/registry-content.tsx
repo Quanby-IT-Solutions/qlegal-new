@@ -81,7 +81,7 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 	const [actTypeFilter, setActTypeFilter] = React.useState<RegistryActType | "all">("all")
 	const activeBookKey = React.useMemo(() => currentBookYearKey(), [])
 	const [bookFilter, setBookFilter] = React.useState<BookYearKey | "all">(activeBookKey)
-	const [sortBy, setSortBy] = React.useState<RegistryBookSort>("newest")
+	const [sortBy, setSortBy] = React.useState<RegistryBookSort>("book")
 	const [pageSize, setPageSize] = React.useState<RegistryPageSize>(DEFAULT_REGISTRY_PAGE_SIZE)
 	const [page, setPage] = React.useState(1)
 	const [bulkOpen, setBulkOpen] = React.useState(false)

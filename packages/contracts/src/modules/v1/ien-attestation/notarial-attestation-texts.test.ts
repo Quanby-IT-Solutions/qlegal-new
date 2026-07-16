@@ -33,12 +33,12 @@ describe("requiresNotarialAttestation", () => {
 })
 
 describe("witnessAttestationApplies", () => {
-	it("applies to acknowledgment, copy certification, and signature witnessing", () => {
+	it("applies whenever an instrument witness may be asked to attest", () => {
 		expect(witnessAttestationApplies("acknowledgment")).toBe(true)
 		expect(witnessAttestationApplies("copy_certification")).toBe(true)
 		expect(witnessAttestationApplies("signature_witnessing")).toBe(true)
-		expect(witnessAttestationApplies("jurat")).toBe(false)
-		expect(witnessAttestationApplies("oath_affirmation")).toBe(false)
+		expect(witnessAttestationApplies("jurat")).toBe(true)
+		expect(witnessAttestationApplies("oath_affirmation")).toBe(true)
 	})
 })
 
@@ -108,7 +108,7 @@ describe("notarialAttestationTextFor", () => {
 		}
 	})
 
-	it("has no pre-signed acknowledgment text for the ENP", () => {
+	it("falls back to live ENP certification when no pre-signed ENP acknowledgment text exists", () => {
 		expect(
 			notarialAttestationTextFor({
 				notarizationType: "acknowledgment",
@@ -116,7 +116,7 @@ describe("notarialAttestationTextFor", () => {
 				role: "enp",
 				signingMode: "pre_signed",
 			})
-		).toBeNull()
+		).toContain("personally appeared before me")
 	})
 
 	it("returns pre-signed oath or affirmation text for ENP and principal", () => {
@@ -229,7 +229,7 @@ describe("notarialAttestationTextFor", () => {
 				role: "witness",
 				signingMode: "live",
 			})
-		).toBeNull()
+		).toContain("voluntarily affixed my electronic signature thereto as a witness")
 
 		expect(
 			notarialAttestationTextFor({
@@ -238,6 +238,6 @@ describe("notarialAttestationTextFor", () => {
 				role: "witness",
 				signingMode: "live",
 			})
-		).toBeNull()
+		).toContain("take an oath (or affirmation)")
 	})
 })

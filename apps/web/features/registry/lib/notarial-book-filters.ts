@@ -155,10 +155,26 @@ export const REGISTRY_PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 export type RegistryPageSize = (typeof REGISTRY_PAGE_SIZE_OPTIONS)[number]
 
 export function sortLabel(sort: RegistryBookSort): string {
-	return sort === "book" ? "Latest page first" : "Newest first"
+	return sort === "book" ? "Latest page first" : "Newest day first"
 }
 
-/** Highest page / most recent notarization in the monthly book first. */
+function parseDocNo(act: Pick<RegistryAct, "registryNo">): number {
+	const n = Number.parseInt(displayDocNo(act).replace(/\D/g, ""), 10)
+	return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+function calendarDayKey(executedAt: string): string {
+	const raw = executedAt.trim()
+	if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10)
+	const d = new Date(raw)
+	if (Number.isNaN(d.getTime())) return ""
+	return d.toISOString().slice(0, 10)
+}
+
+/**
+ * Notarial book order: newest monthly book → highest page → highest doc no → latest seal time.
+ * Uses calendar month (not stored bookNo) so a bad Book label cannot scramble page order.
+ */
 export function compareActsByBookOrder(a: RegistryAct, b: RegistryAct): number {
 	const keyA = bookYearKey(a)
 	const keyB = bookYearKey(b)
@@ -167,12 +183,17 @@ export function compareActsByBookOrder(a: RegistryAct, b: RegistryAct): number {
 	const pageDiff = parsePageNo(b.pageNo) - parsePageNo(a.pageNo)
 	if (pageDiff !== 0) return pageDiff
 
+	const docDiff = parseDocNo(b) - parseDocNo(a)
+	if (docDiff !== 0) return docDiff
+
 	return new Date(b.executedAt).getTime() - new Date(a.executedAt).getTime()
 }
 
+/** Newest calendar day first, then stable book/page/doc order within that day. */
 export function compareActsByNewest(a: RegistryAct, b: RegistryAct): number {
-	const byDate = new Date(b.executedAt).getTime() - new Date(a.executedAt).getTime()
-	if (byDate !== 0) return byDate
+	const dayA = calendarDayKey(a.executedAt)
+	const dayB = calendarDayKey(b.executedAt)
+	if (dayA && dayB && dayA !== dayB) return dayB.localeCompare(dayA)
 	return compareActsByBookOrder(a, b)
 }
 

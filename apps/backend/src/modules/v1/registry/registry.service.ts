@@ -633,31 +633,25 @@ export class RegistryService {
 		meetingRows: { signedAt: Date | null; status: string }[]
 		meetingEndedAt: Date
 	}): Promise<Date> {
+		const sealAt = this.resolveExecutedAt(
+			args.project,
+			args.signers,
+			args.meetingRows,
+			args.meetingEndedAt
+		)
+
 		const [reviewCtx] = await db
 			.select({
 				sortOrder: documentReviewRequestFiles.sortOrder,
-				reviewUpdatedAt: documentReviewRequests.updatedAt,
-				reviewCreatedAt: documentReviewRequests.createdAt,
 			})
 			.from(documentReviewRequestFiles)
-			.innerJoin(
-				documentReviewRequests,
-				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
-			)
 			.where(eq(documentReviewRequestFiles.quicksignProjectId, args.projectId))
 			.limit(1)
 
-		if (!reviewCtx) {
-			return this.resolveExecutedAt(
-				args.project,
-				args.signers,
-				args.meetingRows,
-				args.meetingEndedAt
-			)
-		}
+		if (!reviewCtx) return sealAt
 
-		const base = reviewCtx.reviewUpdatedAt ?? reviewCtx.reviewCreatedAt ?? args.meetingEndedAt
-		return new Date(base.getTime() + reviewCtx.sortOrder * 60_000)
+		// Keep multi-document order stable without backdating to review create/update time.
+		return new Date(sealAt.getTime() + Math.max(0, reviewCtx.sortOrder) * 1000)
 	}
 
 	private async syncMeetingSignaturesFromDoconchainForRegistry(
@@ -946,10 +940,11 @@ export class RegistryService {
 				}
 
 				if (
-					await this.shouldDeferRegistryForReviewQueue({
+					!args.allowWhenMeetingSignaturesComplete &&
+					(await this.shouldDeferRegistryForReviewQueue({
 						enpUserId: args.enpUserId,
 						projectId: project.id,
-					})
+					}))
 				) {
 					skipped++
 					continue
@@ -1020,9 +1015,10 @@ export class RegistryService {
 					.where(eq(fileObjects.id, link.fileObjectId))
 					.limit(1)
 				const titleBase =
-					link.documentType?.trim() ||
 					link.displayName?.trim() ||
-					(fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
+					link.documentType?.trim() ||
+					(fileRow ? fileLabelFromS3Key(fileRow.s3Key) : null) ||
+					project.title
 				const actType = mapMeetingDocumentTypeToActType(
 					link.notarizationType ?? link.documentType,
 					project.description,
@@ -1221,7 +1217,17 @@ export class RegistryService {
 
 			const summary = `Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
 			if (created === 0 && skipped > 0) {
-				this.log.warn(`${summary} — check debug logs for DocOnChain COMPLETED / dedupe skips`)
+				// Existing acts also increment skipped — only warn when nothing was already on file.
+				const [existing] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(eq(registryActs.appointmentId, args.appointmentId))
+					.limit(1)
+				if (!existing) {
+					this.log.warn(`${summary} — check debug logs for DocOnChain COMPLETED / dedupe skips`)
+				} else {
+					this.log.debug(summary)
+				}
 			} else {
 				this.log.log(summary)
 			}
@@ -1281,7 +1287,8 @@ export class RegistryService {
 	}
 
 	/**
-	 * If the ENP's latest ended meeting has no registry rows yet, run populate once (e.g. populate failed at end or code was deployed after end).
+	 * If the ENP's latest ended meeting is missing registry rows for any of its documents,
+	 * run populate once (e.g. multi-doc review queue deferred earlier, or populate failed at end).
 	 */
 	async repopulateLatestEndedMeetingIfMissing(enpUserId: string): Promise<void> {
 		const [latestEnded] = await db
@@ -1292,17 +1299,49 @@ export class RegistryService {
 			.limit(1)
 		if (!latestEnded) return
 
-		const [existing] = await db
-			.select({ id: registryActs.id })
-			.from(registryActs)
-			.where(eq(registryActs.appointmentId, latestEnded.id))
-			.limit(1)
-		if (existing) return
+		const docs = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, latestEnded.id))
+
+		let needsPopulate = docs.length === 0
+		if (docs.length > 0) {
+			needsPopulate = false
+			for (const doc of docs) {
+				if (!doc.fileObjectId) continue
+				const marker = `${MEETING_FILE_DEDUPE_PREFIX}${doc.fileObjectId}`
+				const [act] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(
+						and(
+							eq(registryActs.appointmentId, latestEnded.id),
+							like(registryActs.description, `%${marker}%`)
+						)
+					)
+					.limit(1)
+				if (!act) {
+					needsPopulate = true
+					break
+				}
+			}
+		} else {
+			const [existing] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, latestEnded.id))
+				.limit(1)
+			if (existing) return
+			needsPopulate = true
+		}
+
+		if (!needsPopulate) return
 
 		await this.syncActsFromEndedMeeting({
 			appointmentId: latestEnded.id,
 			enpUserId,
 			meetingEndedAt: latestEnded.updatedAt,
+			allowWhenMeetingSignaturesComplete: true,
 		})
 	}
 
