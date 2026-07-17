@@ -77,4 +77,15 @@ export class OnboardingController {
 			return this.service.completeCertificationCourse(userId)
 		})
 	}
+
+	@Implement(v1.onboarding.startQLearnCourse)
+	async startQLearnCourse(@Session() session: UserSession) {
+		return implement(v1.onboarding.startQLearnCourse).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			return this.service.startQLearnCourse(userId)
+		})
+	}
 }

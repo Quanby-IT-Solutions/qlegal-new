@@ -15,6 +15,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 
 import type { RegistryAct } from "../lib/fixtures"
 
@@ -94,68 +95,112 @@ export function BulkSyncDialog({
 		if (!next) handleClose()
 	}
 
+	const showProgress = Object.keys(progress).length > 0
+
 	return (
 		<Dialog open={open} onOpenChange={onDialogOpenChange}>
-			<DialogContent className="max-w-md">
-				<DialogHeader>
+			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md" showCloseButton={!running}>
+				<DialogHeader className="gap-1 border-b px-5 py-4 pr-12">
 					<DialogTitle>Bulk SC Sync</DialogTitle>
 					<DialogDescription>
 						{done
-							? "Sync complete. See results below."
-							: `Submit ${pendingIds.length} pending act(s) to the Supreme Court registry.`}
+							? "Sync complete. Review results below."
+							: running
+								? `Syncing ${pendingIds.length} act${pendingIds.length === 1 ? "" : "s"} to the Supreme Court registry…`
+								: `Submit ${pendingIds.length} pending act${pendingIds.length === 1 ? "" : "s"} to the Supreme Court registry.`}
 					</DialogDescription>
 				</DialogHeader>
 
-				{Object.keys(progress).length > 0 && (
-					<div className="max-h-48 space-y-1 overflow-y-auto">
-						{pendingIds.map(id => {
-							const act = acts.find(a => a.id === id)
-							const status = progress[id]
-							return (
-								<div key={id} className="flex items-center justify-between text-sm">
-									<span className="truncate">{act?.registryNo ?? id}</span>
-									{status === "in_progress" && <Spinner className="size-3" />}
-									{status === "synced" && (
-										<Badge variant="default" className="text-[10px]">
-											Synced
-										</Badge>
-									)}
-									{status === "failed" && (
-										<Badge variant="destructive" className="text-[10px]">
-											Failed
-										</Badge>
-									)}
+				<div className="px-5 py-4">
+					<div className="bg-muted/30 overflow-hidden rounded-lg border">
+						<div className="text-muted-foreground flex items-center justify-between border-b px-3 py-2 text-[11px] font-medium tracking-wide uppercase">
+							<span>Registry act</span>
+							<span>Status</span>
+						</div>
+						<ul
+							className={cn(
+								"max-h-56 overflow-x-hidden overflow-y-auto overscroll-contain",
+								"[scrollbar-color:color-mix(in_oklab,var(--muted-foreground)_35%,transparent)_transparent] [scrollbar-width:thin]",
+								"[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full",
+								"[&::-webkit-scrollbar-thumb]:bg-foreground/20 [&::-webkit-scrollbar-track]:bg-transparent",
+								"divide-border divide-y"
+							)}
+							aria-label="Acts to sync"
+						>
+							{pendingIds.map(id => {
+								const act = acts.find(a => a.id === id)
+								const status = progress[id]
+								const label = act?.registryNo ?? id
 
-									{!status && <span className="text-muted-foreground text-xs">Waiting</span>}
-								</div>
-							)
-						})}
+								return (
+									<li
+										key={id}
+										className="flex min-w-0 items-center justify-between gap-3 px-3 py-2.5"
+									>
+										<span className="min-w-0 truncate font-mono text-xs" title={label}>
+											{label}
+										</span>
+										<div className="flex shrink-0 items-center justify-end">
+											{!showProgress ? (
+												<span className="text-muted-foreground text-[11px]">Pending</span>
+											) : status === "in_progress" ? (
+												<Spinner className="size-3.5" />
+											) : status === "synced" ? (
+												<Badge variant="default" className="h-5 px-1.5 text-[10px] font-normal">
+													Synced
+												</Badge>
+											) : status === "failed" ? (
+												<Badge variant="destructive" className="h-5 px-1.5 text-[10px] font-normal">
+													Failed
+												</Badge>
+											) : (
+												<span className="text-muted-foreground text-[11px]">Waiting</span>
+											)}
+										</div>
+									</li>
+								)
+							})}
+						</ul>
 					</div>
-				)}
 
-				{done && (
-					<div className="flex gap-3 text-sm">
-						<span className="text-green-600 dark:text-green-400">{counts.synced} succeeded</span>
-						<span className="text-destructive">{counts.failed} failed</span>
-					</div>
-				)}
+					{done ? (
+						<p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+							<span className="font-medium text-green-600 dark:text-green-400">
+								{counts.synced} succeeded
+							</span>
+							{counts.failed > 0 ? (
+								<span className="text-destructive font-medium">{counts.failed} failed</span>
+							) : null}
+						</p>
+					) : null}
+				</div>
 
-				<DialogFooter>
-					{!running && !done && (
+				<DialogFooter className="bg-muted/20 gap-2 border-t px-5 py-3 sm:justify-end">
+					{!running && !done ? (
 						<>
-							<Button variant="outline" onClick={handleClose}>
+							<Button type="button" variant="outline" onClick={handleClose}>
 								Cancel
 							</Button>
-							<Button onClick={() => void handleStart()}>Start Sync</Button>
+							<Button
+								type="button"
+								onClick={() => void handleStart()}
+								disabled={pendingIds.length === 0}
+							>
+								Start sync
+							</Button>
 						</>
-					)}
-					{running && (
-						<Button disabled>
-							<Spinner className="mr-2" />
+					) : null}
+					{running ? (
+						<Button type="button" disabled className="min-w-28">
+							<Spinner className="mr-2 size-3.5" />
 							Syncing…
 						</Button>
-					)}
-					{done && <Button onClick={handleClose}>Close</Button>}
+					) : null}
+					{done ? (
+						<Button type="button" onClick={handleClose}>
+							Close
+						</Button>
+					) : null}
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>

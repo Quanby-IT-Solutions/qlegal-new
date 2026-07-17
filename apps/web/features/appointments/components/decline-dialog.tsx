@@ -12,13 +12,31 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+
+import {
+	CLIENT_CANCEL_REASON_OTHER,
+	ENP_CANCEL_REASON_OPTIONS,
+	ENP_DECLINE_REASON_OPTIONS,
+	normalizeAppointmentCancelReasonCode,
+	resolveAppointmentCancelReason,
+} from "../lib/appointment-cancel-reasons"
+import type { CancelReasonPayload } from "./cancel-appointment-dialog"
 
 interface DeclineDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	appointmentId: string
-	onConfirm: (reason: string) => void
+	onConfirm: (payload: CancelReasonPayload) => void
+	/** When true, copy reflects ENP cancellation (refund may apply). */
+	cancelMode?: boolean
 }
 
 export function DeclineDialog({
@@ -26,45 +44,92 @@ export function DeclineDialog({
 	onOpenChange,
 	appointmentId,
 	onConfirm,
+	cancelMode = false,
 }: DeclineDialogProps) {
-	const [reason, setReason] = React.useState("")
+	const [selectedReason, setSelectedReason] = React.useState("")
+	const [otherReason, setOtherReason] = React.useState("")
+	const options = cancelMode ? ENP_CANCEL_REASON_OPTIONS : ENP_DECLINE_REASON_OPTIONS
+	const resolvedReason = resolveAppointmentCancelReason(selectedReason, otherReason, options)
+	const showOtherField = selectedReason === CLIENT_CANCEL_REASON_OTHER
+	const selectedLabel = options.find(opt => opt.value === selectedReason)?.label ?? null
+
+	function reset() {
+		setSelectedReason("")
+		setOtherReason("")
+	}
 
 	function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!reason.trim()) return
-		onConfirm(reason.trim())
-		setReason("")
+		if (!resolvedReason) return
+		onConfirm({
+			reason: resolvedReason,
+			reasonCode: normalizeAppointmentCancelReasonCode(selectedReason, options),
+		})
+		reset()
 		onOpenChange(false)
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog
+			open={open}
+			onOpenChange={next => {
+				if (!next) reset()
+				onOpenChange(next)
+			}}
+		>
 			<DialogContent className="sm:max-w-md">
 				<form onSubmit={handleSubmit}>
 					<DialogHeader>
-						<DialogTitle>Decline Appointment</DialogTitle>
+						<DialogTitle>{cancelMode ? "Cancel appointment" : "Decline appointment"}</DialogTitle>
 						<DialogDescription>
-							Please provide a reason for declining appointment{" "}
-							<span className="font-mono text-xs">{appointmentId}</span>. This will be shared with
-							the requesting party.
+							{cancelMode
+								? "Choose a reason for cancelling this appointment. If the client already paid online, their payment stays on hold (T+3) for their next quote — it will not be refunded."
+								: "Choose a reason for declining this appointment request."}{" "}
+							<span className="font-mono text-xs">{appointmentId}</span>
 						</DialogDescription>
 					</DialogHeader>
-					<div className="space-y-1.5 py-4">
-						<Label htmlFor="decline-reason">Reason</Label>
-						<Textarea
-							id="decline-reason"
-							placeholder="e.g. Schedule conflict, incomplete documents…"
-							value={reason}
-							onChange={e => setReason(e.target.value)}
-							rows={3}
-						/>
+					<div className="space-y-3 py-4">
+						<div className="space-y-1.5">
+							<Label htmlFor="enp-reason">Reason</Label>
+							<Select
+								value={selectedReason || undefined}
+								onValueChange={value => setSelectedReason(String(value ?? ""))}
+							>
+								<SelectTrigger id="enp-reason" className="w-full">
+									{selectedLabel ? (
+										<span className="truncate text-left">{selectedLabel}</span>
+									) : (
+										<SelectValue placeholder="Select a reason" />
+									)}
+								</SelectTrigger>
+								<SelectContent>
+									{options.map(option => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</div>
+						{showOtherField ? (
+							<div className="space-y-1.5">
+								<Label htmlFor="enp-reason-other">Tell us more</Label>
+								<Textarea
+									id="enp-reason-other"
+									placeholder="Add a short explanation…"
+									value={otherReason}
+									onChange={e => setOtherReason(e.target.value)}
+									rows={3}
+								/>
+							</div>
+						) : null}
 					</div>
 					<DialogFooter>
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-							Cancel
+							Back
 						</Button>
-						<Button type="submit" variant="destructive" disabled={!reason.trim()}>
-							Decline
+						<Button type="submit" variant="destructive" disabled={!resolvedReason}>
+							{cancelMode ? "Cancel appointment" : "Decline"}
 						</Button>
 					</DialogFooter>
 				</form>

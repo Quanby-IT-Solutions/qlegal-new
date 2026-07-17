@@ -1,7 +1,9 @@
 import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { createAuthMiddleware } from "better-auth/api"
 import { openAPI } from "better-auth/plugins"
+import { eq } from "drizzle-orm"
 import { z } from "zod"
 
 import { createDBClient } from "@repo/db/client"
@@ -51,6 +53,55 @@ export const authEnv = createEnv({
 export const AUTH_BASE_PATH = "/api/v1/auth"
 
 const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
+const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "todo"] as const
+
+function isMfaRequiredAuthPath(path?: string): boolean {
+	if (!path) return false
+	if (path === "/sign-in/email" || path === "/sign-up/email") return true
+
+	// Social sign-in sessions are created during Better Auth's provider callback.
+	return path === "/callback/google" || path.startsWith("/callback/")
+}
+
+function isPlaceholderValue(value: string): boolean {
+	const normalized = value.trim().toLowerCase()
+	return PLACEHOLDER_MARKERS.some(marker => normalized.includes(marker))
+}
+
+function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: string } | null {
+	const clientId = authEnv.GOOGLE_CLIENT_ID?.trim()
+	const clientSecret = authEnv.GOOGLE_CLIENT_SECRET?.trim()
+
+	if (!clientId || !clientSecret) return null
+	if (isPlaceholderValue(clientId) || isPlaceholderValue(clientSecret)) return null
+	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
+
+	return { clientId, clientSecret }
+}
+
+function oauthStateCleanupPlugin() {
+	return {
+		id: "oauth-state-cleanup",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/sign-out"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						for (const cookieKey of ["state", "oauth_state"] as const) {
+							const authCookie = ctx.context.createAuthCookie(cookieKey)
+							ctx.setCookie(authCookie.name, "", {
+								...authCookie.attributes,
+								maxAge: 0,
+							})
+						}
+					}),
+				},
+			],
+		},
+	}
+}
 
 function resolveBetterAuthBaseURL(): string | undefined {
 	if (authEnv.BETTER_AUTH_URL) return authEnv.BETTER_AUTH_URL
@@ -75,11 +126,10 @@ function resolveBetterAuthBaseURL(): string | undefined {
 export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
-	const googleClientId = authEnv.GOOGLE_CLIENT_ID
-	const googleClientSecret = authEnv.GOOGLE_CLIENT_SECRET
-	const googleOAuthEnabled = Boolean(googleClientId && googleClientSecret)
+	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
 
 	const baseURL = resolveBetterAuthBaseURL()
+	const useSecureCookies = baseURL?.startsWith("https://") ?? false
 
 	return betterAuth({
 		database: drizzleAdapter(db, {
@@ -95,22 +145,68 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
+		databaseHooks: {
+			user: {
+				create: {
+					before: async user => ({
+						data: {
+							...user,
+							emailVerified: true,
+						},
+					}),
+					after: async user => {
+						if (user.emailVerified) return
+						await db
+							.update(users)
+							.set({ emailVerified: true, updatedAt: new Date() })
+							.where(eq(users.id, user.id))
+					},
+				},
+			},
+			session: {
+				create: {
+					after: async (session, context) => {
+						if (!isMfaRequiredAuthPath(context?.path)) return
+						const now = new Date()
+						await db
+							.update(sessions)
+							.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
+							.where(eq(sessions.id, session.id))
+					},
+				},
+			},
+		},
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
 		},
-		...(googleOAuthEnabled && {
+		...(googleOAuthCredentials && {
 			socialProviders: {
 				google: {
 					prompt: "select_account",
-					clientId: googleClientId!,
-					clientSecret: googleClientSecret!,
+					clientId: googleOAuthCredentials.clientId,
+					clientSecret: googleOAuthCredentials.clientSecret,
 				},
 			},
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
 		advanced: {
+			useSecureCookies,
+			// IMPORTANT: our app calls non-auth API routes (e.g. /api/v1/email/*).
+			// Ensure the Better Auth session cookie is sent for all /api/* routes.
+			cookies: {
+				session_token: {
+					attributes: {
+						path: "/",
+					},
+				},
+			},
 			...(authEnv.BETTER_AUTH_COOKIE_DOMAIN && {
+				/**
+				 * Only enable when web and API run on different subdomains of the same parent
+				 * (e.g. app.example.com + api.example.com). On a single host (stg-qlegal…),
+				 * omit BETTER_AUTH_COOKIE_DOMAIN to avoid duplicate/stale cookies on .quanbyai.com.
+				 */
 				crossSubDomainCookies: {
 					enabled: true,
 					domain: authEnv.BETTER_AUTH_COOKIE_DOMAIN,
@@ -118,6 +214,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
+			oauthStateCleanupPlugin(),
 			openAPI({
 				path: "/reference",
 			}),

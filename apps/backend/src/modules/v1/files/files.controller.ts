@@ -30,9 +30,10 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 import { TenancyGuard } from "@/shared/guards/tenancy.guard"
 
+import { SESSION_RECORDING_MAX_BYTES } from "./file-buckets"
 import { FilesService } from "./files.service"
 
-const uploadLimitsBytes = 2 * 1024 * 1024 * 1024
+const uploadLimitsBytes = SESSION_RECORDING_MAX_BYTES
 
 const multerOptions = {
 	storage: diskStorage({
@@ -88,6 +89,126 @@ export class FilesController {
 		})
 	}
 
+	/**
+	 * Client-friendly upload path for document-review attachments. The caller
+	 * supplies the picked notary's user id (`notary_id`) instead of a sub-org;
+	 * the server resolves the sub-org from the notary's ENP profile. This is
+	 * how clients can attach files without belonging to a sub-org themselves.
+	 */
+	@Post("for-notary")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadForNotary(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawNotaryId = body["notary_id"] ?? req.query["notary_id"]
+		if (typeof rawNotaryId !== "string" || rawNotaryId.trim().length === 0) {
+			throw new BadRequestException("Form field `notary_id` is required")
+		}
+		return this.filesService.uploadAppointmentAttachmentForNotary({
+			notaryUserId: rawNotaryId.trim(),
+			userId: q.userId,
+			file,
+		})
+	}
+
+	@Post("for-open-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadForOpenPool(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadOpenDocumentForClient({
+			userId: q.userId,
+			file,
+		})
+	}
+
+	@Post("commission-opposition")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadCommissionOpposition(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ applicationId: string; fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawHearingRoomId = body["hearing_room_id"] ?? req.query["hearing_room_id"]
+		if (typeof rawHearingRoomId !== "string" || rawHearingRoomId.trim().length === 0) {
+			throw new BadRequestException("Form field `hearing_room_id` is required")
+		}
+		return this.filesService.uploadCommissionOpposition({
+			hearingRoomId: rawHearingRoomId.trim(),
+			userId: q.userId,
+			file,
+		})
+	}
+
+	@Post("dm-attachment")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	async uploadDmAttachment(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		const body = req.body as Record<string, unknown>
+		const rawConversationId = body["conversation_id"] ?? req.query["conversation_id"]
+		if (typeof rawConversationId !== "string" || rawConversationId.trim().length === 0) {
+			throw new BadRequestException("Form field `conversation_id` is required")
+		}
+		return this.filesService.uploadDmAttachment({
+			conversationId: rawConversationId.trim(),
+			userId: q.userId,
+			file,
+		})
+	}
+
 	@Get(":id")
 	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(FileObjectTenancyGuard)
@@ -99,14 +220,11 @@ export class FilesController {
 		const variant = typeof req.query["variant"] === "string" ? req.query["variant"] : undefined
 		const q = req.qlegalSessionContext!
 		if (variant === "signed") {
-			const payload = await this.filesService.getSignedDownloadUrl(id, q.subOrgIds, 3600)
+			const payload = await this.filesService.getSignedDownloadUrl(id, q, 3600)
 			res.status(200).json(payload)
 			return
 		}
-		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(
-			id,
-			q.subOrgIds
-		)
+		const { stream, contentType, contentLength } = await this.filesService.openDownloadStream(id, q)
 		res.setHeader("Content-Type", contentType)
 		if (contentLength > 0) {
 			res.setHeader("Content-Length", String(contentLength))
@@ -121,6 +239,6 @@ export class FilesController {
 	@AuditEvent({ eventType: "files.soft_deleted", targetTable: "file_objects" })
 	async remove(@Param("id") id: string, @Req() req: Request): Promise<void> {
 		const q = req.qlegalSessionContext!
-		await this.filesService.softDelete(id, q.subOrgIds)
+		await this.filesService.softDelete(id, q)
 	}
 }

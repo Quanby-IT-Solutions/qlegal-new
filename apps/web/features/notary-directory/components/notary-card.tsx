@@ -93,7 +93,7 @@ export function NotaryCard({ notary, onViewProfile, onRequestAppointment }: Nota
 					disabled={!notary.isAvailable}
 					onClick={() => onRequestAppointment(notary)}
 				>
-					Book
+					Send for review
 				</Button>
 			</CardFooter>
 		</Card>

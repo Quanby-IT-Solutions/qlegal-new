@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	mergeTxnRawWithWebhook,
 	workflowKindFromTxnRaw,
@@ -17,6 +18,11 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	identityProfileSetFromUpdate,
+	resolveHypervergeIdentityProfileUpdate,
+} from "./lib/resolve-hyperverge-identity-profile-update"
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
 	const lower = name.toLowerCase()
@@ -57,6 +63,8 @@ function extractTransactionId(o: Record<string, unknown>): string {
 
 @Injectable()
 export class HypervergeWebhookService {
+	constructor(private readonly hypervergeKycLogs: HypervergeKycLogsService) {}
+
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
 		const secret = env.HYPERVERGE_WEBHOOK_SECRET?.trim()
 		if (!secret) {
@@ -102,14 +110,15 @@ export class HypervergeWebhookService {
 		}
 
 		const now = new Date()
+		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
 
 		if (idempotentSkip) {
+			if (dbStatus === "success" && workflowKind !== "liveness") {
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			}
 			return
 		}
-
-		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
-		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
 		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
 
 		await db.transaction(async tx => {
@@ -149,40 +158,51 @@ export class HypervergeWebhookService {
 				return
 			}
 
-			const shouldBumpRetake =
-				identityNext === "failed" && txn.webhookReceivedAt === null && txn.sdkCallbackAt === null
+			const profileRow = enp ?? client
+			if (!profileRow) return
+
+			const profileUpdate = resolveHypervergeIdentityProfileUpdate(hyperStatus, profileRow, {
+				workflowKind,
+				webhookReceivedAt: txn.webhookReceivedAt,
+				sdkCallbackAt: txn.sdkCallbackAt,
+				now,
+			})
 
 			let auditSubOrgId: string | null = null
 			if (enp) {
-				await tx
-					.update(enpProfiles)
-					.set({
-						identityStatus: identityNext,
-						latestHypervergeTxnId: txn.id,
-						updatedAt: now,
-						...(identityNext === "verified"
-							? { identityVerifiedAt: now, identityLastExpiredAt: null }
-							: { identityVerifiedAt: null }),
-						...(shouldBumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
-					})
-					.where(eq(enpProfiles.userId, txn.userId))
+				if (profileUpdate.apply) {
+					await tx
+						.update(enpProfiles)
+						.set({
+							...identityProfileSetFromUpdate(profileUpdate, now),
+							latestHypervergeTxnId: txn.id,
+							...(profileUpdate.bumpRetake ? { retakeCount: enp.retakeCount + 1 } : {}),
+						})
+						.where(eq(enpProfiles.userId, txn.userId))
+				} else if (profileUpdate.bumpRetake) {
+					await tx
+						.update(enpProfiles)
+						.set({ retakeCount: enp.retakeCount + 1, updatedAt: now })
+						.where(eq(enpProfiles.userId, txn.userId))
+				}
 				auditSubOrgId = enp.subOrgId
 			} else if (client) {
-				await tx
-					.update(clientProfiles)
-					.set({
-						identityStatus: identityNext,
-						latestHypervergeTxnId: txn.id,
-						updatedAt: now,
-						...(identityNext === "verified"
-							? { identityVerifiedAt: now, identityLastExpiredAt: null }
-							: { identityVerifiedAt: null }),
-						...(shouldBumpRetake ? { retakeCount: client.retakeCount + 1 } : {}),
-					})
-					.where(eq(clientProfiles.userId, txn.userId))
+				if (profileUpdate.apply) {
+					await tx
+						.update(clientProfiles)
+						.set({
+							...identityProfileSetFromUpdate(profileUpdate, now),
+							latestHypervergeTxnId: txn.id,
+							...(profileUpdate.bumpRetake ? { retakeCount: client.retakeCount + 1 } : {}),
+						})
+						.where(eq(clientProfiles.userId, txn.userId))
+				} else if (profileUpdate.bumpRetake) {
+					await tx
+						.update(clientProfiles)
+						.set({ retakeCount: client.retakeCount + 1, updatedAt: now })
+						.where(eq(clientProfiles.userId, txn.userId))
+				}
 				auditSubOrgId = client.subOrgId ?? null
-			} else {
-				return
 			}
 
 			await tx.insert(auditEvents).values({
@@ -192,9 +212,17 @@ export class HypervergeWebhookService {
 				eventType: "hyperverge_identity_webhook",
 				targetTable: "hyperverge_transactions",
 				targetId: txn.id,
-				payload: { status: dbStatus, transactionId, identityStatus: identityNext },
+				payload: {
+					status: dbStatus,
+					transactionId,
+					identityStatus: profileUpdate.apply ? profileUpdate.identityStatus : "preserved",
+				},
 				occurredAt: now,
 			})
 		})
+
+		if (dbStatus === "success" && workflowKind !== "liveness") {
+			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+		}
 	}
 }

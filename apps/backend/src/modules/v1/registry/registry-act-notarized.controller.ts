@@ -56,4 +56,39 @@ export class RegistryActNotarizedController {
 			throw new InternalServerErrorException(msg.slice(0, 500))
 		}
 	}
+
+	@Get(":actId/integrated-notarized-bundle")
+	@UseInterceptors(SessionContextInterceptor)
+	async streamIntegratedNotarizedBundle(
+		@Param("actId") actId: string,
+		@Session() session: UserSession,
+		@Req() req: Request,
+		@Res() res: Response
+	): Promise<void> {
+		const userId = session.user?.id
+		if (!userId) {
+			res.status(401).json({ message: "Authentication required" })
+			return
+		}
+
+		const hasEnp = await this.registry.userHasEnpProfile(userId)
+		if (!hasEnp) {
+			res.status(403).json({ message: "Notary (ENP) access required" })
+			return
+		}
+
+		const download =
+			req.query["download"] === "1" ||
+			req.query["download"] === "true" ||
+			req.query["download"] === "attachment"
+
+		try {
+			await this.registry.streamActIntegratedNotarizedBundle(userId, actId, res, { download })
+		} catch (e) {
+			if (res.headersSent) return
+			if (e instanceof HttpException) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new InternalServerErrorException(msg.slice(0, 500))
+		}
+	}
 }

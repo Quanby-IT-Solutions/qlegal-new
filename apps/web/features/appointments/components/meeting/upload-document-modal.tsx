@@ -2,6 +2,9 @@
 
 import * as React from "react"
 
+import type { Appointment, AppointmentBookedDocumentType } from "@repo/contracts"
+
+import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -13,31 +16,43 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
-import {
-	MEETING_DOCUMENT_TYPE_PRESETS,
-	type MeetingDocumentTypePreset,
-} from "@/features/appointments/lib/meeting-document-types"
+import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
+import {
+	DOCUMENT_INSTRUMENT_OPTIONS,
+	DOCUMENT_INSTRUMENT_OTHER_VALUE,
+	isDocumentInstrumentSelectionValid,
+	resolveDocumentInstrumentTitle,
+} from "@/features/legal-templates/lib/document-instrument-options"
 
-const CUSTOM_TYPE_VALUE = "__custom__"
+function parseFeePhpInput(raw: string): number | null {
+	const trimmed = raw.trim().replace(/,/g, "")
+	if (!trimmed) return null
+	const n = Number.parseFloat(trimmed)
+	if (!Number.isFinite(n) || n <= 0) return null
+	return Math.round(n)
+}
 
 interface UploadDocumentModalProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	isSubmitting: boolean
+	/** When true, ENP must enter an editable notarization fee (PHP). */
+	isEnp?: boolean
+	/** Suggested default fee when the ENP opens the modal (e.g. directory base fee). */
+	defaultFeePhp?: number
+	/** Booked ENP service type section this upload belongs to. */
+	bookedDocumentType?: AppointmentBookedDocumentType
+	/** Set on the appointment before the session (booking). */
+	notarizationType: Appointment["notarizationType"]
 	onSubmit: (payload: {
 		file: File
 		documentName: string
 		documentType: string
+		enpDocumentTypeId?: string
+		feePhp?: number
 	}) => void | Promise<void>
 }
 
@@ -45,14 +60,18 @@ export function UploadDocumentModal({
 	open,
 	onOpenChange,
 	isSubmitting,
+	isEnp = false,
+	defaultFeePhp,
+	bookedDocumentType,
+	notarizationType,
 	onSubmit,
 }: UploadDocumentModalProps) {
 	const [file, setFile] = React.useState<File | null>(null)
 	const [documentName, setDocumentName] = React.useState("")
-	const [typeSelection, setTypeSelection] = React.useState<
-		MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE
-	>("SIGNATURE_WITNESSING")
-	const [customType, setCustomType] = React.useState("")
+	const [instrumentSelected, setInstrumentSelected] = React.useState("")
+	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
+	const [fees, setFees] = React.useState("")
+	const [feesError, setFeesError] = React.useState<string | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
 	const inputRef = React.useRef<HTMLInputElement>(null)
@@ -60,8 +79,10 @@ export function UploadDocumentModal({
 	function resetForm() {
 		setFile(null)
 		setDocumentName("")
-		setTypeSelection("SIGNATURE_WITNESSING")
-		setCustomType("")
+		setInstrumentSelected("")
+		setInstrumentCustomTitle("")
+		setFees("")
+		setFeesError(null)
 		setFileError(null)
 		setFormError(null)
 	}
@@ -69,6 +90,29 @@ export function UploadDocumentModal({
 	React.useEffect(() => {
 		if (!open) resetForm()
 	}, [open])
+
+	const suggestedFeePhp = bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
+
+	React.useEffect(() => {
+		if (!open || !isEnp || !bookedDocumentType?.name) return
+		const match = DOCUMENT_INSTRUMENT_OPTIONS.find(
+			option => option.value === bookedDocumentType.name
+		)
+		if (match) {
+			setInstrumentSelected(match.value)
+			setInstrumentCustomTitle("")
+			return
+		}
+		setInstrumentSelected(DOCUMENT_INSTRUMENT_OTHER_VALUE)
+		setInstrumentCustomTitle(bookedDocumentType.name)
+	}, [open, isEnp, bookedDocumentType?.name])
+
+	React.useEffect(() => {
+		if (!open || !isEnp) return
+		if (suggestedFeePhp !== null && suggestedFeePhp !== undefined && suggestedFeePhp > 0) {
+			setFees(String(suggestedFeePhp))
+		}
+	}, [open, isEnp, suggestedFeePhp])
 
 	function applyFile(next: File | null) {
 		setFileError(null)
@@ -83,7 +127,7 @@ export function UploadDocumentModal({
 			return
 		}
 		setFile(next)
-		if (!documentName.trim()) {
+		if (!isEnp && !documentName.trim()) {
 			const base = next.name.replace(/\.(pdf|docx)$/i, "")
 			setDocumentName(base)
 		}
@@ -98,48 +142,60 @@ export function UploadDocumentModal({
 		applyFile(e.dataTransfer.files?.[0] ?? null)
 	}
 
-	function resolvedDocumentType(): string | null {
-		if (typeSelection === CUSTOM_TYPE_VALUE) {
-			const trimmed = customType.trim()
-			return trimmed.length > 0 ? trimmed : null
-		}
-		return typeSelection
-	}
-
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
 		setFormError(null)
+		setFeesError(null)
 		if (!file) {
 			setFileError("Select a document file to upload.")
 			return
 		}
-		const name = documentName.trim()
+		const name = isEnp
+			? resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
+			: documentName.trim()
 		if (!name) {
-			setFormError("Enter a document name.")
+			setFormError(isEnp ? "Select a document type." : "Enter a document name.")
 			return
 		}
-		const docType = resolvedDocumentType()
-		if (!docType) {
-			setFormError("Enter a custom document type or choose a preset.")
-			return
+		let feePhp: number | undefined
+		if (isEnp) {
+			const parsed = parseFeePhpInput(fees)
+			if (parsed === null) {
+				setFeesError(
+					"Enter the notarization fee in PHP (greater than zero). This is required for the notarial book."
+				)
+				return
+			}
+			feePhp = parsed
 		}
-		await onSubmit({ file, documentName: name, documentType: docType })
+
+		await onSubmit({
+			file,
+			documentName: name,
+			documentType: name,
+			enpDocumentTypeId: bookedDocumentType?.id,
+			feePhp,
+		})
 	}
 
-	const canSubmit =
-		Boolean(file) &&
-		documentName.trim().length > 0 &&
-		Boolean(resolvedDocumentType()) &&
-		!fileError &&
-		!isSubmitting
+	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
+	const nameValid = isEnp
+		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
+		: documentName.trim().length > 0
+	const canSubmit = Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="max-w-lg">
 				<DialogHeader>
-					<DialogTitle>Upload document</DialogTitle>
+					<DialogTitle>
+						{bookedDocumentType ? `Upload — ${bookedDocumentType.name}` : "Upload document"}
+					</DialogTitle>
 					<DialogDescription>
-						Add an instrument for this session. Participants will see it in the Docs panel.
+						{bookedDocumentType
+							? `Add a PDF for ${bookedDocumentType.name} (booked at ₱${bookedDocumentType.pricePhpSnapshot.toLocaleString()}).`
+							: "Add an instrument for this session. Participants will see it in the Docs panel."}{" "}
+						Notarization for this session: {NOTARIZATION_TYPE_LABELS[notarizationType]}.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -163,9 +219,7 @@ export function UploadDocumentModal({
 							<p className="text-sm font-medium">
 								{file ? file.name : "Click or drag a file here"}
 							</p>
-							<p className="text-muted-foreground mt-1 text-xs">
-								PDF only — max 20MB (DocOnChain project)
-							</p>
+							<p className="text-muted-foreground mt-1 text-xs">PDF only — max 20MB</p>
 							{file ? (
 								<p className="text-muted-foreground mt-2 text-xs">
 									{(file.size / (1024 * 1024)).toFixed(2)} MB
@@ -186,46 +240,76 @@ export function UploadDocumentModal({
 						) : null}
 					</div>
 
-					<div className="space-y-1.5">
-						<Label htmlFor="meeting-doc-name">Document name</Label>
-						<Input
-							id="meeting-doc-name"
-							placeholder="e.g. Deed of Sale"
-							value={documentName}
-							onChange={e => setDocumentName(e.target.value)}
-							autoComplete="off"
+					{isEnp ? (
+						<DocumentInstrumentSelect
+							id="meeting-doc-instrument"
+							selected={instrumentSelected}
+							customTitle={instrumentCustomTitle}
+							onSelectedChange={setInstrumentSelected}
+							onCustomTitleChange={setInstrumentCustomTitle}
 						/>
-					</div>
-
-					<div className="space-y-1.5">
-						<Label htmlFor="meeting-doc-type">Document type</Label>
-						<Select
-							value={typeSelection}
-							onValueChange={v =>
-								setTypeSelection(v as MeetingDocumentTypePreset | typeof CUSTOM_TYPE_VALUE)
-							}
-						>
-							<SelectTrigger id="meeting-doc-type">
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								{MEETING_DOCUMENT_TYPE_PRESETS.map(o => (
-									<SelectItem key={o.value} value={o.value}>
-										{o.label}
-									</SelectItem>
-								))}
-								<SelectItem value={CUSTOM_TYPE_VALUE}>Custom type…</SelectItem>
-							</SelectContent>
-						</Select>
-						{typeSelection === CUSTOM_TYPE_VALUE ? (
+					) : (
+						<div className="space-y-1.5">
+							<Label htmlFor="meeting-doc-name">Document name</Label>
 							<Input
-								placeholder="Enter custom document type"
-								value={customType}
-								onChange={e => setCustomType(e.target.value)}
+								id="meeting-doc-name"
+								placeholder="e.g. Deed of Sale"
+								value={documentName}
+								onChange={e => setDocumentName(e.target.value)}
 								autoComplete="off"
 							/>
-						) : null}
-					</div>
+						</div>
+					)}
+
+					{!isEnp && bookedDocumentType ? (
+						<div className="space-y-1.5">
+							<Label>Notarization fee (PHP)</Label>
+							<p className="text-sm font-medium">
+								₱{bookedDocumentType.pricePhpSnapshot.toLocaleString()}
+							</p>
+							<p className="text-muted-foreground text-xs">
+								Based on the notary&apos;s price for this document type at booking.
+							</p>
+						</div>
+					) : null}
+
+					{isEnp ? (
+						<div className="space-y-1.5">
+							<Label htmlFor="meeting-doc-fees">
+								Notarization fee (PHP) <span className="text-destructive">*</span>
+							</Label>
+							<Input
+								id="meeting-doc-fees"
+								type="number"
+								step="1"
+								min={1}
+								inputMode="numeric"
+								placeholder="e.g. 500"
+								value={fees}
+								onChange={e => {
+									setFees(e.target.value)
+									setFeesError(null)
+								}}
+								aria-invalid={feesError ? true : undefined}
+								aria-describedby={feesError ? "meeting-doc-fees-error" : undefined}
+							/>
+							{feesError ? (
+								<p id="meeting-doc-fees-error" className="text-destructive text-xs" role="alert">
+									{feesError}
+								</p>
+							) : (
+								<p className="text-muted-foreground text-xs">
+									{bookedDocumentType
+										? "Pre-filled from the booked type price — you can change it for this document."
+										: suggestedFeePhp !== null &&
+											  suggestedFeePhp !== undefined &&
+											  suggestedFeePhp > 0
+											? "Pre-filled from your directory base fee — you can change it for this document."
+											: "Enter the fee for this instrument. It is recorded for the notarial book."}
+								</p>
+							)}
+						</div>
+					) : null}
 
 					{formError ? (
 						<p className="text-destructive text-xs" role="alert">

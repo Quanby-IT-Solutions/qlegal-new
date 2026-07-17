@@ -2,23 +2,23 @@ import { BadRequestException, Injectable, UnauthorizedException } from "@nestjs/
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { eq } from "drizzle-orm"
 
-import { paymentIntents, users } from "@repo/db/schema"
+import { appointments, paymentIntents, users } from "@repo/db/schema"
 
-import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
 import type { EmailAdapter } from "@/services/email/email-adapter"
-import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
-const SIG_HEADER = "x-qlegal-payment-signature"
+import { EventsService } from "../events/events.service"
+import { buildPaymentCaptureUpdate } from "../payments/lib/payment-settlement"
 
-function createEmailImpl(): EmailAdapter {
-	return env.RESEND_API_KEY ? new ResendEmailAdapter() : new ConsoleEmailAdapter()
-}
+const SIG_HEADER = "x-qlegal-payment-signature"
 
 @Injectable()
 export class PaymentWebhookService {
-	private readonly email = createEmailImpl()
+	private readonly email: EmailAdapter = createEmailAdapter()
+
+	constructor(private readonly events: EventsService) {}
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer) {
 		const secret = env.PAYMENT_WEBHOOK_SECRET
@@ -60,14 +60,22 @@ export class PaymentWebhookService {
 		if (!row) throw new BadRequestException("Unknown payment intent")
 
 		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({
-				status,
-				paidAt: status === "succeeded" ? now : null,
-				updatedAt: now,
-			})
-			.where(eq(paymentIntents.id, intentId))
+		if (status === "succeeded") {
+			const capture = buildPaymentCaptureUpdate({ provider: row.provider, now })
+			await db.update(paymentIntents).set(capture).where(eq(paymentIntents.id, intentId))
+		} else {
+			await db
+				.update(paymentIntents)
+				.set({
+					status,
+					paidAt: null,
+					settlementStatus: "not_applicable",
+					settlementDueAt: null,
+					settledAt: null,
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, intentId))
+		}
 
 		if (status === "succeeded" && row.purpose === "exam_retake") {
 			const [u] = await db
@@ -80,6 +88,21 @@ export class PaymentWebhookService {
 					intentId: row.id,
 					amount: String(row.amount),
 				})
+			}
+		}
+
+		if (status === "succeeded" && row.purpose === "meeting_session" && row.appointmentId) {
+			const [apt] = await db
+				.select({ clientUserId: appointments.clientUserId, enpUserId: appointments.enpUserId })
+				.from(appointments)
+				.where(eq(appointments.id, row.appointmentId))
+				.limit(1)
+			if (apt) {
+				const payloadEvent = { appointmentId: row.appointmentId, status: "succeeded" as const }
+				this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payloadEvent)
+				if (apt.enpUserId !== apt.clientUserId) {
+					this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
+				}
 			}
 		}
 	}

@@ -6,25 +6,69 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, count, desc, eq, gte, inArray, like, lt } from "drizzle-orm"
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	gte,
+	inArray,
+	isNotNull,
+	isNull,
+	like,
+	lt,
+	or,
+	sql,
+} from "drizzle-orm"
+// lt already imported
 import type { Response } from "express"
 
-import type {
-	BulkScSyncResult,
-	CreateRegistryAct,
-	FinalizeSessionDraftInput,
-	RegistryAct,
+import {
+	formatEnbEntryNumber,
+	formatEnbEntryRequested,
+	ienAttestationTextForRole,
+	resolveNotarialBookFooterFields,
+	type BulkScSyncResult,
+	type CreateEnbAccessRequest,
+	type CreateRegistryAct,
+	type CtcComplianceForm,
+	type DecideEnbAccessRequest,
+	type EnbAccessRequest,
+	type EnbEntryLookupResult,
+	type EnpMonthlyActCount,
+	type EnpRegistryStats,
+	type FinalizeSessionDraftInput,
+	type GrantedEnbScopedEntry,
+	type LookupEnbEntryForAccess,
+	type ProtestProceedings,
+	type RecordIncompleteAct,
+	type RegistryAct,
+	type RequestCertifiedTrueCopy,
+	type SubmitMonthlyNotarialBook,
+	type SubmitMonthlyNotarialBookResult,
+	type SubmitVirtualEnbAccessRequest,
+	type UpsertProtestProceedings,
+	type ViewGrantedEnbInput,
+	type ViewGrantedEnbResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
 	clientProfiles,
+	documentReviewRequestFiles,
+	documentReviewRequests,
+	enbAccessRequests,
 	enpProfiles,
 	fileObjects,
+	ienNotarialAttestations,
+	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
+	paymentIntents,
 	quicksignProjects,
 	quicksignSigners,
 	registryActs,
+	registryProtestProceedings,
 	users,
 } from "@repo/db/schema"
 
@@ -32,10 +76,23 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
+import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env } from "@/config/env.config"
+import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { FilesService } from "@/modules/v1/files/files.service"
+import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
+import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
+import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
+
+import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
+import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
+import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
 	"deed_of_sale",
@@ -55,15 +112,59 @@ function isActType(v: string): v is RegistryAct["actType"] {
 	return (ACT_TYPES as string[]).includes(v)
 }
 
+function scActTypeForRegistryRow(
+	registryActType: string,
+	meetingDocumentType: string | null | undefined
+): string {
+	const raw = meetingDocumentType?.trim()
+	const preset = raw?.toUpperCase()
+	const snake = raw?.toLowerCase().replace(/\s+/g, "_") ?? ""
+
+	if (preset === "SIGNATURE_WITNESSING" || snake === "signature_witnessing") {
+		return "signature_witnessing"
+	}
+	if (preset === "JURAT" || snake === "jurat") return "jurat"
+	if (
+		preset === "AFFIRMATION" ||
+		preset === "OATH_AFFIRMATION" ||
+		preset === "OATH" ||
+		snake === "oath_affirmation" ||
+		snake === "affirmation"
+	) {
+		return "oath"
+	}
+	if (preset === "COPY_CERTIFICATION" || snake === "copy_certification") {
+		return "certification"
+	}
+	if (preset === "ACKNOWLEDGMENT" || snake === "acknowledgment") return "acknowledgment"
+	return registryActType
+}
+
 function mapMeetingDocumentTypeToActType(
 	documentType: string | null | undefined,
 	projectDescription: string | null | undefined,
 	projectTitle: string
 ): RegistryAct["actType"] {
-	const preset = documentType?.trim().toUpperCase()
-	if (preset === "JURAT") return "jurat"
-	if (preset === "AFFIRMATION") return "oath"
-	if (preset === "SIGNATURE_WITNESSING") return "acknowledgment"
+	const raw = documentType?.trim()
+	const preset = raw?.toUpperCase()
+	const snake = raw?.toLowerCase().replace(/\s+/g, "_") ?? ""
+
+	if (preset === "JURAT" || snake === "jurat") return "jurat"
+	if (
+		preset === "AFFIRMATION" ||
+		preset === "OATH_AFFIRMATION" ||
+		snake === "oath_affirmation" ||
+		snake === "affirmation"
+	) {
+		return "oath"
+	}
+	if (preset === "SIGNATURE_WITNESSING" || snake === "signature_witnessing") {
+		return "acknowledgment"
+	}
+	if (preset === "ACKNOWLEDGMENT" || snake === "acknowledgment") return "acknowledgment"
+	if (preset === "COPY_CERTIFICATION" || snake === "copy_certification") {
+		return "certification"
+	}
 
 	const fromDesc = projectDescription?.replace(/^Meeting\s*·\s*/i, "").trim()
 	if (fromDesc) return mapNotarizationLabelToActType(fromDesc)
@@ -135,6 +236,40 @@ function parseFeesFromDescription(description: string | null): number | null {
 	return Number.isFinite(n) ? n : null
 }
 
+/** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
+function positiveFeePhp(value: number | null | undefined): number | null {
+	if (value == null || !Number.isFinite(value) || value <= 0) return null
+	return value
+}
+
+function resolveRegistryFeePhp(args: {
+	appointmentDocumentFeePhp?: number | null
+	projectDescription?: string | null
+	defaultFeePhp: number
+}): number {
+	return (
+		positiveFeePhp(args.appointmentDocumentFeePhp) ??
+		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
+		args.defaultFeePhp
+	)
+}
+
+/** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
+function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): boolean {
+	const parties = row.parties as { name?: string }[]
+	const pendingOnly =
+		parties.length > 0 &&
+		parties.every(p => {
+			const name = p.name?.trim() ?? ""
+			return !name || name === "Pending"
+		})
+	if (!pendingOnly) return false
+	const noDocument = !row.documentUrl?.trim()
+	const noPositiveFee = positiveFeePhp(row.feePhp) == null
+	const pendingTitle = /pending notarization/i.test(row.title ?? "")
+	return noDocument && (noPositiveFee || pendingTitle)
+}
+
 function formatEnpPartyName(row: {
 	prefix: string | null
 	firstName: string
@@ -147,65 +282,178 @@ function formatEnpPartyName(row: {
 
 const MEETING_FILE_DEDUPE_PREFIX = "qlegal-file:"
 const MEETING_DC_DEDUPE_PREFIX = "qlegal-dc:"
+const MEETING_DC_CODE_PREFIX = "qlegal-dc-code:"
+const MEETING_SIGNING_MODE_PREFIX = "qlegal-mode:"
 
-function registryActDescription(doconchainProjectUuid: string, fileObjectId: string): string {
-	return `${MEETING_DC_DEDUPE_PREFIX}${doconchainProjectUuid.trim()}|${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`
+function registryActDescription(
+	doconchainProjectUuid: string,
+	fileObjectId: string,
+	doconchainDocumentCode?: string | null,
+	signingMode?: "live" | "pre_signed" | null
+): string {
+	const parts = [
+		`${MEETING_DC_DEDUPE_PREFIX}${doconchainProjectUuid.trim()}`,
+		`${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
+	]
+	const code = doconchainDocumentCode?.trim()
+	if (code) parts.push(`${MEETING_DC_CODE_PREFIX}${code}`)
+	if (signingMode === "pre_signed") {
+		parts.push(`${MEETING_SIGNING_MODE_PREFIX}pre_signed`)
+	}
+	return parts.join("|")
 }
 
 function parseRegistryActDescription(description: string | null | undefined): {
 	documentFileObjectId: string | null
 	doconchainProjectUuid: string | null
+	doconchainDocumentCode: string | null
+	signingMode: "live" | "pre_signed" | null
 } {
 	if (!description?.trim()) {
-		return { documentFileObjectId: null, doconchainProjectUuid: null }
+		return {
+			documentFileObjectId: null,
+			doconchainProjectUuid: null,
+			doconchainDocumentCode: null,
+			signingMode: null,
+		}
 	}
 	let documentFileObjectId: string | null = null
 	let doconchainProjectUuid: string | null = null
+	let doconchainDocumentCode: string | null = null
+	let signingMode: "live" | "pre_signed" | null = null
 
-	if (description.includes("|")) {
-		for (const part of description.split("|")) {
-			const segment = part.trim()
-			if (segment.startsWith(MEETING_FILE_DEDUPE_PREFIX)) {
-				documentFileObjectId = segment.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
-			}
-			if (segment.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
-				doconchainProjectUuid = segment.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
-			}
+	const segments = description.includes("|") ? description.split("|") : [description]
+	for (const part of segments) {
+		const segment = part.trim()
+		if (segment.startsWith(MEETING_FILE_DEDUPE_PREFIX)) {
+			documentFileObjectId = segment.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
 		}
-	} else if (description.startsWith(MEETING_FILE_DEDUPE_PREFIX)) {
-		documentFileObjectId = description.slice(MEETING_FILE_DEDUPE_PREFIX.length).trim() || null
-	} else if (description.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
-		doconchainProjectUuid = description.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
+		if (segment.startsWith(MEETING_DC_CODE_PREFIX)) {
+			doconchainDocumentCode = segment.slice(MEETING_DC_CODE_PREFIX.length).trim() || null
+		} else if (segment.startsWith(MEETING_DC_DEDUPE_PREFIX)) {
+			doconchainProjectUuid = segment.slice(MEETING_DC_DEDUPE_PREFIX.length).trim() || null
+		} else if (segment.startsWith(MEETING_SIGNING_MODE_PREFIX)) {
+			const mode = segment.slice(MEETING_SIGNING_MODE_PREFIX.length).trim()
+			if (mode === "pre_signed" || mode === "live") signingMode = mode
+		}
 	}
 
-	return { documentFileObjectId, doconchainProjectUuid }
+	return { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode }
 }
 
-function rowToAct(row: typeof registryActs.$inferSelect): RegistryAct {
+function mergeDocumentCodeIntoDescription(
+	description: string | null | undefined,
+	documentCode: string
+): string {
+	const parsed = parseRegistryActDescription(description)
+	const code = documentCode.trim()
+	if (!code) return description?.trim() ?? ""
+	if (parsed.doconchainProjectUuid && parsed.documentFileObjectId) {
+		return registryActDescription(parsed.doconchainProjectUuid, parsed.documentFileObjectId, code)
+	}
+	if (parsed.doconchainProjectUuid) {
+		return `${MEETING_DC_DEDUPE_PREFIX}${parsed.doconchainProjectUuid}|${MEETING_DC_CODE_PREFIX}${code}`
+	}
+	if (description?.includes(MEETING_DC_CODE_PREFIX)) {
+		return description
+			.split("|")
+			.map(part =>
+				part.trim().startsWith(MEETING_DC_CODE_PREFIX) ? `${MEETING_DC_CODE_PREFIX}${code}` : part
+			)
+			.join("|")
+	}
+	const base = description?.trim()
+	return base ? `${base}|${MEETING_DC_CODE_PREFIX}${code}` : `${MEETING_DC_CODE_PREFIX}${code}`
+}
+
+function entryNumberForRow(row: typeof registryActs.$inferSelect): string {
+	return formatEnbEntryNumber({
+		actNumber: row.actNumber,
+		pageNo: row.pageNo,
+		executedAt: row.executedAt,
+	})
+}
+
+function entryNumberForActFields(row: {
+	entryNumber: string | null
+	actNumber: string
+	pageNo: string | null
+	executedAt: Date
+}): string {
+	return formatEnbEntryNumber({
+		actNumber: row.actNumber,
+		pageNo: row.pageNo,
+		executedAt: row.executedAt,
+	})
+}
+
+function rowToAct(
+	row: typeof registryActs.$inferSelect,
+	sessionMode: "remote" | "in_person" | "hybrid" | null = null,
+	appointmentPurpose: string | null = null
+): RegistryAct {
 	const parties = row.parties as { name: string; role: string }[]
+	const { documentFileObjectId, doconchainProjectUuid, doconchainDocumentCode, signingMode } =
+		parseRegistryActDescription(row.description)
 
 	return {
 		id: row.id,
 		enpId: row.enpUserId,
 		actNumber: row.actNumber,
+		entryNumber: entryNumberForRow(row),
+		completionStatus: row.completionStatus ?? "completed",
+		incompleteReason: row.incompleteReason ?? null,
+		incompleteCircumstances: row.incompleteCircumstances ?? null,
 		actType: row.actType,
 		title: row.title,
 		parties,
 		executedAt: executedAtToIso(row.executedAt),
 		documentUrl: row.documentUrl ?? null,
-		documentFileObjectId: parseRegistryActDescription(row.description).documentFileObjectId,
+		documentFileObjectId,
+		doconchainProjectUuid,
+		doconchainDocumentCode,
+		documentPassword: null,
 		scStatus: row.scStatus,
 		scSubmittedAt: toIso(row.scSubmittedAt),
 		scSyncedAt: toIso(row.scSyncedAt),
 		scRejectionReason: row.scRejectionReason ?? null,
 		scExternalRef: row.scExternalRef ?? null,
 		appointmentId: row.appointmentId ?? null,
+		appointmentPurpose: appointmentPurpose?.trim() || null,
+		sessionMode,
+		signingMode,
 		bookNo: row.bookNo ?? null,
 		pageNo: row.pageNo ?? null,
 		feePhp: row.feePhp ?? null,
+		notarizationLocation: null,
+		principalEnbSignatures: [],
+		ienNotarialAttestations: [],
+		partyIdentityEvidence: [],
+		enbAccessRequests: [],
 		createdAt: row.createdAt,
 		updatedAt: row.updatedAt,
 	}
+}
+
+export function buildLastSixMonthsActCounts(
+	now: Date,
+	rows: { monthStart: Date; count: number }[]
+): EnpMonthlyActCount[] {
+	const byKey = new Map<string, number>()
+	for (const row of rows) {
+		const d = new Date(row.monthStart)
+		const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		byKey.set(key, Number(row.count))
+	}
+
+	const result: EnpMonthlyActCount[] = []
+	for (let i = 5; i >= 0; i--) {
+		const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+		const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+		const label = new Intl.DateTimeFormat("en-US", { month: "short" }).format(d)
+		result.push({ monthKey, label, count: byKey.get(monthKey) ?? 0 })
+	}
+	return result
 }
 
 @Injectable()
@@ -214,8 +462,16 @@ export class RegistryService {
 
 	constructor(
 		private readonly scRegistry: ScRegistryAdapterService,
-		private readonly dc: DoconchainAdapterService
+		private readonly dc: DoconchainAdapterService,
+		private readonly files: FilesService,
+		private readonly notarizedArchive: NotarizedPdfArchiveService,
+		private readonly enbBackup: EnbBackupService,
+		private readonly hypervergeKycLogs: HypervergeKycLogsService
 	) {}
+
+	private scheduleEnbBackup(actId: string): void {
+		this.enbBackup.scheduleSyncActById(actId)
+	}
 
 	async userHasEnpProfile(userId: string): Promise<boolean> {
 		const [row] = await db
@@ -248,18 +504,204 @@ export class RegistryService {
 	private resolveExecutedAt(
 		project: typeof quicksignProjects.$inferSelect,
 		signers: (typeof quicksignSigners.$inferSelect)[],
-		meetingRows: { signedAt: Date | null }[]
+		meetingRows: { signedAt: Date | null; status: string }[],
+		meetingEndedAt?: Date
 	): Date {
-		let best = project.completedAt ?? null
+		let best: Date | null = project.completedAt ?? null
 		for (const r of meetingRows) {
-			if (!r.signedAt) continue
+			if (r.status !== "signed" || !r.signedAt) continue
 			if (!best || r.signedAt > best) best = r.signedAt
 		}
 		for (const s of signers) {
 			if (!s.signedAt) continue
 			if (!best || s.signedAt > best) best = s.signedAt
 		}
-		return best ?? new Date()
+		const allMeetingSigned = meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+		if (allMeetingSigned && meetingEndedAt) {
+			if (!best || meetingEndedAt > best) best = meetingEndedAt
+		}
+		return best ?? meetingEndedAt ?? new Date()
+	}
+
+	private async resolveProjectSigningModeForRegistry(
+		project: typeof quicksignProjects.$inferSelect
+	): Promise<typeof quicksignProjects.$inferSelect> {
+		await ensureReviewFileQuicksignLink(project.id)
+
+		const [reviewRow] = await db
+			.select({
+				reviewSigningMode: documentReviewRequests.signingMode,
+				notarizationType: documentReviewRequests.notarizationType,
+			})
+			.from(documentReviewRequestFiles)
+			.innerJoin(
+				documentReviewRequests,
+				eq(documentReviewRequests.id, documentReviewRequestFiles.reviewRequestId)
+			)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, project.id))
+			.limit(1)
+
+		if (!reviewRow) return project
+
+		const effectiveMode = resolveQuicksignSigningModeFromReview(
+			reviewRow.reviewSigningMode,
+			reviewRow.notarizationType ?? "acknowledgment"
+		)
+
+		if (effectiveMode === project.signingMode) return project
+
+		const now = new Date()
+		await db
+			.update(quicksignProjects)
+			.set({ signingMode: effectiveMode, updatedAt: now })
+			.where(eq(quicksignProjects.id, project.id))
+
+		return { ...project, signingMode: effectiveMode }
+	}
+
+	private async shouldDeferRegistryForReviewQueue(args: {
+		enpUserId: string
+		projectId: string
+	}): Promise<boolean> {
+		const [ctx] = await db
+			.select({
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+				sortOrder: documentReviewRequestFiles.sortOrder,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, args.projectId))
+			.limit(1)
+
+		if (!ctx || ctx.sortOrder <= 0) return false
+
+		const priorFiles = await db
+			.select({
+				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
+			})
+			.from(documentReviewRequestFiles)
+			.where(
+				and(
+					eq(documentReviewRequestFiles.reviewRequestId, ctx.reviewRequestId),
+					lt(documentReviewRequestFiles.sortOrder, ctx.sortOrder)
+				)
+			)
+
+		for (const prior of priorFiles) {
+			if (!prior.quicksignProjectId) {
+				this.log.debug(
+					`Registry populate deferred: review queue position ${ctx.sortOrder + 1} waiting for earlier document(s)`
+				)
+				return true
+			}
+			const [qs] = await db
+				.select({ documentFileObjectId: quicksignProjects.documentFileObjectId })
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, prior.quicksignProjectId))
+				.limit(1)
+			const qsFileId = qs?.documentFileObjectId?.trim()
+			if (!qsFileId) {
+				this.log.debug(
+					`Registry populate deferred: review queue position ${ctx.sortOrder + 1} waiting for earlier document(s)`
+				)
+				return true
+			}
+			const marker = `${MEETING_FILE_DEDUPE_PREFIX}${qsFileId}`
+			const [act] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, args.enpUserId),
+						like(registryActs.description, `%${marker}%`)
+					)
+				)
+				.limit(1)
+			if (!act) {
+				this.log.debug(
+					`Registry populate deferred: review queue position ${ctx.sortOrder + 1} waiting for earlier document(s)`
+				)
+				return true
+			}
+		}
+		return false
+	}
+
+	private async resolveRegistryExecutedAtForProject(args: {
+		projectId: string
+		project: typeof quicksignProjects.$inferSelect
+		signers: (typeof quicksignSigners.$inferSelect)[]
+		meetingRows: { signedAt: Date | null; status: string }[]
+		meetingEndedAt: Date
+	}): Promise<Date> {
+		const sealAt = this.resolveExecutedAt(
+			args.project,
+			args.signers,
+			args.meetingRows,
+			args.meetingEndedAt
+		)
+
+		const [reviewCtx] = await db
+			.select({
+				sortOrder: documentReviewRequestFiles.sortOrder,
+			})
+			.from(documentReviewRequestFiles)
+			.where(eq(documentReviewRequestFiles.quicksignProjectId, args.projectId))
+			.limit(1)
+
+		if (!reviewCtx) return sealAt
+
+		// Keep multi-document order stable without backdating to review create/update time.
+		return new Date(sealAt.getTime() + Math.max(0, reviewCtx.sortOrder) * 1000)
+	}
+
+	private async syncMeetingSignaturesFromDoconchainForRegistry(
+		appointmentId: string,
+		documentFileId: string,
+		projectUuid: string,
+		dcToken: string
+	): Promise<void> {
+		try {
+			const details = await this.dc.getProjectDetails({ token: dcToken, projectUuid })
+			if (!details?.signers.length) return
+
+			const reqRows = await db
+				.select({
+					id: meetingSignatureRequests.id,
+					signerUserId: meetingSignatureRequests.signerUserId,
+					status: meetingSignatureRequests.status,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+					)
+				)
+
+			const now = new Date()
+			for (const row of reqRows) {
+				const [user] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, row.signerUserId))
+					.limit(1)
+				const emailNorm = user?.email?.trim().toLowerCase()
+				if (!emailNorm) continue
+
+				const dcSigner = details.signers.find(s => s.email.trim().toLowerCase() === emailNorm)
+				if (!dcSigner?.signedAt || row.status === "signed") continue
+
+				await db
+					.update(meetingSignatureRequests)
+					.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, row.id))
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(
+				`Registry populate: meeting signature DC sync skipped for ${projectUuid.slice(0, 8)}… — ${msg.slice(0, 120)}`
+			)
+		}
 	}
 
 	private async buildPartiesForRegistryAct(
@@ -322,10 +764,37 @@ export class RegistryService {
 	 * Per document: `GET /api/v2/projects/{uuid}`; insert only when DocOnChain reports COMPLETED.
 	 * Idempotent per ENP + `doconchainProjectUuid`. PDF URLs are resolved on demand later.
 	 */
+	/** @deprecated Prefer meeting-end populate; kept for internal callers only. */
+	async syncActForCompletedNotarization(args: {
+		appointmentId: string
+		enpUserId: string
+		documentFileObjectId: string
+		notarizedAt?: Date
+	}): Promise<{ created: boolean }> {
+		const { created } = await this.syncActsFromEndedMeeting({
+			appointmentId: args.appointmentId,
+			enpUserId: args.enpUserId,
+			meetingEndedAt: args.notarizedAt ?? new Date(),
+			onlyFileObjectId: args.documentFileObjectId,
+		})
+		return { created: created > 0 }
+	}
+
 	async syncActsFromEndedMeeting(args: {
 		appointmentId: string
 		enpUserId: string
 		meetingEndedAt?: Date
+		/** When set, only sync this meeting document. */
+		onlyFileObjectId?: string
+		/**
+		 * Default false — rows stay internal until the meeting ends and appear in the notarial book.
+		 * ENB signing passes true so acts exist for principal acknowledgments during the session.
+		 */
+		allowDuringActiveSession?: boolean
+		/** When true, treat all meeting signers as signed even if DocOnChain status still lags. */
+		allowWhenMeetingSignaturesComplete?: boolean
+		/** When true, create registry acts once at least one principal has signed (staggered REN/IEN sessions). */
+		allowPartialMeetingSignatures?: boolean
 	}): Promise<{ created: number; skipped: number }> {
 		const meetingEndedAt = args.meetingEndedAt ?? new Date()
 		let created = 0
@@ -337,6 +806,13 @@ export class RegistryService {
 				.where(eq(appointments.id, args.appointmentId))
 				.limit(1)
 			if (!appt || appt.enpUserId !== args.enpUserId) return { created: 0, skipped: 0 }
+
+			if (!args.allowDuringActiveSession && appt.status !== "ended") {
+				this.log.debug(
+					`Registry populate deferred for appointment ${args.appointmentId} (status=${appt.status})`
+				)
+				return { created: 0, skipped: 0 }
+			}
 
 			const enpEmail = await this.loadEnpEmail(args.enpUserId)
 			if (!enpEmail) {
@@ -399,59 +875,132 @@ export class RegistryService {
 			const candidates: RegistrySyncCandidate[] = []
 
 			for (const link of docLinks) {
-				if (!link.documentType?.trim()) {
+				if (args.onlyFileObjectId && link.fileObjectId !== args.onlyFileObjectId) {
+					continue
+				}
+				const instrumentLabel =
+					link.documentType?.trim() || link.displayName?.trim() || link.notarizationType?.trim()
+				if (!instrumentLabel) {
 					skipped++
 					continue
 				}
 
-				const [project] = await db
+				const [projectByAppointment] = await db
 					.select()
 					.from(quicksignProjects)
 					.where(
 						and(
-							eq(quicksignProjects.enpUserId, args.enpUserId),
+							eq(quicksignProjects.appointmentId, args.appointmentId),
 							eq(quicksignProjects.documentFileObjectId, link.fileObjectId)
 						)
 					)
-					.orderBy(desc(quicksignProjects.createdAt))
 					.limit(1)
 
-				const projectUuid = project?.doconchainProjectUuid?.trim()
-				if (!project || !projectUuid) {
-					skipped++
-					continue
+				let project = projectByAppointment
+				if (!project) {
+					const [projectByAppointmentOnly] = await db
+						.select()
+						.from(quicksignProjects)
+						.where(eq(quicksignProjects.appointmentId, args.appointmentId))
+						.orderBy(desc(quicksignProjects.createdAt))
+						.limit(1)
+					if (
+						projectByAppointmentOnly &&
+						projectByAppointmentOnly.documentFileObjectId === link.fileObjectId
+					) {
+						project = projectByAppointmentOnly
+					}
 				}
-
-				const fileDedupeMarker = `${MEETING_FILE_DEDUPE_PREFIX}${link.fileObjectId}`
-				const [existingForMeeting] = await db
-					.select({ id: registryActs.id })
-					.from(registryActs)
-					.where(
-						and(
-							eq(registryActs.appointmentId, args.appointmentId),
-							like(registryActs.description, `%${fileDedupeMarker}%`)
+				if (!project) {
+					const [projectByFile] = await db
+						.select()
+						.from(quicksignProjects)
+						.where(
+							and(
+								eq(quicksignProjects.enpUserId, args.enpUserId),
+								eq(quicksignProjects.documentFileObjectId, link.fileObjectId)
+							)
 						)
-					)
-					.limit(1)
-				if (existingForMeeting) {
+						.orderBy(desc(quicksignProjects.createdAt))
+						.limit(1)
+					project = projectByFile
+				}
+
+				if (!project) {
 					skipped++
 					continue
 				}
 
-				const dcDetails = await this.dc.getProjectDetails({ token: dcToken, projectUuid })
-				if (!dcDetails) {
+				project = await this.resolveProjectSigningModeForRegistry(project)
+
+				const projectUuid = project.doconchainProjectUuid?.trim() ?? ""
+				if (!projectUuid && project.signingMode !== "pre_signed") {
+					skipped++
+					continue
+				}
+
+				if (
+					!args.allowWhenMeetingSignaturesComplete &&
+					(await this.shouldDeferRegistryForReviewQueue({
+						enpUserId: args.enpUserId,
+						projectId: project.id,
+					}))
+				) {
+					skipped++
+					continue
+				}
+
+				const isPreSignedProject = project.signingMode === "pre_signed"
+				if (!isPreSignedProject && projectUuid) {
+					await this.syncMeetingSignaturesFromDoconchainForRegistry(
+						args.appointmentId,
+						link.fileObjectId,
+						projectUuid,
+						dcToken
+					)
+				}
+				const dcDetails =
+					isPreSignedProject || !projectUuid
+						? null
+						: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
+				if (!dcDetails && !isPreSignedProject) {
 					skipped++
 					this.log.debug(
 						`Registry populate: no DocOnChain project details for ${projectUuid.slice(0, 8)}… (appointment ${args.appointmentId})`
 					)
 					continue
 				}
-				if (!isDoconchainProjectCompleted(dcDetails)) {
+				const meetingRows = await this.loadMeetingSignatureRows(
+					args.appointmentId,
+					link.fileObjectId
+				)
+				const meetingSignaturesComplete =
+					meetingRows.length > 0 && meetingRows.every(r => r.status === "signed")
+				const meetingHasSignedPrincipal = meetingRows.some(
+					r => r.signerRole === "principal" && r.status === "signed"
+				)
+				const isPreSigned = project.signingMode === "pre_signed"
+				const dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
+				if (
+					!isPreSigned &&
+					!dcCompleted &&
+					!(args.allowWhenMeetingSignaturesComplete && meetingSignaturesComplete) &&
+					!(args.allowPartialMeetingSignatures && meetingHasSignedPrincipal)
+				) {
 					skipped++
 					this.log.debug(
-						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails.projectStatus ?? "—"})`
+						`Registry populate: DocOnChain project ${projectUuid.slice(0, 8)}… not COMPLETED at end (status=${dcDetails?.projectStatus ?? "—"})`
 					)
 					continue
+				}
+				if (isPreSigned && !meetingSignaturesComplete) {
+					if (!args.allowDuringActiveSession) {
+						skipped++
+						this.log.debug(
+							`Registry populate: pre-signed project ${projectUuid.slice(0, 8) || project.id.slice(0, 8)}… waiting for meeting signatures`
+						)
+						continue
+					}
 				}
 
 				const signers = await db
@@ -460,24 +1009,26 @@ export class RegistryService {
 					.where(eq(quicksignSigners.projectId, project.id))
 					.orderBy(asc(quicksignSigners.sequenceOrder), asc(quicksignSigners.createdAt))
 
-				const meetingRows = await this.loadMeetingSignatureRows(
-					args.appointmentId,
-					link.fileObjectId
-				)
-
 				const [fileRow] = await db
 					.select()
 					.from(fileObjects)
 					.where(eq(fileObjects.id, link.fileObjectId))
 					.limit(1)
 				const titleBase =
-					link.displayName?.trim() || (fileRow ? fileLabelFromS3Key(fileRow.s3Key) : project.title)
+					link.displayName?.trim() ||
+					link.documentType?.trim() ||
+					(fileRow ? fileLabelFromS3Key(fileRow.s3Key) : null) ||
+					project.title
 				const actType = mapMeetingDocumentTypeToActType(
-					link.documentType,
+					link.notarizationType ?? link.documentType,
 					project.description,
 					project.title
 				)
-				const feePhp = parseFeesFromDescription(project.description) ?? defaultFeePhp
+				const feePhp = resolveRegistryFeePhp({
+					appointmentDocumentFeePhp: link.feePhp,
+					projectDescription: project.description,
+					defaultFeePhp,
+				})
 				const parties = await this.buildPartiesForRegistryAct(
 					args.enpUserId,
 					enpDisplayName,
@@ -486,8 +1037,65 @@ export class RegistryService {
 					enpEmailNorm
 				)
 
-				// Registry "Date" column reflects when the meeting ended, not DocOnChain's first completed_at stamp.
-				const executedAt = meetingEndedAt
+				const executedAt = await this.resolveRegistryExecutedAtForProject({
+					projectId: project.id,
+					project,
+					signers,
+					meetingRows,
+					meetingEndedAt,
+				})
+
+				let doconchainDocumentCode: string | null = null
+				if (projectUuid) {
+					try {
+						doconchainDocumentCode = await this.dc.fetchVaultDocumentCode({
+							token: dcToken,
+							projectUuid,
+						})
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.debug(
+							`Registry populate: vault document code skipped for ${projectUuid.slice(0, 8)}… — ${msg.slice(0, 120)}`
+						)
+					}
+				}
+
+				const existingAct = await this.findRegistryActForDocument({
+					enpUserId: args.enpUserId,
+					fileObjectId: link.fileObjectId,
+					appointmentId: args.appointmentId,
+					doconchainProjectUuid: projectUuid || null,
+				})
+				if (existingAct) {
+					const refreshNow = new Date()
+					await db
+						.update(registryActs)
+						.set({
+							appointmentId: args.appointmentId,
+							executedAt,
+							parties,
+							title: titleBase,
+							actType,
+							feePhp,
+							description: registryActDescription(
+								projectUuid,
+								link.fileObjectId,
+								doconchainDocumentCode,
+								isPreSignedProject ? "pre_signed" : null
+							),
+							updatedAt: refreshNow,
+						})
+						.where(eq(registryActs.id, existingAct.id))
+					this.scheduleEnbBackup(existingAct.id)
+					void this.tryPersistNotarizedPdfUrl(
+						args.enpUserId,
+						existingAct.id,
+						link.fileObjectId,
+						args.appointmentId
+					)
+					skipped++
+					continue
+				}
 
 				candidates.push({
 					link,
@@ -499,7 +1107,12 @@ export class RegistryService {
 					actType,
 					feePhp,
 					parties,
-					description: registryActDescription(projectUuid, link.fileObjectId),
+					description: registryActDescription(
+						projectUuid,
+						link.fileObjectId,
+						doconchainDocumentCode,
+						isPreSignedProject ? "pre_signed" : null
+					),
 				})
 			}
 
@@ -510,35 +1123,114 @@ export class RegistryService {
 			})
 
 			for (const candidate of candidates) {
+				const existingBeforeInsert = await this.findRegistryActForDocument({
+					enpUserId: args.enpUserId,
+					fileObjectId: candidate.link.fileObjectId,
+					appointmentId: args.appointmentId,
+					doconchainProjectUuid: candidate.projectUuid || null,
+				})
+				if (existingBeforeInsert) {
+					const refreshNow = new Date()
+					await db
+						.update(registryActs)
+						.set({
+							appointmentId: args.appointmentId,
+							executedAt: candidate.executedAt,
+							parties: candidate.parties,
+							title: candidate.titleBase,
+							actType: candidate.actType,
+							feePhp: candidate.feePhp,
+							description: candidate.description,
+							updatedAt: refreshNow,
+						})
+						.where(eq(registryActs.id, existingBeforeInsert.id))
+					this.scheduleEnbBackup(existingBeforeInsert.id)
+					void this.tryPersistNotarizedPdfUrl(
+						args.enpUserId,
+						existingBeforeInsert.id,
+						candidate.link.fileObjectId,
+						args.appointmentId
+					)
+					skipped++
+					continue
+				}
+
 				const actNumber = await this.nextActNumber(args.enpUserId)
 				const now = new Date()
-				await db.insert(registryActs).values({
-					enpUserId: args.enpUserId,
-					appointmentId: args.appointmentId,
+				const bookNo = this.resolveEnbBookNo(candidate.executedAt)
+				const pageNo = this.formatEnbPageNo(
+					await this.nextEnbPageNo(args.enpUserId, candidate.executedAt)
+				)
+				const enbFields = this.registryEnbFields({
 					actNumber,
-					actType: candidate.actType,
-					title: candidate.titleBase,
-					parties: candidate.parties,
+					pageNo,
 					executedAt: candidate.executedAt,
-					documentUrl: null,
-					bookNo: null,
-					pageNo: null,
-					feePhp: candidate.feePhp,
-					description: candidate.description,
-					scStatus: "draft",
-					scSubmittedAt: null,
-					scSyncedAt: null,
-					scRejectionReason: null,
-					scExternalRef: null,
-					createdAt: now,
-					updatedAt: now,
 				})
+				const [inserted] = await db
+					.insert(registryActs)
+					.values({
+						enpUserId: args.enpUserId,
+						appointmentId: args.appointmentId,
+						actNumber,
+						actType: candidate.actType,
+						title: candidate.titleBase,
+						parties: candidate.parties,
+						executedAt: candidate.executedAt,
+						documentUrl: null,
+						bookNo,
+						pageNo,
+						feePhp: candidate.feePhp,
+						description: candidate.description,
+						scStatus: "draft",
+						scSubmittedAt: null,
+						scSyncedAt: null,
+						scRejectionReason: null,
+						scExternalRef: null,
+						...enbFields,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
 				created++
+				if (inserted) {
+					this.scheduleEnbBackup(inserted.id)
+					void this.tryPersistNotarizedPdfUrl(
+						args.enpUserId,
+						inserted.id,
+						candidate.link.fileObjectId,
+						args.appointmentId
+					)
+					// Mid-session ENB populate must not SC-sync yet — early NRIDs race onto sibling
+					// stamp rows and surface as duplicate Synced entries (often with ₱0 fees).
+					if (!args.allowDuringActiveSession) {
+						void this.tryScSyncRegistryActAfterInsert({
+							enpUserId: args.enpUserId,
+							row: inserted,
+							sessionMode: appt.sessionMode,
+							meetingDocumentType: candidate.link.notarizationType ?? candidate.link.documentType,
+						})
+					}
+				}
 			}
 
-			this.log.log(
-				`Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
-			)
+			await this.backfillMissingEnbBookPages(args.enpUserId, meetingEndedAt)
+
+			const summary = `Ended meeting ${args.appointmentId}: ${created} registry act(s) created, ${skipped} document(s) skipped`
+			if (created === 0 && skipped > 0) {
+				// Existing acts also increment skipped — only warn when nothing was already on file.
+				const [existing] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(eq(registryActs.appointmentId, args.appointmentId))
+					.limit(1)
+				if (!existing) {
+					this.log.warn(`${summary} — check debug logs for DocOnChain COMPLETED / dedupe skips`)
+				} else {
+					this.log.debug(summary)
+				}
+			} else {
+				this.log.log(summary)
+			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.error(
@@ -551,15 +1243,21 @@ export class RegistryService {
 	private async tryPersistNotarizedPdfUrl(
 		enpUserId: string,
 		actId: string,
-		documentFileObjectId: string
+		documentFileObjectId: string,
+		appointmentId?: string | null
 	): Promise<void> {
 		try {
-			const url = await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)
+			const url = await this.resolveNotarizedPdfUrlForRegistryAct(
+				enpUserId,
+				documentFileObjectId,
+				appointmentId
+			)
 			if (!url) return
 			await db
 				.update(registryActs)
 				.set({ documentUrl: url, updatedAt: new Date() })
 				.where(eq(registryActs.id, actId))
+			this.scheduleEnbBackup(actId)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Notarized PDF backfill skipped for act ${actId}: ${msg.slice(0, 160)}`)
@@ -567,7 +1265,30 @@ export class RegistryService {
 	}
 
 	/**
-	 * If the ENP's latest ended meeting has no registry rows yet, run populate once (e.g. populate failed at end or code was deployed after end).
+	 * Backfill the sealed notarized PDF URL onto an existing registry act so the
+	 * ledger stops reporting "pending upload to ENF" once the document is sealed.
+	 * Idempotent and safe to call repeatedly (no-op when the URL is already set or
+	 * the sealed PDF is not yet retrievable from DocOnChain).
+	 */
+	async ensureNotarizedDocumentUrlForDocument(
+		enpUserId: string,
+		documentFileObjectId: string,
+		appointmentId?: string | null
+	): Promise<void> {
+		const fileObjectId = documentFileObjectId.trim()
+		if (!fileObjectId) return
+		const act = await this.findRegistryActForDocument({
+			enpUserId,
+			fileObjectId,
+			appointmentId: appointmentId ?? null,
+		})
+		if (!act || act.documentUrl?.trim()) return
+		await this.tryPersistNotarizedPdfUrl(enpUserId, act.id, fileObjectId, appointmentId ?? null)
+	}
+
+	/**
+	 * If the ENP's latest ended meeting is missing registry rows for any of its documents,
+	 * run populate once (e.g. multi-doc review queue deferred earlier, or populate failed at end).
 	 */
 	async repopulateLatestEndedMeetingIfMissing(enpUserId: string): Promise<void> {
 		const [latestEnded] = await db
@@ -578,53 +1299,655 @@ export class RegistryService {
 			.limit(1)
 		if (!latestEnded) return
 
-		const [existing] = await db
-			.select({ id: registryActs.id })
-			.from(registryActs)
-			.where(eq(registryActs.appointmentId, latestEnded.id))
-			.limit(1)
-		if (existing) return
+		const docs = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, latestEnded.id))
+
+		let needsPopulate = docs.length === 0
+		if (docs.length > 0) {
+			needsPopulate = false
+			for (const doc of docs) {
+				if (!doc.fileObjectId) continue
+				const marker = `${MEETING_FILE_DEDUPE_PREFIX}${doc.fileObjectId}`
+				const [act] = await db
+					.select({ id: registryActs.id })
+					.from(registryActs)
+					.where(
+						and(
+							eq(registryActs.appointmentId, latestEnded.id),
+							like(registryActs.description, `%${marker}%`)
+						)
+					)
+					.limit(1)
+				if (!act) {
+					needsPopulate = true
+					break
+				}
+			}
+		} else {
+			const [existing] = await db
+				.select({ id: registryActs.id })
+				.from(registryActs)
+				.where(eq(registryActs.appointmentId, latestEnded.id))
+				.limit(1)
+			if (existing) return
+			needsPopulate = true
+		}
+
+		if (!needsPopulate) return
 
 		await this.syncActsFromEndedMeeting({
 			appointmentId: latestEnded.id,
 			enpUserId,
 			meetingEndedAt: latestEnded.updatedAt,
+			allowWhenMeetingSignaturesComplete: true,
 		})
 	}
 
-	async findAllForEnp(enpUserId: string): Promise<RegistryAct[]> {
-		const rows = await db
-			.select()
+	/** Re-sync recent meeting registry rows so executedAt reflects the latest signature, not the first partial sign. */
+	private async refreshRecentRegistryExecutedDates(enpUserId: string): Promise<void> {
+		const cutoff = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+		const recentAppointments = await db
+			.selectDistinct({ appointmentId: registryActs.appointmentId })
 			.from(registryActs)
-			.where(eq(registryActs.enpUserId, enpUserId))
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					isNotNull(registryActs.appointmentId),
+					gte(registryActs.createdAt, cutoff)
+				)
+			)
+			.limit(8)
+
+		for (const { appointmentId } of recentAppointments) {
+			if (!appointmentId) continue
+			const [apt] = await db
+				.select({
+					id: appointments.id,
+					enpUserId: appointments.enpUserId,
+					status: appointments.status,
+					updatedAt: appointments.updatedAt,
+				})
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			if (!apt || apt.enpUserId !== enpUserId) continue
+			try {
+				await this.syncActsFromEndedMeeting({
+					appointmentId: apt.id,
+					enpUserId,
+					meetingEndedAt: apt.status === "ended" ? apt.updatedAt : new Date(),
+					allowDuringActiveSession: apt.status !== "ended",
+					allowWhenMeetingSignaturesComplete: true,
+					allowPartialMeetingSignatures: true,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`Registry executedAt refresh skipped for appointment ${appointmentId}: ${msg.slice(0, 160)}`
+				)
+			}
+		}
+	}
+
+	/**
+	 * Heavy, self-healing maintenance run before the notarial book read: re-syncs recent executed
+	 * dates (external DocOnChain calls) and consolidates duplicate acts (DB writes). This is
+	 * best-effort — the read already hides duplicates in memory and shows stored dates — so the
+	 * notarial book endpoint runs it in the background instead of blocking every load.
+	 */
+	async runDeferredRegistryMaintenance(enpUserId: string): Promise<void> {
+		await this.refreshRecentRegistryExecutedDates(enpUserId)
+
+		const removedStamps = await this.purgeUnresolvedDoconchainStampActs(enpUserId)
+		if (removedStamps > 0) {
+			this.log.warn(
+				`Purged ${removedStamps} unresolved DocOnChain stamp act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+
+		const backfilledFees = await this.backfillMissingRegistryFees(enpUserId)
+		if (backfilledFees > 0) {
+			this.log.warn(
+				`Backfilled fee on ${backfilledFees} registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+
+		const removed = await this.consolidateDuplicateRegistryActs(enpUserId)
+		if (removed > 0) {
+			this.log.warn(
+				`Consolidated ${removed} duplicate registry act(s) for ENP ${enpUserId.slice(0, 8)}…`
+			)
+		}
+	}
+
+	async findAllForEnp(
+		enpUserId: string,
+		opts?: { runMaintenance?: boolean }
+	): Promise<RegistryAct[]> {
+		// The monthly-submission path needs fully-reconciled data, so maintenance runs inline there.
+		// The notarial book list passes `runMaintenance: false` and schedules it in the background.
+		if (opts?.runMaintenance ?? true) {
+			await this.runDeferredRegistryMaintenance(enpUserId)
+		}
+
+		const rows = await db
+			.select({
+				row: registryActs,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
+			})
+			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+				)
+			)
 			.orderBy(desc(registryActs.executedAt), desc(registryActs.createdAt))
-		return rows.map(r => rowToAct(r))
+
+		await this.backfillMissingEntryNumbers(rows.map(r => r.row).filter(r => !r.entryNumber?.trim()))
+
+		const canonicalRowIds = new Set(
+			this.dedupeRegistryActRows(rows.map(r => r.row)).map(row => row.id)
+		)
+		const visibleRows = rows.filter(
+			({ row }) => canonicalRowIds.has(row.id) && !isUnresolvedDoconchainStampAct(row)
+		)
+
+		const acts = visibleRows.map(({ row, sessionMode, appointmentPurpose }) =>
+			rowToAct(row, sessionMode ?? null, appointmentPurpose)
+		)
+
+		// Each enrichment step reads only base act fields (never another step's output), so they can
+		// run in parallel and be merged by index instead of in a serial chain of round-trips.
+		const [
+			withSignatures,
+			withIenAttestations,
+			withLocations,
+			withIdentityEvidence,
+			withSigningModes,
+			withPasswords,
+			withAccessRequests,
+		] = await Promise.all([
+			this.attachPrincipalEnbSignatures(acts),
+			this.attachIenNotarialAttestations(acts),
+			this.attachNotarizationLocations(acts),
+			resolvePartyIdentityEvidenceForActs(acts, this.hypervergeKycLogs),
+			this.attachSigningModes(acts),
+			this.attachDocumentPasswords(acts),
+			this.attachEnbAccessRequests(enpUserId, acts),
+		])
+
+		return acts.map((base, i) => ({
+			...base,
+			principalEnbSignatures:
+				withSignatures[i]?.principalEnbSignatures ?? base.principalEnbSignatures,
+			ienNotarialAttestations:
+				withIenAttestations[i]?.ienNotarialAttestations ?? base.ienNotarialAttestations,
+			notarizationLocation: withLocations[i]?.notarizationLocation ?? base.notarizationLocation,
+			partyIdentityEvidence:
+				withIdentityEvidence[i]?.partyIdentityEvidence ?? base.partyIdentityEvidence,
+			signingMode: withSigningModes[i]?.signingMode ?? base.signingMode,
+			documentPassword: withPasswords[i]?.documentPassword ?? base.documentPassword,
+			enbAccessRequests: withAccessRequests[i]?.enbAccessRequests ?? base.enbAccessRequests,
+		}))
+	}
+
+	async getStatsForEnp(enpUserId: string): Promise<EnpRegistryStats> {
+		const now = new Date()
+		const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+		const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1)
+		const visibilityWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			eq(registryActs.completionStatus, "completed"),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended"))
+		)
+		const pendingScWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			inArray(registryActs.scStatus, [
+				"draft",
+				"pending_upload",
+				"uploaded",
+				"pending_review",
+				"sync_failed",
+				"rejected",
+			])
+		)
+		const syncedWhere = and(
+			eq(registryActs.enpUserId, enpUserId),
+			or(isNull(registryActs.appointmentId), eq(appointments.status, "ended")),
+			inArray(registryActs.scStatus, ["synced", "approved"])
+		)
+
+		const countActs = (where: ReturnType<typeof and>) =>
+			db
+				.select({ n: count() })
+				.from(registryActs)
+				.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+				.where(where)
+
+		const monthlyRows = await db
+			.select({
+				monthStart: sql<Date>`date_trunc('month', ${registryActs.executedAt})`,
+				count: count(),
+			})
+			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
+			.where(and(visibilityWhere, gte(registryActs.executedAt, sixMonthsAgo)))
+			.groupBy(sql`date_trunc('month', ${registryActs.executedAt})`)
+			.orderBy(sql`date_trunc('month', ${registryActs.executedAt})`)
+
+		const [totalRow, monthRow, pendingRow, syncedRow] = await Promise.all([
+			countActs(visibilityWhere),
+			countActs(and(visibilityWhere, gte(registryActs.executedAt, monthStart))),
+			countActs(pendingScWhere),
+			countActs(syncedWhere),
+		])
+
+		const currentBookLabel = new Intl.DateTimeFormat("en-US", {
+			month: "long",
+			year: "numeric",
+		}).format(now)
+
+		const actsByMonth = buildLastSixMonthsActCounts(now, monthlyRows)
+
+		return {
+			totalActs: Number(totalRow[0]?.n ?? 0),
+			actsThisMonth: Number(monthRow[0]?.n ?? 0),
+			pendingScSync: Number(pendingRow[0]?.n ?? 0),
+			currentBookLabel,
+			actsByMonth,
+			scSyncBreakdown: {
+				synced: Number(syncedRow[0]?.n ?? 0),
+				pending: Number(pendingRow[0]?.n ?? 0),
+			},
+		}
+	}
+
+	private async attachEnbAccessRequests(
+		enpUserId: string,
+		acts: RegistryAct[]
+	): Promise<RegistryAct[]> {
+		const requests = await this.listEnbAccessRequests(enpUserId)
+		const byActId = new Map<string, EnbAccessRequest[]>()
+		const byDocumentKey = new Map<string, EnbAccessRequest[]>()
+
+		for (const req of requests) {
+			if (req.registryActId) {
+				const list = byActId.get(req.registryActId) ?? []
+				list.push(req)
+				byActId.set(req.registryActId, list)
+			}
+			if (req.appointmentId && req.documentFileObjectId) {
+				const key = `${req.appointmentId}:${req.documentFileObjectId}`
+				const list = byDocumentKey.get(key) ?? []
+				list.push(req)
+				byDocumentKey.set(key, list)
+			}
+		}
+
+		return acts.map(act => {
+			const linked = new Map<string, EnbAccessRequest>()
+			for (const req of byActId.get(act.id) ?? []) linked.set(req.id, req)
+			if (act.appointmentId && act.documentFileObjectId) {
+				const key = `${act.appointmentId}:${act.documentFileObjectId}`
+				for (const req of byDocumentKey.get(key) ?? []) linked.set(req.id, req)
+			}
+			return {
+				...act,
+				enbAccessRequests: [...linked.values()],
+			}
+		})
 	}
 
 	async findOneForEnp(enpUserId: string, id: string): Promise<RegistryAct> {
-		const row = await this.loadActRowForEnp(enpUserId, id)
-		return rowToAct(row)
+		const loaded = await this.loadActRowForEnp(enpUserId, id)
+		await this.assertActVisibleInNotarialBookAsync(loaded.row)
+		const act = rowToAct(loaded.row, loaded.sessionMode, loaded.appointmentPurpose)
+		const [withSignatures] = await this.attachPrincipalEnbSignatures([act])
+		const base = withSignatures ?? act
+		const [withIen] = await this.attachIenNotarialAttestations([base])
+		const enrichedBase = withIen ?? base
+		const [withLocation] = await this.attachNotarizationLocations([enrichedBase])
+		const withLocationBase = withLocation ?? enrichedBase
+		const [withIdentity] = await resolvePartyIdentityEvidenceForActs(
+			[withLocationBase],
+			this.hypervergeKycLogs
+		)
+		const [withAccess] = await this.attachEnbAccessRequests(enpUserId, [
+			withIdentity ?? withLocationBase,
+		])
+		const enriched = withAccess ?? withIdentity ?? withLocationBase
+		const [withSigningMode] = await this.attachSigningModes([enriched])
+		const withPassword = await this.attachDocumentPasswords([withSigningMode ?? enriched])
+		return withPassword[0] ?? withSigningMode ?? enriched
+	}
+
+	private async attachDocumentPasswords(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const projectUuids = [
+			...new Set(
+				acts
+					.map(a => a.doconchainProjectUuid?.trim())
+					.filter((uuid): uuid is string => Boolean(uuid))
+			),
+		]
+		const fileIds = [
+			...new Set(
+				acts.map(a => a.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
+			),
+		]
+		if (!projectUuids.length && !fileIds.length) return acts
+
+		const passwordByProjectUuid = new Map<string, string>()
+		const passwordByFileKey = new Map<string, string>()
+
+		if (projectUuids.length) {
+			const rows = await db
+				.select({
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					documentPassword: quicksignProjects.documentPassword,
+				})
+				.from(quicksignProjects)
+				.where(inArray(quicksignProjects.doconchainProjectUuid, projectUuids))
+				.orderBy(desc(quicksignProjects.createdAt))
+
+			for (const row of rows) {
+				const uuid = row.doconchainProjectUuid?.trim()
+				const password = row.documentPassword?.trim()
+				if (!uuid || !password || passwordByProjectUuid.has(uuid)) continue
+				passwordByProjectUuid.set(uuid, password)
+			}
+		}
+
+		if (fileIds.length) {
+			const enpIds = [...new Set(acts.map(a => a.enpId))]
+			const rows = await db
+				.select({
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+					enpUserId: quicksignProjects.enpUserId,
+					documentPassword: quicksignProjects.documentPassword,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						inArray(quicksignProjects.documentFileObjectId, fileIds),
+						inArray(quicksignProjects.enpUserId, enpIds)
+					)
+				)
+				.orderBy(desc(quicksignProjects.createdAt))
+
+			for (const row of rows) {
+				const fileId = row.documentFileObjectId?.trim()
+				const password = row.documentPassword?.trim()
+				if (!fileId || !password) continue
+				const key = `${row.enpUserId}:${fileId}`
+				if (!passwordByFileKey.has(key)) {
+					passwordByFileKey.set(key, password)
+				}
+			}
+		}
+
+		return acts.map(act => {
+			const projectUuid = act.doconchainProjectUuid?.trim()
+			if (projectUuid) {
+				const password = passwordByProjectUuid.get(projectUuid)
+				if (password) return { ...act, documentPassword: password }
+			}
+			const fileId = act.documentFileObjectId?.trim()
+			if (fileId) {
+				const password = passwordByFileKey.get(`${act.enpId}:${fileId}`)
+				if (password) return { ...act, documentPassword: password }
+			}
+			return act
+		})
+	}
+
+	private async attachSigningModes(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const fileIds = [
+			...new Set(
+				acts.map(a => a.documentFileObjectId?.trim()).filter((id): id is string => Boolean(id))
+			),
+		]
+		if (!fileIds.length) return acts
+
+		const enpIds = [...new Set(acts.map(a => a.enpId))]
+		const rows = await db
+			.select({
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				enpUserId: quicksignProjects.enpUserId,
+				signingMode: quicksignProjects.signingMode,
+			})
+			.from(quicksignProjects)
+			.where(
+				and(
+					inArray(quicksignProjects.documentFileObjectId, fileIds),
+					inArray(quicksignProjects.enpUserId, enpIds)
+				)
+			)
+			.orderBy(desc(quicksignProjects.createdAt))
+
+		const modeByKey = new Map<string, "live" | "pre_signed">()
+		for (const row of rows) {
+			const fileId = row.documentFileObjectId?.trim()
+			if (!fileId || !row.signingMode) continue
+			const key = `${row.enpUserId}:${fileId}`
+			if (!modeByKey.has(key)) {
+				modeByKey.set(key, row.signingMode as "live" | "pre_signed")
+			}
+		}
+
+		return acts.map(act => {
+			if (act.signingMode === "pre_signed") return act
+			const fileId = act.documentFileObjectId?.trim()
+			if (!fileId) return act
+			const mode = modeByKey.get(`${act.enpId}:${fileId}`)
+			if (mode !== "pre_signed") return act
+			return { ...act, signingMode: "pre_signed" }
+		})
+	}
+
+	private async attachNotarizationLocations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = acts
+			.map(a => a.appointmentId)
+			.filter((id): id is string => Boolean(id?.trim()))
+		if (!appointmentIds.length) return acts
+
+		const byAppointment = await resolveNotarizationLocationsForAppointments(appointmentIds)
+		if (!byAppointment.size) return acts
+
+		return acts.map(act => {
+			if (!act.appointmentId) return act
+			const notarizationLocation = byAppointment.get(act.appointmentId) ?? null
+			if (!notarizationLocation) return act
+			return { ...act, notarizationLocation }
+		})
+	}
+
+	private async attachPrincipalEnbSignatures(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const actIds = acts.map(a => a.id)
+		if (!actIds.length) return acts
+
+		const sigRows = await db
+			.select({
+				registryActId: meetingEnbSignatureRequests.registryActId,
+				signerName: meetingEnbSignatureRequests.signerName,
+				signerRole: meetingEnbSignatureRequests.signerRole,
+				signedAt: meetingEnbSignatureRequests.signedAt,
+				signatureAcknowledgment: meetingEnbSignatureRequests.signatureAcknowledgment,
+				signatureImageData: meetingEnbSignatureRequests.signatureImageData,
+				status: meetingEnbSignatureRequests.status,
+			})
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					inArray(meetingEnbSignatureRequests.registryActId, actIds),
+					eq(meetingEnbSignatureRequests.status, "signed")
+				)
+			)
+			.orderBy(asc(meetingEnbSignatureRequests.signedAt))
+
+		const byAct = new Map<string, RegistryAct["principalEnbSignatures"]>()
+		for (const row of sigRows) {
+			if (!row.signedAt) continue
+			const list = byAct.get(row.registryActId) ?? []
+			list.push({
+				signerName: row.signerName,
+				signerRole: row.signerRole,
+				signedAt: row.signedAt.toISOString(),
+				signatureAcknowledgment: row.signatureAcknowledgment ?? null,
+				signatureImageData: row.signatureImageData ?? null,
+			})
+			byAct.set(row.registryActId, list)
+		}
+
+		return acts.map(act => ({
+			...act,
+			principalEnbSignatures: byAct.get(act.id) ?? [],
+		}))
+	}
+
+	private async attachIenNotarialAttestations(acts: RegistryAct[]): Promise<RegistryAct[]> {
+		const appointmentIds = acts
+			.map(a => a.appointmentId)
+			.filter((id): id is string => Boolean(id?.trim()))
+		if (!appointmentIds.length) {
+			return acts.map(act => ({ ...act, ienNotarialAttestations: [] }))
+		}
+
+		const rows = await db
+			.select({
+				appointmentId: ienNotarialAttestations.appointmentId,
+				documentFileObjectId: ienNotarialAttestations.documentFileObjectId,
+				role: ienNotarialAttestations.role,
+				signerName: ienNotarialAttestations.signerName,
+				signerEmail: ienNotarialAttestations.signerEmail,
+				confirmedAt: ienNotarialAttestations.confirmedAt,
+				acknowledgmentText: ienNotarialAttestations.acknowledgmentText,
+			})
+			.from(ienNotarialAttestations)
+			.where(inArray(ienNotarialAttestations.appointmentId, appointmentIds))
+			.orderBy(asc(ienNotarialAttestations.confirmedAt))
+
+		const byKey = new Map<string, RegistryAct["ienNotarialAttestations"]>()
+		for (const row of rows) {
+			if (!row.appointmentId) continue
+			const key = `${row.appointmentId}:${row.documentFileObjectId}`
+			const list = byKey.get(key) ?? []
+			list.push({
+				role: row.role,
+				signerName: row.signerName?.trim() || row.signerEmail,
+				signerEmail: row.signerEmail,
+				confirmedAt: row.confirmedAt.toISOString(),
+				acknowledgmentText: row.acknowledgmentText?.trim() || ienAttestationTextForRole(row.role),
+			})
+			byKey.set(key, list)
+		}
+
+		return acts.map(act => {
+			if (!act.appointmentId || !act.documentFileObjectId) {
+				return { ...act, ienNotarialAttestations: [] }
+			}
+			const key = `${act.appointmentId}:${act.documentFileObjectId}`
+			return { ...act, ienNotarialAttestations: byKey.get(key) ?? [] }
+		})
+	}
+
+	private async loadAppointmentStatusForAct(appointmentId: string | null): Promise<string | null> {
+		if (!appointmentId) return null
+		const [appt] = await db
+			.select({ status: appointments.status })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		return appt?.status ?? null
+	}
+
+	private async assertActVisibleInNotarialBookAsync(
+		row: typeof registryActs.$inferSelect
+	): Promise<void> {
+		if (!row.appointmentId) return
+		const status = await this.loadAppointmentStatusForAct(row.appointmentId)
+		if (status && status !== "ended") {
+			throw new NotFoundException(`Registry act ${row.id} not found`)
+		}
 	}
 
 	private async loadActRowForEnp(
 		enpUserId: string,
 		id: string
-	): Promise<typeof registryActs.$inferSelect> {
-		const [row] = await db
-			.select()
+	): Promise<{
+		row: typeof registryActs.$inferSelect
+		sessionMode: "remote" | "in_person" | "hybrid" | null
+		appointmentPurpose: string | null
+	}> {
+		const [result] = await db
+			.select({
+				row: registryActs,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.description,
+			})
 			.from(registryActs)
+			.leftJoin(appointments, eq(registryActs.appointmentId, appointments.id))
 			.where(and(eq(registryActs.id, id), eq(registryActs.enpUserId, enpUserId)))
 			.limit(1)
-		if (!row) throw new NotFoundException(`Registry act ${id} not found`)
-		return row
+		if (!result) throw new NotFoundException(`Registry act ${id} not found`)
+		return {
+			row: result.row,
+			sessionMode: result.sessionMode ?? null,
+			appointmentPurpose: result.appointmentPurpose ?? null,
+		}
 	}
 
-	private async loadQuicksignProjectForDocument(enpUserId: string, documentFileObjectId: string) {
+	private async loadQuicksignProjectForDocument(
+		enpUserId: string,
+		documentFileObjectId: string,
+		appointmentId?: string | null
+	) {
+		if (appointmentId) {
+			const [byAppointmentDoc] = await db
+				.select({
+					id: quicksignProjects.id,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					status: quicksignProjects.status,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, appointmentId),
+						eq(quicksignProjects.documentFileObjectId, documentFileObjectId)
+					)
+				)
+				.limit(1)
+			if (byAppointmentDoc) return byAppointmentDoc
+
+			const [byAppointment] = await db
+				.select({
+					id: quicksignProjects.id,
+					doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
+					status: quicksignProjects.status,
+					notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
+				})
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.appointmentId, appointmentId))
+				.orderBy(desc(quicksignProjects.createdAt))
+				.limit(1)
+			if (byAppointment?.documentFileObjectId === documentFileObjectId) return byAppointment
+		}
+
 		const [row] = await db
 			.select({
 				id: quicksignProjects.id,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				status: quicksignProjects.status,
+				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
 			})
 			.from(quicksignProjects)
 			.where(
@@ -649,10 +1972,15 @@ export class RegistryService {
 
 	private async resolveNotarizedPdfUrlForRegistryAct(
 		enpUserId: string,
-		documentFileObjectId: string
+		documentFileObjectId: string,
+		appointmentId?: string | null
 	): Promise<string | null> {
 		try {
-			const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+			const qs = await this.loadQuicksignProjectForDocument(
+				enpUserId,
+				documentFileObjectId,
+				appointmentId
+			)
 			const projectUuid = qs?.doconchainProjectUuid?.trim()
 			if (!projectUuid) return null
 
@@ -663,7 +1991,11 @@ export class RegistryService {
 
 			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
 			if (!url?.startsWith("http")) {
-				const vault = await this.dc.resolveVaultNotarizedPdf({ token, projectUuid })
+				const vault = await this.dc.resolveVaultNotarizedPdf({
+					token,
+					projectUuid,
+					maxVaultListPages: 3,
+				})
 				if (vault.outcome === "ok" && vault.signedPdfUrl?.startsWith("http")) {
 					url = vault.signedPdfUrl
 				}
@@ -682,20 +2014,71 @@ export class RegistryService {
 	async refreshActNotarizedDocument(
 		enpUserId: string,
 		actId: string
-	): Promise<{ available: boolean; documentUrl: string | null }> {
-		const row = await this.loadActRowForEnp(enpUserId, actId)
-		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
+	): Promise<{ available: boolean; documentUrl: string | null; documentCode: string | null }> {
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		const parsed = parseRegistryActDescription(row.description)
+		const documentFileObjectId = parsed.documentFileObjectId
+		let documentCode = parsed.doconchainDocumentCode
+
 		if (!documentFileObjectId) {
-			return { available: Boolean(row.documentUrl?.trim()), documentUrl: row.documentUrl ?? null }
+			return {
+				available: Boolean(row.documentUrl?.trim()),
+				documentUrl: row.documentUrl ?? null,
+				documentCode,
+			}
+		}
+
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
+		const projectUuid = qs?.doconchainProjectUuid?.trim() || parsed.doconchainProjectUuid?.trim()
+
+		if (!documentCode && projectUuid) {
+			const enpEmail = await this.loadEnpEmail(enpUserId)
+			if (enpEmail) {
+				try {
+					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+					documentCode = await this.dc.fetchVaultDocumentCode({ token, projectUuid })
+					if (documentCode) {
+						const now = new Date()
+						await db
+							.update(registryActs)
+							.set({
+								description: mergeDocumentCodeIntoDescription(row.description, documentCode),
+								updatedAt: now,
+							})
+							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
+					}
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`Registry refresh: vault document code failed for act ${actId.slice(0, 8)}… — ${msg.slice(0, 120)}`
+					)
+				}
+			}
+		}
+
+		if (qs?.notarizedFileObjectId) {
+			return { available: true, documentUrl: row.documentUrl ?? null, documentCode }
+		}
+		if (qs?.id) {
+			this.notarizedArchive.scheduleArchiveToS3(qs.id)
 		}
 
 		if (row.documentUrl?.trim()) {
-			return { available: true, documentUrl: row.documentUrl }
+			return { available: true, documentUrl: row.documentUrl, documentCode }
 		}
 
-		const url = await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)
+		const url = await this.resolveNotarizedPdfUrlForRegistryAct(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
 		if (!url) {
-			return { available: false, documentUrl: null }
+			return { available: false, documentUrl: null, documentCode }
 		}
 
 		const now = new Date()
@@ -703,8 +2086,9 @@ export class RegistryService {
 			.update(registryActs)
 			.set({ documentUrl: url, updatedAt: now })
 			.where(eq(registryActs.id, actId))
+		this.scheduleEnbBackup(actId)
 
-		return { available: true, documentUrl: url }
+		return { available: true, documentUrl: url, documentCode }
 	}
 
 	async streamActNotarizedPdf(
@@ -713,7 +2097,8 @@ export class RegistryService {
 		res: Response,
 		opts?: { download?: boolean }
 	): Promise<void> {
-		const row = await this.loadActRowForEnp(enpUserId, actId)
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(row)
 		const documentFileObjectId = parseRegistryActDescription(row.description).documentFileObjectId
 		if (!documentFileObjectId) {
 			throw new BadRequestException(
@@ -721,74 +2106,94 @@ export class RegistryService {
 			)
 		}
 
-		const qs = await this.loadQuicksignProjectForDocument(enpUserId, documentFileObjectId)
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			documentFileObjectId,
+			row.appointmentId
+		)
 		if (!qs?.doconchainProjectUuid?.trim()) {
 			throw new BadRequestException("DocOnChain project is required")
 		}
 
-		const enpEmail = await this.loadEnpEmail(enpUserId)
-		if (!enpEmail) {
-			throw new BadRequestException("ENP profile email is required for DocOnChain vault access")
-		}
+		await this.notarizedArchive.streamQuicksignNotarizedPdf(qs.id, res, {
+			download: opts?.download === true,
+			fetchFromDoconchain: opts?.download === true,
+		})
+	}
 
-		this.dc.clearTokenCacheForEmail(enpEmail)
-		let token: string
-		try {
-			token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`Registry notarized PDF stream: DocOnChain token failed: ${msg.slice(0, 240)}`)
-			throw new HttpException(
-				{
-					success: false,
-					error: {
-						code: "DOC_ONCHAIN_UNAVAILABLE",
-						message: "Could not connect to DocOnChain. Try again in a moment.",
-					},
-				},
-				503
+	async streamActIntegratedNotarizedBundle(
+		enpUserId: string,
+		actId: string,
+		res: Response,
+		opts?: { download?: boolean; allowPasswordDecrypt?: boolean }
+	): Promise<void> {
+		const { row } = await this.loadActRowForEnp(enpUserId, actId)
+		await this.assertActVisibleInNotarialBookAsync(row)
+		const parsed = parseRegistryActDescription(row.description)
+		if (!parsed.documentFileObjectId) {
+			throw new BadRequestException(
+				"This registry entry has no linked meeting document for DocOnChain"
 			)
 		}
-		const projectUuid = qs.doconchainProjectUuid.trim()
 
-		const streamed = await this.dc.streamVaultNotarizedPdfToResponse({
-			token,
-			projectUuid,
-			res,
-			asAttachment: opts?.download === true,
-		})
-		if (streamed) return
-
-		const url =
-			(row.documentUrl?.trim() && row.documentUrl.startsWith("http") ? row.documentUrl : null) ??
-			(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId))
-
-		if (url?.startsWith("http")) {
-			const ok = await this.dc.pipeHttpsPdfToExpressResponse(url, token, res, {
-				asAttachment: opts?.download === true,
-			})
-			if (ok) {
-				if (!row.documentUrl?.trim()) {
-					await db
-						.update(registryActs)
-						.set({ documentUrl: url, updatedAt: new Date() })
-						.where(eq(registryActs.id, actId))
-				}
-				return
-			}
+		const qs = await this.loadQuicksignProjectForDocument(
+			enpUserId,
+			parsed.documentFileObjectId,
+			row.appointmentId
+		)
+		if (!qs?.id) {
+			throw new BadRequestException("QuickSign project is required")
+		}
+		if (!qs.doconchainProjectUuid?.trim() && parsed.signingMode !== "pre_signed") {
+			throw new BadRequestException("DocOnChain project is required")
 		}
 
-		throw new HttpException(
-			{
-				success: false,
-				error: {
-					code: "NOTARIZED_PDF_NOT_READY",
-					message:
-						"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try Fetch again.",
-				},
-			},
-			425
-		)
+		await this.notarizedArchive.streamQuicksignIntegratedNotarizedBundle(qs.id, res, {
+			download: opts?.download === true,
+			actNumber: row.actNumber,
+			documentCode: parsed.doconchainDocumentCode,
+			title: row.title,
+			allowPasswordDecrypt: opts?.allowPasswordDecrypt === true,
+		})
+	}
+
+	private async backfillMissingEntryNumbers(
+		rows: (typeof registryActs.$inferSelect)[]
+	): Promise<void> {
+		if (rows.length === 0) return
+		const now = new Date()
+		for (const row of rows) {
+			const entryNumber = formatEnbEntryNumber({
+				actNumber: row.actNumber,
+				pageNo: row.pageNo,
+				executedAt: row.executedAt,
+			})
+			await db
+				.update(registryActs)
+				.set({ entryNumber, updatedAt: now })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+		}
+	}
+
+	private registryEnbFields(args: {
+		actNumber: string
+		pageNo: string
+		executedAt: Date
+		completionStatus?: "completed" | "incomplete"
+		incompleteReason?: string | null
+		incompleteCircumstances?: string | null
+	}) {
+		return {
+			entryNumber: formatEnbEntryNumber({
+				actNumber: args.actNumber,
+				pageNo: args.pageNo,
+				executedAt: args.executedAt,
+			}),
+			completionStatus: args.completionStatus ?? ("completed" as const),
+			incompleteReason: args.incompleteReason ?? null,
+			incompleteCircumstances: args.incompleteCircumstances ?? null,
+		}
 	}
 
 	private async nextActNumber(enpUserId: string): Promise<string> {
@@ -809,9 +2214,118 @@ export class RegistryService {
 		return `ACT-${year}-${String(n).padStart(3, "0")}`
 	}
 
+	/** Monthly ENB: book 1 = January … book 12 = December (one book submitted per month). */
+	private resolveEnbBookNo(referenceDate: Date): string {
+		return String(referenceDate.getMonth() + 1)
+	}
+
+	private monthBounds(referenceDate: Date): { start: Date; end: Date } {
+		const start = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), 1)
+		const end = new Date(referenceDate.getFullYear(), referenceDate.getMonth() + 1, 1)
+		return { start, end }
+	}
+
+	private parsePageNumber(pageNo: string | null | undefined): number {
+		const digits = (pageNo ?? "").replace(/\D/g, "")
+		const n = Number.parseInt(digits, 10)
+		return Number.isFinite(n) && n > 0 ? n : 0
+	}
+
+	/** Next page in the ENP's monthly book (chronological 1-based count within calendar month). */
+	private async nextEnbPageNo(
+		enpUserId: string,
+		referenceDate: Date,
+		reserveCount = 1
+	): Promise<number> {
+		const { start, end } = this.monthBounds(referenceDate)
+		const rows = await db
+			.select({ pageNo: registryActs.pageNo })
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, enpUserId),
+					gte(registryActs.executedAt, start),
+					lt(registryActs.executedAt, end),
+					isNotNull(registryActs.pageNo)
+				)
+			)
+
+		let maxPage = 0
+		for (const row of rows) {
+			maxPage = Math.max(maxPage, this.parsePageNumber(row.pageNo))
+		}
+		return maxPage + reserveCount
+	}
+
+	private formatEnbPageNo(page: number): string {
+		return String(Math.max(1, page))
+	}
+
+	/** Assign book/page to legacy rows so compliance ENB and SC export stay consistent. */
+	private async backfillMissingEnbBookPages(
+		enpUserId: string,
+		_referenceDate: Date
+	): Promise<void> {
+		const rows = await db
+			.select({
+				id: registryActs.id,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+				executedAt: registryActs.executedAt,
+			})
+			.from(registryActs)
+			.where(eq(registryActs.enpUserId, enpUserId))
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.createdAt))
+
+		const runningByMonth = new Map<string, number>()
+		let updated = 0
+
+		for (const row of rows) {
+			const hasBook = Boolean(row.bookNo?.trim())
+			const hasPage = Boolean(row.pageNo?.trim())
+			const executedAt = row.executedAt instanceof Date ? row.executedAt : new Date(row.executedAt)
+			const monthKey = `${executedAt.getFullYear()}-${executedAt.getMonth()}`
+			const bookNo = this.resolveEnbBookNo(executedAt)
+
+			if (hasBook && hasPage) {
+				const page = this.parsePageNumber(row.pageNo)
+				runningByMonth.set(monthKey, Math.max(runningByMonth.get(monthKey) ?? 0, page))
+				continue
+			}
+
+			const next = (runningByMonth.get(monthKey) ?? 0) + 1
+			runningByMonth.set(monthKey, next)
+			const pageNo = this.formatEnbPageNo(next)
+			await db
+				.update(registryActs)
+				.set({ bookNo, pageNo, updatedAt: new Date() })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated++
+		}
+
+		if (updated > 0) {
+			this.log.log(
+				`Backfilled ENB book/page for ${updated} registry act(s) (ENP ${enpUserId.slice(0, 8)}…)`
+			)
+		}
+	}
+
 	async create(enpUserId: string, data: CreateRegistryAct): Promise<RegistryAct> {
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) {
+			throw new ForbiddenException(govId.detail)
+		}
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) {
+			throw new ForbiddenException(commission.detail)
+		}
+		const executedAt = new Date(data.executedAt)
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
+		const bookNo = this.resolveEnbBookNo(executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, executedAt))
+		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt })
 		const [row] = await db
 			.insert(registryActs)
 			.values({
@@ -821,10 +2335,10 @@ export class RegistryService {
 				actType: data.actType,
 				title: data.title,
 				parties: data.parties,
-				executedAt: new Date(data.executedAt),
+				executedAt,
 				documentUrl: data.documentUrl ?? null,
-				bookNo: null,
-				pageNo: null,
+				bookNo,
+				pageNo,
 				feePhp: null,
 				description: null,
 				scStatus: "draft",
@@ -832,12 +2346,16 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				...enbFields,
 				createdAt: now,
 				updatedAt: now,
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to create registry act")
-		return rowToAct(row)
+		this.scheduleEnbBackup(row.id)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async resolveAppointmentId(
@@ -869,6 +2387,11 @@ export class RegistryService {
 		const now = new Date()
 		const actNumber = await this.nextActNumber(enpUserId)
 		const desc = input.draft.description?.trim() || null
+		const draftBook = input.draft.bookNo.trim()
+		const draftPage = input.draft.pageNo.trim()
+		const bookNo = draftBook || this.resolveEnbBookNo(now)
+		const pageNo = draftPage || this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, now))
+		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt: now })
 
 		const [row] = await db
 			.insert(registryActs)
@@ -881,8 +2404,8 @@ export class RegistryService {
 				parties,
 				executedAt: now,
 				documentUrl: null,
-				bookNo: input.draft.bookNo.trim(),
-				pageNo: input.draft.pageNo.trim(),
+				bookNo,
+				pageNo,
 				feePhp,
 				description: desc,
 				scStatus: "draft",
@@ -890,12 +2413,16 @@ export class RegistryService {
 				scSyncedAt: null,
 				scRejectionReason: null,
 				scExternalRef: null,
+				...enbFields,
 				createdAt: now,
 				updatedAt: now,
 			})
 			.returning()
 		if (!row) throw new NotFoundException("Failed to finalize draft")
-		return rowToAct(row)
+		this.scheduleEnbBackup(row.id)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
 	}
 
 	private async loadEnpCredentialsForScSync(enpUserId: string) {
@@ -928,24 +2455,141 @@ export class RegistryService {
 		}
 	}
 
+	/**
+	 * Best-effort SC sync after registry insert (legacy `populateNotarialRegistryOnMeetingEnd`).
+	 * Errors are logged only — meeting end / registry populate must not fail.
+	 */
+	private async tryScSyncRegistryActAfterInsert(args: {
+		enpUserId: string
+		row: typeof registryActs.$inferSelect
+		sessionMode: "remote" | "in_person" | "hybrid" | null
+		meetingDocumentType: string | null | undefined
+	}): Promise<void> {
+		if (!this.scRegistry.isConfigured()) return
+
+		const enpCreds = await this.loadEnpCredentialsForScSync(args.enpUserId)
+		if (!enpCreds?.rollNumber || !enpCreds.npn) return
+
+		try {
+			const pdf = await this.loadPdfBytesForRegistryAct(args.enpUserId, args.row)
+			const submit = await this.scRegistry.submitAct({
+				enpUserId: args.enpUserId,
+				externalActId: args.row.id,
+				actNumber: args.row.actNumber,
+				actType: scActTypeForRegistryRow(args.row.actType, args.meetingDocumentType),
+				title: args.row.title,
+				parties: args.row.parties as { name: string; role: string }[],
+				executedAtIso: executedAtToIso(args.row.executedAt),
+				bookNo: args.row.bookNo,
+				pageNo: args.row.pageNo,
+				description: args.row.description,
+				enp: enpCreds,
+				sessionMode: args.sessionMode,
+				pdf,
+			})
+
+			const now = new Date()
+			if (!submit.ok) {
+				await db
+					.update(registryActs)
+					.set({
+						scStatus: "sync_failed",
+						scRejectionReason: submit.error ?? "Supreme Court sync rejected submission",
+						updatedAt: now,
+					})
+					.where(eq(registryActs.id, args.row.id))
+				this.scheduleEnbBackup(args.row.id)
+				return
+			}
+
+			await db
+				.update(registryActs)
+				.set({
+					scStatus: submit.stub ? "pending_review" : "synced",
+					scSubmittedAt: now,
+					scSyncedAt: submit.stub ? null : now,
+					scExternalRef: submit.externalReference ?? submit.nrid ?? null,
+					scRejectionReason: submit.stub
+						? "Stub sync — configure SUPREME_COURT_* env vars for live SC API"
+						: null,
+					updatedAt: now,
+				})
+				.where(eq(registryActs.id, args.row.id))
+			this.scheduleEnbBackup(args.row.id)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC auto-sync after registry insert ${args.row.id}: ${msg.slice(0, 240)}`)
+		}
+	}
+
+	private async loadSessionModeForAct(
+		appointmentId: string | null | undefined
+	): Promise<"remote" | "in_person" | "hybrid" | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.sessionMode ?? null
+	}
+
+	private async loadAppointmentPurposeForAct(
+		appointmentId: string | null | undefined
+	): Promise<string | null> {
+		if (!appointmentId?.trim()) return null
+		const [appt] = await db
+			.select({ description: appointments.description })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId.trim()))
+			.limit(1)
+		return appt?.description?.trim() || null
+	}
+
+	private async loadMeetingDocumentTypeForAct(
+		appointmentId: string | null | undefined,
+		description: string | null
+	): Promise<string | null> {
+		const { documentFileObjectId } = parseRegistryActDescription(description)
+		if (!appointmentId?.trim() || !documentFileObjectId) return null
+		const [link] = await db
+			.select({
+				documentType: appointmentDocuments.documentType,
+				notarizationType: appointmentDocuments.notarizationType,
+			})
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId.trim()),
+					eq(appointmentDocuments.fileObjectId, documentFileObjectId)
+				)
+			)
+			.limit(1)
+		return link?.notarizationType ?? link?.documentType ?? null
+	}
+
 	private async loadPdfBytesForRegistryAct(
 		enpUserId: string,
-		row: typeof registryActs.$inferSelect
+		row: typeof registryActs.$inferSelect,
+		opts?: { forScSync?: boolean }
 	): Promise<{ bytes: Buffer; fileName: string } | null> {
 		const { documentFileObjectId } = parseRegistryActDescription(row.description)
 		const title = row.title.trim() || "notarized_document.pdf"
 		const fileName = title.toLowerCase().endsWith(".pdf") ? title : `${title}.pdf`
 
 		let url = row.documentUrl?.trim()
-		if (!url?.startsWith("http") && documentFileObjectId) {
+		if (!opts?.forScSync && !url?.startsWith("http") && documentFileObjectId) {
 			url =
-				(await this.resolveNotarizedPdfUrlForRegistryAct(enpUserId, documentFileObjectId)) ??
-				undefined
+				(await this.resolveNotarizedPdfUrlForRegistryAct(
+					enpUserId,
+					documentFileObjectId,
+					row.appointmentId
+				)) ?? undefined
 		}
 		if (!url?.startsWith("http")) return null
 
 		try {
-			const res = await fetch(url)
+			const res = await fetch(url, { signal: AbortSignal.timeout(25_000) })
 			if (!res.ok) return null
 			const buf = Buffer.from(await res.arrayBuffer())
 			if (buf.length === 0) return null
@@ -955,11 +2599,88 @@ export class RegistryService {
 		}
 	}
 
+	private formatMonthlyBookLabel(bookYearKey: string): string {
+		const [yearStr, monthStr] = bookYearKey.split("-")
+		const year = Number.parseInt(yearStr ?? "", 10)
+		const month = Number.parseInt(monthStr ?? "", 10)
+		if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+			return bookYearKey
+		}
+		const monthName = new Date(year, month - 1, 1).toLocaleString("en-US", { month: "long" })
+		return `Book ${month} — ${monthName} ${year}`
+	}
+
+	private bookYearKeyFromExecutedAt(executedAt: string): string | null {
+		const executed = new Date(executedAt)
+		if (Number.isNaN(executed.getTime())) return null
+		return `${executed.getFullYear()}-${String(executed.getMonth() + 1).padStart(2, "0")}`
+	}
+
+	/**
+	 * Placeholder for monthly notarial book submission to SCP or ENA.
+	 * Validates the book has entries and returns a structured response until integration ships.
+	 */
+	async submitMonthlyNotarialBook(
+		enpUserId: string,
+		input: SubmitMonthlyNotarialBook
+	): Promise<SubmitMonthlyNotarialBookResult> {
+		const acts = await this.findAllForEnp(enpUserId)
+		const monthActs = acts.filter(
+			a => this.bookYearKeyFromExecutedAt(a.executedAt) === input.bookYearKey
+		)
+
+		if (monthActs.length === 0) {
+			throw new BadRequestException(
+				`No notarial entries found for ${this.formatMonthlyBookLabel(input.bookYearKey)}.`
+			)
+		}
+
+		const pendingSyncCount = monthActs.filter(
+			a => a.scStatus !== "synced" && a.scStatus !== "approved"
+		).length
+
+		const bookLabel = this.formatMonthlyBookLabel(input.bookYearKey)
+		const destinationLabel =
+			input.destination === "scp" ? "Supreme Court Portal (SCP)" : "Electronic Notary Archive (ENA)"
+
+		this.log.log(
+			`Monthly notarial book submit placeholder: enp=${enpUserId} book=${input.bookYearKey} destination=${input.destination} entries=${monthActs.length}`
+		)
+
+		return {
+			status: "placeholder",
+			message: `Monthly book submission to ${destinationLabel} is not yet connected. ${monthActs.length} ${monthActs.length === 1 ? "entry" : "entries"} in ${bookLabel} would be submitted when integration is enabled.`,
+			bookLabel,
+			entryCount: monthActs.length,
+			pendingSyncCount,
+			destination: input.destination,
+			submittedAt: new Date().toISOString(),
+		}
+	}
+
 	async bulkScSync(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
 		if (actIds.length === 0) {
 			return { submitted: 0, failed: 0, results: [] }
 		}
 
+		try {
+			return await this.bulkScSyncInner(enpUserId, actIds)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`SC bulk sync failed: ${msg.slice(0, 240)}`)
+			return {
+				submitted: 0,
+				failed: actIds.length,
+				results: actIds.map(actId => ({
+					actId,
+					success: false as const,
+					error: msg.slice(0, 500),
+				})),
+			}
+		}
+	}
+
+	private async bulkScSyncInner(enpUserId: string, actIds: string[]): Promise<BulkScSyncResult> {
 		const enpCreds = await this.loadEnpCredentialsForScSync(enpUserId)
 		if (!enpCreds?.rollNumber || !enpCreds.npn) {
 			return {
@@ -996,12 +2717,18 @@ export class RegistryService {
 						return { actId, success: true, error: null } as const
 					}
 
-					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row)
+					const pdf = await this.loadPdfBytesForRegistryAct(enpUserId, row, { forScSync: true })
+					const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+					const meetingDocumentType = await this.loadMeetingDocumentTypeForAct(
+						row.appointmentId,
+						row.description
+					)
 
 					const submit = await this.scRegistry.submitAct({
+						enpUserId,
 						externalActId: row.id,
 						actNumber: row.actNumber,
-						actType: row.actType,
+						actType: scActTypeForRegistryRow(row.actType, meetingDocumentType),
 						title: row.title,
 						parties: row.parties as { name: string; role: string }[],
 						executedAtIso: executedAtToIso(row.executedAt),
@@ -1009,6 +2736,7 @@ export class RegistryService {
 						pageNo: row.pageNo,
 						description: row.description,
 						enp: enpCreds,
+						sessionMode,
 						pdf,
 					})
 
@@ -1021,6 +2749,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 						return { actId, success: false, error: submit.error ?? "SC sync failed" } as const
 					}
 
@@ -1037,6 +2766,7 @@ export class RegistryService {
 							updatedAt: now,
 						})
 						.where(eq(registryActs.id, actId))
+					this.scheduleEnbBackup(actId)
 
 					return { actId, success: true, error: null } as const
 				} catch (e) {
@@ -1051,6 +2781,7 @@ export class RegistryService {
 								updatedAt: now,
 							})
 							.where(eq(registryActs.id, actId))
+						this.scheduleEnbBackup(actId)
 					} catch {
 						/* ignore secondary DB failure */
 					}
@@ -1075,6 +2806,1713 @@ export class RegistryService {
 			submitted: normalized.filter(r => r.success).length,
 			failed: normalized.filter(r => !r.success).length,
 			results: normalized,
+		}
+	}
+
+	async recordIncompleteAct(enpUserId: string, input: RecordIncompleteAct): Promise<RegistryAct> {
+		const govId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!govId.ok) throw new ForbiddenException(govId.detail)
+		const commission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
+		if (!commission.ok) throw new ForbiddenException(commission.detail)
+
+		const executedAt = input.executedAt ? new Date(input.executedAt) : new Date()
+		if (Number.isNaN(executedAt.getTime())) {
+			throw new BadRequestException("Invalid executedAt")
+		}
+
+		const linkedAppointmentId = await this.resolveAppointmentId(enpUserId, input.appointmentId)
+		const actNumber = await this.nextActNumber(enpUserId)
+		const bookNo = this.resolveEnbBookNo(executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(enpUserId, executedAt))
+		const now = new Date()
+		const enbFields = this.registryEnbFields({
+			actNumber,
+			pageNo,
+			executedAt,
+			completionStatus: "incomplete",
+			incompleteReason: input.incompleteReason.trim(),
+			incompleteCircumstances: input.incompleteCircumstances.trim(),
+		})
+
+		const [row] = await db
+			.insert(registryActs)
+			.values({
+				enpUserId,
+				appointmentId: linkedAppointmentId,
+				actNumber,
+				actType: input.actType,
+				title: input.title.trim(),
+				parties: input.parties,
+				executedAt,
+				documentUrl: null,
+				bookNo,
+				pageNo,
+				feePhp: null,
+				description: null,
+				scStatus: "draft",
+				scSubmittedAt: null,
+				scSyncedAt: null,
+				scRejectionReason: null,
+				scExternalRef: null,
+				...enbFields,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to record incomplete act")
+		this.scheduleEnbBackup(row.id)
+		const sessionMode = await this.loadSessionModeForAct(row.appointmentId)
+		const appointmentPurpose = await this.loadAppointmentPurposeForAct(row.appointmentId)
+		return rowToAct(row, sessionMode, appointmentPurpose)
+	}
+
+	/**
+	 * Resolve Doc./Page/Book/Series for DocOnChain `document_stamp` on Create Project.
+	 * Reuses an existing registry act when present; otherwise reserves ENB numbers in a draft act
+	 * so meeting-end populate keeps the same book/page as the notarial seal.
+	 */
+	async resolveNotarialBookStampForDoconchain(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId?: string | null
+		documentTitle?: string | null
+		signingMode?: "live" | "pre_signed" | null
+	}): Promise<{
+		notarialBook: DoconchainNotarialBookStampFields
+		entryNumber: string
+	} | null> {
+		const fileObjectId = args.fileObjectId.trim()
+		if (!fileObjectId) return null
+
+		const existing = await this.findRegistryActForDocument({
+			enpUserId: args.enpUserId,
+			fileObjectId,
+			appointmentId: args.appointmentId,
+		})
+		if (existing) {
+			const linkedAppointmentId = args.appointmentId?.trim() || null
+			if (!existing.appointmentId && linkedAppointmentId) {
+				await db
+					.update(registryActs)
+					.set({ appointmentId: linkedAppointmentId, updatedAt: new Date() })
+					.where(eq(registryActs.id, existing.id))
+			}
+			return this.mapRegistryActToDoconchainStamp(existing)
+		}
+
+		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
+		if (!govId.ok) return null
+		const commission = await assertEnpCommissionAllowsNotarialActs(args.enpUserId)
+		if (!commission.ok) return null
+
+		const executedAt = new Date()
+		const actNumber = await this.nextActNumber(args.enpUserId)
+		const bookNo = this.resolveEnbBookNo(executedAt)
+		const pageNo = this.formatEnbPageNo(await this.nextEnbPageNo(args.enpUserId, executedAt))
+		const enbFields = this.registryEnbFields({ actNumber, pageNo, executedAt })
+		const appointmentId = args.appointmentId?.trim() || null
+		const now = new Date()
+
+		let reservedFeePhp: number | null = null
+		if (appointmentId) {
+			const [docLink] = await db
+				.select({ feePhp: appointmentDocuments.feePhp })
+				.from(appointmentDocuments)
+				.where(
+					and(
+						eq(appointmentDocuments.appointmentId, appointmentId),
+						eq(appointmentDocuments.fileObjectId, fileObjectId)
+					)
+				)
+				.limit(1)
+			reservedFeePhp = positiveFeePhp(docLink?.feePhp)
+		}
+
+		const [row] = await db
+			.insert(registryActs)
+			.values({
+				enpUserId: args.enpUserId,
+				appointmentId,
+				actNumber,
+				actType: "acknowledgment",
+				title: args.documentTitle?.trim() || "Document pending notarization",
+				parties: [{ name: "Pending", role: "principal" }],
+				executedAt,
+				documentUrl: null,
+				bookNo,
+				pageNo,
+				feePhp: reservedFeePhp,
+				description: `${MEETING_FILE_DEDUPE_PREFIX}${fileObjectId}`,
+				scStatus: "draft",
+				scSubmittedAt: null,
+				scSyncedAt: null,
+				scRejectionReason: null,
+				scExternalRef: null,
+				...enbFields,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) return null
+
+		this.scheduleEnbBackup(row.id)
+		return this.mapRegistryActToDoconchainStamp(row)
+	}
+
+	/** Attach DocOnChain project UUID to the reserved registry act after Create Project. */
+	async attachDoconchainProjectToRegistryAct(args: {
+		enpUserId: string
+		fileObjectId: string
+		doconchainProjectUuid: string
+		appointmentId?: string | null
+		signingMode?: "live" | "pre_signed" | null
+	}): Promise<void> {
+		const fileObjectId = args.fileObjectId.trim()
+		const projectUuid = args.doconchainProjectUuid.trim()
+		if (!fileObjectId || !projectUuid) return
+
+		const act = await this.findRegistryActForDocument({
+			enpUserId: args.enpUserId,
+			fileObjectId,
+			appointmentId: args.appointmentId,
+		})
+		if (!act) return
+
+		const parsed = parseRegistryActDescription(act.description)
+		const description = registryActDescription(
+			projectUuid,
+			fileObjectId,
+			parsed.doconchainDocumentCode,
+			args.signingMode === "pre_signed" ? "pre_signed" : null
+		)
+		if (description === act.description?.trim()) return
+
+		await db
+			.update(registryActs)
+			.set({ description, updatedAt: new Date() })
+			.where(eq(registryActs.id, act.id))
+		this.scheduleEnbBackup(act.id)
+	}
+
+	private mapRegistryActToDoconchainStamp(row: typeof registryActs.$inferSelect): {
+		notarialBook: DoconchainNotarialBookStampFields
+		entryNumber: string
+	} | null {
+		const footer = resolveNotarialBookFooterFields({
+			bookNo: row.bookNo,
+			pageNo: row.pageNo,
+			executedAt: row.executedAt,
+			actNumber: row.actNumber,
+			entryNumber: row.entryNumber,
+		})
+		if (!footer) return null
+
+		return {
+			notarialBook: {
+				docNo: footer.docNo,
+				pageNo: footer.pageNo,
+				bookNo: footer.bookNo,
+				seriesOf: footer.seriesYear,
+			},
+			entryNumber:
+				row.entryNumber?.trim() ||
+				formatEnbEntryNumber({
+					actNumber: row.actNumber,
+					pageNo: row.pageNo,
+					executedAt: row.executedAt,
+				}),
+		}
+	}
+
+	private registryActDedupeKey(row: typeof registryActs.$inferSelect): string {
+		// Shared live NRID = duplicate SC submission / mid-session race; keep one row.
+		if (hasLiveScExternalRef(row.scExternalRef)) {
+			return `nrid:${row.scExternalRef!.trim()}`
+		}
+		const parsed = parseRegistryActDescription(row.description)
+		if (parsed.documentFileObjectId) return `file:${parsed.documentFileObjectId}`
+		if (parsed.doconchainProjectUuid) return `dc:${parsed.doconchainProjectUuid}`
+		return `id:${row.id}`
+	}
+
+	private scoreRegistryActRow(row: typeof registryActs.$inferSelect): number {
+		const parsed = parseRegistryActDescription(row.description)
+		let score = 0
+		if (parsed.doconchainProjectUuid) score += 40
+		if (parsed.documentFileObjectId) score += 20
+		if (row.scExternalRef?.trim()) score += 80
+		if (row.scStatus === "synced" || row.scStatus === "approved") score += 60
+		if (row.documentUrl?.trim()) score += 30
+		if (row.completionStatus === "completed") score += 10
+		const parties = row.parties as { name: string }[]
+		if (parties.length > 0 && parties[0]?.name !== "Pending") score += 15
+		if (row.appointmentId) score += 5
+		if (positiveFeePhp(row.feePhp) != null) score += 20
+		return score
+	}
+
+	private pickCanonicalRegistryActRow(
+		rows: (typeof registryActs.$inferSelect)[]
+	): typeof registryActs.$inferSelect {
+		return rows.reduce((best, cur) => {
+			const bestScore = this.scoreRegistryActRow(best)
+			const curScore = this.scoreRegistryActRow(cur)
+			if (curScore !== bestScore) return curScore > bestScore ? cur : best
+			const bestTime = best.updatedAt?.getTime() ?? 0
+			const curTime = cur.updatedAt?.getTime() ?? 0
+			return curTime >= bestTime ? cur : best
+		})
+	}
+
+	private dedupeRegistryActRows(
+		rows: (typeof registryActs.$inferSelect)[]
+	): (typeof registryActs.$inferSelect)[] {
+		const groups = new Map<string, (typeof registryActs.$inferSelect)[]>()
+		for (const row of rows) {
+			const key = this.registryActDedupeKey(row)
+			const list = groups.get(key) ?? []
+			list.push(row)
+			groups.set(key, list)
+		}
+		return [...groups.values()].map(group => this.pickCanonicalRegistryActRow(group))
+	}
+
+	private mergeDuplicateRegistryActFields(
+		winner: typeof registryActs.$inferSelect,
+		losers: (typeof registryActs.$inferSelect)[]
+	): Partial<typeof registryActs.$inferSelect> | null {
+		const patch: Partial<typeof registryActs.$inferSelect> = {}
+		let dirty = false
+
+		const apply = <K extends keyof typeof registryActs.$inferSelect>(
+			key: K,
+			value: (typeof registryActs.$inferSelect)[K]
+		) => {
+			if (value === null || value === undefined) return
+			if (typeof value === "string" && !value.trim()) return
+			if (winner[key] === value) return
+			if (winner[key] !== null && winner[key] !== undefined) {
+				if (typeof winner[key] === "string" && String(winner[key]).trim()) return
+			}
+			patch[key] = value
+			dirty = true
+		}
+
+		for (const loser of losers) {
+			apply("scExternalRef", loser.scExternalRef)
+			apply("documentUrl", loser.documentUrl)
+			apply("scSyncedAt", loser.scSyncedAt)
+			apply("scSubmittedAt", loser.scSubmittedAt)
+			apply("appointmentId", loser.appointmentId)
+			if (
+				(winner.scStatus === "draft" || winner.scStatus === "pending_upload") &&
+				(loser.scStatus === "synced" || loser.scStatus === "approved")
+			) {
+				apply("scStatus", loser.scStatus)
+			}
+			const winnerParsed = parseRegistryActDescription(winner.description)
+			const loserParsed = parseRegistryActDescription(loser.description)
+			if (!winnerParsed.doconchainProjectUuid && loserParsed.doconchainProjectUuid) {
+				const fileId = loserParsed.documentFileObjectId ?? winnerParsed.documentFileObjectId
+				if (fileId) {
+					apply(
+						"description",
+						registryActDescription(
+							loserParsed.doconchainProjectUuid,
+							fileId,
+							loserParsed.doconchainDocumentCode ?? winnerParsed.doconchainDocumentCode,
+							loserParsed.signingMode ?? winnerParsed.signingMode
+						)
+					)
+				}
+			}
+			const winnerParties = winner.parties as { name: string }[]
+			const loserParties = loser.parties as { name: string }[]
+			if (
+				(winnerParties.length === 0 || winnerParties[0]?.name === "Pending") &&
+				loserParties.length > 0 &&
+				loserParties[0]?.name !== "Pending"
+			) {
+				apply("parties", loser.parties)
+			}
+		}
+
+		let bestFee = positiveFeePhp(patch.feePhp ?? winner.feePhp)
+		for (const loser of losers) {
+			const fee = positiveFeePhp(loser.feePhp)
+			if (fee != null && (bestFee == null || fee > bestFee)) bestFee = fee
+		}
+		if (bestFee != null && bestFee !== winner.feePhp) {
+			patch.feePhp = bestFee
+			dirty = true
+		}
+
+		return dirty ? patch : null
+	}
+
+	private async reassignRegistryActForeignKeys(fromId: string, toId: string): Promise<void> {
+		const enbReqs = await db
+			.select()
+			.from(meetingEnbSignatureRequests)
+			.where(eq(meetingEnbSignatureRequests.registryActId, fromId))
+
+		for (const req of enbReqs) {
+			const [conflict] = await db
+				.select({ id: meetingEnbSignatureRequests.id })
+				.from(meetingEnbSignatureRequests)
+				.where(
+					and(
+						eq(meetingEnbSignatureRequests.registryActId, toId),
+						eq(meetingEnbSignatureRequests.signerUserId, req.signerUserId)
+					)
+				)
+				.limit(1)
+			if (conflict) {
+				await db
+					.delete(meetingEnbSignatureRequests)
+					.where(eq(meetingEnbSignatureRequests.id, req.id))
+			} else {
+				await db
+					.update(meetingEnbSignatureRequests)
+					.set({ registryActId: toId, updatedAt: new Date() })
+					.where(eq(meetingEnbSignatureRequests.id, req.id))
+			}
+		}
+
+		await db
+			.update(enbAccessRequests)
+			.set({ registryActId: toId, updatedAt: new Date() })
+			.where(eq(enbAccessRequests.registryActId, fromId))
+	}
+
+	private async consolidateDuplicateRegistryActs(enpUserId: string): Promise<number> {
+		const rows = await db
+			.select()
+			.from(registryActs)
+			.where(eq(registryActs.enpUserId, enpUserId))
+			.orderBy(asc(registryActs.createdAt))
+
+		const groups = new Map<string, (typeof registryActs.$inferSelect)[]>()
+		for (const row of rows) {
+			const key = this.registryActDedupeKey(row)
+			if (key.startsWith("id:")) continue
+			const list = groups.get(key) ?? []
+			list.push(row)
+			groups.set(key, list)
+		}
+
+		let removed = 0
+		for (const group of groups.values()) {
+			if (group.length <= 1) continue
+
+			const winner = this.pickCanonicalRegistryActRow(group)
+			const losers = group.filter(row => row.id !== winner.id)
+			const mergePatch = this.mergeDuplicateRegistryActFields(winner, losers)
+			if (mergePatch) {
+				await db
+					.update(registryActs)
+					.set({ ...mergePatch, updatedAt: new Date() })
+					.where(eq(registryActs.id, winner.id))
+				this.scheduleEnbBackup(winner.id)
+			}
+
+			for (const loser of losers) {
+				await this.reassignRegistryActForeignKeys(loser.id, winner.id)
+				await db.delete(registryActs).where(eq(registryActs.id, loser.id))
+				removed++
+				this.log.log(
+					`Removed duplicate registry act ${loser.actNumber} (${loser.id.slice(0, 8)}…), kept ${winner.actNumber}`
+				)
+			}
+		}
+
+		return removed
+	}
+
+	/** Drop reserved DocOnChain stamp rows that never received a real meeting populate. */
+	private async purgeUnresolvedDoconchainStampActs(enpUserId: string): Promise<number> {
+		const rows = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enpUserId))
+
+		let removed = 0
+		for (const row of rows) {
+			if (!isUnresolvedDoconchainStampAct(row)) continue
+			// Keep stamps that are the only act for their file (still needed for live ENB numbers).
+			const parsed = parseRegistryActDescription(row.description)
+			const fileId = parsed.documentFileObjectId
+			if (fileId) {
+				const siblings = await this.findRegistryActsForDocument({
+					enpUserId,
+					fileObjectId: fileId,
+					appointmentId: row.appointmentId,
+					doconchainProjectUuid: parsed.doconchainProjectUuid,
+				})
+				const hasFilledSibling = siblings.some(
+					s => s.id !== row.id && !isUnresolvedDoconchainStampAct(s)
+				)
+				if (!hasFilledSibling) continue
+			}
+			await db.delete(registryActs).where(eq(registryActs.id, row.id))
+			removed++
+		}
+		return removed
+	}
+
+	/** Repair acts that stored fee as null/0 (UI showed ₱0). */
+	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
+		const [enpProf] = await db
+			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		const defaultFeePhp =
+			enpProf?.directoryBaseFeePhp !== null &&
+			enpProf?.directoryBaseFeePhp !== undefined &&
+			enpProf.directoryBaseFeePhp > 0
+				? enpProf.directoryBaseFeePhp
+				: 500
+
+		const rows = await db.select().from(registryActs).where(eq(registryActs.enpUserId, enpUserId))
+
+		let updated = 0
+		for (const row of rows) {
+			if (positiveFeePhp(row.feePhp) != null) continue
+			if (isUnresolvedDoconchainStampAct(row)) continue
+
+			let appointmentFee: number | null = null
+			const parsed = parseRegistryActDescription(row.description)
+			if (row.appointmentId && parsed.documentFileObjectId) {
+				const [docLink] = await db
+					.select({ feePhp: appointmentDocuments.feePhp })
+					.from(appointmentDocuments)
+					.where(
+						and(
+							eq(appointmentDocuments.appointmentId, row.appointmentId),
+							eq(appointmentDocuments.fileObjectId, parsed.documentFileObjectId)
+						)
+					)
+					.limit(1)
+				appointmentFee = positiveFeePhp(docLink?.feePhp)
+			}
+
+			const feePhp = resolveRegistryFeePhp({
+				appointmentDocumentFeePhp: appointmentFee,
+				projectDescription: row.description,
+				defaultFeePhp,
+			})
+			await db
+				.update(registryActs)
+				.set({ feePhp, updatedAt: new Date() })
+				.where(eq(registryActs.id, row.id))
+			this.scheduleEnbBackup(row.id)
+			updated++
+		}
+		return updated
+	}
+
+	private async findRegistryActsForDocument(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId?: string | null
+		doconchainProjectUuid?: string | null
+	}): Promise<(typeof registryActs.$inferSelect)[]> {
+		const byId = new Map<string, typeof registryActs.$inferSelect>()
+		const add = (row: typeof registryActs.$inferSelect | null | undefined) => {
+			if (row) byId.set(row.id, row)
+		}
+
+		const appointmentId = args.appointmentId?.trim()
+		if (appointmentId) {
+			add(await this.findRegistryActForAppointmentDocument(appointmentId, args.fileObjectId))
+		}
+
+		const fileMarker = `${MEETING_FILE_DEDUPE_PREFIX}${args.fileObjectId}`
+		const byFile = await db
+			.select()
+			.from(registryActs)
+			.where(
+				and(
+					eq(registryActs.enpUserId, args.enpUserId),
+					like(registryActs.description, `%${fileMarker}%`)
+				)
+			)
+			.orderBy(desc(registryActs.updatedAt))
+		for (const row of byFile) add(row)
+
+		const projectUuid = args.doconchainProjectUuid?.trim()
+		if (projectUuid) {
+			const dcMarker = `${MEETING_DC_DEDUPE_PREFIX}${projectUuid}`
+			const byProject = await db
+				.select()
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, args.enpUserId),
+						like(registryActs.description, `%${dcMarker}%`)
+					)
+				)
+				.orderBy(desc(registryActs.updatedAt))
+			for (const row of byProject) add(row)
+		}
+
+		return [...byId.values()]
+	}
+
+	private async findRegistryActForDocument(args: {
+		enpUserId: string
+		fileObjectId: string
+		appointmentId?: string | null
+		doconchainProjectUuid?: string | null
+	}): Promise<typeof registryActs.$inferSelect | null> {
+		const matches = await this.findRegistryActsForDocument(args)
+		if (!matches.length) return null
+		return this.pickCanonicalRegistryActRow(matches)
+	}
+
+	/**
+	 * Match a registry act to one meeting document on an appointment.
+	 * Never reuse another document's act — multi-document REN/IEN meetings must get one act per file.
+	 */
+	private async findRegistryActForAppointmentDocument(
+		appointmentId: string,
+		documentFileId: string
+	): Promise<typeof registryActs.$inferSelect | null> {
+		const actRows = await db
+			.select()
+			.from(registryActs)
+			.where(eq(registryActs.appointmentId, appointmentId))
+
+		return selectRegistryActRowForMeetingDocument(actRows, documentFileId)
+	}
+
+	/** Map `{appointmentId}:{documentFileId}` → compliance entry label for CTC prefill. */
+	async resolveEntryRequestedLabelsForAppointmentDocuments(
+		pairs: Array<{ appointmentId: string; documentFileId: string }>
+	): Promise<Map<string, string>> {
+		const out = new Map<string, string>()
+		if (pairs.length === 0) return out
+
+		const appointmentIds = [...new Set(pairs.map(p => p.appointmentId).filter(Boolean))]
+		if (appointmentIds.length === 0) return out
+
+		const actRows = await db
+			.select()
+			.from(registryActs)
+			.where(inArray(registryActs.appointmentId, appointmentIds))
+
+		const actsByAppointment = new Map<string, (typeof registryActs.$inferSelect)[]>()
+		for (const row of actRows) {
+			if (!row.appointmentId) continue
+			const list = actsByAppointment.get(row.appointmentId) ?? []
+			list.push(row)
+			actsByAppointment.set(row.appointmentId, list)
+		}
+
+		for (const pair of pairs) {
+			const key = `${pair.appointmentId}:${pair.documentFileId}`
+			if (out.has(key)) continue
+
+			const actRowsForApt = actsByAppointment.get(pair.appointmentId) ?? []
+			if (actRowsForApt.length === 0) continue
+
+			const act = selectRegistryActRowForMeetingDocument(actRowsForApt, pair.documentFileId) ?? null
+			if (!act) continue
+
+			const label = formatEnbEntryRequested({
+				bookNo: act.bookNo,
+				entryNumber: entryNumberForRow(act),
+			})
+			if (label) out.set(key, label)
+		}
+
+		return out
+	}
+
+	private async resolvePaymentStatusesForEnbAccessRequests(
+		rows: Array<{
+			id: string
+			paymentIntentId: string | null
+			requesterPaymentMethod: "cash" | "online" | null
+			joinedStatus: (typeof paymentIntents.$inferSelect)["status"] | null
+		}>
+	): Promise<Map<string, (typeof paymentIntents.$inferSelect)["status"] | null>> {
+		const statusByRequestId = new Map<
+			string,
+			(typeof paymentIntents.$inferSelect)["status"] | null
+		>()
+		for (const row of rows) {
+			statusByRequestId.set(row.id, row.joinedStatus ?? null)
+		}
+
+		const needsSucceededLookup = rows.filter(
+			row =>
+				row.requesterPaymentMethod === "online" && statusByRequestId.get(row.id) !== "succeeded"
+		)
+		if (needsSucceededLookup.length === 0) return statusByRequestId
+
+		const requestIds = needsSucceededLookup.map(row => row.id)
+		const succeededRows = await db
+			.select({ enbAccessRequestId: paymentIntents.enbAccessRequestId })
+			.from(paymentIntents)
+			.where(
+				and(
+					inArray(paymentIntents.enbAccessRequestId, requestIds),
+					eq(paymentIntents.provider, "tlpe"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+
+		for (const row of succeededRows) {
+			if (row.enbAccessRequestId) {
+				statusByRequestId.set(row.enbAccessRequestId, "succeeded")
+			}
+		}
+
+		return statusByRequestId
+	}
+
+	async listEnbAccessRequests(enpUserId: string): Promise<EnbAccessRequest[]> {
+		await this.repairMislinkedEnbAccessRequestEnpIds(enpUserId)
+
+		const rows = await db
+			.select({
+				request: enbAccessRequests,
+				act: registryActs,
+				paymentStatus: paymentIntents.status,
+			})
+			.from(enbAccessRequests)
+			.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.leftJoin(appointments, eq(enbAccessRequests.appointmentId, appointments.id))
+			.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
+			.where(
+				or(
+					eq(enbAccessRequests.enpUserId, enpUserId),
+					eq(registryActs.enpUserId, enpUserId),
+					eq(appointments.enpUserId, enpUserId)
+				)
+			)
+			.orderBy(desc(enbAccessRequests.requestedAt))
+
+		const paymentStatuses = await this.resolvePaymentStatusesForEnbAccessRequests(
+			rows.map(({ request, paymentStatus }) => ({
+				id: request.id,
+				paymentIntentId: request.paymentIntentId,
+				requesterPaymentMethod: request.requesterPaymentMethod,
+				joinedStatus: paymentStatus ?? null,
+			}))
+		)
+
+		return rows.map(({ request, act }) =>
+			this.mapEnbAccessRequestRow(
+				request,
+				act?.title ?? null,
+				act ? entryNumberForRow(act) : null,
+				paymentStatuses.get(request.id) ?? null
+			)
+		)
+	}
+
+	/** Principal CTC rows used appointment.enpUserId; list by registry act owner. */
+	private async repairMislinkedEnbAccessRequestEnpIds(enpUserId: string): Promise<void> {
+		const rows = await db
+			.select({
+				id: enbAccessRequests.id,
+				requestEnpUserId: enbAccessRequests.enpUserId,
+				actEnpUserId: registryActs.enpUserId,
+			})
+			.from(enbAccessRequests)
+			.innerJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.where(eq(registryActs.enpUserId, enpUserId))
+
+		const now = new Date()
+		for (const row of rows) {
+			if (row.requestEnpUserId === row.actEnpUserId) continue
+			await db
+				.update(enbAccessRequests)
+				.set({ enpUserId: row.actEnpUserId, updatedAt: now })
+				.where(eq(enbAccessRequests.id, row.id))
+		}
+	}
+
+	private async assertEnbAccessRequestOwnedByEnp(
+		enpUserId: string,
+		request: typeof enbAccessRequests.$inferSelect
+	): Promise<void> {
+		if (request.registryActId) {
+			await this.loadActRowForEnp(enpUserId, request.registryActId)
+			return
+		}
+		if (request.enpUserId !== enpUserId) {
+			throw new NotFoundException("ENB access request not found")
+		}
+	}
+
+	private assertEnbComplianceForm(compliance: CtcComplianceForm): void {
+		if (compliance.lawEnforcementCourtOrderAttached && !compliance.lawEnforcementNotes?.trim()) {
+			throw new BadRequestException(
+				"Describe the attached court order when the requesting party is law enforcement"
+			)
+		}
+	}
+
+	private normalizeStoredEnbComplianceForm(
+		form: NonNullable<(typeof enbAccessRequests.$inferSelect)["enbComplianceForm"]>
+	): CtcComplianceForm {
+		return {
+			...form,
+			witnessNames: form.witnessNames ?? undefined,
+			lawEnforcementNotes: form.lawEnforcementNotes ?? undefined,
+		}
+	}
+
+	private buildCtcComplianceFallbackFromRequest(
+		request: typeof enbAccessRequests.$inferSelect,
+		act: typeof registryActs.$inferSelect
+	): CtcComplianceForm {
+		const parties = (act.parties ?? []) as { name: string; role: string }[]
+		const principalNames =
+			parties
+				.filter(
+					p => p.role.toLowerCase().includes("principal") || p.role.toLowerCase() === "signer"
+				)
+				.map(p => p.name)
+				.join(", ") ||
+			parties.map(p => p.name).join(", ") ||
+			request.requesterName
+
+		const witnessNames =
+			parties
+				.filter(p => p.role.toLowerCase().includes("witness"))
+				.map(p => p.name)
+				.join(", ") || undefined
+
+		return {
+			requestingPartyIdentityCheck: "E KYC (Liveness and Detection)",
+			notarialActDate: act.executedAt.toISOString().slice(0, 10),
+			documentType: act.title,
+			principalNames: principalNames.trim() || request.requesterName,
+			witnessNames: witnessNames?.trim() || undefined,
+			purposeOfRequest: request.lawfulPurpose,
+			entryRequested: entryNumberForRow(act),
+			lawEnforcementCourtOrderAttached: false,
+			lawEnforcementNotes: undefined,
+			paymentMethod: request.requesterPaymentMethod ?? "cash",
+		}
+	}
+
+	private async resolveCtcComplianceForGrant(
+		request: typeof enbAccessRequests.$inferSelect,
+		enpUserId: string,
+		legacyEnpForm?: CtcComplianceForm
+	): Promise<CtcComplianceForm> {
+		if (request.enbComplianceForm) {
+			return this.normalizeStoredEnbComplianceForm(request.enbComplianceForm)
+		}
+		if (legacyEnpForm) {
+			return legacyEnpForm
+		}
+		if (request.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, request.registryActId)
+			return this.buildCtcComplianceFallbackFromRequest(request, act.row)
+		}
+		throw new BadRequestException(
+			"Requester compliance form is missing on this certified true copy request"
+		)
+	}
+
+	private async assertEnbOnlinePaymentComplete(requestId: string): Promise<void> {
+		const [paid] = await db
+			.select({ id: paymentIntents.id })
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.enbAccessRequestId, requestId),
+					eq(paymentIntents.provider, "tlpe"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.limit(1)
+		if (!paid) {
+			throw new ForbiddenException("Complete online payment before accessing this ENB entry")
+		}
+	}
+
+	async createEnbAccessRequest(
+		enpUserId: string,
+		input: CreateEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		if (!input.registryActId?.trim() && !input.bookNo?.trim()) {
+			throw new BadRequestException("Provide registryActId or bookNo for the ENB entry scope")
+		}
+
+		if (input.registryActId?.trim()) {
+			await this.loadActRowForEnp(enpUserId, input.registryActId.trim())
+		}
+
+		await this.assertFileObjectsExist([
+			input.requesterSignatureFileObjectId,
+			input.identityEvidenceFileObjectId,
+		])
+
+		if (input.enbCompliance.paymentMethod !== "cash") {
+			throw new BadRequestException("Physical ENB access requests must be recorded as cash payment")
+		}
+
+		this.assertEnbComplianceForm(input.enbCompliance)
+
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId,
+				registryActId: input.registryActId?.trim() || null,
+				bookNo: input.bookNo?.trim() || null,
+				certifiedTrueCopy: false,
+				requestMode: "physical",
+				requesterUserId: null,
+				appointmentId: null,
+				documentFileObjectId: null,
+				requestType: input.requestType,
+				requesterName: input.requesterName.trim(),
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.lawfulPurpose.trim(),
+				requesterSignatureImageData: input.requesterSignatureImageData,
+				requesterSignatureFileObjectId: input.requesterSignatureFileObjectId?.trim() || null,
+				identityEvidenceFileObjectId: input.identityEvidenceFileObjectId?.trim() || null,
+				enbComplianceForm: {
+					...input.enbCompliance,
+					witnessNames: input.enbCompliance.witnessNames ?? null,
+					lawEnforcementNotes: input.enbCompliance.lawEnforcementNotes ?? null,
+				},
+				requesterPaymentMethod: input.enbCompliance.paymentMethod,
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create ENB access request")
+
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+		if (row.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, row.registryActId)
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		}
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async createPrincipalCertifiedTrueCopyRequest(
+		clientUserId: string,
+		input: RequestCertifiedTrueCopy
+	): Promise<EnbAccessRequest> {
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+			})
+			.from(appointments)
+			.where(
+				and(eq(appointments.id, input.appointmentId), eq(appointments.clientUserId, clientUserId))
+			)
+			.limit(1)
+		if (!apt) {
+			throw new NotFoundException(
+				"Appointment not found or you are not the client for this session"
+			)
+		}
+		if (apt.status !== "ended") {
+			throw new BadRequestException(
+				"Certified true copy requests are available after the notarization session has ended"
+			)
+		}
+
+		const [docLink] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, input.appointmentId),
+					eq(appointmentDocuments.fileObjectId, input.documentFileId)
+				)
+			)
+			.limit(1)
+		if (!docLink) {
+			throw new NotFoundException("Document not found for this appointment")
+		}
+
+		const act = await this.findRegistryActForAppointmentDocument(
+			input.appointmentId,
+			input.documentFileId
+		)
+		if (!act) {
+			throw new BadRequestException(
+				"The notarial registry entry is not available yet. Contact your notary if this persists."
+			)
+		}
+
+		const [pending] = await db
+			.select({ id: enbAccessRequests.id })
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.requesterUserId, clientUserId),
+					eq(enbAccessRequests.registryActId, act.id),
+					eq(enbAccessRequests.certifiedTrueCopy, true),
+					eq(enbAccessRequests.outcome, "pending")
+				)
+			)
+			.limit(1)
+		if (pending) {
+			throw new BadRequestException(
+				"You already have a pending certified true copy request for this document"
+			)
+		}
+
+		const [client] = await db
+			.select({
+				firstName: clientProfiles.firstName,
+				lastName: clientProfiles.lastName,
+				identityStatus: clientProfiles.identityStatus,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, clientUserId))
+			.limit(1)
+		if (!client) {
+			throw new ForbiddenException("Client profile required to request a certified true copy")
+		}
+		if (client.identityStatus !== "verified") {
+			throw new BadRequestException(
+				"Complete identity verification on your Profile before requesting a certified true copy"
+			)
+		}
+
+		this.assertEnbComplianceForm(input.enbCompliance)
+
+		const requesterName = `${client.firstName} ${client.lastName}`.trim() || "Principal"
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId: act.enpUserId,
+				registryActId: act.id,
+				bookNo: act.bookNo,
+				appointmentId: apt.id,
+				documentFileObjectId: input.documentFileId,
+				requesterUserId: clientUserId,
+				certifiedTrueCopy: true,
+				requestMode: "virtual",
+				requestType: "copy",
+				requesterName,
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.enbCompliance.purposeOfRequest.trim(),
+				requesterPaymentMethod: input.enbCompliance.paymentMethod,
+				requesterSignatureImageData: input.signatureImageData,
+				requesterSignatureFileObjectId: null,
+				identityEvidenceFileObjectId: null,
+				enbComplianceForm: {
+					...input.enbCompliance,
+					witnessNames: input.enbCompliance.witnessNames ?? null,
+					lawEnforcementNotes: input.enbCompliance.lawEnforcementNotes ?? null,
+				},
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create certified true copy request")
+
+		return this.mapEnbAccessRequestRow(row, act.title, entryNumberForRow(act))
+	}
+
+	async lookupEnbEntryForVirtualAccess(
+		input: LookupEnbEntryForAccess
+	): Promise<EnbEntryLookupResult> {
+		const enpUserId = input.enpUserId.trim()
+		const bookNo = input.bookNo.trim()
+		const entryNumber = input.entryNumber?.trim()
+
+		if (!(await this.userHasEnpProfile(enpUserId))) {
+			throw new NotFoundException("Notary not found")
+		}
+
+		const enpName = await this.loadEnpDisplayName(enpUserId)
+
+		if (entryNumber) {
+			const [act] = await db
+				.select()
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.enpUserId, enpUserId),
+						eq(registryActs.bookNo, bookNo),
+						or(eq(registryActs.entryNumber, entryNumber), eq(registryActs.actNumber, entryNumber))
+					)
+				)
+				.limit(1)
+			if (!act) {
+				throw new NotFoundException(
+					"No registry entry matches that book and entry number for this notary"
+				)
+			}
+
+			return {
+				registryActId: act.id,
+				entryNumber: entryNumberForRow(act),
+				bookNo: act.bookNo ?? bookNo,
+				pageNo: act.pageNo,
+				title: act.title,
+				enpName,
+				actType: act.actType,
+				executedAt: toIso(act.executedAt),
+			}
+		}
+
+		const [bookRow] = await db
+			.select({ id: registryActs.id })
+			.from(registryActs)
+			.where(and(eq(registryActs.enpUserId, enpUserId), eq(registryActs.bookNo, bookNo)))
+			.limit(1)
+		if (!bookRow) {
+			throw new NotFoundException("No entries found for that book and notary")
+		}
+
+		return {
+			registryActId: null,
+			entryNumber: null,
+			bookNo,
+			pageNo: null,
+			title: null,
+			enpName,
+			actType: null,
+			executedAt: null,
+		}
+	}
+
+	async createVirtualEnbAccessRequest(
+		requesterUserId: string,
+		input: SubmitVirtualEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		await this.assertFileObjectsExist([input.identityEvidenceFileObjectId])
+
+		await this.assertRequesterIdentityForVirtualEnbAccess(requesterUserId)
+
+		const enpUserId = input.enpUserId.trim()
+		if (!(await this.userHasEnpProfile(enpUserId))) {
+			throw new NotFoundException("Notary not found")
+		}
+		if (requesterUserId === enpUserId) {
+			throw new BadRequestException(
+				"You cannot submit a virtual ENB access request to your own notarial book"
+			)
+		}
+
+		let registryActId = input.registryActId?.trim() || null
+		let bookNo = input.bookNo?.trim() || null
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+
+		if (registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, registryActId)
+			bookNo = act.row.bookNo ?? bookNo
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		} else if (bookNo) {
+			const lookup = await this.lookupEnbEntryForVirtualAccess({
+				enpUserId,
+				bookNo,
+				entryNumber: input.entryNumber?.trim() || undefined,
+			})
+			registryActId = lookup.registryActId
+			bookNo = lookup.bookNo
+			actTitle = lookup.title
+			entryNumber = lookup.entryNumber
+		} else {
+			throw new BadRequestException("Provide a registry entry or book number for this request")
+		}
+
+		if (
+			input.enbCompliance.paymentMethod !== "cash" &&
+			(input.requestMode ?? "virtual") === "physical"
+		) {
+			throw new BadRequestException("Physical ENB access requests must be recorded as cash payment")
+		}
+
+		this.assertEnbComplianceForm(input.enbCompliance)
+
+		const pendingConditions = [
+			eq(enbAccessRequests.requesterUserId, requesterUserId),
+			eq(enbAccessRequests.enpUserId, enpUserId),
+			eq(enbAccessRequests.requestType, input.requestType),
+			eq(enbAccessRequests.certifiedTrueCopy, false),
+			eq(enbAccessRequests.outcome, "pending"),
+		]
+		if (registryActId) {
+			pendingConditions.push(eq(enbAccessRequests.registryActId, registryActId))
+		} else if (bookNo) {
+			pendingConditions.push(
+				eq(enbAccessRequests.bookNo, bookNo),
+				isNull(enbAccessRequests.registryActId)
+			)
+		}
+
+		const [pending] = await db
+			.select({ id: enbAccessRequests.id })
+			.from(enbAccessRequests)
+			.where(and(...pendingConditions))
+			.limit(1)
+		if (pending) {
+			throw new BadRequestException("You already have a pending request for this ENB scope")
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.insert(enbAccessRequests)
+			.values({
+				enpUserId,
+				registryActId,
+				bookNo,
+				certifiedTrueCopy: false,
+				requestMode: input.requestMode ?? "virtual",
+				requesterUserId,
+				appointmentId: null,
+				documentFileObjectId: null,
+				requestType: input.requestType,
+				requesterName: input.requesterName.trim(),
+				requesterAddress: input.requesterAddress.trim(),
+				lawfulPurpose: input.lawfulPurpose.trim(),
+				requesterSignatureImageData: input.signatureImageData,
+				requesterSignatureFileObjectId: null,
+				identityEvidenceFileObjectId: input.identityEvidenceFileObjectId?.trim() || null,
+				enbComplianceForm: {
+					...input.enbCompliance,
+					witnessNames: input.enbCompliance.witnessNames ?? null,
+					lawEnforcementNotes: input.enbCompliance.lawEnforcementNotes ?? null,
+				},
+				requesterPaymentMethod: input.enbCompliance.paymentMethod,
+				outcome: "pending",
+				refusalReason: null,
+				requestedAt: now,
+				decidedAt: null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to create ENB access request")
+
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async listEnbAccessRequestsForRequester(requesterUserId: string): Promise<EnbAccessRequest[]> {
+		const rows = await db
+			.select({
+				request: enbAccessRequests,
+				act: registryActs,
+				paymentStatus: paymentIntents.status,
+			})
+			.from(enbAccessRequests)
+			.leftJoin(registryActs, eq(enbAccessRequests.registryActId, registryActs.id))
+			.leftJoin(paymentIntents, eq(enbAccessRequests.paymentIntentId, paymentIntents.id))
+			.where(eq(enbAccessRequests.requesterUserId, requesterUserId))
+			.orderBy(desc(enbAccessRequests.requestedAt))
+
+		const paymentStatuses = await this.resolvePaymentStatusesForEnbAccessRequests(
+			rows.map(({ request, paymentStatus }) => ({
+				id: request.id,
+				paymentIntentId: request.paymentIntentId,
+				requesterPaymentMethod: request.requesterPaymentMethod,
+				joinedStatus: paymentStatus ?? null,
+			}))
+		)
+
+		return rows.map(({ request, act }) =>
+			this.mapEnbAccessRequestRow(
+				request,
+				act?.title ?? null,
+				act ? entryNumberForRow(act) : null,
+				paymentStatuses.get(request.id) ?? null
+			)
+		)
+	}
+
+	async getGrantedScopedEntryForRequester(
+		requesterUserId: string,
+		requestId: string
+	): Promise<GrantedEnbScopedEntry> {
+		const [request] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(
+				and(
+					eq(enbAccessRequests.id, requestId),
+					eq(enbAccessRequests.requesterUserId, requesterUserId)
+				)
+			)
+			.limit(1)
+		if (!request) throw new NotFoundException("ENB access request not found")
+		if (request.certifiedTrueCopy) {
+			throw new BadRequestException(
+				"Certified true copy access is available through your Signed documents"
+			)
+		}
+		if (request.outcome !== "granted") {
+			throw new BadRequestException("Entry access is only available for granted requests")
+		}
+		if (request.requesterPaymentMethod === "online") {
+			await this.assertEnbOnlinePaymentComplete(request.id)
+		}
+
+		if (request.registryActId) {
+			const [act] = await db
+				.select({
+					id: registryActs.id,
+					actNumber: registryActs.actNumber,
+					entryNumber: registryActs.entryNumber,
+					actType: registryActs.actType,
+					title: registryActs.title,
+					parties: registryActs.parties,
+					executedAt: registryActs.executedAt,
+					bookNo: registryActs.bookNo,
+					pageNo: registryActs.pageNo,
+					documentUrl: registryActs.documentUrl,
+				})
+				.from(registryActs)
+				.where(
+					and(
+						eq(registryActs.id, request.registryActId),
+						eq(registryActs.enpUserId, request.enpUserId)
+					)
+				)
+				.limit(1)
+			if (!act) throw new NotFoundException("Registry entry not found for this request")
+
+			return {
+				requestId: request.id,
+				requestType: request.requestType,
+				bookNo: act.bookNo ?? request.bookNo,
+				entries: [
+					{
+						registryActId: act.id,
+						entryNumber: entryNumberForActFields(act),
+						bookNo: act.bookNo,
+						pageNo: act.pageNo,
+						title: act.title,
+						actType: act.actType,
+						parties: act.parties ?? [],
+						executedAt: act.executedAt.toISOString(),
+						hasDocument: Boolean(act.documentUrl),
+					},
+				],
+			}
+		}
+
+		if (!request.bookNo?.trim()) {
+			throw new BadRequestException("This request has no book or entry scope")
+		}
+
+		const bookRows = await db
+			.select({
+				id: registryActs.id,
+				actType: registryActs.actType,
+				title: registryActs.title,
+				parties: registryActs.parties,
+				executedAt: registryActs.executedAt,
+				bookNo: registryActs.bookNo,
+				pageNo: registryActs.pageNo,
+				documentUrl: registryActs.documentUrl,
+				actNumber: registryActs.actNumber,
+				entryNumber: registryActs.entryNumber,
+			})
+			.from(registryActs)
+			.where(
+				and(eq(registryActs.enpUserId, request.enpUserId), eq(registryActs.bookNo, request.bookNo))
+			)
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.actNumber))
+
+		return {
+			requestId: request.id,
+			requestType: request.requestType,
+			bookNo: request.bookNo,
+			entries: bookRows.map(act => ({
+				registryActId: act.id,
+				entryNumber: entryNumberForActFields(act),
+				bookNo: act.bookNo,
+				pageNo: act.pageNo,
+				title: act.title,
+				actType: act.actType,
+				parties: act.parties ?? [],
+				executedAt: act.executedAt.toISOString(),
+				hasDocument: Boolean(act.documentUrl),
+			})),
+		}
+	}
+
+	async viewGrantedEnbForRequester(
+		requesterUserId: string,
+		input: ViewGrantedEnbInput
+	): Promise<ViewGrantedEnbResult> {
+		const [req] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, input.requestId.trim()))
+			.limit(1)
+		if (!req) throw new NotFoundException("ENB access request not found")
+		if (req.requesterUserId !== requesterUserId) {
+			throw new ForbiddenException("You may only view ENB entries for your own access requests")
+		}
+		if (req.certifiedTrueCopy) {
+			throw new BadRequestException(
+				"Certified true copy requests are fulfilled on the Signed documents page"
+			)
+		}
+		if (req.outcome !== "granted") {
+			throw new BadRequestException("ENB access has not been granted yet")
+		}
+		if (!req.decidedAt) {
+			throw new BadRequestException("This granted request is missing a decision timestamp")
+		}
+
+		const bookNo = req.bookNo?.trim()
+		if (!bookNo) {
+			throw new BadRequestException("This request is not linked to a notarial book")
+		}
+
+		const scope = req.registryActId ? ("entry" as const) : ("book" as const)
+		const conditions = [eq(registryActs.enpUserId, req.enpUserId), eq(registryActs.bookNo, bookNo)]
+		if (req.registryActId) {
+			conditions.push(eq(registryActs.id, req.registryActId))
+		}
+
+		const whereClause = and(...conditions)
+		const [summaryRow] = await db
+			.select({
+				actCount: count(registryActs.id),
+				firstActAt: sql<Date | null>`min(${registryActs.executedAt})`,
+				lastActAt: sql<Date | null>`max(${registryActs.executedAt})`,
+			})
+			.from(registryActs)
+			.where(whereClause)
+
+		const actCount = Number(summaryRow?.actCount ?? 0)
+		if (actCount === 0) {
+			throw new NotFoundException("No registry entries found for this granted access scope")
+		}
+
+		const limit = scope === "entry" ? 1 : input.limit
+		const offset = scope === "entry" ? 0 : input.offset
+
+		const rows = await db
+			.select()
+			.from(registryActs)
+			.where(whereClause)
+			.orderBy(asc(registryActs.executedAt), asc(registryActs.actNumber))
+			.limit(limit)
+			.offset(offset)
+
+		const enpName = await this.loadEnpDisplayName(req.enpUserId)
+		const entryNumber = scope === "entry" && rows[0] ? entryNumberForRow(rows[0]) : null
+
+		return {
+			requestId: req.id,
+			requestType: req.requestType,
+			grantedAt: req.decidedAt.toISOString(),
+			scope,
+			entryNumber,
+			enpUserId: req.enpUserId,
+			enpName,
+			bookNo,
+			actCount,
+			firstActAt: toIso(summaryRow?.firstActAt),
+			lastActAt: toIso(summaryRow?.lastActAt),
+			entries: rows.map(row => ({
+				id: row.id,
+				actNumber: row.actNumber,
+				actType: row.actType,
+				title: row.title,
+				parties: row.parties as { name: string; role: string }[],
+				executedAt: executedAtToIso(row.executedAt),
+				bookNo: row.bookNo,
+				pageNo: row.pageNo,
+				feePhp: row.feePhp,
+				scStatus: row.scStatus,
+				hasDocument: Boolean(row.documentUrl?.trim()),
+			})),
+		}
+	}
+
+	async decideEnbAccessRequest(
+		enpUserId: string,
+		input: DecideEnbAccessRequest
+	): Promise<EnbAccessRequest> {
+		const [existing] = await db
+			.select()
+			.from(enbAccessRequests)
+			.where(eq(enbAccessRequests.id, input.id))
+			.limit(1)
+		if (!existing) throw new NotFoundException("ENB access request not found")
+		await this.assertEnbAccessRequestOwnedByEnp(enpUserId, existing)
+		if (existing.registryActId && existing.enpUserId !== enpUserId) {
+			const { row: act } = await this.loadActRowForEnp(enpUserId, existing.registryActId)
+			await db
+				.update(enbAccessRequests)
+				.set({ enpUserId: act.enpUserId, updatedAt: new Date() })
+				.where(eq(enbAccessRequests.id, existing.id))
+		}
+		if (existing.outcome !== "pending") {
+			throw new BadRequestException("This request has already been decided")
+		}
+		if (input.outcome === "refused" && !input.refusalReason?.trim()) {
+			throw new BadRequestException("Refusal reason is required when denying a request")
+		}
+
+		// When requester chose online payment, require a successful payment intent before granting.
+		if (input.outcome === "granted" && existing.requesterPaymentMethod === "online") {
+			const [paid] = await db
+				.select({ id: paymentIntents.id })
+				.from(paymentIntents)
+				.where(
+					and(
+						eq(paymentIntents.enbAccessRequestId, existing.id),
+						eq(paymentIntents.provider, "tlpe"),
+						eq(paymentIntents.status, "succeeded")
+					)
+				)
+				.limit(1)
+			if (!paid) {
+				throw new BadRequestException(
+					"Online payment must be completed before granting this ENB access request"
+				)
+			}
+		}
+
+		if (input.outcome === "granted" && !input.enpSignatureImageData?.trim()) {
+			throw new BadRequestException(
+				"Electronic Notary Public signature is required before granting ENB access"
+			)
+		}
+
+		const ctcComplianceForGrant =
+			existing.certifiedTrueCopy && input.outcome === "granted"
+				? await this.resolveCtcComplianceForGrant(existing, enpUserId, input.ctcCompliance)
+				: null
+
+		if (ctcComplianceForGrant) {
+			this.assertEnbComplianceForm(ctcComplianceForGrant)
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.update(enbAccessRequests)
+			.set({
+				outcome: input.outcome,
+				refusalReason: input.outcome === "refused" ? (input.refusalReason?.trim() ?? null) : null,
+				enpSignatureImageData:
+					input.outcome === "granted"
+						? (input.enpSignatureImageData?.trim() ?? null)
+						: existing.enpSignatureImageData,
+				ctcComplianceForm: ctcComplianceForGrant
+					? {
+							requestingPartyIdentityCheck:
+								ctcComplianceForGrant.requestingPartyIdentityCheck.trim(),
+							notarialActDate: ctcComplianceForGrant.notarialActDate.trim(),
+							documentType: ctcComplianceForGrant.documentType.trim(),
+							principalNames: ctcComplianceForGrant.principalNames.trim(),
+							witnessNames: ctcComplianceForGrant.witnessNames?.trim() || null,
+							purposeOfRequest: ctcComplianceForGrant.purposeOfRequest.trim(),
+							entryRequested: ctcComplianceForGrant.entryRequested.trim(),
+							lawEnforcementCourtOrderAttached:
+								ctcComplianceForGrant.lawEnforcementCourtOrderAttached,
+							lawEnforcementNotes: ctcComplianceForGrant.lawEnforcementNotes?.trim() || null,
+							paymentMethod: ctcComplianceForGrant.paymentMethod,
+						}
+					: existing.ctcComplianceForm,
+				decidedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(enbAccessRequests.id, input.id))
+			.returning()
+		if (!row) throw new NotFoundException("ENB access request not found")
+
+		let actTitle: string | null = null
+		let entryNumber: string | null = null
+		if (row.registryActId) {
+			const act = await this.loadActRowForEnp(enpUserId, row.registryActId)
+			actTitle = act.row.title
+			entryNumber = entryNumberForRow(act.row)
+		}
+		return this.mapEnbAccessRequestRow(row, actTitle, entryNumber)
+	}
+
+	async getProtestProceedings(
+		enpUserId: string,
+		registryActId: string
+	): Promise<ProtestProceedings | null> {
+		const act = await this.loadActRowForEnp(enpUserId, registryActId)
+		if (act.row.actType !== "protest") {
+			throw new BadRequestException("Protest proceedings apply only to protest act types")
+		}
+		const [row] = await db
+			.select()
+			.from(registryProtestProceedings)
+			.where(eq(registryProtestProceedings.registryActId, registryActId))
+			.limit(1)
+		if (!row) return null
+		return this.mapProtestProceedingsRow(row)
+	}
+
+	async upsertProtestProceedings(
+		enpUserId: string,
+		input: UpsertProtestProceedings
+	): Promise<ProtestProceedings> {
+		const act = await this.loadActRowForEnp(enpUserId, input.registryActId)
+		if (act.row.actType !== "protest") {
+			throw new BadRequestException("Protest proceedings apply only to protest act types")
+		}
+
+		const now = new Date()
+		const values = {
+			demandBy: input.demandBy?.trim() || null,
+			demandWhen: input.demandWhen?.trim() || null,
+			demandWhere: input.demandWhere?.trim() || null,
+			sumDemanded: input.sumDemanded?.trim() || null,
+			presented: input.presented ?? null,
+			presentationNotes: input.presentationNotes?.trim() || null,
+			notices: input.notices ?? [],
+			otherFacts: input.otherFacts?.trim() || null,
+			updatedAt: now,
+		}
+
+		const [row] = await db
+			.insert(registryProtestProceedings)
+			.values({
+				registryActId: input.registryActId,
+				...values,
+				createdAt: now,
+			})
+			.onConflictDoUpdate({
+				target: registryProtestProceedings.registryActId,
+				set: values,
+			})
+			.returning()
+		if (!row) throw new NotFoundException("Failed to save protest proceedings")
+		return this.mapProtestProceedingsRow(row)
+	}
+
+	private mapProtestProceedingsRow(
+		row: typeof registryProtestProceedings.$inferSelect
+	): ProtestProceedings {
+		return {
+			registryActId: row.registryActId,
+			demandBy: row.demandBy,
+			demandWhen: row.demandWhen,
+			demandWhere: row.demandWhere,
+			sumDemanded: row.sumDemanded,
+			presented: row.presented,
+			presentationNotes: row.presentationNotes,
+			notices: row.notices ?? [],
+			otherFacts: row.otherFacts,
+			createdAt: row.createdAt,
+			updatedAt: row.updatedAt,
+		}
+	}
+
+	private mapEnbAccessRequestRow(
+		row: typeof enbAccessRequests.$inferSelect,
+		registryActTitle: string | null,
+		entryNumber: string | null,
+		ctcPaymentStatus: (typeof paymentIntents.$inferSelect)["status"] | null = null
+	): EnbAccessRequest {
+		return {
+			id: row.id,
+			enpUserId: row.enpUserId,
+			registryActId: row.registryActId,
+			bookNo: row.bookNo,
+			requestType: row.requestType,
+			requestMode: row.requestMode ?? null,
+			certifiedTrueCopy: row.certifiedTrueCopy,
+			requesterUserId: row.requesterUserId,
+			appointmentId: row.appointmentId,
+			documentFileObjectId: row.documentFileObjectId,
+			requesterName: row.requesterName,
+			requesterAddress: row.requesterAddress,
+			lawfulPurpose: row.lawfulPurpose,
+			requesterSignatureImageData: row.requesterSignatureImageData ?? null,
+			requesterSignatureFileObjectId: row.requesterSignatureFileObjectId,
+			identityEvidenceFileObjectId: row.identityEvidenceFileObjectId,
+			enbComplianceForm: row.enbComplianceForm
+				? {
+						...row.enbComplianceForm,
+						witnessNames: row.enbComplianceForm.witnessNames ?? undefined,
+						lawEnforcementNotes: row.enbComplianceForm.lawEnforcementNotes ?? undefined,
+					}
+				: null,
+			requesterPaymentMethod: row.requesterPaymentMethod ?? null,
+			paymentIntentId: row.paymentIntentId ?? null,
+			ctcPaymentStatus,
+			outcome: row.outcome,
+			refusalReason: row.refusalReason,
+			enpSignatureImageData: row.enpSignatureImageData ?? null,
+			ctcComplianceForm: row.ctcComplianceForm
+				? {
+						...row.ctcComplianceForm,
+						witnessNames: row.ctcComplianceForm.witnessNames ?? undefined,
+						lawEnforcementNotes: row.ctcComplianceForm.lawEnforcementNotes ?? undefined,
+					}
+				: null,
+			requestedAt: row.requestedAt.toISOString(),
+			decidedAt: row.decidedAt?.toISOString() ?? null,
+			registryActTitle,
+			entryNumber,
+			createdAt: row.createdAt,
+			updatedAt: row.updatedAt,
+		}
+	}
+
+	private async assertFileObjectsExist(fileObjectIds: (string | undefined)[]): Promise<void> {
+		for (const id of fileObjectIds) {
+			const trimmed = id?.trim()
+			if (!trimmed) continue
+			const [file] = await db
+				.select({ id: fileObjects.id })
+				.from(fileObjects)
+				.where(eq(fileObjects.id, trimmed))
+				.limit(1)
+			if (!file) throw new BadRequestException(`File ${trimmed} not found`)
+		}
+	}
+
+	private async loadEnpDisplayName(enpUserId: string): Promise<string> {
+		const [prof] = await db
+			.select({
+				prefix: enpProfiles.prefix,
+				firstName: enpProfiles.firstName,
+				lastName: enpProfiles.lastName,
+				suffix: enpProfiles.suffix,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return prof ? formatEnpPartyName(prof) : "Notary"
+	}
+
+	private async assertRequesterIdentityForVirtualEnbAccess(requesterUserId: string): Promise<void> {
+		const [client] = await db
+			.select({ identityStatus: clientProfiles.identityStatus })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, requesterUserId))
+			.limit(1)
+		if (!client) return
+		if (client.identityStatus !== "verified") {
+			throw new BadRequestException(
+				"Complete identity verification on your Profile before submitting a virtual ENB access request"
+			)
 		}
 	}
 }

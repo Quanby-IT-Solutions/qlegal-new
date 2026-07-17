@@ -1,32 +1,64 @@
+import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AcceptBookingQuote,
 	Appointment,
+	AppointmentListResponse,
+	BookingQuotePaymentStatus,
 	CreateAppointment,
+	CreateBookingQuotePaymentResult,
+	DeclineBookingQuote,
 	DirectorySearchInput,
+	ListAppointmentsInput,
+	ListPendingPrincipalIenQuicksignResponse,
+	MeetingPaymentBrands,
 	NotaryDirectoryEntry,
+	SendBookingQuote,
 } from "@repo/contracts"
 
+import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
+import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
+import { resolveTlpeTransactionIdForAppointment } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
 
-export function useAppointmentsQuery() {
+export const APPOINTMENTS_PAGE_SIZE = 10
+
+export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {}) {
+	const page = input.page ?? 1
+	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
+	const status = input.status
+
 	return useQuery({
 		...api.appointment.list.queryOptions({
+			input: {
+				page,
+				limit,
+				...(status ? { status } : {}),
+			},
 			// Short stale window + poll: when the notary confirms or starts the session, the client list must refresh quickly or "Join meeting" stays hidden.
 			staleTime: 5 * 1000,
-			refetchInterval: 12 * 1000,
-			refetchIntervalInBackground: false,
 			refetchOnWindowFocus: true,
 		}),
+		refetchInterval: () => {
+			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
+			return 12 * 1000
+		},
+		refetchIntervalInBackground: false,
 	})
 }
 
+export function selectAppointmentList(data: unknown): AppointmentListResponse | undefined {
+	if (!data || typeof data !== "object" || !("items" in data)) return undefined
+	return data as AppointmentListResponse
+}
+
 export function useAppointmentQuery(appointmentId: string | undefined) {
-	return useQuery({
+	return useQuery<Appointment>({
 		...api.appointment.get.queryOptions({
 			input: { id: appointmentId ?? "__none__" },
 		}),
@@ -38,8 +70,8 @@ export function useAppointmentQuery(appointmentId: string | undefined) {
 export function useIssueJoinTokenMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 			(orpcClient as any).session.issueJoinToken({ appointmentId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries()
@@ -78,5 +110,321 @@ export function useCreateAppointmentMutation() {
 	})
 }
 
-export type { Appointment }
+export function useSendBookingQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SendBookingQuote) =>
+			(orpcClient as any).appointment.sendBookingQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useAcceptBookingQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AcceptBookingQuote) =>
+			(orpcClient as any).appointment.acceptBookingQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+function bookingQuotePaymentStatusInput(
+	appointmentId: string,
+	opts?: { paymentOptionCode?: string; tlpeTransactionId?: string; syncFromRemote?: boolean }
+) {
+	return {
+		id: appointmentId,
+		...(opts?.paymentOptionCode ? { paymentOptionCode: opts.paymentOptionCode } : {}),
+		...(opts?.tlpeTransactionId ? { tlpeTransactionId: opts.tlpeTransactionId } : {}),
+		...(opts?.syncFromRemote ? { syncFromRemote: true } : {}),
+	}
+}
+
+export type BookingQuotePaymentReturnSynced = {
+	appointmentId: string
+	status: BookingQuotePaymentStatus
+}
+
+/** Write payment status into every cached booking-quote payment query for this appointment. */
+export function patchBookingQuotePaymentStatusCache(
+	queryClient: ReturnType<typeof useQueryClient>,
+	appointmentId: string,
+	data: BookingQuotePaymentStatus
+) {
+	queryClient.setQueriesData(
+		{
+			predicate: query => {
+				const key = JSON.stringify(query.queryKey)
+				return (
+					key.includes("getBookingQuotePaymentStatus") && key.includes(`"id":"${appointmentId}"`)
+				)
+			},
+		},
+		data
+	)
+}
+
+export function useBookingQuotePaymentStatusQuery(
+	appointmentId: string | undefined,
+	options?: {
+		enabled?: boolean
+		paymentOptionCode?: string
+	}
+) {
+	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
+	const input = bookingQuotePaymentStatusInput(appointmentId ?? "__skip__", { paymentOptionCode })
+	return useQuery({
+		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input }),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		placeholderData: previous => previous,
+		staleTime: 0,
+		refetchOnWindowFocus: true,
+		// Let the in-flight TLPE /sync finish — fast polls were cancelling it before DB capture.
+		cancelRefetch: false,
+		refetchInterval: query => {
+			if (query.state.fetchStatus === "fetching") return false
+			return unpaidTlpePaymentPollMs(query.state.data as BookingQuotePaymentStatus | undefined)
+		},
+	})
+}
+
+/** After AltPayNet redirects back with ?payment=return&appointmentId=… */
+export function useBookingQuotePaymentReturnFromAltPayNet(
+	onSynced?: (synced: BookingQuotePaymentReturnSynced) => void,
+	returnPath = "/find-notary"
+) {
+	const queryClient = useQueryClient()
+	const onSyncedRef = React.useRef(onSynced)
+
+	React.useEffect(() => {
+		onSyncedRef.current = onSynced
+	}, [onSynced])
+
+	const refetch = React.useCallback(async () => {
+		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
+		if (!appointmentId) return
+		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
+		const input = bookingQuotePaymentStatusInput(appointmentId, {
+			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+			syncFromRemote: true,
+		})
+		const data = (await queryClient.fetchQuery({
+			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+		})) as BookingQuotePaymentStatus
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
+		await queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+		onSyncedRef.current?.({ appointmentId, status: data })
+	}, [queryClient])
+
+	useTlpePaymentReturnRefetch(refetch, returnPath)
+}
+
+export function useBookingQuotePaymentBrandsQuery(
+	appointmentId: string | undefined,
+	options?: { enabled?: boolean }
+) {
+	return useQuery<MeetingPaymentBrands>({
+		...api.appointment.getBookingQuotePaymentBrands.queryOptions({
+			input: { id: appointmentId ?? "__skip__" },
+		}),
+		enabled: Boolean(appointmentId) && options?.enabled !== false,
+		staleTime: 60 * 1000,
+		retry: 1,
+	})
+}
+
+export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input?: { paymentOptionCode?: string }) =>
+			(orpcClient as any).appointment.createBookingQuotePayment({
+				id: appointmentId,
+				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+			}) as Promise<CreateBookingQuotePaymentResult>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+		},
+	})
+}
+
+export function useCancelAppointmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; reason: string; reasonCode?: string }) =>
+			(orpcClient as any).appointment.cancelAppointment(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useClientCancelPreviewQuery(appointmentId: string, enabled: boolean) {
+	return useQuery({
+		queryKey: ["appointment", "cancel-preview", appointmentId],
+		enabled: enabled && Boolean(appointmentId),
+		queryFn: async () =>
+			(orpcClient as any).appointment.getClientCancelPreview({ id: appointmentId }),
+	})
+}
+
+export function useDeclineBookingQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DeclineBookingQuote) =>
+			(orpcClient as any).appointment.declineBookingQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useVisaSrcIdentityLookupMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (email: string) =>
+			(orpcClient as any).appointment.visaSrcIdentityLookup({
+				id: appointmentId,
+				email,
+			}) as Promise<{ consumerPresent: boolean; idLookupSessionId?: string | null }>,
+	})
+}
+
+export function useVisaSrcInitiateValidationMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: { email: string; idLookupSessionId?: string }) =>
+			(orpcClient as any).appointment.visaSrcInitiateValidation({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				idValidationSessionId: string | null
+				maskedValidationChannel?: string | null
+			}>,
+	})
+}
+
+export function useVisaSrcCompleteValidationMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: { idValidationSessionId: string; otp: string }) =>
+			(orpcClient as any).appointment.visaSrcCompleteValidation({
+				id: appointmentId,
+				...input,
+			}) as Promise<{ idToken: string | null }>,
+	})
+}
+
+export function useVisaSrcEnrollCardMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: {
+			intentId: string
+			srcCorrelationId: string
+			email: string
+			card: {
+				primaryAccountNumber: string
+				panExpirationMonth: string
+				panExpirationYear: string
+				cardSecurityCode: string
+				cardholderFullName: string
+			}
+			acceptedTerms: true
+		}) =>
+			(orpcClient as any).appointment.visaSrcEnrollCard({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				srcDigitalCardId: string
+				panLastFour?: string
+				presentationName?: string
+				pendingEvents?: string[]
+			}>,
+	})
+}
+
+export function useVisaSrcCheckoutMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: {
+			intentId: string
+			srcCorrelationId: string
+			srcDigitalCardId?: string
+			assuranceData?: Record<string, unknown>
+		}) =>
+			(orpcClient as any).appointment.visaSrcCheckout({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				status: "ready" | "step_up_required"
+				stepUpAuth?: { uri: string; uriType?: string } | null
+				checkoutPayload?: Record<string, unknown>
+			}>,
+	})
+}
+
+export function useVisaSrcPrepareProfileMutation(appointmentId: string) {
+	return useMutation({
+		mutationFn: async (input: { srcCorrelationId: string; idToken?: string }) =>
+			(orpcClient as any).appointment.visaSrcPrepareProfile({
+				id: appointmentId,
+				...input,
+			}) as Promise<{
+				srcCorrelationId: string
+				maskedCards: Array<{
+					srcDigitalCardId: string
+					panLastFour?: string
+					presentationName?: string
+				}>
+			}>,
+	})
+}
+
+export function useCompleteVisaSrcPaymentMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			intentId: string
+			srcCorrelationId: string
+			checkoutPayload?: Record<string, unknown>
+			srcDigitalCardId?: string
+			maskedPanLastFour?: string
+			assuranceData?: Record<string, unknown>
+		}) =>
+			(orpcClient as any).appointment.completeVisaSrcPayment({
+				id: appointmentId,
+				...input,
+			}) as Promise<{ approved: boolean; paymentIntentId: string; status: string }>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getBookingQuotePaymentStatus.key({
+					input: { id: appointmentId },
+				}),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
+		},
+	})
+}
+
+export function usePendingPrincipalIenQuicksignQuery(options?: { enabled?: boolean }) {
+	return useQuery<ListPendingPrincipalIenQuicksignResponse>({
+		...api.appointment.listPendingPrincipalIenQuicksign.queryOptions({}),
+		staleTime: 10 * 1000,
+		refetchInterval: 15 * 1000,
+		refetchIntervalInBackground: false,
+		refetchOnWindowFocus: true,
+		enabled: options?.enabled ?? true,
+	})
+}
+
+export type { Appointment, AppointmentListResponse }
 export type { NotaryDirectoryEntry }

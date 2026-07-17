@@ -1,9 +1,11 @@
 import { z } from "zod"
 
+import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
+	ScCommissionStatusEnum,
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
@@ -13,10 +15,24 @@ export const AdminUserSchema = z.object({
 	email: z.string(),
 	name: z.string(),
 	role: UserRoleEnum,
+	complianceAuditAccess: z.boolean(),
 	identityStatus: IdentityStatusEnum,
 	certificateStatus: CertificateStatusEnum,
+	/** ENP certification / QLearn certificate serial number. */
+	certificateId: z.string().nullable().optional(),
+	/** Stored ENP certification / QLearn certificate PDF file object. */
+	certificateFileObjectId: z.string().nullable().optional(),
+	/** ENP only — last known SC commission status (synced or admin override). */
+	scCommissionStatus: ScCommissionStatusEnum.nullable().optional(),
+	/** ENP only — true when `scCommissionStatus` was set manually by admin. */
+	scCommissionStatusAdminOverride: z.boolean().optional(),
 	isActive: z.boolean(),
 	createdAt: z.string(),
+})
+
+export const AdminSetEnpScCommissionStatusSchema = z.object({
+	userId: z.string().min(1),
+	status: ScCommissionStatusEnum,
 })
 
 export const AdminDashboardStatsSchema = z.object({
@@ -55,6 +71,11 @@ export const AdminUpdateUserRoleSchema = z.object({
 	role: UserRoleEnum,
 })
 
+export const AdminSetComplianceAccessSchema = z.object({
+	userId: z.string().min(1),
+	granted: z.boolean(),
+})
+
 export const AdminReviewIdentitySchema = z.object({
 	auditId: z.string(),
 	decision: z.enum(["approve", "reject"]),
@@ -87,6 +108,40 @@ export const AdminMarkPaymentPaidSchema = z.object({
 	paymentIntentId: z.string().min(1),
 })
 
+export const AdminRefundPaymentSchema = z.object({
+	paymentIntentId: z.string().min(1),
+	reason: z.string().min(3).max(500),
+})
+
+export const AdminRefundRequestIdSchema = z.object({
+	requestId: z.string().min(1),
+})
+
+export const AdminRejectRefundRequestSchema = z.object({
+	requestId: z.string().min(1),
+	reason: z.string().min(3).max(500),
+})
+
+export const AdminListRefundRequestsSchema = z.object({
+	status: z.enum(["pending_approval", "all"]).optional(),
+})
+
+export const PaymentRefundOutcomeEnum = z.enum(["succeeded", "pending", "failed"])
+
+/** Result of executing a refund at the payment provider (admin approve or direct refund). */
+export const AdminRefundExecutionResultSchema = z.object({
+	outcome: PaymentRefundOutcomeEnum,
+	message: z.string(),
+	/** True when local dev marked the payment refunded after the provider call failed. */
+	devFallback: z.boolean().optional(),
+	providerStatusCode: z.string().nullable().optional(),
+	providerStatusDescription: z.string().nullable().optional(),
+	paymentIntent: PaymentIntentSchema,
+	refundRequest: PaymentRefundRequestSchema.optional(),
+})
+
+export type AdminRefundExecutionResult = z.infer<typeof AdminRefundExecutionResultSchema>
+
 export const AdminSubOrgCreateSchema = z.object({
 	ownerUserId: z.string().min(1),
 	name: z.string().min(1).max(255),
@@ -98,12 +153,69 @@ export const AdminSubOrgUpdateSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
 })
 
+export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
+
 export const AdminRegistryOversightEntrySchema = z.object({
 	enpUserId: z.string(),
 	enpName: z.string(),
 	totalActs: z.number().int(),
 	pendingScActs: z.number().int(),
+	failedScActs: z.number().int(),
+	lastActivityAt: z.string().nullable(),
+	commissionStatus: AdminCommissionStatusEnum,
 })
+
+export type AdminRegistryOversightEntry = z.infer<typeof AdminRegistryOversightEntrySchema>
+
+export const AdminCancellationAnalyticsInputSchema = z.object({
+	from: z.string().min(1),
+	to: z.string().min(1),
+	cancelledBy: z.enum(["client", "enp", "all"]).default("all"),
+})
+
+export const AdminCancellationReasonBreakdownSchema = z.object({
+	code: z.string(),
+	label: z.string(),
+	cancelledBy: z.enum(["client", "enp"]),
+	count: z.number().int().nonnegative(),
+})
+
+export const AdminCancellationTrendPointSchema = z.object({
+	date: z.string(),
+	clientCount: z.number().int().nonnegative(),
+	enpCount: z.number().int().nonnegative(),
+})
+
+export const AdminCancellationRecentItemSchema = z.object({
+	id: z.string(),
+	title: z.string(),
+	scheduledAt: z.string(),
+	cancelledAt: z.string(),
+	cancelledBy: z.enum(["client", "enp"]),
+	reasonCode: z.string(),
+	reasonLabel: z.string(),
+	reasonText: z.string().nullable(),
+	clientName: z.string().nullable(),
+	enpName: z.string().nullable(),
+})
+
+export const AdminCancellationAnalyticsSchema = z.object({
+	totals: z.object({
+		all: z.number().int().nonnegative(),
+		client: z.number().int().nonnegative(),
+		enp: z.number().int().nonnegative(),
+	}),
+	reasonBreakdown: z.array(AdminCancellationReasonBreakdownSchema),
+	trend: z.array(AdminCancellationTrendPointSchema),
+	recent: z.array(AdminCancellationRecentItemSchema),
+})
+
+export type AdminCancellationAnalyticsInput = z.infer<typeof AdminCancellationAnalyticsInputSchema>
+export type AdminCancellationAnalytics = z.infer<typeof AdminCancellationAnalyticsSchema>
+export type AdminCancellationReasonBreakdown = z.infer<
+	typeof AdminCancellationReasonBreakdownSchema
+>
+export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>

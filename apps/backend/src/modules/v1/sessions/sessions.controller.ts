@@ -6,6 +6,7 @@ import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
+import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 import { MeetingSignersService } from "./meeting-signers.service"
 import { SessionLivenessService } from "./session-liveness.service"
 import { SessionsService } from "./sessions.service"
@@ -27,8 +28,10 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 		// Sessions endpoints should still work based on authenticated session user.
 		return {
 			userId: session.user!.id,
+			sessionId: "unknown",
 			role: "none",
 			subOrgIds: [],
+			complianceAuditAccess: false,
 		}
 	}
 	if (qlegal.userId !== session.user!.id) {
@@ -44,7 +47,8 @@ export class SessionsController {
 	constructor(
 		private readonly service: SessionsService,
 		private readonly sessionLiveness: SessionLivenessService,
-		private readonly meetingSigners: MeetingSignersService
+		private readonly meetingSigners: MeetingSignersService,
+		private readonly meetingEnbSigning: MeetingEnbSigningService
 	) {}
 
 	@Implement(v1.session.list)
@@ -87,7 +91,13 @@ export class SessionsController {
 	async startHostedLiveness(@Session() session: UserSession) {
 		return implement(v1.session.startHostedLiveness).handler(async ({ input }) => {
 			const userId = requireAuthSession(session)
-			return this.sessionLiveness.startHostedLiveness(userId, input.appointmentId)
+			return this.sessionLiveness.startHostedLiveness(
+				userId,
+				input.appointmentId,
+				input.guestInviteToken,
+				input.returnShell ?? "site",
+				input.returnPath
+			)
 		})
 	}
 
@@ -95,7 +105,11 @@ export class SessionsController {
 	async getSessionLivenessStatus(@Session() session: UserSession) {
 		return implement(v1.session.getSessionLivenessStatus).handler(async ({ input }) => {
 			const userId = requireAuthSession(session)
-			return this.sessionLiveness.getSessionLivenessStatus(userId, input.appointmentId)
+			return this.sessionLiveness.getSessionLivenessStatus(
+				userId,
+				input.appointmentId,
+				input.guestInviteToken
+			)
 		})
 	}
 
@@ -106,7 +120,8 @@ export class SessionsController {
 			return this.sessionLiveness.completeSessionLiveness(
 				userId,
 				input.appointmentId,
-				input.transactionId
+				input.transactionId,
+				input.guestInviteToken
 			)
 		})
 	}
@@ -138,6 +153,15 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.inviteSessionGuest)
+	async inviteSessionGuest(@Session() session: UserSession) {
+		return implement(v1.session.inviteSessionGuest).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.inviteSessionGuest(qlegal, input)
+		})
+	}
+
 	@Implement(v1.session.listSessionChat)
 	async listSessionChat(@Session() session: UserSession) {
 		return implement(v1.session.listSessionChat).handler(async ({ input, context }) => {
@@ -153,6 +177,15 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.sendSessionChat(qlegal, input.id, input.body)
+		})
+	}
+
+	@Implement(v1.session.startRecording)
+	async startRecording(@Session() session: UserSession) {
+		return implement(v1.session.startRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.startServerRecording(qlegal, input.id)
 		})
 	}
 
@@ -209,34 +242,6 @@ export class SessionsController {
 		})
 	}
 
-	@Implement(v1.session.generateMeetingDocumentPlotLink)
-	async generateMeetingDocumentPlotLink(@Session() session: UserSession) {
-		return implement(v1.session.generateMeetingDocumentPlotLink).handler(
-			async ({ input, context }) => {
-				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
-				return this.meetingSigners.generateMeetingDocumentPlotLink(
-					qlegal,
-					input.meetingId,
-					input.documentId
-				)
-			}
-		)
-	}
-
-	@Implement(v1.session.markMeetingDocumentPlotted)
-	async markMeetingDocumentPlotted(@Session() session: UserSession) {
-		return implement(v1.session.markMeetingDocumentPlotted).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			const qlegal = resolveQlegalContext(context, session)
-			return this.meetingSigners.markMeetingDocumentPlotted(
-				qlegal,
-				input.meetingId,
-				input.documentId
-			)
-		})
-	}
-
 	@Implement(v1.session.initiateMeetingSigning)
 	async initiateMeetingSigning(@Session() session: UserSession) {
 		return implement(v1.session.initiateMeetingSigning).handler(async ({ input, context }) => {
@@ -247,8 +252,7 @@ export class SessionsController {
 				input.meetingId,
 				input.documentId,
 				input.email,
-				input.projectUuid,
-				input.isPlotting
+				input.projectUuid
 			)
 		})
 	}
@@ -269,12 +273,80 @@ export class SessionsController {
 		)
 	}
 
+	@Implement(v1.session.generateMeetingDocumentPlotLink)
+	async generateMeetingDocumentPlotLink(@Session() session: UserSession) {
+		return implement(v1.session.generateMeetingDocumentPlotLink).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.generateMeetingDocumentPlotLink(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
+	@Implement(v1.session.markMeetingDocumentPlotComplete)
+	async markMeetingDocumentPlotComplete(@Session() session: UserSession) {
+		return implement(v1.session.markMeetingDocumentPlotComplete).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingSigners.markMeetingDocumentPlotComplete(
+					qlegal,
+					input.meetingId,
+					input.documentId
+				)
+			}
+		)
+	}
+
 	@Implement(v1.session.markSignedForCurrentUser)
 	async markSignedForCurrentUser(@Session() session: UserSession) {
 		return implement(v1.session.markSignedForCurrentUser).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.meetingSigners.markSignedForCurrentUser(qlegal, input.meetingId, input.documentId)
+		})
+	}
+
+	@Implement(v1.session.getMeetingEnbSigningStatus)
+	async getMeetingEnbSigningStatus(@Session() session: UserSession) {
+		return implement(v1.session.getMeetingEnbSigningStatus).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingEnbSigning.getStatus(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.startMeetingEnbSigning)
+	async startMeetingEnbSigning(@Session() session: UserSession) {
+		return implement(v1.session.startMeetingEnbSigning).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingEnbSigning.startEnbSigning(qlegal, input.meetingId)
+		})
+	}
+
+	@Implement(v1.session.listMeetingEnbSignatureRequests)
+	async listMeetingEnbSignatureRequests(@Session() session: UserSession) {
+		return implement(v1.session.listMeetingEnbSignatureRequests).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.meetingEnbSigning.listRequests(qlegal, input.meetingId)
+			}
+		)
+	}
+
+	@Implement(v1.session.signMeetingEnbEntry)
+	async signMeetingEnbEntry(@Session() session: UserSession) {
+		return implement(v1.session.signMeetingEnbEntry).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.meetingEnbSigning.signEntry(qlegal, input)
 		})
 	}
 }

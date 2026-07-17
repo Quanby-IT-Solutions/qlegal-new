@@ -15,6 +15,10 @@ function configureBodyParser(app: INestApplication): void {
 	const httpAdapter = app.getHttpAdapter()
 	httpAdapter.use(
 		express.json({
+			// Include `application/*+json` so webhook payloads (e.g. LiveKit sends
+			// `application/webhook+json`) are parsed and their raw bytes captured for
+			// signature verification. Default express.json only matches `application/json`.
+			type: ["application/json", "application/*+json"],
 			verify: (req: Request, _res, buf: Buffer) => {
 				req.rawBody = buf
 			},
@@ -29,7 +33,11 @@ function configureBodyParser(app: INestApplication): void {
  */
 export function configureCors(app: INestApplication): void {
 	const origins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
-	app.enableCors({ origin: origins, credentials: true })
+	app.enableCors({
+		origin: origins,
+		credentials: true,
+		exposedHeaders: ["X-Qlegal-Document-Password"],
+	})
 	logger.log(`CORS enabled for origins: ${origins.join(", ")}`)
 }
 

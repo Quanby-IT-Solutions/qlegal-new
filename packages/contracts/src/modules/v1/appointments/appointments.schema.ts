@@ -1,7 +1,12 @@
 import { z } from "zod"
 
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
+import {
+	PaymentRefundRequestStatusEnum,
+	PaymentSettlementFieldsSchema,
+} from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -12,6 +17,29 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 ])
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
+
+/** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
+export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
+
+/** Online payment released when an ENP cancels — reusable on a future quote. */
+export const AppointmentReleasedPaymentCreditSchema = z.object({
+	amountPhp: z.number().int().nonnegative(),
+	status: z.enum(["on_hold", "applied"]).default("on_hold"),
+	/** Set when status is applied — the appointment that consumed this credit. */
+	appliedToAppointmentId: z.string().optional(),
+	appliedToAppointmentTitle: z.string().optional(),
+	appliedAt: z.string().optional(),
+	...PaymentSettlementFieldsSchema.shape,
+})
+
+/** Saved payment credit applied to a new booking (from a prior ENP cancellation). */
+export const AppointmentAppliedSavedPaymentCreditSchema = z.object({
+	amountPhp: z.number().int().nonnegative(),
+	releasedFromAppointmentId: z.string().nullable().optional(),
+	releasedFromAppointmentTitle: z.string().nullable().optional(),
+	appliedAt: z.string().nullable().optional(),
+	...PaymentSettlementFieldsSchema.shape,
+})
 
 export const AppointmentSchema = z.object({
 	id: z.string(),
@@ -31,11 +59,34 @@ export const AppointmentSchema = z.object({
 	notes: z.string().nullable(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
-	kind: z.enum(["standard", "quicksign"]).default("standard"),
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	kind: z.enum(["standard", "quicksign", "commission_hearing"]).default("standard"),
 	declineReason: z.string().nullable().optional(),
+	cancelledBy: z.enum(["client", "enp"]).nullable().optional(),
+	/** Stable cancel-reason code for analytics; free-text remains in declineReason. */
+	cancelReasonCode: z.string().nullable().optional(),
+	/** Set when ENP sends a per-document booking quote. */
+	quoteSentAt: z.string().nullable().optional(),
+	quoteNotes: z.string().nullable().optional(),
+	/** Sum of quoted document fees (PHP), when a quote was sent. */
+	quoteTotalPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Set when the client accepts the booking quote (cash or online). */
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** Set when the appointment is confirmed (quote accepted or ENP approval). */
+	confirmedAt: z.string().nullable().optional(),
 	documentsCount: z.number().int().nonnegative(),
 	canStart: z.boolean(),
 	canRejoin: z.boolean(),
+	/** Section 4: principal e-sign phase on the ENB before session may end. */
+	enbSigningStatus: z.enum(["not_started", "active", "completed"]).default("not_started"),
+	enbSigningStartedAt: z.string().nullable().optional(),
+	enbSigningCompletedAt: z.string().nullable().optional(),
+	/** Latest refund request for this appointment (client cancel + online payment). */
+	refundRequestStatus: PaymentRefundRequestStatusEnum.nullable().optional(),
+	/** Saved online payment after ENP cancellation (not refunded; apply on a future quote). */
+	releasedPaymentCredit: AppointmentReleasedPaymentCreditSchema.nullable().optional(),
+	/** Present when this appointment was paid using saved credit from a cancelled booking. */
+	appliedSavedPaymentCredit: AppointmentAppliedSavedPaymentCreditSchema.nullable().optional(),
 	...TimestampFields,
 })
 
@@ -51,8 +102,19 @@ export const CreateAppointmentSchema = z.object({
 	notes: z.string().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
-	/** File IDs already uploaded as `appointment_attachment` in `qlegal-documents` */
-	documentFileIds: z.array(z.string().min(1)).max(20).optional().default([]),
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
+	/** ENP-configured document type IDs selected by the client (1+ required). */
+	documentTypeIds: z.array(z.string().min(1)).min(1).max(10),
+	/** PDFs uploaded at booking (via `/files/for-notary`). At least one required. */
+	bookingDocuments: z
+		.array(
+			z.object({
+				fileObjectId: z.string().min(1),
+				displayName: z.string().min(1).optional(),
+			})
+		)
+		.min(1)
+		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
 	bookingInviteToken: z.string().min(8).optional(),
 })
@@ -61,11 +123,67 @@ export const AppointmentIdSchema = z.object({
 	id: z.coerce.string(),
 })
 
+export const GetMeetingPaymentStatusInputSchema = AppointmentIdSchema.extend({
+	/** TLPE brand label for MDR preview before checkout is created. */
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const ListAppointmentsInputSchema = PaginationInputSchema.extend({
+	status: AppointmentStatusEnum.optional(),
+})
+
+/** Per-status totals for inbox tabs (independent of the current page filter). */
+export const AppointmentStatusCountsSchema = z.object({
+	all: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+	quote_sent: z.number().int().nonnegative(),
+	confirmed: z.number().int().nonnegative(),
+	in_session: z.number().int().nonnegative(),
+	ended: z.number().int().nonnegative(),
+	declined: z.number().int().nonnegative(),
+	cancelled: z.number().int().nonnegative(),
+})
+
+/** Client wallet: online payments on hold after ENP cancellation (reusable on next quote). */
+export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSchema.extend({
+	/** Sum of all detached meeting payments on hold (when more than one ENP cancel). */
+	totalAmountPhp: z.number().int().nonnegative(),
+})
+
+/** ENP dashboard: notarized instruments grouped by document type (dropdown / booked type). */
+export const EnpDocumentTypeOverviewItemSchema = z.object({
+	key: z.string(),
+	label: z.string(),
+	value: z.number().int().nonnegative(),
+})
+
+export const EnpDocumentTypeOverviewSchema = z.object({
+	items: z.array(EnpDocumentTypeOverviewItemSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AppointmentListResponseSchema = z.object({
+	items: z.array(AppointmentSchema),
+	meta: PaginatedResponseMeta,
+	statusCounts: AppointmentStatusCountsSchema,
+	/** Present for client sessions when the user has reusable payment credit. */
+	savedPaymentCredit: ClientSavedPaymentCreditSchema.nullable().optional(),
+	/** ENP dashboard: notarized instruments grouped by principal document type. */
+	documentTypeOverview: EnpDocumentTypeOverviewSchema.optional(),
+})
+
 export const MeetingDocumentTypePresetEnum = z.enum([
 	"SIGNATURE_WITNESSING",
 	"JURAT",
 	"AFFIRMATION",
 ])
+
+export const AppointmentBookedDocumentTypeSchema = z.object({
+	/** ENP document type id selected at booking */
+	id: z.string(),
+	name: z.string(),
+	pricePhpSnapshot: z.number().int().positive(),
+})
 
 export const AppointmentAttachmentSchema = z.object({
 	/** Synthetic id for stable React keys */
@@ -75,12 +193,35 @@ export const AppointmentAttachmentSchema = z.object({
 	linkedAt: z.string(),
 	/** From storage key when available */
 	documentName: z.string().optional(),
-	/** Preset code or custom act type label */
+	/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
 	documentType: z.string().optional(),
+	/** Notarial act for this instrument */
+	notarizationType: AppointmentNotarizationTypeEnum.optional(),
+	/** Booked ENP service type this instrument belongs to */
+	enpDocumentTypeId: z.string().optional(),
 	sizeBytes: z.number().int().nonnegative().optional(),
 	/** Latest meeting signing project for this file (ENP-owned), when present */
 	quicksignProjectId: z.string().nullable().optional(),
 	doconchainProjectUuid: z.string().nullable().optional(),
+	/** User id of who uploaded the file (ENP or principal). */
+	uploadedByUserId: z.string().optional(),
+	/** True when the upload originated from the principal/client during a session. */
+	uploadedByPrincipal: z.boolean().optional(),
+	/** Notarial fee in PHP when set by the ENP. */
+	feePhp: z.number().int().positive().optional(),
+	/** Live vs pre-signed when a QuickSign project or review link applies. */
+	signingMode: SigningModeEnum.optional(),
+})
+
+export const MeetingRecordingSchema = z.object({
+	id: z.string(),
+	appointmentId: z.string(),
+	appointmentTitle: z.string(),
+	fileObjectId: z.string(),
+	mimeType: z.string(),
+	linkedAt: z.string(),
+	fileName: z.string(),
+	sizeBytes: z.number().int().nonnegative().optional(),
 })
 
 export const LinkMeetingDocumentInputSchema = z
@@ -88,15 +229,310 @@ export const LinkMeetingDocumentInputSchema = z
 		id: z.coerce.string(),
 		fileObjectId: z.string().min(1),
 		documentName: z.string().min(1).max(255),
-		documentType: z.string().min(1).max(120),
+		/** Instrument title from Document type dropdown (e.g. Affidavit of Loss) */
+		documentType: z.string().min(1).max(255),
+		enpDocumentTypeId: z.string().min(1).optional(),
+		feePhp: z.number().int().positive(),
 	})
 	.strict()
+
+export const CreateMeetingDocumentProjectInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+		feePhp: z.number().int().positive().optional(),
+		/** Password for the completed signed PDF (DocOnChain `document_password`). */
+		documentPassword: z.string().min(1).max(128).optional(),
+	})
+	.strict()
+
+export const MeetingDocumentFileInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+	})
+	.strict()
+
+export const LinkMeetingRecordingInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+		fileName: z.string().min(1).max(255),
+	})
+	.strict()
+
+export const DeleteMeetingRecordingInputSchema = z
+	.object({
+		id: z.coerce.string(),
+		fileObjectId: z.string().min(1),
+	})
+	.strict()
+
+export const UpdateMeetingDocumentFeeInputSchema = MeetingDocumentFileInputSchema.extend({
+	feePhp: z.number().int().positive(),
+}).strict()
+
+export const DeleteMeetingDocumentResultSchema = z.object({
+	ok: z.literal(true),
+	fileObjectId: z.string(),
+})
+
+export const MeetingFeeBreakdownSchema = z.object({
+	notarialFeePhp: z.number().int().nonnegative(),
+	convenienceFeePhp: z.number().int().nonnegative(),
+	processingFeePhp: z.number().int().nonnegative(),
+	vatPhp: z.number().int().nonnegative(),
+	totalPhp: z.number().int().nonnegative(),
+	/** AltPayNet MDR label shown beside processing fee (e.g. "QR Ph · ₱15 flat"). */
+	processingFeeLabel: z.string().optional(),
+})
+
+export const MeetingPaymentStatusSchema = z.object({
+	appointmentId: z.string(),
+	required: z.boolean(),
+	totalFeePhp: z.number().int().nonnegative(),
+	breakdown: MeetingFeeBreakdownSchema,
+	paid: z.boolean(),
+	paymentIntentId: z.string().nullable(),
+	status: z
+		.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"])
+		.nullable(),
+	qrCode: z.string().nullable(),
+	checkoutUrl: z.string().nullable(),
+	/** True when document fees changed after the QR was generated; client must refresh payment. */
+	qrStale: z.boolean().optional(),
+	/** Active or intent payment provider for meeting session fees. */
+	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src"]).optional(),
+	/** True in local dev when HitPay sandbox is configured (QRPH checkout may not complete). */
+	sandboxTestMode: z.boolean().optional(),
+	/** True in local dev when TLPE test API is configured. */
+	tlpeTestMode: z.boolean().optional(),
+	/** TLPE brand label used for the active payment link, when known. */
+	selectedPaymentBrand: z.string().nullable().optional(),
+	/** Visa Click to Pay bootstrap when checkoutProcess is visa_click_to_pay. */
+	visaSrcCheckout: z
+		.object({
+			intentId: z.string(),
+			amountPhp: z.number().int().positive(),
+			currency: z.string(),
+			srcClientId: z.string(),
+			srcDpaId: z.string(),
+			srcCorrelationId: z.string(),
+			consumerEmail: z.string().nullable(),
+			consumerName: z.string().nullable(),
+			devSimulate: z.boolean(),
+			liveApi: z.boolean().optional(),
+		})
+		.nullable()
+		.optional(),
+	...PaymentSettlementFieldsSchema.shape,
+	/** Client credit from a prior ENP-cancelled booking (PHP), still on T+3 hold. */
+	reusablePaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Set when payment succeeded via saved credit from a prior ENP cancellation. */
+	paidWithSavedPaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** QLegal Wallet amount already applied to this quote (partial pay-the-difference). */
+	walletAppliedPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Remaining online amount due after wallet apply (equals totalFeePhp when no wallet applied). */
+	amountDuePhp: z.number().int().nonnegative().optional(),
+	/** Set when fees were committed as cash at quote acceptance. */
+	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
+	/** True while TLPE /sync runs in the background (status response is not blocked). */
+	remoteSyncPending: z.boolean().optional(),
+	/** True when dev payment simulation (skip real charge) is available for REN session fees. */
+	devSimulateEnabled: z.boolean().optional(),
+})
+
+export const CreateMeetingPaymentResultSchema = MeetingPaymentStatusSchema.extend({
+	paymentIntentId: z.string(),
+	status: z.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"]),
+})
+
+export const TlpeBrandCheckoutProcessEnum = z.enum([
+	"tlpe_hosted_checkout",
+	"ewallet_redirect",
+	"card_checkout",
+	"easy_payment_link_selector",
+	"visa_click_to_pay",
+])
+
+export const TlpeIntegrationProcessEnum = z.enum([
+	"checkout",
+	"direct_payment",
+	"easy_payment_link",
+])
+
+export const TlpePaymentBrandSchema = z.object({
+	code: z.string(),
+	label: z.string(),
+	image: z.string().url().optional(),
+	checkoutProcess: TlpeBrandCheckoutProcessEnum,
+	processSummary: z.string(),
+	clientSteps: z.array(z.string()),
+})
+
+export const MeetingPaymentBrandsSchema = z.object({
+	integrationProcess: TlpeIntegrationProcessEnum,
+	brands: z.array(TlpePaymentBrandSchema),
+})
+
+export const CreateMeetingPaymentInputSchema = AppointmentIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
+})
 
 export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),
 	status: AppointmentStatusEnum,
 	declineReason: z.string().min(1).optional(),
+	/** Preset cancel/decline reason code when status is cancelled or declined. */
+	reasonCode: z.string().min(1).max(64).optional(),
 })
+
+export const BookingQuoteLineItemSchema = z.object({
+	fileObjectId: z.string().min(1),
+	notarizationType: AppointmentNotarizationTypeEnum,
+	feePhp: z.number().int().positive(),
+	enpDocumentTypeId: z.string().min(1).optional(),
+})
+
+export const SendBookingQuoteSchema = AppointmentIdSchema.extend({
+	notes: z.string().max(2000).optional(),
+	lineItems: z.array(BookingQuoteLineItemSchema).min(1).max(20),
+})
+
+export const DeclineBookingQuoteSchema = AppointmentIdSchema.extend({
+	declineReason: z.string().min(1).max(2000),
+})
+
+export const CancelAppointmentSchema = AppointmentIdSchema.extend({
+	reason: z.string().min(1).max(2000),
+	/** Preset cancel reason code (e.g. schedule_conflict); defaults to other when omitted. */
+	reasonCode: z.string().min(1).max(64).optional(),
+})
+
+export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
+
+export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
+
+export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
+	paymentMethod: BookingPaymentMethodEnum.optional(),
+})
+
+export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
+	/** Bypass TLPE sync throttle after AltPayNet browser return. */
+	syncFromRemote: z.coerce.boolean().optional(),
+	/** TLPE gateway transaction id from hosted checkout return URL. */
+	tlpeTransactionId: z.string().min(1).optional(),
+})
+
+export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
+	paymentOptionCode: z.string().min(1).optional(),
+})
+
+export const VisaSrcIdentityLookupInputSchema = AppointmentIdSchema.extend({
+	email: z.string().email(),
+})
+
+export const VisaSrcIdentityLookupResultSchema = z.object({
+	consumerPresent: z.boolean(),
+	idLookupSessionId: z.string().nullable().optional(),
+})
+
+export const VisaSrcInitiateValidationInputSchema = AppointmentIdSchema.extend({
+	email: z.string().email(),
+	idLookupSessionId: z.string().min(1).optional(),
+})
+
+export const VisaSrcInitiateValidationResultSchema = z.object({
+	idValidationSessionId: z.string().nullable(),
+	maskedValidationChannel: z.string().nullable().optional(),
+})
+
+export const VisaSrcCompleteValidationInputSchema = AppointmentIdSchema.extend({
+	idValidationSessionId: z.string().min(1),
+	otp: z.string().min(4).max(12),
+})
+
+export const VisaSrcCompleteValidationResultSchema = z.object({
+	idToken: z.string().nullable(),
+})
+
+export const VisaSrcPrepareProfileInputSchema = AppointmentIdSchema.extend({
+	srcCorrelationId: z.string().min(1),
+	idToken: z.string().min(1),
+})
+
+export const VisaSrcMaskedCardSchema = z.object({
+	srcDigitalCardId: z.string(),
+	panLastFour: z.string().optional(),
+	presentationName: z.string().optional(),
+})
+
+export const VisaSrcPrepareProfileResultSchema = z.object({
+	srcCorrelationId: z.string(),
+	maskedCards: z.array(VisaSrcMaskedCardSchema),
+})
+
+export const VisaSrcCardDetailsInputSchema = z.object({
+	primaryAccountNumber: z.string().min(12).max(19),
+	panExpirationMonth: z.string().min(1).max(2),
+	panExpirationYear: z.string().min(2).max(4),
+	cardSecurityCode: z.string().min(3).max(4),
+	cardholderFullName: z.string().min(2).max(120),
+})
+
+export const VisaSrcEnrollCardInputSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1),
+	srcCorrelationId: z.string().min(1),
+	email: z.string().email(),
+	card: VisaSrcCardDetailsInputSchema,
+	acceptedTerms: z.literal(true),
+})
+
+export const VisaSrcEnrollCardResultSchema = z.object({
+	srcDigitalCardId: z.string(),
+	panLastFour: z.string().optional(),
+	presentationName: z.string().optional(),
+	pendingEvents: z.array(z.string()).optional(),
+})
+
+export const VisaSrcCheckoutInputSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1),
+	srcCorrelationId: z.string().min(1),
+	srcDigitalCardId: z.string().min(1).optional(),
+	assuranceData: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const VisaSrcCheckoutResultSchema = z.object({
+	status: z.enum(["ready", "step_up_required"]),
+	stepUpAuth: z
+		.object({
+			uri: z.string().url(),
+			uriType: z.string().optional(),
+		})
+		.nullable()
+		.optional(),
+	checkoutPayload: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const CompleteVisaSrcPaymentInputSchema = AppointmentIdSchema.extend({
+	intentId: z.string().min(1),
+	srcCorrelationId: z.string().min(1),
+	checkoutPayload: z.record(z.string(), z.unknown()).optional(),
+	srcDigitalCardId: z.string().min(1).optional(),
+	maskedPanLastFour: z.string().min(4).max(4).optional(),
+	assuranceData: z.record(z.string(), z.unknown()).optional(),
+})
+
+export const CompleteVisaSrcPaymentResultSchema = z.object({
+	approved: z.boolean(),
+	paymentIntentId: z.string(),
+	status: z.enum(["pending", "processing", "succeeded", "failed", "refunded", "cancelled"]),
+})
+
+/** Same shape as meeting payment status — used while quote is open. */
+export const BookingQuotePaymentStatusSchema = MeetingPaymentStatusSchema
+export const CreateBookingQuotePaymentResultSchema = CreateMeetingPaymentResultSchema
 
 export const DirectorySearchSchema = z.object({
 	city: z.string().optional(),
@@ -137,10 +573,51 @@ export const RotateBookingInviteResponseSchema = z.object({
 	expiresAt: z.string(),
 })
 
+/** Pending IEN QuickSign document signature for the current user (principal or witness). */
+export const PendingPrincipalIenQuicksignSchema = z.object({
+	appointmentId: z.string(),
+	documentFileId: z.string(),
+	documentTitle: z.string(),
+	enpName: z.string(),
+	scheduledAt: z.string(),
+	signerRole: z.enum(["principal", "witness"]),
+	/** True when prior signers in the turn order have finished. */
+	canSignNow: z.boolean(),
+	appointmentStatus: AppointmentStatusEnum,
+})
+
+export const ListPendingPrincipalIenQuicksignResponseSchema = z.object({
+	items: z.array(PendingPrincipalIenQuicksignSchema),
+})
+
+export type AppointmentBookedDocumentType = z.infer<typeof AppointmentBookedDocumentTypeSchema>
 export type AppointmentAttachment = z.infer<typeof AppointmentAttachmentSchema>
+export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
+export type ClientSavedPaymentCredit = z.infer<typeof ClientSavedPaymentCreditSchema>
+export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
+export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>
+export type BookingQuoteLineItem = z.infer<typeof BookingQuoteLineItemSchema>
+export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
+export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
+export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
+export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
+export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
+export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
 export type DirectorySearchInput = z.infer<typeof DirectorySearchSchema>
 export type NotaryDirectoryEntry = z.infer<typeof NotaryDirectoryEntrySchema>
 export type ResolvedBookingInvite = z.infer<typeof ResolvedBookingInviteSchema>
+export type MeetingFeeBreakdown = z.infer<typeof MeetingFeeBreakdownSchema>
+export type MeetingPaymentStatus = z.infer<typeof MeetingPaymentStatusSchema>
+export type CreateMeetingPaymentResult = z.infer<typeof CreateMeetingPaymentResultSchema>
+export type TlpePaymentBrand = z.infer<typeof TlpePaymentBrandSchema>
+export type MeetingPaymentBrands = z.infer<typeof MeetingPaymentBrandsSchema>
+export type PendingPrincipalIenQuicksign = z.infer<typeof PendingPrincipalIenQuicksignSchema>
+export type ListPendingPrincipalIenQuicksignResponse = z.infer<
+	typeof ListPendingPrincipalIenQuicksignResponseSchema
+>
+export type EnpDocumentTypeOverviewItem = z.infer<typeof EnpDocumentTypeOverviewItemSchema>
+export type EnpDocumentTypeOverview = z.infer<typeof EnpDocumentTypeOverviewSchema>

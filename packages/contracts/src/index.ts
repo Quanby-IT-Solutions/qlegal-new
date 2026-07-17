@@ -8,55 +8,401 @@ export * from "./contracts.js"
 
 // Re-export useful types from @orpc packages for convenience
 export type { ContractRouter } from "@orpc/contract"
+export {
+	CONTRACT_COPILOT_DISCLAIMER,
+	ContractCopilotAlternativeSchema,
+	ChatContractCopilotAttachmentSchema,
+	ContractCopilotDisclaimerResultSchema,
+	ContractCopilotFindingSchema,
+	ContractCopilotIntentSchema,
+	ContractCopilotRiskSchema,
+	ContractCopilotToneSchema,
+	ChatContractCopilotHistoryMessageSchema,
+	ChatContractCopilotInputSchema,
+	ChatContractCopilotResultSchema,
+	CreateContractCopilotInputSchema,
+	CreateContractCopilotResultSchema,
+	ReviewContractCopilotInputSchema,
+	ReviewContractCopilotResultSchema,
+	ReviseContractCopilotInputSchema,
+	ReviseContractCopilotResultSchema,
+	SuggestContractCopilotInputSchema,
+	SuggestContractCopilotResultSchema,
+} from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export type {
+	ContractCopilotAlternative,
+	ContractCopilotFinding,
+	ContractCopilotIntent,
+	ContractCopilotRisk,
+	ContractCopilotTone,
+	ChatContractCopilotAttachment,
+	ChatContractCopilotHistoryMessage,
+	ChatContractCopilotInput,
+	ChatContractCopilotResult,
+	CreateContractCopilotInput,
+	CreateContractCopilotResult,
+	ReviewContractCopilotInput,
+	ReviewContractCopilotResult,
+	ReviseContractCopilotInput,
+	ReviseContractCopilotResult,
+	SuggestContractCopilotInput,
+	SuggestContractCopilotResult,
+} from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export type {
+	LegalTemplateDraft,
+	TemplateId,
+} from "./modules/v1/legal-templates/legal-templates.schema.js"
+export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
 	Appointment,
 	AppointmentAttachment,
+	AppointmentBookedDocumentType,
+	AppointmentListResponse,
+	ClientSavedPaymentCredit,
+	AppointmentStatusCounts,
+	MeetingRecording,
 	MeetingDocumentTypePreset,
 	CreateAppointment,
+	AcceptBookingQuote,
+	BookingQuotePaymentStatus,
+	CancelAppointment,
+	CreateBookingQuotePaymentResult,
+	DeclineBookingQuote,
+	SendBookingQuote,
+	BookingQuoteLineItem,
 	DirectorySearchInput,
+	EnpDocumentTypeOverview,
+	ListAppointmentsInput,
+	ListPendingPrincipalIenQuicksignResponse,
 	NotaryDirectoryEntry,
+	PendingPrincipalIenQuicksign,
 	ResolvedBookingInvite,
+	MeetingFeeBreakdown,
+	MeetingPaymentStatus,
+	CreateMeetingPaymentResult,
+	TlpePaymentBrand,
+	MeetingPaymentBrands,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
 	MeetingDocumentTypePresetEnum,
+	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
-export type { Conversation, Message, SendMessage } from "./modules/v1/messages/messages.schema.js"
 export type {
-	DocoChainPlotLinkResult,
+	Conversation,
+	DmPeer,
+	DmPeerProfile,
+	GetMessagesInput,
+	Message,
+	MessageListResponse,
+	PublicMessageFilterTerm,
+	SearchDmPeersInput,
+	SendMessage,
+} from "./modules/v1/messages/messages.schema.js"
+export {
+	DM_MESSAGE_MAX_LENGTH,
+	DM_MESSAGES_DEFAULT_PAGE_SIZE,
+} from "./modules/v1/messages/messages.schema.js"
+export type {
+	CreateFilterTermInput,
+	FilterTerm,
+	FilterTermListResult,
+	ListFilterTermsInput,
+	SetFilterTermActiveInput,
+	UpdateFilterTermInput,
+} from "./modules/v1/content-filter/content-filter.schema.js"
+export type {
 	DocoChainSignLinkResult,
 	InitiateMeetingSigningResult,
+	InviteSessionGuestInput,
 	JoinTokenPayload,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 	LobbyCheckResult,
-	MarkMeetingDocumentPlottedResult,
+	MarkMeetingDocumentPlotCompleteResult,
 	MarkSignedForCurrentUserResult,
+	MeetingDocumentPlotLinkResult,
+	MeetingEnbSignatureRequest,
+	MeetingEnbSigningStatus,
+	MeetingEnbSigningWsEvent,
+	MeetingSigningWsEvent,
 	MeetingSignerParticipant,
+	SignMeetingEnbEntryInput,
 	NotarialSession,
 	SessionChatMessage,
+	SessionRecordingNotice,
+	SessionGuestIntendedRole,
 	SessionStatus,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
+	CheckVpnInput,
+	CheckVpnResult,
+	EmbassyLocation,
+	LobbyLocationStatusInput,
+	LobbyLocationStatusResult,
+	LocationDebugInfo,
+	LocationReason,
+	LocationVerificationDetails,
+	VerifyLocationInput,
+	VerifyLocationResult,
+} from "./modules/v1/sessions/location-verification.schema.js"
+export type {
+	CapturePresenceInput,
+	PresenceBlockedReason,
+	PresenceCaptureResult,
+	PresenceStatusInput,
+	PresenceStatusResult,
+} from "./modules/v1/sessions/session-presence.schema.js"
+export type {
+	CreateQuicksignProject,
 	QuicksignErrorCode,
 	QuicksignProject,
+	SetQuicksignSigningMode,
 } from "./modules/v1/quicksign/quicksign.schema.js"
+export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
+export type {
+	CreateCtcPaymentResult,
+	CtcPaymentStatus,
+	RequestCertifiedTrueCopy,
+	SignedDocument,
+	SignedDocumentCtcRequest,
+} from "./modules/v1/signed/signed.schema.js"
+export type { VerifyDocumentResult } from "./modules/v1/verify/verify.schema.js"
 export type {
 	BulkScSyncResult,
 	CreateRegistryAct,
+	CreateEnbAccessRequest,
+	DecideEnbAccessRequest,
+	EnbAccessRequest,
+	EnpRegistryStats,
+	EnpMonthlyActCount,
+	EnpScSyncBreakdown,
 	FinalizeSessionDraftInput,
+	ProtestProceedings,
+	RecordIncompleteAct,
 	RegistryAct,
+	SubmitMonthlyNotarialBook,
+	SubmitMonthlyNotarialBookResult,
+	UpsertProtestProceedings,
 } from "./modules/v1/registry/registry.schema.js"
 export type {
+	CtcComplianceForm,
+	CtcPaymentMethod,
+	EnbEntryLookupResult,
+	LookupEnbEntryForAccess,
+	SubmitVirtualEnbAccessRequest,
+	ViewGrantedEnbInput,
+	ViewGrantedEnbResult,
+} from "./modules/v1/registry/enb-compliance.schema.js"
+export type { GrantedEnbScopedEntry } from "./modules/v1/registry/enb-compliance.schema.js"
+export {
+	formatEnbEntryNumber,
+	parseDocumentNoFromActNumber,
+	resolveNotarialBookFooterFields,
+	type NotarialBookFooterFields,
+} from "./utils/enb-entry-number.js"
+export { formatEnbEntryRequested } from "./utils/enb-entry-requested.js"
+export {
+	CALENDAR_YMD_REGEX,
+	CalendarYmdStringSchema,
+	compareCalendarYmd,
+	isCalendarYmd,
+} from "./modules/v1/shared/schemas.js"
+export {
+	collectNotarialCredentialIssues,
+	IBP_NUMBER_REGEX,
+	isValidIbpDate,
+	isValidMcleComplianceNote,
+	MCLE_NUMBER_REGEX,
+	NPN_COMMISSION_REGEX,
+	PTR_NUMBER_REGEX,
+	ROLL_NUMBER_REGEX,
+	type NotarialCredentialField,
+	type NotarialCredentialInput,
+	type NotarialCredentialIssue,
+} from "./modules/v1/auth-profile/notarial-credential-patterns.js"
+export type {
 	BootstrapRole,
+	DismissCommissionExpiryWarning,
+	DismissGovernmentIdExpiryWarning,
+	SnoozeCommissionExpiryWarning,
+	SnoozeGovernmentIdExpiryWarning,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
+export type {
+	AdminCancellationAnalytics,
+	AdminCancellationAnalyticsInput,
+	AdminCancellationReasonBreakdown,
+	AdminCancellationRecentItem,
+	AdminRefundExecutionResult,
+	AdminRegistryOversightEntry,
+	AdminUser,
+} from "./modules/v1/admin/admin.schema.js"
+export {
+	APPOINTMENT_CANCEL_REASON_OTHER,
+	CLIENT_CANCEL_REASON_OPTIONS,
+	ENP_CANCEL_REASON_OPTIONS,
+	ENP_DECLINE_REASON_OPTIONS,
+	labelForCancelReasonCode,
+	normalizeAppointmentCancelReasonCode,
+	resolveAppointmentCancelReason,
+	resolveCancelReasonCodeFromStored,
+} from "./modules/v1/appointments/appointment-cancel-reasons.js"
+export type {
+	ClientCancelReasonCode,
+	EnpCancelReasonCode,
+	EnpDeclineReasonCode,
+} from "./modules/v1/appointments/appointment-cancel-reasons.js"
+export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
+export type {
+	LivekitUsageAdminListResult,
+	LivekitUsageAppointmentDetailResult,
+	LivekitUsageEnpListResult,
+} from "./modules/v1/livekit-usage/livekit-usage.schema.js"
+export type {
+	AccessLogEntry,
+	AvRecording,
+	ChainVerifyResult,
+	CommissionRecord,
+	ComplianceDateRange,
+	ComplianceExportRequest,
+	ComplianceExportResult,
+	ComplianceListFilter,
+	EnbEntry,
+	EnbInspectFilter,
+	EnbInspectResult,
+	EnbSummary,
+	NotarizedDocument,
+	RequestEnbCopyInput,
+	RequestEnbCopyResult,
+} from "./modules/v1/compliance-audit/compliance-audit.schema.js"
+export type {
+	MaintenanceAudience,
+	MaintenanceWindow,
+	CreateMaintenanceWindowInput,
+	MaintenanceStatus,
+	SetMaintenanceModeInput,
+} from "./modules/v1/maintenance/maintenance.schema.js"
+export type {
+	IenAttestationEntry,
+	IenAttestationRole,
+	ListIenAttestationsResponse,
+	ResolveIenSignUrlResponse,
+	SigningMode,
+} from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export {
+	ENB_SIGNATURE_ACK_TEXT,
+	IEN_ATTESTATION_CHECKBOX_LABEL,
+	IEN_ATTESTATION_ROLE_LABELS,
+	IEN_ATTESTATION_TEXTS,
+	enbSignatureAckTextFor,
+	ienAttestationTextForRole,
+	meetingAttestationRoleForUser,
+	notarialActAttestationHeading,
+	notarialAttestationChannel,
+	notarialAttestationTextFor,
+	NOTARIAL_ACT_ATTESTATION_LABELS,
+	requiresNotarialAttestation,
+	witnessAttestationApplies,
+} from "./modules/v1/ien-attestation/ien-attestation-texts.js"
+export type {
+	NotarialAttestationActType,
+	NotarialAttestationSessionMode,
+	NotarialAttestationSigningMode,
+} from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
+export type {
+	AcceptDocumentReviewQuote,
+	AcceptDocumentReviewQuoteResponse,
+	AdvanceDocumentReviewQuicksignResponse,
+	ApproveDocumentReviewQuicksignBootstrap,
+	ApproveDocumentReviewRequest,
+	ApproveDocumentReviewRequestResponse,
+	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
+	DocumentReviewApprovalPath,
+	DocumentReviewQuicksignQueue,
+	DocumentReviewRequest,
+	DocumentReviewRequestFile,
+	RejectDocumentReviewRequest,
+	SendDocumentReviewQuote,
+} from "./modules/v1/document-review-requests/document-review-requests.schema.js"
+export type {
+	DenyEnpCommissionApplication,
+	EnpCommission,
+	EnpCommissionApplication,
+	EnpCommissionApplicationDocument,
+	EnpCommissionSummaryHearing,
+	GrantEnpCommissionApplication,
+	ScheduleEnpCommissionSummaryHearing,
+	SubmitEnpCommissionApplication,
+} from "./modules/v1/enp-commission-applications/enp-commission-applications.schema.js"
+export type {
+	CommissionHearing,
+	CommissionHearingChatMessage,
+	CommissionHearingId,
+	CommissionHearingJoinToken,
+	CommissionHearingJoinTokenInput,
+	CommissionHearingLobbyCheckInput,
+	CommissionHearingLobbyCheckResult,
+	CommissionHearingOpposition,
+	CommissionHearingOppositionStatus,
+	CommissionHearingParticipantRole,
+	CommissionHearingPaymentStatus,
+	CommissionHearingRecordingStarted,
+	CommissionHearingRecordingStopped,
+	CommissionHearingStatus,
+	DecideCommissionHearingOpposition,
+	FileCommissionHearingOpposition,
+	InviteCommissionApplicant,
+	InviteCommissionApplicantResult,
+	SendCommissionHearingChat,
+} from "./modules/v1/commission-hearings/commission-hearings.schema.js"
+export type {
+	CreateEnpDocumentType,
+	EnpDocumentType,
+	ListEnpDocumentTypesInput,
+	UpdateEnpDocumentType,
+} from "./modules/v1/enp-document-types/enp-document-types.schema.js"
+export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
+export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeWorkflowKind,
 	OnboardingProgress,
 	StartHypervergeAttemptResponse,
+	StartQLearnCourseResponse,
 } from "./modules/v1/onboarding/onboarding.schema.js"
+export type {
+	LmsDemoCredentials,
+	LmsTrainingCertificate,
+	LmsTrainingProgress,
+	StartLmsTrainingResponse,
+	SyncAccountToLmsResponse,
+} from "./modules/v1/integration/integration.schema.js"
+export {
+	CLIENT_CANCELLATION_FEE_PHP,
+	ClientCancelPreviewSchema,
+	WalletApplyToQuoteInputSchema,
+	WalletApplyToQuoteResultSchema,
+	WalletListLedgerResultSchema,
+	WalletRemoveFromQuoteInputSchema,
+	WalletRemoveFromQuoteResultSchema,
+	WalletRequestRefundInputSchema,
+	WalletRequestRefundResultSchema,
+	WalletSchema,
+} from "./modules/v1/wallet/wallet.schema.js"
+export type {
+	ClientCancelPreview,
+	Wallet,
+	WalletApplyToQuoteInput,
+	WalletApplyToQuoteResult,
+	WalletLedgerEntry,
+	WalletRemoveFromQuoteInput,
+	WalletRemoveFromQuoteResult,
+	WalletRequestRefundInput,
+	WalletRequestRefundResult,
+} from "./modules/v1/wallet/wallet.schema.js"

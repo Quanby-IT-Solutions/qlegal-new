@@ -15,6 +15,10 @@ export type QlegalFilePurpose =
 	| "generated_certificate"
 	| "registry_pdf"
 	| "appointment_attachment"
+	| "commission_application"
+	| "commission_opposition"
+	| "compliance_export"
+	| "dm_attachment"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -25,14 +29,24 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"generated_certificate",
 		"registry_pdf",
 		"appointment_attachment",
+		"commission_application",
+		"commission_opposition",
+		"compliance_export",
+		"dm_attachment",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
 
+/** Soft cap for DM attach uploads (documents bucket max is higher). */
+export const DM_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+/** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
+export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
+
 const BUCKET_MAX_BYTES: Record<QlegalFileBucket, number> = {
 	"qlegal-kyc": 10 * 1024 * 1024,
 	"qlegal-documents": 50 * 1024 * 1024,
-	"qlegal-sessions": 2 * 1024 * 1024 * 1024,
+	"qlegal-sessions": SESSION_RECORDING_MAX_BYTES,
 }
 
 export function assertPurposeForBucket(bucket: QlegalFileBucket, purpose: QlegalFilePurpose): void {
@@ -74,7 +88,12 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 		}
 	}
 	if (bucket === "qlegal-sessions") {
-		if (isVideoMime(m) || isAudioMime(m)) {
+		if (
+			isVideoMime(m) ||
+			isAudioMime(m) ||
+			m === "application/octet-stream" ||
+			m === "application/webm"
+		) {
 			return
 		}
 	}

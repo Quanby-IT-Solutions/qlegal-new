@@ -49,7 +49,8 @@ export class SessionContextService {
 			return null
 		}
 		const userId = session?.user?.id
-		if (!userId) {
+		const sessionId = (session as { session?: { id?: string } } | null)?.session?.id
+		if (!userId || !sessionId) {
 			return null
 		}
 
@@ -57,11 +58,16 @@ export class SessionContextService {
 			| {
 					deletedAt: (typeof users.deletedAt)["_"]["data"] | null
 					platformRole: (typeof users.platformRole)["_"]["data"]
+					complianceAuditAccess: (typeof users.complianceAuditAccess)["_"]["data"]
 			  }
 			| undefined
 		try {
 			;[userRow] = await db
-				.select({ deletedAt: users.deletedAt, platformRole: users.platformRole })
+				.select({
+					deletedAt: users.deletedAt,
+					platformRole: users.platformRole,
+					complianceAuditAccess: users.complianceAuditAccess,
+				})
 				.from(users)
 				.where(eq(users.id, userId))
 				.limit(1)
@@ -94,7 +100,14 @@ export class SessionContextService {
 				userId,
 				message: (error as Error | undefined)?.message ?? String(error),
 			})
-			return null
+			// Keep auth-bound session id available for MFA and other per-login flows.
+			return {
+				userId,
+				sessionId,
+				role: "none",
+				subOrgIds: [],
+				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
+			}
 		}
 		const enpRow = enpRows[0]
 		const clientRow = clientRows[0]
@@ -114,8 +127,10 @@ export class SessionContextService {
 
 		return {
 			userId,
+			sessionId,
 			role,
 			subOrgIds: [...subOrgIdSet],
+			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 		}
 	}
 }

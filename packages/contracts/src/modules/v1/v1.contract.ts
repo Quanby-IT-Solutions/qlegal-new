@@ -4,18 +4,34 @@ import { adminContract } from "./admin/admin.contract.js"
 import { appointmentsContract } from "./appointments/appointments.contract.js"
 import { authProfileContract } from "./auth-profile/auth-profile.contract.js"
 import { certExamContract } from "./cert-exam/cert-exam.contract.js"
+import { commissionHearingsContract } from "./commission-hearings/commission-hearings.contract.js"
+import { complianceAuditContract } from "./compliance-audit/compliance-audit.contract.js"
+import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
+import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
+import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
+import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
+import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
+import { enbAccessContract } from "./enb-access/enb-access.contract.js"
+import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
+import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
+import { integrationContract } from "./integration/integration.contract.js"
+import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
+import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
+import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
+import { signedContract } from "./signed/signed.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
+import { walletContract } from "./wallet/wallet.contract.js"
 
 /**
  * V1 contract router (versioned paths: /v1/*)
@@ -26,7 +42,10 @@ export const v1Contract = oc.prefix("/v1").router(
 		health: healthContract,
 		example: v1Example,
 		ticket: ticketContract,
+		maintenance: maintenanceContract,
 		authProfile: authProfileContract,
+		emailMfa: emailMfaContract,
+		emailVerification: emailVerificationContract,
 		onboarding: onboardingContract,
 		certExam: certExamContract,
 		payment: paymentsContract,
@@ -35,10 +54,23 @@ export const v1Contract = oc.prefix("/v1").router(
 		session: sessionsContract,
 		quicksign: quicksignContract,
 		registry: registryContract,
+		enbAccess: enbAccessContract,
+		signed: signedContract,
 		message: messagesContract,
 		contractAi: contractAiContract,
+		contractCopilot: contractCopilotContract,
 		admin: adminContract,
+		contentFilter: contentFilterContract,
+		complianceAudit: complianceAuditContract,
 		verify: verifyContract,
+		documentReviewRequest: documentReviewRequestsContract,
+		enpCommissionApplication: enpCommissionApplicationsContract,
+		commissionHearing: commissionHearingsContract,
+		enpDocumentType: enpDocumentTypesContract,
+		integration: integrationContract,
+		legalTemplates: legalTemplatesContract,
+		livekitUsage: livekitUsageContract,
+		wallet: walletContract,
 	})
 )
 

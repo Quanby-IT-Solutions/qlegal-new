@@ -1,0 +1,219 @@
+"use client"
+
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import type { AppointmentAttachment, MeetingPaymentStatus } from "@repo/contracts"
+
+import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleTrigger,
+} from "@/core/components/ui/collapsible"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/core/components/ui/dialog"
+import { cn } from "@/core/lib/utils"
+import {
+	useAppointmentAttachmentsQuery,
+	useMeetingPaymentStatusQuery,
+} from "@/features/appointments/api/meeting.hooks"
+import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
+import { SessionChargesExportButtons } from "@/features/appointments/components/meeting/session-charges-export-buttons"
+import {
+	buildSessionChargesExportInput,
+	canDownloadSessionChargesReceipt,
+} from "@/features/appointments/lib/export-session-charges"
+
+import type { AppointmentStatus } from "../lib/labels"
+
+function formatFeePhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function ReceiptTrigger({
+	compact,
+	totalPhp,
+	cashPayment,
+	className,
+	chevronClassName,
+}: {
+	compact: boolean
+	totalPhp: number
+	cashPayment: boolean
+	className?: string
+	chevronClassName?: string
+}) {
+	return (
+		<>
+			<div className="min-w-0 flex-1">
+				<p className={cn("font-medium", compact ? "text-xs" : "text-xs")}>Payment receipt</p>
+				{!compact ? (
+					<p className="text-muted-foreground mt-0.5 text-[11px]">
+						View breakdown and download PDF or CSV
+						{cashPayment ? " (cash)" : ""}
+					</p>
+				) : (
+					<p className="text-muted-foreground mt-0.5 text-[11px]">
+						View breakdown{cashPayment ? " (cash)" : ""}
+					</p>
+				)}
+			</div>
+			<span
+				className={cn("shrink-0 font-semibold tabular-nums", compact ? "text-[11px]" : "text-xs")}
+			>
+				{formatFeePhp(totalPhp)}
+			</span>
+			<HugeiconsIcon
+				icon={ArrowDown01Icon}
+				strokeWidth={2}
+				className={cn(
+					"text-muted-foreground size-3.5 shrink-0 transition-transform duration-200",
+					chevronClassName
+				)}
+			/>
+		</>
+	)
+}
+
+function ReceiptDetails({
+	paymentStatus,
+	exportInput,
+	compact,
+	horizontal = false,
+}: {
+	paymentStatus: MeetingPaymentStatus
+	exportInput: NonNullable<ReturnType<typeof buildSessionChargesExportInput>>
+	compact: boolean
+	horizontal?: boolean
+}) {
+	if (!paymentStatus.breakdown) return null
+
+	return (
+		<div
+			className={cn(
+				horizontal
+					? "grid gap-6 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] md:items-start"
+					: "space-y-3"
+			)}
+		>
+			<MeetingFeeBreakdownView breakdown={paymentStatus.breakdown} compact className="w-full" />
+			<div className={cn("space-y-3", horizontal && "md:pt-0.5")}>
+				<PaymentSettlementHint
+					settlementStatus={paymentStatus.settlementStatus}
+					settlementDueAt={paymentStatus.settlementDueAt}
+					settledAt={paymentStatus.settledAt}
+				/>
+				<div className="flex justify-start md:justify-end">
+					<SessionChargesExportButtons
+						exportInput={exportInput}
+						paymentStatus={paymentStatus}
+						size="sm"
+					/>
+				</div>
+			</div>
+		</div>
+	)
+}
+
+export function AppointmentPaymentReceiptDisclosure({
+	appointmentId,
+	appointmentTitle,
+	status,
+	variant = "default",
+	presentation = "dialog",
+	className,
+}: {
+	appointmentId: string
+	appointmentTitle: string
+	status: AppointmentStatus
+	variant?: "default" | "compact"
+	presentation?: "inline" | "dialog"
+	className?: string
+}) {
+	const enabled = status === "ended"
+	const paymentQ = useMeetingPaymentStatusQuery(appointmentId, { enabled })
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, { enabled })
+
+	if (!enabled) return null
+
+	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
+	if (paymentQ.isLoading || attachmentsQ.isLoading) return null
+	if (!canDownloadSessionChargesReceipt(paymentStatus)) return null
+
+	const attachments = (attachmentsQ.data ?? []) as AppointmentAttachment[]
+	const exportInput = buildSessionChargesExportInput(
+		appointmentId,
+		appointmentTitle,
+		attachments,
+		paymentStatus
+	)
+	if (!exportInput || !paymentStatus?.breakdown) return null
+
+	const compact = variant === "compact"
+	const cashPayment = paymentStatus.bookingPaymentMethod === "cash"
+	const triggerClassName = cn(
+		"group hover:bg-muted/40 flex w-full items-center gap-2 text-left transition-colors",
+		compact ? "px-3 py-2.5" : "px-4 py-3"
+	)
+	const shellClassName = cn(
+		"border-border/80 overflow-hidden border",
+		compact ? "rounded-md" : "rounded-lg"
+	)
+
+	if (presentation === "dialog") {
+		return (
+			<Dialog>
+				<div className={cn(shellClassName, className)}>
+					<DialogTrigger className={triggerClassName} aria-label="Open payment receipt">
+						<ReceiptTrigger
+							compact={compact}
+							totalPhp={paymentStatus.breakdown.totalPhp}
+							cashPayment={cashPayment}
+						/>
+					</DialogTrigger>
+				</div>
+				<DialogContent className="gap-5 sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Payment receipt</DialogTitle>
+						<DialogDescription className="line-clamp-2">{appointmentTitle}</DialogDescription>
+					</DialogHeader>
+					<ReceiptDetails
+						paymentStatus={paymentStatus}
+						exportInput={exportInput}
+						compact={compact}
+					/>
+				</DialogContent>
+			</Dialog>
+		)
+	}
+
+	return (
+		<Collapsible className={cn(shellClassName, className)}>
+			<CollapsibleTrigger className={triggerClassName} aria-label="Toggle payment receipt">
+				<ReceiptTrigger
+					compact={compact}
+					totalPhp={paymentStatus.breakdown.totalPhp}
+					cashPayment={cashPayment}
+					chevronClassName="group-data-panel-open:rotate-180"
+				/>
+			</CollapsibleTrigger>
+			<CollapsibleContent>
+				<div className={cn("border-border/80 border-t", compact ? "px-3 py-3" : "px-4 py-3")}>
+					<ReceiptDetails
+						paymentStatus={paymentStatus}
+						exportInput={exportInput}
+						compact={compact}
+						horizontal
+					/>
+				</div>
+			</CollapsibleContent>
+		</Collapsible>
+	)
+}

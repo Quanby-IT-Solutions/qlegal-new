@@ -1,9 +1,62 @@
 import { z } from "zod"
 
-import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import { PaymentIntentStatusEnum, PaymentSettlementStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
-export const PaymentIntentPurposeEnum = z.enum(["exam_retake", "other"])
+export const PaymentSettlementFieldsSchema = z.object({
+	settlementStatus: PaymentSettlementStatusEnum.nullable().optional(),
+	settlementDueAt: z.string().nullable().optional(),
+	settledAt: z.string().nullable().optional(),
+})
+
+export const PaymentRefundFieldsSchema = z.object({
+	refundedAt: z.string().nullable().optional(),
+	refundReason: z.string().nullable().optional(),
+	openRefundRequestStatus: z.enum(["pending_approval", "processing"]).nullable().optional(),
+})
+
+export const PaymentRefundRequestStatusEnum = z.enum([
+	"pending_approval",
+	"approved",
+	"rejected",
+	"processing",
+	"completed",
+	"failed",
+])
+
+export const PaymentRefundRequestSchema = z.object({
+	id: z.string(),
+	paymentIntentId: z.string(),
+	appointmentId: z.string().nullable(),
+	reason: z.string(),
+	requestedByUserId: z.string(),
+	status: PaymentRefundRequestStatusEnum,
+	approvedByUserId: z.string().nullable(),
+	approvedAt: z.string().nullable(),
+	rejectedByUserId: z.string().nullable(),
+	rejectedAt: z.string().nullable(),
+	rejectionReason: z.string().nullable(),
+	appointmentStatusBeforeCancel: z
+		.enum(["pending", "quote_sent", "confirmed"])
+		.nullable()
+		.optional(),
+	paymentAmount: z.number().int(),
+	paymentCurrency: z.string(),
+	paymentStatus: z.string(),
+	paymentProvider: z.string(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const PaymentIntentPurposeEnum = z.enum([
+	"exam_retake",
+	"meeting_session",
+	"commission_hearing",
+	"ctc_request",
+	"enb_access_request",
+	"cancellation_fee",
+	"other",
+])
 
 export const PaymentIntentSchema = z.object({
 	id: z.string(),
@@ -19,6 +72,8 @@ export const PaymentIntentSchema = z.object({
 	paidAt: z.string().nullable(),
 	paidViaAdminOverride: z.boolean(),
 	consumedAt: z.string().nullable(),
+	...PaymentSettlementFieldsSchema.shape,
+	...PaymentRefundFieldsSchema.shape,
 	...TimestampFields,
 })
 
@@ -35,3 +90,5 @@ export const PaymentIdSchema = z.object({
 
 export type PaymentIntent = z.infer<typeof PaymentIntentSchema>
 export type CreatePaymentIntent = z.infer<typeof CreatePaymentIntentSchema>
+export type PaymentSettlementStatus = z.infer<typeof PaymentSettlementStatusEnum>
+export type PaymentRefundRequest = z.infer<typeof PaymentRefundRequestSchema>

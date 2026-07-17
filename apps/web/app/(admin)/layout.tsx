@@ -3,8 +3,25 @@ import { redirect } from "next/navigation"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
-import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
-import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { AdminSidebarShell } from "@/features/navigation/components/admin-sidebar-shell"
+import type { SiteRole } from "@/features/navigation/nav-config"
+
+function adminSiteRole(
+	role: NonNullable<Awaited<ReturnType<typeof loadDashboardProfile>>>["role"]
+): SiteRole {
+	switch (role) {
+		case "admin":
+			return "admin"
+		case "super_admin":
+			return "super_admin"
+		case "sub_org_admin":
+			return "sub_org_admin"
+		default:
+			return "admin"
+	}
+}
 
 export default async function AdminLayout({
 	children,
@@ -14,7 +31,7 @@ export default async function AdminLayout({
 	const auth = await resolveProtectedSession()
 
 	if (auth.kind === "unauthenticated") {
-		redirect("/")
+		redirect("/admin/signin")
 	}
 
 	if (auth.kind === "recoverable") {
@@ -28,23 +45,28 @@ export default async function AdminLayout({
 	}
 
 	const session = auth.session
+	const mfa = await loadEmailMfaStatus()
+	if (mfa?.mfaVerified === false) {
+		redirect("/mfa")
+	}
 
-	const rawRole = "role" in session.user ? (session.user.role as string | undefined) : undefined
+	const profile = await loadDashboardProfile()
 
-	if (rawRole !== "admin") {
+	if (
+		profile?.role !== "admin" &&
+		profile?.role !== "super_admin" &&
+		profile?.role !== "sub_org_admin"
+	) {
 		return <AdminForbidden />
 	}
 
 	return (
-		<div className="flex min-h-screen">
-			<AdminSidebar />
-			<SiteRealtimeClient />
-			<div className="flex flex-1 flex-col">
-				<header className="bg-background flex h-12 items-center border-b px-6">
-					<span className="text-muted-foreground text-sm">{session.user.name} &mdash; Admin</span>
-				</header>
-				<main className="flex-1 p-6">{children}</main>
-			</div>
-		</div>
+		<AdminSidebarShell
+			user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
+			profile={profile}
+			role={profile ? adminSiteRole(profile.role) : null}
+		>
+			{children}
+		</AdminSidebarShell>
 	)
 }

@@ -1,0 +1,56 @@
+"use client"
+
+import { motion, useReducedMotion } from "motion/react"
+
+import { cn } from "@/core/lib/utils"
+
+interface AuthModeSegmentProps {
+	mode: "login" | "register"
+	onChange: (mode: "login" | "register") => void
+	className?: string
+}
+
+export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentProps) {
+	const shouldReduceMotion = useReducedMotion()
+
+	return (
+		<div
+			className={cn(
+				"bg-muted/80 border-primary/10 relative grid grid-cols-2 gap-1 rounded-lg border p-1",
+				className
+			)}
+			role="tablist"
+			aria-label="Sign in or sign up"
+		>
+			{(["login", "register"] as const).map(option => {
+				const active = mode === option
+				return (
+					<button
+						key={option}
+						type="button"
+						role="tab"
+						aria-selected={active}
+						onClick={() => onChange(option)}
+						className={cn(
+							"relative rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+							active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+						)}
+					>
+						{active ? (
+							<motion.span
+								layoutId="auth-mode-indicator"
+								className="bg-background ring-primary/15 absolute inset-0 rounded-md shadow-sm ring-1"
+								transition={
+									shouldReduceMotion
+										? { duration: 0 }
+										: { type: "spring", stiffness: 500, damping: 35 }
+								}
+							/>
+						) : null}
+						<span className="relative z-10">{option === "login" ? "Sign in" : "Sign up"}</span>
+					</button>
+				)
+			})}
+		</div>
+	)
+}

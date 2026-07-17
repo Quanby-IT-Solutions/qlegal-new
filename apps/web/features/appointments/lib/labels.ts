@@ -4,6 +4,7 @@ export type AppointmentStatus = Appointment["status"]
 
 export const STATUS_LABELS: Record<AppointmentStatus, string> = {
 	pending: "Pending",
+	quote_sent: "Quote sent",
 	confirmed: "Confirmed",
 	in_session: "In Session",
 	ended: "Ended",

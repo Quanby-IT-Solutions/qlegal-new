@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 
-import type { UserProfile } from "@repo/contracts"
+import type { EnpDocumentTypeOverview, MaintenanceWindow, UserProfile } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 
@@ -8,12 +8,33 @@ import { orpc } from "@/services/orpc/client"
 const api = orpc as any
 
 export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
-	return useQuery({
+	return useQuery<UserProfile>({
 		...api.authProfile.me.queryOptions({
 			staleTime: 60 * 1000,
 		}),
 		...(initialProfile !== null && initialProfile !== undefined
 			? { initialData: initialProfile }
 			: {}),
+	})
+}
+
+export function useMaintenanceNoticesQuery() {
+	return useQuery<MaintenanceWindow[]>({
+		...api.maintenance.listForUser.queryOptions({
+			input: {},
+			staleTime: 0,
+			refetchOnWindowFocus: true,
+		}),
+	})
+}
+
+export function useEnpDocumentTypeOverviewQuery(enabled = true) {
+	return useQuery<EnpDocumentTypeOverview>({
+		...api.appointment.getDocumentTypeOverview.queryOptions({
+			input: {},
+			staleTime: 30 * 1000,
+		}),
+		enabled,
+		refetchOnWindowFocus: true,
 	})
 }

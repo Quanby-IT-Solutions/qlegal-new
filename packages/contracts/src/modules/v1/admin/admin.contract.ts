@@ -1,18 +1,27 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import { PaymentIntentSchema } from "../payments/payments.schema.js"
+import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
 	AdminAuditEventSchema,
+	AdminCancellationAnalyticsInputSchema,
+	AdminCancellationAnalyticsSchema,
 	AdminDashboardStatsSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminListRefundRequestsSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminRefundExecutionResultSchema,
+	AdminRefundPaymentSchema,
+	AdminRefundRequestIdSchema,
 	AdminRegistryOversightEntrySchema,
+	AdminRejectRefundRequestSchema,
 	AdminReviewIdentitySchema,
 	AdminScSyncStatusSchema,
+	AdminSetComplianceAccessSchema,
+	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUpdateUserRoleSchema,
@@ -47,6 +56,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminUpdateUserRoleSchema)
+		.output(AdminUserSchema),
+
+	setComplianceAccess: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/compliance-access",
+			summary: "Grant or revoke compliance audit access (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetComplianceAccessSchema)
 		.output(AdminUserSchema),
 
 	identityAudits: oc
@@ -117,6 +136,36 @@ export const adminContract = {
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
+	reinstateCertificate: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/reinstate-certificate",
+			summary: "Reinstate a previously revoked ENP certificate (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	setEnpScCommissionStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/sc-commission-status",
+			summary: "Admin override of ENP Supreme Court commission status (audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminSetEnpScCommissionStatusSchema)
+		.output(AdminUserSchema),
+
+	syncEnpScCommissionFromSc: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/sc-commission-sync",
+			summary: "Force refresh ENP commission status from Supreme Court (clears admin override)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(AdminUserSchema),
+
 	listPayments: oc
 		.route({
 			method: "GET",
@@ -135,6 +184,46 @@ export const adminContract = {
 		})
 		.input(AdminMarkPaymentPaidSchema)
 		.output(PaymentIntentSchema),
+
+	listRefundRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/payments/refund-requests",
+			summary: "List payment refund requests awaiting admin approval",
+			tags: ["Admin"],
+		})
+		.input(AdminListRefundRequestsSchema)
+		.output(z.array(PaymentRefundRequestSchema)),
+
+	approveRefundRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/refund-requests/approve",
+			summary: "Approve a pending refund request and execute TLPE reversal/refund",
+			tags: ["Admin"],
+		})
+		.input(AdminRefundRequestIdSchema)
+		.output(AdminRefundExecutionResultSchema),
+
+	rejectRefundRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/refund-requests/reject",
+			summary: "Reject a pending refund request",
+			tags: ["Admin"],
+		})
+		.input(AdminRejectRefundRequestSchema)
+		.output(PaymentRefundRequestSchema),
+
+	refundPayment: oc
+		.route({
+			method: "POST",
+			path: "/admin/payments/refund",
+			summary: "Direct TLPE refund/reversal for a succeeded payment (admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminRefundPaymentSchema)
+		.output(AdminRefundExecutionResultSchema),
 
 	listSubOrgs: oc
 		.route({
@@ -183,4 +272,14 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminRegistryOversightEntrySchema)),
+
+	cancellationAnalytics: oc
+		.route({
+			method: "GET",
+			path: "/admin/analytics/cancellations",
+			summary: "Cancellation reason analytics by client vs ENP",
+			tags: ["Admin"],
+		})
+		.input(AdminCancellationAnalyticsInputSchema)
+		.output(AdminCancellationAnalyticsSchema),
 }

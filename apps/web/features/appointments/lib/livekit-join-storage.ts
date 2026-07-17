@@ -1,5 +1,10 @@
 import type { JoinTokenPayload } from "@repo/contracts"
 
+/** Bump when LiveKit grants change so cached join tokens are refreshed. */
+const JOIN_PAYLOAD_CACHE_VERSION = 4
+
+type StoredJoinPayload = JoinTokenPayload & { _cacheVersion?: number }
+
 function storageKey(appointmentId: string): string {
 	return `qlegal:livekit-join:${appointmentId}`
 }
@@ -16,7 +21,8 @@ function sessionStorageUnsafe(): Storage | null {
 export function storeJoinPayload(appointmentId: string, payload: JoinTokenPayload): void {
 	const s = sessionStorageUnsafe()
 	if (!s) return
-	s.setItem(storageKey(appointmentId), JSON.stringify(payload))
+	const stored: StoredJoinPayload = { ...payload, _cacheVersion: JOIN_PAYLOAD_CACHE_VERSION }
+	s.setItem(storageKey(appointmentId), JSON.stringify(stored))
 }
 
 export function readJoinPayload(appointmentId: string): JoinTokenPayload | null {
@@ -25,7 +31,14 @@ export function readJoinPayload(appointmentId: string): JoinTokenPayload | null 
 	const raw = s.getItem(storageKey(appointmentId))
 	if (!raw) return null
 	try {
-		return JSON.parse(raw) as JoinTokenPayload
+		const parsed = JSON.parse(raw) as StoredJoinPayload
+		if (parsed._cacheVersion !== JOIN_PAYLOAD_CACHE_VERSION) {
+			s.removeItem(storageKey(appointmentId))
+			return null
+		}
+		const { _cacheVersion: _v, ...payload } = parsed
+		void _v
+		return payload
 	} catch {
 		s.removeItem(storageKey(appointmentId))
 		return null

@@ -8,8 +8,7 @@ import { cn } from "@/core/lib/utils"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
-	openNotarizedPdfFromApiUrl,
-	prefetchNotarizedPdfBlob,
+	viewNotarizedPdfFromApiUrl,
 } from "@/features/appointments/lib/open-notarized-pdf"
 import { env } from "@/env"
 
@@ -29,43 +28,15 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	const downloadHref = `${viewHref}?download=1`
 	const downloadName = notarizedPdfDownloadFilename(act)
 
-	const cachedBlobUrlRef = React.useRef<string | null>(null)
 	const [opening, setOpening] = React.useState(false)
-	const [prefetching, setPrefetching] = React.useState(false)
-
-	React.useEffect(() => {
-		if (!canProxyNotarizedPdf) return
-
-		setPrefetching(true)
-		const cancel = prefetchNotarizedPdfBlob(
-			viewHref,
-			blobUrl => {
-				if (cachedBlobUrlRef.current) URL.revokeObjectURL(cachedBlobUrlRef.current)
-				cachedBlobUrlRef.current = blobUrl
-				setPrefetching(false)
-			},
-			() => {
-				setPrefetching(false)
-			}
-		)
-
-		return () => {
-			cancel()
-			if (cachedBlobUrlRef.current) {
-				URL.revokeObjectURL(cachedBlobUrlRef.current)
-				cachedBlobUrlRef.current = null
-			}
-		}
-	}, [canProxyNotarizedPdf, viewHref])
 
 	async function handleView() {
 		setOpening(true)
 		try {
-			await openNotarizedPdfFromApiUrl(viewHref, {
-				cachedBlobUrl: cachedBlobUrlRef.current,
-			})
+			await viewNotarizedPdfFromApiUrl(viewHref, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}
@@ -74,9 +45,10 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 	async function handleDownload() {
 		setOpening(true)
 		try {
-			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName)
+			await downloadNotarizedPdfFromApiUrl(downloadHref, downloadName, { bypassCache: true })
 		} catch (e) {
-			toast.error(notarizedPdfOpenErrorMessage(e))
+			const message = notarizedPdfOpenErrorMessage(e)
+			if (message) toast.error(message)
 		} finally {
 			setOpening(false)
 		}
@@ -84,7 +56,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 
 	if (canProxyNotarizedPdf) {
 		return (
-			<div className="flex flex-wrap gap-1.5 py-0.5">
+			<div className="flex flex-wrap items-center gap-2">
 				<Button
 					type="button"
 					size="sm"
@@ -92,7 +64,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 					disabled={opening}
 					onClick={() => void handleView()}
 				>
-					{opening ? "Loading PDF…" : prefetching ? "Preparing…" : "View"}
+					{opening ? "Loading PDF…" : "View"}
 				</Button>
 				<Button
 					type="button"
@@ -109,7 +81,7 @@ export function RegistryNotarizedPdfCell({ act }: RegistryNotarizedPdfCellProps)
 
 	if (storedUrl) {
 		return (
-			<div className="flex flex-wrap gap-1.5 py-0.5">
+			<div className="flex flex-wrap items-center gap-2">
 				<a
 					href={storedUrl}
 					target="_blank"

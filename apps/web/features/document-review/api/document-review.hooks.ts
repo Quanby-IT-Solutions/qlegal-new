@@ -1,0 +1,185 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import type {
+	AcceptDocumentReviewQuote,
+	ApproveDocumentReviewRequest,
+	CreateDocumentReviewRequest,
+	DeclineDocumentReviewQuote,
+	DocumentReviewRequest,
+	RejectDocumentReviewRequest,
+	SendDocumentReviewQuote,
+} from "@repo/contracts"
+
+import { orpc, orpcClient } from "@/services/orpc/client"
+
+/** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
+const api = orpc as any
+
+export function useDocumentReviewRequestsQuery() {
+	return useQuery<DocumentReviewRequest[]>({
+		...api.documentReviewRequest.list.queryOptions({
+			staleTime: 10 * 1000,
+			refetchInterval: 20 * 1000,
+			refetchIntervalInBackground: false,
+			refetchOnWindowFocus: true,
+		}),
+	})
+}
+
+export function useDocumentReviewRequestQuery(id: string | undefined) {
+	return useQuery<DocumentReviewRequest>({
+		...api.documentReviewRequest.get.queryOptions({
+			input: { id: id ?? "__none__" },
+		}),
+		enabled: Boolean(id),
+		staleTime: 15 * 1000,
+	})
+}
+
+export function useCreateDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: CreateDocumentReviewRequest) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.create(input) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useApproveDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: ApproveDocumentReviewRequest) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.approve(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useAdvanceDocumentReviewQuicksignMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (reviewRequestId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.advanceQuicksign({ id: reviewRequestId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function usePrepareReviewQuicksignSigningMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			reviewRequestId: string
+			scope: "current" | "all"
+			projectId?: string
+		}) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.prepareQuicksignSigning({
+				id: input.reviewRequestId,
+				scope: input.scope,
+				projectId: input.projectId,
+			}) as Promise<{
+				bootstrappedCount: number
+				initiatedCount: number
+				totalDocuments: number
+				allReady: boolean
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useRejectDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: RejectDocumentReviewRequest) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.reject(input) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useCancelDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useSendDocumentReviewQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SendDocumentReviewQuote) =>
+			(orpcClient as any).documentReviewRequest.sendQuote(input) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useAcceptDocumentReviewQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AcceptDocumentReviewQuote) =>
+			(orpcClient as any).documentReviewRequest.acceptQuote(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useEnsureDocumentReviewQuoteAppointmentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string; selectedSlot?: string }) =>
+			(orpcClient as any).documentReviewRequest.ensureQuoteAppointment(input) as Promise<{
+				appointmentId: string
+				reviewRequest: DocumentReviewRequest
+			}>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useDeclineDocumentReviewQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: DeclineDocumentReviewQuote) =>
+			(orpcClient as any).documentReviewRequest.declineQuote(
+				input
+			) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export function useClaimDocumentReviewRequestMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
+export type { DocumentReviewRequest }

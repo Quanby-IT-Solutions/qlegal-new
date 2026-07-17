@@ -5,18 +5,17 @@ import {
 	type CanActivate,
 	type ExecutionContext,
 } from "@nestjs/common"
-import { eq } from "drizzle-orm"
 import type { Request } from "express"
 
-import { fileObjects } from "@repo/db/schema"
-
-import { db } from "@/common/database/database.client"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 /**
- * Ensures the `:id` file row belongs to one of the caller's sub-orgs (same policy as {@link TenancyGuard}).
+ * Ensures the caller may access the `:id` file (sub-org, owner, or appointment party).
  */
 @Injectable()
 export class FileObjectTenancyGuard implements CanActivate {
+	constructor(private readonly files: FilesService) {}
+
 	async canActivate(context: ExecutionContext): Promise<boolean> {
 		const req = context.switchToHttp().getRequest<Request>()
 		const q = req.qlegalSessionContext
@@ -28,16 +27,8 @@ export class FileObjectTenancyGuard implements CanActivate {
 			throw new NotFoundException()
 		}
 
-		const [row] = await db
-			.select({ subOrgId: fileObjects.subOrgId })
-			.from(fileObjects)
-			.where(eq(fileObjects.id, id))
-			.limit(1)
-
-		if (!row) {
-			throw new NotFoundException()
-		}
-		if (!q.subOrgIds.includes(row.subOrgId)) {
+		const allowed = await this.files.userCanAccessFile(id, q)
+		if (!allowed) {
 			throw new ForbiddenException("Sub-organization access denied")
 		}
 		return true

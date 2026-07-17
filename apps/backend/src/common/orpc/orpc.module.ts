@@ -2,7 +2,16 @@ import { Module } from "@nestjs/common"
 import { ORPCModule } from "@orpc/nest"
 import type { Request, Response } from "express"
 
+import type { QlegalSessionContext } from "../session/qlegal-session.types"
 import { SessionContextService } from "../session/session-context.service"
+
+declare module "@orpc/nest" {
+	interface ORPCGlobalContext {
+		request: Request
+		response: Response
+		qlegal: QlegalSessionContext | null
+	}
+}
 
 @Module({
 	imports: [

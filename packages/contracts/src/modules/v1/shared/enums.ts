@@ -37,6 +37,13 @@ export const PaymentIntentStatusEnum = z.enum([
 	"cancelled",
 ])
 
+export const PaymentSettlementStatusEnum = z.enum([
+	"pending",
+	"settled",
+	"cancelled",
+	"not_applicable",
+])
+
 export const ActTypeEnum = z.enum([
 	"deed_of_sale",
 	"affidavit",
@@ -65,6 +72,7 @@ export const ScStatusEnum = z.enum([
 /** Aligns with Tech Plan: appointment lifecycle for ENP inbox + sessions */
 export const AppointmentStatusEnum = z.enum([
 	"pending",
+	"quote_sent",
 	"confirmed",
 	"in_session",
 	"ended",
@@ -74,7 +82,20 @@ export const AppointmentStatusEnum = z.enum([
 
 export const SessionStatusEnum = z.enum(["scheduled", "active", "completed", "cancelled"])
 
-export const UserRoleEnum = z.enum(["enp", "client", "admin", "sub_org_admin"])
+/** Supreme Court `/cs` commission status values stored on `enp_profiles.sc_commission_status`. */
+export const ScCommissionStatusEnum = z.enum([
+	"active",
+	"inactive",
+	"cancelled",
+	"revoked",
+	"disqualified",
+	"suspended",
+	"unknown",
+])
+
+export const UserRoleEnum = z.enum(["enp", "client", "admin", "super_admin", "sub_org_admin"])
+
+export type UserRole = z.infer<typeof UserRoleEnum>
 
 export const OnboardingStepEnum = z.enum([
 	"profile",

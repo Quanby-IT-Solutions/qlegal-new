@@ -14,7 +14,7 @@ import { AdminService } from "./admin.service"
 
 @Controller()
 @UseGuards(QlegalSessionGuard, RoleGuard)
-@Roles("admin")
+@Roles("admin", "super_admin")
 export class AdminController {
 	constructor(private readonly service: AdminService) {}
 
@@ -45,6 +45,17 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.updateUserRole(input.userId, input.role, actorId)
+		})
+	}
+
+	@Implement(v1.admin.setComplianceAccess)
+	async setComplianceAccess(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.setComplianceAccess).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Compliance Access")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setComplianceAccess(input.userId, input.granted, actorId)
 		})
 	}
 
@@ -116,6 +127,33 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.reinstateCertificate)
+	async reinstateCertificate(@Session() session: UserSession) {
+		return implement(v1.admin.reinstateCertificate).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.reinstateCertificate(input.userId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.setEnpScCommissionStatus)
+	async setEnpScCommissionStatus(@Session() session: UserSession) {
+		return implement(v1.admin.setEnpScCommissionStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setEnpScCommissionStatus(input.userId, input.status, actorId)
+		})
+	}
+
+	@Implement(v1.admin.syncEnpScCommissionFromSc)
+	async syncEnpScCommissionFromSc(@Session() session: UserSession) {
+		return implement(v1.admin.syncEnpScCommissionFromSc).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.syncEnpScCommissionFromSc(input.userId, actorId)
+		})
+	}
+
 	@Implement(v1.admin.listPayments)
 	async listPayments() {
 		return implement(v1.admin.listPayments).handler(async () => {
@@ -129,6 +167,40 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.markPaymentPaid(input.paymentIntentId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.listRefundRequests)
+	async listRefundRequests() {
+		return implement(v1.admin.listRefundRequests).handler(async ({ input }) => {
+			return this.service.listRefundRequests(input.status)
+		})
+	}
+
+	@Implement(v1.admin.approveRefundRequest)
+	async approveRefundRequest(@Session() session: UserSession) {
+		return implement(v1.admin.approveRefundRequest).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveRefundRequest(input.requestId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.rejectRefundRequest)
+	async rejectRefundRequest(@Session() session: UserSession) {
+		return implement(v1.admin.rejectRefundRequest).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.rejectRefundRequest(input.requestId, input.reason, actorId)
+		})
+	}
+
+	@Implement(v1.admin.refundPayment)
+	async refundPayment(@Session() session: UserSession) {
+		return implement(v1.admin.refundPayment).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.refundPayment(input.paymentIntentId, input.reason, actorId)
 		})
 	}
 
@@ -176,6 +248,23 @@ export class AdminController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Registry oversight")
 			return this.service.registryOversight()
+		})
+	}
+
+	@Implement(v1.admin.cancellationAnalytics)
+	async cancellationAnalytics(@Req() req: Request) {
+		return implement(v1.admin.cancellationAnalytics).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					totals: { all: 0, client: 0, enp: 0 },
+					reasonBreakdown: [],
+					trend: [],
+					recent: [],
+				}
+			}
+			applyCommonScenario(scenario, "Cancellation analytics")
+			return this.service.cancellationAnalytics(input)
 		})
 	}
 }

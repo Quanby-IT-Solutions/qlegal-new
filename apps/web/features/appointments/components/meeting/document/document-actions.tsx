@@ -1,10 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { Edit02Icon, Loading03Icon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
+import type { Route } from "next"
+import { useRouter } from "next/navigation"
+import { Edit02Icon, Loading03Icon, MapsIcon, UserMultiple02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type {
+	IenAttestationRole,
 	ListMeetingDocumentSignerAssignmentsResult,
 	ListMeetingDocumentSignersResult,
 } from "@repo/contracts"
@@ -36,7 +39,6 @@ function assignmentRolesFromApi(
 export const DocumentActions = React.memo(function DocumentActions({
 	meetingId,
 	documentId,
-	projectUuid,
 	hasDoconchainProject,
 	participants,
 	participantsLoaded,
@@ -44,19 +46,20 @@ export const DocumentActions = React.memo(function DocumentActions({
 	enpUserId,
 	currentUserId,
 	currentUserEmail,
-	onPlotSignature,
+	signingComplete = false,
 	onSignClick,
-	onPreGenerateSignLink,
 	isLocallySigned,
-	isPlottingThisDocument,
 	isSigningThisDocument,
 	isSigningPending,
-	isPlottingAction,
-	isDocumentPlotted,
+	onPlotClick,
+	isPlottingThisDocument = false,
+	isPlottingPending = false,
+	isInPersonQuickSign = false,
+	isPreSigned = false,
+	presignedEnpDoconchain = false,
 }: {
 	meetingId: string
 	documentId: string
-	projectUuid: string | null
 	hasDoconchainProject: boolean
 	participants: SignerParticipant[]
 	participantsLoaded: boolean
@@ -64,21 +67,28 @@ export const DocumentActions = React.memo(function DocumentActions({
 	enpUserId: string | undefined
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
-	onPlotSignature: (documentId: string) => void
-	onSignClick: (projectUuid: string, email: string, documentId: string, isPlotting: boolean) => void
-	onPreGenerateSignLink: (documentId: string, projectUuid: string, email: string) => void
+	signingComplete?: boolean
+	onSignClick: (email: string, documentId: string, role: IenAttestationRole) => void
 	isLocallySigned: (documentId: string) => boolean
-	isPlottingThisDocument: boolean
 	isSigningThisDocument: boolean
 	isSigningPending: boolean
-	isPlottingAction: boolean
-	isDocumentPlotted: boolean
+	onPlotClick?: (documentId: string) => void
+	isPlottingThisDocument?: boolean
+	isPlottingPending?: boolean
+	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
+	isInPersonQuickSign?: boolean
+	/** Pre-signed upload without DocOnChain: confirm signers only; skip live plot/sign. */
+	isPreSigned?: boolean
+	/** Pre-signed with DocOnChain project: ENP plots and signs the notarial seal. */
+	presignedEnpDoconchain?: boolean
 }) {
+	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
 
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(meetingId, documentId)
 	const signersQ = useListMeetingDocumentSignersQuery(meetingId, documentId, {
-		pollWhileSigning: true,
+		// Parent meeting document card already polls; avoid duplicate DocOnChain sync.
+		pollWhileSigning: false,
 	})
 	const setSigners = useSetMeetingDocumentSignersMutation(meetingId, documentId)
 
@@ -101,7 +111,13 @@ export const DocumentActions = React.memo(function DocumentActions({
 		if (!isLocallySigned(documentId) || !currentUserId) return rows
 		return rows.map(s => (s.userId === currentUserId ? { ...s, status: "signed" as const } : s))
 	}, [currentUserId, documentId, isLocallySigned, signersResult?.signers])
-	const allSignersDone = signersResult?.completed ?? false
+	const allRosterSigned =
+		rosterSigners.length > 0 && rosterSigners.every(s => s.status === "signed")
+	const allSignersDone =
+		signingComplete ||
+		(signersResult?.completed ?? false) ||
+		(presignedEnpDoconchain && allRosterSigned)
+	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
 
 	const currentUserIndex = React.useMemo(() => {
 		if (!currentUserId) return -1
@@ -132,58 +148,33 @@ export const DocumentActions = React.memo(function DocumentActions({
 		internalPreviousSignersHaveSigned &&
 		!allSignersDone
 
-	const isPrincipalWaitingForEnpToPlot =
-		!isEnp &&
-		isCurrentUserSigner &&
-		!isDocumentPlotted &&
-		(assignments?.signers.find(s => s.userId === currentUserId)?.role === "principal" ||
-			currentUserIndex === 0)
-
-	const enpMustPlotFirst = isEnp && isCurrentUserSigner && !isDocumentPlotted
-
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
-	const showSignDocument =
+	const showSignDocument = presignedEnpDoconchain
+		? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
+		: !isPreSigned &&
+			hasDoconchainProject &&
+			signerUserIds.length > 0 &&
+			plotCompleted &&
+			isUsersTurnToSign &&
+			!allSignersDone
+
+	const showPlotFields =
+		isEnp &&
 		hasDoconchainProject &&
-		Boolean(projectUuid) &&
-		isDocumentPlotted &&
-		isCurrentUserSigner &&
-		!currentUserSigned &&
-		!allSignersDone
-
-	const isStartSigningDisabled =
-		isSigningPending ||
-		currentUserSigned ||
-		allSignersDone ||
-		userNotInSignerList ||
-		isPrincipalWaitingForEnpToPlot ||
-		enpMustPlotFirst ||
-		(currentUserIndex > 0 && !internalPreviousSignersHaveSigned) ||
-		hasNoSignersSelected
-
-	const isSignButtonAvailableForPreGen =
-		showSignDocument && !isStartSigningDisabled && Boolean(projectUuid && currentUserEmail)
-
-	const preGenKeyRef = React.useRef<string | null>(null)
-
-	React.useEffect(() => {
-		if (!isSignButtonAvailableForPreGen || !projectUuid || !currentUserEmail) return
-		const key = `sign-${documentId}-${projectUuid}`
-		if (preGenKeyRef.current === key) return
-		preGenKeyRef.current = key
-		onPreGenerateSignLink(documentId, projectUuid, currentUserEmail)
-	}, [
-		currentUserEmail,
-		documentId,
-		isSignButtonAvailableForPreGen,
-		onPreGenerateSignLink,
-		projectUuid,
-	])
+		(presignedEnpDoconchain || signerUserIds.length > 0) &&
+		!plotCompleted &&
+		!allSignersDone &&
+		Boolean(onPlotClick)
 
 	const handleSignersChange = React.useCallback(
 		async (userIds: string[], roles: Record<string, SignerRole>) => {
-			const signers = userIds.map(userId => {
+			const orderedIds = enpUserId
+				? [...userIds.filter(id => id !== enpUserId), enpUserId]
+				: userIds
+			const uniqueOrdered = [...new Set(orderedIds)]
+			const signers = uniqueOrdered.map(userId => {
 				if (userId === enpUserId) {
 					return { userId, role: "notary" as const }
 				}
@@ -204,38 +195,85 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const showAddSigners =
 		isEnp &&
 		hasDoconchainProject &&
+		!presignedEnpDoconchain &&
 		participantsLoaded &&
 		signerUserIds.length === 0 &&
 		Boolean(enpUserId)
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
-	const showPlotSignature =
-		!signersStatusLoading &&
-		isEnp &&
-		hasDoconchainProject &&
-		signerUserIds.length > 0 &&
-		!isDocumentPlotted
+	const signLoading = isSigningThisDocument
+	const plotLoading = isPlottingThisDocument
 
-	const signLoading = isSigningThisDocument && !isPlottingAction
-	const helperText = (() => {
+	const statusMessage = React.useMemo(() => {
+		if (allSignersDone || signersStatusLoading) return null
+		if (presignedEnpDoconchain && !isEnp && !allSignersDone) {
+			if (!plotCompleted) {
+				return "Waiting for the ENP to plot notary signature fields."
+			}
+			return "Waiting for the ENP to sign the notarial seal in DocOnChain."
+		}
+		if (presignedEnpDoconchain && isEnp && !plotCompleted) {
+			return "Plot your notary signature fields on this pre-signed document."
+		}
+		if (presignedEnpDoconchain && isEnp && allRosterSigned && !signingComplete) {
+			return "All signatures recorded — preparing the notarized document."
+		}
+		if (isEnp && signerUserIds.length > 0 && !plotCompleted) {
+			return "Plot signature fields before signers can sign."
+		}
+		if (!isEnp && signerUserIds.length > 0 && !plotCompleted) {
+			return "Waiting for the ENP to plot signature fields."
+		}
 		if (userNotInSignerList && hasDoconchainProject && signerUserIds.length > 0) {
-			return "You must be added as a signer to sign this document."
+			return "Add yourself as a signer to sign this document."
 		}
-		if (isPrincipalWaitingForEnpToPlot) {
-			return "Waiting for ENP to plot your signature."
-		}
-		if (enpMustPlotFirst) {
-			return "Plot signature fields before signing."
+		if (isUsersTurnToSign) return "Your turn to sign."
+		if (currentUserSigned && !(presignedEnpDoconchain && !isEnp)) {
+			return "You signed — waiting on others."
 		}
 		if (currentUserIndex > 0 && !internalPreviousSignersHaveSigned) {
 			return "Wait for earlier signers to finish."
 		}
+		if (hasNoSignersSelected && hasDoconchainProject && isEnp) {
+			return "Add signers to begin signing."
+		}
+		if (signerUserIds.length > 0) {
+			return "Waiting for signers in order."
+		}
 		return null
-	})()
+	}, [
+		allSignersDone,
+		allRosterSigned,
+		currentUserIndex,
+		currentUserSigned,
+		hasDoconchainProject,
+		hasNoSignersSelected,
+		internalPreviousSignersHaveSigned,
+		isEnp,
+		isUsersTurnToSign,
+		plotCompleted,
+		presignedEnpDoconchain,
+		signingComplete,
+		signerUserIds.length,
+		signersStatusLoading,
+		userNotInSignerList,
+	])
+
+	const statusTone = React.useMemo(() => {
+		if (isUsersTurnToSign) return "text-blue-600 dark:text-blue-500"
+		if (currentUserSigned) return "text-green-600 dark:text-green-500"
+		return "text-amber-600 dark:text-amber-500"
+	}, [currentUserSigned, isUsersTurnToSign])
+
+	if (isPreSigned && !presignedEnpDoconchain) {
+		return null
+	}
+
+	if (!hasDoconchainProject && !showAddSigners) return null
 
 	return (
-		<div className="space-y-1.5">
+		<div className="space-y-2.5">
 			{signersStatusLoading ? (
 				<p className="text-muted-foreground text-xs">Loading signing status…</p>
 			) : null}
@@ -253,47 +291,33 @@ export const DocumentActions = React.memo(function DocumentActions({
 				</Button>
 			) : null}
 
-			{showAssignedList ? <AssignedSignerList signers={rosterSigners} /> : null}
-
-			{currentUserSigned ? (
-				<p className="text-xs font-medium text-green-600 dark:text-green-500">
-					You already signed this document
-				</p>
+			{showAssignedList ? (
+				<AssignedSignerList signers={rosterSigners} compact={allSignersDone} />
 			) : null}
 
-			{!signersStatusLoading &&
-			isCurrentUserSigner &&
-			!currentUserSigned &&
-			!internalPreviousSignersHaveSigned &&
-			!allSignersDone ? (
-				<p className="text-xs font-medium text-amber-600 dark:text-amber-500">
-					Wait for the other users to sign
-				</p>
+			{statusMessage ? (
+				<p className={cn("text-xs leading-relaxed font-medium", statusTone)}>{statusMessage}</p>
 			) : null}
 
-			{isUsersTurnToSign ? (
-				<p className="text-xs font-medium text-blue-600 dark:text-blue-500">
-					It&apos;s your turn to sign
-				</p>
-			) : null}
-
-			{!signersStatusLoading && helperText ? (
-				<p className="text-[10px] leading-relaxed text-amber-600 dark:text-amber-500">
-					{helperText}
-				</p>
-			) : null}
-
-			{showPlotSignature ? (
+			{showPlotFields ? (
 				<Button
 					type="button"
 					variant="default"
 					size="sm"
 					className="h-9 w-full text-xs"
-					disabled={isPlottingThisDocument}
-					onClick={() => onPlotSignature(documentId)}
+					disabled={plotLoading || isPlottingPending}
+					onClick={() => onPlotClick?.(documentId)}
 				>
-					<HugeiconsIcon icon={Edit02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
-					{isPlottingThisDocument ? "Opening plotter…" : "Plot Signature"}
+					{plotLoading ? (
+						<HugeiconsIcon
+							icon={Loading03Icon}
+							className={cn("mr-1.5 size-3.5 animate-spin")}
+							strokeWidth={2}
+						/>
+					) : (
+						<HugeiconsIcon icon={MapsIcon} className="mr-1.5 size-3.5" strokeWidth={2} />
+					)}
+					{plotLoading ? "Preparing plotter…" : "Plot Signature Fields"}
 				</Button>
 			) : null}
 
@@ -305,8 +329,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 					className="h-9 w-full text-xs"
 					disabled={!isUsersTurnToSign || signLoading}
 					onClick={() => {
-						if (!projectUuid || !currentUserEmail) return
-						onSignClick(projectUuid, currentUserEmail, documentId, false)
+						const role: IenAttestationRole = isEnp
+							? "enp"
+							: currentUserId && signerRoles[currentUserId] === "witness"
+								? "witness"
+								: "principal"
+						if (isInPersonQuickSign) {
+							router.push(
+								`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
+							)
+							return
+						}
+						if (!currentUserEmail) return
+						onSignClick(currentUserEmail, documentId, role)
 					}}
 				>
 					{signLoading ? (
@@ -320,18 +355,6 @@ export const DocumentActions = React.memo(function DocumentActions({
 					)}
 					{signLoading ? "Signing…" : "Sign Document"}
 				</Button>
-			) : null}
-
-			{isDocumentPlotted && !showPlotSignature && !allSignersDone ? (
-				<p className="text-muted-foreground text-[10px] leading-relaxed">
-					Signature fields plotted. Waiting for signers in order.
-				</p>
-			) : null}
-
-			{allSignersDone ? (
-				<p className="text-muted-foreground text-[10px] leading-relaxed">
-					All assigned signers have signed. Use View / Download above for the notarized copy.
-				</p>
 			) : null}
 
 			{showAddSigners ? (

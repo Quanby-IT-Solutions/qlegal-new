@@ -31,6 +31,7 @@ function splitParties(api: RegistryActApi): {
 	const principals: RegistryPrincipal[] = []
 	const witnesses: string[] = []
 	for (const p of api.parties) {
+		if (/\bnotary\b/i.test(p.role)) continue
 		if (/\bwitness\b/i.test(p.role)) witnesses.push(p.name)
 		else principals.push({ name: p.name, role: p.role })
 	}
@@ -38,6 +39,8 @@ function splitParties(api: RegistryActApi): {
 }
 
 function formatLocation(api: RegistryActApi): string {
+	const geolocation = api.notarizationLocation?.trim()
+	if (geolocation) return geolocation
 	const book = api.bookNo?.trim()
 	const page = api.pageNo?.trim()
 	if (book || page) return [`Book ${book ?? "—"}`, `Page ${page ?? "—"}`].join(" · ")
@@ -74,6 +77,11 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 	return {
 		id: api.id,
 		registryNo: api.actNumber,
+		entryNumber: api.entryNumber ?? null,
+		completionStatus: api.completionStatus ?? "completed",
+		incompleteReason: api.incompleteReason ?? null,
+		incompleteCircumstances: api.incompleteCircumstances ?? null,
+		executedAt: api.executedAt,
 		date: api.executedAt.slice(0, 10),
 		documentTitle: api.title,
 		actType: api.actType,
@@ -81,11 +89,24 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 		scSync,
 		nrid,
 		nrn,
+		bookNo: api.bookNo ?? null,
+		pageNo: api.pageNo ?? null,
+		appointmentId: api.appointmentId ?? null,
+		appointmentPurpose: api.appointmentPurpose ?? null,
+		sessionMode: api.sessionMode ?? null,
+		signingMode: api.signingMode ?? null,
+		notarizationLocation: api.notarizationLocation ?? null,
 		principals,
+		principalEnbSignatures: api.principalEnbSignatures ?? [],
+		ienNotarialAttestations: api.ienNotarialAttestations ?? [],
+		partyIdentityEvidence: api.partyIdentityEvidence ?? [],
 		witnesses,
 		location: formatLocation(api),
 		documentUrl: api.documentUrl ?? "",
 		documentFileObjectId: api.documentFileObjectId ?? null,
+		projectUuid: api.doconchainProjectUuid?.trim() || null,
+		documentCode: api.doconchainDocumentCode?.trim() || null,
+		documentPassword: api.documentPassword?.trim() || null,
 		scFailureReason: api.scRejectionReason,
 		scFailureTimestamp:
 			scSync === "failed"
@@ -93,5 +114,6 @@ export function mapApiRegistryActToRow(api: RegistryActApi): RegistryAct {
 				: null,
 		pdfUploadPending: !api.documentUrl?.trim(),
 		commissionInactive: false,
+		enbAccessRequests: api.enbAccessRequests ?? [],
 	}
 }

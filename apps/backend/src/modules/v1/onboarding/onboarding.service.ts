@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
+import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	workflowKindFromTxnRaw,
 	type HypervergeWorkflowKind,
@@ -15,10 +16,17 @@ import type { V1Outputs } from "@/config/contract-types"
 import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
+	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { IntegrationService } from "@/modules/v1/integration/integration.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import {
+	identityProfileSetFromUpdate,
+	resolveHypervergeIdentityProfileUpdate,
+} from "./lib/resolve-hyperverge-identity-profile-update"
+import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 
 const STEP_ORDER = [
 	"profile",
@@ -64,7 +72,11 @@ function completedStepsBefore(
 
 @Injectable()
 export class OnboardingService {
-	constructor(private readonly hypervergeClient: HypervergeClient) {}
+	constructor(
+		private readonly hypervergeClient: HypervergeClient,
+		private readonly integration: IntegrationService,
+		private readonly hypervergeKycLogs: HypervergeKycLogsService
+	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
 		let [enpRow] = await db
@@ -78,6 +90,7 @@ export class OnboardingService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 
+		await expireIdentityIfGovernmentIdExpired(userId)
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
@@ -245,10 +258,12 @@ export class OnboardingService {
 
 		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const dbStatus = mapHypervergeStatusToDbStatus(input.status)
-		const identityNext: "verified" | "failed" = dbStatus === "success" ? "verified" : "failed"
 		const now = new Date()
 
 		if (txn.sdkCallbackAt && txn.status === dbStatus) {
+			if (dbStatus === "success" && workflowKind !== "liveness") {
+				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+			}
 			return { ok: true as const }
 		}
 
@@ -299,40 +314,51 @@ export class OnboardingService {
 				return
 			}
 
-			const shouldBumpRetake =
-				identityNext === "failed" && txn.webhookReceivedAt === null && txn.sdkCallbackAt === null
+			const profileRow = enpRow ?? clientRow
+			if (!profileRow) return
+
+			const profileUpdate = resolveHypervergeIdentityProfileUpdate(input.status, profileRow, {
+				workflowKind,
+				webhookReceivedAt: txn.webhookReceivedAt,
+				sdkCallbackAt: txn.sdkCallbackAt,
+				now,
+			})
 
 			let auditSubOrgId: string | null = null
 			if (enpRow) {
-				await tx
-					.update(enpProfiles)
-					.set({
-						identityStatus: identityNext,
-						latestHypervergeTxnId: txn.id,
-						updatedAt: now,
-						...(identityNext === "verified"
-							? { identityVerifiedAt: now, identityLastExpiredAt: null }
-							: { identityVerifiedAt: null }),
-						...(shouldBumpRetake ? { retakeCount: enpRow.retakeCount + 1 } : {}),
-					})
-					.where(eq(enpProfiles.userId, txn.userId))
+				if (profileUpdate.apply) {
+					await tx
+						.update(enpProfiles)
+						.set({
+							...identityProfileSetFromUpdate(profileUpdate, now),
+							latestHypervergeTxnId: txn.id,
+							...(profileUpdate.bumpRetake ? { retakeCount: enpRow.retakeCount + 1 } : {}),
+						})
+						.where(eq(enpProfiles.userId, txn.userId))
+				} else if (profileUpdate.bumpRetake) {
+					await tx
+						.update(enpProfiles)
+						.set({ retakeCount: enpRow.retakeCount + 1, updatedAt: now })
+						.where(eq(enpProfiles.userId, txn.userId))
+				}
 				auditSubOrgId = enpRow.subOrgId
 			} else if (clientRow) {
-				await tx
-					.update(clientProfiles)
-					.set({
-						identityStatus: identityNext,
-						latestHypervergeTxnId: txn.id,
-						updatedAt: now,
-						...(identityNext === "verified"
-							? { identityVerifiedAt: now, identityLastExpiredAt: null }
-							: { identityVerifiedAt: null }),
-						...(shouldBumpRetake ? { retakeCount: clientRow.retakeCount + 1 } : {}),
-					})
-					.where(eq(clientProfiles.userId, txn.userId))
+				if (profileUpdate.apply) {
+					await tx
+						.update(clientProfiles)
+						.set({
+							...identityProfileSetFromUpdate(profileUpdate, now),
+							latestHypervergeTxnId: txn.id,
+							...(profileUpdate.bumpRetake ? { retakeCount: clientRow.retakeCount + 1 } : {}),
+						})
+						.where(eq(clientProfiles.userId, txn.userId))
+				} else if (profileUpdate.bumpRetake) {
+					await tx
+						.update(clientProfiles)
+						.set({ retakeCount: clientRow.retakeCount + 1, updatedAt: now })
+						.where(eq(clientProfiles.userId, txn.userId))
+				}
 				auditSubOrgId = clientRow.subOrgId ?? null
-			} else {
-				return
 			}
 
 			await tx.insert(auditEvents).values({
@@ -342,10 +368,18 @@ export class OnboardingService {
 				eventType: "hyperverge_identity_sdk_callback",
 				targetTable: "hyperverge_transactions",
 				targetId: txn.id,
-				payload: { status: dbStatus, transactionId: tid, identityStatus: identityNext },
+				payload: {
+					status: dbStatus,
+					transactionId: tid,
+					identityStatus: profileUpdate.apply ? profileUpdate.identityStatus : "preserved",
+				},
 				occurredAt: now,
 			})
 		})
+
+		if (dbStatus === "success" && workflowKind !== "liveness") {
+			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+		}
 
 		return { ok: true as const }
 	}
@@ -409,5 +443,22 @@ export class OnboardingService {
 			undefined
 		) as OnboardingStepKey
 		return { success: true as const, onboardingStep: next }
+	}
+
+	/** Draft §1–§3 via `IntegrationService.startTraining`. */
+	async startQLearnCourse(userId: string) {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only ENP accounts can start the QLearn certification course.",
+			})
+		}
+		const step = deriveOnboardingStep(enp, undefined)
+		if (step !== "certification_course") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `QLearn course is only available on the certification course step (current: ${step}).`,
+			})
+		}
+		return this.integration.startTraining(userId)
 	}
 }

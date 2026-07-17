@@ -4,6 +4,7 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { format } from "date-fns"
 
+import { LinkifiedText } from "@/core/components/linkified-text"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -193,7 +194,7 @@ function ConversationRow({
 			onClick={onClick}
 			className={cn(
 				"flex w-full items-start gap-3 px-3 py-3 text-left transition-colors",
-				isActive ? "bg-accent" : "hover:bg-muted"
+				isActive ? "bg-accent text-accent-foreground" : "hover:bg-muted"
 			)}
 		>
 			<Avatar size="sm">
@@ -202,12 +203,22 @@ function ConversationRow({
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center justify-between">
 					<span className="truncate text-sm font-medium">{peer}</span>
-					<span className="text-muted-foreground ml-2 shrink-0 text-xs">
+					<span
+						className={cn(
+							"ml-2 shrink-0 text-xs",
+							isActive ? "text-accent-foreground/70" : "text-muted-foreground"
+						)}
+					>
 						{formatThreadTime(conversation.lastMessageAt)}
 					</span>
 				</div>
 				<div className="flex items-center justify-between">
-					<p className="text-muted-foreground truncate text-xs">
+					<p
+						className={cn(
+							"truncate text-xs",
+							isActive ? "text-accent-foreground/80" : "text-muted-foreground"
+						)}
+					>
 						{conversation.lastMessagePreview}
 					</p>
 					{conversation.unreadCount > 0 && (
@@ -233,7 +244,11 @@ function MessageBubble({ message, currentUserId }: { message: Message; currentUs
 				)}
 			>
 				{!isMe && <p className="mb-0.5 text-xs font-medium">{message.senderName}</p>}
-				<p className="text-sm">{message.content}</p>
+				<LinkifiedText
+					text={message.content}
+					className="text-sm"
+					linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
+				/>
 				<div
 					className={cn(
 						"mt-1 flex items-center gap-1 text-[10px]",

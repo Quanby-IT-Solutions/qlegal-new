@@ -13,7 +13,15 @@ import { Server, Socket } from "socket.io"
 import { z } from "zod"
 
 import { getAuth } from "@repo/auth"
-import { appointments, dmConversations, sessionRoomGuests, sessionRooms } from "@repo/db/schema"
+import {
+	appointments,
+	commissionHearingRoomParticipants,
+	commissionHearingRooms,
+	dmConversations,
+	sessionRoomGuests,
+	sessionRooms,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -30,6 +38,31 @@ const joinDmSchema = z.object({
 	conversationId: z.string().min(1),
 })
 
+const dmTypingSchema = z.object({
+	conversationId: z.string().min(1),
+	isTyping: z.boolean(),
+})
+
+const sessionRecordingNoticeSchema = z.object({
+	roomId: z.string().uuid(),
+	status: z.enum(["started", "acknowledged", "stopped"]),
+	startedAt: z.string().datetime().optional(),
+})
+
+type SessionParticipantInfo = {
+	role: "enp" | "client" | "guest_signer"
+	displayName: string
+}
+
+type SessionRecordingNoticePayload = {
+	sessionRoomId: string
+	status: "started" | "acknowledged" | "stopped"
+	senderUserId?: string
+	senderRole?: SessionParticipantInfo["role"]
+	senderDisplayName?: string
+	startedAt?: string
+}
+
 export type QlegalSocketData = {
 	userId?: string
 }
@@ -40,6 +73,10 @@ declare module "socket.io" {
 
 const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
 
+function getSocketUserId(client: Socket): string | undefined {
+	return typeof client.data.userId === "string" ? client.data.userId : undefined
+}
+
 /**
  * Authenticated Socket.IO gateway (namespace `/events`).
  *
@@ -47,6 +84,8 @@ const wsCorsOrigins = env.CORS_ORIGINS.split(",").map(origin => origin.trim())
  */
 @WebSocketGateway({
 	namespace: "/events",
+	path: "/socket.io",
+	addTrailingSlash: false,
 	cors: { origin: wsCorsOrigins, credentials: true },
 })
 export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
@@ -54,6 +93,10 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	server!: Server
 
 	private readonly logger = new Logger(EventsGateway.name)
+	private readonly activeRecordingNotices = new Map<
+		string,
+		Omit<SessionRecordingNoticePayload, "status"> & { status: "started" | "acknowledged" }
+	>()
 
 	constructor(
 		private readonly eventsService: EventsService,
@@ -88,7 +131,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 	}
 
 	handleDisconnect(client: Socket): void {
-		this.metrics.onDisconnect(client.data.userId, client.id, "closed")
+		this.metrics.onDisconnect(getSocketUserId(client), client.id, "closed")
 	}
 
 	@SubscribeMessage("ping")
@@ -106,7 +149,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = client.data.userId
+		const userId = getSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -121,6 +164,29 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		}
 		await client.join(sessionRoom(parsed.data.roomId))
 		client.emit("ws:joined", { kind: "session", roomId: parsed.data.roomId })
+		const activeRecording = this.activeRecordingNotices.get(parsed.data.roomId)
+		if (activeRecording) {
+			client.emit("session:recording-notice", activeRecording)
+		} else {
+			const [room] = await db
+				.select({
+					recordingEgressId: sessionRooms.recordingEgressId,
+					recordingStartedAt: sessionRooms.recordingStartedAt,
+					recordingStoppedAt: sessionRooms.recordingStoppedAt,
+				})
+				.from(sessionRooms)
+				.where(eq(sessionRooms.id, parsed.data.roomId))
+				.limit(1)
+			if (room?.recordingEgressId && !room.recordingStoppedAt) {
+				client.emit("session:recording-notice", {
+					sessionRoomId: parsed.data.roomId,
+					status: "acknowledged",
+					startedAt: room.recordingStartedAt?.toISOString(),
+					senderRole: "enp",
+					senderDisplayName: "Electronic Notary Public",
+				} satisfies SessionRecordingNoticePayload)
+			}
+		}
 	}
 
 	@SubscribeMessage("leave-session")
@@ -130,6 +196,55 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			return
 		}
 		await client.leave(sessionRoom(parsed.data.roomId))
+	}
+
+	@SubscribeMessage("session:recording-notice")
+	async handleSessionRecordingNotice(client: Socket, raw: unknown): Promise<void> {
+		const parsed = sessionRecordingNoticeSchema.safeParse(raw)
+		if (!parsed.success) {
+			client.emit("ws:error", {
+				code: "invalid_payload",
+				message:
+					"session:recording-notice expects { roomId: uuid, status: 'started' | 'acknowledged' | 'stopped' }",
+			})
+			return
+		}
+		const userId = getSocketUserId(client)
+		if (!userId) {
+			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
+			return
+		}
+		const participantInfo = await getSessionRoomParticipantInfo(userId, parsed.data.roomId)
+		if (!participantInfo) {
+			client.emit("ws:error", {
+				code: "session_forbidden",
+				message: "You are not allowed to broadcast to this session room",
+			})
+			return
+		}
+		const payload: SessionRecordingNoticePayload = {
+			sessionRoomId: parsed.data.roomId,
+			status: parsed.data.status,
+			startedAt: parsed.data.startedAt,
+			senderUserId: userId,
+			senderRole: participantInfo.role,
+			senderDisplayName: participantInfo.displayName,
+		}
+
+		if (payload.status === "stopped") {
+			this.activeRecordingNotices.delete(parsed.data.roomId)
+		} else {
+			this.activeRecordingNotices.set(parsed.data.roomId, {
+				...payload,
+				status: payload.status,
+			})
+		}
+
+		this.eventsService.emitToSession(parsed.data.roomId, "session:recording-notice", payload)
+		const participantUserIds = await listSessionRoomParticipantUserIds(parsed.data.roomId)
+		for (const participantUserId of participantUserIds) {
+			this.eventsService.emitToUser(participantUserId, "session:recording-notice", payload)
+		}
 	}
 
 	@SubscribeMessage("join-dm")
@@ -142,7 +257,7 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 			})
 			return
 		}
-		const userId = client.data.userId
+		const userId = getSocketUserId(client)
 		if (!userId) {
 			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
 			return
@@ -167,6 +282,109 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		}
 		await client.leave(dmRoom(parsed.data.conversationId))
 	}
+
+	@SubscribeMessage("dm:typing")
+	async handleDmTyping(client: Socket, raw: unknown): Promise<void> {
+		const parsed = dmTypingSchema.safeParse(raw)
+		if (!parsed.success) {
+			client.emit("ws:error", {
+				code: "invalid_payload",
+				message: "dm:typing expects { conversationId: string, isTyping: boolean }",
+			})
+			return
+		}
+
+		const userId = getSocketUserId(client)
+		if (!userId) {
+			client.emit("ws:error", { code: "unauthenticated", message: "Missing user" })
+			return
+		}
+
+		const allowed = await verifyDmMembership(userId, parsed.data.conversationId)
+		if (!allowed) {
+			client.emit("ws:error", {
+				code: "dm_forbidden",
+				message: "You are not allowed to type in this DM room",
+			})
+			return
+		}
+
+		this.eventsService.emitToDm(parsed.data.conversationId, "dm:typing", {
+			conversationId: parsed.data.conversationId,
+			senderUserId: userId,
+			isTyping: parsed.data.isTyping,
+		})
+	}
+}
+
+async function getSessionRoomParticipantInfo(
+	userId: string,
+	roomId: string
+): Promise<SessionParticipantInfo | null> {
+	const [row] = await db
+		.select({
+			clientId: appointments.clientUserId,
+			enpId: appointments.enpUserId,
+			endedAt: sessionRooms.endedAt,
+			aptStatus: appointments.status,
+		})
+		.from(sessionRooms)
+		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+		.where(eq(sessionRooms.id, roomId))
+		.limit(1)
+
+	if (!row || row.endedAt || row.aptStatus !== "in_session") return null
+
+	const role: "enp" | "client" | "guest_signer" | null =
+		userId === row.enpId ? "enp" : userId === row.clientId ? "client" : null
+
+	if (role) {
+		const [userRow] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		return userRow ? { role, displayName: userRow.name } : null
+	}
+
+	const [guestRow] = await db
+		.select({ name: users.name })
+		.from(sessionRoomGuests)
+		.innerJoin(users, eq(users.id, sessionRoomGuests.userId))
+		.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+		.limit(1)
+
+	return guestRow ? { role: "guest_signer", displayName: guestRow.name } : null
+}
+
+async function listSessionRoomParticipantUserIds(roomId: string): Promise<string[]> {
+	const [row] = await db
+		.select({
+			clientId: appointments.clientUserId,
+			enpId: appointments.enpUserId,
+			endedAt: sessionRooms.endedAt,
+			aptStatus: appointments.status,
+		})
+		.from(sessionRooms)
+		.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
+		.where(eq(sessionRooms.id, roomId))
+		.limit(1)
+
+	if (!row || row.endedAt || row.aptStatus !== "in_session") {
+		return []
+	}
+
+	const participantUserIds = new Set([row.clientId, row.enpId])
+	const guestRows = await db
+		.select({ userId: sessionRoomGuests.userId })
+		.from(sessionRoomGuests)
+		.where(eq(sessionRoomGuests.sessionRoomId, roomId))
+
+	for (const guestRow of guestRows) {
+		participantUserIds.add(guestRow.userId)
+	}
+
+	return [...participantUserIds]
 }
 
 async function verifySessionRoomMembership(userId: string, roomId: string): Promise<boolean> {
@@ -182,20 +400,54 @@ async function verifySessionRoomMembership(userId: string, roomId: string): Prom
 		.where(eq(sessionRooms.id, roomId))
 		.limit(1)
 
-	if (!row || row.endedAt || row.aptStatus !== "in_session") {
-		return false
+	if (row && !row.endedAt && row.aptStatus === "in_session") {
+		if (row.clientId === userId || row.enpId === userId) {
+			return true
+		}
+
+		const [guest] = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+			.limit(1)
+
+		return !!guest
 	}
-	if (row.clientId === userId || row.enpId === userId) {
+
+	const [hearingRow] = await db
+		.select({
+			enaUserId: commissionHearingRooms.enaUserId,
+			applicantUserId: commissionHearingRooms.applicantUserId,
+			status: commissionHearingRooms.status,
+		})
+		.from(commissionHearingRooms)
+		.where(eq(commissionHearingRooms.id, roomId))
+		.limit(1)
+
+	if (
+		hearingRow?.status === "in_session" &&
+		(hearingRow.enaUserId === userId || hearingRow.applicantUserId === userId)
+	) {
 		return true
 	}
 
-	const [guest] = await db
-		.select({ userId: sessionRoomGuests.userId })
-		.from(sessionRoomGuests)
-		.where(and(eq(sessionRoomGuests.sessionRoomId, roomId), eq(sessionRoomGuests.userId, userId)))
+	const [hearingParticipant] = await db
+		.select({ userId: commissionHearingRoomParticipants.userId })
+		.from(commissionHearingRoomParticipants)
+		.innerJoin(
+			commissionHearingRooms,
+			eq(commissionHearingRooms.id, commissionHearingRoomParticipants.hearingRoomId)
+		)
+		.where(
+			and(
+				eq(commissionHearingRoomParticipants.hearingRoomId, roomId),
+				eq(commissionHearingRoomParticipants.userId, userId),
+				eq(commissionHearingRooms.status, "in_session")
+			)
+		)
 		.limit(1)
 
-	return !!guest
+	return !!hearingParticipant
 }
 
 async function verifyDmMembership(userId: string, conversationId: string): Promise<boolean> {

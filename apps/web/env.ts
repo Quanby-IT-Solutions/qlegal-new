@@ -1,6 +1,8 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod/v4"
 
+const optionalUrl = z.preprocess(value => (value === "" ? undefined : value), z.url().optional())
+
 /**
  * Type-safe environment variable validation for Web App
  *
@@ -21,7 +23,13 @@ export const env = createEnv({
 	 * These are only available on the server and will NOT be exposed to the client
 	 */
 	server: {
-		INTERNAL_API_BASE_URL: z.url().optional(),
+		INTERNAL_API_BASE_URL: optionalUrl,
+		/** Nest origin for Next dev rewrites + RSC server-to-server fetches (must match apps/backend PORT). */
+		BACKEND_PROXY_ORIGIN: optionalUrl,
+		/** Staff password for onboarding manual-completion unlock (server-only). */
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: z.string().min(1).optional(),
+		/** Emergency maintenance-mode kill switch. Case-insensitive `"true"` locks non-admins to `/maintenance` regardless of the DB flag. */
+		MAINTENANCE_MODE: z.string().optional(),
 	},
 
 	/**
@@ -33,13 +41,23 @@ export const env = createEnv({
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
 		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
+		NEXT_PUBLIC_TERMS_URL: optionalUrl,
+		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
 		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
 		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
-		NEXT_PUBLIC_WS_ORIGIN: z.url().optional(),
+		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
 		/** Shows “Dev: auto-pass exam” when backend `CERT_EXAM_DEV_ASSIST=true`. */
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
+		/** When `"true"`, the lobby location dialog renders technical details (request ID, etc.). */
+		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: z.enum(["true", "false"]).optional(),
+		/** When `"true"`, ENP onboarding uses QLearn course handoff instead of inline read-through only. */
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
+		/** Max browser-reported GPS accuracy (metres) accepted by the session lobby UI gate. */
+		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
+		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
 	},
 
 	/**
@@ -50,14 +68,23 @@ export const env = createEnv({
 		// Server Configuration
 		NODE_ENV: process.env.NODE_ENV,
 		INTERNAL_API_BASE_URL: process.env.INTERNAL_API_BASE_URL,
+		BACKEND_PROXY_ORIGIN: process.env.BACKEND_PROXY_ORIGIN,
+		ONBOARDING_MANUAL_UNLOCK_PASSWORD: process.env.ONBOARDING_MANUAL_UNLOCK_PASSWORD,
+		MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
 
 		// Client-side variables
 		NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
+		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
 		NEXT_PUBLIC_WS_ORIGIN: process.env.NEXT_PUBLIC_WS_ORIGIN,
 		NEXT_PUBLIC_API_VERSION: process.env.NEXT_PUBLIC_API_VERSION,
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY,
+		NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG: process.env.NEXT_PUBLIC_LOCATION_VERIFICATION_DEBUG,
+		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
+		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
+		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 	},
 
 	/**

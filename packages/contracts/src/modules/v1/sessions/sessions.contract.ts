@@ -1,16 +1,18 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
+import { locationVerificationContract } from "./location-verification.contract.js"
+import { sessionPresenceContract } from "./session-presence.contract.js"
 import {
 	CompleteSessionLivenessInputSchema,
 	CompleteSessionLivenessResponseSchema,
-	DocoChainPlotLinkResultSchema,
 	DocoChainSignLinkResultSchema,
 	EnableGuestSignerOutputSchema,
-	GenerateDocoChainPlotLinkInputSchema,
 	GenerateDocoChainSignLinkInputSchema,
 	InitiateMeetingSigningInputSchema,
 	InitiateMeetingSigningResultSchema,
+	InviteSessionGuestInputSchema,
+	InviteSessionGuestOutputSchema,
 	IssueGuestJoinTokenInputSchema,
 	IssueJoinTokenInputSchema,
 	JoinTokenPayloadSchema,
@@ -21,10 +23,15 @@ import {
 	ListMeetingSignerParticipantsInputSchema,
 	LobbyCheckInputSchema,
 	LobbyCheckResultSchema,
-	MarkMeetingDocumentPlottedInputSchema,
-	MarkMeetingDocumentPlottedResultSchema,
+	MarkMeetingDocumentPlotCompleteInputSchema,
+	MarkMeetingDocumentPlotCompleteResultSchema,
 	MarkSignedForCurrentUserInputSchema,
 	MarkSignedForCurrentUserResultSchema,
+	MeetingDocumentPlotLinkInputSchema,
+	MeetingDocumentPlotLinkResultSchema,
+	MeetingEnbSignatureRequestSchema,
+	MeetingEnbSigningStatusSchema,
+	MeetingIdSchema,
 	MeetingSignerParticipantSchema,
 	NotarialSessionSchema,
 	SendSessionChatInputSchema,
@@ -33,7 +40,11 @@ import {
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
 	SetMeetingDocumentSignersInputSchema,
+	SignMeetingEnbEntryInputSchema,
+	SignMeetingEnbEntryResultSchema,
 	StartHostedLivenessResponseSchema,
+	StartMeetingEnbSigningResultSchema,
+	StartSessionRecordingResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -138,6 +149,16 @@ export const sessionsContract = {
 		.input(SessionIdSchema)
 		.output(EnableGuestSignerOutputSchema),
 
+	inviteSessionGuest: oc
+		.route({
+			method: "POST",
+			path: "/sessions/invite-guest",
+			summary: "ENP invites principal or witness to session lobby (link + optional email)",
+			tags: ["Sessions"],
+		})
+		.input(InviteSessionGuestInputSchema)
+		.output(InviteSessionGuestOutputSchema),
+
 	listSessionChat: oc
 		.route({
 			method: "GET",
@@ -157,6 +178,16 @@ export const sessionsContract = {
 		})
 		.input(SendSessionChatInputSchema)
 		.output(SessionChatMessageSchema),
+
+	startRecording: oc
+		.route({
+			method: "POST",
+			path: "/sessions/{id}/recording/start",
+			summary: "Start server-side LiveKit recording for an active session room",
+			tags: ["Sessions"],
+		})
+		.input(SessionIdSchema)
+		.output(StartSessionRecordingResultSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({
@@ -198,31 +229,11 @@ export const sessionsContract = {
 		.input(ListMeetingDocumentSignersInputSchema)
 		.output(ListMeetingDocumentSignersResultSchema),
 
-	generateMeetingDocumentPlotLink: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
-			summary: "DocOnChain edit/draft plot link for ENP (place signature fields)",
-			tags: ["Sessions"],
-		})
-		.input(GenerateDocoChainPlotLinkInputSchema)
-		.output(DocoChainPlotLinkResultSchema),
-
-	markMeetingDocumentPlotted: oc
-		.route({
-			method: "POST",
-			path: "/sessions/meetings/{meetingId}/documents/{documentId}/mark-plotted",
-			summary: "ENP confirms plotting finished for a meeting document",
-			tags: ["Sessions"],
-		})
-		.input(MarkMeetingDocumentPlottedInputSchema)
-		.output(MarkMeetingDocumentPlottedResultSchema),
-
 	initiateMeetingSigning: oc
 		.route({
 			method: "POST",
 			path: "/sessions/meetings/{meetingId}/documents/{documentId}/initiate-signing",
-			summary: "Open DocOnChain plot or per-signer signing link",
+			summary: "Open DocOnChain per-signer signing link",
 			tags: ["Sessions"],
 		})
 		.input(InitiateMeetingSigningInputSchema)
@@ -238,6 +249,26 @@ export const sessionsContract = {
 		.input(GenerateDocoChainSignLinkInputSchema)
 		.output(DocoChainSignLinkResultSchema),
 
+	generateMeetingDocumentPlotLink: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-link",
+			summary: "ENP: DocOnChain edit-draft link to plot signature fields",
+			tags: ["Sessions"],
+		})
+		.input(MeetingDocumentPlotLinkInputSchema)
+		.output(MeetingDocumentPlotLinkResultSchema),
+
+	markMeetingDocumentPlotComplete: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/documents/{documentId}/plot-complete",
+			summary: "ENP: confirm signature fields were plotted in DocOnChain",
+			tags: ["Sessions"],
+		})
+		.input(MarkMeetingDocumentPlotCompleteInputSchema)
+		.output(MarkMeetingDocumentPlotCompleteResultSchema),
+
 	markSignedForCurrentUser: oc
 		.route({
 			method: "POST",
@@ -247,4 +278,47 @@ export const sessionsContract = {
 		})
 		.input(MarkSignedForCurrentUserInputSchema)
 		.output(MarkSignedForCurrentUserResultSchema),
+
+	getMeetingEnbSigningStatus: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/enb-signing",
+			summary: "ENB principal e-sign phase status for a live meeting",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(MeetingEnbSigningStatusSchema),
+
+	startMeetingEnbSigning: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/enb-signing/start",
+			summary: "ENP: create draft registry acts and open ENB signing for principals",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(StartMeetingEnbSigningResultSchema),
+
+	listMeetingEnbSignatureRequests: oc
+		.route({
+			method: "GET",
+			path: "/sessions/meetings/{meetingId}/enb-signing/requests",
+			summary: "List ENB signature requests for a meeting",
+			tags: ["Sessions"],
+		})
+		.input(MeetingIdSchema)
+		.output(z.array(MeetingEnbSignatureRequestSchema)),
+
+	signMeetingEnbEntry: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meetings/{meetingId}/enb-signing/sign",
+			summary: "Principal signs an ENB entry during the live session",
+			tags: ["Sessions"],
+		})
+		.input(SignMeetingEnbEntryInputSchema)
+		.output(SignMeetingEnbEntryResultSchema),
+
+	locationVerification: locationVerificationContract,
+	presence: sessionPresenceContract,
 }

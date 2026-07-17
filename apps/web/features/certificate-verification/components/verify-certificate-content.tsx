@@ -37,6 +37,12 @@ export function VerifyCertificateContent({ initialId }: VerifyCertificateContent
 				<p className="text-muted-foreground text-sm">
 					Confirm the authenticity of an Electronic Notary Public certificate.
 				</p>
+				<p className="text-muted-foreground text-xs">
+					<a href="/verify/document" className="underline underline-offset-2">
+						Verify a notarized document (PDF)
+					</a>{" "}
+					instead
+				</p>
 			</div>
 
 			{/* Search */}

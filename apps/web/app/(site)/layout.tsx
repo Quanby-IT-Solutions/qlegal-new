@@ -2,8 +2,11 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
+import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
+import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
+import { loadTermsStatus } from "@/features/auth/server/load-terms-status"
+import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
-import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 export default async function SiteLayout({
 	children,
@@ -16,14 +19,23 @@ export default async function SiteLayout({
 		redirect("/")
 	}
 
+	// Enforce MFA for every login session (backend guard will also block API calls).
+	if (auth.kind === "authenticated") {
+		const mfa = await loadEmailMfaStatus()
+		if (mfa && mfa.mfaVerified === false) {
+			redirect("/mfa")
+		}
+	}
+
+	// Check if the user has accepted T&C (only for fully authenticated sessions).
+	const needsTermsAcceptance =
+		auth.kind === "authenticated" ? (await loadTermsStatus()) === false : false
+
 	const shell = (
-		<>
-			<SiteNavServer />
-			<SiteRealtimeClient />
-			<main className="flex flex-1 flex-col">
-				<div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</div>
-			</main>
-		</>
+		<SiteChrome>
+			<SiteNavServer>{children}</SiteNavServer>
+			{needsTermsAcceptance && <TermsAcceptanceModal />}
+		</SiteChrome>
 	)
 
 	if (auth.kind === "recoverable") {

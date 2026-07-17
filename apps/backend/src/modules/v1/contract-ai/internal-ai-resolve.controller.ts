@@ -45,7 +45,7 @@ export class InternalAiResolveController {
 		if (!row) {
 			throw new NotFoundException()
 		}
-		const { url } = await this.filesService.getSignedDownloadUrl(
+		const { url } = await this.filesService.getSignedDownloadUrlForTenant(
 			payload.fileObjectId,
 			payload.subOrgIds,
 			env.CONTRACT_AI_SIGNED_URL_TTL_SECONDS ?? 120

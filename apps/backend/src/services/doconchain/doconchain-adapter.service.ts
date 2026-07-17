@@ -2,16 +2,45 @@ import { Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
-import { doconchainOrgEmailFallback, env } from "@/config/env.config"
+import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
+import {
+	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
+	pdfApproxPageCount,
+	pdfHasBlankNotarialTemplateLines,
+	pdfHasDoconchainNotarialSeal,
+	pdfHasQlegalFooterWithoutDoconchainSeal,
+	pdfLooksLikeDoconchainCertificateOfCompletion,
+} from "@/utils/doconchain-sealed-pdf-heuristic"
 
+import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
 	type DoconchainProjectDetailsSnapshot,
 } from "./doconchain-project-details.js"
+import {
+	extractDoconchainDocumentCode,
+	extractHttpsUrlFromPassportPayload,
+	extractPdfBufferFromDoconchainPayload,
+	isDoconchainVerifySuccessStatus,
+	parseDoconchainVerifyEnvelope,
+} from "./doconchain-vault-document-code.js"
+import {
+	parseDoconchainPassportCertificateUrl,
+	parseDoconchainVerificationDetails,
+	type DoconchainVerificationDetails,
+} from "./doconchain-verification-details.js"
+import {
+	deleteNotarizedPdfBytesCache,
+	readNotarizedPdfBytesCache,
+	writeNotarizedPdfBytesCache,
+} from "./notarized-pdf-bytes-cache.js"
 
 export type { DoconchainProjectDetailsSnapshot } from "./doconchain-project-details.js"
-export { isDoconchainProjectCompleted } from "./doconchain-project-details.js"
+export {
+	isDoconchainProjectCompleted,
+	resolvePreSignedNotarySignedAt,
+} from "./doconchain-project-details.js"
 
 interface TokenCacheEntry {
 	token: string
@@ -91,6 +120,10 @@ const MEETING_VAULT_LIST_MAX_PAGES = 3
 const MEETING_NOTARIZED_PDF_CACHE_TTL_MS = 90_000
 /** Skip full vault list scan for this long after a failed/throttled attempt (per project). */
 const MEETING_VAULT_RETRY_COOLDOWN_MS = 60_000
+/** Short TTL for `GET /my/projects/{uuid}` — meeting + QuickSign polls overlap heavily. */
+const PROJECT_DETAILS_CACHE_MS = 10_000
+/** When vault metadata probe is negative, do not re-page vault list for this long. */
+const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
 
 type MeetingNotarizedPdfCacheEntry = {
 	url: string | null
@@ -112,13 +145,26 @@ const DC_GENERAL_FILE_TYPE_PRIORITY = [
 	"Original",
 ] as const
 
+/** Vault completed rows: only notarized file types — never `Original With Signature` (sign-only interim). */
+const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
+	"Document Completed",
+	"Document Certification",
+] as const
+
 @Injectable()
 export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
+	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
+	private readonly tokenRateLimitUntil = new Map<string, number>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
+	private readonly projectDetailsCache = new Map<
+		string,
+		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
+	>()
+	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
 
 	private logSensitiveEnabled(): boolean {
 		return env.DOCONCHAIN_LOG_SENSITIVE === "true"
@@ -156,7 +202,180 @@ export class DoconchainAdapterService {
 	}
 
 	clearTokenCacheForEmail(email: string): void {
-		this.tokenCache.delete(email.toLowerCase().trim())
+		const key = email.toLowerCase().trim()
+		this.tokenCache.delete(key)
+		this.tokenRateLimitUntil.delete(key)
+	}
+
+	private sleepMs(ms: number): Promise<void> {
+		return new Promise(resolve => setTimeout(resolve, ms))
+	}
+
+	private parseDoconchainRetryAfterMs(status: number, json: unknown): number {
+		if (status !== 429) return 10_000
+		if (json && typeof json === "object") {
+			const root = json as { errors?: { retryAfter?: number }[]; retryAfter?: number }
+			const fromError = root.errors?.[0]?.retryAfter
+			if (typeof fromError === "number" && fromError > 0) {
+				return Math.min(Math.ceil(fromError * 1000), 60_000)
+			}
+			if (typeof root.retryAfter === "number" && root.retryAfter > 0) {
+				return Math.min(Math.ceil(root.retryAfter * 1000), 60_000)
+			}
+		}
+		return 10_000
+	}
+
+	private cachedTokenStillValid(
+		cached: TokenCacheEntry | undefined,
+		now: number,
+		opts: { rateLimited: boolean }
+	): cached is TokenCacheEntry {
+		if (!cached || now >= cached.expiresAtMs) return false
+		if (opts.rateLimited) return true
+		return now < cached.expiresAtMs - 30_000
+	}
+
+	private async requestGenerateToken(
+		endpoint: string,
+		clientKey: string,
+		clientSecret: string,
+		email: string
+	): Promise<
+		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
+	> {
+		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
+		const multipartBody = buildMultipartBody(boundary, {
+			client_key: clientKey,
+			client_secret: clientSecret,
+			email,
+		})
+
+		let res = await fetch(endpoint, {
+			method: "POST",
+			headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
+			body: multipartBody,
+		})
+		let raw = await res.text()
+		let json: unknown | null = null
+		try {
+			json = JSON.parse(raw) as Record<string, unknown>
+		} catch {
+			json = null
+		}
+
+		if (res.status === 429) {
+			return { ok: false, status: 429, raw, json }
+		}
+
+		if (!res.ok) {
+			res = await fetch(endpoint, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", "Accept": "application/json" },
+				body: JSON.stringify({
+					client_key: clientKey,
+					client_secret: clientSecret,
+					email,
+				}),
+			})
+			raw = await res.text()
+			try {
+				json = JSON.parse(raw) as Record<string, unknown>
+			} catch {
+				json = null
+			}
+			if (res.status === 429) {
+				return { ok: false, status: 429, raw, json }
+			}
+			if (!res.ok) {
+				return { ok: false, status: res.status, raw, json }
+			}
+		}
+
+		if (!json || typeof json !== "object") {
+			return { ok: false, status: res.status, raw, json }
+		}
+
+		const data = json as { data?: { token?: string }; token?: string }
+		const tokenStr = data.data?.token ?? data.token
+		if (!tokenStr) {
+			return { ok: false, status: res.status, raw, json }
+		}
+		return { ok: true, token: tokenStr }
+	}
+
+	private async mintAndCacheTokenForEmail(
+		email: string,
+		baseUrl: string,
+		clientKey: string,
+		clientSecret: string
+	): Promise<{ token: string } | { failure: string }> {
+		const cacheKey = email.toLowerCase()
+		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
+		const now = Date.now()
+		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
+		const rateLimited = now < rateLimitUntil
+		const cached = this.tokenCache.get(cacheKey)
+
+		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
+			return { token: cached.token }
+		}
+
+		if (rateLimited && !cached) {
+			const waitMs = Math.min(rateLimitUntil - now, 60_000)
+			if (waitMs > 0) {
+				this.logDcVerbose(`DC token waiting ${waitMs}ms for rate-limit cooldown (${email})`)
+				await this.sleepMs(waitMs)
+			}
+		}
+
+		for (let attempt = 0; attempt < 2; attempt++) {
+			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
+			if (result.ok) {
+				const expMs = parseJwtExpMs(result.token) ?? Date.now() + 300_000
+				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
+				this.tokenRateLimitUntil.delete(cacheKey)
+
+				if (this.logSensitiveEnabled()) {
+					this.log.warn(
+						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					)
+				} else {
+					this.logDcVerbose(
+						`DC token minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					)
+				}
+				return { token: result.token }
+			}
+
+			if (result.status === 429) {
+				const retryMs = this.parseDoconchainRetryAfterMs(429, result.json)
+				this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
+				const cachedAfter429 = this.tokenCache.get(cacheKey)
+				if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
+					this.log.warn(
+						`DC token rate limited for ${email}; reusing cached token (${Math.ceil(retryMs / 1000)}s cooldown)`
+					)
+					return { token: cachedAfter429.token }
+				}
+				if (attempt === 0) {
+					this.log.warn(
+						`DC token rate limited for ${email}; waiting ${Math.ceil(retryMs / 1000)}s before retry`
+					)
+					await this.sleepMs(retryMs)
+					continue
+				}
+				return {
+					failure: `${email}: 429 ${result.raw.slice(0, 200)}`,
+				}
+			}
+
+			return {
+				failure: `${email}: ${result.status} ${result.raw.slice(0, 200)}`,
+			}
+		}
+
+		return { failure: `${email}: token mint failed after rate-limit retry` }
 	}
 
 	/**
@@ -175,13 +394,19 @@ export class DoconchainAdapterService {
 	 */
 	async getAccessToken(
 		enpEmail: string,
-		options?: { allowMock?: boolean; allowOrgFallback?: boolean }
+		options?: {
+			allowMock?: boolean
+			allowOrgFallback?: boolean
+			/** Mint a per-ENP JWT instead of returning `DOCONCHAIN_API_TOKEN` (required for sign-link generate on ENP-owned projects). */
+			preferGenerated?: boolean
+		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
 		const allowOrgFallback = options?.allowOrgFallback ?? true
+		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-		if (staticToken && !forceGenerated) return staticToken
+		if (staticToken && !forceGenerated && !preferGenerated) return staticToken
 
 		const baseUrl = env.DOCONCHAIN_API_URL
 		const clientKey = env.DOCONCHAIN_CLIENT_KEY
@@ -202,93 +427,62 @@ export class DoconchainAdapterService {
 		const tryEmails =
 			emailFallback === emailPrimary ? [emailPrimary] : [emailPrimary, emailFallback]
 
+		let lastTokenFailure: string | undefined
+
 		for (const email of tryEmails) {
-			const cacheKey = email.toLowerCase()
-			const cached = this.tokenCache.get(cacheKey)
-			const now = Date.now()
-			if (cached && now < cached.expiresAtMs - 30_000) {
-				return cached.token
+			const minted = await this.mintAndCacheTokenForEmail(email, baseUrl, clientKey, clientSecret)
+			if ("token" in minted) {
+				return minted.token
 			}
-
-			const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
-			const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-			const multipartBody = buildMultipartBody(boundary, {
-				client_key: clientKey,
-				client_secret: clientSecret,
-				email,
-			})
-
-			let res = await fetch(endpoint, {
-				method: "POST",
-				headers: { "Content-Type": `multipart/form-data; boundary=${boundary}` },
-				body: multipartBody,
-			})
-			// Some DC environments enforce JSON payloads for token generation.
-			if (!res.ok) {
-				res = await fetch(endpoint, {
-					method: "POST",
-					headers: { "Content-Type": "application/json", "Accept": "application/json" },
-					body: JSON.stringify({
-						client_key: clientKey,
-						client_secret: clientSecret,
-						email,
-					}),
-				})
-			}
-			const raw = await res.text()
-			let json: unknown
-			try {
-				json = JSON.parse(raw) as Record<string, unknown>
-			} catch {
-				throw new Error(`DC token non-JSON (${res.status}): ${raw.slice(0, 240)}`)
-			}
-			if (!res.ok) {
-				this.log.warn(`DC token failed for ${email}: ${res.status} ${raw.slice(0, 200)}`)
-				continue
-			}
-			const data = json as { data?: { token?: string }; token?: string }
-			const tokenStr = data.data?.token ?? data.token
-			if (!tokenStr) {
-				this.log.warn(`DC token missing in response for ${email}`)
-				continue
-			}
-
-			if (this.logSensitiveEnabled()) {
-				this.log.warn(
-					`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(tokenStr)}`
-				)
-			} else {
-				this.logDcVerbose(
-					`DC token minted email=${email} token=${this.formatBearerForLogs(tokenStr)}`
-				)
-			}
-
-			const expMs = parseJwtExpMs(tokenStr) ?? now + 300_000
-			this.tokenCache.set(cacheKey, { token: tokenStr, expiresAtMs: expMs })
-			return tokenStr
+			lastTokenFailure = minted.failure
+			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
-		// fall back instead of hard-failing the entire notarized PDF resolution flow.
-		if (staticToken && forceGenerated) {
+		// fall back instead of hard-failing QuickSign / meeting notarized PDF flows.
+		if (staticToken) {
 			this.log.warn(
-				"DocOnChain token generation failed for all candidate emails; falling back to DOCONCHAIN_API_TOKEN (DOCONCHAIN_FORCE_GENERATED_TOKEN=true). Fix DocOnChain /generate/token or unset force-generated mode."
+				`DocOnChain token generation failed for all candidate emails; falling back to DOCONCHAIN_API_TOKEN.${
+					forceGenerated
+						? " (DOCONCHAIN_FORCE_GENERATED_TOKEN=true — fix DocOnChain /generate/token or unset force-generated mode when DC is healthy.)"
+						: ""
+				}${lastTokenFailure ? ` Last failure: ${lastTokenFailure}` : ""}`
 			)
 			return staticToken
 		}
 
-		throw new Error("Could not obtain DOCONCHAIN token for configured emails")
+		if (doconchainDevMockOnFailure() && allowMock) {
+			this.log.warn(
+				`DocOnChain token mint failed; using dev mock token (DOCONCHAIN_DEV_MOCK_ON_FAILURE=true).${
+					lastTokenFailure ? ` Last failure: ${lastTokenFailure}` : ""
+				}`
+			)
+			return `mock_dc_token_${createHash("sha256").update(enpEmail).digest("hex").slice(0, 32)}`
+		}
+
+		const suffix = lastTokenFailure ? ` Last failure: ${lastTokenFailure}` : ""
+		throw new Error(
+			`Could not obtain DOCONCHAIN token for configured emails.${suffix} Set DOCONCHAIN_API_TOKEN as a fallback when DocOnChain /generate/token is unavailable, enable DOCONCHAIN_DEV_MOCK_ON_FAILURE=true for local UI-only testing, or fix the DocOnChain environment.`
+		)
 	}
 
 	/**
-	 * `data.uuid` from DocOnChain is the **only** project id to persist as `doconchainProjectUuid` (plot links, signers, vault `project_uuid` matching). It is not the vault list row `uuid`.
+	 * `POST /api/v2/projects?user_type=ENTERPRISE_API` — Create Project (multipart PDF upload).
+	 * `data.uuid` is the **only** project id to persist as `doconchainProjectUuid`.
 	 */
 	async createProjectFromPdf(args: {
 		token: string
 		pdf: Buffer
 		filename: string
 		documentStampJson: string
-		userListJson?: string
+		/** When true, project creator is not auto-queued as a signer until explicitly added. */
+		creatorAsViewer?: boolean
+		/** When false, recipients cannot be edited after creation (DocOnChain default). */
+		userListEditable?: boolean
+		/** `DOCUMENT` | `TEMPLATE` — defaults to `DOCUMENT`. */
+		projectType?: "DOCUMENT" | "TEMPLATE"
+		/** Password for the completed signed PDF (`document_password` on Create Project). */
+		documentPassword?: string
 		allowMock?: boolean
 	}): Promise<{ uuid: string }> {
 		const allowMock = args.allowMock ?? true
@@ -305,10 +499,17 @@ export class DoconchainAdapterService {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const fields: Record<string, string> = {
 			document_stamp: args.documentStampJson,
-			user_list_editable: "true",
-			creator_as_viewer: "false",
+			user_list_editable: args.userListEditable === true ? "true" : "false",
+			creator_as_viewer: args.creatorAsViewer === true ? "true" : "false",
+			type: args.projectType ?? "DOCUMENT",
 		}
-		if (args.userListJson) fields.user_list = args.userListJson
+		const documentPassword = args.documentPassword?.trim()
+		if (!documentPassword) {
+			throw new Error(
+				"DocOnChain create-project requires a non-empty document_password for the sealed PDF."
+			)
+		}
+		fields.document_password = documentPassword
 
 		const body = buildMultipartBody(boundary, fields, {
 			file: { filename: args.filename, contentType: "application/pdf", data: args.pdf },
@@ -353,21 +554,31 @@ export class DoconchainAdapterService {
 		email: string
 		firstName: string
 		lastName: string
-		/** DocOnChain ordering is 1-based for ENTERPRISE_API payloads in staging. */
+		/** DocOnChain signing group (1 = same group). Turn order is enforced by QLegal, not this field. */
 		sequence: number
 		/** ME = project owner/notary; GUEST = external signer (DocOnChain enum). */
 		signerType?: "ME" | "GUEST"
+		/** DocOnChain participant role on the project. */
+		signerRole?: "Signer" | "Viewer"
+		allowMock?: boolean
 	}): Promise<void> {
+		const allowMock = args.allowMock ?? true
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) return
+		if (!baseUrl || !this.isConfigured() || args.token.startsWith("mock_dc_token_")) {
+			if (!allowMock) {
+				throw new Error("DOCONCHAIN add signer requires a valid configured token and base URL.")
+			}
+			return
+		}
 
 		const signerType = args.signerType ?? "GUEST"
+		const signerRole = args.signerRole ?? "Signer"
 		const payload = JSON.stringify({
 			email: args.email.trim(),
 			first_name: args.firstName.trim(),
 			last_name: args.lastName.trim(),
 			type: signerType,
-			signer_role: "Signer",
+			signer_role: signerRole,
 			sequence: args.sequence,
 			receives_email_notifs: 1,
 		})
@@ -379,9 +590,10 @@ export class DoconchainAdapterService {
 
 		const root = baseUrl.replace(/\/$/, "")
 		const encodedUuid = encodeURIComponent(args.projectUuid.trim())
+		// Enterprise doc: POST /projects/{uuid}/signers — try legacy host path first, then v2.
 		const urls = [
-			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 			`${root}/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
+			`${root}/api/v2/projects/${encodedUuid}/signers?user_type=ENTERPRISE_API`,
 		]
 
 		let lastBad = ""
@@ -499,6 +711,7 @@ export class DoconchainAdapterService {
 		const root = json as Record<string, unknown>
 
 		const msg = root.message
+		if (typeof msg === "string" && /^https?:\/\//i.test(msg.trim())) return msg.trim()
 		if (msg && typeof msg === "object") {
 			const m = pickFromRecord(msg as Record<string, unknown>)
 			if (m) return m
@@ -539,7 +752,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * POST /api/v2/projects/:uuid/link/generate?email=… — recipient-specific signing URL.
+	 * POST /api/v2/projects/:uuid/link/generate?email=… — per-signer signing URL (DocOnChain docs).
+	 * Uses the ENP/owner bearer token; `email` query is the recipient signer.
 	 */
 	async getSignLink(args: { token: string; projectUuid: string; email: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -548,102 +762,142 @@ export class DoconchainAdapterService {
 			return `${app.replace(/\/$/, "")}/sign-mock/${args.projectUuid}?email=${encodeURIComponent(args.email)}`
 		}
 
-		const base = baseUrl.replace(/\/$/, "")
-		const path = `/api/v2/projects/${args.projectUuid}/link/generate`
-		const emailQ = `email=${encodeURIComponent(args.email)}`
-		const urls = [`${base}${path}?${emailQ}&user_type=ENTERPRISE_API`, `${base}${path}?${emailQ}`]
+		const signerEmail = args.email.trim()
+		const projectUuid = args.projectUuid.trim()
+		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link/generate?email=${encodeURIComponent(signerEmail)}`
 
-		let lastDetail = ""
-		for (const url of urls) {
-			const res = await fetch(url, {
-				method: "POST",
-				headers: { Authorization: `Bearer ${args.token}`, Accept: "application/json" },
-			})
-			const raw = await res.text()
-			let json: unknown
-			try {
-				json = JSON.parse(raw) as unknown
-			} catch {
-				lastDetail = `non-JSON (${res.status}): ${raw.slice(0, 400)}`
-				if (!res.ok) continue
-				throw new Error(`DC sign link ${lastDetail}`)
-			}
-			if (!res.ok) {
-				lastDetail = `${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
-				this.log.warn(
-					`DC sign link request failed (${url.includes("user_type") ? "with" : "without"} user_type): ${lastDetail}`
-				)
-				continue
-			}
-			const link = this.extractDoconchainLinkPayload(json)
-			if (link) return link
-			lastDetail = `200 but no URL in body: ${JSON.stringify(json).slice(0, 600)}`
-			this.log.warn(
-				`DC sign link parse miss (${url.includes("user_type") ? "with" : "without"} user_type): ${lastDetail}`
-			)
-		}
-
-		throw new Error(`DC sign link missing after retries: ${lastDetail}`)
-	}
-
-	/**
-	 * Returns the short plotter link only — never follows redirects (legacy DC TTL sensitivity).
-	 */
-	async getPlotLink(args: { token: string; projectUuid: string }): Promise<string> {
-		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
-			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
-			return `${app.replace(/\/$/, "")}/plot-mock/${args.projectUuid}`
-		}
-
-		const res = await fetch(
-			`${baseUrl.replace(/\/$/, "")}/api/v2/projects/${args.projectUuid}/link?user_type=ENTERPRISE_API`,
-			{
-				method: "POST",
-				headers: { Authorization: `Bearer ${args.token}`, Accept: "application/json" },
-			}
-		)
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				"Authorization": `Bearer ${args.token}`,
+				"Accept": "application/json",
+				"Content-Type": "application/json",
+			},
+		})
 		const raw = await res.text()
 		let json: unknown
 		try {
-			json = JSON.parse(raw) as Record<string, unknown>
+			json = JSON.parse(raw) as unknown
+		} catch {
+			throw new Error(`DC sign link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
+		}
+		if (!res.ok) {
+			throw new Error(
+				`DC sign link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
+			)
+		}
+
+		const link = this.extractDoconchainLinkPayload(json)
+		if (!link) {
+			throw new Error(`DC sign link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
+		}
+
+		this.logDcVerbose(
+			`DC sign link minted project=${projectUuid.slice(0, 8)}… signer=${signerEmail}`
+		)
+		return link
+	}
+
+	/**
+	 * Browser-ready signing URL: return the raw DC short link — never follow redirects server-side
+	 * (one-time token) and do not mutate query params (added signers hang on "SIGNING IN PROGRESS…").
+	 */
+	async getSignLinkForBrowser(args: {
+		token: string
+		projectUuid: string
+		email: string
+	}): Promise<string> {
+		return this.getSignLink(args)
+	}
+
+	/**
+	 * Capture DocOnChain short-link 302 `Location` so the browser opens `token` + `api=true` workspace.
+	 * Do not follow through to the app (consumes one-time token). Plot links only — not signing links.
+	 */
+	private async resolveDoconchainShortLinkForPlot(link: string): Promise<string> {
+		const trimmed = link.trim()
+		if (!/^https?:\/\//i.test(trimmed)) return trimmed
+
+		try {
+			const parsed = new URL(trimmed)
+			if (
+				parsed.searchParams.has("token") ||
+				parsed.searchParams.has("api_token") ||
+				parsed.searchParams.has("apiToken")
+			) {
+				return trimmed
+			}
+		} catch {
+			return trimmed
+		}
+
+		if (!/doconchain\.com/i.test(trimmed)) return trimmed
+
+		try {
+			const res = await fetch(trimmed, {
+				method: "GET",
+				redirect: "manual",
+				headers: {
+					"User-Agent":
+						"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+					"Accept": "text/html,application/xhtml+xml",
+				},
+			})
+			const location = res.headers.get("location") ?? res.headers.get("Location")
+			if (location && /^https?:\/\//i.test(location.trim())) {
+				return location.trim()
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(`DC plot short-link resolve skipped: ${msg.slice(0, 120)}`)
+		}
+
+		return trimmed
+	}
+
+	/**
+	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
+	 * Uses the ENP (project owner) bearer token; resolves short links to the API plot workspace URL.
+	 */
+	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		const projectUuid = args.projectUuid.trim()
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
+			const app = env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com"
+			return `${app.replace(/\/$/, "")}/plot-mock/${projectUuid}`
+		}
+
+		const url = `${baseUrl.replace(/\/$/, "")}/api/v2/projects/${encodeURIComponent(projectUuid)}/link?user_type=ENTERPRISE_API`
+
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				"Authorization": `Bearer ${args.token}`,
+				"Accept": "application/json",
+				"Content-Type": "application/json",
+			},
+		})
+		const raw = await res.text()
+		let json: unknown
+		try {
+			json = JSON.parse(raw) as unknown
 		} catch {
 			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
-			throw new Error(`DC plot link ${res.status}: ${raw.slice(0, 400)}`)
+			throw new Error(
+				`DC plot link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
+			)
 		}
-		const root = json as {
-			data?: { link?: string; url?: string }
-			message?: { link?: string }
-			link?: string
-			url?: string
-		}
-		const link = root.data?.link ?? root.message?.link ?? root.link ?? root.url ?? root.data?.url
-		const parsed = this.extractDoconchainLinkPayload(json)
-		if (!parsed)
-			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 300)}`)
-		return parsed
-	}
 
-	/** Plot link with `api=true` on DocOnChain app hosts (opens field-placement UI). */
-	async getPlotLinkNormalized(args: { token: string; projectUuid: string }): Promise<string> {
-		const raw = await this.getPlotLink(args)
-		return this.normalizePlotterUrl(raw)
-	}
-
-	private normalizePlotterUrl(link: string): string {
-		try {
-			const u = new URL(link.trim())
-			u.searchParams.delete("token")
-			const host = u.hostname.toLowerCase()
-			if (host.includes("doconchain.com") && !u.searchParams.has("api")) {
-				u.searchParams.set("api", "true")
-			}
-			return u.toString()
-		} catch {
-			return link
+		const link = this.extractDoconchainLinkPayload(json)
+		if (!link) {
+			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
+
+		const resolved = await this.resolveDoconchainShortLinkForPlot(link)
+		this.logDcVerbose(`DC plot link minted project=${projectUuid.slice(0, 8)}…`)
+		return resolved
 	}
 
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {
@@ -927,6 +1181,7 @@ export class DoconchainAdapterService {
 		projectUuid: string,
 		row: Record<string, unknown>
 	): void {
+		if (env.DOCONCHAIN_VERBOSE_LOGS !== "true") return
 		const tail = projectUuid.length <= 14 ? projectUuid : `…${projectUuid.slice(-14)}`
 		let json: string
 		try {
@@ -1056,8 +1311,20 @@ export class DoconchainAdapterService {
 			/* use raw */
 		}
 		const p = path.toLowerCase()
+		// Sealed vault S3 keys — not sign-only `OriginalWithSignature` (validated via PDF bytes instead).
+		if (/documentcompleted|document[.\-_]?completed|-protect\.pdf/.test(p)) {
+			return false
+		}
+		if (/originalwithsignature|withsignatureandqr/.test(p)) {
+			return true
+		}
 		if (!p.includes("file-reference-")) return false
-		if (/notari|notarized|sealed|certification|document.completed|document-completed/.test(p))
+		// Staging S3 keys use `DocumentCompleted` / `-Protect.pdf` (no dot/hyphen between words).
+		if (
+			/notari|notarized|sealed|certification|document[.\-_]?completed|documentcompleted|-protect\.pdf/.test(
+				p
+			)
+		)
 			return false
 		return true
 	}
@@ -1097,11 +1364,83 @@ export class DoconchainAdapterService {
 			DC_NOTARIZED_FILE_TYPE_PRIORITY
 		)
 		if (fromFiles) return fromFiles
+
+		if (this.vaultItemStrictlyCompleted(record)) {
+			const fromCompletedVault = this.extractPdfUrlFromDcFilesByTypePriority(
+				record.files,
+				DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+			)
+			if (fromCompletedVault) return fromCompletedVault
+			const topUrl = typeof record.url === "string" ? record.url.trim() : ""
+			if (topUrl.startsWith("http") && !this.isLikelyPreSealVaultPdfUrl(topUrl)) {
+				return topUrl
+			}
+		}
+
 		const topUrl = typeof record.url === "string" ? record.url.trim() : ""
 		if (topUrl.startsWith("http") && !this.isLikelyInterimSignedWithoutNotarialSeal(topUrl)) {
 			return topUrl
 		}
 		return undefined
+	}
+
+	/** Poll-friendly: vault metadata exposes a `Document Completed` / certification file. */
+	async isVaultNotarizedFilePublished(args: {
+		token: string
+		projectUuid: string
+	}): Promise<boolean> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		const projectUuid = args.projectUuid.trim()
+		if (!baseUrl?.trim() || !projectUuid || args.token.startsWith("mock_dc_token_")) {
+			return false
+		}
+
+		const probeCached = this.vaultPublishProbeCache.get(projectUuid)
+		if (probeCached && Date.now() < probeCached.until) {
+			return probeCached.published
+		}
+
+		const root = baseUrl.replace(/\/$/, "")
+		try {
+			const readDetail = async (row?: Record<string, unknown>): Promise<boolean> => {
+				const res = await this.vaultDetailFetch(args.token, root, projectUuid, row)
+				if (!res.ok) return false
+				const data = this.parseVaultDetailData(await res.text())
+				if (!data) return false
+				return Boolean(
+					this.extractPdfUrlFromDcFilesByTypePriority(data.files, DC_NOTARIZED_FILE_TYPE_PRIORITY)
+				)
+			}
+
+			if (await readDetail()) {
+				this.vaultPublishProbeCache.set(projectUuid, {
+					until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+					published: true,
+				})
+				return true
+			}
+
+			const hit = await this.findVaultListRowForCreateProjectId(args.token, baseUrl, projectUuid, 3)
+			if (!hit) {
+				this.vaultPublishProbeCache.set(projectUuid, {
+					until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+					published: false,
+				})
+				return false
+			}
+			const published = await readDetail(hit.row)
+			this.vaultPublishProbeCache.set(projectUuid, {
+				until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+				published,
+			})
+			return published
+		} catch {
+			this.vaultPublishProbeCache.set(projectUuid, {
+				until: Date.now() + VAULT_PUBLISH_PROBE_COOLDOWN_MS,
+				published: false,
+			})
+			return false
+		}
 	}
 
 	/** Project GET: only notarized types — never the first generic `file-reference-*` (often sign-only). */
@@ -1141,28 +1480,38 @@ export class DoconchainAdapterService {
 		try {
 			const parsed = JSON.parse(bodyText) as unknown
 			const hit = this.extractVaultDocumentUrlDeep(parsed, 12, vaultPublicRoot)
-			return hit?.startsWith("http") ? hit : undefined
+			if (!hit?.startsWith("http")) return undefined
+			if (
+				this.isLikelyPreSealVaultPdfUrl(hit) ||
+				this.isLikelyInterimSignedWithoutNotarialSeal(hit)
+			) {
+				return undefined
+			}
+			return hit
 		} catch {
 			return undefined
 		}
 	}
 
+	private isSealedNotarizedPdfUrl(url: string): boolean {
+		return (
+			url.trim().startsWith("http") &&
+			!this.isLikelyPreSealVaultPdfUrl(url) &&
+			!this.isLikelyInterimSignedWithoutNotarialSeal(url)
+		)
+	}
+
 	/**
-	 * `GET /api/v2/projects/{uuid}?user_type=ENTERPRISE_API` (and legacy `/projects/...`) — staging often omits `url` on vault detail
-	 * but still exposes the sealed file on the enterprise **project** resource.
+	 * `GET /my/projects/{uuid}` (enterprise API), `/api/v2/projects/{uuid}`, or legacy `/projects/...` —
+	 * staging often omits `url` on vault detail but still exposes the sealed file on the project resource.
 	 */
 	private async tryFetchSignedPdfUrlFromProjectGet(
 		token: string,
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
-		const root = apiBaseUrl.trim().replace(/\/$/, "")
-		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
-		const enc = encodeURIComponent(projectUuid.trim())
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
 		const vaultRoot = this.doconchainVaultListHostRoot(apiBaseUrl)
-		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${root}/projects/${enc}?${qs}`]
-		for (const url of urls) {
+		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
 				res = await fetch(url, {
@@ -1184,56 +1533,88 @@ export class DoconchainAdapterService {
 			} catch {
 				continue
 			}
-			const data = (parsed as { data?: unknown }).data
-			const record =
-				data && typeof data === "object" && !Array.isArray(data)
-					? (data as Record<string, unknown>)
-					: typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-						? (parsed as Record<string, unknown>)
-						: null
-			if (record) {
-				const fromNotarizedTypes = this.extractNotarizedPdfUrlFromProjectRecord(record)
-				if (fromNotarizedTypes?.startsWith("http")) return fromNotarizedTypes
-				const fromGeneralTypes = this.extractPdfUrlFromDcFilesByTypePriority(
-					record.files,
-					DC_GENERAL_FILE_TYPE_PRIORITY
-				)
-				const fromRecord =
-					fromGeneralTypes ??
-					this.extractVaultDocumentUrlDeep(record, 10, vaultRoot) ??
-					this.extractVaultDocumentUrl(record)
-				const fromTree = this.extractVaultDocumentUrlDeep(parsed, 12, vaultRoot)
-				const picked = this.pickPreferredVaultPdfUrl([fromRecord, fromTree])
-				if (picked?.startsWith("http")) return picked
+			const record = this.extractProjectGetRecord(parsed)
+			if (!record) continue
+			const fromNotarizedTypes = this.extractNotarizedPdfUrlFromProjectRecord(record)
+			if (fromNotarizedTypes?.startsWith("http")) return fromNotarizedTypes
+			const typePriority = this.isDoconchainProjectRecordCompleted(record)
+				? DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY
+				: DC_GENERAL_FILE_TYPE_PRIORITY
+			const fromGeneralTypes = this.extractPdfUrlFromDcFilesByTypePriority(
+				record.files,
+				typePriority
+			)
+			const fromRecord =
+				fromGeneralTypes ??
+				this.extractVaultDocumentUrlDeep(record, 10, vaultRoot) ??
+				this.extractVaultDocumentUrl(record)
+			const fromTree = this.extractVaultDocumentUrlDeep(parsed, 12, vaultRoot)
+			const picked = this.pickPreferredVaultPdfUrl([fromRecord, fromTree])
+			if (picked?.startsWith("http")) return picked
+			if (this.isDoconchainProjectRecordCompleted(record)) {
+				const topUrl = typeof record.url === "string" ? record.url.trim() : ""
+				if (topUrl.startsWith("http") && !this.isLikelyPreSealVaultPdfUrl(topUrl)) {
+					return topUrl
+				}
 			}
 		}
 		return undefined
 	}
 
 	/**
-	 * `GET /api/v2/projects/{uuid}?user_type=ENTERPRISE_API` — project status, completion time, signers.
-	 * Used when populating the notarial registry on meeting end (no vault/download).
+	 * `GET /my/projects/{uuid}` (enterprise API), `/api/v2/projects/{uuid}`, or legacy `/projects/...` —
+	 * project status, completion time, signers. Used when populating the notarial registry on meeting end.
 	 */
 	async getProjectDetails(args: {
 		token: string
 		projectUuid: string
+		/** Skip the short-lived in-memory cache (e.g. when reading a freshly applied signature). */
+		bypassCache?: boolean
 	}): Promise<DoconchainProjectDetailsSnapshot | null> {
-		const parsed = await this.fetchProjectGetJson(args.token, args.projectUuid.trim())
-		if (!parsed) return null
-		return parseDoconchainProjectDetailsBody(parsed)
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) return null
+
+		const cacheKey = projectUuid
+		if (!args.bypassCache) {
+			const cached = this.projectDetailsCache.get(cacheKey)
+			if (cached && Date.now() < cached.expiresAt) {
+				return cached.details
+			}
+		}
+
+		const parsed = await this.fetchProjectGetJson(args.token, projectUuid)
+		const details = parsed ? parseDoconchainProjectDetailsBody(parsed) : null
+		this.projectDetailsCache.set(cacheKey, {
+			expiresAt: Date.now() + PROJECT_DETAILS_CACHE_MS,
+			details,
+		})
+		return details
+	}
+
+	/**
+	 * Download a DocOnChain signer `signature` image URL into a data URL for durable ENB storage.
+	 */
+	async fetchSignatureImageAsDataUrl(signatureUrl: string): Promise<string | null> {
+		const url = signatureUrl.trim()
+		if (!url.startsWith("http")) return null
+		try {
+			const res = await fetch(url, { headers: { Accept: "image/*,*/*" } })
+			if (!res.ok) return null
+			const buf = Buffer.from(await res.arrayBuffer())
+			if (!buf.length) return null
+			const contentType = (res.headers.get("content-type") ?? "image/png").split(";")[0]!.trim()
+			const mime = contentType.startsWith("image/") ? contentType : "image/png"
+			return `data:${mime};base64,${buf.toString("base64")}`
+		} catch {
+			return null
+		}
 	}
 
 	private async fetchProjectGetJson(token: string, projectUuid: string): Promise<unknown | null> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl || !projectUuid || token.startsWith("mock_dc_token_")) return null
 
-		const root = baseUrl.replace(/\/$/, "")
-		const apiPrefix = this.doconchainApiV2Prefix(baseUrl)
-		const enc = encodeURIComponent(projectUuid)
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${root}/projects/${enc}?${qs}`]
-
-		for (const url of urls) {
+		for (const url of this.buildDoconchainProjectGetCandidateUrls(baseUrl, projectUuid)) {
 			let res: Response
 			try {
 				res = await fetch(url, {
@@ -1252,18 +1633,13 @@ export class DoconchainAdapterService {
 		return null
 	}
 
-	/** Project GET: `Document Completed` / `Document Certification` only (not sign-only `file-reference-*-BXQ`). */
+	/** Project GET: `Document Completed` / vault-completed types — not sign-only `file-reference-*-BXQ`. */
 	async tryFetchSealedPdfUrlFromProjectGet(
 		token: string,
 		apiBaseUrl: string,
 		projectUuid: string
 	): Promise<string | undefined> {
-		const baseUrl = apiBaseUrl.trim().replace(/\/$/, "")
-		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
-		const enc = encodeURIComponent(projectUuid.trim())
-		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		const urls = [`${apiPrefix}/projects/${enc}?${qs}`, `${baseUrl}/projects/${enc}?${qs}`]
-		for (const url of urls) {
+		for (const url of this.buildDoconchainProjectGetCandidateUrls(apiBaseUrl, projectUuid)) {
 			let res: Response
 			try {
 				res = await fetch(url, {
@@ -1279,16 +1655,10 @@ export class DoconchainAdapterService {
 			} catch {
 				continue
 			}
-			const data = (parsed as { data?: unknown }).data
-			const record =
-				data && typeof data === "object" && !Array.isArray(data)
-					? (data as Record<string, unknown>)
-					: typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-						? (parsed as Record<string, unknown>)
-						: null
+			const record = this.extractProjectGetRecord(parsed)
 			if (!record) continue
 			const hit = this.extractNotarizedPdfUrlFromProjectRecord(record)
-			if (hit?.startsWith("http") && !this.isLikelyInterimSignedWithoutNotarialSeal(hit)) return hit
+			if (hit?.startsWith("http")) return hit
 		}
 		return undefined
 	}
@@ -1308,6 +1678,81 @@ export class DoconchainAdapterService {
 		const u = apiUrl.trim().replace(/\/+$/, "")
 		if (/\/api\/v2$/i.test(u)) return u
 		return `${u}/api/v2`
+	}
+
+	/**
+	 * Enterprise “Get Specific Project” candidates — published as `GET /my/projects/{uuid}?user_type=ENTERPRISE_API`
+	 * on `stg-api2.doconchain.com`, with legacy `/api/v2/projects/...` fallbacks on older stacks.
+	 */
+	private buildDoconchainProjectGetCandidateUrls(
+		apiBaseUrl: string,
+		projectUuid: string
+	): string[] {
+		const baseUrl = apiBaseUrl.trim().replace(/\/$/, "")
+		const apiPrefix = this.doconchainApiV2Prefix(apiBaseUrl)
+		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
+		const enc = encodeURIComponent(projectUuid.trim())
+		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
+		return [
+			`${listHost}/my/projects/${enc}?${qs}`,
+			`${apiPrefix}/projects/${enc}?${qs}`,
+			`${baseUrl}/projects/${enc}?${qs}`,
+		]
+	}
+
+	private extractProjectGetRecord(parsed: unknown): Record<string, unknown> | null {
+		const data = (parsed as { data?: unknown }).data
+		if (data && typeof data === "object" && !Array.isArray(data)) {
+			return data as Record<string, unknown>
+		}
+		if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+			return parsed as Record<string, unknown>
+		}
+		return null
+	}
+
+	/** DocOnChain DB `is_api_integration`: 1 = API plot workspace; 0 = platform UI (black sidebar). */
+	readProjectApiIntegrationFlag(args: {
+		token: string
+		projectUuid: string
+	}): Promise<boolean | null> {
+		return this.readProjectApiIntegrationFlagInternal(args.token, args.projectUuid.trim())
+	}
+
+	private async readProjectApiIntegrationFlagInternal(
+		token: string,
+		projectUuid: string
+	): Promise<boolean | null> {
+		if (!projectUuid || token.startsWith("mock_dc_token_")) return null
+		const parsed = await this.fetchProjectGetJson(token, projectUuid)
+		if (!parsed) return null
+		const record = this.extractProjectGetRecord(parsed)
+		if (!record) return null
+
+		const candidates: Record<string, unknown>[] = [record]
+		const nested = record.data
+		if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+			candidates.push(nested as Record<string, unknown>)
+		}
+
+		for (const src of candidates) {
+			for (const key of ["is_api_integration", "isApiIntegration", "api_integration"]) {
+				const value = src[key]
+				if (value === 1 || value === true || value === "1") return true
+				if (value === 0 || value === false || value === "0") return false
+			}
+		}
+		return null
+	}
+
+	private isDoconchainProjectRecordCompleted(record: Record<string, unknown>): boolean {
+		const status = String(record.status ?? record.project_status ?? record.projectStatus ?? "")
+			.trim()
+			.toUpperCase()
+			.replace(/\s+/g, "_")
+		if (status === "COMPLETED" || status === "COMPLETE") return true
+		if (record.completed_at || record.completedAt) return true
+		return false
 	}
 
 	/**
@@ -1350,34 +1795,195 @@ export class DoconchainAdapterService {
 		return Boolean(hit && this.vaultItemStrictlyCompleted(hit.row))
 	}
 
+	/**
+	 * `GET /vault/items/{uuid}?user_type=ENTERPRISE_API` — true when DocOnChain reports the project as completed in vault.
+	 */
+	async hasCompletedVaultDetailForProject(token: string, projectUuid: string): Promise<boolean> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl || !projectUuid.trim() || token.startsWith("mock_dc_token_")) return false
+		try {
+			const res = await this.vaultDetailFetch(token, baseUrl, projectUuid.trim())
+			if (!res.ok) return false
+			const body = await res.text()
+			const data = this.parseVaultDetailData(body)
+			return Boolean(data && this.vaultItemStrictlyCompleted(data))
+		} catch {
+			return false
+		}
+	}
+
+	/**
+	 * Meeting poll: DocOnChain has published the sealed notarized PDF (not a sign-only interim copy).
+	 * True when project GET exposes sealed file types, or project/vault status is COMPLETED.
+	 */
+	async isSealedNotarizedPdfPublished(args: {
+		token: string
+		projectUuid: string
+	}): Promise<boolean> {
+		const projectUuid = args.projectUuid.trim()
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl || !projectUuid || args.token.startsWith("mock_dc_token_")) return false
+
+		const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
+			args.token,
+			baseUrl,
+			projectUuid
+		)
+		if (sealedFromProject?.startsWith("http")) return true
+
+		const details = await this.getProjectDetails(args)
+		if (details && isDoconchainProjectCompleted(details)) return true
+
+		if (await this.hasCompletedVaultDetailForProject(args.token, projectUuid)) return true
+
+		return this.hasCompletedVaultListRowForProject(args.token, projectUuid)
+	}
+
+	private sendNotarizedPdfBufferToResponse(
+		res: ExpressResponse,
+		buf: Buffer,
+		opts?: { asAttachment?: boolean; cacheProjectUuid?: string }
+	): boolean {
+		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
+		if (opts?.cacheProjectUuid?.trim()) {
+			void writeNotarizedPdfBytesCache(opts.cacheProjectUuid, buf)
+		}
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader(
+			"Content-Disposition",
+			opts?.asAttachment
+				? 'attachment; filename="notarized-document.pdf"'
+				: 'inline; filename="notarized-document.pdf"'
+		)
+		res.setHeader("Cache-Control", "private, max-age=86400")
+		res.status(200).send(buf)
+		return true
+	}
+
+	async trySendCachedNotarizedPdfToResponse(
+		projectUuid: string,
+		res: ExpressResponse,
+		opts?: { asAttachment?: boolean }
+	): Promise<boolean> {
+		const cached = await readNotarizedPdfBytesCache(projectUuid)
+		if (!cached?.length || cached.subarray(0, 4).toString("ascii") !== "%PDF") return false
+		if (this.isInterimSignOnlyNotarizedPdf(cached)) {
+			await deleteNotarizedPdfBytesCache(projectUuid)
+			return false
+		}
+		const sent = this.sendNotarizedPdfBufferToResponse(res, cached, {
+			asAttachment: opts?.asAttachment,
+			cacheProjectUuid: projectUuid,
+		})
+		if (!sent) return false
+		this.logDcVerbose(
+			`[DocOnChain] notarized PDF bytes cache hit …${projectUuid.trim().slice(-12)}`
+		)
+		return true
+	}
+
+	streamPdfBufferToExpressResponse(
+		res: ExpressResponse,
+		buf: Buffer,
+		opts?: { asAttachment?: boolean; filename?: string; documentPasswordForViewer?: string }
+	): void {
+		const filename = opts?.filename?.trim() || "document.pdf"
+		res.setHeader("Content-Type", "application/pdf")
+		res.setHeader(
+			"Content-Disposition",
+			opts?.asAttachment ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`
+		)
+		res.setHeader("Cache-Control", "private, max-age=3600")
+		const password = opts?.documentPasswordForViewer?.trim()
+		if (password && !opts?.asAttachment) {
+			res.setHeader("X-Qlegal-Document-Password", password)
+		}
+		res.status(200).send(buf)
+	}
+
+	private resolveDoconchainAbsoluteUrl(url: string): string | null {
+		const trimmed = url.trim()
+		if (!trimmed) return null
+		if (/^https?:\/\//i.test(trimmed)) return trimmed
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) return null
+		try {
+			return new URL(trimmed.startsWith("/") ? trimmed : `/${trimmed}`, baseUrl).href
+		} catch {
+			return null
+		}
+	}
+
+	/** S3 presigned URLs break when Authorization is sent (returns 400 XML). */
+	private isPresignedObjectStorageUrl(url: string): boolean {
+		try {
+			const u = new URL(url)
+			if (/amazonaws\.com$/i.test(u.hostname) || u.hostname.endsWith(".amazonaws.com")) {
+				return true
+			}
+			return u.searchParams.has("X-Amz-Signature") || u.searchParams.has("X-Amz-Algorithm")
+		} catch {
+			return /X-Amz-Signature=/i.test(url)
+		}
+	}
+
+	/** Download PDF bytes from a DocOnChain HTTPS URL (project file, vault redirect, S3 presign). */
+	async fetchHttpsPdfBytes(pdfUrl: string, token: string): Promise<Buffer | null> {
+		return this.fetchPdfBytesFromUrl(pdfUrl, token)
+	}
+
+	private async fetchPdfBytesFromUrl(pdfUrl: string, token: string): Promise<Buffer | null> {
+		const resolved = this.resolveDoconchainAbsoluteUrl(pdfUrl)
+		if (!resolved) return null
+		const presigned = this.isPresignedObjectStorageUrl(resolved)
+		const headers: Record<string, string> = presigned
+			? { Accept: "application/pdf, */*" }
+			: {
+					"Authorization": `Bearer ${token}`,
+					"user-token": token,
+					"Accept": "application/pdf, application/json, */*",
+				}
+		try {
+			const pdfRes = await fetch(resolved, { headers, redirect: "follow" })
+			if (!pdfRes.ok) return null
+			const contentType = pdfRes.headers.get("content-type") ?? ""
+			const buf = Buffer.from(await pdfRes.arrayBuffer())
+			if (buf.length >= 5 && buf.subarray(0, 4).toString("ascii") === "%PDF") return buf
+			if (contentType.includes("json") || buf[0] === 0x7b) {
+				try {
+					const json = JSON.parse(buf.toString("utf8")) as unknown
+					const embedded = extractPdfBufferFromDoconchainPayload(json)
+					if (embedded) return embedded
+					const nestedUrl = extractHttpsUrlFromPassportPayload(json)
+					if (nestedUrl && nestedUrl !== resolved) {
+						return this.fetchPdfBytesFromUrl(nestedUrl, token)
+					}
+				} catch {
+					/* ignore */
+				}
+			}
+			return null
+		} catch {
+			return null
+		}
+	}
+
 	async pipeHttpsPdfToExpressResponse(
 		pdfUrl: string,
 		token: string,
 		res: ExpressResponse,
-		opts?: { asAttachment?: boolean }
+		opts?: { asAttachment?: boolean; cacheProjectUuid?: string; filename?: string }
 	): Promise<boolean> {
-		const headers = {
-			Authorization: `Bearer ${token}`,
-			Accept: "application/pdf, */*",
-		} as const
-		try {
-			const pdfRes = await fetch(pdfUrl, { headers, redirect: "follow" })
-			if (!pdfRes.ok) return false
-			const buf = Buffer.from(await pdfRes.arrayBuffer())
-			if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return false
-			res.setHeader("Content-Type", "application/pdf")
-			res.setHeader(
-				"Content-Disposition",
-				opts?.asAttachment
-					? 'attachment; filename="notarized-document.pdf"'
-					: 'inline; filename="notarized-document.pdf"'
-			)
-			res.setHeader("Cache-Control", "private, max-age=300")
-			res.status(200).send(buf)
-			return true
-		} catch {
-			return false
+		const buf = await this.fetchPdfBytesFromUrl(pdfUrl, token)
+		if (!buf || this.isInterimSignOnlyNotarizedPdf(buf)) return false
+		if (opts?.cacheProjectUuid?.trim()) {
+			void writeNotarizedPdfBytesCache(opts.cacheProjectUuid, buf)
 		}
+		this.streamPdfBufferToExpressResponse(res, buf, {
+			asAttachment: opts?.asAttachment,
+			filename: opts?.filename,
+		})
+		return true
 	}
 
 	/** Public for meeting vault PDF proxy and registry flows. */
@@ -1535,18 +2141,13 @@ export class DoconchainAdapterService {
 	private vaultDownloadCandidateUrls(
 		apiBaseUrl: string,
 		vaultSlug: string,
-		vaultRow?: Record<string, unknown>,
-		opts?: { includeExtraSuffixes?: boolean }
+		vaultRow?: Record<string, unknown>
 	): string[] {
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl).replace(/\/$/, "")
 		const apiV2 = this.doconchainApiV2Prefix(apiBaseUrl).replace(/\/$/, "")
 		const enc = encodeURIComponent(vaultSlug)
-		const pathSuffixes = [
-			`/vault/items/${enc}/download`,
-			...(opts?.includeExtraSuffixes === false
-				? []
-				: [`/vault/items/${enc}/document/download`, `/vault/items/${enc}/sealed/download`]),
-		]
+		// Staging returns E_ROUTE_NOT_FOUND for /document/download and /sealed/download — only probe /download.
+		const pathSuffixes = [`/vault/items/${enc}/download`]
 		const urls: string[] = []
 		const cidRaw = vaultRow?.category_id ?? vaultRow?.categoryId
 		const clidRaw = vaultRow?.client_id ?? vaultRow?.clientId
@@ -1619,8 +2220,10 @@ export class DoconchainAdapterService {
 				if (absLoc) return absLoc
 			}
 			const raw = await res.text().catch(() => "")
-			if (!res.ok) this.recordDownloadDiag(diag, res, "GET", url, raw)
-			else {
+			if (!res.ok) {
+				this.recordDownloadDiag(diag, res, "GET", url, raw)
+				if (res.status === 404 || res.status === 400) return undefined
+			} else {
 				const fromJson = this.parseDownloadJsonBody(raw, absolutizeRoot)
 				if (fromJson) return fromJson
 			}
@@ -1662,15 +2265,11 @@ export class DoconchainAdapterService {
 		const listHost = this.doconchainVaultListHostRoot(apiBaseUrl)
 		const enc = encodeURIComponent(projectUuid)
 		const qs = new URLSearchParams({ user_type: "ENTERPRISE_API" }).toString()
-		// Do not use `${listHost}/projects/.../download` — staging returns E_ROUTE_NOT_FOUND (see server logs).
-		const candidates = [
-			`${apiPrefix}/projects/${enc}/download?${qs}`,
-			`${apiPrefix}/projects/${enc}/document/download?${qs}`,
-			`${apiPrefix}/projects/${enc}/sealed/download?${qs}`,
-		]
+		// Do not use `${listHost}/projects/.../download` or `/sealed/download` — staging returns E_ROUTE_NOT_FOUND.
+		const candidates = [`${apiPrefix}/projects/${enc}/download?${qs}`]
 		for (const url of candidates) {
 			const hit = await this.tryGetSealedPdfFromSingleDownloadUrl(token, url, listHost, diag)
-			if (hit?.startsWith("http")) return hit
+			if (hit?.startsWith("http") && this.isSealedNotarizedPdfUrl(hit)) return hit
 		}
 		return undefined
 	}
@@ -1712,7 +2311,7 @@ export class DoconchainAdapterService {
 			const candidates = this.vaultDownloadCandidateUrls(apiBaseUrl, vaultSlug, vaultRow)
 			for (const url of candidates) {
 				const hit = await this.tryGetSealedPdfFromSingleDownloadUrl(token, url, listHost, diag)
-				if (hit?.startsWith("http")) return hit
+				if (hit?.startsWith("http") && this.isSealedNotarizedPdfUrl(hit)) return hit
 			}
 		}
 		return undefined
@@ -1735,11 +2334,11 @@ export class DoconchainAdapterService {
 			this.extractNotarizedPdfUrlFromVaultRecord(row) ??
 			this.extractVaultDocumentUrlDeep(row, 8, apiRoot) ??
 			this.extractVaultDocumentUrl(row)
-		if (
-			!url ||
-			this.isLikelyPreSealVaultPdfUrl(url) ||
-			this.isLikelyInterimSignedWithoutNotarialSeal(url)
-		) {
+		const vaultCompleted = this.vaultItemStrictlyCompleted(row)
+		const urlLooksInterim =
+			Boolean(url) &&
+			(this.isLikelyPreSealVaultPdfUrl(url!) || this.isLikelyInterimSignedWithoutNotarialSeal(url!))
+		if (!url || (urlLooksInterim && !vaultCompleted)) {
 			if (
 				url &&
 				(this.isLikelyPreSealVaultPdfUrl(url) || this.isLikelyInterimSignedWithoutNotarialSeal(url))
@@ -1920,7 +2519,7 @@ export class DoconchainAdapterService {
 								detailBody,
 								vaultPublicRoot
 							)
-							if (fromEnvelope?.startsWith("http")) {
+							if (fromEnvelope?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromEnvelope)) {
 								this.logResolvedNotarizedPdf(
 									"detail_json_envelope_https_scan",
 									projectUuid,
@@ -1941,7 +2540,7 @@ export class DoconchainAdapterService {
 								slugs,
 								data
 							)
-							if (fromDl?.startsWith("http")) {
+							if (fromDl?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromDl)) {
 								this.logResolvedNotarizedPdf(
 									"detail_fallback_vault_item_download",
 									projectUuid,
@@ -2122,7 +2721,7 @@ export class DoconchainAdapterService {
 							slugs,
 							rowForPdf
 						)
-						if (fromDl?.startsWith("http")) {
+						if (fromDl?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromDl)) {
 							this.logResolvedNotarizedPdf(
 								"list_row_fallback_vault_item_download",
 								projectUuid,
@@ -2279,34 +2878,18 @@ export class DoconchainAdapterService {
 			return { outcome: "ok", signedPdfUrl: fromProjectAgg, doconchainProjectUuid: projectUuid }
 		}
 		this.logVaultRowJsonBlock("vault_list_aggregate_primary_row", projectUuid, primary)
-		const logProbe = (label: string, p: DcDownloadProbeEntry) =>
-			this.log.warn(
-				`${label}: HTTP ${p.status} ${p.method} ${p.url} body=${JSON.stringify(p.snippet)}`
-			)
-		if (vaultDlDiag.lastHostMount) {
-			logProbe(
-				"DC vault item download probe (last host-root …/vault/items/… attempt)",
-				vaultDlDiag.lastHostMount
-			)
-		}
-		if (vaultDlDiag.lastApiV2Mount) {
-			logProbe(
-				"DC vault item download probe (last /api/v2 …/vault/items/… attempt)",
-				vaultDlDiag.lastApiV2Mount
-			)
-		}
-		if (!vaultDlDiag.lastHostMount && !vaultDlDiag.lastApiV2Mount && vaultDlDiag.last) {
-			logProbe("DC vault item download probe (last vault attempt)", vaultDlDiag.last)
-		}
-		if (projectDlDiag.lastHostMount) {
-			logProbe("DC project download probe (last host-root attempt)", projectDlDiag.lastHostMount)
-		}
-		if (projectDlDiag.lastApiV2Mount) {
-			logProbe("DC project download probe (last /api/v2 attempt)", projectDlDiag.lastApiV2Mount)
-		}
-		if (!projectDlDiag.lastHostMount && !projectDlDiag.lastApiV2Mount && projectDlDiag.last) {
-			logProbe("DC project download probe (last project attempt)", projectDlDiag.last)
-		}
+		const probeSummary = [
+			vaultDlDiag.lastApiV2Mount ?? vaultDlDiag.lastHostMount ?? vaultDlDiag.last,
+			projectDlDiag.lastApiV2Mount ?? projectDlDiag.lastHostMount ?? projectDlDiag.last,
+		]
+			.filter((p): p is DcDownloadProbeEntry => Boolean(p))
+			.map(p => `HTTP ${p.status} ${p.method} ${p.url}`)
+			.join(" | ")
+		this.logVaultDiagOnce(
+			`vault-download-miss:${projectUuid.slice(-12)}`,
+			`DocOnChain vault download probes missed for …${projectUuid.slice(-12)}${probeSummary ? ` (${probeSummary})` : ""}`,
+			env.DOCONCHAIN_VERBOSE_LOGS === "true" ? "warn" : "debug"
+		)
 		return {
 			outcome: "ready_but_no_download_url",
 			detail:
@@ -2379,6 +2962,48 @@ export class DoconchainAdapterService {
 		})
 	}
 
+	/** Download sealed PDF bytes via vault `GET /vault/items/{slug}/download`. */
+	private async tryDownloadVaultPdfBytes(args: {
+		token: string
+		baseUrl: string
+		slug: string
+		vaultRow?: Record<string, unknown>
+	}): Promise<Buffer | null> {
+		const listHost = this.doconchainVaultListHostRoot(args.baseUrl)
+		const headers = {
+			Authorization: `Bearer ${args.token}`,
+			Accept: "application/pdf, application/json, */*",
+		} as const
+		const candidates = this.vaultDownloadCandidateUrls(args.baseUrl, args.slug, args.vaultRow)
+		for (const url of candidates) {
+			let dcRes: globalThis.Response
+			try {
+				dcRes = await fetch(url, { method: "GET", headers, redirect: "follow" })
+			} catch {
+				continue
+			}
+			if (!dcRes.ok) continue
+			const buf = Buffer.from(await dcRes.arrayBuffer())
+			if (buf.length >= 5 && buf.subarray(0, 4).toString("ascii") === "%PDF") {
+				if (this.isVaultDownloadAcceptable(buf)) return buf
+				continue
+			}
+			const fromJson = this.parseDownloadJsonBody(buf.toString("utf8"), listHost)
+			if (!fromJson?.startsWith("http")) continue
+			try {
+				const s3 = await fetch(fromJson, { headers, redirect: "follow" })
+				if (!s3.ok) continue
+				const s3buf = Buffer.from(await s3.arrayBuffer())
+				if (s3buf.subarray(0, 4).toString("ascii") === "%PDF") {
+					if (this.isVaultDownloadAcceptable(s3buf)) return s3buf
+				}
+			} catch {
+				continue
+			}
+		}
+		return null
+	}
+
 	/**
 	 * Stream sealed PDF via `GET /vault/items/{slug}/download` (legacy quanby path).
 	 * `slug` is either the persisted create-project id (`doconchainProjectUuid`) or the vault list row `uuid` from {@link findVaultListRowForCreateProjectId} — never stored in DB.
@@ -2397,9 +3022,7 @@ export class DoconchainAdapterService {
 			Authorization: `Bearer ${args.token}`,
 			Accept: "application/pdf, application/json, */*",
 		} as const
-		const candidates = this.vaultDownloadCandidateUrls(args.baseUrl, args.slug, args.vaultRow, {
-			includeExtraSuffixes: false,
-		})
+		const candidates = this.vaultDownloadCandidateUrls(args.baseUrl, args.slug, args.vaultRow)
 		for (const url of candidates) {
 			let dcRes: globalThis.Response
 			try {
@@ -2414,25 +3037,31 @@ export class DoconchainAdapterService {
 				const fromJson = this.parseDownloadJsonBody(buf.toString("utf8"), listHost)
 				if (fromJson?.startsWith("http")) {
 					try {
-						const s3 = await fetch(fromJson, { headers, redirect: "follow" })
-						if (!s3.ok) continue
-						const s3buf = Buffer.from(await s3.arrayBuffer())
-						if (s3buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
-						args.res.setHeader("Content-Type", "application/pdf")
-						args.res.setHeader("Content-Disposition", args.disposition)
-						args.res.setHeader("Cache-Control", "private, max-age=300")
-						args.res.status(200).send(s3buf)
-						return true
+						const s3buf = await this.fetchPdfBytesFromUrl(fromJson, args.token)
+						if (!s3buf || s3buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
+						if (
+							this.sendNotarizedPdfBufferToResponse(args.res, s3buf, {
+								asAttachment: args.disposition.includes("attachment"),
+								cacheProjectUuid: args.projectUuid,
+							})
+						) {
+							return true
+						}
+						continue
 					} catch {
 						continue
 					}
 				}
 				continue
 			}
-			args.res.setHeader("Content-Type", ct.includes("pdf") ? ct : "application/pdf")
-			args.res.setHeader("Content-Disposition", args.disposition)
-			args.res.setHeader("Cache-Control", "private, max-age=300")
-			args.res.status(200).send(buf)
+			if (
+				!this.sendNotarizedPdfBufferToResponse(args.res, buf, {
+					asAttachment: args.disposition.includes("attachment"),
+					cacheProjectUuid: args.projectUuid,
+				})
+			) {
+				continue
+			}
 			this.log.log(
 				`[DocOnChain] vault download stream ok project=…${args.projectUuid.slice(-12)} slug=…${args.slug.slice(-12)} bytes=${buf.length}`
 			)
@@ -2453,6 +3082,8 @@ export class DoconchainAdapterService {
 		projectUuid: string
 		res: ExpressResponse
 		asAttachment?: boolean
+		/** User-initiated view/download: bypass vault list cooldown and scan more pages. */
+		forceVaultScan?: boolean
 	}): Promise<boolean> {
 		const disposition = args.asAttachment
 			? 'attachment; filename="notarized-document.pdf"'
@@ -2462,6 +3093,14 @@ export class DoconchainAdapterService {
 		const projectUuid = args.projectUuid.trim()
 		if (!projectUuid) return false
 
+		if (
+			await this.trySendCachedNotarizedPdfToResponse(projectUuid, args.res, {
+				asAttachment: args.asAttachment === true,
+			})
+		) {
+			return true
+		}
+
 		const streamArgs = {
 			token: args.token,
 			baseUrl,
@@ -2470,49 +3109,233 @@ export class DoconchainAdapterService {
 			disposition,
 		}
 
-		// Step 1 — direct vault download using persisted create-project id only.
+		const isSealedPdfUrl = (u: string) => this.isSealedNotarizedPdfUrl(u)
+
+		const meetingCache = this.getMeetingNotarizedPdfCache(projectUuid)
+		const vaultOnCooldown =
+			!args.forceVaultScan &&
+			meetingCache?.lastVaultAttemptAt &&
+			Date.now() - meetingCache.lastVaultAttemptAt < MEETING_VAULT_RETRY_COOLDOWN_MS
+
+		const vaultListPages = args.forceVaultScan
+			? Math.min(VAULT_LIST_MAX_PAGES, MEETING_VAULT_LIST_MAX_PAGES * 3)
+			: MEETING_VAULT_LIST_MAX_PAGES
+
+		// Step 1 — vault list row first (staging often binds download to list `uuid`, not create-project id).
+		if (!vaultOnCooldown) {
+			const hit = await this.findVaultListRowForCreateProjectId(
+				args.token,
+				baseUrl,
+				projectUuid,
+				vaultListPages
+			)
+			if (hit) {
+				for (const slug of this.buildVaultItemDownloadSlugs(projectUuid, hit.row)) {
+					if (await this.tryStreamVaultDownloadSlug({ ...streamArgs, slug, vaultRow: hit.row })) {
+						return true
+					}
+				}
+			}
+		} else {
+			this.logDcVerbose(
+				`[DocOnChain] vault list scan skipped (cooldown) for …${projectUuid.slice(-12)}`
+			)
+		}
+
+		// Step 2 — direct download using persisted create-project id.
 		if (await this.tryStreamVaultDownloadSlug({ ...streamArgs, slug: projectUuid })) {
 			return true
 		}
 
-		// Step 2 — list vault; full page budget on explicit View/Download (not meeting poll).
-		const hit = await this.findVaultListRowForCreateProjectId(
+		// Step 3 — project download/GET.
+		const fromDl = await this.tryProjectSealedPdfFromDownloadEndpoints(
 			args.token,
 			baseUrl,
-			projectUuid,
-			VAULT_LIST_MAX_PAGES
+			projectUuid
 		)
-
-		// Step 3 — vault list row uuid (and numeric id), with list-row query context.
-		if (hit) {
-			const slugs: string[] = [hit.listRowUuid]
-			const id = hit.row.id
-			if (id !== undefined && id !== null) slugs.push(String(id).trim())
-			for (const slug of [...new Set(slugs.filter(Boolean))]) {
-				if (await this.tryStreamVaultDownloadSlug({ ...streamArgs, slug, vaultRow: hit.row })) {
-					return true
-				}
+		if (fromDl?.startsWith("http") && isSealedPdfUrl(fromDl)) {
+			const ok = await this.pipeHttpsPdfToExpressResponse(fromDl, args.token, args.res, {
+				asAttachment: args.asAttachment === true,
+				cacheProjectUuid: projectUuid,
+			})
+			if (ok) {
+				this.setMeetingNotarizedPdfCache(projectUuid, fromDl)
+				return true
 			}
 		}
 
-		if (baseUrl?.trim()) {
-			const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
+		const sealedFromProject = await this.tryFetchSealedPdfUrlFromProjectGet(
+			args.token,
+			baseUrl,
+			projectUuid
+		)
+		if (sealedFromProject?.startsWith("http") && isSealedPdfUrl(sealedFromProject)) {
+			const ok = await this.pipeHttpsPdfToExpressResponse(sealedFromProject, args.token, args.res, {
+				asAttachment: args.asAttachment === true,
+				cacheProjectUuid: projectUuid,
+			})
+			if (ok) {
+				this.setMeetingNotarizedPdfCache(projectUuid, sealedFromProject)
+				this.log.log(
+					`[DocOnChain] project GET Document Completed stream ok project=…${projectUuid.slice(-12)}`
+				)
+				return true
+			}
+		}
+
+		if (!vaultOnCooldown) {
+			this.setMeetingNotarizedPdfCache(projectUuid, null, { vaultAttempted: true })
+		}
+
+		return false
+	}
+
+	/** Reject DocOnChain sign-only PDFs that still lack the electronic notarial certification block. */
+	private isInterimSignOnlyNotarizedPdf(buf: Buffer): boolean {
+		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return true
+		if (pdfHasBlankNotarialTemplateLines(buf)) return true
+		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return true
+		return looksLikePdfStrictlyMissingDoconchainNotarialSeal(buf)
+	}
+
+	/** Vault `GET …/items/{uuid}/download` — trust DC unless bytes are clearly interim. */
+	private isVaultDownloadAcceptable(buf: Buffer): boolean {
+		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return false
+		if (pdfHasBlankNotarialTemplateLines(buf)) return false
+		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return false
+		return buf.length >= 256
+	}
+
+	/** When the source URL is a sign-only file, require seal text or an extra certification page. */
+	private isDownloadedNotarizedPdfAcceptable(buf: Buffer, sourceUrl: string): boolean {
+		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
+		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) return true
+		if (pdfHasDoconchainNotarialSeal(buf)) return true
+		return pdfApproxPageCount(buf) > 1
+	}
+
+	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */
+	async fetchNotarizedPdfBytes(args: {
+		token: string
+		projectUuid: string
+		/** When true, run a vault scan if the fast project path has no sealed PDF yet. */
+		tryVault?: boolean
+		/** When true, bypass URL/bytes cache and scan vault more aggressively (user-initiated view). */
+		forceVaultScan?: boolean
+	}): Promise<Buffer | null> {
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid || args.token.startsWith("mock_dc_token_")) return null
+
+		if (!args.forceVaultScan) {
+			const cached = await readNotarizedPdfBytesCache(projectUuid)
+			if (cached?.length && cached.subarray(0, 4).toString("ascii") === "%PDF") {
+				if (!this.isInterimSignOnlyNotarizedPdf(cached)) return cached
+				await deleteNotarizedPdfBytesCache(projectUuid)
+			}
+		}
+
+		const isSealedPdfUrl = (u: string) =>
+			!this.isLikelyPreSealVaultPdfUrl(u) && !this.isLikelyInterimSignedWithoutNotarialSeal(u)
+
+		const downloadValidated = async (url: string): Promise<Buffer | null> => {
+			try {
+				const buf = await this.fetchPdfBytesFromUrl(url, args.token)
+				if (!buf || buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") return null
+				if (!this.isDownloadedNotarizedPdfAcceptable(buf, url)) {
+					return null
+				}
+				await writeNotarizedPdfBytesCache(projectUuid, buf)
+				return buf
+			} catch {
+				return null
+			}
+		}
+
+		const vaultListPages = args.forceVaultScan
+			? Math.min(VAULT_LIST_MAX_PAGES, MEETING_VAULT_LIST_MAX_PAGES * 3)
+			: MEETING_VAULT_LIST_MAX_PAGES
+
+		const tryVaultDownloadBytes = async (): Promise<Buffer | null> => {
+			const baseUrl = env.DOCONCHAIN_API_URL
+			if (!baseUrl?.trim()) return null
+			const hit = await this.findVaultListRowForCreateProjectId(
+				args.token,
+				baseUrl,
+				projectUuid,
+				vaultListPages
+			)
+			const slugs = hit ? this.buildVaultItemDownloadSlugs(projectUuid, hit.row) : [projectUuid]
+			for (const slug of slugs) {
+				const buf = await this.tryDownloadVaultPdfBytes({
+					token: args.token,
+					baseUrl,
+					slug,
+					vaultRow: hit?.row,
+				})
+				if (!buf) continue
+				if (buf.length < 5 || buf.subarray(0, 4).toString("ascii") !== "%PDF") continue
+				if (!this.isVaultDownloadAcceptable(buf)) continue
+				await writeNotarizedPdfBytesCache(projectUuid, buf)
+				return buf
+			}
+			return null
+		}
+
+		if (args.tryVault || args.forceVaultScan) {
+			const fromVault = await tryVaultDownloadBytes()
+			if (fromVault) return fromVault
+		}
+
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (baseUrl) {
+			const fromProjectDl = await this.tryProjectSealedPdfFromDownloadEndpoints(
 				args.token,
 				baseUrl,
 				projectUuid
 			)
-			if (sealedFromProject?.startsWith("http")) {
-				const ok = await this.pipeHttpsPdfToExpressResponse(sealedFromProject, args.token, args.res)
-				if (ok) {
-					this.log.log(
-						`[DocOnChain] project GET Document Completed stream ok project=…${projectUuid.slice(-12)}`
-					)
-					return true
-				}
+			if (fromProjectDl?.startsWith("http")) {
+				const buf = await downloadValidated(fromProjectDl)
+				if (buf) return buf
+			}
+
+			const fromProjectGet = await this.tryFetchSealedPdfUrlFromProjectGet(
+				args.token,
+				baseUrl,
+				projectUuid
+			)
+			if (fromProjectGet?.startsWith("http")) {
+				const buf = await downloadValidated(fromProjectGet)
+				if (buf) return buf
 			}
 		}
 
-		return false
+		let url = await this.fetchSignedPdfUrlFromProjectFast(args)
+		if (!url?.startsWith("http") && args.tryVault) {
+			const vault = await this.resolveVaultNotarizedPdf({
+				token: args.token,
+				projectUuid,
+				maxVaultListPages: vaultListPages,
+			})
+			if (
+				vault.outcome === "ok" &&
+				vault.signedPdfUrl?.startsWith("http") &&
+				isSealedPdfUrl(vault.signedPdfUrl)
+			) {
+				url = vault.signedPdfUrl
+				this.setMeetingNotarizedPdfCache(projectUuid, url)
+			}
+		}
+		if (url?.startsWith("http")) {
+			const buf = await downloadValidated(url)
+			if (buf) return buf
+		}
+
+		if (!args.tryVault && !args.forceVaultScan) {
+			const fromVault = await tryVaultDownloadBytes()
+			if (fromVault) return fromVault
+		}
+
+		return null
 	}
 
 	/**
@@ -2549,7 +3372,7 @@ export class DoconchainAdapterService {
 		}
 
 		const fromGet = await this.tryFetchSealedPdfUrlFromProjectGet(args.token, baseUrl, projectUuid)
-		if (fromGet?.startsWith("http")) {
+		if (fromGet?.startsWith("http") && this.isSealedNotarizedPdfUrl(fromGet)) {
 			this.logResolvedNotarizedPdf("meeting_fast_project_get", projectUuid, fromGet)
 			this.setMeetingNotarizedPdfCache(projectUuid, fromGet)
 			return fromGet
@@ -2596,5 +3419,587 @@ export class DoconchainAdapterService {
 	}): Promise<{ doconchainProjectUuid: string; signedPdfUrl?: string } | null> {
 		const { result } = await this.fetchVaultItemForProjectWithOutcome(args)
 		return result
+	}
+
+	/**
+	 * Vault document code for DOC Verify (`code` on sealed PDF / DOC Vault).
+	 * Uses the same vault detail + list scan as notarized PDF resolution, without downloading the PDF.
+	 */
+	async fetchVaultDocumentCode(args: {
+		token: string
+		projectUuid: string
+		maxVaultListPages?: number
+	}): Promise<string | null> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl?.trim() || args.token.startsWith("mock_dc_token_")) return null
+
+		const root = baseUrl.replace(/\/$/, "")
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) return null
+
+		const readCodeFromDetailBody = (bodyText: string | null): string | null => {
+			if (!bodyText) return null
+			const data = this.parseVaultDetailData(bodyText)
+			return data ? extractDoconchainDocumentCode(data) : null
+		}
+
+		let res = await this.vaultDetailFetch(args.token, root, projectUuid)
+		if (res.ok) {
+			const code = readCodeFromDetailBody(await res.text())
+			if (code) return code
+		}
+
+		const listPageCap = Math.min(Math.max(1, args.maxVaultListPages ?? 5), VAULT_LIST_MAX_PAGES)
+		const listHit = await this.findVaultListRowForCreateProjectId(
+			args.token,
+			baseUrl,
+			projectUuid,
+			listPageCap
+		)
+		if (!listHit) return null
+
+		const fromList = extractDoconchainDocumentCode(listHit.row)
+		if (fromList) return fromList
+
+		res = await this.vaultDetailFetch(args.token, root, listHit.listRowUuid, listHit.row)
+		if (res.ok) {
+			return readCodeFromDetailBody(await res.text())
+		}
+		return null
+	}
+
+	/**
+	 * DocOnChain DOC Verify — `POST /api/v2/verifications/document/verify?user_type=ENTERPRISE_API`.
+	 * Confirms a notarized PDF or vault document code is authentic and untampered.
+	 */
+	async verifyDocumentAuthenticity(args: {
+		token: string
+		userUuid: string
+		code?: string
+		pdf?: Buffer
+		filename?: string
+		allowMock?: boolean
+	}): Promise<{
+		ok: boolean
+		status: string
+		message: string
+		documentCode: string | null
+		projectUuid: string | null
+		verificationUuid: string | null
+		verifiedAt: string | null
+		httpStatus: number
+	}> {
+		const code = args.code?.trim()
+		const hasFile = Boolean(args.pdf && args.pdf.length > 0)
+		if (!code && !hasFile) {
+			return {
+				ok: false,
+				status: "invalid_request",
+				message: "Provide a document code or upload a PDF to verify.",
+				documentCode: null,
+				projectUuid: null,
+				verificationUuid: null,
+				verifiedAt: null,
+				httpStatus: 400,
+			}
+		}
+
+		const userUuid = args.userUuid.trim()
+		if (!userUuid) {
+			return {
+				ok: false,
+				status: "invalid_request",
+				message: "DocOnChain user context is not configured for verification.",
+				documentCode: code ?? null,
+				projectUuid: null,
+				verificationUuid: null,
+				verifiedAt: null,
+				httpStatus: 400,
+			}
+		}
+
+		const allowMock = args.allowMock ?? true
+		if (allowMock && (!this.isConfigured() || args.token.startsWith("mock_dc_token_"))) {
+			const mockOk = Boolean(code || hasFile)
+			return {
+				ok: mockOk,
+				status: mockOk ? "verified" : "failed",
+				message: mockOk
+					? "Document verified (local mock — DocOnChain not configured)."
+					: "Document could not be verified (mock).",
+				documentCode: code ?? "MOCK-VERIFY",
+				projectUuid: mockOk ? "mock-project-uuid" : null,
+				verificationUuid: null,
+				verifiedAt: mockOk ? new Date().toISOString() : null,
+				httpStatus: mockOk ? 200 : 422,
+			}
+		}
+
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl?.trim()) {
+			return {
+				ok: false,
+				status: "unavailable",
+				message: "Document verification is not configured.",
+				documentCode: code ?? null,
+				projectUuid: null,
+				verificationUuid: null,
+				verifiedAt: null,
+				httpStatus: 503,
+			}
+		}
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const boundary = `QLDCV${randomUUID().replace(/-/g, "")}`
+		const fields: Record<string, string> = { user_uuid: userUuid }
+		if (code) fields.code = code
+		const files =
+			hasFile && args.pdf
+				? {
+						file: {
+							filename: args.filename?.trim() || "document.pdf",
+							contentType: "application/pdf",
+							data: args.pdf,
+						},
+					}
+				: undefined
+		const body = buildMultipartBody(boundary, fields, files)
+		const url = `${apiV2}/verifications/document/verify?user_type=ENTERPRISE_API`
+
+		let res: Response
+		try {
+			res = await fetch(url, {
+				method: "POST",
+				headers: {
+					"Authorization": `Bearer ${args.token}`,
+					"Content-Type": `multipart/form-data; boundary=${boundary}`,
+					"Accept": "application/json",
+				},
+				body,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`DC document verify network error: ${msg.slice(0, 200)}`)
+			return {
+				ok: false,
+				status: "unavailable",
+				message: "Could not reach DocOnChain verification service. Try again shortly.",
+				documentCode: code ?? null,
+				projectUuid: null,
+				verificationUuid: null,
+				verifiedAt: null,
+				httpStatus: 503,
+			}
+		}
+
+		const raw = await res.text()
+		let json: Record<string, unknown> = {}
+		try {
+			json = JSON.parse(raw) as Record<string, unknown>
+		} catch {
+			json = {}
+		}
+
+		const envelope = parseDoconchainVerifyEnvelope(json)
+		const doc =
+			json.document && typeof json.document === "object"
+				? (json.document as Record<string, unknown>)
+				: envelope.data
+		const documentCode =
+			(typeof doc?.code === "string" && doc.code) ||
+			(typeof envelope.data?.code === "string" && envelope.data.code) ||
+			(typeof json.code === "string" && json.code) ||
+			code ||
+			null
+		const verifiedAt =
+			(typeof doc?.verified_at === "string" && doc.verified_at) ||
+			(typeof envelope.data?.verified_at === "string" && envelope.data.verified_at) ||
+			(typeof json.verified_at === "string" && json.verified_at) ||
+			null
+		const apiStatus = envelope.status
+		const apiMessage =
+			envelope.message || (typeof json.error === "string" && json.error) || raw.slice(0, 240)
+		const projectUuid =
+			(typeof envelope.data?.project_uuid === "string" && envelope.data.project_uuid.trim()) ||
+			(typeof envelope.data?.projectUuid === "string" && envelope.data.projectUuid.trim()) ||
+			(typeof doc?.project_uuid === "string" && doc.project_uuid.trim()) ||
+			(typeof doc?.projectUuid === "string" && doc.projectUuid.trim()) ||
+			null
+		const verificationUuid =
+			(typeof envelope.data?.verification_uuid === "string" &&
+				envelope.data.verification_uuid.trim()) ||
+			(typeof envelope.data?.verificationUuid === "string" &&
+				envelope.data.verificationUuid.trim()) ||
+			(typeof doc?.verification_uuid === "string" && doc.verification_uuid.trim()) ||
+			null
+
+		if (res.ok && isDoconchainVerifySuccessStatus(apiStatus)) {
+			const friendlyMessage =
+				apiMessage && apiMessage.toLowerCase() !== "ok"
+					? apiMessage
+					: "Document successfully verified with DocOnChain."
+			this.logDcVerbose(
+				`DC document verify OK status=${apiStatus} project=${String(projectUuid ?? "").slice(0, 12)}`
+			)
+			return {
+				ok: true,
+				status: apiStatus || "verified",
+				message: friendlyMessage,
+				documentCode,
+				projectUuid,
+				verificationUuid,
+				verifiedAt,
+				httpStatus: res.status,
+			}
+		}
+
+		if (res.status === 404) {
+			return {
+				ok: false,
+				status: "not_found",
+				message: apiMessage || "Document not found in DocOnChain.",
+				documentCode,
+				projectUuid,
+				verificationUuid,
+				verifiedAt: null,
+				httpStatus: 404,
+			}
+		}
+
+		if (res.status === 422) {
+			return {
+				ok: false,
+				status: "not_verified",
+				message: apiMessage || "Document could not be verified (may be altered or unknown).",
+				documentCode,
+				projectUuid,
+				verificationUuid,
+				verifiedAt: null,
+				httpStatus: 422,
+			}
+		}
+
+		if (res.status === 401 || res.status === 403) {
+			return {
+				ok: false,
+				status: "unauthorized",
+				message: "Verification service rejected the request. Check DocOnChain credentials.",
+				documentCode,
+				projectUuid,
+				verificationUuid,
+				verifiedAt: null,
+				httpStatus: res.status,
+			}
+		}
+
+		this.log.warn(
+			`DC document verify failed HTTP ${res.status} status=${apiStatus || "—"}: ${raw.slice(0, 280)}`
+		)
+		return {
+			ok: false,
+			status: apiStatus || "error",
+			message:
+				apiStatus && !isDoconchainVerifySuccessStatus(apiStatus)
+					? `DocOnChain verification status: ${apiStatus}`
+					: apiMessage || `DocOnChain verification failed (${res.status}).`,
+			documentCode,
+			projectUuid,
+			verificationUuid,
+			verifiedAt: null,
+			httpStatus: res.status >= 400 ? res.status : 502,
+		}
+	}
+
+	private emptyVerificationDetails(verificationUuid: string | null): DoconchainVerificationDetails {
+		return {
+			verificationUuid,
+			projectUuid: null,
+			status: null,
+			documentName: null,
+			verificationDate: null,
+			projectName: null,
+			projectReferenceNumber: null,
+			signers: [],
+		}
+	}
+
+	/**
+	 * `GET /api/v2/verifications/:uuid` — Show Verification (project uuid + audit metadata).
+	 */
+	async fetchDoconchainVerificationDetails(args: {
+		token: string
+		verificationUuid: string
+	}): Promise<DoconchainVerificationDetails> {
+		const verificationUuid = args.verificationUuid.trim()
+		if (!verificationUuid) return this.emptyVerificationDetails(null)
+
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) return this.emptyVerificationDetails(verificationUuid)
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const url = `${apiV2}/verifications/${encodeURIComponent(verificationUuid)}?user_type=ENTERPRISE_API`
+		const authHeaders = {
+			"Authorization": `Bearer ${args.token}`,
+			"user-token": args.token,
+			"Accept": "application/json",
+		} as const
+
+		let res: Response
+		try {
+			res = await fetch(url, { headers: authHeaders })
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`DC show verification network error: ${msg.slice(0, 160)}`)
+			return this.emptyVerificationDetails(verificationUuid)
+		}
+
+		if (!res.ok) {
+			this.log.warn(`DC show verification HTTP ${res.status} uuid=${verificationUuid.slice(0, 12)}`)
+			return this.emptyVerificationDetails(verificationUuid)
+		}
+
+		let json: unknown
+		try {
+			json = await res.json()
+		} catch {
+			return this.emptyVerificationDetails(verificationUuid)
+		}
+
+		const parsed = parseDoconchainVerificationDetails(json)
+		this.logDcVerbose(
+			`DC show verification project=${String(parsed.projectUuid ?? "").slice(0, 12)} signers=${parsed.signers.length}`
+		)
+		return {
+			...parsed,
+			verificationUuid: parsed.verificationUuid ?? verificationUuid,
+		}
+	}
+
+	private async fetchPassportViewPdfBytes(args: {
+		token: string
+		projectUuid: string
+		view: string
+	}): Promise<Buffer | null> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) return null
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const url = `${apiV2}/projects/${encodeURIComponent(args.projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(args.view)}`
+		let res: Response
+		try {
+			res = await fetch(url, {
+				headers: {
+					"Authorization": `Bearer ${args.token}`,
+					"user-token": args.token,
+					"Accept": "application/pdf, application/json, */*",
+				},
+			})
+		} catch {
+			return null
+		}
+		if (!res.ok) return null
+
+		const contentType = res.headers.get("content-type") ?? ""
+		const buf = Buffer.from(await res.arrayBuffer())
+		if (buf.length >= 5 && buf.subarray(0, 4).toString("ascii") === "%PDF") return buf
+
+		const text = buf.toString("utf8").trim()
+		if (text.startsWith("http") || text.startsWith("/")) {
+			const pdf = await this.fetchPdfBytesFromUrl(text, args.token)
+			if (pdf) return pdf
+		}
+
+		if (!contentType.includes("json") && buf[0] !== 0x7b) return null
+
+		try {
+			const json = JSON.parse(text) as unknown
+			const embedded = extractPdfBufferFromDoconchainPayload(json)
+			if (embedded) return embedded
+			const httpsUrl = extractHttpsUrlFromPassportPayload(json)
+			if (httpsUrl) return this.fetchPdfBytesFromUrl(httpsUrl, args.token)
+			const stringUrl =
+				json &&
+				typeof json === "object" &&
+				!Array.isArray(json) &&
+				typeof (json as Record<string, unknown>).data === "string"
+					? String((json as Record<string, unknown>).data)
+					: null
+			if (stringUrl) {
+				const pdf = await this.fetchPdfBytesFromUrl(stringUrl, args.token)
+				if (pdf) return pdf
+			}
+		} catch {
+			/* ignore */
+		}
+		return null
+	}
+
+	/**
+	 * Certificate PDF: Show Verification → project uuid → passport `certificate_url` → S3 PDF.
+	 */
+	async fetchCertificateOfCompletionPdf(args: {
+		token: string
+		projectUuid?: string | null
+		verificationUuid?: string | null
+		certificateUrl?: string | null
+	}): Promise<Buffer | null> {
+		let projectUuid = args.projectUuid?.trim() || null
+		let certificateUrl = args.certificateUrl?.trim() || null
+		const verificationUuid = args.verificationUuid?.trim() || null
+
+		if (verificationUuid && !projectUuid) {
+			const details = await this.fetchDoconchainVerificationDetails({
+				token: args.token,
+				verificationUuid,
+			})
+			projectUuid = details.projectUuid?.trim() || null
+		}
+
+		if (!certificateUrl && projectUuid) {
+			const passport = await this.fetchProjectPassportCertificateUrl({
+				token: args.token,
+				projectUuid,
+			})
+			certificateUrl = passport.certificateUrl
+		}
+
+		if (!certificateUrl) return null
+		return this.fetchPdfBytesFromUrl(certificateUrl, args.token)
+	}
+
+	async fetchCertificateOfCompletionPdfBytes(args: {
+		token: string
+		projectUuid: string | null
+		verificationUuid: string | null
+		certificateUrl: string | null
+	}): Promise<Buffer | null> {
+		return this.fetchCertificateOfCompletionPdf(args)
+	}
+
+	async streamCertificateOfCompletionToResponse(
+		res: ExpressResponse,
+		args: {
+			token: string
+			projectUuid?: string | null
+			verificationUuid?: string | null
+			certificateUrl?: string | null
+			asAttachment?: boolean
+		}
+	): Promise<boolean> {
+		const buf = await this.fetchCertificateOfCompletionPdf(args)
+		if (!buf) return false
+		this.streamPdfBufferToExpressResponse(res, buf, {
+			asAttachment: args.asAttachment,
+			filename: "certificate-of-completion.pdf",
+		})
+		return true
+	}
+
+	/**
+	 * `GET /api/v2/projects/:uuid/passport` — Certificate of Completion (view=certificate_url).
+	 */
+	async fetchProjectPassportCertificateUrl(args: {
+		token: string
+		projectUuid: string
+	}): Promise<{ certificateUrl: string | null; view: string | null }> {
+		const projectUuid = args.projectUuid.trim()
+		if (!projectUuid) return { certificateUrl: null, view: null }
+
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) return { certificateUrl: null, view: null }
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const views = ["certificate_url", "verifiable_presentation", "history", "blockchain"] as const
+
+		for (const view of views) {
+			const url = `${apiV2}/projects/${encodeURIComponent(projectUuid)}/passport?user_type=ENTERPRISE_API&view=${encodeURIComponent(view)}`
+			let res: Response
+			try {
+				res = await fetch(url, {
+					headers: {
+						Authorization: `Bearer ${args.token}`,
+						Accept: "application/json",
+					},
+				})
+			} catch {
+				continue
+			}
+			if (!res.ok) {
+				this.logDcVerbose(
+					`DC passport view=${view} HTTP ${res.status} project=${projectUuid.slice(0, 12)}`
+				)
+				continue
+			}
+			let json: unknown
+			try {
+				json = await res.json()
+			} catch {
+				continue
+			}
+			const certificateUrl = parseDoconchainPassportCertificateUrl(json)
+			if (certificateUrl) {
+				this.logDcVerbose(
+					`DC passport certificate URL from view=${view} project=${projectUuid.slice(0, 12)}`
+				)
+				return { certificateUrl, view }
+			}
+		}
+
+		return { certificateUrl: null, view: null }
+	}
+
+	/**
+	 * `GET /api/v2/my/profile` → `data.uuid` (DOC Verify `user_uuid`).
+	 * @see https://stg-api2.doconchain.com — Account Profile / Get User Profile Information
+	 */
+	private parseDoconchainProfileUuid(json: unknown): string | null {
+		if (!json || typeof json !== "object") return null
+		const root = json as Record<string, unknown>
+		const data =
+			root.data && typeof root.data === "object" ? (root.data as Record<string, unknown>) : root
+		const uuid = data.uuid
+		if (typeof uuid === "string" && uuid.trim().length >= 6) return uuid.trim()
+		return null
+	}
+
+	async fetchMyProfileUuid(token: string): Promise<string | null> {
+		const baseUrl = env.DOCONCHAIN_API_URL
+		if (!baseUrl?.trim() || token.startsWith("mock_dc_token_")) return null
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const url = `${apiV2}/my/profile?user_type=ENTERPRISE_API`
+		try {
+			const res = await fetch(url, {
+				headers: {
+					Authorization: `Bearer ${token}`,
+					Accept: "application/json",
+				},
+			})
+			if (!res.ok) {
+				this.logDcVerbose(
+					`DC my/profile for verify user_uuid: HTTP ${res.status} ${(await res.text()).slice(0, 120)}`
+				)
+				return null
+			}
+			const json: unknown = await res.json()
+			return this.parseDoconchainProfileUuid(json)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`DC my/profile failed: ${msg.slice(0, 160)}`)
+			return null
+		}
+	}
+
+	/**
+	 * Resolves DocOnChain `user_uuid` for DOC Verify (`POST …/verifications/document/verify`).
+	 * This is the profile `uuid` from `GET /api/v2/my/profile`, not `DOCONCHAIN_ORGANIZATION_UUID`.
+	 */
+	async resolveDoconchainVerifyUserUuid(token: string): Promise<string | null> {
+		const fromEnv = env.DOCONCHAIN_VERIFY_USER_UUID?.trim()
+		if (fromEnv) return fromEnv
+
+		const fromProfile = await this.fetchMyProfileUuid(token)
+		if (fromProfile) return fromProfile
+
+		return parseDoconchainUserUuidFromToken(token)
 	}
 }

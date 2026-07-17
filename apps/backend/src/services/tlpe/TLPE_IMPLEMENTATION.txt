@@ -1,0 +1,85 @@
+AltPayNet TLPE — meeting session + CTC payments (Checkout)
+==========================================================
+
+Docs: https://developers.tlpe.io/
+
+Provider switch
+---------------
+Meeting payments use MEETING_PAYMENT_PROVIDER (default: tlpe).
+
+  MEETING_PAYMENT_PROVIDER=tlpe   # AltPayNet TLPE (production default)
+  MEETING_PAYMENT_PROVIDER=hitpay # Roll back to HitPay without code changes
+
+Restart the API after changing the provider.
+
+Environment (apps/backend/.env)
+-------------------------------
+TLPE_AUTHORIZATION=        # Integrator token (Authorization header on API calls)
+TLPE_SECRET=               # RSA private key (PKCS#8) or HMAC secret for JWT signing
+TLPE_API_URL=              # https://test-api.tlpe.io (test) or https://api.tlpe.io (live)
+TLPE_PAYMENT_OPTION_CODE=  # Optional — default brand from GET /options
+TLPE_CALLBACK_URL=         # Optional redirect after hosted checkout
+
+TLPE_AUTHORIZATION, TLPE_SECRET, and TLPE_API_URL are required for meeting and CTC
+online payments. Checkout uses POST /checkout on TLPE_API_URL (no TLPE_PAYMENT_LINK_URL).
+
+Fee breakdown env vars use AltPayNet Letter Proposal MDR estimates (see altpaynet-mdr.ts).
+Flat overrides: MEETING_QRPH_MDR_FLAT_PHP (default 15), MEETING_PESONET_MDR_FLAT_PHP (default 120).
+
+Flow
+----
+1. Client starts payment → payment_intents row (provider=tlpe, pending).
+2. Backend GET /options, then POST /checkout with signed JWT payload.
+3. AltPayNet returns payment_url; stored as metadata.checkoutUrl.
+4. Client opens hosted checkout (e.g. QR Ph, Maya, GCash).
+5. TLPE POST notify → POST /api/v1/payments/tlpe/webhook
+   Docs: https://developers.tlpe.io/post-notify-payment-result/
+   - Header: Authorization (integrator token, must match TLPE_AUTHORIZATION)
+   - Body: application/json { "payload": "<JWT>" } signed HS256 with TLPE_SECRET
+   - Verify signature + exp before updating payment_intents (never save unverified data)
+6. Fallback: POST /sync on status poll while unpaid.
+
+Webhook registration (AltPayNet)
+--------------------------------
+  POST https://<api-host>/api/v1/payments/tlpe/webhook
+
+Also whitelist server egress IP per AltPayNet API reference.
+
+Code layout
+-----------
+  apps/backend/src/services/tlpe/
+    tlpe.client.ts
+    tlpe-jwt.ts
+    tlpe-checkout.ts
+    tlpe-customer-mapper.ts
+    tlpe-sync.ts
+    tlpe-notify.ts
+    tlpe.service.ts
+    tlpe.module.ts
+
+  apps/backend/src/modules/v1/appointments/lib/meeting-payment-provider.ts
+
+Tests:
+  tlpe-payload.spec.ts       — transaction body, JWT envelopes
+  tlpe-options.spec.ts       — GET /options brand selection (QR Ph preference)
+  tlpe-integrations.spec.ts  — Checkout flows
+  tlpe-sync.spec.ts          — POST /sync status parsing
+  tlpe-jwt.spec.ts           — HS256/RS256 signing
+  tlpe-notify.spec.ts        — webhook JWT parsing
+
+Refund / reversal
+-----------------
+Docs:
+  https://developers.tlpe.io/post-reversal-payment/
+  https://developers.tlpe.io/post-refund-payment/
+
+- Within T+3 settlement window (`settlementStatus=pending`): prefer POST /reversal
+- After settlement: POST /refund
+- Client appointment cancel creates `payment_refund_requests` (admin approval required)
+- Admin approve or direct refund calls `PaymentRefundService.executeRefund()`
+- Pending TLPE responses polled hourly via POST /sync (`payment-refund-sync.cron.ts`)
+
+Rollback to HitPay
+------------------
+Set MEETING_PAYMENT_PROVIDER=hitpay and configure HITPAY_* (see HITPAY_IMPLEMENTATION.txt).
+In-flight HitPay intents still complete via /api/v1/payments/hitpay/webhook.

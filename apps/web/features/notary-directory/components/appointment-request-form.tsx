@@ -2,6 +2,8 @@
 
 import * as React from "react"
 
+import type { UserProfile } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
@@ -15,6 +17,15 @@ import {
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useCreateAppointmentMutation } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import {
+	DocumentsUploadStep,
+	type UploadedDocument,
+} from "@/features/document-review/components/documents-upload-step"
+import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 import {
 	createEmptyRequest,
@@ -62,16 +73,25 @@ export function AppointmentRequestForm({
 	onSubmitted,
 }: AppointmentRequestFormProps) {
 	const [form, setForm] = React.useState<AppointmentRequest>(createEmptyRequest)
+	const [selectedTypeIds, setSelectedTypeIds] = React.useState<string[]>([])
+	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
+	const [docsUploading, setDocsUploading] = React.useState(false)
 	const createAppointment = useCreateAppointmentMutation()
+	const profileQ = useAuthProfileMeQuery()
+	const profile = profileQ.data as UserProfile | undefined
+	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const docTypesQ = useEnpDocumentTypesForEnpQuery(notary.id)
 
 	function patch(updates: Partial<AppointmentRequest>) {
 		setForm(prev => ({ ...prev, ...updates }))
 	}
-	const isValid = form.title.trim() !== "" && form.mode !== ""
+	const typeIds = selectedTypeIds.filter(Boolean)
+	const isValid =
+		form.title.trim() !== "" && form.mode !== "" && typeIds.length > 0 && uploadedDocs.length > 0
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!isValid || createAppointment.isPending) return
+		if (!kycVerified || !isValid || createAppointment.isPending || docsUploading) return
 
 		const mode = form.mode as SessionMode
 		const title = form.title.trim()
@@ -86,12 +106,24 @@ export function AppointmentRequestForm({
 				/** Booking no longer collects act type; ENP sets act at document upload. */
 				notarizationType: "acknowledgment",
 				sessionMode: toApiSessionMode(mode),
-				documentFileIds: [],
+				documentTypeIds: typeIds,
+				bookingDocuments: uploadedDocs.map(doc => ({
+					fileObjectId: doc.fileObjectId,
+					displayName: doc.displayName,
+				})),
 			},
 			{
 				onSuccess: () => onSubmitted(),
 			}
 		)
+	}
+
+	if (profileQ.isLoading) {
+		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
+	}
+
+	if (profile && !kycVerified) {
+		return <ProfileKycRequiredCard profile={profile} context="booking" />
 	}
 
 	return (
@@ -172,6 +204,35 @@ export function AppointmentRequestForm({
 						/>
 					</div>
 
+					<EnpDocumentTypeMultiSelect
+						label="Document type(s)"
+						description={
+							<p className="text-muted-foreground text-xs">
+								Select at least one of the notary&apos;s priced document types.
+							</p>
+						}
+						types={docTypesQ.data}
+						isLoading={docTypesQ.isLoading}
+						isError={docTypesQ.isError}
+						emptyMessage="This notary is not accepting bookings yet."
+						selectedIds={selectedTypeIds}
+						onSelectedIdsChange={setSelectedTypeIds}
+					/>
+
+					<div className="space-y-1.5">
+						<Label>Documents to notarize</Label>
+						<p className="text-muted-foreground text-xs">
+							Upload the PDFs your notary will review. They will propose the notarial act and fee
+							for each file.
+						</p>
+						<DocumentsUploadStep
+							notaryId={notary.id}
+							uploaded={uploadedDocs}
+							onChange={setUploadedDocs}
+							onUploadingChange={setDocsUploading}
+						/>
+					</div>
+
 					{createAppointment.isError && (
 						<p className="text-destructive text-xs">
 							{mutationErrorMessage(createAppointment.error)}
@@ -182,8 +243,15 @@ export function AppointmentRequestForm({
 						<Button type="button" variant="outline" onClick={onCancel}>
 							Cancel
 						</Button>
-						<Button type="submit" disabled={!isValid || createAppointment.isPending}>
-							{createAppointment.isPending ? "Submitting..." : "Submit Request"}
+						<Button
+							type="submit"
+							disabled={!kycVerified || !isValid || createAppointment.isPending || docsUploading}
+						>
+							{createAppointment.isPending
+								? "Submitting..."
+								: docsUploading
+									? "Uploading..."
+									: "Submit Request"}
 						</Button>
 					</div>
 				</form>

@@ -10,38 +10,59 @@
 	"types": "./dist/index.d.ts",
 	"exports": {
 		"./schema": {
-			"types": "./dist/schema.d.ts",
+			"types": "./src/schema.ts",
 			"default": "./dist/schema.js"
 		},
 		"./client": {
-			"types": "./dist/client.d.ts",
+			"types": "./src/client.ts",
 			"default": "./dist/client.js"
+		},
+		"./enb-backup/schema": {
+			"types": "./src/enb-backup/schema.ts",
+			"default": "./dist/enb-backup/schema.js"
+		},
+		"./enb-backup/client": {
+			"types": "./src/enb-backup/client.ts",
+			"default": "./dist/enb-backup/client.js"
 		}
 	},
 	"typesVersions": {
 		"*": {
 			"schema": [
-				"./dist/schema.d.ts"
+				"./src/schema.ts"
 			],
 			"client": [
-				"./dist/client.d.ts"
+				"./src/client.ts"
+			],
+			"enb-backup/schema": [
+				"./src/enb-backup/schema.ts"
+			],
+			"enb-backup/client": [
+				"./src/enb-backup/client.ts"
 			]
 		}
 	},
 	"scripts": {
-		"build": "tsc",
+		"clean": "node -e \"const fs=require('fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('.cache/tsbuildinfo.json',{force:true})\"",
+		"build": "pnpm clean && tsc",
 		"dev": "tsc --watch",
 		"format": "prettier --write \"src/**/*.ts\"",
-		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",
+		"lint": "eslint --flag unstable_native_nodejs_ts_config . --fix",
 		"typecheck": "tsc --noEmit",
 		"push": "pnpm build && drizzle-kit push",
 		"studio": "pnpm build && drizzle-kit studio",
 		"generate": "pnpm build && drizzle-kit generate",
 		"migrate": "pnpm build && drizzle-kit migrate",
+		"push:enb-backup": "pnpm build && drizzle-kit push --config drizzle.enb-backup.config.ts",
 		"seed": "pnpm push && tsx src/seed.ts",
-		"seed:exam": "tsx src/seed-exam-content.ts"
+		"seed:exam": "tsx src/seed-exam-content.ts",
+		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
+		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
+		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
+		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts"
 	},
 	"dependencies": {
+		"better-auth": "catalog:",
 		"drizzle-orm": "catalog:",
 		"pg": "catalog:"
 	},

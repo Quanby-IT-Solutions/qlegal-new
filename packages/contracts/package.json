@@ -9,6 +9,7 @@
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"scripts": {
+		"prebuild": "node -e \"try{const f=require('fs');if(!f.existsSync('dist/index.js'))f.unlinkSync('.cache/tsbuildinfo.json')}catch(e){}\"",
 		"build": "tsc",
 		"dev": "tsc --watch",
 		"format": "prettier --write \"src/**/*.ts\"",

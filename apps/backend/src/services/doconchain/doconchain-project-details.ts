@@ -8,6 +8,9 @@ export type DoconchainSignerSnapshot = {
 	signedAt: Date | null
 	sequence: number
 	role: string
+	/** DocOnChain signer signature image URL (S3), when the signer has signed. */
+	signatureUrl: string | null
+	signatureSource: string | null
 }
 
 export type DoconchainProjectDetailsSnapshot = {
@@ -90,6 +93,13 @@ function normalizeDoconchainSigners(raw: unknown): DoconchainSignerSnapshot[] {
 			sequence,
 			role:
 				pickString(row, ["role", "signer_role", "signerRole", "signer_type", "signerType"]) ?? "",
+			signatureUrl: pickString(row, ["signature", "signature_url", "signatureUrl"]),
+			signatureSource: pickString(row, [
+				"signature_source",
+				"signatureSource",
+				"signature_type",
+				"signatureType",
+			]),
 		})
 	}
 	return out
@@ -130,4 +140,69 @@ export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSn
 	if (details.completedAt) return true
 	if (details.signers.length > 0 && details.signers.every(s => s.signedAt !== null)) return true
 	return false
+}
+
+/**
+ * Pre-signed IEN: the uploaded PDF may already show the ENP as signed on DocOnChain before the
+ * live session. Only treat the notary as signed when completion/signature timestamps are at or
+ * after the in-person session started.
+ */
+export function resolvePreSignedNotarySignedAt(args: {
+	sessionStartedAt: Date
+	/** When set (REN presigned plot flow), only accept ENP signature strictly after plot confirm. */
+	plotCompletedAt?: Date | null
+	dcSigner: { signedAt: Date | null; status?: string } | undefined
+	details: DoconchainProjectDetailsSnapshot
+}): Date | null {
+	const { sessionStartedAt, plotCompletedAt, dcSigner, details } = args
+	const signerStatus = (dcSigner?.status ?? "").trim().toUpperCase().replace(/\s+/g, "_")
+	const signerLooksComplete =
+		signerStatus === "SIGNED" ||
+		signerStatus === "COMPLETE" ||
+		signerStatus === "COMPLETED" ||
+		signerStatus === "DONE"
+	const signerStillWaiting = signerStatus === "PENDING" || signerStatus === "WAITING"
+
+	const pickTimestamp = (candidate: Date | null | undefined): Date | null => {
+		if (!candidate) return null
+		if (plotCompletedAt && candidate < plotCompletedAt) return null
+		if (candidate < sessionStartedAt) return null
+		return candidate
+	}
+
+	if (plotCompletedAt) {
+		const dcSignedAt = pickTimestamp(dcSigner?.signedAt)
+		if (dcSignedAt) return dcSignedAt
+
+		if (isDoconchainProjectCompleted(details)) {
+			const fromProject = pickTimestamp(details.completedAt)
+			if (fromProject) return fromProject
+			if (signerLooksComplete && dcSigner?.signedAt) {
+				const fromSigner = pickTimestamp(dcSigner.signedAt)
+				if (fromSigner) return fromSigner
+			}
+			if (signerLooksComplete || details.completedAt) {
+				const fallback = pickTimestamp(details.completedAt ?? dcSigner?.signedAt)
+				if (fallback) return fallback
+			}
+		}
+
+		if (signerLooksComplete && !signerStillWaiting) {
+			const fromSigner = pickTimestamp(dcSigner?.signedAt)
+			if (fromSigner) return fromSigner
+			// Live post-plot seal: DC may report SIGNED before signed_at refreshes.
+			return pickTimestamp(new Date())
+		}
+
+		return null
+	}
+
+	if (details.completedAt && details.completedAt >= sessionStartedAt) {
+		return details.completedAt
+	}
+	const dcSignedAt = dcSigner?.signedAt
+	if (dcSignedAt && dcSignedAt >= sessionStartedAt) {
+		return dcSignedAt
+	}
+	return null
 }

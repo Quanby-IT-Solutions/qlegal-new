@@ -1,12 +1,46 @@
 import { z } from "zod"
 
+import { AppointmentSessionModeEnum } from "../appointments/appointments.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { ActTypeEnum, ScStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
+import { EnbAccessRequestSchema } from "./enb-compliance.schema.js"
+
+export const RegistryCompletionStatusEnum = z.enum(["completed", "incomplete"])
+
+export const RegistryEnbSignerRoleEnum = z.enum(["principal", "witness"])
+
+export const RegistryEnbSignatureSchema = z.object({
+	signerName: z.string(),
+	signerRole: RegistryEnbSignerRoleEnum.default("principal"),
+	signedAt: z.string(),
+	signatureAcknowledgment: z.string().nullable(),
+	signatureImageData: z.string().nullable(),
+})
+
+export const RegistryIenAttestationSchema = z.object({
+	role: z.enum(["enp", "principal", "witness"]),
+	signerName: z.string(),
+	signerEmail: z.string().email(),
+	confirmedAt: z.string(),
+	acknowledgmentText: z.string(),
+})
+
+export const RegistryPartyIdentityEvidenceSchema = z.object({
+	name: z.string(),
+	role: RegistryEnbSignerRoleEnum,
+	governmentIdType: z.string(),
+})
 
 export const RegistryActSchema = z.object({
 	id: z.string(),
 	enpId: z.string(),
 	actNumber: z.string(),
+	/** Canonical SC-format entry number (doc-page-month-year). */
+	entryNumber: z.string().nullable(),
+	completionStatus: RegistryCompletionStatusEnum,
+	incompleteReason: z.string().nullable(),
+	incompleteCircumstances: z.string().nullable(),
 	actType: ActTypeEnum,
 	title: z.string(),
 	parties: z.array(z.object({ name: z.string(), role: z.string() })),
@@ -14,15 +48,37 @@ export const RegistryActSchema = z.object({
 	documentUrl: z.string().nullable(),
 	/** Set for acts synced when a meeting ends (`description` includes `qlegal-file:{id}`). */
 	documentFileObjectId: z.string().nullable(),
+	/** DocOnChain project UUID (`description` includes `qlegal-dc:{uuid}`). */
+	doconchainProjectUuid: z.string().nullable(),
+	/** DOC Verify code from DocOnChain vault (`description` may include `qlegal-dc-code:{code}`). */
+	doconchainDocumentCode: z.string().nullable(),
+	/** Password for opening the sealed notarized PDF (from linked DocOnChain project). */
+	documentPassword: z.string().nullable(),
 	scStatus: ScStatusEnum,
 	scSubmittedAt: z.string().nullable(),
 	scSyncedAt: z.string().nullable(),
 	scRejectionReason: z.string().nullable(),
 	scExternalRef: z.string().nullable(),
 	appointmentId: z.string().nullable(),
+	/** Client booking purpose / notes from the linked appointment, when any. */
+	appointmentPurpose: z.string().nullable(),
+	/** Linked appointment session mode (IEN vs REN on export). */
+	sessionMode: AppointmentSessionModeEnum.nullable(),
+	/** Pre-signed upload: principal signed on the file before the live session. */
+	signingMode: SigningModeEnum.nullable(),
 	bookNo: z.string().nullable(),
 	pageNo: z.string().nullable(),
 	feePhp: z.number().int().nullable(),
+	/** Lobby geolocation (reverse-geocoded) for linked appointment, when verified. */
+	notarizationLocation: z.string().nullable(),
+	/** Principal e-signatures captured during the live session (Rule §4). */
+	principalEnbSignatures: z.array(RegistryEnbSignatureSchema).default([]),
+	/** IEN checkbox acknowledgments captured before DocOnChain signing. */
+	ienNotarialAttestations: z.array(RegistryIenAttestationSchema).default([]),
+	/** KYC government ID type per principal/witness (from HyperVerge verification). */
+	partyIdentityEvidence: z.array(RegistryPartyIdentityEvidenceSchema).default([]),
+	/** ENB inspect/copy and certified true copy requests linked to this entry. */
+	enbAccessRequests: z.array(EnbAccessRequestSchema).default([]),
 	...TimestampFields,
 })
 
@@ -70,16 +126,80 @@ export const BulkScSyncResultSchema = z.object({
 	),
 })
 
+export const MonthlyNotarialBookDestinationEnum = z.enum(["scp", "ena"])
+
+export const SubmitMonthlyNotarialBookSchema = z.object({
+	/** Calendar book key: YYYY-MM (book month = MM). */
+	bookYearKey: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+	destination: MonthlyNotarialBookDestinationEnum.default("scp"),
+})
+
+export const SubmitMonthlyNotarialBookResultSchema = z.object({
+	status: z.enum(["placeholder", "submitted", "failed"]),
+	message: z.string(),
+	bookLabel: z.string(),
+	entryCount: z.number().int().nonnegative(),
+	pendingSyncCount: z.number().int().nonnegative(),
+	destination: MonthlyNotarialBookDestinationEnum,
+	submittedAt: z.string(),
+})
+
 export type RegistryAct = z.infer<typeof RegistryActSchema>
 export type CreateRegistryAct = z.infer<typeof CreateRegistryActSchema>
 export type BulkScSyncResult = z.infer<typeof BulkScSyncResultSchema>
+export type SubmitMonthlyNotarialBook = z.infer<typeof SubmitMonthlyNotarialBookSchema>
+export type SubmitMonthlyNotarialBookResult = z.infer<typeof SubmitMonthlyNotarialBookResultSchema>
 export type FinalizeSessionDraftInput = z.infer<typeof FinalizeSessionDraftInputSchema>
 
 export const RefreshRegistryNotarizedDocumentResultSchema = z.object({
 	available: z.boolean(),
 	documentUrl: z.string().nullable(),
+	documentCode: z.string().nullable(),
 })
 
 export type RefreshRegistryNotarizedDocumentResult = z.infer<
 	typeof RefreshRegistryNotarizedDocumentResultSchema
 >
+
+/** Aggregated notarial book metrics for the ENP dashboard (no full act list). */
+export const EnpMonthlyActCountSchema = z.object({
+	monthKey: z.string(),
+	label: z.string(),
+	count: z.number().int().nonnegative(),
+})
+
+export const EnpScSyncBreakdownSchema = z.object({
+	synced: z.number().int().nonnegative(),
+	pending: z.number().int().nonnegative(),
+})
+
+export const EnpRegistryStatsSchema = z.object({
+	totalActs: z.number().int().nonnegative(),
+	actsThisMonth: z.number().int().nonnegative(),
+	pendingScSync: z.number().int().nonnegative(),
+	currentBookLabel: z.string(),
+	/** Completed acts per calendar month (last 6 months, oldest first). */
+	actsByMonth: z.array(EnpMonthlyActCountSchema),
+	scSyncBreakdown: EnpScSyncBreakdownSchema,
+})
+
+export type EnpMonthlyActCount = z.infer<typeof EnpMonthlyActCountSchema>
+export type EnpScSyncBreakdown = z.infer<typeof EnpScSyncBreakdownSchema>
+export type EnpRegistryStats = z.infer<typeof EnpRegistryStatsSchema>
+
+export {
+	CreateEnbAccessRequestSchema,
+	DecideEnbAccessRequestSchema,
+	EnbAccessRequestSchema,
+	ProtestProceedingsSchema,
+	RecordIncompleteActSchema,
+	UpsertProtestProceedingsSchema,
+} from "./enb-compliance.schema.js"
+export type {
+	CreateEnbAccessRequest,
+	DecideEnbAccessRequest,
+	EnbAccessRequest,
+	ProtestProceedings,
+	RecordIncompleteAct,
+	UpsertProtestProceedings,
+} from "./enb-compliance.schema.js"

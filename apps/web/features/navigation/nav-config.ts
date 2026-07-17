@@ -1,52 +1,133 @@
 import type { Route } from "next"
 
-export type SiteRole = "attorney_enp" | "client" | "admin"
+export type SiteRole =
+	| "client"
+	| "enp"
+	| "admin"
+	| "super_admin"
+	| "sub_org_admin"
+	| "witness"
+	| "attorney_enp"
 
-interface NavItem {
+export interface NavItem {
 	label: string
+	/** Shorter label for the desktop header bar. */
+	shortLabel?: string
 	href: Route<string>
-	/** Roles that can see this item. Empty = visible to all authenticated users. */
 	roles?: SiteRole[]
+	/** Desktop: show under the More menu instead of the main bar. */
+	overflow?: boolean
 }
 
-const enpNavItems: NavItem[] = [
+export const clientNavItems: NavItem[] = [
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Legal Templates", shortLabel: "Templates", href: "/legal-templates" as Route },
+	{
+		label: "Book Appointment",
+		shortLabel: "Book",
+		href: "/find-notary" as Route,
+	},
+	{ label: "Recordings", href: "/recordings" as Route },
+	{ label: "Signed", href: "/signed" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Contract Agent", href: "/contract-copilot" as Route },
+]
+
+export const enpNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Appointments", href: "/appointments" as Route },
-	{ label: "Registry", href: "/registry" as Route },
-	{ label: "QuickSign", href: "/quicksign" as Route },
+	{ label: "Recordings", href: "/recordings" as Route },
+	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
-	{ label: "Profile", href: "/profile" as Route },
+	{ label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
-
-const clientNavItems: NavItem[] = [
-	{ label: "Dashboard", href: "/dashboard" as Route },
-	{ label: "Find a Notary", href: "/find-notary" as Route },
-	{ label: "My Appointments", href: "/appointments" as Route },
-	{ label: "Signed", href: "/signed" as Route },
-	{ label: "Messages", href: "/messages" as Route },
-	{ label: "Profile", href: "/profile" as Route },
-]
-
-export const siteNavItems: NavItem[] = enpNavItems
 
 export const adminNavItems: NavItem[] = [
-	{ label: "Overview", href: "/admin" as Route },
-	{ label: "Users", href: "/admin/users" as Route, roles: ["admin"] },
-	{ label: "Sub-orgs", href: "/admin/sub-orgs" as Route, roles: ["admin"] },
-	{ label: "Registry Oversight", href: "/admin/registry-oversight" as Route, roles: ["admin"] },
-	{ label: "SC Sync Monitor", href: "/admin/sc-sync-monitor" as Route, roles: ["admin"] },
-	{ label: "Identity Audit", href: "/admin/identity-audit" as Route, roles: ["admin"] },
-	{ label: "Payments", href: "/admin/payments" as Route, roles: ["admin"] },
+	{ label: "System", href: "/admin" as Route },
+	{
+		label: "Commission Applications",
+		shortLabel: "Commission",
+		href: "/admin/commission-applications" as Route,
+	},
+	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
+	{
+		label: "Message Filters",
+		shortLabel: "Filters",
+		href: "/admin/content-filter" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Configuration",
+		shortLabel: "Config",
+		href: "/admin/settings" as Route,
+	},
+	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
+	{
+		label: "Audit Trails",
+		shortLabel: "Audit Trails",
+		href: "/audit-trails" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Compliance Audit",
+		shortLabel: "Audit",
+		href: "/admin/compliance" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{ label: "Reports", href: "/admin/payments" as Route },
+	{
+		label: "Cancellation Analysis",
+		shortLabel: "Cancellations",
+		href: "/admin/cancellation-analytics" as Route,
+	},
+	// { label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
 ]
 
-export function filterNavByRole(items: NavItem[], role: SiteRole | null): NavItem[] {
-	if (items === siteNavItems) {
-		if (role === "client") return clientNavItems
-		return enpNavItems
-	}
+export const witnessNavItems: NavItem[] = [
+	{ label: "Dashboard", href: "/dashboard" as Route },
+	{ label: "Sessions", href: "/appointments" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Messages", href: "/messages" as Route },
+]
 
-	if (!role) {
-		return items.filter(item => !item.roles || item.roles.length === 0)
+export const siteNavItems: NavItem[] = clientNavItems
+
+export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
+	const normalizedRole = role === "attorney_enp" ? "enp" : role
+	switch (normalizedRole) {
+		case "client":
+			return clientNavItems
+		case "enp":
+			return enpNavItems
+		case "admin":
+		case "super_admin":
+		case "sub_org_admin":
+			return adminNavItems
+		case "witness":
+			return witnessNavItems
+		default:
+			return clientNavItems
 	}
-	return items.filter(item => !item.roles || item.roles.length === 0 || item.roles.includes(role))
+}
+
+export function partitionNavItems(items: NavItem[]) {
+	const primary = items.filter(item => !item.overflow)
+	const overflow = items.filter(item => item.overflow)
+	return { primary, overflow }
+}
+
+export function filterNavByRole(items: NavItem[], role: SiteRole | null): NavItem[] {
+	return getNavItemsByRole(role)
+}
+
+export function isNavItemActive(pathname: string, href: string): boolean {
+	return pathname === href || pathname.startsWith(`${href}/`)
+}
+
+export function navItemDisplayLabel(item: NavItem, compact = false): string {
+	if (compact && item.shortLabel) return item.shortLabel
+	return item.label
 }

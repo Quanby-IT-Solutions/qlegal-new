@@ -5,6 +5,8 @@ import Link from "next/link"
 
 import { Logo } from "@/core/components/logo"
 import { buttonVariants } from "@/core/components/ui/button"
+import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
+import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
 
 export interface PublicNavUser {
 	name: string
@@ -32,6 +34,12 @@ export function PublicNav({ user }: { user: PublicNavUser | null }) {
 					) : (
 						<>
 							<Link
+								href={"/verify/document" as Route}
+								className={buttonVariants({ variant: "ghost", size: "sm" })}
+							>
+								Verify document
+							</Link>
+							<Link
 								href={"/login" as Route}
 								className={buttonVariants({ variant: "ghost", size: "sm" })}
 							>
@@ -40,6 +48,8 @@ export function PublicNav({ user }: { user: PublicNavUser | null }) {
 							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
 								Get Started
 							</Link>
+							<LandingAdminLoginDialog />
+							<LandingSuperAdminLoginDialog />
 						</>
 					)}
 				</div>

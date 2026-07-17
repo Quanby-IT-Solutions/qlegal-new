@@ -1,29 +1,37 @@
 import { forwardRef, Module } from "@nestjs/common"
 
-import { ConsoleEmailAdapter } from "@/services/email/console-email.adapter"
-import { EMAIL_ADAPTER } from "@/services/email/email-adapter"
-import { ResendEmailAdapter } from "@/services/email/resend-email.adapter"
-import { env } from "@/config/env.config"
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+import { HitpayModule } from "@/services/hitpay/hitpay.module"
+import { TlpeModule } from "@/services/tlpe/tlpe.module"
+import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
+import { EnpDocumentTypesModule } from "../enp-document-types/enp-document-types.module"
 import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
+import { PaymentsModule } from "../payments/payments.module"
 import { RegistryModule } from "../registry/registry.module"
-import { SessionsModule } from "../sessions/sessions.module"
+import { WalletModule } from "../wallet/wallet.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
 import { AppointmentsController } from "./appointments.controller"
 import { AppointmentsService } from "./appointments.service"
+import { MeetingDocumentsController } from "./meeting-documents.controller"
 
 @Module({
-	imports: [EventsModule, FilesModule, RegistryModule, forwardRef(() => SessionsModule)],
-	controllers: [AppointmentsController],
-	providers: [
-		AppointmentsService,
-		AppointmentsCanStartCron,
-		{
-			provide: EMAIL_ADAPTER,
-			useClass: env.RESEND_API_KEY ? ResendEmailAdapter : ConsoleEmailAdapter,
-		},
+	imports: [
+		EventsModule,
+		forwardRef(() => require("../ien-attestation/ien-attestation.module").IenAttestationModule),
+		EnpDocumentTypesModule,
+		FilesModule,
+		HitpayModule,
+		TlpeModule,
+		VisaSrcModule,
+		PaymentsModule,
+		forwardRef(() => RegistryModule),
+		WalletModule,
+		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
+	controllers: [AppointmentsController, MeetingDocumentsController],
+	providers: [AppointmentsService, AppointmentsCanStartCron, emailAdapterProvider],
 	exports: [AppointmentsService],
 })
 export class AppointmentsModule {}

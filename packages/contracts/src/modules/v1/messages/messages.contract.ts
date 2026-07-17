@@ -4,8 +4,16 @@ import { z } from "zod"
 import {
 	ConversationIdSchema,
 	ConversationSchema,
+	DmPeerIdSchema,
+	DmPeerProfileSchema,
+	DmPeerSchema,
+	GetMessagesInputSchema,
+	MessageListResponseSchema,
 	MessageSchema,
 	OpenDmConversationSchema,
+	PublicMessageFilterTermSchema,
+	ResolveDmPeerByEmailSchema,
+	SearchDmPeersSchema,
 	SendMessageSchema,
 } from "./messages.schema.js"
 
@@ -23,11 +31,12 @@ export const messagesContract = {
 		.route({
 			method: "GET",
 			path: "/messages/conversations/{id}",
-			summary: "Get messages for a conversation",
+			summary:
+				"Get paginated messages for a conversation (newest page first; use before for older)",
 			tags: ["Messages"],
 		})
-		.input(ConversationIdSchema)
-		.output(z.array(MessageSchema)),
+		.input(GetMessagesInputSchema)
+		.output(MessageListResponseSchema),
 
 	send: oc
 		.route({
@@ -39,6 +48,15 @@ export const messagesContract = {
 		.input(SendMessageSchema)
 		.output(MessageSchema),
 
+	getFilterTerms: oc
+		.route({
+			method: "GET",
+			path: "/messages/filter-terms",
+			summary: "List active message filter terms for client-side preview",
+			tags: ["Messages"],
+		})
+		.output(z.array(PublicMessageFilterTermSchema)),
+
 	openConversation: oc
 		.route({
 			method: "POST",
@@ -48,6 +66,36 @@ export const messagesContract = {
 		})
 		.input(OpenDmConversationSchema)
 		.output(ConversationSchema),
+
+	resolvePeerByEmail: oc
+		.route({
+			method: "POST",
+			path: "/messages/peers/resolve",
+			summary: "Resolve a DM peer by email",
+			tags: ["Messages"],
+		})
+		.input(ResolveDmPeerByEmailSchema)
+		.output(DmPeerSchema.nullable()),
+
+	searchPeers: oc
+		.route({
+			method: "POST",
+			path: "/messages/peers/search",
+			summary: "Search DM peers by name or email",
+			tags: ["Messages"],
+		})
+		.input(SearchDmPeersSchema)
+		.output(z.array(DmPeerSchema)),
+
+	getPeerProfile: oc
+		.route({
+			method: "POST",
+			path: "/messages/peers/profile",
+			summary: "Get the public profile for a DM peer",
+			tags: ["Messages"],
+		})
+		.input(DmPeerIdSchema)
+		.output(DmPeerProfileSchema.nullable()),
 
 	markRead: oc
 		.route({

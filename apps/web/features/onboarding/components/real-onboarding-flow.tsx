@@ -22,6 +22,7 @@ import { CertificationCourseStep } from "@/features/onboarding/components/certif
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
 import { EnpProfessionalProfileStep } from "@/features/onboarding/components/enp-professional-profile-step"
 import { HorizontalStepper } from "@/features/onboarding/components/horizontal-stepper"
+import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
 import {
 	onboardingCurrentHeadline,
 	onboardingCurrentSupportingCopy,
@@ -30,18 +31,26 @@ import {
 
 function OnboardingFrame({
 	profile,
+	lmsOnboarding,
 	children,
 }: {
 	profile: UserProfile
+	lmsOnboarding: boolean
 	children: React.ReactNode
 }) {
 	if (profile.onboardingStep === "complete") {
 		return <div className="mx-auto w-full max-w-2xl md:max-w-3xl">{children}</div>
 	}
 
-	const { steps, currentIndex, stepCountLabel } = resolveOnboardingStepper(profile)
-	const headline = onboardingCurrentHeadline(profile.onboardingStep, profile.role)
-	const supporting = onboardingCurrentSupportingCopy(profile.onboardingStep, profile.role)
+	const { steps, currentIndex, stepCountLabel } = resolveOnboardingStepper(profile, {
+		lmsIntegration: lmsOnboarding,
+	})
+	const headline = onboardingCurrentHeadline(profile.onboardingStep, profile.role, {
+		lmsIntegration: lmsOnboarding,
+	})
+	const supporting = onboardingCurrentSupportingCopy(profile.onboardingStep, profile.role, {
+		lmsIntegration: lmsOnboarding,
+	})
 
 	return (
 		<div className="mx-auto w-full max-w-2xl space-y-10 md:max-w-3xl">
@@ -60,13 +69,16 @@ function OnboardingFrame({
 					) : null}
 				</div>
 				<HorizontalStepper steps={steps} currentIndex={currentIndex} className="px-1 sm:px-4" />
-				{profile.hasEnpProfile ? (
-					<div className="flex justify-center pt-2">
-						<CancelEnpOnboardingButton variant="link" className="text-muted-foreground" />
-					</div>
-				) : null}
 			</div>
 			{children}
+			{profile.onboardingStep === "professional_profile" ? null : (
+				<div className="flex justify-center pt-2">
+					<CancelEnpOnboardingButton
+						variant="ghost"
+						className="text-muted-foreground hover:text-foreground"
+					/>
+				</div>
+			)}
 		</div>
 	)
 }
@@ -106,17 +118,24 @@ function EnpOnboardingComplete() {
 }
 
 function EnpCommissionStep() {
+	const router = useRouter()
+
 	return (
 		<Card className="border-border/80 w-full shadow-md">
 			<CardContent className="space-y-5 p-6 sm:p-8">
 				<p className="text-muted-foreground text-sm leading-relaxed">
 					Add your commission number and validity in your profile so bookings and registry workflows
-					stay accurate.
+					stay accurate. You can update this anytime — your dashboard is ready now.
 				</p>
 				<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-					<Link href="/dashboard" className={buttonVariants({ size: "lg" })}>
+					<Button
+						type="button"
+						size="lg"
+						className="min-h-11"
+						onClick={() => router.push("/dashboard")}
+					>
 						Open dashboard
-					</Link>
+					</Button>
 					<Link href="/profile" className={buttonVariants({ variant: "outline", size: "lg" })}>
 						Edit commission in profile
 					</Link>
@@ -187,8 +206,9 @@ export function RealOnboardingFlow() {
 	}
 
 	if (profile.onboardingStep === "complete") {
+		const lmsOnboarding = isLmsOnboardingEnabled(profile)
 		return (
-			<OnboardingFrame profile={profile}>
+			<OnboardingFrame profile={profile} lmsOnboarding={lmsOnboarding}>
 				<EnpOnboardingComplete />
 			</OnboardingFrame>
 		)
@@ -205,14 +225,22 @@ export function RealOnboardingFlow() {
 	}
 
 	const step = profile.onboardingStep
+	const lmsOnboarding = isLmsOnboardingEnabled(profile)
 
 	return (
-		<OnboardingFrame profile={profile}>
+		<OnboardingFrame profile={profile} lmsOnboarding={lmsOnboarding}>
 			{step === "professional_profile" && <EnpProfessionalProfileStep profile={profile} />}
 
-			{step === "certification_course" && <CertificationCourseStep />}
+			{step === "certification_course" && (
+				<CertificationCourseStep lmsIntegrationEnabled={lmsOnboarding} />
+			)}
 
-			{step === "certificate_upload" && <EnpCertExamStep />}
+			{step === "certificate_upload" &&
+				(lmsOnboarding ? (
+					<CertificationCourseStep lmsIntegrationEnabled={lmsOnboarding} />
+				) : (
+					<EnpCertExamStep />
+				))}
 
 			{step === "commission_details" && <EnpCommissionStep />}
 

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
+	accounts,
 	clientProfiles,
 	enpProfiles,
 	hypervergeTransactions,
@@ -15,16 +16,35 @@ import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import {
+	assertCommissionExpiryOnOrAfterRollDate,
+	assertNotarialCredentialInput,
+	parseProfileCalendarDate,
+} from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
+import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
 import {
+	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
+	commissionWarningDismissKey,
+	deriveEnpCommissionValidation,
+} from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
+	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import {
+	deriveGovernmentIdValidation,
+	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
+	governmentIdWarningDismissKey,
+} from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
+import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
+import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
+	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import {
 	calendarYmdFromDate,
@@ -37,11 +57,33 @@ type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][numb
 
 type UpdateProfileInput = V1Inputs["authProfile"]["update"]
 type BootstrapRoleInput = V1Inputs["authProfile"]["bootstrapRole"]
+type DismissCommissionExpiryWarningInput = V1Inputs["authProfile"]["dismissCommissionExpiryWarning"]
 
 type IdentityStatusApi = UserProfileDto["identityStatus"]
 type CertificateStatusApi = UserProfileDto["certificateStatus"]
 type UserRoleApi = UserProfileDto["role"]
 type HypervergeStatusApi = HypervergeTransactionDto["status"]
+
+function parseOptionalProfileDate(ymd: string | undefined, fieldLabel: string): Date | null {
+	if (!ymd?.trim()) return null
+	return parseProfileCalendarDate(ymd, fieldLabel)
+}
+
+function mapEnpNotarialSealProfileFields(
+	enp: Pick<
+		typeof enpProfiles.$inferSelect,
+		"rollDate" | "ptrLocation" | "ptrDate" | "ibpDate" | "mclePeriod" | "mcleDate"
+	>
+) {
+	return {
+		rollDate: calendarYmdFromDate(enp.rollDate ?? undefined),
+		ptrLocation: enp.ptrLocation ?? null,
+		ptrDate: calendarYmdFromDate(enp.ptrDate ?? undefined),
+		ibpDate: enp.ibpDate ?? null,
+		mclePeriod: enp.mclePeriod ?? null,
+		mcleDate: calendarYmdFromDate(enp.mcleDate ?? undefined),
+	}
+}
 
 function mapIdentityFromEnp(
 	dbStatus: "unverified" | "pending" | "verified" | "failed"
@@ -79,6 +121,40 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	if (parts.length === 0) return { firstName: "User", lastName: "." }
 	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+}
+
+function mapCommissionValidation(
+	enp: Pick<
+		typeof enpProfiles.$inferSelect,
+		| "certificateStatus"
+		| "commissionValidUntil"
+		| "commissionExpiryNoticeDismissals"
+		| "commissionExpiryNoticeSnoozeUntil"
+		| "scCommissionStatus"
+	>
+): UserProfileDto["commissionValidation"] {
+	return deriveEnpCommissionValidation({
+		certificateStatus: enp.certificateStatus,
+		commissionValidUntil: enp.commissionValidUntil,
+		commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
+		commissionExpiryNoticeSnoozeUntil: enp.commissionExpiryNoticeSnoozeUntil ?? null,
+		scCommissionStatus: enp.scCommissionStatus ?? null,
+	})
+}
+
+function mapGovernmentIdValidation(
+	row: Pick<
+		typeof enpProfiles.$inferSelect | typeof clientProfiles.$inferSelect,
+		| "governmentIdValidUntil"
+		| "governmentIdExpiryNoticeDismissals"
+		| "governmentIdExpiryNoticeSnoozeUntil"
+	>
+): UserProfileDto["governmentIdValidation"] {
+	return deriveGovernmentIdValidation({
+		governmentIdValidUntil: row.governmentIdValidUntil ?? null,
+		governmentIdExpiryNoticeDismissals: row.governmentIdExpiryNoticeDismissals ?? [],
+		governmentIdExpiryNoticeSnoozeUntil: row.governmentIdExpiryNoticeSnoozeUntil ?? null,
+	})
 }
 
 function mapHypervergeStatus(
@@ -295,6 +371,23 @@ export class AuthProfileService {
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
+		// Google OAuth users should be treated as verified.
+		let emailVerified = userRow.emailVerified
+		if (!emailVerified) {
+			const [google] = await db
+				.select({ id: accounts.accountId })
+				.from(accounts)
+				.where(and(eq(accounts.userId, userId), eq(accounts.providerId, "google")))
+				.limit(1)
+			if (google) {
+				emailVerified = true
+				await db
+					.update(users)
+					.set({ emailVerified: true, updatedAt: new Date() })
+					.where(eq(users.id, userId))
+			}
+		}
+
 		let [enpRow] = await db
 			.select()
 			.from(enpProfiles)
@@ -324,12 +417,29 @@ export class AuthProfileService {
 				.limit(1)
 		}
 
+		await expireIdentityIfGovernmentIdExpired(userId)
 		if (enpRow) {
 			await expireEnpIdentityIfNeeded(userId)
+			try {
+				await syncEnpScCommissionStatusIfStale(userId)
+			} catch {
+				// SC sync is best-effort; profile load must not fail when SC is unreachable.
+			}
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
 		if (clientRow) {
 			await expireClientIdentityIfNeeded(userId)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+		}
+		await reconcileStaleIdentityFailure(userId)
+		if (enpRow) {
+			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		}
+		if (clientRow) {
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)
@@ -341,19 +451,23 @@ export class AuthProfileService {
 		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
+		const lmsCertificationEnabled = isLmsCertificationPath()
 
 		if (role === "enp" && enpRow) {
 			return {
 				id: userRow.id,
 				email: userRow.email,
+				emailVerified,
 				name: userRow.name,
 				role,
+				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: enpRow.phoneE164 ?? null,
 				organization: null,
 				position: null,
 				namePrefix: enpRow.prefix ?? null,
 				rollNumber: enpRow.rollNo ?? null,
+				...mapEnpNotarialSealProfileFields(enpRow),
 				regionProvinceCity: enpRow.cityProvince ?? null,
 				officeAddress: enpRow.notaryAddress ?? null,
 				ptrNumber: enpRow.ptrNo ?? null,
@@ -371,6 +485,13 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
+				directorySpecializations: (enpRow.directorySpecializations ??
+					[]) as UserProfileDto["directorySpecializations"],
+				lmsCertificationEnabled,
+				commissionValidation: mapCommissionValidation(enpRow),
+				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
+				governmentIdValidation: mapGovernmentIdValidation(enpRow),
+				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -378,23 +499,39 @@ export class AuthProfileService {
 
 		if (clientRow) {
 			const enpInProgress = Boolean(enpRow && !isEnpOnboardingComplete(enpRow))
+			const sealFields =
+				enpInProgress && enpRow
+					? mapEnpNotarialSealProfileFields(enpRow)
+					: {
+							rollDate: null,
+							ptrLocation: null,
+							ptrDate: null,
+							ibpDate: null,
+							mclePeriod: null,
+							mcleDate: null,
+						}
 			return {
 				id: userRow.id,
 				email: userRow.email,
+				emailVerified,
 				name: userRow.name,
 				role,
+				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
 				phone: clientRow.phoneE164 ?? null,
 				organization: clientRow.organization ?? null,
 				position: clientRow.position ?? null,
 				namePrefix: enpInProgress ? (enpRow?.prefix ?? null) : null,
 				rollNumber: enpInProgress ? (enpRow?.rollNo ?? null) : null,
+				...sealFields,
 				regionProvinceCity: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				officeAddress: enpInProgress ? (enpRow?.notaryAddress ?? null) : null,
 				ptrNumber: enpInProgress ? (enpRow?.ptrNo ?? null) : null,
 				ibpNumber: enpInProgress ? (enpRow?.ibpNo ?? null) : null,
 				mcleNumber: enpInProgress ? (enpRow?.mcleNo ?? null) : null,
-				residentialAddress: enpInProgress ? (enpRow?.homeStreet ?? null) : null,
+				residentialAddress: enpInProgress
+					? (enpRow?.homeStreet ?? null)
+					: (clientRow.homeStreet ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				identityStatus: mapIdentityFromEnp(
 					enpInProgress && enpRow ? enpRow.identityStatus : clientRow.identityStatus
@@ -409,6 +546,11 @@ export class AuthProfileService {
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
+				lmsCertificationEnabled,
+				commissionValidation: enpInProgress && enpRow ? mapCommissionValidation(enpRow) : null,
+				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
+				governmentIdValidation: mapGovernmentIdValidation(clientRow),
+				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -417,19 +559,27 @@ export class AuthProfileService {
 		return {
 			id: userRow.id,
 			email: userRow.email,
+			emailVerified,
 			name: userRow.name,
 			role: "client",
+			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
 			organization: null,
 			position: null,
 			namePrefix: null,
 			rollNumber: null,
+			rollDate: null,
 			regionProvinceCity: null,
 			officeAddress: null,
 			ptrNumber: null,
+			ptrLocation: null,
+			ptrDate: null,
 			ibpNumber: null,
+			ibpDate: null,
+			mclePeriod: null,
 			mcleNumber: null,
+			mcleDate: null,
 			residentialAddress: null,
 			commissionArea: null,
 			identityStatus: "unverified",
@@ -442,9 +592,20 @@ export class AuthProfileService {
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
+			lmsCertificationEnabled,
+			commissionValidation: null,
+			governmentIdExpiry: null,
+			governmentIdValidation: null,
+			termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}
+	}
+
+	async acceptTerms(userId: string): Promise<{ acceptedAt: string }> {
+		const now = new Date()
+		await db.update(users).set({ termsAcceptedAt: now, updatedAt: now }).where(eq(users.id, userId))
+		return { acceptedAt: now.toISOString() }
 	}
 
 	async updateProfile(userId: string, data: UpdateProfileInput): Promise<UserProfileDto> {
@@ -502,14 +663,62 @@ export class AuthProfileService {
 			}
 		}
 
-		if (clientRow && (data.organization !== undefined || data.position !== undefined)) {
-			const patch: Partial<typeof clientProfiles.$inferInsert> = { updatedAt: now }
-			if (data.organization !== undefined) patch.organization = data.organization || null
-			if (data.position !== undefined) patch.position = data.position || null
-			await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
+		if (data.governmentIdExpiry !== undefined && (enpRow || clientRow)) {
+			throw new BadRequestException(
+				"Government ID expiration is set from identity verification and cannot be edited manually."
+			)
+		}
+
+		if (clientRow) {
+			const clientPatch: Partial<typeof clientProfiles.$inferInsert> = { updatedAt: now }
+			let clientDirty = false
+			if (data.organization !== undefined) {
+				clientPatch.organization = data.organization || null
+				clientDirty = true
+			}
+			if (data.position !== undefined) {
+				clientPatch.position = data.position || null
+				clientDirty = true
+			}
+			if (data.residentialAddress !== undefined) {
+				clientPatch.homeStreet = data.residentialAddress || null
+				clientDirty = true
+			}
+			if (clientDirty) {
+				await db.update(clientProfiles).set(clientPatch).where(eq(clientProfiles.userId, userId))
+			}
 		}
 
 		if (enpRow) {
+			assertNotarialCredentialInput({
+				rollNumber: data.rollNumber,
+				rollDate: data.rollDate,
+				commissionNumber: data.commissionNumber,
+				commissionExpiry: data.commissionExpiry,
+				ptrNumber: data.ptrNumber,
+				ptrLocation: data.ptrLocation,
+				ptrDate: data.ptrDate,
+				ibpNumber: data.ibpNumber,
+				ibpDate: data.ibpDate,
+				mclePeriod: data.mclePeriod,
+				mcleNumber: data.mcleNumber,
+				mcleDate: data.mcleDate,
+				officeAddress: data.officeAddress,
+				commissionArea: data.commissionArea,
+			})
+
+			const nextRollYmd =
+				data.rollDate !== undefined
+					? data.rollDate.trim() || null
+					: calendarYmdFromDate(enpRow.rollDate ?? undefined)
+			const nextCommissionYmd =
+				data.commissionExpiry !== undefined
+					? data.commissionExpiry.trim() || null
+					: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined)
+			if (data.rollDate !== undefined || data.commissionExpiry !== undefined) {
+				assertCommissionExpiryOnOrAfterRollDate(nextRollYmd, nextCommissionYmd)
+			}
+
 			const enpPatch: Partial<typeof enpProfiles.$inferInsert> = { updatedAt: now }
 			let dirty = false
 			if (data.namePrefix !== undefined) {
@@ -536,16 +745,40 @@ export class AuthProfileService {
 				enpPatch.notaryAddress = data.officeAddress || null
 				dirty = true
 			}
+			if (data.rollDate !== undefined) {
+				enpPatch.rollDate = parseOptionalProfileDate(data.rollDate, "Roll date")
+				dirty = true
+			}
 			if (data.ptrNumber !== undefined) {
 				enpPatch.ptrNo = data.ptrNumber || null
+				dirty = true
+			}
+			if (data.ptrLocation !== undefined) {
+				enpPatch.ptrLocation = data.ptrLocation || null
+				dirty = true
+			}
+			if (data.ptrDate !== undefined) {
+				enpPatch.ptrDate = parseOptionalProfileDate(data.ptrDate, "PTR date")
 				dirty = true
 			}
 			if (data.ibpNumber !== undefined) {
 				enpPatch.ibpNo = data.ibpNumber || null
 				dirty = true
 			}
+			if (data.ibpDate !== undefined) {
+				enpPatch.ibpDate = data.ibpDate?.trim() || null
+				dirty = true
+			}
+			if (data.mclePeriod !== undefined) {
+				enpPatch.mclePeriod = data.mclePeriod || null
+				dirty = true
+			}
 			if (data.mcleNumber !== undefined) {
 				enpPatch.mcleNo = data.mcleNumber || null
+				dirty = true
+			}
+			if (data.mcleDate !== undefined) {
+				enpPatch.mcleDate = parseOptionalProfileDate(data.mcleDate, "MCLE date")
 				dirty = true
 			}
 			if (data.residentialAddress !== undefined) {
@@ -553,9 +786,13 @@ export class AuthProfileService {
 				dirty = true
 			}
 			if (data.commissionExpiry !== undefined) {
-				enpPatch.commissionValidUntil = data.commissionExpiry
-					? new Date(`${data.commissionExpiry}T12:00:00.000Z`)
-					: null
+				const nextUntil = parseOptionalProfileDate(data.commissionExpiry, "Commission valid until")
+				const prevYmd = calendarYmdFromDate(enpRow?.commissionValidUntil ?? undefined)
+				if (prevYmd !== (data.commissionExpiry || null)) {
+					enpPatch.commissionExpiryNoticeDismissals = []
+					enpPatch.commissionExpiryNoticeSnoozeUntil = null
+				}
+				enpPatch.commissionValidUntil = nextUntil
 				dirty = true
 			}
 			if (dirty) {
@@ -608,6 +845,247 @@ export class AuthProfileService {
 			return { ok: true as const }
 		}
 		throw new NotFoundException("Profile not found")
+	}
+
+	async dismissCommissionExpiryWarning(
+		userId: string,
+		input: DismissCommissionExpiryWarningInput
+	): Promise<UserProfileDto> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found")
+
+		const validation = deriveEnpCommissionValidation({
+			certificateStatus: enp.certificateStatus,
+			commissionValidUntil: enp.commissionValidUntil,
+			commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
+			commissionExpiryNoticeSnoozeUntil: enp.commissionExpiryNoticeSnoozeUntil ?? null,
+			scCommissionStatus: enp.scCommissionStatus ?? null,
+		})
+
+		if (!validation.commissionExpiry || validation.warningTier !== input.warningDay) {
+			throw new BadRequestException("No commission expiry warning is active for this tier.")
+		}
+
+		const key = commissionWarningDismissKey(validation.commissionExpiry, input.warningDay)
+		const dismissals = enp.commissionExpiryNoticeDismissals ?? []
+		if (!dismissals.includes(key)) {
+			const now = new Date()
+			await db
+				.update(enpProfiles)
+				.set({
+					commissionExpiryNoticeDismissals: [...dismissals, key],
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, userId))
+		}
+
+		const [u] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(u?.platformRole ?? "none", enpAfter, clientAfter)
+		)
+	}
+
+	async snoozeCommissionExpiryWarning(
+		userId: string,
+		input?: { hours?: number }
+	): Promise<UserProfileDto> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found")
+
+		const validation = deriveEnpCommissionValidation({
+			certificateStatus: enp.certificateStatus,
+			commissionValidUntil: enp.commissionValidUntil,
+			commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
+			commissionExpiryNoticeSnoozeUntil: enp.commissionExpiryNoticeSnoozeUntil ?? null,
+			scCommissionStatus: enp.scCommissionStatus ?? null,
+		})
+
+		if (validation.warningTier === null || validation.blocked) {
+			throw new BadRequestException("No commission expiry warning is active to snooze.")
+		}
+
+		const hours = input?.hours ?? COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS
+		if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 14) {
+			throw new BadRequestException("Snooze hours must be between 1 and 336.")
+		}
+
+		const snoozeUntil = new Date(Date.now() + hours * 60 * 60 * 1000)
+		await db
+			.update(enpProfiles)
+			.set({
+				commissionExpiryNoticeSnoozeUntil: snoozeUntil,
+				updatedAt: new Date(),
+			})
+			.where(eq(enpProfiles.userId, userId))
+
+		const [u] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(u?.platformRole ?? "none", enpAfter, clientAfter)
+		)
+	}
+
+	async dismissGovernmentIdExpiryWarning(
+		userId: string,
+		input: V1Inputs["authProfile"]["dismissGovernmentIdExpiryWarning"]
+	): Promise<UserProfileDto> {
+		const profile = await this.loadGovernmentIdProfileRow(userId)
+		const validation = deriveGovernmentIdValidation({
+			governmentIdValidUntil: profile.row.governmentIdValidUntil,
+			governmentIdExpiryNoticeDismissals: profile.row.governmentIdExpiryNoticeDismissals ?? [],
+			governmentIdExpiryNoticeSnoozeUntil: profile.row.governmentIdExpiryNoticeSnoozeUntil ?? null,
+		})
+
+		if (!validation.governmentIdExpiry || validation.warningTier !== input.warningDay) {
+			throw new BadRequestException("No government ID expiry warning is active for this tier.")
+		}
+
+		const key = governmentIdWarningDismissKey(validation.governmentIdExpiry, input.warningDay)
+		const dismissals = profile.row.governmentIdExpiryNoticeDismissals ?? []
+		if (!dismissals.includes(key)) {
+			const now = new Date()
+			const patch = {
+				governmentIdExpiryNoticeDismissals: [...dismissals, key],
+				updatedAt: now,
+			}
+			if (profile.kind === "enp") {
+				await db.update(enpProfiles).set(patch).where(eq(enpProfiles.userId, userId))
+			} else {
+				await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
+			}
+		}
+
+		return this.reloadProfileAfterGovIdMutation(userId)
+	}
+
+	async snoozeGovernmentIdExpiryWarning(
+		userId: string,
+		input?: V1Inputs["authProfile"]["snoozeGovernmentIdExpiryWarning"]
+	): Promise<UserProfileDto> {
+		const profile = await this.loadGovernmentIdProfileRow(userId)
+		const validation = deriveGovernmentIdValidation({
+			governmentIdValidUntil: profile.row.governmentIdValidUntil,
+			governmentIdExpiryNoticeDismissals: profile.row.governmentIdExpiryNoticeDismissals ?? [],
+			governmentIdExpiryNoticeSnoozeUntil: profile.row.governmentIdExpiryNoticeSnoozeUntil ?? null,
+		})
+
+		if (validation.warningTier === null || validation.blocked) {
+			throw new BadRequestException("No government ID expiry warning is active to snooze.")
+		}
+
+		const hours = input?.hours ?? GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS
+		if (!Number.isFinite(hours) || hours <= 0 || hours > 24 * 14) {
+			throw new BadRequestException("Snooze hours must be between 1 and 336.")
+		}
+
+		const snoozeUntil = new Date(Date.now() + hours * 60 * 60 * 1000)
+		const patch = {
+			governmentIdExpiryNoticeSnoozeUntil: snoozeUntil,
+			updatedAt: new Date(),
+		}
+		if (profile.kind === "enp") {
+			await db.update(enpProfiles).set(patch).where(eq(enpProfiles.userId, userId))
+		} else {
+			await db.update(clientProfiles).set(patch).where(eq(clientProfiles.userId, userId))
+		}
+
+		return this.reloadProfileAfterGovIdMutation(userId)
+	}
+
+	private async loadGovernmentIdProfileRow(userId: string): Promise<
+		| {
+				kind: "enp"
+				row: Pick<
+					typeof enpProfiles.$inferSelect,
+					| "governmentIdValidUntil"
+					| "governmentIdExpiryNoticeDismissals"
+					| "governmentIdExpiryNoticeSnoozeUntil"
+				>
+		  }
+		| {
+				kind: "client"
+				row: Pick<
+					typeof clientProfiles.$inferSelect,
+					| "governmentIdValidUntil"
+					| "governmentIdExpiryNoticeDismissals"
+					| "governmentIdExpiryNoticeSnoozeUntil"
+				>
+		  }
+	> {
+		const [enp] = await db
+			.select({
+				governmentIdValidUntil: enpProfiles.governmentIdValidUntil,
+				governmentIdExpiryNoticeDismissals: enpProfiles.governmentIdExpiryNoticeDismissals,
+				governmentIdExpiryNoticeSnoozeUntil: enpProfiles.governmentIdExpiryNoticeSnoozeUntil,
+			})
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		if (enp) return { kind: "enp", row: enp }
+
+		const [client] = await db
+			.select({
+				governmentIdValidUntil: clientProfiles.governmentIdValidUntil,
+				governmentIdExpiryNoticeDismissals: clientProfiles.governmentIdExpiryNoticeDismissals,
+				governmentIdExpiryNoticeSnoozeUntil: clientProfiles.governmentIdExpiryNoticeSnoozeUntil,
+			})
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		if (client) return { kind: "client", row: client }
+
+		throw new NotFoundException("Profile not found")
+	}
+
+	private async reloadProfileAfterGovIdMutation(userId: string): Promise<UserProfileDto> {
+		const [u] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const [enpAfter] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const [clientAfter] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return this.getProfile(
+			userId,
+			qlegalRoleFromProfiles(u?.platformRole ?? "none", enpAfter, clientAfter)
+		)
 	}
 
 	async getIdentityHistory(userId: string): Promise<HypervergeTransactionDto[]> {

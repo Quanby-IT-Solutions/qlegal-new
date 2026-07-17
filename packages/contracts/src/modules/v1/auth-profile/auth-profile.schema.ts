@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { AppointmentNotarizationTypeEnum } from "../appointments/appointments.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -7,13 +8,16 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { TimestampFields } from "../shared/schemas.js"
+import { CalendarYmdStringSchema, TimestampFields } from "../shared/schemas.js"
+import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
+	emailVerified: z.boolean(),
 	name: z.string(),
 	role: UserRoleEnum,
+	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
 	phone: z.string().nullable(),
 	/** Client-only; null when not a client or unset */
@@ -23,6 +27,8 @@ export const UserProfileSchema = z.object({
 	namePrefix: z.string().nullable(),
 	/** IBP roll number (ENP onboarding) */
 	rollNumber: z.string().nullable(),
+	/** Roll of Attorneys admission date (`YYYY-MM-DD`) for notarial seal */
+	rollDate: z.string().nullable(),
 	/** Region / province / city (ENP) */
 	regionProvinceCity: z.string().nullable(),
 	/** Full office address for notarial practice (ENP) */
@@ -34,11 +40,21 @@ export const UserProfileSchema = z.object({
 	commissionExpiry: z.string().nullable(),
 	/** Professional Tax Receipt number (ENP) */
 	ptrNumber: z.string().nullable(),
+	/** PTR place of issuance (ENP notarial seal) */
+	ptrLocation: z.string().nullable(),
+	/** PTR date of issuance (`YYYY-MM-DD`) */
+	ptrDate: z.string().nullable(),
 	/** Integrated Bar of the Philippines membership number (ENP) */
 	ibpNumber: z.string().nullable(),
+	/** IBP membership date or validity note for notarial seal */
+	ibpDate: z.string().nullable(),
+	/** MCLE compliance note for notarial seal (e.g. `Valid until 12/30/2026`) */
+	mclePeriod: z.string().nullable(),
 	/** MCLE compliance number (ENP) */
 	mcleNumber: z.string().nullable(),
-	/** Home / residential address (ENP) */
+	/** MCLE compliance date (`YYYY-MM-DD`) */
+	mcleDate: z.string().nullable(),
+	/** Home / residential address (client principals and ENP) */
 	residentialAddress: z.string().nullable(),
 	/** Notarial commission jurisdiction (ENP); stored with region/city */
 	commissionArea: z.string().nullable(),
@@ -51,30 +67,132 @@ export const UserProfileSchema = z.object({
 	identityVerificationValidityDays: z.number().int().positive(),
 	/** True when `enp_profiles` exists (ENP setup started or complete) */
 	hasEnpProfile: z.boolean(),
+	/** Acts this ENP offers in the directory; empty means all SC acts. ENP-only. */
+	directorySpecializations: z.array(AppointmentNotarizationTypeEnum).optional(),
+	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
+	lmsCertificationEnabled: z.boolean(),
+	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
+	termsAcceptedAt: z.string().datetime().nullable(),
+	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
+	commissionValidation: z
+		.object({
+			status: z.enum(["active", "expiring", "blocked"]),
+			blockCategory: z
+				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive", "unknown"])
+				.nullable(),
+			daysRemaining: z.number().int().nullable(),
+			warningTier: z
+				.union([
+					z.literal(30),
+					z.literal(20),
+					z.literal(10),
+					z.literal(5),
+					z.literal(3),
+					z.literal(1),
+				])
+				.nullable(),
+			blocked: z.boolean(),
+			blockReason: z.string().nullable(),
+			commissionExpiry: z.string().nullable(),
+		})
+		.nullable(),
+	/** Government-issued ID expiration (`YYYY-MM-DD`); ENP and client (principal/witness) profiles. */
+	governmentIdExpiry: z.string().nullable(),
+	/** Proactive government ID expiry warnings and notarial-act blocking; null when no expiry on file. */
+	governmentIdValidation: z
+		.object({
+			status: z.enum(["active", "expiring", "blocked"]),
+			daysRemaining: z.number().int().nullable(),
+			warningTier: z
+				.union([
+					z.literal(30),
+					z.literal(20),
+					z.literal(10),
+					z.literal(5),
+					z.literal(3),
+					z.literal(1),
+				])
+				.nullable(),
+			blocked: z.boolean(),
+			blockReason: z.string().nullable(),
+			governmentIdExpiry: z.string().nullable(),
+		})
+		.nullable(),
 	...TimestampFields,
 })
 
-export const UpdateProfileSchema = z.object({
-	name: z.string().min(1).max(255).optional(),
-	phone: z.string().optional(),
-	avatarUrl: z.string().url().optional(),
-	organization: z.string().max(500).optional(),
-	position: z.string().max(255).optional(),
-	namePrefix: z.string().max(64).optional(),
-	rollNumber: z.string().max(128).optional(),
-	commissionNumber: z.string().max(128).optional(),
-	commissionExpiry: z
-		.string()
-		.regex(/^\d{4}-\d{2}-\d{2}$/)
-		.optional(),
-	regionProvinceCity: z.string().max(500).optional(),
-	officeAddress: z.string().max(2000).optional(),
-	ptrNumber: z.string().max(128).optional(),
-	ibpNumber: z.string().max(128).optional(),
-	mcleNumber: z.string().max(128).optional(),
-	residentialAddress: z.string().max(2000).optional(),
-	commissionArea: z.string().max(500).optional(),
+export const DismissCommissionExpiryWarningSchema = z.object({
+	warningDay: z.union([
+		z.literal(30),
+		z.literal(20),
+		z.literal(10),
+		z.literal(5),
+		z.literal(3),
+		z.literal(1),
+	]),
 })
+
+export type DismissCommissionExpiryWarning = z.infer<typeof DismissCommissionExpiryWarningSchema>
+
+export const SnoozeCommissionExpiryWarningSchema = z.object({
+	/** Hours to hide the pop-up (default 24). */
+	hours: z.number().int().min(1).max(336).optional(),
+})
+
+export type SnoozeCommissionExpiryWarning = z.infer<typeof SnoozeCommissionExpiryWarningSchema>
+
+export const DismissGovernmentIdExpiryWarningSchema = z.object({
+	warningDay: z.union([
+		z.literal(30),
+		z.literal(20),
+		z.literal(10),
+		z.literal(5),
+		z.literal(3),
+		z.literal(1),
+	]),
+})
+export type DismissGovernmentIdExpiryWarning = z.infer<
+	typeof DismissGovernmentIdExpiryWarningSchema
+>
+
+export const SnoozeGovernmentIdExpiryWarningSchema = SnoozeCommissionExpiryWarningSchema
+export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdExpiryWarningSchema>
+
+export const UpdateProfileSchema = z
+	.object({
+		name: z.string().min(1).max(255).optional(),
+		phone: z.string().optional(),
+		avatarUrl: z.string().url().optional(),
+		organization: z.string().max(500).optional(),
+		position: z.string().max(255).optional(),
+		namePrefix: z.string().max(64).optional(),
+		rollNumber: z.string().max(128).optional(),
+		rollDate: CalendarYmdStringSchema.optional(),
+		commissionNumber: z.string().max(128).optional(),
+		commissionExpiry: CalendarYmdStringSchema.optional(),
+		regionProvinceCity: z.string().max(500).optional(),
+		officeAddress: z.string().max(2000).optional(),
+		ptrNumber: z.string().max(128).optional(),
+		ptrLocation: z.string().max(255).optional(),
+		ptrDate: CalendarYmdStringSchema.optional(),
+		ibpNumber: z.string().max(128).optional(),
+		ibpDate: z.string().max(128).optional(),
+		mclePeriod: z.string().max(255).optional(),
+		mcleNumber: z.string().max(128).optional(),
+		mcleDate: CalendarYmdStringSchema.optional(),
+		residentialAddress: z.string().max(2000).optional(),
+		commissionArea: z.string().max(500).optional(),
+		governmentIdExpiry: CalendarYmdStringSchema.optional(),
+	})
+	.superRefine((data, ctx) => {
+		for (const issue of collectNotarialCredentialIssues(data)) {
+			ctx.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: issue.message,
+				path: [issue.field],
+			})
+		}
+	})
 
 /** First-time OAuth: create ENP or client profile when none exists yet. */
 export const BootstrapRoleSchema = z.object({

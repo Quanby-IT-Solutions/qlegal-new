@@ -1,0 +1,116 @@
+import { z } from "zod"
+
+export const CLIENT_CANCELLATION_FEE_PHP = 75 as const
+
+export const WalletLedgerEntryTypeEnum = z.enum([
+	"cancel_credit",
+	"cancellation_fee",
+	"quote_apply",
+	"quote_apply_reversal",
+	"refund_pending",
+	"refund_completed",
+	"refund_rejected",
+	"migration",
+])
+
+export const WalletLedgerEntrySchema = z.object({
+	id: z.string(),
+	amountPhp: z.number().int(),
+	balanceAfterPhp: z.number().int(),
+	remainingPhp: z.number().int().nullable(),
+	entryType: WalletLedgerEntryTypeEnum,
+	appointmentId: z.string().nullable(),
+	paymentIntentId: z.string().nullable(),
+	refundRequestId: z.string().nullable(),
+	createdAt: z.string(),
+})
+
+export const WalletSchema = z.object({
+	availableBalancePhp: z.number().int().nonnegative(),
+	recentLedger: z.array(WalletLedgerEntrySchema),
+	pendingRefundPhp: z.number().int().nonnegative().optional(),
+	updatedAt: z.string().optional(),
+})
+
+export const WalletListLedgerInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+})
+
+export const WalletListLedgerResultSchema = z.object({
+	items: z.array(WalletLedgerEntrySchema),
+})
+
+export const WalletApplyToQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const WalletApplyToQuoteResultSchema = z.object({
+	appliedPhp: z.number().int().nonnegative(),
+	remainingDuePhp: z.number().int().nonnegative(),
+	availableBalancePhp: z.number().int().nonnegative(),
+	/** True when wallet covered the full quote and the appointment was confirmed. */
+	fullyCovered: z.boolean(),
+	appointmentId: z.string(),
+	appointmentStatus: z.string().optional(),
+})
+
+export const WalletRemoveFromQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const WalletRemoveFromQuoteResultSchema = z.object({
+	restoredPhp: z.number().int().nonnegative(),
+	availableBalancePhp: z.number().int().nonnegative(),
+	amountDuePhp: z.number().int().nonnegative(),
+	appointmentId: z.string(),
+})
+
+export const WalletRequestRefundInputSchema = z.object({
+	/** Defaults to full available balance. */
+	amountPhp: z.number().int().positive().optional(),
+})
+
+export const WalletRequestRefundResultSchema = z.object({
+	requestedPhp: z.number().int().positive(),
+	availableBalancePhp: z.number().int().nonnegative(),
+	refundRequestIds: z.array(z.string()),
+})
+
+export const CreateCancellationFeePaymentInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const CreateCancellationFeePaymentResultSchema = z.object({
+	paymentIntentId: z.string(),
+	amountPhp: z.number().int().positive(),
+	status: z.string(),
+	checkoutUrl: z.string().nullable().optional(),
+})
+
+export const ClientCancelPreviewSchema = z.object({
+	appointmentId: z.string(),
+	isFirstFreeCancellation: z.boolean(),
+	cancellationFeePhp: z.number().int().nonnegative(),
+	walletBalancePhp: z.number().int().nonnegative(),
+	/** Meeting payment that would be credited to the wallet (0 if unpaid/cash). */
+	creditToWalletPhp: z.number().int().nonnegative(),
+	/** True when 2nd+ cancel needs a ₱75 checkout before cancel can complete. */
+	requiresCancellationFeePayment: z.boolean(),
+	netWalletAfterCancelPhp: z.number().int(),
+})
+
+export type Wallet = z.infer<typeof WalletSchema>
+export type WalletLedgerEntry = z.infer<typeof WalletLedgerEntrySchema>
+export type WalletApplyToQuoteInput = z.infer<typeof WalletApplyToQuoteInputSchema>
+export type WalletApplyToQuoteResult = z.infer<typeof WalletApplyToQuoteResultSchema>
+export type WalletRemoveFromQuoteInput = z.infer<typeof WalletRemoveFromQuoteInputSchema>
+export type WalletRemoveFromQuoteResult = z.infer<typeof WalletRemoveFromQuoteResultSchema>
+export type WalletRequestRefundInput = z.infer<typeof WalletRequestRefundInputSchema>
+export type WalletRequestRefundResult = z.infer<typeof WalletRequestRefundResultSchema>
+export type ClientCancelPreview = z.infer<typeof ClientCancelPreviewSchema>
+export type CreateCancellationFeePaymentInput = z.infer<
+	typeof CreateCancellationFeePaymentInputSchema
+>
+export type CreateCancellationFeePaymentResult = z.infer<
+	typeof CreateCancellationFeePaymentResultSchema
+>

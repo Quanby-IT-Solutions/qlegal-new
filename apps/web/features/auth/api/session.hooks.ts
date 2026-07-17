@@ -1,9 +1,10 @@
 "use client"
 
-import { useRouter } from "next/navigation"
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
+import { destroyQlegalSocket } from "@/services/ws/ws-client"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 
 /**
  * Centralized query keys for session-related queries.
@@ -41,7 +42,6 @@ export const sessionOptions = queryOptions({
  * Invalidates the session query and redirects to home page on success.
  */
 export function useSignOutMutation() {
-	const router = useRouter()
 	const queryClient = useQueryClient()
 
 	return useMutation({
@@ -52,10 +52,11 @@ export function useSignOutMutation() {
 			}
 			return result
 		},
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			router.push("/")
-			router.refresh()
+		onSettled: () => {
+			clearBetterAuthBrowserCookies()
+			destroyQlegalSocket()
+			queryClient.clear()
+			window.location.replace("/login")
 		},
 	})
 }

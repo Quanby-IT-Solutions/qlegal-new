@@ -8,9 +8,10 @@ import { buttonVariants } from "@/core/components/ui/button"
 interface LandingHeroProps {
 	isLoggedIn: boolean
 	userName?: string
+	isAdmin?: boolean
 }
 
-export function LandingHero({ isLoggedIn, userName }: LandingHeroProps) {
+export function LandingHero({ isLoggedIn, userName, isAdmin }: LandingHeroProps) {
 	return (
 		<section className="flex flex-1 flex-col items-center justify-center gap-8 px-4 py-24 text-center">
 			<div className="flex flex-col items-center gap-4">
@@ -28,11 +29,21 @@ export function LandingHero({ isLoggedIn, userName }: LandingHeroProps) {
 				</p>
 			</div>
 
-			<div className="flex items-center gap-3">
+			<div className="flex flex-wrap items-center justify-center gap-3">
 				{isLoggedIn ? (
-					<Link href={"/dashboard" as Route} className={buttonVariants({ size: "lg" })}>
-						Go to Dashboard
-					</Link>
+					<>
+						<Link href={"/dashboard" as Route} className={buttonVariants({ size: "lg" })}>
+							Go to Dashboard
+						</Link>
+						{isAdmin && (
+							<Link
+								href={"/admin" as Route}
+								className={buttonVariants({ variant: "outline", size: "lg" })}
+							>
+								Admin panel
+							</Link>
+						)}
+					</>
 				) : (
 					<>
 						<Link href={"/register" as Route} className={buttonVariants({ size: "lg" })}>

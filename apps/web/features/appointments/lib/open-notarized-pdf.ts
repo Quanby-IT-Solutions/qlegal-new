@@ -3,9 +3,34 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 /** Backend returns 425 when DocOnChain vault has not published the sealed PDF yet. */
 const RETRYABLE_NOTARIZED_PDF_STATUS = new Set([425, 503])
 
-const DEFAULT_MAX_ATTEMPTS = 12
-const INITIAL_RETRY_DELAY_MS = 1_500
-const MAX_RETRY_DELAY_MS = 6_000
+/** User-initiated View/Download — patient while DocOnChain publishes the seal. */
+const DEFAULT_MAX_ATTEMPTS = 24
+const DEFAULT_INITIAL_RETRY_DELAY_MS = 1_000
+const DEFAULT_MAX_RETRY_DELAY_MS = 4_000
+const DEFAULT_RETRY_BACKOFF = 1.25
+
+/** Background prefetch — fewer retries to avoid hammering the API. */
+const PREFETCH_MAX_ATTEMPTS = 6
+const PREFETCH_INITIAL_RETRY_DELAY_MS = 500
+const PREFETCH_MAX_RETRY_DELAY_MS = 2_000
+
+const CLIENT_BLOB_CACHE_TTL_MS = 30 * 60 * 1000
+
+const clientBlobCache = new Map<string, { blob: Blob; expiresAt: number }>()
+const inFlightByUrl = new Map<string, Promise<Blob>>()
+/** After a failed prefetch, avoid repeating the same URL for a short window. */
+const prefetchFailureUntil = new Map<string, number>()
+const PREFETCH_FAILURE_COOLDOWN_MS = 60_000
+
+function isPrefetchOnFailureCooldown(url: string): boolean {
+	const until = prefetchFailureUntil.get(url)
+	if (!until) return false
+	if (until <= Date.now()) {
+		prefetchFailureUntil.delete(url)
+		return false
+	}
+	return true
+}
 
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	return new Promise((resolve, reject) => {
@@ -25,12 +50,51 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 	})
 }
 
+function getCachedClientBlob(url: string): Blob | null {
+	const key = notarizedPdfCacheKey(url)
+	const hit = clientBlobCache.get(key)
+	if (!hit) return null
+	if (hit.expiresAt <= Date.now()) {
+		clientBlobCache.delete(key)
+		return null
+	}
+	return hit.blob
+}
+
+function setCachedClientBlob(url: string, blob: Blob): void {
+	clientBlobCache.set(notarizedPdfCacheKey(url), {
+		blob,
+		expiresAt: Date.now() + CLIENT_BLOB_CACHE_TTL_MS,
+	})
+}
+
+/** View and download hit the same API bytes — share one cache slot (download only changes Content-Disposition). */
+function notarizedPdfCacheKey(url: string): string {
+	try {
+		const parsed = new URL(url, "http://local")
+		parsed.searchParams.delete("download")
+		const search = parsed.searchParams.toString()
+		return `${parsed.pathname}${search ? `?${search}` : ""}`
+	} catch {
+		return url.replace(/([?&])download=(?:1|true|attachment)(&|$)/i, "$1").replace(/[?&]$/, "")
+	}
+}
+
+/** Drop any in-session cached blob for this notarized PDF (e.g. when signing just completed). */
+export function invalidateNotarizedPdfClientCache(url: string): void {
+	clientBlobCache.delete(notarizedPdfCacheKey(url))
+}
+
 async function notarizedPdfErrorMessage(res: Response): Promise<string> {
 	const fallback = `Could not load notarized PDF (${res.status})`
 	try {
 		const cloned = res.clone()
-		const json = (await cloned.json()) as { error?: { message?: string }; message?: string }
-		const msg = json?.error?.message ?? json?.message
+		const json = (await cloned.json()) as {
+			error?: { message?: string | string[] }
+			message?: string
+		}
+		const nested = json?.error?.message
+		const msg = Array.isArray(nested) ? nested.join(" ") : (nested ?? json?.message)
 		if (typeof msg === "string" && msg.trim()) return msg.trim()
 	} catch {
 		/* not JSON */
@@ -45,16 +109,24 @@ function isValidPdfBlob(blob: Blob): boolean {
 	return blob.size >= 256
 }
 
-/**
- * Fetches the sealed PDF through our API proxy (cookies included).
- * Retries on 425/503 while DocOnChain finishes publishing the vault PDF.
- */
-export async function fetchNotarizedPdfBlob(
+type FetchNotarizedPdfOptions = {
+	signal?: AbortSignal
+	maxAttempts?: number
+	initialRetryDelayMs?: number
+	maxRetryDelayMs?: number
+	retryBackoff?: number
+	/** User-initiated View/Download — skip a stale in-session blob from before the seal published. */
+	bypassCache?: boolean
+}
+
+async function fetchNotarizedPdfBlobFromNetwork(
 	url: string,
-	opts?: { signal?: AbortSignal; maxAttempts?: number }
+	opts?: FetchNotarizedPdfOptions
 ): Promise<Blob> {
 	const maxAttempts = opts?.maxAttempts ?? DEFAULT_MAX_ATTEMPTS
-	let delayMs = INITIAL_RETRY_DELAY_MS
+	let delayMs = opts?.initialRetryDelayMs ?? DEFAULT_INITIAL_RETRY_DELAY_MS
+	const maxRetryDelayMs = opts?.maxRetryDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS
+	const retryBackoff = opts?.retryBackoff ?? DEFAULT_RETRY_BACKOFF
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
 		if (opts?.signal?.aborted) {
@@ -68,7 +140,7 @@ export async function fetchNotarizedPdfBlob(
 			if (!isValidPdfBlob(blob)) {
 				if (attempt < maxAttempts) {
 					await sleep(delayMs, opts?.signal)
-					delayMs = Math.min(Math.round(delayMs * 1.35), MAX_RETRY_DELAY_MS)
+					delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 					continue
 				}
 				throw new Error(
@@ -80,7 +152,7 @@ export async function fetchNotarizedPdfBlob(
 
 		if (RETRYABLE_NOTARIZED_PDF_STATUS.has(res.status) && attempt < maxAttempts) {
 			await sleep(delayMs, opts?.signal)
-			delayMs = Math.min(Math.round(delayMs * 1.35), MAX_RETRY_DELAY_MS)
+			delayMs = Math.min(Math.round(delayMs * retryBackoff), maxRetryDelayMs)
 			continue
 		}
 
@@ -92,32 +164,186 @@ export async function fetchNotarizedPdfBlob(
 	)
 }
 
+/**
+ * Fetches the sealed PDF through our API proxy (cookies included).
+ * Reuses in-session blob cache and dedupes concurrent requests for the same URL.
+ */
+export async function fetchNotarizedPdfBlob(
+	url: string,
+	opts?: FetchNotarizedPdfOptions
+): Promise<Blob> {
+	if (!opts?.bypassCache) {
+		const cached = getCachedClientBlob(url)
+		if (cached) return cached
+	}
+
+	const cacheKey = notarizedPdfCacheKey(url)
+	let inFlight = opts?.bypassCache ? undefined : inFlightByUrl.get(cacheKey)
+	if (!inFlight) {
+		inFlight = fetchNotarizedPdfBlobFromNetwork(url, opts).finally(() => {
+			inFlightByUrl.delete(cacheKey)
+		})
+		if (!opts?.bypassCache) {
+			inFlightByUrl.set(cacheKey, inFlight)
+		}
+	}
+
+	try {
+		const blob = await inFlight
+		if (!opts?.bypassCache) {
+			setCachedClientBlob(url, blob)
+		}
+		prefetchFailureUntil.delete(url)
+		return blob
+	} catch (e) {
+		if (opts?.maxAttempts !== undefined && opts.maxAttempts <= PREFETCH_MAX_ATTEMPTS) {
+			prefetchFailureUntil.set(url, Date.now() + PREFETCH_FAILURE_COOLDOWN_MS)
+		}
+		throw e
+	}
+}
+
 export function openBlobPdfInNewTab(blobUrl: string): boolean {
 	const opened = window.open(blobUrl, "_blank", "noopener,noreferrer")
 	return Boolean(opened)
 }
 
+const PENDING_PDF_TAB_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Opening notarized PDF…</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      min-height: 100vh;
+      margin: 0;
+      background: #fafafa;
+      color: #444;
+    }
+    .spinner {
+      width: 1.5rem;
+      height: 1.5rem;
+      border: 2px solid #e5e5e5;
+      border-top-color: #8b30ec;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    p { font-size: 0.875rem; margin: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="spinner" aria-hidden="true"></div>
+  <p role="status">Opening notarized PDF…</p>
+</body>
+</html>`
+
+/**
+ * Open a blank tab synchronously from a click handler (before any `await`).
+ * Popup blockers allow this when tied to the user gesture; navigate later after fetch.
+ */
+export function openNotarizedPdfPendingTab(): Window | null {
+	const tab = window.open("about:blank", "_blank")
+	if (!tab) return null
+
+	try {
+		tab.document.open()
+		tab.document.write(PENDING_PDF_TAB_HTML)
+		tab.document.close()
+	} catch {
+		/* about:blank should be same-origin */
+	}
+
+	return tab
+}
+
+export function closeNotarizedPdfTab(tab: Window | null | undefined): void {
+	if (!tab || tab.closed) return
+	try {
+		tab.close()
+	} catch {
+		/* ignore */
+	}
+}
+
+function navigateNotarizedPdfTab(tab: Window, blobUrl: string): void {
+	tab.location.replace(blobUrl)
+	tab.opener = null
+}
+
+export function isNotarizedPdfPopupBlockedError(err: unknown): boolean {
+	return err instanceof Error && err.message.includes("Allow pop-ups for this site and try again")
+}
+
 export async function openNotarizedPdfFromApiUrl(
 	url: string,
-	opts?: { cachedBlobUrl?: string | null; signal?: AbortSignal }
+	opts?: {
+		cachedBlobUrl?: string | null
+		signal?: AbortSignal
+		bypassCache?: boolean
+		pendingTab?: Window | null
+		suppressPopupBlockedError?: boolean
+	}
 ): Promise<void> {
 	let blobUrl = opts?.cachedBlobUrl?.trim() || null
 	let ownedBlobUrl = false
 	if (!blobUrl) {
-		const blob = await fetchNotarizedPdfBlob(url, { signal: opts?.signal })
+		const blob = await fetchNotarizedPdfBlob(url, {
+			signal: opts?.signal,
+			bypassCache: opts?.bypassCache,
+		})
 		blobUrl = URL.createObjectURL(blob)
 		ownedBlobUrl = true
 	}
-	if (!openBlobPdfInNewTab(blobUrl)) {
-		if (ownedBlobUrl) URL.revokeObjectURL(blobUrl)
-		throw new Error("Could not open the PDF. Allow pop-ups for this site and try again.")
+
+	const pendingTab = opts?.pendingTab
+	if (pendingTab && !pendingTab.closed) {
+		try {
+			navigateNotarizedPdfTab(pendingTab, blobUrl)
+			return
+		} catch {
+			/* fall through */
+		}
+	}
+
+	if (openBlobPdfInNewTab(blobUrl)) {
+		return
+	}
+
+	if (ownedBlobUrl) URL.revokeObjectURL(blobUrl)
+	if (opts?.suppressPopupBlockedError) return
+	throw new Error("Could not open the PDF. Allow pop-ups for this site and try again.")
+}
+
+/** Preferred entry from View buttons — opens a pending tab on click, then fetches and navigates. */
+export async function viewNotarizedPdfFromApiUrl(
+	url: string,
+	opts?: { signal?: AbortSignal; bypassCache?: boolean }
+): Promise<void> {
+	const pendingTab = openNotarizedPdfPendingTab()
+	try {
+		await openNotarizedPdfFromApiUrl(url, {
+			...opts,
+			pendingTab,
+			suppressPopupBlockedError: true,
+		})
+	} catch (e) {
+		closeNotarizedPdfTab(pendingTab)
+		throw e
 	}
 }
 
 export async function downloadNotarizedPdfFromApiUrl(
 	url: string,
 	filename: string,
-	opts?: { signal?: AbortSignal }
+	opts?: { signal?: AbortSignal; bypassCache?: boolean }
 ): Promise<void> {
 	const blob = await fetchNotarizedPdfBlob(url, opts)
 	const blobUrl = URL.createObjectURL(blob)
@@ -131,15 +357,38 @@ export async function downloadNotarizedPdfFromApiUrl(
 	URL.revokeObjectURL(blobUrl)
 }
 
+/**
+ * Optional background warm-up. Skips when the blob is already cached.
+ * Registry rows should not call this on mount — only on View/Download.
+ */
 export function prefetchNotarizedPdfBlob(
 	url: string,
 	onReady: (blobUrl: string) => void,
 	onError?: (err: unknown) => void
 ): () => void {
+	const cached = getCachedClientBlob(url)
+	if (cached) {
+		onReady(URL.createObjectURL(cached))
+		return () => undefined
+	}
+	if (isPrefetchOnFailureCooldown(url)) {
+		onError?.(
+			new Error(
+				"DocOnChain has not published the sealed notarized PDF yet. Wait a moment and try View again."
+			)
+		)
+		return () => undefined
+	}
+
 	const controller = new AbortController()
 	let cancelled = false
 
-	void fetchNotarizedPdfBlob(url, { signal: controller.signal, maxAttempts: 20 })
+	void fetchNotarizedPdfBlob(url, {
+		signal: controller.signal,
+		maxAttempts: PREFETCH_MAX_ATTEMPTS,
+		initialRetryDelayMs: PREFETCH_INITIAL_RETRY_DELAY_MS,
+		maxRetryDelayMs: PREFETCH_MAX_RETRY_DELAY_MS,
+	})
 		.then(blob => {
 			if (cancelled) return
 			onReady(URL.createObjectURL(blob))
@@ -155,7 +404,8 @@ export function prefetchNotarizedPdfBlob(
 	}
 }
 
-export function notarizedPdfOpenErrorMessage(err: unknown): string {
+export function notarizedPdfOpenErrorMessage(err: unknown): string | null {
+	if (isNotarizedPdfPopupBlockedError(err)) return null
 	return getOrpcMutationErrorMessage(
 		err,
 		"Could not open the notarized PDF. Wait a moment and try again."

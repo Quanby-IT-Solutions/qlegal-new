@@ -13,6 +13,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useSessionLivenessStatusQuery,
 	useStartHostedLivenessMutation,
@@ -20,15 +21,26 @@ import {
 
 interface LobbyHypervergeLivenessCheckProps {
 	appointmentId: string
+	guestInviteToken?: string | null
+	returnShell?: "site" | "admin"
+	returnPath?: string
 	/** When true, parent enables "Enter encrypted meeting". */
 	onVerifiedChange: (verified: boolean) => void
+	className?: string
+	/** Denser card for bento / side-by-side gates. */
+	compact?: boolean
 }
 
 export function LobbyHypervergeLivenessCheck({
 	appointmentId,
+	guestInviteToken,
+	returnShell = "site",
+	returnPath,
 	onVerifiedChange,
+	className,
+	compact = false,
 }: LobbyHypervergeLivenessCheckProps) {
-	const statusQ = useSessionLivenessStatusQuery(appointmentId)
+	const statusQ = useSessionLivenessStatusQuery(appointmentId, guestInviteToken)
 	const startMut = useStartHostedLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
 
@@ -45,8 +57,25 @@ export function LobbyHypervergeLivenessCheck({
 		try {
 			const startMutate = startMut.mutateAsync as unknown as (vars: {
 				appointmentId: string
-			}) => Promise<{ redirectUrl?: string | null }>
-			const result = await startMutate({ appointmentId })
+				returnShell?: "site" | "admin"
+				returnPath?: string
+				guestInviteToken?: string
+			}) => Promise<{
+				redirectUrl?: string | null
+				alreadyVerified?: boolean
+			}>
+			const result = await startMutate({
+				appointmentId,
+				returnShell,
+				...(returnPath ? { returnPath } : {}),
+				...(guestInviteToken ? { guestInviteToken } : {}),
+			})
+			if (result.alreadyVerified) {
+				toast.success("Identity check complete")
+				await statusQ.refetch()
+				onVerifiedChange(true)
+				return
+			}
 			if (!result.redirectUrl) {
 				throw new Error("No redirect URL returned from HyperVerge")
 			}
@@ -63,19 +92,18 @@ export function LobbyHypervergeLivenessCheck({
 	}
 
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle className="text-base">Identity liveness (HyperVerge)</CardTitle>
-				<CardDescription>
-					Complete a quick selfie liveness check so we can confirm you are the signed-in account
-					holder before the encrypted meeting opens. Uses HyperVerge{" "}
-					<span className="font-mono text-xs">workflow_liveness</span> (selfie only, separate from
-					full KYC on Profile).
+		<Card className={cn("flex h-full flex-col shadow-xs", className)}>
+			<CardHeader className={compact ? "gap-1 px-3 py-3 pb-2" : undefined}>
+				<CardTitle className={compact ? "text-sm" : "text-base"}>Identity liveness</CardTitle>
+				<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
+					{compact
+						? "Quick selfie check to confirm you are the signed-in account holder."
+						: "Complete a quick selfie liveness check so we can confirm you are the signed-in account holder before the encrypted meeting opens."}
 				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-3">
+			<CardContent className={cn("space-y-3", compact && "mt-auto space-y-2 px-3 pt-0 pb-3")}>
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Liveness
 					</span>
 					<Badge variant="outline">
@@ -86,22 +114,20 @@ export function LobbyHypervergeLivenessCheck({
 					<Button type="button" size="sm" disabled={busy} onClick={() => void runHostedLiveness()}>
 						{busy ? "Starting…" : isVerified ? "Re-run liveness check" : "Run liveness check"}
 					</Button>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={statusQ.isFetching}
-						onClick={() => void statusQ.refetch()}
-					>
-						Refresh status
-					</Button>
 				</div>
 				{isVerified && (
-					<p className="text-sm text-emerald-600 dark:text-emerald-400">
-						Liveness check complete for this booking. You can continue once geolocation is verified.
+					<p
+						className={cn(
+							"text-emerald-600 dark:text-emerald-400",
+							compact ? "text-xs" : "text-sm"
+						)}
+					>
+						{compact
+							? "Liveness complete. Confirm location next."
+							: "Liveness check complete for this booking. Confirm your location below to continue."}
 					</p>
 				)}
-				{lastError ? <p className="text-destructive break-words text-sm">{lastError}</p> : null}
+				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}
 			</CardContent>
 		</Card>
 	)

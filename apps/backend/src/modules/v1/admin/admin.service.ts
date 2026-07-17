@@ -1,8 +1,15 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray, isNull, notInArray, or } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm"
 
 import {
+	labelForCancelReasonCode,
+	resolveCancelReasonCodeFromStored,
+	type AdminCancellationAnalytics,
+	type AdminCancellationAnalyticsInput,
+} from "@repo/contracts"
+import {
+	appointments,
 	auditEvents,
 	clientProfiles,
 	enpProfiles,
@@ -14,9 +21,20 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
+import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
+import {
+	persistEnpScCommissionStatus,
+	syncEnpScCommissionStatusFromSc,
+} from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
+import {
+	PaymentRefundService,
+	type RefundExecutionResult,
+} from "../payments/payment-refund.service"
 import { PaymentsService } from "../payments/payments.service"
+import { WalletService } from "../wallet/wallet.service"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
 	if (!raw || typeof raw !== "object") return {}
@@ -64,9 +82,30 @@ function slugify(name: string, id: string): string {
 
 const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
 
+function mapAdminScCommissionStatus(
+	value: string | null | undefined
+):
+	| "active"
+	| "inactive"
+	| "cancelled"
+	| "revoked"
+	| "disqualified"
+	| "suspended"
+	| "unknown"
+	| null {
+	if (!value?.trim()) return null
+	const normalized = normalizeScCommissionStatus(value)
+	if (normalized === "canceled") return "cancelled"
+	return normalized as ReturnType<typeof mapAdminScCommissionStatus>
+}
+
 @Injectable()
 export class AdminService {
-	constructor(private readonly payments: PaymentsService) {}
+	constructor(
+		private readonly payments: PaymentsService,
+		private readonly paymentRefunds: PaymentRefundService,
+		private readonly wallet: WalletService
+	) {}
 
 	private async insertAudit(
 		actorUserId: string,
@@ -99,14 +138,26 @@ export class AdminService {
 		return ids.size
 	}
 
+	private async ownerDisplayName(ownerId: string): Promise<string> {
+		const [owner] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, ownerId))
+			.limit(1)
+		return owner?.name ?? "Unknown"
+	}
+
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect) {
 		const memberCount = await this.subOrgMemberCount(row)
+		const ownerName = await this.ownerDisplayName(row.ownerId)
 		return {
 			id: row.id,
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
 			logoUrl: null as string | null,
+			kind: row.kind,
+			ownerName,
 			memberCount,
 			isActive: row.deletedAt === null,
 			createdAt: row.createdAt,
@@ -115,10 +166,11 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "sub_org_admin",
+		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "sub_org_admin" {
+	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" {
+		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (hasEnp) return "enp"
@@ -174,7 +226,8 @@ export class AdminService {
 			id: string
 			email: string
 			name: string
-			role: "enp" | "client" | "admin" | "sub_org_admin"
+			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin"
+			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
 			certificateStatus:
 				| "none"
@@ -185,6 +238,18 @@ export class AdminService {
 				| "active"
 				| "expired"
 				| "revoked"
+			certificateId?: string | null
+			certificateFileObjectId?: string | null
+			scCommissionStatus?:
+				| "active"
+				| "inactive"
+				| "cancelled"
+				| "revoked"
+				| "disqualified"
+				| "suspended"
+				| "unknown"
+				| null
+			scCommissionStatusAdminOverride?: boolean
 			isActive: boolean
 			createdAt: string
 		}> = []
@@ -215,8 +280,17 @@ export class AdminService {
 				email: u.email,
 				name: u.name,
 				role,
+				complianceAuditAccess: u.complianceAuditAccess ?? false,
 				identityStatus,
 				certificateStatus,
+				...(enp
+					? {
+							certificateId: enp.certificateId,
+							certificateFileObjectId: enp.certificateFileObjectId,
+							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
+							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
+						}
+					: {}),
 				isActive: u.deletedAt === null,
 				createdAt: u.createdAt.toISOString(),
 			})
@@ -226,14 +300,14 @@ export class AdminService {
 
 	async updateUserRole(
 		userId: string,
-		role: "enp" | "client" | "admin" | "sub_org_admin",
+		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
 		actorUserId: string
 	) {
 		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${userId} not found`)
 
-		let platform: "none" | "admin" | "sub_org_admin" = "none"
-		if (role === "admin" || role === "sub_org_admin") {
+		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
+		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
 			platform = role
 		}
 
@@ -278,6 +352,63 @@ export class AdminService {
 			email: after!.email,
 			name: after!.name,
 			role: r,
+			complianceAuditAccess: after!.complianceAuditAccess ?? false,
+			identityStatus,
+			certificateStatus,
+			isActive: after!.deletedAt === null,
+			createdAt: after!.createdAt.toISOString(),
+		}
+	}
+
+	async setComplianceAccess(userId: string, granted: boolean, actorUserId: string) {
+		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!u) throw new NotFoundException(`User ${userId} not found`)
+
+		await db
+			.update(users)
+			.set({ complianceAuditAccess: granted, updatedAt: new Date() })
+			.where(eq(users.id, userId))
+
+		await this.insertAudit(actorUserId, "admin_compliance_access_changed", "users", userId, {
+			granted,
+			actorId: actorUserId,
+		})
+
+		const [after] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const r = this.deriveAppRole(after!.platformRole ?? "none", Boolean(enp), Boolean(client))
+
+		let identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired" =
+			"unverified"
+		let certificateStatus:
+			| "none"
+			| "studying"
+			| "scheduled"
+			| "failed"
+			| "passed"
+			| "active"
+			| "expired"
+			| "revoked" = "none"
+		if (enp) {
+			if (enp.identityStatus === "pending") identityStatus = "pending"
+			else if (enp.identityStatus === "verified") identityStatus = "verified"
+			else if (enp.identityStatus === "failed") identityStatus = "rejected"
+			if (enp.certificateStatus === "none") certificateStatus = "none"
+			else if (enp.certificateStatus === "certified") certificateStatus = "active"
+			else if (enp.certificateStatus === "revoked") certificateStatus = "revoked"
+		}
+
+		return {
+			id: after!.id,
+			email: after!.email,
+			name: after!.name,
+			role: r,
+			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			identityStatus,
 			certificateStatus,
 			isActive: after!.deletedAt === null,
@@ -464,6 +595,11 @@ export class AdminService {
 			.where(eq(enpProfiles.userId, targetUserId))
 			.limit(1)
 		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		if (enp.certificateStatus !== "certified") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only an active ENP certificate can be revoked.",
+			})
+		}
 		const now = new Date()
 		await db
 			.update(enpProfiles)
@@ -477,6 +613,99 @@ export class AdminService {
 			{}
 		)
 		return { ok: true as const }
+	}
+
+	async reinstateCertificate(targetUserId: string, actorUserId: string) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		if (enp.certificateStatus !== "revoked") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Only a revoked ENP certificate can be reinstated.",
+			})
+		}
+		if (!enp.certificateId?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Cannot reinstate — no certificate is on file for this ENP.",
+			})
+		}
+		const now = new Date()
+		await db
+			.update(enpProfiles)
+			.set({ certificateStatus: "certified", updatedAt: now })
+			.where(eq(enpProfiles.userId, targetUserId))
+		await this.insertAudit(
+			actorUserId,
+			"admin_certificate_reinstated",
+			"enp_profiles",
+			targetUserId,
+			{}
+		)
+		return { ok: true as const }
+	}
+
+	async setEnpScCommissionStatus(
+		targetUserId: string,
+		status:
+			| "active"
+			| "inactive"
+			| "cancelled"
+			| "revoked"
+			| "disqualified"
+			| "suspended"
+			| "unknown",
+		actorUserId: string
+	) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		const normalized = normalizeScCommissionStatus(status)
+		await persistEnpScCommissionStatus(targetUserId, normalized, { adminOverride: true })
+		await this.insertAudit(
+			actorUserId,
+			"admin_sc_commission_status_set",
+			"enp_profiles",
+			targetUserId,
+			{ status: normalized }
+		)
+		return this.getAdminUserDto(targetUserId)
+	}
+
+	async syncEnpScCommissionFromSc(targetUserId: string, actorUserId: string) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, targetUserId))
+			.limit(1)
+		if (!enp) throw new NotFoundException("ENP profile not found for user")
+		const result = await syncEnpScCommissionStatusFromSc(targetUserId, { force: true })
+		if (!result.synced) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Could not refresh commission status from the Supreme Court. Check ENP NPN/RN and SC API configuration.",
+			})
+		}
+		await this.insertAudit(
+			actorUserId,
+			"admin_sc_commission_status_synced",
+			"enp_profiles",
+			targetUserId,
+			{ status: result.status }
+		)
+		return this.getAdminUserDto(targetUserId)
+	}
+
+	private async getAdminUserDto(userId: string) {
+		const usersList = await this.listUsers()
+		const user = usersList.find(entry => entry.id === userId)
+		if (!user) throw new NotFoundException(`User ${userId} not found`)
+		return user
 	}
 
 	async listPayments() {
@@ -493,6 +722,79 @@ export class AdminService {
 			{}
 		)
 		return dto
+	}
+
+	async listRefundRequests(status?: "pending_approval" | "all") {
+		return this.paymentRefunds.listRefundRequests({ status })
+	}
+
+	async approveRefundRequest(requestId: string, actorUserId: string) {
+		const { refundRequest, execution } = await this.paymentRefunds.approveRefundRequest({
+			requestId,
+			actorUserId,
+		})
+		if (execution.attemptStatus === "succeeded" || execution.attemptStatus === "pending") {
+			await this.wallet.finalizeWalletRefundCompleted(requestId)
+		}
+		await this.insertAudit(
+			actorUserId,
+			"admin_refund_request_approved",
+			"payment_refund_requests",
+			requestId,
+			{ paymentIntentId: refundRequest.paymentIntentId, outcome: execution.attemptStatus }
+		)
+		const paymentDto = await this.payments.getPaymentDtoById(refundRequest.paymentIntentId)
+		return this.shapeRefundExecutionResult(execution, paymentDto, refundRequest)
+	}
+
+	async rejectRefundRequest(requestId: string, reason: string, actorUserId: string) {
+		const dto = await this.paymentRefunds.rejectRefundRequest({ requestId, actorUserId, reason })
+		await this.wallet.restoreWalletRefundRejected(requestId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_refund_request_rejected",
+			"payment_refund_requests",
+			requestId,
+			{ paymentIntentId: dto.paymentIntentId, reason }
+		)
+		return dto
+	}
+
+	async refundPayment(paymentIntentId: string, reason: string, actorUserId: string) {
+		const execution = await this.paymentRefunds.refundPaymentDirect({
+			paymentIntentId,
+			reason,
+			actorUserId,
+		})
+		const paymentDto = await this.payments.getPaymentDtoById(paymentIntentId)
+		await this.insertAudit(
+			actorUserId,
+			"admin_payment_refunded",
+			"payment_intents",
+			paymentIntentId,
+			{
+				reason,
+				outcome: execution.attemptStatus,
+				devFallback: execution.devFallback,
+			}
+		)
+		return this.shapeRefundExecutionResult(execution, paymentDto)
+	}
+
+	private shapeRefundExecutionResult(
+		execution: RefundExecutionResult,
+		paymentIntent: Awaited<ReturnType<PaymentsService["getPaymentDtoById"]>>,
+		refundRequest?: Awaited<ReturnType<PaymentRefundService["listRefundRequests"]>>[number]
+	) {
+		return {
+			outcome: execution.attemptStatus,
+			message: execution.message,
+			devFallback: execution.devFallback || undefined,
+			providerStatusCode: execution.providerStatusCode,
+			providerStatusDescription: execution.providerStatusDescription,
+			paymentIntent,
+			refundRequest,
+		}
 	}
 
 	async listSubOrgs() {
@@ -554,13 +856,39 @@ export class AdminService {
 
 	async registryOversight() {
 		const acts = await db.select().from(registryActs)
-		const byEnp = new Map<string, { total: number; pending: number }>()
+		const byEnp = new Map<
+			string,
+			{ total: number; pending: number; failed: number; lastActivity: Date | null }
+		>()
 		for (const a of acts) {
-			const cur = byEnp.get(a.enpUserId) ?? { total: 0, pending: 0 }
+			const cur = byEnp.get(a.enpUserId) ?? {
+				total: 0,
+				pending: 0,
+				failed: 0,
+				lastActivity: null,
+			}
 			cur.total++
 			if (!terminalSc.includes(a.scStatus)) cur.pending++
+			if (a.scStatus === "sync_failed" || a.scStatus === "rejected") cur.failed++
+			const activityAt = a.updatedAt ?? a.executedAt
+			if (!cur.lastActivity || activityAt > cur.lastActivity) {
+				cur.lastActivity = activityAt
+			}
 			byEnp.set(a.enpUserId, cur)
 		}
+
+		const enpUserIds = [...byEnp.keys()]
+		const enpByUserId = new Map<string, typeof enpProfiles.$inferSelect>()
+		if (enpUserIds.length > 0) {
+			const enpRows = await db
+				.select()
+				.from(enpProfiles)
+				.where(inArray(enpProfiles.userId, enpUserIds))
+			for (const row of enpRows) {
+				enpByUserId.set(row.userId, row)
+			}
+		}
+
 		const out = []
 		for (const [enpUserId, stats] of byEnp) {
 			const [u] = await db
@@ -568,13 +896,147 @@ export class AdminService {
 				.from(users)
 				.where(eq(users.id, enpUserId))
 				.limit(1)
+			const enp = enpByUserId.get(enpUserId)
 			out.push({
 				enpUserId,
 				enpName: u?.name ?? "Unknown",
 				totalActs: stats.total,
 				pendingScActs: stats.pending,
+				failedScActs: stats.failed,
+				lastActivityAt: stats.lastActivity?.toISOString() ?? null,
+				commissionStatus: deriveEnpCommissionRecordStatus(enp),
 			})
 		}
 		return out.sort((a, b) => b.totalActs - a.totalActs)
+	}
+
+	async cancellationAnalytics(
+		input: AdminCancellationAnalyticsInput
+	): Promise<AdminCancellationAnalytics> {
+		const from = new Date(input.from)
+		const to = new Date(input.to)
+		if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid from/to date range" })
+		}
+		if (from > to) {
+			throw new ORPCError("BAD_REQUEST", { message: "`from` must be on or before `to`" })
+		}
+
+		const rangeEnd = new Date(to)
+		rangeEnd.setHours(23, 59, 59, 999)
+
+		const filters = [
+			eq(appointments.status, "cancelled"),
+			gte(appointments.updatedAt, from),
+			lte(appointments.updatedAt, rangeEnd),
+		]
+		if (input.cancelledBy === "client" || input.cancelledBy === "enp") {
+			filters.push(eq(appointments.cancelledBy, input.cancelledBy))
+		}
+
+		const rows = await db
+			.select({
+				id: appointments.id,
+				title: appointments.title,
+				scheduledAt: appointments.scheduledAt,
+				updatedAt: appointments.updatedAt,
+				cancelledBy: appointments.cancelledBy,
+				declineReason: appointments.declineReason,
+				cancelReasonCode: appointments.cancelReasonCode,
+				clientUserId: appointments.clientUserId,
+				enpUserId: appointments.enpUserId,
+			})
+			.from(appointments)
+			.where(and(...filters))
+			.orderBy(desc(appointments.updatedAt))
+
+		const totals = { all: 0, client: 0, enp: 0 }
+		const breakdownMap = new Map<
+			string,
+			{ code: string; cancelledBy: "client" | "enp"; count: number }
+		>()
+		const trendMap = new Map<string, { clientCount: number; enpCount: number }>()
+
+		for (const row of rows) {
+			const cancelledBy = row.cancelledBy === "enp" ? "enp" : "client"
+			totals.all++
+			if (cancelledBy === "client") totals.client++
+			else totals.enp++
+
+			const code = resolveCancelReasonCodeFromStored({
+				cancelledBy,
+				declineReason: row.declineReason,
+				cancelReasonCode: row.cancelReasonCode,
+			})
+			const key = `${cancelledBy}:${code}`
+			const cur = breakdownMap.get(key) ?? { code, cancelledBy, count: 0 }
+			cur.count++
+			breakdownMap.set(key, cur)
+
+			const day = row.updatedAt.toISOString().slice(0, 10)
+			const trend = trendMap.get(day) ?? { clientCount: 0, enpCount: 0 }
+			if (cancelledBy === "client") trend.clientCount++
+			else trend.enpCount++
+			trendMap.set(day, trend)
+		}
+
+		const reasonBreakdown = [...breakdownMap.values()]
+			.map(item => ({
+				code: item.code,
+				label: labelForCancelReasonCode(item.code, item.cancelledBy),
+				cancelledBy: item.cancelledBy,
+				count: item.count,
+			}))
+			.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+
+		const trend: AdminCancellationAnalytics["trend"] = []
+		const cursor = new Date(from)
+		cursor.setHours(0, 0, 0, 0)
+		const endDay = new Date(to)
+		endDay.setHours(0, 0, 0, 0)
+		while (cursor <= endDay) {
+			const date = cursor.toISOString().slice(0, 10)
+			const point = trendMap.get(date) ?? { clientCount: 0, enpCount: 0 }
+			trend.push({ date, ...point })
+			cursor.setDate(cursor.getDate() + 1)
+		}
+
+		const recentRows = rows.slice(0, 25)
+		const userIds = [
+			...new Set(recentRows.flatMap(r => [r.clientUserId, r.enpUserId].filter(Boolean))),
+		]
+		const nameById = new Map<string, string>()
+		if (userIds.length > 0) {
+			const nameRows = await db
+				.select({ id: users.id, name: users.name })
+				.from(users)
+				.where(inArray(users.id, userIds))
+			for (const u of nameRows) {
+				nameById.set(u.id, u.name)
+			}
+		}
+
+		const recent = recentRows.map(row => {
+			const cancelledBy: "client" | "enp" = row.cancelledBy === "enp" ? "enp" : "client"
+			const reasonCode = resolveCancelReasonCodeFromStored({
+				cancelledBy,
+				declineReason: row.declineReason,
+				cancelReasonCode: row.cancelReasonCode,
+			})
+			return {
+				id: row.id,
+				title: row.title,
+				scheduledAt: row.scheduledAt.toISOString(),
+				cancelledAt: row.updatedAt.toISOString(),
+				cancelledBy,
+				reasonCode,
+				reasonLabel: labelForCancelReasonCode(reasonCode, cancelledBy),
+				reasonText: row.declineReason ?? null,
+				clientName: nameById.get(row.clientUserId) ?? null,
+				enpName: nameById.get(row.enpUserId) ?? null,
+			}
+		})
+
+		return { totals, reasonBreakdown, trend, recent }
 	}
 }

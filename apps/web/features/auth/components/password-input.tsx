@@ -14,8 +14,12 @@ export function PasswordInput({ className, ...props }: PasswordInputProps) {
 	const [showPassword, setShowPassword] = React.useState(false)
 
 	return (
-		<div className={cn("relative", className)}>
-			<Input {...props} type={showPassword ? "text" : "password"} className="pr-9" />
+		<div className="relative">
+			<Input
+				{...props}
+				type={showPassword ? "text" : "password"}
+				className={cn("pr-9", className)}
+			/>
 			<Button
 				type="button"
 				variant="ghost"

@@ -1,26 +1,17 @@
-import { expect, test } from "@playwright/test"
+import { test } from "@playwright/test"
+
+import { continueWithGoogleButton, expectLandingPageReady, expectLoginPageReady } from "./auth-helpers"
 
 test.describe("home page", () => {
-	test.beforeEach(async ({ page }) => {
+	test("landing page loads for unauthenticated users", async ({ page }) => {
 		await page.goto("/")
+		await expectLandingPageReady(page)
 	})
 
-	test("displays the main heading", async ({ page }) => {
-		await expect(page.getByRole("heading", { level: 1 })).toContainText(/turbo (template|legal)/i)
-	})
-
-	test("shows welcome message for unauthenticated users", async ({ page }) => {
-		await expect(page.getByText(/welcome/i)).toBeVisible()
-		await expect(page.getByText(/everyone/i)).toBeVisible()
-	})
-
-	test("shows the product description", async ({ page }) => {
-		await expect(page.getByText(/full-stack monorepo template/i)).toBeVisible()
-	})
-
-	test("shows a Login CTA button linking to /login when logged out", async ({ page }) => {
-		const cta = page.getByRole("link", { name: /login/i })
-		await expect(cta).toBeVisible()
-		await expect(cta).toHaveAttribute("href", "/login")
+	test("Sign in navigates to login with Continue with Google", async ({ page }) => {
+		await page.goto("/")
+		await page.getByRole("link", { name: /^sign in$/i }).first().click()
+		await expectLoginPageReady(page)
+		await continueWithGoogleButton(page).waitFor({ state: "visible" })
 	})
 })
