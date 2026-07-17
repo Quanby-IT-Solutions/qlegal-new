@@ -1,12 +1,16 @@
 "use client"
 
 import * as React from "react"
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { DocumentReviewRequestFile } from "@repo/contracts"
+import type { DocumentReviewRequestFile, MeetingEnbSigningStatus } from "@repo/contracts"
 
 import { Spinner } from "@/core/components/ui/spinner"
+import { useMeetingEnbSigningStatusQuery } from "@/features/appointments/api/meeting.hooks"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
 import { IenReviewDocumentCard } from "./ien-review-document-card"
@@ -37,6 +41,39 @@ function resolveDocumentTitle(
 	return total > 1 ? `Document ${index}` : "Document"
 }
 
+/** Tracks one appointment’s ENB status for the page-level completion banner. */
+function EnbAppointmentStatusProbe({
+	appointmentId,
+	onStatus,
+}: {
+	appointmentId: string
+	onStatus: (appointmentId: string, status: MeetingEnbSigningStatus["status"] | undefined) => void
+}) {
+	const enbQ = useMeetingEnbSigningStatusQuery(appointmentId, {
+		refetchInterval: query => {
+			const data = query.state.data as MeetingEnbSigningStatus | undefined
+			if (data?.status === "completed") return false
+			if (data?.status === "active") return 5_000
+			return 8_000
+		},
+	})
+	const refetch = enbQ.refetch
+
+	React.useEffect(() => {
+		onStatus(appointmentId, enbQ.data?.status)
+	}, [appointmentId, enbQ.data?.status, onStatus])
+
+	React.useEffect(() => {
+		const unsubscribe = subscribeQlegalEvent("session:enb-signing", event => {
+			if (event.appointmentId !== appointmentId) return
+			void refetch()
+		})
+		return unsubscribe
+	}, [appointmentId, refetch])
+
+	return null
+}
+
 export function IenReviewDocumentsPanel({
 	reviewRequestId,
 	principal,
@@ -46,6 +83,12 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
+	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(
+		() => new Set()
+	)
+	const [enbStatusByAppointment, setEnbStatusByAppointment] = React.useState<
+		Record<string, MeetingEnbSigningStatus["status"] | undefined>
+	>({})
 
 	const rows = React.useMemo((): ReviewDocumentRow[] => {
 		const review = reviewQ.data
@@ -95,6 +138,24 @@ export function IenReviewDocumentsPanel({
 		return rows.every(row => Boolean(projectById.get(row.projectId)?.appointmentId))
 	}, [projectById, rows])
 
+	const allDocumentsSealed =
+		rows.length > 0 && rows.every(row => completedProjectIds.has(row.projectId))
+
+	const appointmentIds = React.useMemo(() => {
+		const ids = new Set<string>()
+		for (const row of rows) {
+			const appointmentId = projectById.get(row.projectId)?.appointmentId?.trim()
+			if (appointmentId) ids.add(appointmentId)
+		}
+		return [...ids]
+	}, [projectById, rows])
+
+	const allEnbComplete =
+		appointmentIds.length > 0 &&
+		appointmentIds.every(id => enbStatusByAppointment[id] === "completed")
+
+	const notarizationComplete = allDocumentsSealed && allEnbComplete
+
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
 	}, [allLinksSent, onAllLinksSentChange])
@@ -103,6 +164,25 @@ export function IenReviewDocumentsPanel({
 		void reviewQ.refetch()
 		void projectsQ.refetch()
 	}
+
+	function handleDocumentCompleteChange(projectId: string, complete: boolean) {
+		setCompletedProjectIds(current => {
+			const next = new Set(current)
+			if (complete) next.add(projectId)
+			else next.delete(projectId)
+			return next
+		})
+	}
+
+	const handleEnbStatus = React.useCallback(
+		(appointmentId: string, status: MeetingEnbSigningStatus["status"] | undefined) => {
+			setEnbStatusByAppointment(current => {
+				if (current[appointmentId] === status) return current
+				return { ...current, [appointmentId]: status }
+			})
+		},
+		[]
+	)
 
 	if (reviewQ.isLoading) {
 		return (
@@ -131,12 +211,19 @@ export function IenReviewDocumentsPanel({
 
 	return (
 		<div className="space-y-3">
+			{appointmentIds.map(appointmentId => (
+				<EnbAppointmentStatusProbe
+					key={appointmentId}
+					appointmentId={appointmentId}
+					onStatus={handleEnbStatus}
+				/>
+			))}
+
 			<p className="text-muted-foreground text-xs leading-relaxed">
 				{isPreSignedReview ? (
 					<>
-						Plot notary fields and sign as ENP for each document. When you seal, the session is
-						complete — pre-sign acknowledgments and DocOnChain signatures are recorded on the
-						notarial book automatically.
+						Add witnesses if needed, plot notary fields, then sign as ENP. After you seal, ENB
+						signing opens and the principal and any witnesses receive their links in Messages.
 					</>
 				) : (
 					<>
@@ -146,6 +233,31 @@ export function IenReviewDocumentsPanel({
 					</>
 				)}
 			</p>
+
+			{notarizationComplete ? (
+				<div
+					className="flex items-start gap-2.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5"
+					role="status"
+				>
+					<HugeiconsIcon
+						icon={CheckmarkCircle02Icon}
+						className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-500"
+						strokeWidth={2}
+						aria-hidden
+					/>
+					<div className="min-w-0">
+						<p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
+							{isPreSignedReview
+								? "IEN pre-signed notarization complete"
+								: "IEN notarization complete"}
+						</p>
+						<p className="text-muted-foreground text-xs leading-snug">
+							All documents are sealed and ENB signing is finished. You can download the sealed
+							PDFs or press Done.
+						</p>
+					</div>
+				</div>
+			) : null}
 
 			<div className="max-h-[70vh] overflow-auto pr-1">
 				<div
@@ -165,6 +277,7 @@ export function IenReviewDocumentsPanel({
 							notarizationType={row.notarizationType}
 							meeting={meeting}
 							onStatusChange={handleStatusChange}
+							onDocumentCompleteChange={handleDocumentCompleteChange}
 						/>
 					))}
 				</div>
