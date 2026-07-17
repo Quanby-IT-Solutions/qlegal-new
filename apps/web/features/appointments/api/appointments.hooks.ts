@@ -196,7 +196,7 @@ export function useBookingQuotePaymentStatusQuery(
 /** After AltPayNet redirects back with ?payment=return&appointmentId=… */
 export function useBookingQuotePaymentReturnFromAltPayNet(
 	onSynced?: (synced: BookingQuotePaymentReturnSynced) => void,
-	returnPath = "/find-notary"
+	returnPath = "/book-appointments"
 ) {
 	const queryClient = useQueryClient()
 	const onSyncedRef = React.useRef(onSynced)

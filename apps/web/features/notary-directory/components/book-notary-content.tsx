@@ -37,7 +37,11 @@ export function BookNotaryContent({ notaryId }: BookNotaryContentProps) {
 				<h2 className="text-lg font-semibold">All Done</h2>
 				<p className="text-muted-foreground mt-1 text-sm">
 					Your appointment request has been submitted. You can close this page or{" "}
-					<Button variant="link" className="h-auto p-0" render={<a href="/find-notary" />}>
+					<Button
+						variant="link"
+						className="h-auto p-0"
+						render={<a href="/book-appointments" />}
+					>
 						browse more notaries
 					</Button>
 					.
@@ -50,7 +54,7 @@ export function BookNotaryContent({ notaryId }: BookNotaryContentProps) {
 		<div className="mx-auto max-w-2xl">
 			<AppointmentRequestForm
 				notary={notary}
-				onCancel={() => (window.location.href = "/find-notary")}
+				onCancel={() => (window.location.href = "/book-appointments")}
 				onSubmitted={() => setDone(true)}
 			/>
 		</div>

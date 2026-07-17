@@ -19,7 +19,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import {
-	readRenLobbyAttestationAck,
+	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
 	resolveRenAttestationText,
 	roleNeedsRenAttestation,
@@ -56,8 +56,8 @@ export function useRenLobbyAttestationState(
 			setAcknowledged(false)
 			return
 		}
-		setAcknowledged(readRenLobbyAttestationAck(storageKey))
-	}, [enabled, storageKey])
+		setAcknowledged(hasRenLobbyAttestationAck(appointmentId, role))
+	}, [appointmentId, enabled, role])
 
 	const onAcknowledgedChange = React.useCallback(
 		(checked: boolean) => {

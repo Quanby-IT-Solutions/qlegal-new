@@ -128,7 +128,7 @@ export function UploadDocumentWizard() {
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")
-			router.push("/find-notary")
+			router.push("/book-appointments")
 		} catch (e) {
 			toast.error(mutationErrorMessage(e))
 		}

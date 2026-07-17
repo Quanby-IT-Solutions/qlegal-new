@@ -124,7 +124,7 @@ export function PrincipalUploadDocumentForm({
 			if (onSubmitted) {
 				onSubmitted()
 			} else {
-				router.push("/find-notary")
+				router.push("/book-appointments")
 			}
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
