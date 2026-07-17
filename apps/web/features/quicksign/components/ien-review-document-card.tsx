@@ -16,6 +16,7 @@ import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
@@ -34,7 +35,6 @@ import {
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import {
 	useFinalizeQuicksignMutation,

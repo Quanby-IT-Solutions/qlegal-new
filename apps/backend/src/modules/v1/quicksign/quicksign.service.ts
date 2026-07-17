@@ -2904,11 +2904,7 @@ export class QuicksignService {
 		_isPreSigned = false
 	): Promise<void> {
 		// Pre-signed still includes witnesses for ENB pad attestation; only DocOnChain skips party signers.
-		const assignments = await this.buildMeetingSignerAssignments(
-			signers,
-			clientUserId,
-			ctx.userId
-		)
+		const assignments = await this.buildMeetingSignerAssignments(signers, clientUserId, ctx.userId)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
 		await this.meetingSigners.setMeetingDocumentSigners(

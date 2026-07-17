@@ -7,10 +7,10 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import type { DocumentReviewRequestFile, MeetingEnbSigningStatus } from "@repo/contracts"
 
 import { Spinner } from "@/core/components/ui/spinner"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useMeetingEnbSigningStatusQuery } from "@/features/appointments/api/meeting.hooks"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { useQuicksignProjectsQuery } from "@/features/quicksign/api/quicksign.hooks"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 import type { MeetingPayload, NotarizationType, SignerPayload } from "../lib/fixtures"
 import { IenReviewDocumentCard } from "./ien-review-document-card"
@@ -83,9 +83,7 @@ export function IenReviewDocumentsPanel({
 	onAllLinksSentChange,
 }: IenReviewDocumentsPanelProps) {
 	const reviewQ = useDocumentReviewRequestQuery(reviewRequestId)
-	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(
-		() => new Set()
-	)
+	const [completedProjectIds, setCompletedProjectIds] = React.useState<Set<string>>(() => new Set())
 	const [enbStatusByAppointment, setEnbStatusByAppointment] = React.useState<
 		Record<string, MeetingEnbSigningStatus["status"] | undefined>
 	>({})
@@ -252,8 +250,8 @@ export function IenReviewDocumentsPanel({
 								: "IEN notarization complete"}
 						</p>
 						<p className="text-muted-foreground text-xs leading-snug">
-							All documents are sealed and ENB signing is finished. You can download the sealed
-							PDFs or press Done.
+							All documents are sealed and ENB signing is finished. You can download the sealed PDFs
+							or press Done.
 						</p>
 					</div>
 				</div>
