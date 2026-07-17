@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon, Message01FreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -16,9 +16,11 @@ import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListMeetingDocumentSignersQuery,
+	useMeetingEnbSigningStatusQuery,
 	useMeetingSigningUpdatedSync,
 } from "@/features/appointments/api/meeting.hooks"
 import {
@@ -121,7 +123,7 @@ interface IenReviewDocumentCardProps {
 	notarizationType: NotarizationType
 	meeting: MeetingPayload
 	onStatusChange?: () => void
-	/** Live: fires when the principal finished this document (unlocks ENB). Pre-signed: when ENP sealed. */
+	/** Fires when all document signatures, including the ENP seal, are complete. */
 	onDocumentCompleteChange?: (
 		projectId: string,
 		complete: boolean,
@@ -156,7 +158,7 @@ export function IenReviewDocumentCard({
 	const plotDone = Boolean(project?.plotCompletedAt)
 	const linksSent = Boolean(project?.appointmentId || finalizeResult?.appointmentId)
 	const isPreSigned = project?.signingMode === "pre_signed"
-	const showWitnessEditor = !isPreSigned
+	const showWitnessEditor = true
 	const presignedUsesDoconchainSeal =
 		isPreSigned && Boolean(project?.plotCompletedAt && project?.doconchainProjectUuid?.trim())
 	const plotReady =
@@ -171,6 +173,10 @@ export function IenReviewDocumentCard({
 
 	const enpSignCompletion = useIenEnpSignCompletion(appointmentId, documentFileId)
 	const appointmentQ = useAppointmentQuery(appointmentId ?? undefined)
+	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId ?? undefined, {
+		enabled: isPreSigned && Boolean(appointmentId),
+	})
+	const refetchEnbSigning = enbSigningQ.refetch
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId ?? undefined,
@@ -187,13 +193,23 @@ export function IenReviewDocumentCard({
 
 	const onSigningStatusChange = React.useCallback(() => {
 		void projectQ.refetch()
+		void refetchEnbSigning()
 		onStatusChange?.()
-	}, [onStatusChange, projectQ])
+	}, [onStatusChange, projectQ, refetchEnbSigning])
 
 	useMeetingSigningUpdatedSync(appointmentId ?? undefined, documentFileId ?? undefined, {
 		enabled: linksSent && Boolean(appointmentId && documentFileId),
 		onUpdated: onSigningStatusChange,
 	})
+
+	React.useEffect(() => {
+		if (!appointmentId || !isPreSigned) return undefined
+		const unsubscribe = subscribeQlegalEvent("session:enb-signing", event => {
+			if (event.appointmentId !== appointmentId) return
+			void refetchEnbSigning()
+		})
+		return unsubscribe
+	}, [appointmentId, isPreSigned, refetchEnbSigning])
 
 	const meetingPrincipal = meetingSigners?.signers.find(s => s.role === "principal")
 	const meetingNotary = meetingSigners?.signers.find(s => s.role === "notary")
@@ -235,7 +251,6 @@ export function IenReviewDocumentCard({
 	)
 
 	React.useEffect(() => {
-		if (isPreSigned) return
 		if (witnessesDirty) return
 		const fromProject = witnessesFromProject(project)
 		if (fromProject.length > 0) {
@@ -259,7 +274,7 @@ export function IenReviewDocumentCard({
 		}
 		if (!project) return
 		setWitnesses([])
-	}, [isPreSigned, meetingWitnesses, project, witnessesDirty])
+	}, [meetingWitnesses, project, witnessesDirty])
 
 	const witnessSignatories = project?.signatories?.filter(s => s.role === "witness") ?? []
 	const hasWitnesses =
@@ -292,15 +307,18 @@ export function IenReviewDocumentCard({
 		: project?.status === "completed" ||
 			project?.signingComplete === true ||
 			meetingSigners?.completed === true
-	/** Witnesses can still be added after links go out, until the principal finishes signing. */
-	const signersLocked = Boolean(principalSigned || signingComplete || enpSigned)
-	const notarizedPdfReady = Boolean(project?.notarizedPdfReady)
-	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
+	const enbSigningStatus = enbSigningQ.data?.status
+	const enbSigningActive = enbSigningStatus === "active"
+	const enbSigningComplete = enbSigningStatus === "completed"
 	/**
-	 * Live: unlock ENB after the principal finishes this document (witnesses may still be pending).
-	 * Pre-signed: after ENP seal.
+	 * Live: witnesses stay editable until the principal finishes signing.
+	 * Pre-signed: editable until ENP seals or ENB signing opens (parties then use Messages).
 	 */
-	const documentSigningComplete = isPreSigned ? enpSigned : principalSigned
+	const signersLocked = isPreSigned
+		? Boolean(enpSigned || enbSigningActive || enbSigningComplete)
+		: Boolean(principalSigned || signingComplete || enpSigned)
+	const canAccessNotarized = isPreSigned ? enpSigned : signingComplete
+	const documentSigningComplete = signingComplete
 
 	const onDocumentCompleteChangeRef = React.useRef(onDocumentCompleteChange)
 	onDocumentCompleteChangeRef.current = onDocumentCompleteChange
@@ -763,7 +781,9 @@ export function IenReviewDocumentCard({
 								</Button>
 								{witnessesDirty ? (
 									<p className="text-muted-foreground text-[11px] leading-snug">
-										Save witnesses before plotting so their fields appear in the signature plotter.
+										{isPreSigned
+											? "Save witnesses before sealing so they receive the ENB signing link in Messages."
+											: "Save witnesses before plotting so their fields appear in the signature plotter."}
 									</p>
 								) : null}
 							</>
@@ -774,8 +794,12 @@ export function IenReviewDocumentCard({
 									: meetingWitnesses.length > 0
 										? `${meetingWitnesses.length} witness${meetingWitnesses.length === 1 ? "" : "es"} on this session (shown under Signing links). Save them here if you need to edit the list.`
 										: witnessesAllowed
-											? "No witnesses yet. Add them here if this document requires witness attestation."
-											: "Witnesses are optional for this notarial act. Add them here if the instrument requires witness signatures."}
+											? isPreSigned
+												? "No witnesses yet. Add them here before you seal if this document requires witness ENB attestation."
+												: "No witnesses yet. Add them here if this document requires witness attestation."
+											: isPreSigned
+												? "Witnesses are optional. Add them here before you seal if the instrument requires witness ENB attestation."
+												: "Witnesses are optional for this notarial act. Add them here if the instrument requires witness signatures."}
 							</p>
 						)}
 					</div>
@@ -986,6 +1010,29 @@ export function IenReviewDocumentCard({
 							<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 							Signed
 						</Badge>
+					</div>
+				) : null}
+
+				{isPreSigned && enbSigningActive && !enbSigningComplete ? (
+					<div
+						className="flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-2"
+						role="status"
+					>
+						<HugeiconsIcon
+							icon={Message01FreeIcons}
+							className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-500"
+							strokeWidth={2}
+							aria-hidden
+						/>
+						<div className="min-w-0">
+							<p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+								ENB signing sent
+							</p>
+							<p className="text-muted-foreground text-[11px] leading-snug">
+								The signing link is available in Messages for the principal
+								{hasWitnesses ? " and witnesses" : ""}.
+							</p>
+						</div>
 					</div>
 				) : null}
 

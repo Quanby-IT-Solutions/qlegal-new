@@ -1237,17 +1237,41 @@ export class QuicksignService {
 			throwQuicksign("INVALID_STATE", "Add the principal signer before adding witnesses")
 		}
 
+		const isPreSigned = row.signingMode === "pre_signed"
 		if (row.appointmentId) {
-			const principalAlreadySigned = await this.isPrincipalDocumentSigned({
-				appointmentId: row.appointmentId,
-				documentFileObjectId: row.documentFileObjectId,
-				principalSignedAt: principal.signedAt,
-			})
-			if (principalAlreadySigned) {
-				throwQuicksign(
-					"INVALID_STATE",
-					"Witnesses cannot be changed after the principal has signed"
-				)
+			if (isPreSigned) {
+				const [apt] = await db
+					.select({
+						enbSigningStatus: appointments.enbSigningStatus,
+					})
+					.from(appointments)
+					.where(eq(appointments.id, row.appointmentId))
+					.limit(1)
+				if (apt?.enbSigningStatus === "active" || apt?.enbSigningStatus === "completed") {
+					throwQuicksign(
+						"INVALID_STATE",
+						"Witnesses cannot be changed after ENB signing has started"
+					)
+				}
+				const enpAlreadySealed = signers.some(s => s.role === "notary" && s.signedAt !== null)
+				if (enpAlreadySealed || row.status === "completed") {
+					throwQuicksign(
+						"INVALID_STATE",
+						"Witnesses cannot be changed after the ENP has sealed this document"
+					)
+				}
+			} else {
+				const principalAlreadySigned = await this.isPrincipalDocumentSigned({
+					appointmentId: row.appointmentId,
+					documentFileObjectId: row.documentFileObjectId,
+					principalSignedAt: principal.signedAt,
+				})
+				if (principalAlreadySigned) {
+					throwQuicksign(
+						"INVALID_STATE",
+						"Witnesses cannot be changed after the principal has signed"
+					)
+				}
 			}
 		}
 
@@ -1287,7 +1311,7 @@ export class QuicksignService {
 
 		const updatedSigners = await this.loadSigners(row.id)
 
-		if (row.appointmentId && row.signingMode !== "pre_signed") {
+		if (row.appointmentId) {
 			try {
 				const clientUserId = await this.resolveClientUserIdForSigner(principal.email, undefined)
 				await this.applyMeetingSignersForFinalize(
@@ -1297,8 +1321,15 @@ export class QuicksignService {
 					updatedSigners,
 					clientUserId,
 					true,
-					false
+					isPreSigned
 				)
+				if (isPreSigned && !presignedRequiresEnpDoconchainSigning(row)) {
+					await completePreSignedDocumentSigning({
+						projectId: row.id,
+						appointmentId: row.appointmentId,
+						documentFileId: row.documentFileObjectId,
+					})
+				}
 			} catch (error) {
 				this.log.warn(
 					`Failed to refresh meeting signers after setWitnesses for project ${row.id}: ${
@@ -1595,6 +1626,8 @@ export class QuicksignService {
 			const maxPlotAttempts = 3
 
 			// Drop stale ENP tokens so doc 2+ does not open DC ?action=login or signer UI.
+			// generateDoconchainPlotLink warm-remints after settle so the tab is not half-ready
+			// (Digital Certificate NONE / SAVE disabled) on the first open.
 			this.dc.clearTokenCacheForEmail(enp.email)
 
 			if (!row.plotCompletedAt) {
@@ -2868,14 +2901,10 @@ export class QuicksignService {
 		signers: SignerRow[],
 		clientUserId: string,
 		preservePlottedProject: boolean,
-		isPreSigned = false
+		_isPreSigned = false
 	): Promise<void> {
-		const assignments = isPreSigned
-			? [
-					{ userId: clientUserId, role: "principal" as const },
-					{ userId: ctx.userId, role: "notary" as const },
-				]
-			: await this.buildMeetingSignerAssignments(signers, clientUserId, ctx.userId)
+		// Pre-signed still includes witnesses for ENB pad attestation; only DocOnChain skips party signers.
+		const assignments = await this.buildMeetingSignerAssignments(signers, clientUserId, ctx.userId)
 		const witnessUserIds = assignments.filter(a => a.role === "witness").map(a => a.userId)
 		await this.ensureWitnessSessionParticipants(appointmentId, witnessUserIds)
 		await this.meetingSigners.setMeetingDocumentSigners(

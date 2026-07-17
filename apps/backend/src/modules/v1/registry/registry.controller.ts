@@ -1,4 +1,4 @@
-import { Controller, Logger, Req } from "@nestjs/common"
+import { Controller, forwardRef, Inject, Logger, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
@@ -11,10 +11,14 @@ import { v1 } from "@/config/api-versions.config"
 import { env } from "@/config/env.config"
 import { AuditEvent } from "@/shared/decorators/audit-event.decorator"
 
-import { AppointmentsService } from "../appointments/appointments.service"
 import { EnbAccessPaymentService } from "../enb-access/enb-access-payment.service"
 import { applyCommonScenario, applyDelay, getMockScenario } from "../mock-data/mock-scenario.util"
 import { buildLastSixMonthsActCounts, RegistryService } from "./registry.service"
+
+// Lazy require breaks the circular value dependency with AppointmentsService at module load time.
+const getAppointmentsService = () =>
+	require("../appointments/appointments.service")
+		.AppointmentsService as typeof import("../appointments/appointments.service").AppointmentsService
 
 /**
  * Registry is ENP-only data. Prefer session role, but fall back to `enp_profiles` when `qlegal`
@@ -56,7 +60,8 @@ async function resolveRegistryEnpUserId(
 export class RegistryController {
 	constructor(
 		private readonly service: RegistryService,
-		private readonly appointments: AppointmentsService,
+		@Inject(forwardRef(() => getAppointmentsService()))
+		private readonly appointments: InstanceType<ReturnType<typeof getAppointmentsService>>,
 		private readonly rateLimit: SlidingWindowRateLimitService,
 		private readonly enbAccessPayments: EnbAccessPaymentService
 	) {}

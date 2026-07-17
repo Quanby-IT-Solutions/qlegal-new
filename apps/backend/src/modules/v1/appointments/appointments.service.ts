@@ -114,7 +114,6 @@ import {
 } from "../payments/lib/payment-settlement"
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
-import { RegistryService } from "../registry/registry.service"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import { WalletService } from "../wallet/wallet.service"
@@ -156,10 +155,8 @@ import { resolveInstrumentDocumentType } from "./lib/resolve-instrument-document
 import { resolveMeetingSessionFeeTotal } from "./lib/resolve-meeting-session-fee-total"
 import { loadReviewRequestTitleForAppointment } from "./lib/review-request-instrument-title"
 
-// Lazy require to break the circular value dependency between
-// AppointmentsService and SessionsService at module evaluation time.
-// The forwardRef closure runs at DI-resolution time, after both
-// modules have finished loading.
+// Lazy require to break circular value dependencies at module evaluation time.
+// The forwardRef closures run at DI-resolution time, after modules have finished loading.
 
 const getSessionsService = () =>
 	require("../sessions/sessions.service").SessionsService as typeof SessionsService
@@ -167,6 +164,10 @@ const getSessionsService = () =>
 const getMeetingEnbSigningService = () =>
 	require("../sessions/meeting-enb-signing.service")
 		.MeetingEnbSigningService as typeof import("../sessions/meeting-enb-signing.service").MeetingEnbSigningService
+
+const getRegistryService = () =>
+	require("../registry/registry.service")
+		.RegistryService as typeof import("../registry/registry.service").RegistryService
 
 function sha256Hex(value: string): string {
 	return createHash("sha256").update(value, "utf8").digest("hex")
@@ -248,7 +249,8 @@ export class AppointmentsService {
 	constructor(
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
-		private readonly registry: RegistryService,
+		@Inject(forwardRef(() => getRegistryService()))
+		private readonly registry: InstanceType<ReturnType<typeof getRegistryService>>,
 		private readonly files: FilesService,
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,

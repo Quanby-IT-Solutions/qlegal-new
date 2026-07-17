@@ -16,6 +16,17 @@ function plotLinkHasSessionToken(url: URL): boolean {
 
 const PLOT_LINK_MAX_ATTEMPTS = 3
 
+/**
+ * After a fresh ENP token mint (especially doc 2+), DocOnChain often returns a URL-valid
+ * API workspace link whose SPA still boots with Digital Certificate NONE and SAVE/SIGN NOW
+ * disabled. Waiting briefly then reminting yields a navigable link against a ready session.
+ */
+export const PLOT_LINK_SESSION_WARM_MS = 1000
+
+function sleepMs(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
+
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
 
@@ -253,12 +264,14 @@ export async function generateDoconchainPlotLink(
 	}
 
 	let lastError: unknown
+	let readyLink: string | undefined
 	for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
 		const refreshToken = attempt > 0
 		try {
 			const link = await mintPlotLink(refreshToken)
 			if (isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
-				return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
+				readyLink = finalizeDoconchainPlotLinkForClient(link, ownerEmail)
+				break
 			}
 			if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
 				dc.clearTokenCacheForEmail(ownerEmail)
@@ -275,7 +288,21 @@ export async function generateDoconchainPlotLink(
 		}
 	}
 
-	throw lastError instanceof Error ? lastError : new Error(String(lastError))
+	if (!readyLink) {
+		throw lastError instanceof Error ? lastError : new Error(String(lastError))
+	}
+
+	// First mint warms the ENP session; remint after settle so the opened tab is not half-ready.
+	await sleepMs(PLOT_LINK_SESSION_WARM_MS)
+	try {
+		const warmed = await mintPlotLink(true)
+		if (isDoconchainPlotWorkspaceUrlReady(warmed, ownerEmail)) {
+			return finalizeDoconchainPlotLinkForClient(warmed, ownerEmail)
+		}
+	} catch {
+		// Prefer the first ready link over failing the plot open.
+	}
+	return readyLink
 }
 
 /**

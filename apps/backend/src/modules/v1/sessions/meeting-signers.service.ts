@@ -320,16 +320,17 @@ export class MeetingSignersService {
 		for (const s of orderedSigners) {
 			const role: MeetingSignerRole =
 				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
-			const preSignedPrincipalAlreadySigned =
-				isPreSigned && role === "principal" && s.userId !== apt.enpUserId
+			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
+			const preSignedPartyAlreadySigned =
+				isPreSigned && (role === "principal" || role === "witness") && s.userId !== apt.enpUserId
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
 				signerUserId: s.userId,
 				signerRole: role,
 				signingOrder: order,
-				status: preSignedPrincipalAlreadySigned ? "signed" : "pending",
-				signedAt: preSignedPrincipalAlreadySigned ? now : null,
+				status: preSignedPartyAlreadySigned ? "signed" : "pending",
+				signedAt: preSignedPartyAlreadySigned ? now : null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -342,11 +343,14 @@ export class MeetingSignersService {
 		for (const s of orderedSigners) {
 			const meta = userMeta.get(s.userId)
 			if (!meta) continue
+			const role: "principal" | "witness" | "notary" =
+				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
 			await db.insert(quicksignSigners).values({
 				projectId: quicksignProject.id,
 				firstName: meta.firstName,
 				lastName: meta.lastName,
 				email: meta.email,
+				role,
 				sequenceOrder: order,
 				createdAt: now,
 				updatedAt: now,
@@ -1421,6 +1425,8 @@ export class MeetingSignersService {
 			const maxPlotAttempts = 3
 
 			// Drop stale ENP tokens so the first tab open does not land on DC ?action=login.
+			// generateDoconchainPlotLink warm-remints after settle so the tab is not half-ready
+			// (Digital Certificate NONE / SAVE disabled) on the first open.
 			this.dc.clearTokenCacheForEmail(enp.email)
 
 			// Fresh API-integrated project before first plot (legacy/non-API rows only).
