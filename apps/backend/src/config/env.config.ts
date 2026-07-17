@@ -33,12 +33,19 @@ export const env = createEnv({
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-		// S3-compatible storage (Supabase Storage S3 API). Omit in development to use the local disk adapter.
+		// S3-compatible object storage (AWS S3, Supabase Storage, MinIO, etc.).
+		// Credentials alone enable the S3 adapter; S3_ENDPOINT is only needed for non-AWS providers.
 		S3_ENDPOINT: z.string().url().optional(),
 		S3_REGION: z.string().optional(),
 		S3_ACCESS_KEY_ID: z.string().optional(),
 		S3_SECRET_ACCESS_KEY: z.string().optional(),
 		S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
+		/**
+		 * Optional single physical bucket for AWS. When set, logical buckets
+		 * (`qlegal-documents`, `qlegal-kyc`, `qlegal-sessions`) are stored as key prefixes
+		 * inside this one bucket.
+		 */
+		S3_BUCKET_NAME: z.string().optional(),
 		/**
 		 * Optional override for the local disk file-storage root directory used in dev
 		 * when no S3 credentials are configured. Defaults to `<backend cwd>/.local-storage`.
