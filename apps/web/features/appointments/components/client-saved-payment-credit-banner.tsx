@@ -151,10 +151,7 @@ export function ClientSavedPaymentCreditBanner({
 					/>
 				</div>
 				<div className="flex flex-wrap gap-2">
-					<Link
-						href={"/book-appointments" as Route}
-						className={cn(buttonVariants({ size: "sm" }))}
-					>
+					<Link href={"/book-appointments" as Route} className={cn(buttonVariants({ size: "sm" }))}>
 						Use on a new quote
 					</Link>
 					<Button

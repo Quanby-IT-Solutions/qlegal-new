@@ -37,11 +37,7 @@ export function BookNotaryContent({ notaryId }: BookNotaryContentProps) {
 				<h2 className="text-lg font-semibold">All Done</h2>
 				<p className="text-muted-foreground mt-1 text-sm">
 					Your appointment request has been submitted. You can close this page or{" "}
-					<Button
-						variant="link"
-						className="h-auto p-0"
-						render={<a href="/book-appointments" />}
-					>
+					<Button variant="link" className="h-auto p-0" render={<a href="/book-appointments" />}>
 						browse more notaries
 					</Button>
 					.
