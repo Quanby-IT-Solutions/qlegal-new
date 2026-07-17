@@ -3,7 +3,6 @@ import { z } from "zod"
 
 import {
 	ExamAttemptSchema,
-	ExamQuestionSchema,
 	ExamResultSchema,
 	ExamSchema,
 	ResumeExamInputSchema,
