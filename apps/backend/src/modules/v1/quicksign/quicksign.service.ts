@@ -1253,7 +1253,9 @@ export class QuicksignService {
 						"Witnesses cannot be changed after ENB signing has started"
 					)
 				}
-				const enpAlreadySealed = signers.some(s => s.role === "enp" && s.signedAt !== null)
+				const enpAlreadySealed = signers.some(
+					s => s.role === "notary" && s.signedAt !== null
+				)
 				if (enpAlreadySealed || row.status === "completed") {
 					throwQuicksign(
 						"INVALID_STATE",
