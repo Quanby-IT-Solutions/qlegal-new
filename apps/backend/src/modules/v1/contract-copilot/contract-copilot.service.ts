@@ -93,9 +93,12 @@ export class ContractCopilotService {
 		private readonly rateLimit: ContractCopilotRateLimitService
 	) {}
 
-	chat(context: RunContext, input: ChatContractCopilotInput): Promise<ChatContractCopilotResult> {
+	async chat(
+		context: RunContext,
+		input: ChatContractCopilotInput
+	): Promise<ChatContractCopilotResult> {
 		if (!isContractCopilotChatInScope(input)) {
-			this.rateLimit.check(context.userId)
+			await this.rateLimit.check(context.userId)
 			const output = chatOutOfScopeResult()
 			this.persist({
 				action: "chat",
@@ -107,7 +110,7 @@ export class ContractCopilotService {
 				model: null,
 				tokensUsed: null,
 			})
-			return Promise.resolve(output)
+			return output
 		}
 
 		return this.run({
@@ -155,7 +158,7 @@ export class ContractCopilotService {
 	}
 
 	async *createStream(context: RunContext, message: string): AsyncGenerator<DraftStreamEvent> {
-		this.rateLimit.check(context.userId)
+		await this.rateLimit.check(context.userId)
 
 		if (!this.openAi.isConfigured()) {
 			const fixture = createContractFixture({
@@ -238,7 +241,7 @@ export class ContractCopilotService {
 	}
 
 	private async run<TInput, TOutput>(options: RunOptions<TInput, TOutput>): Promise<TOutput> {
-		this.rateLimit.check(options.context.userId)
+		await this.rateLimit.check(options.context.userId)
 
 		if (!this.openAi.isConfigured()) {
 			this.persist({

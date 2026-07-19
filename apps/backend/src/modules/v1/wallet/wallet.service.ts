@@ -569,7 +569,11 @@ export class WalletService {
 
 		/** Full-intent refunds only: credits never drawn down. */
 		const refundable = credits.filter(
-			c => c.remainingPhp != null && c.remainingPhp === c.amountPhp && c.paymentIntentId
+			c =>
+				c.remainingPhp !== null &&
+				c.remainingPhp !== undefined &&
+				c.remainingPhp === c.amountPhp &&
+				c.paymentIntentId
 		)
 
 		let remaining = requestedPhp

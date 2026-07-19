@@ -204,7 +204,7 @@ export class RegistryController {
 			try {
 				const enpUserId = await resolveRegistryEnpUserId(session, context, this.service)
 				try {
-					this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
+					await this.rateLimit.check(`registry-sc-bulk:${enpUserId}`, {
 						limit: env.REGISTRY_SC_SYNC_RATE_LIMIT_MAX,
 						windowMs: env.REGISTRY_SC_SYNC_RATE_LIMIT_WINDOW_MS,
 						message: "SC sync rate limit exceeded for this notary. Try again later.",

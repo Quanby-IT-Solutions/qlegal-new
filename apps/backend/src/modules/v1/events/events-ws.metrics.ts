@@ -1,4 +1,6 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, Optional } from "@nestjs/common"
+
+import { MetricsService } from "@/common/metrics/metrics.service"
 
 /**
  * Lightweight counters and structured logs for the /events WebSocket gateway.
@@ -12,8 +14,11 @@ export class EventsWsMetricsService {
 	private authRejectedCount = 0
 	private crossUserRejectCount = 0
 
+	constructor(@Optional() private readonly metrics?: MetricsService) {}
+
 	onAuthRejected(socketId: string, reason: string): void {
 		this.authRejectedCount++
+		this.metrics?.onWebsocketAuthRejected()
 		this.logger.warn(
 			`ws_auth_rejected count=${this.authRejectedCount} socketId=${socketId} reason=${reason}`
 		)
@@ -21,11 +26,13 @@ export class EventsWsMetricsService {
 
 	onConnect(userId: string, socketId: string): void {
 		this.connectCount++
+		this.metrics?.onWebsocketConnect()
 		this.logger.log(`ws_connect total=${this.connectCount} userId=${userId} socketId=${socketId}`)
 	}
 
 	onDisconnect(userId: string | undefined, socketId: string, reason: string): void {
 		this.disconnectCount++
+		this.metrics?.onWebsocketDisconnect()
 		this.logger.log(
 			`ws_disconnect total=${this.disconnectCount} userId=${userId ?? "unknown"} socketId=${socketId} reason=${reason}`
 		)

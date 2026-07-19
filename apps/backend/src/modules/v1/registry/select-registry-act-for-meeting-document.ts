@@ -13,7 +13,7 @@ function parseDocumentFileObjectId(description: string | null | undefined): stri
 }
 
 function positiveFeePhp(value: number | null | undefined): number | null {
-	if (value == null || !Number.isFinite(value) || value <= 0) return null
+	if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return null
 	return value
 }
 
@@ -33,7 +33,7 @@ function isUnresolvedDoconchainStampAct(row: {
 		})
 	if (!pendingOnly) return false
 	const noDocument = !row.documentUrl?.trim()
-	const noPositiveFee = positiveFeePhp(row.feePhp) == null
+	const noPositiveFee = positiveFeePhp(row.feePhp) === null
 	const pendingTitle = /pending notarization/i.test(row.title ?? "")
 	return noDocument && (noPositiveFee || pendingTitle)
 }

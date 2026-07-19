@@ -242,7 +242,15 @@ export function StepPlotFields({
 
 	return (
 		<>
-			<Card className={showReviewDocumentsPanel ? "mx-auto max-w-2xl" : "mx-auto max-w-lg"}>
+			<Card
+				className={
+					showReviewDocumentsPanel
+						? "w-full"
+						: ienFromReview
+							? "mx-auto w-full max-w-4xl"
+							: "mx-auto max-w-lg"
+				}
+			>
 				<CardHeader>
 					<CardTitle>Plot signatures</CardTitle>
 					{reviewQueue ? (
@@ -308,7 +316,7 @@ export function StepPlotFields({
 							<Button
 								type="button"
 								size="sm"
-								className="w-full sm:w-auto"
+								className="w-fit self-start"
 								disabled={initiateLoading || isLoading || plotLoading}
 								onClick={() => void handleInitiateSigning()}
 							>

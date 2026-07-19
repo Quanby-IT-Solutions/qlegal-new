@@ -12,7 +12,10 @@ import { Card, CardContent } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
-import { useBookingQuotePaymentReturnFromAltPayNet } from "@/features/appointments/api/appointments.hooks"
+import {
+	useBookingQuotePaymentReturnFromAltPayNet,
+	type BookingQuotePaymentReturnSynced,
+} from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpIenLiveDemoPanel } from "@/features/guided-tours/components/enp-ien-live-demo-panel"
 import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
@@ -135,7 +138,7 @@ export function DocumentReviewsContent({
 
 	useBookingQuotePaymentReturnFromAltPayNet(
 		React.useCallback(
-			({ appointmentId, status }) => {
+			({ appointmentId, status }: BookingQuotePaymentReturnSynced) => {
 				const match = requests.find(r => r.quoteAppointmentId === appointmentId)
 				if (!match) return
 				if (status.paid || match.status === "approved") {

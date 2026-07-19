@@ -1,0 +1,146 @@
+import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
+
+import { assertProfileKycVerified } from "./assert-profile-kyc-verified"
+
+const mutableEnv = env as {
+	NODE_ENV: string
+	SESSION_DEV_RELAX_IDENTITY: string | undefined
+	SESSION_DEV_RELAX_CLIENT_HYPERVERGE: string | undefined
+}
+
+jest.mock("@repo/db/schema", () => ({
+	enpProfiles: { userId: "userId" },
+	clientProfiles: { userId: "userId" },
+}))
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: jest.fn(),
+	},
+}))
+
+jest.mock("drizzle-orm", () => ({
+	eq: jest.fn((...args: unknown[]) => args),
+}))
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		NODE_ENV: "test",
+		SESSION_DEV_RELAX_IDENTITY: undefined as string | undefined,
+		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: undefined as string | undefined,
+	},
+}))
+
+function mockSelectLimit(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ limit })
+	const from = jest.fn().mockReturnValue({ where })
+	;(db.select as jest.Mock).mockReturnValue({ from })
+}
+
+describe("assertProfileKycVerified", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mutableEnv.NODE_ENV = "test"
+		mutableEnv.SESSION_DEV_RELAX_IDENTITY = undefined
+		mutableEnv.SESSION_DEV_RELAX_CLIENT_HYPERVERGE = undefined
+	})
+
+	it("bypasses checks when SESSION_DEV_RELAX_IDENTITY is enabled in development", async () => {
+		mutableEnv.NODE_ENV = "development"
+		mutableEnv.SESSION_DEV_RELAX_IDENTITY = "true"
+
+		await expect(assertProfileKycVerified("user-1", "enp")).resolves.toEqual({ ok: true })
+		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	it("bypasses client checks when SESSION_DEV_RELAX_CLIENT_HYPERVERGE is enabled", async () => {
+		mutableEnv.NODE_ENV = "development"
+		mutableEnv.SESSION_DEV_RELAX_CLIENT_HYPERVERGE = "true"
+
+		await expect(assertProfileKycVerified("user-1", "client")).resolves.toEqual({ ok: true })
+		expect(db.select).not.toHaveBeenCalled()
+	})
+
+	it("does not bypass ENP checks for SESSION_DEV_RELAX_CLIENT_HYPERVERGE alone", async () => {
+		mutableEnv.NODE_ENV = "development"
+		mutableEnv.SESSION_DEV_RELAX_CLIENT_HYPERVERGE = "true"
+		mockSelectLimit([{ identityStatus: "verified" }])
+
+		await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({ ok: true })
+		expect(db.select).toHaveBeenCalled()
+	})
+
+	describe("enp role", () => {
+		it("returns failure when ENP profile is missing", async () => {
+			mockSelectLimit([])
+
+			await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({
+				ok: false,
+				detail: "ENP profile is required.",
+			})
+		})
+
+		it("returns meeting copy when identity is not verified", async () => {
+			mockSelectLimit([{ identityStatus: "pending" }])
+
+			await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before starting this session.",
+			})
+		})
+
+		it("returns booking copy when context is booking and identity is not verified", async () => {
+			mockSelectLimit([{ identityStatus: "unverified" }])
+
+			await expect(assertProfileKycVerified("enp-1", "enp", "booking")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before starting a session.",
+			})
+		})
+
+		it("returns ok when identityStatus is verified", async () => {
+			mockSelectLimit([{ identityStatus: "verified" }])
+
+			await expect(assertProfileKycVerified("enp-1", "enp")).resolves.toEqual({ ok: true })
+		})
+	})
+
+	describe("client role", () => {
+		it("returns failure when client profile is missing", async () => {
+			mockSelectLimit([])
+
+			await expect(assertProfileKycVerified("client-1", "client")).resolves.toEqual({
+				ok: false,
+				detail: "Client profile is required.",
+			})
+		})
+
+		it("returns meeting copy when identity is not verified", async () => {
+			mockSelectLimit([{ identityStatus: "failed" }])
+
+			await expect(assertProfileKycVerified("client-1", "client")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before joining this meeting.",
+			})
+		})
+
+		it("returns booking copy when context is booking and identity is not verified", async () => {
+			mockSelectLimit([{ identityStatus: "pending" }])
+
+			await expect(assertProfileKycVerified("client-1", "client", "booking")).resolves.toEqual({
+				ok: false,
+				detail: "Complete identity verification on your Profile before booking an appointment.",
+			})
+		})
+
+		it("returns ok when identityStatus is verified", async () => {
+			mockSelectLimit([{ identityStatus: "verified" }])
+
+			await expect(assertProfileKycVerified("client-1", "client", "meeting")).resolves.toEqual({
+				ok: true,
+			})
+		})
+	})
+})

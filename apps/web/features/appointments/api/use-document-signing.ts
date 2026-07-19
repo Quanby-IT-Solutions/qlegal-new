@@ -171,11 +171,15 @@ export function useDocumentSigning(meetingId: string) {
 				signPopupDocumentIdRef.current = documentId
 				signPopupOpenedAtRef.current = Date.now()
 
-				const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog(documentId)
+				const onSignTabMaybeClosed = () => {
+					void tryOpenSignConfirmDialog(documentId)
+				}
 
 				signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
 
-				const onFocus = () => onSignTabMaybeClosed()
+				const onFocus = () => {
+					onSignTabMaybeClosed()
+				}
 				const onVisibility = () => {
 					if (document.visibilityState === "visible") onSignTabMaybeClosed()
 				}

@@ -427,7 +427,9 @@ export class MeetingEnbSigningService {
 		if (freshApt) await this.maybeCompleteSigning(freshApt)
 
 		const usesDoconchainEnb =
-			freshApt != null && (await this.appointmentUsesIenLiveDoconchainPrincipalSignature(freshApt))
+			freshApt !== null &&
+			freshApt !== undefined &&
+			(await this.appointmentUsesIenLiveDoconchainPrincipalSignature(freshApt))
 		if (!usesDoconchainEnb) {
 			try {
 				await this.notifyEnbSignersForCurrentTurn(freshApt ?? apt)
@@ -464,7 +466,7 @@ export class MeetingEnbSigningService {
 			.limit(1)
 		if (!row || !this.enbOperationsAllowed(row)) return
 
-		let apt = await this.ensureEnbSigningStillOpen(row)
+		const apt = await this.ensureEnbSigningStillOpen(row)
 		if (apt.enbSigningStatus === "completed") return
 
 		const progress = await this.countPrincipalProgress(apt.id, apt.enpUserId)

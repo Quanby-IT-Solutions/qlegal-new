@@ -33,7 +33,7 @@ export function buildDocumentPasswordDmBody(
 	if (options?.notarizationMode) {
 		lines.push(`Notarization mode: ${describeNotarizationMode(options.notarizationMode)}`)
 	}
-	if (options?.isPreSigned != null) {
+	if (options?.isPreSigned !== null && options?.isPreSigned !== undefined) {
 		lines.push(`Signing: ${options.isPreSigned ? "Pre-signed document" : "Live signing"}`)
 	}
 

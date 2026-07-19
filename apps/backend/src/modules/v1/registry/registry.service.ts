@@ -238,7 +238,7 @@ function parseFeesFromDescription(description: string | null): number | null {
 
 /** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
 function positiveFeePhp(value: number | null | undefined): number | null {
-	if (value == null || !Number.isFinite(value) || value <= 0) return null
+	if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return null
 	return value
 }
 
@@ -265,7 +265,7 @@ function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): 
 		})
 	if (!pendingOnly) return false
 	const noDocument = !row.documentUrl?.trim()
-	const noPositiveFee = positiveFeePhp(row.feePhp) == null
+	const noPositiveFee = positiveFeePhp(row.feePhp) === null
 	const pendingTitle = /pending notarization/i.test(row.title ?? "")
 	return noDocument && (noPositiveFee || pendingTitle)
 }
@@ -3047,7 +3047,7 @@ export class RegistryService {
 		const parties = row.parties as { name: string }[]
 		if (parties.length > 0 && parties[0]?.name !== "Pending") score += 15
 		if (row.appointmentId) score += 5
-		if (positiveFeePhp(row.feePhp) != null) score += 20
+		if (positiveFeePhp(row.feePhp) !== null) score += 20
 		return score
 	}
 
@@ -3140,9 +3140,9 @@ export class RegistryService {
 		let bestFee = positiveFeePhp(patch.feePhp ?? winner.feePhp)
 		for (const loser of losers) {
 			const fee = positiveFeePhp(loser.feePhp)
-			if (fee != null && (bestFee == null || fee > bestFee)) bestFee = fee
+			if (fee !== null && (bestFee === null || fee > bestFee)) bestFee = fee
 		}
-		if (bestFee != null && bestFee !== winner.feePhp) {
+		if (bestFee !== null && bestFee !== winner.feePhp) {
 			patch.feePhp = bestFee
 			dirty = true
 		}
@@ -3275,7 +3275,7 @@ export class RegistryService {
 
 		let updated = 0
 		for (const row of rows) {
-			if (positiveFeePhp(row.feePhp) != null) continue
+			if (positiveFeePhp(row.feePhp) !== null) continue
 			if (isUnresolvedDoconchainStampAct(row)) continue
 
 			let appointmentFee: number | null = null

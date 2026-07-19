@@ -12,6 +12,8 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
+		/** Enables fail-closed safeguards for the disposable local load-test profile. */
+		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
@@ -22,8 +24,23 @@ export const env = createEnv({
 
 		// Database
 		DATABASE_URL: z.string(),
+		/**
+		 * Max clients per Nest process for the shared `pg` pool.
+		 * Keep `replicas × DATABASE_POOL_MAX` well below Postgres `max_connections`.
+		 */
+		DATABASE_POOL_MAX: z.coerce.number().int().positive().default(5),
 		/** Separate PostgreSQL for Electronic Notarial Book backup (ENB mirror). Optional in dev. */
 		ENB_BACKUP_DATABASE_URL: z.string().optional(),
+
+		/**
+		 * Optional Redis URL for multi-instance scaling (rate limits, cron locks, Socket.IO).
+		 * When unset, the backend uses process-local fallbacks (single-replica only).
+		 * Empty string is treated as unset (Compose often injects `REDIS_URL=`).
+		 */
+		REDIS_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
 
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),

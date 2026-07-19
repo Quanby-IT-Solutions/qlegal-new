@@ -50,7 +50,6 @@ const config: NextConfig = {
 		localPatterns: [{ pathname: "/**" }],
 	},
 
-	typescript: { ignoreBuildErrors: true },
 	reactCompiler: true,
 
 	devIndicators: {
