@@ -65,13 +65,16 @@ export const WalletRemoveFromQuoteResultSchema = z.object({
 	appointmentId: z.string(),
 })
 
+/** Minimum wallet refund amount in PHP. */
+export const WALLET_REFUND_MIN_PHP = 10
+
 export const WalletRequestRefundInputSchema = z.object({
 	/** Defaults to full available balance. */
-	amountPhp: z.number().int().positive().optional(),
+	amountPhp: z.number().int().min(WALLET_REFUND_MIN_PHP).optional(),
 })
 
 export const WalletRequestRefundResultSchema = z.object({
-	requestedPhp: z.number().int().positive(),
+	requestedPhp: z.number().int().min(WALLET_REFUND_MIN_PHP),
 	availableBalancePhp: z.number().int().nonnegative(),
 	refundRequestIds: z.array(z.string()),
 })

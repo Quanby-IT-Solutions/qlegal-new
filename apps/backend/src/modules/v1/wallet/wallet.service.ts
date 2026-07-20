@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull } from "drizzle-orm"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	WALLET_REFUND_MIN_PHP,
 	type ClientCancelPreview,
 	type Wallet,
 	type WalletApplyToQuoteResult,
@@ -546,6 +547,11 @@ export class WalletService {
 		const requestedPhp = input.amountPhp ?? balance
 		if (requestedPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "No wallet balance to refund" })
+		}
+		if (requestedPhp < WALLET_REFUND_MIN_PHP) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Minimum refund amount is ₱${WALLET_REFUND_MIN_PHP}`,
+			})
 		}
 		if (requestedPhp > balance) {
 			throw new ORPCError("BAD_REQUEST", {

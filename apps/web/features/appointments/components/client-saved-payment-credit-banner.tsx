@@ -5,7 +5,7 @@ import Link from "next/link"
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { ClientSavedPaymentCredit } from "@repo/contracts"
+import { WALLET_REFUND_MIN_PHP, type ClientSavedPaymentCredit } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -32,7 +32,7 @@ function parseRefundAmountPhp(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
 	const n = Number.parseInt(trimmed, 10)
-	if (!Number.isFinite(n) || n <= 0) return null
+	if (!Number.isFinite(n) || n < WALLET_REFUND_MIN_PHP) return null
 	return n
 }
 
@@ -96,6 +96,7 @@ export function ClientSavedPaymentCreditBanner({
 	if (!credit || credit.totalAmountPhp <= 0) return null
 
 	const maxRefundPhp = credit.totalAmountPhp
+	const canRequestRefund = maxRefundPhp >= WALLET_REFUND_MIN_PHP
 
 	function openRefundDialog() {
 		setAmountInput(String(maxRefundPhp))
@@ -104,8 +105,8 @@ export function ClientSavedPaymentCreditBanner({
 
 	function submitRefund() {
 		const amountPhp = parseRefundAmountPhp(amountInput)
-		if (amountPhp == null) {
-			toast.error("Enter a valid refund amount")
+		if (amountPhp === null) {
+			toast.error(`Enter at least ${formatPhp(WALLET_REFUND_MIN_PHP)}`)
 			return
 		}
 		if (amountPhp > maxRefundPhp) {
@@ -210,7 +211,7 @@ export function ClientSavedPaymentCreditBanner({
 						type="button"
 						size="sm"
 						variant="outline"
-						disabled={refund.isPending}
+						disabled={refund.isPending || !canRequestRefund}
 						onClick={openRefundDialog}
 					>
 						Request refund
@@ -223,8 +224,8 @@ export function ClientSavedPaymentCreditBanner({
 					<DialogHeader>
 						<DialogTitle>Request wallet refund</DialogTitle>
 						<DialogDescription>
-							Enter how much to refund to your original payment method. Available balance:{" "}
-							{formatPhp(maxRefundPhp)}.
+							Enter how much to refund to your original payment method. Minimum{" "}
+							{formatPhp(WALLET_REFUND_MIN_PHP)}. Available balance: {formatPhp(maxRefundPhp)}.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-2">
@@ -236,7 +237,7 @@ export function ClientSavedPaymentCreditBanner({
 							<Input
 								id="wallet-refund-amount"
 								type="number"
-								min={1}
+								min={WALLET_REFUND_MIN_PHP}
 								max={maxRefundPhp}
 								step={1}
 								inputMode="numeric"

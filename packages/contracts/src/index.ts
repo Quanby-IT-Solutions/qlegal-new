@@ -386,6 +386,7 @@ export type {
 export {
 	CLIENT_CANCELLATION_FEE_PHP,
 	ClientCancelPreviewSchema,
+	WALLET_REFUND_MIN_PHP,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerResultSchema,
