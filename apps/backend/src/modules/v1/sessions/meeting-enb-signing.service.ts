@@ -27,12 +27,13 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl } from "@/config/env.config"
+import { publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
@@ -104,6 +105,7 @@ export class MeetingEnbSigningService {
 		private readonly ienAttestation: IenAttestationService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly dc: DoconchainAdapterService,
+		private readonly docusign: DocusignEsignService,
 		private readonly messages: MessagesService,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService,
@@ -396,7 +398,7 @@ export class MeetingEnbSigningService {
 						message: "Document reference is missing for this notarial book entry",
 					})
 				}
-				signatureImageData = await this.resolveDoconchainPrincipalSignatureDataUrl({
+				signatureImageData = await this.resolveEsignPrincipalSignatureDataUrl({
 					apt,
 					documentFileId: pendingFileId,
 					signerUserId: pending.signerUserId,
@@ -662,7 +664,7 @@ export class MeetingEnbSigningService {
 
 			let signatureImageData: string
 			try {
-				signatureImageData = await this.resolveDoconchainPrincipalSignatureDataUrl({
+				signatureImageData = await this.resolveEsignPrincipalSignatureDataUrl({
 					apt,
 					documentFileId: fileId,
 					signerUserId: row.signerUserId,
@@ -670,7 +672,7 @@ export class MeetingEnbSigningService {
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.warn(
-					`ENB auto-record DocOnChain signature missing appointment=${appointmentId} request=${row.id}: ${msg.slice(0, 200)}`
+					`ENB auto-record e-sign signature missing appointment=${appointmentId} request=${row.id}: ${msg.slice(0, 200)}`
 				)
 				continue
 			}
@@ -1702,6 +1704,58 @@ export class MeetingEnbSigningService {
 			}
 		}
 		return false
+	}
+
+	private async resolveEsignPrincipalSignatureDataUrl(args: {
+		apt: typeof appointments.$inferSelect
+		documentFileId: string
+		signerUserId: string
+	}): Promise<string> {
+		const qs = await this.loadMeetingDoconchainProject(
+			args.apt.enpUserId,
+			args.documentFileId,
+			args.apt.id
+		)
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+		if (!projectUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"E-sign project is missing for this document — cannot record the ENB signature",
+			})
+		}
+
+		const emails = await this.loadUserEmails([args.signerUserId])
+		const signerEmail = emails.get(args.signerUserId)?.trim().toLowerCase()
+		if (!signerEmail) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Signer email is required to match their e-sign signature",
+			})
+		}
+
+		if (usesDocusignForLiveSigning(qs?.signingMode)) {
+			const dataUrl = await this.docusign.getRecipientSignatureImageAsDataUrl({
+				envelopeId: projectUuid,
+				clientUserId: args.signerUserId,
+				email: signerEmail,
+			})
+			if (!dataUrl || dataUrl.length < 32) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"DocuSign has no signature image for this party yet. Ask them to finish signing the document, then try again.",
+				})
+			}
+			if (dataUrl.length > 600_000) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "DocuSign signature image is too large to store in the notarial book",
+				})
+			}
+			this.log.log(
+				`ENB: recorded DocuSign signature for ${args.signerUserId} appointment=${args.apt.id}`
+			)
+			return dataUrl
+		}
+
+		return this.resolveDoconchainPrincipalSignatureDataUrl(args)
 	}
 
 	private async resolveDoconchainPrincipalSignatureDataUrl(args: {

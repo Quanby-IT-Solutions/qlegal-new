@@ -271,6 +271,7 @@ export class DocusignEsignService {
 	async getEnvelopeStatus(envelopeId: string): Promise<{
 		status: string
 		recipients: Array<{
+			recipientId: string | null
 			email: string
 			name: string | null
 			status: string
@@ -284,12 +285,14 @@ export class DocusignEsignService {
 		const recipients = await envelopesApi.listRecipients(accountId, envelopeId)
 		const signers = (recipients.signers ?? []).map(
 			(s: {
+				recipientId?: string
 				email?: string
 				name?: string
 				status?: string
 				clientUserId?: string
 				signedDateTime?: string | null
 			}) => ({
+				recipientId: s.recipientId?.trim() || null,
 				email: (s.email ?? "").trim().toLowerCase(),
 				name: s.name?.trim() || null,
 				status: (s.status ?? "").trim().toLowerCase(),
@@ -301,6 +304,66 @@ export class DocusignEsignService {
 			status: (envelope.status ?? "").trim().toLowerCase(),
 			recipients: signers,
 		}
+	}
+
+	/**
+	 * Pull the ink signature image a recipient applied on an envelope (for ENB storage).
+	 * Mirrors DocOnChain `signatureUrl` → data URL for principals/witnesses.
+	 */
+	async getRecipientSignatureImageAsDataUrl(args: {
+		envelopeId: string
+		/** Prefer matching by QLegal user id (DocuSign clientUserId). */
+		clientUserId?: string | null
+		email?: string | null
+		recipientId?: string | null
+	}): Promise<string | null> {
+		const { apiClient, accountId } = await this.auth.getApiClient()
+		const envelopesApi = new docusign.EnvelopesApi(apiClient)
+
+		let recipientId = args.recipientId?.trim() || null
+		if (!recipientId) {
+			const status = await this.getEnvelopeStatus(args.envelopeId)
+			const emailNorm = args.email?.trim().toLowerCase() || null
+			const clientUserId = args.clientUserId?.trim() || null
+			const match = status.recipients.find(
+				r =>
+					(clientUserId && r.clientUserId === clientUserId) ||
+					(emailNorm && r.email === emailNorm) ||
+					(clientUserId && r.clientUserId?.toLowerCase() === emailNorm)
+			)
+			recipientId = match?.recipientId ?? null
+		}
+		if (!recipientId) return null
+
+		const tryFetch = async (includeChrome: boolean): Promise<Buffer | null> => {
+			try {
+				const image = await envelopesApi.getRecipientSignatureImage(
+					accountId,
+					args.envelopeId,
+					recipientId!,
+					{ includeChrome: includeChrome ? "true" : "false" }
+				)
+				if (Buffer.isBuffer(image)) return image
+				if (image instanceof Uint8Array) return Buffer.from(image)
+				if (typeof image === "string") return Buffer.from(image, "binary")
+				if (image && typeof image === "object" && "data" in (image as object)) {
+					const data = (image as { data: unknown }).data
+					if (Buffer.isBuffer(data)) return data
+					if (data instanceof Uint8Array) return Buffer.from(data)
+				}
+				return null
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`DocuSign signature image envelope=…${args.envelopeId.slice(-12)} recipient=${recipientId} chrome=${includeChrome}: ${msg.slice(0, 160)}`
+				)
+				return null
+			}
+		}
+
+		const buf = (await tryFetch(false)) ?? (await tryFetch(true))
+		if (!buf?.length) return null
+		return `data:image/png;base64,${buf.toString("base64")}`
 	}
 
 	async downloadCombinedPdf(envelopeId: string): Promise<Buffer> {
