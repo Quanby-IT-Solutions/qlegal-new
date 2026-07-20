@@ -149,8 +149,11 @@ jest.mock("@/config/env.config", () => ({
 	doconchainOrgEmailFallback: jest.fn().mockReturnValue(null),
 	env: {
 		DOCONCHAIN_APP_URL: "https://doconchain.test",
+		DOCUMENT_SIGNING_PROVIDER: "doconchain",
 	},
 	publicAppUrl: jest.fn().mockReturnValue("https://app.test"),
+	docusignEmbeddedReturnUrl: jest.fn().mockReturnValue("https://app.test/quicksign/docusign-return"),
+	usesDocusignForLiveSigning: jest.fn().mockReturnValue(false),
 }))
 
 jest.mock("@/services/doconchain/doconchain-adapter.service", () => ({
