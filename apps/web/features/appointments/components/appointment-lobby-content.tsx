@@ -215,7 +215,7 @@ export function AppointmentLobbyContent({
 	const lobbyAttestationRole: IenAttestationRole = React.useMemo(() => {
 		if (isGuestInvite) {
 			const intended = lobbyCheck?.kind === "ok" ? lobbyCheck.guestIntendedRole : null
-			return intended === "witness" ? "witness" : "principal"
+			return intended === "principal" ? "principal" : "witness"
 		}
 		if (aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint) return "enp"
 		return "principal"

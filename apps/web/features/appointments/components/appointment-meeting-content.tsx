@@ -4,6 +4,8 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { ArrowLeft01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -62,7 +64,7 @@ import { useMeetingPlotting } from "@/features/appointments/api/use-meeting-plot
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import {
-	readRenLobbyAttestationAck,
+	hasRenLobbyAttestationAck,
 	renLobbyAttestationStorageKey,
 	renSessionAttestationRequired,
 	resolveRenAttestationText,
@@ -130,6 +132,7 @@ export function AppointmentMeetingContent({
 	const guestPreparedRef = React.useRef(false)
 	const endedLocallyRef = React.useRef(false)
 	const sessionEndedRef = React.useRef(false)
+	const [sessionEndedByEnp, setSessionEndedByEnp] = React.useState(false)
 	const [inviteOpen, setInviteOpen] = React.useState(false)
 	const [meetingSidebarTab, setMeetingSidebarTab] = React.useState("docs")
 	const recordingStartRequestedRef = React.useRef(false)
@@ -142,7 +145,7 @@ export function AppointmentMeetingContent({
 			? "/dashboard"
 			: isClient
 				? bookAppointmentHref("appointments")
-				: "/appointments"
+				: "/appointments?tab=sessions"
 	) as Route
 	const paymentQ = useMeetingPaymentStatusQuery(appointmentId)
 	const paymentStatus = paymentQ.data as MeetingPaymentStatus | undefined
@@ -374,8 +377,7 @@ export function AppointmentMeetingContent({
 						return
 					}
 
-					const storageKey = renLobbyAttestationStorageKey(appointmentId, role)
-					const lobbyAcked = readRenLobbyAttestationAck(storageKey)
+					const lobbyAcked = hasRenLobbyAttestationAck(appointmentId, role)
 
 					if (lobbyAcked) {
 						try {
@@ -624,9 +626,7 @@ export function AppointmentMeetingContent({
 
 	async function onCompleteNotarization() {
 		if (attestationRequired && enbSigningStatus === "not_started") {
-			const lobbyAcked = readRenLobbyAttestationAck(
-				renLobbyAttestationStorageKey(appointmentId, "enp")
-			)
+			const lobbyAcked = hasRenLobbyAttestationAck(appointmentId, "enp")
 			if (lobbyAcked) {
 				setIsSubmittingEnpAttestation(true)
 				try {
@@ -752,7 +752,7 @@ export function AppointmentMeetingContent({
 				"Meeting ended. Fully signed instruments are added to your notarial registry in signing order, with notarized PDFs from DocOnChain when available."
 			)
 			clearJoinPayload(appointmentId)
-			router.replace(appointmentsHomeHref)
+			setSessionEndedByEnp(true)
 		} catch (e) {
 			endedLocallyRef.current = false
 			sessionEndedRef.current = false
@@ -792,6 +792,14 @@ export function AppointmentMeetingContent({
 					Back
 				</Link>
 			</div>
+		)
+	}
+	if (sessionEndedByEnp || (isEnp && apt?.status === "ended")) {
+		return (
+			<EnpSessionEndedPanel
+				sessionTitle={apt?.title ?? "Notarization session"}
+				appointmentsHref={appointmentsHomeHref}
+			/>
 		)
 	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
@@ -1288,5 +1296,87 @@ export function AppointmentMeetingContent({
 				onLeave={onLeave}
 			/>
 		</div>
+	)
+}
+
+function EnpSessionEndedPanel({
+	sessionTitle,
+	appointmentsHref,
+}: {
+	sessionTitle: string
+	appointmentsHref: Route
+}) {
+	return (
+		<main className="bg-muted/20 relative isolate flex min-h-dvh items-center justify-center overflow-hidden px-4 py-12 sm:px-6">
+			<div
+				aria-hidden="true"
+				className="bg-primary/10 absolute top-[-10rem] left-1/2 -z-10 size-80 -translate-x-1/2 rounded-full blur-3xl"
+			/>
+			<div
+				aria-hidden="true"
+				className="absolute right-[-8rem] bottom-[-10rem] -z-10 size-72 rounded-full bg-emerald-500/10 blur-3xl"
+			/>
+
+			<section className="bg-card ring-border/70 w-full max-w-2xl overflow-hidden rounded-3xl shadow-xl ring-1">
+				<div className="from-primary/10 via-background relative bg-linear-to-br to-emerald-500/10 px-6 py-10 text-center sm:px-10 sm:py-12">
+					<div className="bg-background ring-primary/15 mx-auto mb-5 flex size-16 items-center justify-center rounded-2xl shadow-sm ring-1">
+						<HugeiconsIcon
+							icon={CheckmarkCircle02Icon}
+							className="size-9 text-emerald-600 dark:text-emerald-400"
+							strokeWidth={1.8}
+						/>
+					</div>
+					<Badge
+						variant="outline"
+						className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+					>
+						Session complete
+					</Badge>
+					<h1 className="text-foreground mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
+						The meeting has ended
+					</h1>
+					<p className="text-muted-foreground mx-auto mt-3 max-w-lg text-sm leading-6 sm:text-base">
+						<span className="text-foreground font-medium">{sessionTitle}</span> was closed
+						successfully for everyone in the session.
+					</p>
+				</div>
+
+				<div className="space-y-6 px-6 py-7 sm:px-10 sm:py-8">
+					<div className="bg-muted/50 rounded-2xl border p-5">
+						<h2 className="text-foreground text-sm font-semibold">What happens next</h2>
+						<ul className="text-muted-foreground mt-3 space-y-3 text-sm leading-5">
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>Completed notarial acts are recorded in signing order.</span>
+							</li>
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>
+									Fully signed instruments and available notarized PDFs are added to your notarial
+									registry.
+								</span>
+							</li>
+							<li className="flex gap-3">
+								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
+								<span>You can review this completed session from your appointments.</span>
+							</li>
+						</ul>
+					</div>
+
+					<div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-center">
+						<Link
+							href={appointmentsHref}
+							className={buttonVariants({ variant: "outline", size: "lg" })}
+						>
+							<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
+							Back to appointments
+						</Link>
+						<Link href={"/registry" as Route} className={buttonVariants({ size: "lg" })}>
+							Open notarial registry
+						</Link>
+					</div>
+				</div>
+			</section>
+		</main>
 	)
 }

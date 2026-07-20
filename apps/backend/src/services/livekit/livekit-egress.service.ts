@@ -89,20 +89,24 @@ export class LiveKitEgressService {
 			throw new Error("S3 credentials are required for LiveKit egress recording")
 		}
 
+		const endpoint = (env.LIVEKIT_EGRESS_S3_ENDPOINT ?? env.S3_ENDPOINT)?.trim()
 		return new S3Upload({
 			accessKey,
 			secret,
 			region: env.LIVEKIT_EGRESS_S3_REGION ?? env.S3_REGION ?? "us-east-1",
-			endpoint: env.LIVEKIT_EGRESS_S3_ENDPOINT ?? env.S3_ENDPOINT ?? "",
-			bucket: env.LIVEKIT_EGRESS_S3_BUCKET ?? "qlegal-sessions",
+			...(endpoint ? { endpoint } : {}),
+			bucket:
+				env.LIVEKIT_EGRESS_S3_BUCKET ?? env.S3_BUCKET_NAME ?? "qlegal-sessions",
 			forcePathStyle:
 				(env.LIVEKIT_EGRESS_S3_FORCE_PATH_STYLE ?? env.S3_FORCE_PATH_STYLE) === "true",
 		})
 	}
 
 	private recordingKey(roomName: string): string {
+		const physicalBucket = (env.LIVEKIT_EGRESS_S3_BUCKET ?? env.S3_BUCKET_NAME)?.trim()
+		const sessionsPrefix = physicalBucket ? "qlegal-sessions/" : ""
 		const prefix = (env.LIVEKIT_EGRESS_S3_PREFIX ?? "commission-hearings").replace(/^\/+|\/+$/g, "")
 		const safeRoom = roomName.replace(/[^a-zA-Z0-9._-]/g, "-")
-		return `${prefix}/${safeRoom}/${Date.now()}.mp4`
+		return `${sessionsPrefix}${prefix}/${safeRoom}/${Date.now()}.mp4`
 	}
 }

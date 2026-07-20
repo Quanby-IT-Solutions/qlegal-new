@@ -1575,7 +1575,7 @@ export const appointmentDocuments = createTable(
 // Client uploads a document and picks a notary to review it. Notary reviews,
 // then either approves (auto-creates a confirmed appointment with the docs
 // attached) or rejects with a reason. Decoupled from the standard booking
-// flow at /find-notary; this is the "Upload Document" quick-action path.
+// flow at /book-appointments; this is the "Upload Document" quick-action path.
 // ============================================================================
 
 export const documentReviewRequests = createTable(

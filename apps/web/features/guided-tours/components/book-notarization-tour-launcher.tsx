@@ -13,7 +13,7 @@ export function BookNotarizationTourLauncher() {
 	const startedRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (pathname !== "/find-notary") return
+		if (pathname !== "/book-appointments") return
 		if (hasCompletedTour(BOOK_NOTARIZATION_TOUR)) return
 		if (startedRef.current) return
 

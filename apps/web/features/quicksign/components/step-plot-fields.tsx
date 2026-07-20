@@ -257,8 +257,8 @@ export function StepPlotFields({
 							<>
 								{isPreSignedReview ? (
 									<>
-										Pre-signed review: plot notary fields, sign as ENP, download the sealed PDF,
-										then complete ENB attestation.
+										Pre-signed review: add witnesses if needed, plot notary fields, sign as ENP,
+										download the sealed PDF, then complete ENB attestation.
 									</>
 								) : (
 									<>

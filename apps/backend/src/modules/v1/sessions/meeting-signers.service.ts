@@ -320,16 +320,17 @@ export class MeetingSignersService {
 		for (const s of orderedSigners) {
 			const role: MeetingSignerRole =
 				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
-			const preSignedPrincipalAlreadySigned =
-				isPreSigned && role === "principal" && s.userId !== apt.enpUserId
+			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
+			const preSignedPartyAlreadySigned =
+				isPreSigned && (role === "principal" || role === "witness") && s.userId !== apt.enpUserId
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
 				signerUserId: s.userId,
 				signerRole: role,
 				signingOrder: order,
-				status: preSignedPrincipalAlreadySigned ? "signed" : "pending",
-				signedAt: preSignedPrincipalAlreadySigned ? now : null,
+				status: preSignedPartyAlreadySigned ? "signed" : "pending",
+				signedAt: preSignedPartyAlreadySigned ? now : null,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -342,11 +343,14 @@ export class MeetingSignersService {
 		for (const s of orderedSigners) {
 			const meta = userMeta.get(s.userId)
 			if (!meta) continue
+			const role: "principal" | "witness" | "notary" =
+				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
 			await db.insert(quicksignSigners).values({
 				projectId: quicksignProject.id,
 				firstName: meta.firstName,
 				lastName: meta.lastName,
 				email: meta.email,
+				role,
 				sequenceOrder: order,
 				createdAt: now,
 				updatedAt: now,

@@ -167,10 +167,10 @@ export function AppointmentEnpCancelledPaymentNotice({
 				</div>
 
 				<Link
-					href={"/find-notary" as Route}
+					href={"/book-appointments" as Route}
 					className={cn(buttonVariants({ size: "sm", variant: "outline" }), "w-full sm:w-auto")}
 				>
-					Find a notary
+					Book appointment
 				</Link>
 			</AlertDescription>
 		</Alert>

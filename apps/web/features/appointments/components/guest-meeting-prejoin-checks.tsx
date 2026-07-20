@@ -56,8 +56,11 @@ export function GuestMeetingPrejoinChecks({
 	const [localKycOk, setLocalKycOk] = React.useState(false)
 
 	const intendedRole = ok?.guestIntendedRole
-	const attestationRole = intendedRole === "witness" ? "witness" : "principal"
-	const witnessInvite = intendedRole === "witness" || intendedRole === undefined
+	// Guest invites often omit/default intended role; treat unknown as witness so the
+	// lobby statement matches typical witness email invites. Signing role may still be
+	// assigned later — lobby ack is participant-scoped and skips the meeting re-prompt.
+	const attestationRole = intendedRole === "principal" ? "principal" : "witness"
+	const witnessInvite = intendedRole !== "principal"
 	const kycComplete = ok?.guestKycComplete === true || localKycOk
 	const livenessComplete = ok?.guestLivenessComplete === true || localLivenessOk
 

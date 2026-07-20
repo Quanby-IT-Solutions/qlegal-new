@@ -14,9 +14,9 @@ const actions = [
 	{
 		icon: FileSearchIcon,
 		title: "I need an ENP",
-		description: "Find a notary, upload documents, and request review before scheduling.",
-		href: "/find-notary",
-		label: "Find a notary",
+		description: "Book an appointment, upload documents, and request review before scheduling.",
+		href: "/book-appointments",
+		label: "Book appointment",
 	},
 	{
 		icon: Calendar03Icon,
