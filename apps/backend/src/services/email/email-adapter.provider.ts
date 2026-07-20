@@ -11,6 +11,7 @@ import { SmtpEmailAdapter } from "./smtp-email.adapter"
 export { isSmtpEmailConfigured } from "./smtp-config"
 
 export function resolveEmailAdapterClass(): Type<EmailAdapter> {
+	if (env.LOAD_TEST_MODE === "true") return ConsoleEmailAdapter
 	if (env.RESEND_API_KEY?.trim()) return ResendEmailAdapter
 	if (isSmtpEmailConfigured()) return SmtpEmailAdapter
 	return ConsoleEmailAdapter

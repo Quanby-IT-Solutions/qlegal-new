@@ -1,5 +1,23 @@
-/** Same-origin App Router loading route shown in the pending tab while the plot link loads. */
-const PENDING_TAB_URL = "/doconchain-loading"
+/** Same-origin App Router route shown in the pending tab while the destination link loads. */
+const PENDING_TAB_URL = "/pending"
+
+function isDocusignHostedUrl(url: string): boolean {
+	try {
+		const parsed = new URL(url.trim())
+		const host = parsed.hostname.toLowerCase()
+		if (
+			host === "docusign.com" ||
+			host.endsWith(".docusign.com") ||
+			host === "docusign.net" ||
+			host.endsWith(".docusign.net")
+		) {
+			return true
+		}
+		return parsed.pathname.includes("/quicksign/docusign-return")
+	} catch {
+		return false
+	}
+}
 
 /**
  * Open a loading tab synchronously from a click handler (before any `await`).
@@ -20,14 +38,14 @@ export function openDoconchainPendingTab(): Window | null {
 
 /** Navigate a pending tab opened by {@link openDoconchainPendingTab}. */
 export function navigateDoconchainTab(tab: Window, url: string): void {
-	// Sever the opener link *before* the cross-origin navigation begins, while
-	// the tab is still on our same-origin loading page. Mutating `opener` after
-	// `location` has changed races the in-flight load and can boot the
-	// DocOnChain SPA into a blank page that only a manual refresh recovers.
-	try {
-		tab.opener = null
-	} catch {
-		// ignore if the browser blocks the write (should be same-origin here)
+	// DocOnChain: sever opener before cross-origin navigation (avoids blank SPA boot).
+	// DocuSign: keep opener so `/quicksign/docusign-return` can postMessage + close.
+	if (!isDocusignHostedUrl(url)) {
+		try {
+			tab.opener = null
+		} catch {
+			// ignore if the browser blocks the write (should be same-origin here)
+		}
 	}
 	tab.location.replace(url)
 }

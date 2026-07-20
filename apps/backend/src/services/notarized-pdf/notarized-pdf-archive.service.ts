@@ -12,8 +12,9 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
-import { doconchainOrgEmailFallback } from "@/config/env.config"
+import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
@@ -62,6 +63,7 @@ export class NotarizedPdfArchiveService {
 	constructor(
 		private readonly files: FilesService,
 		private readonly dc: DoconchainAdapterService,
+		private readonly docusign: DocusignEsignService,
 		private readonly integratedBundle: IntegratedNotarizedBundleService
 	) {}
 
@@ -135,6 +137,7 @@ export class NotarizedPdfArchiveService {
 				title: quicksignProjects.title,
 				doconchainProjectUuid: quicksignProjects.doconchainProjectUuid,
 				notarizedFileObjectId: quicksignProjects.notarizedFileObjectId,
+				signingMode: quicksignProjects.signingMode,
 			})
 			.from(quicksignProjects)
 			.where(eq(quicksignProjects.id, projectId))
@@ -145,7 +148,9 @@ export class NotarizedPdfArchiveService {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
 			if (
 				this.isValidPdfBuffer(stored) &&
-				this.isCompletedNotarizedPdfBytes(stored, { requireReadableSeal: true })
+				this.isCompletedNotarizedPdfBytes(stored, {
+					requireReadableSeal: !usesDocusignForLiveSigning(row.signingMode),
+				})
 			) {
 				return row.notarizedFileObjectId
 			}
@@ -166,24 +171,38 @@ export class NotarizedPdfArchiveService {
 
 		let bytes = pdf
 		if (!bytes?.length) {
-			try {
-				const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-				bytes =
-					(await this.dc.fetchNotarizedPdfBytes({
-						token,
-						projectUuid: row.doconchainProjectUuid.trim(),
-						tryVault: true,
-					})) ?? undefined
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.debug(
-					`Notarized PDF archive fetch skipped project=${projectId}: ${msg.slice(0, 160)}`
-				)
-				return null
+			if (usesDocusignForLiveSigning(row.signingMode)) {
+				try {
+					bytes = await this.docusign.downloadCombinedPdf(row.doconchainProjectUuid.trim())
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`Notarized PDF archive DocuSign fetch skipped project=${projectId}: ${msg.slice(0, 160)}`
+					)
+					return null
+				}
+			} else {
+				try {
+					const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+					bytes =
+						(await this.dc.fetchNotarizedPdfBytes({
+							token,
+							projectUuid: row.doconchainProjectUuid.trim(),
+							tryVault: true,
+						})) ?? undefined
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`Notarized PDF archive fetch skipped project=${projectId}: ${msg.slice(0, 160)}`
+					)
+					return null
+				}
 			}
 		}
 		if (!bytes?.length) return null
-		if (
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			if (!this.isValidPdfBuffer(bytes)) return null
+		} else if (
 			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
 			looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes) ||
 			pdfHasQlegalFooterWithoutDoconchainSeal(bytes)
@@ -325,7 +344,8 @@ export class NotarizedPdfArchiveService {
 			const projectUuid = row.doconchainProjectUuid?.trim()
 			if (!projectUuid) continue
 
-			const requireReadableSeal = !this.servesPreSignedOriginalPdf(row)
+			const requireReadableSeal =
+				!this.servesPreSignedOriginalPdf(row) && !usesDocusignForLiveSigning(row.signingMode)
 
 			if (row.notarizedFileObjectId) {
 				try {
@@ -339,7 +359,9 @@ export class NotarizedPdfArchiveService {
 				}
 			}
 
-			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, { requireReadableSeal })
+			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
+				requireReadableSeal,
+			})
 			if (fromDc?.length) return fromDc
 
 			try {
@@ -383,7 +405,8 @@ export class NotarizedPdfArchiveService {
 			const projectUuid = row.doconchainProjectUuid?.trim()
 			if (!projectUuid) continue
 
-			const requireReadableSeal = !this.servesPreSignedOriginalPdf(row)
+			const requireReadableSeal =
+				!this.servesPreSignedOriginalPdf(row) && !usesDocusignForLiveSigning(row.signingMode)
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				skipStoredCopy: true,
@@ -653,7 +676,7 @@ export class NotarizedPdfArchiveService {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		if (!projectUuid) return false
 
-		const requireReadableSeal = true
+		const requireReadableSeal = !usesDocusignForLiveSigning(row.signingMode)
 
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
@@ -664,6 +687,24 @@ export class NotarizedPdfArchiveService {
 			if (this.isValidPdfBuffer(stored)) {
 				await this.clearInvalidStoredNotarizedPdf(projectId)
 			}
+		}
+
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			try {
+				const status = await this.docusign.getEnvelopeStatus(projectUuid)
+				const ready = status.status === "completed" || status.status === "signed"
+				if (ready) {
+					this.notarizedProbeCache.delete(projectId)
+					return true
+				}
+			} catch {
+				/* DocuSign probe failed */
+			}
+			this.notarizedProbeCache.set(projectId, {
+				until: Date.now() + NOTARIZED_PROBE_COOLDOWN_MS,
+				ready: false,
+			})
+			return false
 		}
 
 		const probeCached = this.notarizedProbeCache.get(projectId)
@@ -726,6 +767,7 @@ export class NotarizedPdfArchiveService {
 			id: string
 			enpUserId: string
 			notarizedFileObjectId: string | null
+			signingMode?: string | null
 		},
 		projectUuid: string,
 		opts?: { skipStoredCopy?: boolean; requireReadableSeal?: boolean }
@@ -746,6 +788,19 @@ export class NotarizedPdfArchiveService {
 
 		if (!opts?.skipStoredCopy) {
 			this.scheduleArchiveToS3(row.id, { force: true })
+		}
+
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			try {
+				const fromDs = await this.docusign.downloadCombinedPdf(projectUuid)
+				if (this.isValidPdfBuffer(fromDs)) return fromDs
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`Notarized PDF resolve skipped DocuSign envelope=${projectUuid}: ${msg.slice(0, 180)}`
+				)
+			}
+			return null
 		}
 
 		const [enp] = await db

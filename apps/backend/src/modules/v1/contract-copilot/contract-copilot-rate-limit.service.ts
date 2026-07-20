@@ -7,8 +7,8 @@ import { env } from "@/config/env.config"
 export class ContractCopilotRateLimitService {
 	constructor(private readonly sliding: SlidingWindowRateLimitService) {}
 
-	check(userId: string): void {
-		this.sliding.check(`contract-copilot:${userId}`, {
+	async check(userId: string): Promise<void> {
+		await this.sliding.check(`contract-copilot:${userId}`, {
 			limit: env.CONTRACT_COPILOT_RATE_LIMIT_MAX,
 			windowMs: env.CONTRACT_COPILOT_RATE_LIMIT_WINDOW_MS,
 			message: "Contract Copilot rate limit exceeded. Try again later.",

@@ -50,5 +50,5 @@ COPY --from=builder --chown=nodejs:nodejs /app/packages ./packages
 
 EXPOSE 3000 3100
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT:-3000}/api/v1/health || exit 1
+  CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT:-3000}/api/v1/health/live || exit 1
 CMD node apps/backend/dist/main.js

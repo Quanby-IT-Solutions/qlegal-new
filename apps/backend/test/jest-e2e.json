@@ -1,9 +1,36 @@
 {
-	"moduleFileExtensions": ["js", "json", "ts"],
+	"moduleFileExtensions": ["js", "json", "ts", "mjs"],
 	"rootDir": ".",
 	"testEnvironment": "node",
 	"testRegex": ".e2e-spec.ts$",
+	"setupFiles": ["dotenv/config"],
 	"transform": {
-		"^.+\\.(t|j)s$": "ts-jest"
+		"^.+\\.(t|j|mj)sx?$": [
+			"@swc/jest",
+			{
+				"jsc": {
+					"parser": {
+						"syntax": "typescript",
+						"decorators": true
+					},
+					"transform": {
+						"legacyDecorator": true,
+						"decoratorMetadata": true
+					},
+					"target": "es2022"
+				},
+				"module": {
+					"type": "commonjs"
+				}
+			}
+		]
+	},
+	"transformIgnorePatterns": ["node_modules/(?!.*(\\.mjs$|@orpc/|rou3/|@t3-oss/|@noble/))"],
+	"moduleNameMapper": {
+		"^@repo/db/(.*)$": "<rootDir>/../../../packages/db/src/$1",
+		"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
+		"^@repo/auth$": "<rootDir>/../../../packages/auth/src/index.ts",
+		"^(\\.{1,2}/.*)\\.js$": "$1",
+		"^@/(.*)$": "<rootDir>/../src/$1"
 	}
 }

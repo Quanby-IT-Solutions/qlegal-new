@@ -16,6 +16,10 @@ import {
 	navigateDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
+import {
+	DOCUSIGN_EMBEDDED_RETURN_MESSAGE,
+	type DocusignEmbeddedReturnMessage,
+} from "@/features/quicksign/components/docusign-embedded-return-client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -24,6 +28,20 @@ const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
+
+function popupReturnedFromDocusign(win: Window): boolean {
+	try {
+		const href = win.location.href
+		return (
+			href.includes("/quicksign/docusign-return") ||
+			// Legacy default return before dedicated return page existed.
+			(href.includes("/appointments") && !href.includes("/appointments/"))
+		)
+	} catch {
+		// Still on DocuSign (cross-origin) — cannot read location.
+		return false
+	}
+}
 
 export function useQuicksignPlotting(projectId: string | null) {
 	const queryClient = useQueryClient()
@@ -37,6 +55,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
 	const plotRequestInFlightRef = React.useRef(false)
+	const autoConfirmInFlightRef = React.useRef(false)
 
 	async function fetchPlotLinkWithRetry(): Promise<unknown> {
 		const maxAttempts = 2
@@ -52,7 +71,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 				const msg = getOrpcMutationErrorMessage(e, "")
 				const retryable =
 					attempt < maxAttempts - 1 &&
-					/DocOnChain|plot|signing project|API workspace|API-integrated/i.test(msg)
+					/DocOnChain|DocuSign|plot|signing project|API workspace|API-integrated/i.test(msg)
 				if (!retryable) throw e
 				await new Promise(resolve => setTimeout(resolve, 1200))
 			}
@@ -75,6 +94,43 @@ export function useQuicksignPlotting(projectId: string | null) {
 		return () => clearPlotWatchers()
 	}, [clearPlotWatchers])
 
+	const handleConfirmPlotDone = React.useCallback(async (): Promise<boolean> => {
+		if (!projectId) return false
+
+		setIsConfirmingPlot(true)
+		try {
+			await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			setPlotConfirmOpen(false)
+			toast.success("Signature fields saved. You can now send signing links.")
+			return true
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not confirm plotting."))
+			plotMarkTriggeredRef.current = false
+			return false
+		} finally {
+			setIsConfirmingPlot(false)
+		}
+	}, [projectId, queryClient])
+
+	const finishPlotAfterDocuSignReturn = React.useCallback(async () => {
+		if (plotMarkTriggeredRef.current || autoConfirmInFlightRef.current) return
+		plotMarkTriggeredRef.current = true
+		autoConfirmInFlightRef.current = true
+		clearPlotWatchers()
+		try {
+			const ok = await handleConfirmPlotDone()
+			if (!ok) {
+				setPlotConfirmOpen(true)
+			}
+		} finally {
+			autoConfirmInFlightRef.current = false
+		}
+	}, [clearPlotWatchers, handleConfirmPlotDone])
+
 	const tryOpenPlotConfirmDialog = React.useCallback(() => {
 		if (plotMarkTriggeredRef.current) return
 
@@ -82,12 +138,31 @@ export function useQuicksignPlotting(projectId: string | null) {
 		if (elapsed < POPUP_MIN_OPEN_MS) return
 
 		const win = plotPopupWindowRef.current
+		if (win && !win.closed && popupReturnedFromDocusign(win)) {
+			closeDoconchainTab(win)
+			void finishPlotAfterDocuSignReturn()
+			return
+		}
+
 		if (win && !win.closed) return
 
 		plotMarkTriggeredRef.current = true
 		clearPlotWatchers()
 		setPlotConfirmOpen(true)
-	}, [clearPlotWatchers])
+	}, [clearPlotWatchers, finishPlotAfterDocuSignReturn])
+
+	React.useEffect(() => {
+		const onMessage = (event: MessageEvent) => {
+			if (event.origin !== window.location.origin) return
+			const data = event.data as DocusignEmbeddedReturnMessage | null
+			if (!data || data.type !== DOCUSIGN_EMBEDDED_RETURN_MESSAGE) return
+			if (data.kind !== "plot") return
+			if (projectId && data.projectId && data.projectId !== projectId) return
+			void finishPlotAfterDocuSignReturn()
+		}
+		window.addEventListener("message", onMessage)
+		return () => window.removeEventListener("message", onMessage)
+	}, [finishPlotAfterDocuSignReturn, projectId])
 
 	const openDoconchainPlotting = React.useCallback(
 		async (pendingTab: Window) => {
@@ -159,28 +234,6 @@ export function useQuicksignPlotting(projectId: string | null) {
 		},
 		[openDoconchainPlotting]
 	)
-
-	const handleConfirmPlotDone = React.useCallback(async (): Promise<boolean> => {
-		if (!projectId) return false
-
-		setIsConfirmingPlot(true)
-		try {
-			await (orpcClient as any).quicksign.markPlotComplete({ id: projectId })
-			await queryClient.invalidateQueries({
-				queryKey: api.quicksign.get.key({ input: { id: projectId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
-			setPlotConfirmOpen(false)
-			toast.success("Signature fields saved. You can now send signing links.")
-			return true
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not confirm plotting."))
-			plotMarkTriggeredRef.current = false
-			return false
-		} finally {
-			setIsConfirmingPlot(false)
-		}
-	}, [projectId, queryClient])
 
 	return {
 		plotConfirmOpen,

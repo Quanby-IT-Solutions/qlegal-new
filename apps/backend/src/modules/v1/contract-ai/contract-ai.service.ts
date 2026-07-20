@@ -67,7 +67,7 @@ export class ContractAiService {
 		userId: string,
 		data: { templateType: string; parameters: Record<string, unknown>; language?: string }
 	) {
-		this.rateLimit.check(userId)
+		await this.rateLimit.check(userId)
 		const now = new Date().toISOString()
 		if (!this.isAiConfigured()) {
 			return {
@@ -113,7 +113,7 @@ export class ContractAiService {
 		subOrgIds: string[],
 		data: { fileObjectId: string; analysisType: "compliance" | "summary" | "risk" | "full" }
 	) {
-		this.rateLimit.check(userId)
+		await this.rateLimit.check(userId)
 		const now = new Date().toISOString()
 		const row = await this.assertFileInTenant(data.fileObjectId, subOrgIds)
 		const filename = basename(row.s3Key)
@@ -268,7 +268,7 @@ export class ContractAiService {
 		subOrgIds: string[],
 		data: { message: string; conversationId?: string; context?: string; fileObjectId?: string }
 	) {
-		this.rateLimit.check(userId)
+		await this.rateLimit.check(userId)
 		const conversationId = data.conversationId ?? `chat_${Date.now()}`
 		const now = new Date().toISOString()
 
@@ -322,7 +322,7 @@ export class ContractAiService {
 		userId: string,
 		data: { appointment: Record<string, unknown>; enpUser: Record<string, unknown> }
 	) {
-		this.rateLimit.check(userId)
+		await this.rateLimit.check(userId)
 		if (!this.isAiConfigured()) {
 			return {
 				success: true as const,

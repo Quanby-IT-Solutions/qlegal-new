@@ -57,6 +57,7 @@ import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/qu
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
+	isIenQuicksignSessionPending,
 	loadPersistedQuicksignSession,
 	mergeQuickSignStateFromProject,
 	pickResumableProject,
@@ -77,6 +78,8 @@ export function QuickSignContent() {
 	const queryClient = useQueryClient()
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
 	const [sessionReady, setSessionReady] = React.useState(false)
+	/** Avoid QuickSign chrome flash while restoring an IEN session from appointments / review. */
+	const [pendingIenChrome, setPendingIenChrome] = React.useState(false)
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const subOrgId = profile?.subOrgId ?? null
@@ -85,6 +88,12 @@ export function QuickSignContent() {
 	const activeProjectQ = useQuicksignProjectQuery(state.projectId, {
 		enabled: sessionReady && Boolean(state.projectId),
 	})
+
+	React.useEffect(() => {
+		setPendingIenChrome(
+			Boolean(loadReviewQuicksignBootstrap()) || isIenQuicksignSessionPending()
+		)
+	}, [])
 
 	const createProject = useCreateQuicksignProjectMutation()
 	const retryDc = useRetryQuicksignDcProjectMutation()
@@ -706,18 +715,20 @@ export function QuickSignContent() {
 	const plotCompletedAt =
 		(activeProjectQ.data as QuicksignProject | undefined)?.plotCompletedAt ?? null
 
+	const showAsIenSession = state.ienFromReview || pendingIenChrome
+
 	return (
 		<div className="space-y-4">
 			<PageHeader
-				title={state.ienFromReview ? "IEN Session" : "QuickSign"}
+				title={showAsIenSession ? "IEN Session" : "QuickSign"}
 				description={
-					state.ienFromReview
+					showAsIenSession
 						? "Performing in-person electronic notarization with the principal."
 						: "Quickly sign and send documents for e-signature."
 				}
 			/>
 
-			{!state.ienFromReview && (
+			{!showAsIenSession && (
 				<Card className="border-dashed border-amber-500/40 bg-amber-50/30 dark:bg-amber-950/10">
 					<CardContent className="py-3">
 						<div className="flex flex-wrap items-end gap-4">
@@ -763,16 +774,30 @@ export function QuickSignContent() {
 			)}
 
 			{!sessionReady ? (
-				<Card className="mx-auto max-w-lg">
+				<Card className={showAsIenSession ? "w-full" : "mx-auto max-w-lg"}>
 					<CardContent className="text-muted-foreground py-8 text-center text-sm">
-						Restoring your QuickSign session…
+						{showAsIenSession
+							? "Restoring your IEN session…"
+							: "Restoring your QuickSign session…"}
 					</CardContent>
 				</Card>
 			) : null}
 
-			<div className="flex w-full flex-col items-center justify-start gap-6">
+			<div
+				className={
+					showAsIenSession
+						? "flex w-full flex-col items-stretch justify-start gap-6"
+						: "flex w-full flex-col items-center justify-start gap-6"
+				}
+			>
 				{sessionReady && state.reviewQueue && state.reviewQueue.totalDocuments > 1 && (
-					<p className="text-muted-foreground mx-auto max-w-2xl text-center text-sm">
+					<p
+						className={
+							showAsIenSession
+								? "text-muted-foreground text-sm"
+								: "text-muted-foreground mx-auto max-w-2xl text-center text-sm"
+						}
+					>
 						{state.ienFromReview ? "From document review — " : ""}
 						{state.reviewQueue.totalDocuments} documents
 					</p>
@@ -781,7 +806,11 @@ export function QuickSignContent() {
 				{sessionReady && !state.meetingCreated && (
 					<nav
 						aria-label="Wizard progress"
-						className="mx-auto flex w-full max-w-3xl items-center justify-center gap-2"
+						className={
+							showAsIenSession
+								? "flex w-full items-center justify-start gap-2"
+								: "mx-auto flex w-full max-w-3xl items-center justify-center gap-2"
+						}
 					>
 						{wizardSteps.map((ws, i) => {
 							const isCurrent = ws.key === state.step
@@ -930,7 +959,7 @@ export function QuickSignContent() {
 					state.ienFromReview &&
 					!state.meetingCreated &&
 					state.step === "assign_signer" && (
-						<div className="flex w-full max-w-lg items-center justify-between gap-2">
+						<div className="flex w-full items-center justify-between gap-2">
 							<Button type="button" variant="outline" onClick={goBack} disabled={state.isLoading}>
 								Back
 							</Button>

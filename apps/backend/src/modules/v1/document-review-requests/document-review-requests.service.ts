@@ -2385,6 +2385,7 @@ export class DocumentReviewRequestsService {
 							id: quicksignProjects.id,
 							status: quicksignProjects.status,
 							appointmentId: quicksignProjects.appointmentId,
+							signingMode: quicksignProjects.signingMode,
 						})
 						.from(quicksignProjects)
 						.where(inArray(quicksignProjects.id, [...allProjectIds]))
@@ -2434,6 +2435,15 @@ export class DocumentReviewRequestsService {
 				]
 
 				if (linkedAptIds.length === 0) {
+					result.set(row.id, true)
+					continue
+				}
+
+				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
+				const requiresEnb = projectIds.some(
+					id => projectById.get(id)?.signingMode === "pre_signed"
+				)
+				if (!requiresEnb) {
 					result.set(row.id, true)
 					continue
 				}

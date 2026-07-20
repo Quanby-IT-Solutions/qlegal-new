@@ -40,7 +40,9 @@ export function PrincipalReviewQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowPrincipalReviewQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
-	const [selectedSlot, setSelectedSlot] = React.useState(ienLiveDemo.quote.visitSlotIsos[0] ?? "")
+	const [selectedSlot, setSelectedSlot] = React.useState<string>(
+		ienLiveDemo.quote.visitSlotIsos[0] ?? ""
+	)
 
 	React.useEffect(() => {
 		setMounted(true)

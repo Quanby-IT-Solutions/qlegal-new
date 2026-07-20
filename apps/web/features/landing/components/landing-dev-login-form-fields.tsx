@@ -51,12 +51,13 @@ export function LandingDevLoginFormFields({
 	error: unknown
 }) {
 	const config = VARIANT_CONFIG[variant]
+	const defaultValues: z.infer<typeof DevLoginSchema> = {
+		username: config.defaultUsername,
+		password: "",
+	}
 
 	const form = useForm({
-		defaultValues: {
-			username: config.defaultUsername,
-			password: "",
-		},
+		defaultValues,
 		validators: {
 			onSubmit: DevLoginSchema,
 		},

@@ -46,6 +46,10 @@ import {
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import {
+	DocusignEsignService,
+	type DocusignEnvelopeSigner,
+} from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildIenSigningTurnInviteEmail } from "@/services/email/ien-signing-turn-invite-email"
 import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-delivery.service"
@@ -53,7 +57,7 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { env, publicAppUrl } from "@/config/env.config"
+import { env, publicAppUrl, docusignEmbeddedReturnUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -135,6 +139,7 @@ export class QuicksignService {
 		private readonly files: FilesService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
+		private readonly docusign: DocusignEsignService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
 		@Inject(forwardRef(() => AppointmentsService))
@@ -1366,6 +1371,8 @@ export class QuicksignService {
 	}
 
 	private shouldDeferDoconchainSignerSync(row: ProjectRow): boolean {
+		// DocuSign live IEN never registers parties via DocOnChain HTTP.
+		if (usesDocusignForLiveSigning(row.signingMode)) return true
 		return !row.plotCompletedAt && !row.appointmentId
 	}
 
@@ -1505,6 +1512,8 @@ export class QuicksignService {
 
 		const existingUuid = row.doconchainProjectUuid?.trim()
 		const enp = await this.loadEnpRow(ctx.userId)
+		const useDocusign = usesDocusignForLiveSigning(row.signingMode)
+
 		if (existingUuid && row.plotCompletedAt) {
 			const [fresh] = await db
 				.select()
@@ -1513,7 +1522,7 @@ export class QuicksignService {
 				.limit(1)
 			return this.shapeProject(fresh ?? row, signers)
 		}
-		if (existingUuid && row.status === "draft" && enp?.email) {
+		if (existingUuid && row.status === "draft" && enp?.email && !useDocusign) {
 			let apiReady = false
 			try {
 				apiReady = !(await doconchainProjectPlotLinkNeedsRecreate(this.dc, {
@@ -1538,6 +1547,14 @@ export class QuicksignService {
 				`Recreating non-API or legacy DC project on initiate quicksign=${id} uuid=…${existingUuid.slice(-12)}`
 			)
 		}
+		if (existingUuid && useDocusign && row.status === "draft") {
+			const [fresh] = await db
+				.select()
+				.from(quicksignProjects)
+				.where(eq(quicksignProjects.id, row.id))
+				.limit(1)
+			return this.shapeProject(fresh ?? row, signers)
+		}
 
 		try {
 			const projectUuid = await this.recreateDraftDoconchainProjectForQuicksign(
@@ -1553,7 +1570,7 @@ export class QuicksignService {
 				.where(eq(quicksignProjects.id, row.id))
 				.limit(1)
 			this.log.debug(
-				`Initiated draft DC project for quicksign=${row.id} uuid=…${projectUuid.slice(-12)} (signers sync deferred until plot)`
+				`Initiated draft ${useDocusign ? "DocuSign" : "DC"} project for quicksign=${row.id} uuid=…${projectUuid.slice(-12)}`
 			)
 			return this.shapeProject(updated ?? row, signers)
 		} catch (e) {
@@ -1561,7 +1578,7 @@ export class QuicksignService {
 			const msg = e instanceof Error ? e.message : String(e)
 			throwQuicksign(
 				"DC_PROJECT_CREATE_FAILED",
-				`Could not initiate DocOnChain signing project: ${msg.slice(0, 240)}`
+				`Could not initiate signing project: ${msg.slice(0, 240)}`
 			)
 		}
 	}
@@ -1605,6 +1622,45 @@ export class QuicksignService {
 		const enp = await this.loadEnpRow(ctx.userId)
 		if (!enp?.email) {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required for plotting" })
+		}
+
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			try {
+				const returnUrl = docusignEmbeddedReturnUrl({ kind: "plot", projectId: row.id })
+				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
+				const alreadySent =
+					envelopeStatus.status === "sent" ||
+					envelopeStatus.status === "delivered" ||
+					envelopeStatus.status === "completed" ||
+					envelopeStatus.status === "signed"
+				// DocuSign Sender View "Send" already shipped the envelope; open our return
+				// page so the QuickSign tab can mark plot complete without re-tagging.
+				if (alreadySent) {
+					return { plotLink: returnUrl, projectUuid }
+				}
+
+				const envelopeSigners = await this.buildDocusignSignersFromQuicksign(row, signers, {
+					enpUserId: ctx.userId,
+					enpEmail: enp.email,
+					enpName:
+						[enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+				})
+				await this.docusign.updateDraftSigners({
+					envelopeId: projectUuid,
+					signers: envelopeSigners,
+				})
+				const { url } = await this.docusign.createSenderView({
+					envelopeId: projectUuid,
+					returnUrl,
+				})
+				return { plotLink: url, projectUuid }
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throwQuicksign(
+					"DC_PROJECT_CREATE_FAILED",
+					`Could not open DocuSign sender view: ${msg.slice(0, 240)}`
+				)
+			}
 		}
 
 		const ensurePlotSignersOnProject = async (uuid: string) => {
@@ -1771,6 +1827,58 @@ export class QuicksignService {
 	}
 
 	/**
+	 * Build DocuSign recipients for IEN live: principal → witnesses → ENP (last).
+	 * `clientUserId` is the QLegal user id when resolvable (required for embedded recipient views).
+	 */
+	private async buildDocusignSignersFromQuicksign(
+		_row: ProjectRow,
+		signers: SignerRow[],
+		enp: { enpUserId: string; enpEmail: string; enpName: string }
+	): Promise<DocusignEnvelopeSigner[]> {
+		const enpEmailNorm = enp.enpEmail.trim().toLowerCase()
+		const ordered = this.sortSignersForDoconchain(signers, enpEmailNorm)
+		const out: DocusignEnvelopeSigner[] = []
+
+		for (const signer of ordered) {
+			const email = signer.email.trim()
+			const emailNorm = email.toLowerCase()
+			const isEnp = emailNorm === enpEmailNorm || signer.role === "notary"
+			const name = isEnp
+				? enp.enpName
+				: `${signer.firstName} ${signer.lastName}`.trim() || email
+			let clientUserId = isEnp ? enp.enpUserId : emailNorm
+			if (!isEnp) {
+				try {
+					clientUserId = await this.resolveClientUserIdForSigner(email, undefined)
+				} catch {
+					clientUserId = emailNorm
+				}
+			}
+			out.push({
+				email,
+				name,
+				clientUserId,
+				// QLegal enforces principal → witness → ENP; keep DocuSign parallel so embedded
+				// views are not blocked by vendor routing when local status already advanced.
+				routingOrder: 1,
+				role: isEnp ? "notary" : signer.role === "witness" ? "witness" : "principal",
+			})
+		}
+
+		if (!out.some(s => s.clientUserId === enp.enpUserId || s.email.toLowerCase() === enpEmailNorm)) {
+			out.push({
+				email: enp.enpEmail.trim(),
+				name: enp.enpName,
+				clientUserId: enp.enpUserId,
+				routingOrder: 1,
+				role: "notary",
+			})
+		}
+
+		return out
+	}
+
+	/**
 	 * Add principals/witnesses before plotting. ENP is already a Signer on the project when
 	 * `creatorAsViewer` is false at create time — do not call addSigner ME here (REN meeting pattern).
 	 */
@@ -1842,6 +1950,51 @@ export class QuicksignService {
 		}
 
 		const projectUuid = row.doconchainProjectUuid.trim()
+
+		if (usesDocusignForLiveSigning(row.signingMode)) {
+			try {
+				const enp = await this.loadEnpRow(ctx.userId)
+				if (!enp?.email) {
+					throw new Error("ENP profile email is required")
+				}
+				const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
+				const alreadySent =
+					envelopeStatus.status === "sent" ||
+					envelopeStatus.status === "delivered" ||
+					envelopeStatus.status === "completed" ||
+					envelopeStatus.status === "signed"
+				if (!alreadySent) {
+					const envelopeSigners = await this.buildDocusignSignersFromQuicksign(row, signers, {
+						enpUserId: ctx.userId,
+						enpEmail: enp.email,
+						enpName:
+							[enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+					})
+					await this.docusign.updateDraftSigners({
+						envelopeId: projectUuid,
+						signers: envelopeSigners,
+					})
+					await this.docusign.sendEnvelope(projectUuid)
+				}
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throwQuicksign(
+					"DC_SIGNER_FAILED",
+					`Could not finalize DocuSign envelope after plotting: ${msg.slice(0, 240)}`
+				)
+			}
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({
+					plotCompletedAt: now,
+					status: "pending_signatures",
+					updatedAt: now,
+				})
+				.where(eq(quicksignProjects.id, row.id))
+			return { ok: true as const, plotCompletedAt: now.toISOString() }
+		}
+
 		try {
 			await this.syncQuicksignPlotSigners(ctx.userId, projectUuid, signers, {
 				preSignedEnpOnly: isPreSigned,
@@ -2041,6 +2194,20 @@ export class QuicksignService {
 		enpUserId: string,
 		opts?: { preSignedEnpOnly?: boolean }
 	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
+		const qsRowEarly = await this.loadQuicksignRowForMeetingSignatureSync(
+			enpUserId,
+			appointmentId,
+			documentFileId
+		)
+		if (usesDocusignForLiveSigning(qsRowEarly?.signingMode)) {
+			return this.syncMeetingSignaturesFromDocusign(
+				appointmentId,
+				documentFileId,
+				projectUuid,
+				opts
+			)
+		}
+
 		const token = await this.dc.getAccessToken(enpEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
@@ -2053,13 +2220,8 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		const qsRow = await this.loadQuicksignRowForMeetingSignatureSync(
-			enpUserId,
-			appointmentId,
-			documentFileId
-		)
+		const qsRow = qsRowEarly
 		const isPreSignedEnpDc = qsRow ? presignedHasDoconchainProject(qsRow) : false
-		const preSignedEnpLiveSign = qsRow ? presignedRequiresEnpDoconchainSigning(qsRow) : false
 		const sessionStartedAt = apt?.confirmedAt ?? apt?.createdAt ?? null
 
 		const reqRows = await db
@@ -2152,6 +2314,102 @@ export class QuicksignService {
 
 		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const dcCompleted = isDoconchainProjectCompleted(details)
+		const allSigned = opts?.preSignedEnpOnly
+			? meetingSignersSigned
+			: meetingSignersSigned || dcCompleted
+		return { allSigned, dcCompleted, meetingSignersSigned }
+	}
+
+	private async syncMeetingSignaturesFromDocusign(
+		appointmentId: string,
+		documentFileId: string,
+		envelopeId: string,
+		opts?: { preSignedEnpOnly?: boolean }
+	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
+		const status = await this.docusign.getEnvelopeStatus(envelopeId)
+		const reqRows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const now = new Date()
+		let signaturesUpdated = false
+		for (const row of reqRows) {
+			if (row.status === "signed") continue
+			const [user] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.signerUserId))
+				.limit(1)
+			const emailNorm = user?.email?.trim().toLowerCase()
+			if (!emailNorm) continue
+
+			const recipient = status.recipients.find(
+				r =>
+					r.email === emailNorm ||
+					r.clientUserId === row.signerUserId ||
+					r.clientUserId?.toLowerCase() === emailNorm
+			)
+			const completed =
+				recipient?.status === "completed" ||
+				recipient?.status === "signed" ||
+				Boolean(recipient?.signedDateTime)
+			if (!completed) continue
+
+			const signedAt = recipient?.signedDateTime ? new Date(recipient.signedDateTime) : now
+			signaturesUpdated = true
+			await db
+				.update(meetingSignatureRequests)
+				.set({
+					status: "signed",
+					signedAt: Number.isNaN(signedAt.getTime()) ? now : signedAt,
+					updatedAt: now,
+				})
+				.where(eq(meetingSignatureRequests.id, row.id))
+		}
+
+		if (signaturesUpdated) {
+			const [qs] = await db
+				.select({ id: quicksignProjects.id })
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, appointmentId),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				)
+				.limit(1)
+			if (qs?.id) {
+				try {
+					await this.sendSequentialIenInvitesIfDue(qs.id)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`Sequential IEN signing invites after DocuSign sync: ${msg.slice(0, 200)}`)
+				}
+			}
+		}
+
+		const refreshed = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const dcCompleted = status.status === "completed" || status.status === "signed"
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned || dcCompleted
@@ -2545,7 +2803,9 @@ export class QuicksignService {
 		}
 
 		if (!appointmentId) {
-			await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
+			if (!usesDocusignForLiveSigning(row.signingMode)) {
+				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
+			}
 		}
 
 		let allSigned = false
@@ -2588,21 +2848,38 @@ export class QuicksignService {
 			}
 		} else {
 			try {
-				const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-				const details = await this.dc.getProjectDetails({ token, projectUuid })
-				dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
-				if (isPreSigned || effectiveSigningMode === "pre_signed") {
-					const enpEmailNorm = enpEmail.trim().toLowerCase()
-					const enpDcSigner = details?.signers.find(
-						s => s.email.trim().toLowerCase() === enpEmailNorm
-					)
-					allSigned = Boolean(enpDcSigner?.signedAt)
-				} else {
+				if (usesDocusignForLiveSigning(row.signingMode)) {
+					const status = await this.docusign.getEnvelopeStatus(projectUuid)
+					dcCompleted = status.status === "completed" || status.status === "signed"
 					const signers = await this.loadSigners(row.id)
-					allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+					const byEmail = new Map(status.recipients.map(r => [r.email, r]))
+					allSigned =
+						signers.length > 0 &&
+						signers.every(s => {
+							const r = byEmail.get(s.email.trim().toLowerCase())
+							return (
+								r?.status === "completed" ||
+								r?.status === "signed" ||
+								Boolean(r?.signedDateTime)
+							)
+						})
+				} else {
+					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+					const details = await this.dc.getProjectDetails({ token, projectUuid })
+					dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+					if (isPreSigned || effectiveSigningMode === "pre_signed") {
+						const enpEmailNorm = enpEmail.trim().toLowerCase()
+						const enpDcSigner = details?.signers.find(
+							s => s.email.trim().toLowerCase() === enpEmailNorm
+						)
+						allSigned = Boolean(enpDcSigner?.signedAt)
+					} else {
+						const signers = await this.loadSigners(row.id)
+						allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+					}
 				}
 			} catch {
-				/* DC unavailable */
+				/* e-sign vendor unavailable */
 			}
 		}
 

@@ -12,6 +12,27 @@
 
 services:
   # ----------------------------------------------------------
+  # Redis (optional shared store for multi-instance backends)
+  # ----------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: turbo-template-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - app-network
+    restart: unless-stopped
+    profiles:
+      - redis
+      - scaling
+
+  # ----------------------------------------------------------
   # Web Application (Next.js)
   # ----------------------------------------------------------
   web:
@@ -55,14 +76,25 @@ services:
     container_name: turbo-template-backend
     ports:
       - "3000:3000"
+    env_file:
+      - apps/backend/.env
     environment:
       # Server Configuration
       - NODE_ENV=production
       - PORT=3000
-    env_file:
-      - apps/backend/.env
+      # Uncomment when using `docker compose --profile redis up`
+      # - REDIS_URL=redis://redis:6379/0
+      # - DATABASE_POOL_MAX=5
     networks:
       - app-network
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+        reservations:
+          cpus: "0.25"
+          memory: 512M
     healthcheck:
       test:
         [
@@ -71,7 +103,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:3000/api/v1/health",
+          "http://localhost:3000/api/v1/health/ready",
         ]
       interval: 30s
       timeout: 10s

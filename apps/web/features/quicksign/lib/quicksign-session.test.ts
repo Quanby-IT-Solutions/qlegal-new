@@ -7,11 +7,13 @@ import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
 	deriveWizardStepFromProject,
+	isIenQuicksignSessionPending,
 	isQuicksignSessionComplete,
 	isResumableQuicksignProject,
 	loadPersistedQuicksignSession,
 	mergeQuickSignStateFromProject,
 	pickResumableProject,
+	primeQuicksignProjectResume,
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
 	type PersistedQuicksignSession,
@@ -164,6 +166,62 @@ describe("session persistence", () => {
 		savePersistedQuicksignSession(createInitialQuickSignState())
 		clearPersistedQuicksignSession()
 		expect(sessionStorage.getItem(STORAGE_KEY)).toBeNull()
+	})
+})
+
+describe("primeQuicksignProjectResume", () => {
+	beforeEach(() => {
+		sessionStorage.clear()
+	})
+
+	afterEach(() => {
+		sessionStorage.clear()
+	})
+
+	it("pins project id for resume", () => {
+		primeQuicksignProjectResume(stubProject().id)
+		expect(loadPersistedQuicksignSession()?.projectId).toBe(stubProject().id)
+		expect(loadPersistedQuicksignSession()?.ienFromReview).toBeUndefined()
+	})
+
+	it("marks IEN session when resuming from appointments hub", () => {
+		primeQuicksignProjectResume(stubProject().id, { ienFromReview: true })
+		const persisted = loadPersistedQuicksignSession()
+		expect(persisted?.projectId).toBe(stubProject().id)
+		expect(persisted?.ienFromReview).toBe(true)
+		expect(persisted?.sessionMode).toBe("in_person")
+		expect(isIenQuicksignSessionPending()).toBe(true)
+	})
+})
+
+describe("isIenQuicksignSessionPending", () => {
+	beforeEach(() => {
+		sessionStorage.clear()
+	})
+
+	afterEach(() => {
+		sessionStorage.clear()
+	})
+
+	it("is false with empty storage", () => {
+		expect(isIenQuicksignSessionPending()).toBe(false)
+	})
+
+	it("is true when review queue is persisted", () => {
+		sessionStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({
+				projectId: stubProject().id,
+				reviewQueue: {
+					reviewRequestId: "rev-1",
+					currentIndex: 1,
+					totalDocuments: 1,
+					completedCount: 0,
+					hasMore: false,
+				},
+			})
+		)
+		expect(isIenQuicksignSessionPending()).toBe(true)
 	})
 })
 

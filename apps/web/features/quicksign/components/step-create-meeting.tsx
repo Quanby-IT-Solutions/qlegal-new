@@ -231,9 +231,10 @@ export function StepCreateMeeting({
 			? enpSignerRow?.status === "signed" && enpSignedDuringSession
 			: enpSignerRow?.status === "signed" ||
 				(enpFromProject?.signedAt !== undefined && enpFromProject.signedAt !== null)
+	/** Live IEN: ENP seal finishes the document (parties already signed before ENP could seal). */
 	const signingComplete = isPreSigned
 		? enpHasSigned
-		: allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
+		: enpHasSigned || allSignersSigned || (project?.signingComplete ?? signingCompleteInitial)
 	const canAccessNotarizedDocument = isPreSigned ? enpHasSigned : signingComplete
 	const principalFromPoll = React.useMemo(() => {
 		const signatories = project?.signatories
@@ -342,7 +343,12 @@ export function StepCreateMeeting({
 			!isPreSigned && !principalHasSigned && effectivePrincipalSignUrl && isIenSession
 
 		return (
-			<Card className="mx-auto flex max-h-[min(90vh,780px)] max-w-xl flex-col">
+			<Card
+				className={cn(
+					"mx-auto flex max-h-[min(90vh,780px)] w-full flex-col",
+					isIenSession ? "max-w-5xl" : "max-w-xl"
+				)}
+			>
 				<CardHeader className="shrink-0 border-b pb-4 text-center">
 					<div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1.5">
 						<HugeiconsIcon
@@ -596,15 +602,18 @@ export function StepCreateMeeting({
 							<div className="min-w-0 flex-1 space-y-1.5">
 								<div>
 									<p className="text-xs font-medium text-green-700 dark:text-green-400">
-										Document fully signed
+										{isIenSession && !isPreSigned
+											? "IEN notarization complete"
+											: "Document fully signed"}
 									</p>
 									<p className="text-muted-foreground text-[11px] leading-snug">
-										All signatures complete.
-										{isIenSession
-											? " Pre-sign acknowledgments and DocOnChain signatures are recorded on the notarial book automatically."
-											: registrySynced
-												? " Added to your notarial registry."
-												: " Registry entry pending finalization."}
+										{isIenSession && !isPreSigned
+											? "You sealed this document as ENP. Notarization is finished — download the sealed PDF below."
+											: isIenSession
+												? "All signatures complete. Pre-sign acknowledgments and DocOnChain signatures are recorded on the notarial book automatically."
+												: registrySynced
+													? "All signatures complete. Added to your notarial registry."
+													: "All signatures complete. Registry entry pending finalization."}
 									</p>
 								</div>
 								<QuicksignNotarizedPdfActions
@@ -825,13 +834,13 @@ export function StepCreateMeeting({
 	}
 
 	return (
-		<Card
-			className={cn(
-				"mx-auto flex max-h-[min(85vh,720px)] flex-col",
-				ienFromReview && !isPreSigned ? "max-w-3xl" : "max-w-lg"
-			)}
-			size="sm"
-		>
+			<Card
+				className={cn(
+					"mx-auto flex max-h-[min(85vh,720px)] w-full flex-col",
+					ienFromReview && !isPreSigned ? "max-w-5xl" : ienFromReview ? "max-w-3xl" : "max-w-lg"
+				)}
+				size="sm"
+			>
 			<CardHeader className="shrink-0 border-b pb-3">
 				<CardTitle>
 					{isPreSigned ? "Create session" : ienFromReview ? "Send for signing" : "Create Meeting"}

@@ -1,0 +1,59 @@
+name: qlegal-load-test
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: qlegal_load_test
+      POSTGRES_PASSWORD: qlegal_load_test
+      POSTGRES_DB: qlegal_load_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U qlegal_load_test -d qlegal_load_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    tmpfs:
+      - /var/lib/postgresql/data
+    networks:
+      - load-test
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: qlegal_load_test
+      MINIO_ROOT_PASSWORD: qlegal_load_test_secret
+    ports:
+      - "127.0.0.1:59000:9000"
+      - "127.0.0.1:59001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    tmpfs:
+      - /data
+    networks:
+      - load-test
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set load-test http://minio:9000 qlegal_load_test qlegal_load_test_secret
+        mc mb --ignore-existing load-test/qlegal-load-test
+        mc anonymous set none load-test/qlegal-load-test
+    networks:
+      - load-test
+
+networks:
+  load-test:
+    driver: bridge
+    internal: true
