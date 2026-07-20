@@ -29,6 +29,8 @@ export const PaymentRefundRequestSchema = z.object({
 	paymentIntentId: z.string(),
 	appointmentId: z.string().nullable(),
 	reason: z.string(),
+	/** Requested refund amount (may be a partial of the original payment). */
+	amountPhp: z.number().int().positive(),
 	requestedByUserId: z.string(),
 	status: PaymentRefundRequestStatusEnum,
 	approvedByUserId: z.string().nullable(),
@@ -40,6 +42,7 @@ export const PaymentRefundRequestSchema = z.object({
 		.enum(["pending", "quote_sent", "confirmed"])
 		.nullable()
 		.optional(),
+	/** Original payment intent amount (not necessarily the refund amount). */
 	paymentAmount: z.number().int(),
 	paymentCurrency: z.string(),
 	paymentStatus: z.string(),

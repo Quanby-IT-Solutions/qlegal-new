@@ -684,6 +684,8 @@ export const paymentRefundRequests = createTable(
 			.text("appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),
 		reason: t.text("reason").notNull(),
+		/** Requested refund amount in PHP (may be less than the original payment). */
+		amountPhp: t.integer("amount_php").notNull(),
 		/** Appointment status before client cancellation; used to restore on refund rejection. */
 		appointmentStatusBeforeCancel: t
 			.text("appointment_status_before_cancel")
