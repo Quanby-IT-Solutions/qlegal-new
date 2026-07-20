@@ -255,13 +255,6 @@ export function EnbAccessPaymentPanel({
 					brandImage={displayBrandImage}
 				/>
 			) : null}
-
-			{linkReady && paymentUrl ? (
-				<p className="text-muted-foreground text-center text-xs leading-relaxed">
-					Already paid? Return to this tab after checkout — payment status refreshes automatically
-					when AltPayNet confirms.
-				</p>
-			) : null}
 		</div>
 	)
 }
