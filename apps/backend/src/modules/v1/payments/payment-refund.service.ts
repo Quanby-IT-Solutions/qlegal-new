@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, inArray } from "drizzle-orm"
+import { and, desc, eq, inArray, sql } from "drizzle-orm"
 
 import { paymentIntents, paymentRefundAttempts, paymentRefundRequests } from "@repo/db/schema"
 
@@ -86,6 +86,7 @@ export type PaymentRefundRequestDto = {
 	paymentIntentId: string
 	appointmentId: string | null
 	reason: string
+	amountPhp: number
 	requestedByUserId: string
 	status: RefundRequestRow["status"]
 	approvedByUserId: string | null
@@ -121,6 +122,7 @@ export class PaymentRefundService {
 			paymentIntentId: request.paymentIntentId,
 			appointmentId: request.appointmentId,
 			reason: request.reason,
+			amountPhp: request.amountPhp > 0 ? request.amountPhp : intent.amount,
 			requestedByUserId: request.requestedByUserId,
 			status: request.status,
 			approvedByUserId: request.approvedByUserId,
@@ -136,6 +138,102 @@ export class PaymentRefundService {
 			createdAt: request.createdAt.toISOString(),
 			updatedAt: request.updatedAt.toISOString(),
 		}
+	}
+
+	/** Sum of succeeded refund/reversal attempts for an intent. */
+	private async sumSucceededRefundAttemptPhp(paymentIntentId: string): Promise<number> {
+		const [row] = await db
+			.select({
+				total: sql<number>`coalesce(sum(${paymentRefundAttempts.amountPhp}), 0)`,
+			})
+			.from(paymentRefundAttempts)
+			.where(
+				and(
+					eq(paymentRefundAttempts.paymentIntentId, paymentIntentId),
+					eq(paymentRefundAttempts.status, "succeeded")
+				)
+			)
+		return Math.floor(Number(row?.total ?? 0))
+	}
+
+	/** Open refund requests that reserve refundable capacity on the original payment. */
+	private async sumOpenRefundRequestPhp(
+		paymentIntentId: string,
+		excludeRequestId?: string
+	): Promise<number> {
+		const rows = await db
+			.select({ amountPhp: paymentRefundRequests.amountPhp, id: paymentRefundRequests.id })
+			.from(paymentRefundRequests)
+			.where(
+				and(
+					eq(paymentRefundRequests.paymentIntentId, paymentIntentId),
+					inArray(paymentRefundRequests.status, ["pending_approval", "processing"])
+				)
+			)
+		return rows
+			.filter(r => !excludeRequestId || r.id !== excludeRequestId)
+			.reduce((sum, r) => sum + Math.max(0, Math.floor(r.amountPhp)), 0)
+	}
+
+	private async resolveRefundAmountPhp(input: {
+		intent: PaymentRow
+		amountPhp?: number
+		refundRequestId?: string
+	}): Promise<number> {
+		const requested =
+			typeof input.amountPhp === "number" && input.amountPhp > 0
+				? Math.floor(input.amountPhp)
+				: Math.floor(input.intent.amount)
+		if (requested <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "Refund amount must be positive" })
+		}
+		if (requested > input.intent.amount) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Refund amount exceeds the original payment",
+			})
+		}
+
+		const alreadyRefunded = await this.sumSucceededRefundAttemptPhp(input.intent.id)
+		const openReserved = await this.sumOpenRefundRequestPhp(
+			input.intent.id,
+			input.refundRequestId
+		)
+		const remaining = Math.max(0, input.intent.amount - alreadyRefunded - openReserved)
+		if (requested > remaining) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Only ₱${remaining.toLocaleString("en-PH")} remains refundable on this payment`,
+			})
+		}
+		return requested
+	}
+
+	private async markIntentAfterSuccessfulRefund(input: {
+		intent: PaymentRow
+		reason: string
+		refundAmountPhp: number
+		now: Date
+	}): Promise<PaymentRow> {
+		const alreadyRefunded = await this.sumSucceededRefundAttemptPhp(input.intent.id)
+		const fullyRefunded = alreadyRefunded >= input.intent.amount
+		if (!fullyRefunded) {
+			return input.intent
+		}
+		const [updated] = await db
+			.update(paymentIntents)
+			.set({
+				status: "refunded",
+				refundedAt: input.now,
+				refundReason: input.reason,
+				settlementStatus: "not_applicable",
+				settlementDueAt: null,
+				updatedAt: input.now,
+			})
+			.where(eq(paymentIntents.id, input.intent.id))
+			.returning()
+		if (!updated) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
+		}
+		return updated
 	}
 
 	private async assertRefundablePayment(intent: PaymentRow): Promise<void> {
@@ -242,6 +340,11 @@ export class PaymentRefundService {
 			return null
 		}
 
+		const amountPhp = await this.resolveRefundAmountPhp({
+			intent: input.paymentIntent,
+			amountPhp: input.amountPhp,
+		})
+
 		const [existing] = await db
 			.select()
 			.from(paymentRefundRequests)
@@ -253,7 +356,9 @@ export class PaymentRefundService {
 			)
 			.limit(1)
 		if (existing) {
-			return this.shapeRefundRequest(existing, input.paymentIntent)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "A refund is already pending for this payment",
+			})
 		}
 
 		const now = new Date()
@@ -262,7 +367,8 @@ export class PaymentRefundService {
 			.values({
 				paymentIntentId: input.paymentIntent.id,
 				appointmentId: null,
-				reason: `QLegal Wallet refund (${input.amountPhp} PHP)`,
+				reason: `QLegal Wallet refund (${amountPhp} PHP)`,
+				amountPhp,
 				appointmentStatusBeforeCancel: null,
 				requestedByUserId: input.clientUserId,
 				status: "pending_approval",
@@ -300,6 +406,7 @@ export class PaymentRefundService {
 			return this.shapeRefundRequest(existing, input.paymentIntent)
 		}
 
+		const amountPhp = Math.floor(input.paymentIntent.amount)
 		const now = new Date()
 		const [request] = await db
 			.insert(paymentRefundRequests)
@@ -307,6 +414,7 @@ export class PaymentRefundService {
 				paymentIntentId: input.paymentIntent.id,
 				appointmentId: input.appointmentId,
 				reason: "Appointment cancelled by client",
+				amountPhp,
 				appointmentStatusBeforeCancel: input.appointmentStatusBeforeCancel,
 				requestedByUserId: input.clientUserId,
 				status: "pending_approval",
@@ -492,12 +600,18 @@ export class PaymentRefundService {
 			.where(eq(paymentRefundRequests.id, input.requestId))
 
 		try {
+			const refundAmountPhp = await this.resolveRefundAmountPhp({
+				intent: row.intent,
+				amountPhp: row.request.amountPhp,
+				refundRequestId: row.request.id,
+			})
 			const outcome = await this.executeRefund({
 				intent: row.intent,
 				reason: row.request.reason,
 				actorUserId: input.actorUserId,
 				trigger: "admin_approved_request",
 				refundRequestId: row.request.id,
+				amountPhp: refundAmountPhp,
 			})
 			const finalStatus =
 				outcome.attemptStatus === "succeeded"
@@ -575,9 +689,17 @@ export class PaymentRefundService {
 		actorUserId: string
 		trigger: "admin_direct" | "admin_approved_request"
 		refundRequestId?: string
+		amountPhp?: number
 	}): Promise<RefundExecutionResult> {
+		const amountPhp = await this.resolveRefundAmountPhp({
+			intent: input.intent,
+			amountPhp: input.amountPhp,
+			refundRequestId: input.refundRequestId,
+		})
+		const refundInput = { ...input, amountPhp }
+
 		if (input.intent.provider === "visa_src") {
-			return this.executeVisaSrcRefund(input)
+			return this.executeVisaSrcRefund(refundInput)
 		}
 
 		if (!this.tlpe.isConfigured()) {
@@ -586,15 +708,17 @@ export class PaymentRefundService {
 
 		const transactionId = await this.resolveRefundableTlpeTransactionId(input.intent)
 		const plan = await this.resolveTlpeUndoPlan(input.intent, transactionId)
-		const preferred = plan.preferred
-		const alternate = plan.alternate
+		const isPartial = amountPhp < input.intent.amount
+		/** Partial undos must use refund; full reversals are only valid for the whole capture. */
+		const preferred = isPartial ? ("refund" as const) : plan.preferred
+		const alternate = preferred === "reversal" ? ("refund" as const) : ("reversal" as const)
 
-		const first = await this.callTlpeUndo(preferred, transactionId, input.reason)
+		const first = await this.callTlpeUndo(preferred, transactionId, input.reason, amountPhp)
 		let result = first
 		let second: TlpeUndoPaymentResult | null = null
 
-		if (!first.succeeded && !first.pending) {
-			second = await this.callTlpeUndo(alternate, transactionId, input.reason)
+		if (!first.succeeded && !first.pending && !isPartial) {
+			second = await this.callTlpeUndo(alternate, transactionId, input.reason, amountPhp)
 			if (second.succeeded || second.pending) {
 				result = second
 			}
@@ -616,7 +740,7 @@ export class PaymentRefundService {
 				paymentIntentId: input.intent.id,
 				refundRequestId: input.refundRequestId ?? null,
 				kind: attempt.kind,
-				amountPhp: input.intent.amount,
+				amountPhp,
 				reason: input.reason,
 				tlpeTransactionId: transactionId,
 				tlpeStatusCode: attempt.undo.statusCode,
@@ -635,7 +759,7 @@ export class PaymentRefundService {
 				this.log.warn(
 					`TLPE undo failed for intent ${input.intent.id}; completing local dev refund fallback`
 				)
-				return this.completeLocalDevRefund(input, transactionId, first, second)
+				return this.completeLocalDevRefund(refundInput, transactionId, first, second)
 			}
 			throw new ORPCError("BAD_REQUEST", {
 				message: `${formatTlpeUndoFailureMessage(preferred, first, second)}${
@@ -647,21 +771,12 @@ export class PaymentRefundService {
 		}
 
 		if (result.succeeded) {
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					status: "refunded",
-					refundedAt: now,
-					refundReason: input.reason,
-					settlementStatus: "not_applicable",
-					settlementDueAt: null,
-					updatedAt: now,
-				})
-				.where(eq(paymentIntents.id, input.intent.id))
-				.returning()
-			if (!updated) {
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
-			}
+			const updated = await this.markIntentAfterSuccessfulRefund({
+				intent: input.intent,
+				reason: input.reason,
+				refundAmountPhp: amountPhp,
+				now,
+			})
 			return this.finalizeRefundExecution({
 				intent: updated,
 				attemptStatus: "succeeded",
@@ -686,6 +801,7 @@ export class PaymentRefundService {
 		actorUserId: string
 		trigger: "admin_direct" | "admin_approved_request"
 		refundRequestId?: string
+		amountPhp: number
 	}): Promise<RefundExecutionResult> {
 		await this.assertRefundablePayment(input.intent)
 		if (!this.visaSrc.isEnabled()) {
@@ -694,10 +810,11 @@ export class PaymentRefundService {
 			})
 		}
 
+		const amountPhp = input.amountPhp
 		const acquirerReference = this.resolveVisaSrcAcquirerReference(input.intent)
 		const refund = await this.visaSrc.refundPayment({
 			intentId: input.intent.id,
-			amountPhp: input.intent.amount,
+			amountPhp,
 			acquirerReference,
 			reason: input.reason,
 		})
@@ -708,7 +825,7 @@ export class PaymentRefundService {
 			paymentIntentId: input.intent.id,
 			refundRequestId: input.refundRequestId ?? null,
 			kind: "refund",
-			amountPhp: input.intent.amount,
+			amountPhp,
 			reason: input.reason,
 			tlpeTransactionId: acquirerReference ?? input.intent.id,
 			tlpeStatusCode: attemptStatus === "succeeded" ? "OK" : "FAILED",
@@ -724,23 +841,12 @@ export class PaymentRefundService {
 				this.log.warn(
 					`Visa SRC refund failed for intent ${input.intent.id}; completing local dev refund fallback`
 				)
-				const [updated] = await db
-					.update(paymentIntents)
-					.set({
-						status: "refunded",
-						refundedAt: now,
-						refundReason: input.reason,
-						settlementStatus: "not_applicable",
-						settlementDueAt: null,
-						updatedAt: now,
-					})
-					.where(eq(paymentIntents.id, input.intent.id))
-					.returning()
-				if (!updated) {
-					throw new ORPCError("INTERNAL_SERVER_ERROR", {
-						message: "Failed to update payment intent",
-					})
-				}
+				const updated = await this.markIntentAfterSuccessfulRefund({
+					intent: input.intent,
+					reason: input.reason,
+					refundAmountPhp: amountPhp,
+					now,
+				})
 				return this.finalizeRefundExecution({
 					intent: updated,
 					attemptStatus: "succeeded",
@@ -754,21 +860,12 @@ export class PaymentRefundService {
 			})
 		}
 
-		const [updated] = await db
-			.update(paymentIntents)
-			.set({
-				status: "refunded",
-				refundedAt: now,
-				refundReason: input.reason,
-				settlementStatus: "not_applicable",
-				settlementDueAt: null,
-				updatedAt: now,
-			})
-			.where(eq(paymentIntents.id, input.intent.id))
-			.returning()
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
-		}
+		const updated = await this.markIntentAfterSuccessfulRefund({
+			intent: input.intent,
+			reason: input.reason,
+			refundAmountPhp: amountPhp,
+			now,
+		})
 		return this.finalizeRefundExecution({
 			intent: updated,
 			attemptStatus: "succeeded",
@@ -803,17 +900,12 @@ export class PaymentRefundService {
 					})
 					.where(eq(paymentRefundAttempts.id, attempt.id))
 
-				await db
-					.update(paymentIntents)
-					.set({
-						status: "refunded",
-						refundedAt: now,
-						refundReason: attempt.reason,
-						settlementStatus: "not_applicable",
-						settlementDueAt: null,
-						updatedAt: now,
-					})
-					.where(eq(paymentIntents.id, intent.id))
+				await this.markIntentAfterSuccessfulRefund({
+					intent,
+					reason: attempt.reason,
+					refundAmountPhp: attempt.amountPhp,
+					now,
+				})
 
 				if (attempt.refundRequestId) {
 					await db
@@ -881,9 +973,14 @@ export class PaymentRefundService {
 	private async callTlpeUndo(
 		kind: "reversal" | "refund",
 		transactionId: string,
-		reason: string
+		reason: string,
+		amountPhp?: number
 	): Promise<TlpeUndoPaymentResult> {
-		const payload = { transactionId, reason }
+		const payload = {
+			transactionId,
+			reason,
+			...(typeof amountPhp === "number" ? { amountPhp } : {}),
+		}
 		return kind === "reversal"
 			? this.tlpe.reversePayment(payload)
 			: this.tlpe.refundPayment(payload)
@@ -896,6 +993,7 @@ export class PaymentRefundService {
 			actorUserId: string
 			trigger: "admin_direct" | "admin_approved_request"
 			refundRequestId?: string
+			amountPhp: number
 		},
 		transactionId: string,
 		first: TlpeUndoPaymentResult,
@@ -912,7 +1010,7 @@ export class PaymentRefundService {
 			paymentIntentId: input.intent.id,
 			refundRequestId: input.refundRequestId ?? null,
 			kind: "refund",
-			amountPhp: input.intent.amount,
+			amountPhp: input.amountPhp,
 			reason: input.reason,
 			tlpeTransactionId: transactionId,
 			tlpeStatusCode: "LOCAL.DEV",
@@ -923,21 +1021,12 @@ export class PaymentRefundService {
 			createdAt: now,
 		})
 
-		const [updated] = await db
-			.update(paymentIntents)
-			.set({
-				status: "refunded",
-				refundedAt: now,
-				refundReason: input.reason,
-				settlementStatus: "not_applicable",
-				settlementDueAt: null,
-				updatedAt: now,
-			})
-			.where(eq(paymentIntents.id, input.intent.id))
-			.returning()
-		if (!updated) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to update payment intent" })
-		}
+		const updated = await this.markIntentAfterSuccessfulRefund({
+			intent: input.intent,
+			reason: input.reason,
+			refundAmountPhp: input.amountPhp,
+			now,
+		})
 		return this.finalizeRefundExecution({
 			intent: updated,
 			attemptStatus: "succeeded",

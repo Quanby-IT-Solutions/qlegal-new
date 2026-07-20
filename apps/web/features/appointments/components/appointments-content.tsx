@@ -244,12 +244,14 @@ export function AppointmentsContent() {
 
 	function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
 		if (!cancelTarget) return
+		const cancelledId = cancelTarget
 		cancelAppointment.mutate(
-			{ id: cancelTarget, reason: payload.reason, reasonCode: payload.reasonCode },
+			{ id: cancelledId, reason: payload.reason, reasonCode: payload.reasonCode },
 			{
 				onSuccess: () => {
 					toast.success("Appointment cancelled")
-					setActiveTab("cancelled")
+					// Stay on the current tab so other open appointments do not disappear
+					// from the calendar (jumping to "cancelled" made it look like siblings vanished).
 					setCancelTarget(null)
 				},
 				onError: err => {
@@ -420,7 +422,11 @@ export function AppointmentsContent() {
 				onOpenChange={open => {
 					if (!open) setCancelTarget(null)
 				}}
-				appointmentId={cancelTarget ?? ""}
+				appointmentTitle={(() => {
+					const target = appointments.find(a => a.id === cancelTarget)
+					if (!target) return undefined
+					return `${target.clientName} · ${target.title}`
+				})()}
 				onConfirm={handleCancelConfirm}
 				cancelMode
 			/>

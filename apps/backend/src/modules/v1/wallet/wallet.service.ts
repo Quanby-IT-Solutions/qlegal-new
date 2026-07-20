@@ -567,31 +567,23 @@ export class WalletService {
 			)
 			.orderBy(asc(clientWalletLedger.createdAt))
 
-		/** Full-intent refunds only: credits never drawn down. */
-		const refundable = credits.filter(
-			c =>
-				c.remainingPhp !== null &&
-				c.remainingPhp !== undefined &&
-				c.remainingPhp === c.amountPhp &&
-				c.paymentIntentId
-		)
-
+		/** Draw down remaining credit (including partial leftovers after quote apply). */
 		let remaining = requestedPhp
 		const allocations: Array<{ credit: LedgerRow; take: number }> = []
-		for (const credit of refundable) {
+		for (const credit of credits) {
 			if (remaining <= 0) break
-			const take = Math.min(credit.remainingPhp!, remaining)
-			if (take !== credit.amountPhp) {
-				continue
-			}
+			const available = credit.remainingPhp ?? 0
+			if (available <= 0 || !credit.paymentIntentId) continue
+			const take = Math.min(available, remaining)
+			if (take <= 0) continue
 			allocations.push({ credit, take })
 			remaining -= take
 		}
 
-		if (remaining > 0) {
+		if (remaining > 0 || allocations.length === 0) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"Some wallet balance was already used toward a quote and cannot be refunded to the original payment method. Use the remaining balance on a quote, or request a refund of unused credits only.",
+					"Not enough refundable wallet credit for that amount. Some balance may already be pending refund or no longer linked to an original payment.",
 			})
 		}
 
@@ -622,6 +614,7 @@ export class WalletService {
 			}
 			refundRequestIds.push(request.id)
 
+			const creditRemaining = credit.remainingPhp ?? 0
 			await db.transaction(async tx => {
 				await this.appendLedgerTx(tx, {
 					userId: ctx.userId!,
@@ -630,11 +623,11 @@ export class WalletService {
 					paymentIntentId: intent.id,
 					refundRequestId: request.id,
 					sourceLedgerId: credit.id,
-					metadata: { reserved: true },
+					metadata: { reserved: true, requestedPhp: take },
 				})
 				await tx
 					.update(clientWalletLedger)
-					.set({ remainingPhp: 0 })
+					.set({ remainingPhp: Math.max(0, creditRemaining - take) })
 					.where(eq(clientWalletLedger.id, credit.id))
 			})
 		}
@@ -728,9 +721,15 @@ export class WalletService {
 				metadata: { restoredFrom: pending[0]!.id },
 			})
 			if (pending[0]!.sourceLedgerId) {
+				const [src] = await tx
+					.select()
+					.from(clientWalletLedger)
+					.where(eq(clientWalletLedger.id, pending[0]!.sourceLedgerId))
+					.limit(1)
+				const currentRemaining = src?.remainingPhp ?? 0
 				await tx
 					.update(clientWalletLedger)
-					.set({ remainingPhp: restorePhp })
+					.set({ remainingPhp: currentRemaining + restorePhp })
 					.where(eq(clientWalletLedger.id, pending[0]!.sourceLedgerId))
 			}
 		})
