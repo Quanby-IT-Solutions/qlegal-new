@@ -200,6 +200,23 @@ export const env = createEnv({
 		 */
 		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: z.enum(["true", "false"]).optional(),
 
+		/**
+		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
+		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
+		 */
+		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+
+		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
+		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
+		DOCUSIGN_USER_ID: z.string().optional(),
+		DOCUSIGN_ACCOUNT_ID: z.string().optional(),
+		/** OAuth host only: account-d.docusign.com (demo) or account.docusign.com (prod). */
+		DOCUSIGN_OAUTH_BASE_PATH: z.string().default("account-d.docusign.com"),
+		DOCUSIGN_PRIVATE_KEY_PATH: z.string().optional(),
+		/** PEM with `\n` newlines when not using DOCUSIGN_PRIVATE_KEY_PATH. */
+		DOCUSIGN_PRIVATE_KEY: z.string().optional(),
+		DOCUSIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
+
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
 		DOCONCHAIN_API_URL: z.string().url().optional(),
 		DOCONCHAIN_APP_URL: z.string().url().optional(),
@@ -455,6 +472,42 @@ export function doconchainOrgEmailFallback(): string | undefined {
 /** Local-only escape hatch when DocOnChain token mint is down but you still want QuickSign UI flows. */
 export function doconchainDevMockOnFailure(): boolean {
 	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
+}
+
+export function docusignConfigured(): boolean {
+	const integrationKey = env.DOCUSIGN_INTEGRATION_KEY?.trim()
+	const userId = env.DOCUSIGN_USER_ID?.trim()
+	const hasKeyPath = Boolean(env.DOCUSIGN_PRIVATE_KEY_PATH?.trim())
+	const hasKeyPem = Boolean(env.DOCUSIGN_PRIVATE_KEY?.trim())
+	return Boolean(integrationKey && userId && (hasKeyPath || hasKeyPem))
+}
+
+/** Browser return URL after DocuSign embedded sender/recipient views. */
+export function docusignEmbeddedReturnUrl(opts?: {
+	kind?: "plot" | "sign"
+	projectId?: string
+	meetingId?: string
+	documentId?: string
+}): string {
+	const explicit = env.DOCUSIGN_EMBEDDED_RETURN_URL?.trim()
+	if (explicit) return explicit
+
+	const base = publicAppUrl()
+	const params = new URLSearchParams()
+	params.set("kind", opts?.kind ?? "plot")
+	if (opts?.projectId?.trim()) params.set("projectId", opts.projectId.trim())
+	if (opts?.meetingId?.trim()) params.set("meetingId", opts.meetingId.trim())
+	if (opts?.documentId?.trim()) params.set("documentId", opts.documentId.trim())
+	return `${base}/quicksign/docusign-return?${params.toString()}`
+}
+
+/**
+ * IEN live (not pre-signed) uses DocuSign when configured.
+ * Pre-signed always stays on DocOnChain.
+ */
+export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
+	if (signingMode === "pre_signed") return false
+	return env.DOCUMENT_SIGNING_PROVIDER === "docusign" && docusignConfigured()
 }
 
 export type Env = typeof env

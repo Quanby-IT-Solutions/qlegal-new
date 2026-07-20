@@ -331,6 +331,16 @@ function createService() {
 		scheduleArchiveToS3: jest.fn(),
 		probeQuicksignNotarizedPdfReady: jest.fn().mockResolvedValue(false),
 	}
+	const docusign = {
+		isConfigured: jest.fn().mockReturnValue(false),
+		createDraftEnvelopeFromPdf: jest.fn(),
+		updateDraftSigners: jest.fn(),
+		createSenderView: jest.fn(),
+		createRecipientView: jest.fn(),
+		sendEnvelope: jest.fn(),
+		getEnvelopeStatus: jest.fn(),
+		downloadCombinedPdf: jest.fn(),
+	}
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
@@ -350,6 +360,7 @@ function createService() {
 		files as never,
 		dc as never,
 		doconchainProvision as never,
+		docusign as never,
 		email as never,
 		events as never,
 		appointments as never,

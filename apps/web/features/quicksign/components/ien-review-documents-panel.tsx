@@ -283,8 +283,9 @@ export function IenReviewDocumentsPanel({
 				<div
 					className={
 						rows.length > 1
-							? "grid gap-4 md:grid-cols-2 xl:grid-cols-2"
-							: "grid grid-cols-1 gap-4"
+							? "grid gap-4 md:grid-cols-2"
+							: // Match one column of the 2-col layout so a lone card doesn't stretch full width
+								"w-full max-w-xl"
 					}
 				>
 					{rows.map(row => (

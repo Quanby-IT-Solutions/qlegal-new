@@ -16,6 +16,10 @@ import {
 	navigateDoconchainTab,
 	openDoconchainPendingTab,
 } from "@/features/appointments/lib/open-doconchain-plot-window"
+import {
+	DOCUSIGN_EMBEDDED_RETURN_MESSAGE,
+	type DocusignEmbeddedReturnMessage,
+} from "@/features/quicksign/components/docusign-embedded-return-client"
 
 import { useAppointmentAttachmentsQuery } from "./meeting.hooks"
 
@@ -26,6 +30,18 @@ const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
+
+function popupReturnedFromDocusign(win: Window): boolean {
+	try {
+		const href = win.location.href
+		return (
+			href.includes("/quicksign/docusign-return") ||
+			(href.includes("/appointments") && !href.includes("/appointments/"))
+		)
+	} catch {
+		return false
+	}
+}
 
 export function useMeetingPlotting(meetingId: string) {
 	const queryClient = useQueryClient()
@@ -42,6 +58,7 @@ export function useMeetingPlotting(meetingId: string) {
 	const plotPopupWindowRef = React.useRef<Window | null>(null)
 	const plotPopupOpenedAtRef = React.useRef(0)
 	const plotRequestInFlightRef = React.useRef(false)
+	const autoConfirmInFlightRef = React.useRef(false)
 
 	async function fetchPlotLinkWithRetry(documentId: string): Promise<unknown> {
 		const maxAttempts = 2
@@ -58,7 +75,7 @@ export function useMeetingPlotting(meetingId: string) {
 				const msg = getOrpcMutationErrorMessage(e, "")
 				const retryable =
 					attempt < maxAttempts - 1 &&
-					/DocOnChain|plot|signing project|API workspace|API-integrated/i.test(msg)
+					/DocOnChain|DocuSign|plot|signing project|API workspace|API-integrated/i.test(msg)
 				if (!retryable) throw e
 				await new Promise(resolve => setTimeout(resolve, 1200))
 			}
@@ -107,6 +124,52 @@ export function useMeetingPlotting(meetingId: string) {
 		[meetingId, queryClient]
 	)
 
+	const confirmPlotForDocument = React.useCallback(
+		async (documentId: string): Promise<boolean> => {
+			setIsConfirmingPlot(true)
+			try {
+				await (orpcClient as any).session.markMeetingDocumentPlotComplete({
+					meetingId,
+					documentId,
+				})
+				await refetchDocumentSigners(documentId)
+				await queryClient.invalidateQueries({
+					queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
+				})
+				toast.success("Signature fields saved. Signers can now sign in order.")
+				return true
+			} catch (e) {
+				toast.error(getOrpcMutationErrorMessage(e, "Could not confirm plotting."))
+				plotMarkTriggeredRef.current = false
+				return false
+			} finally {
+				setIsConfirmingPlot(false)
+				setPlotConfirmDocumentId(null)
+			}
+		},
+		[meetingId, queryClient, refetchDocumentSigners]
+	)
+
+	const finishPlotAfterDocuSignReturn = React.useCallback(
+		async (documentId: string) => {
+			if (plotMarkTriggeredRef.current || autoConfirmInFlightRef.current) return
+			if (plotPopupDocumentIdRef.current && plotPopupDocumentIdRef.current !== documentId) return
+			plotMarkTriggeredRef.current = true
+			autoConfirmInFlightRef.current = true
+			clearPlotWatchers()
+			plotPopupDocumentIdRef.current = null
+			try {
+				const ok = await confirmPlotForDocument(documentId)
+				if (!ok) {
+					setPlotConfirmDocumentId(documentId)
+				}
+			} finally {
+				autoConfirmInFlightRef.current = false
+			}
+		},
+		[clearPlotWatchers, confirmPlotForDocument]
+	)
+
 	const tryOpenPlotConfirmDialog = React.useCallback(
 		(documentId: string) => {
 			if (plotMarkTriggeredRef.current) return
@@ -116,6 +179,12 @@ export function useMeetingPlotting(meetingId: string) {
 			if (elapsed < POPUP_MIN_OPEN_MS) return
 
 			const win = plotPopupWindowRef.current
+			if (win && !win.closed && popupReturnedFromDocusign(win)) {
+				closeDoconchainTab(win)
+				void finishPlotAfterDocuSignReturn(documentId)
+				return
+			}
+
 			if (win && !win.closed) return
 
 			plotMarkTriggeredRef.current = true
@@ -123,8 +192,23 @@ export function useMeetingPlotting(meetingId: string) {
 			setPlotConfirmDocumentId(documentId)
 			plotPopupDocumentIdRef.current = null
 		},
-		[clearPlotWatchers]
+		[clearPlotWatchers, finishPlotAfterDocuSignReturn]
 	)
+
+	React.useEffect(() => {
+		const onMessage = (event: MessageEvent) => {
+			if (event.origin !== window.location.origin) return
+			const data = event.data as DocusignEmbeddedReturnMessage | null
+			if (!data || data.type !== DOCUSIGN_EMBEDDED_RETURN_MESSAGE) return
+			if (data.kind !== "plot") return
+			if (data.meetingId && data.meetingId !== meetingId) return
+			const documentId = data.documentId ?? plotPopupDocumentIdRef.current
+			if (!documentId) return
+			void finishPlotAfterDocuSignReturn(documentId)
+		}
+		window.addEventListener("message", onMessage)
+		return () => window.removeEventListener("message", onMessage)
+	}, [finishPlotAfterDocuSignReturn, meetingId])
 
 	const openDoconchainPlotting = React.useCallback(
 		async (documentId: string, pendingTab: Window) => {
@@ -151,7 +235,7 @@ export function useMeetingPlotting(meetingId: string) {
 
 				if (!link) {
 					closeDoconchainTab(pendingTab)
-					toast.error("Could not load the DocOnChain plotter link.")
+					toast.error("Could not load the signature plotter link.")
 					return
 				}
 
@@ -181,8 +265,7 @@ export function useMeetingPlotting(meetingId: string) {
 				}
 			} catch (e) {
 				closeDoconchainTab(pendingTab)
-				const message = getOrpcMutationErrorMessage(e, "Could not open DocOnChain plotting.")
-				toast.error(message)
+				toast.error(getOrpcMutationErrorMessage(e, "Could not open signature plotting."))
 			} finally {
 				plotRequestInFlightRef.current = false
 				setPlottingDocumentId(null)
@@ -215,26 +298,8 @@ export function useMeetingPlotting(meetingId: string) {
 			setPlotConfirmDocumentId(null)
 			return
 		}
-
-		setIsConfirmingPlot(true)
-		try {
-			await (orpcClient as any).session.markMeetingDocumentPlotComplete({
-				meetingId,
-				documentId,
-			})
-			await refetchDocumentSigners(documentId)
-			await queryClient.invalidateQueries({
-				queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
-			})
-			toast.success("Signature fields saved. Signers can now sign in order.")
-		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e, "Could not confirm plotting."))
-			plotMarkTriggeredRef.current = false
-		} finally {
-			setIsConfirmingPlot(false)
-			setPlotConfirmDocumentId(null)
-		}
-	}, [meetingId, plotConfirmDocumentId, refetchDocumentSigners])
+		await confirmPlotForDocument(documentId)
+	}, [confirmPlotForDocument, meetingId, plotConfirmDocumentId])
 
 	const isPlottingPending = Boolean(plottingDocumentId)
 

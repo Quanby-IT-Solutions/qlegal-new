@@ -62,7 +62,7 @@ function reviewInitiatedStorageKey(reviewRequestId: string) {
 function MultiDocBadge({ totalDocuments }: { totalDocuments: number }) {
 	return (
 		<Badge variant="outline" className="mt-2 text-xs font-normal">
-			{totalDocuments} documents
+			{totalDocuments} document{totalDocuments === 1 ? "" : "s"}
 		</Badge>
 	)
 }
@@ -245,7 +245,9 @@ export function StepPlotFields({
 			<Card
 				className={
 					showReviewDocumentsPanel
-						? "w-full"
+						? multiDocReview
+							? "w-full"
+							: "mx-auto w-full max-w-xl"
 						: ienFromReview
 							? "mx-auto w-full max-w-4xl"
 							: "mx-auto max-w-lg"

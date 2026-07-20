@@ -22,6 +22,7 @@ import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
+import { DocusignModule } from "./services/docusign/docusign.module"
 import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
 import { EmailVerifiedGuard } from "./shared/guards/email-verified.guard"
@@ -49,6 +50,7 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		MetricsModule,
 		SessionModule,
 		DoconchainModule,
+		DocusignModule,
 		LmsModule,
 		ScRegistryModule,
 		// oRPC setup
