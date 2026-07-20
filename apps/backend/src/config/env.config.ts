@@ -502,7 +502,7 @@ export function docusignEmbeddedReturnUrl(opts?: {
 }
 
 /**
- * IEN live (not pre-signed) uses DocuSign when configured.
+ * Live IEN + REN (not pre-signed) use DocuSign when configured.
  * Pre-signed always stays on DocOnChain.
  */
 export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {

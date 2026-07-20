@@ -1893,7 +1893,67 @@ export class MeetingSignersService {
 			throw new ORPCError("NOT_FOUND", { message: "You are not assigned to sign this document" })
 		}
 
-		if (row.status === "signed") {
+		let signerStatus = row.status
+		if (signerStatus === "signed") {
+			return { ok: true }
+		}
+
+		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
+		const projectUuid = qs?.doconchainProjectUuid?.trim()
+
+		if (projectUuid && qs && usesDocusignForLiveSigning(qs.signingMode)) {
+			try {
+				await this.syncMeetingSignaturesFromDocusign(
+					apt.id,
+					documentId,
+					projectUuid,
+					apt.enpUserId
+				)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(`Post-sign DocuSign sync skipped: ${msg.slice(0, 120)}`)
+			}
+			const [syncedRow] = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(eq(meetingSignatureRequests.id, row.id))
+				.limit(1)
+			if (syncedRow?.status === "signed") {
+				signerStatus = "signed"
+			}
+		}
+
+		if (signerStatus === "signed") {
+			const signerRows = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, apt.id),
+						eq(meetingSignatureRequests.documentFileObjectId, documentId)
+					)
+				)
+			const allSigned = signerRows.length > 0 && signerRows.every(r => r.status === "signed")
+			if (allSigned && qs?.id) {
+				const now = new Date()
+				if (qs.status !== "completed") {
+					await db
+						.update(quicksignProjects)
+						.set({ status: "completed", completedAt: now, updatedAt: now })
+						.where(eq(quicksignProjects.id, qs.id))
+				}
+				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(qs.id)
+				this.notarizedArchive.scheduleArchiveToS3(qs.id)
+			}
+			this.markDcSignerSyncRan(apt.id, documentId)
+			await this.emitMeetingSigningUpdated(apt.id, documentId)
+			this.scheduleProgressiveEnbSync(apt.id, documentId)
+			if (allSigned) {
+				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(apt.id).catch(e => {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`IEN finalize after ENP seal appointment=${apt.id}: ${msg.slice(0, 200)}`)
+				})
+			}
 			return { ok: true }
 		}
 
@@ -1903,8 +1963,6 @@ export class MeetingSignersService {
 			.set({ status: "signed", signedAt: now, updatedAt: now })
 			.where(eq(meetingSignatureRequests.id, row.id))
 
-		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
-		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		if (projectUuid && qs && presignedHasDoconchainProject(qs)) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
