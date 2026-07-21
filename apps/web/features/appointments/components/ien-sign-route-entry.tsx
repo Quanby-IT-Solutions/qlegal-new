@@ -237,10 +237,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		? // Doc 2+ (presence already open): no second ack screen — auto-record below.
 			// First visit: checkbox on the presence gate unlocks liveness + location.
 			enpPresenceSatisfied
-				? true
-				: enpMustConfirmOnSignPage
-					? acknowledged
-					: userAttested || acknowledged
+			? true
+			: enpMustConfirmOnSignPage
+				? acknowledged
+				: userAttested || acknowledged
 		: userAttested || acknowledged
 
 	// Restore checkbox after HyperVerge full-page redirect (sessionStorage only).
@@ -590,9 +590,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 							role,
 							notarizationType: apt?.notarizationType ?? "acknowledgment",
 							attestationText,
-							acknowledged: enpMustConfirmOnSignPage
-								? acknowledged
-								: userAttested || acknowledged,
+							acknowledged: enpMustConfirmOnSignPage ? acknowledged : userAttested || acknowledged,
 							onAcknowledgedChange,
 							alreadyRecorded: enpMustConfirmOnSignPage ? false : userAttested,
 							disabled: recordAttestation.isPending || resolveSignUrl.isPending,
