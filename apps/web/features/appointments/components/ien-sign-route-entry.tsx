@@ -63,34 +63,6 @@ function ienSignRedirectLockKey(
 	return `qlegal:ien-sign-redirect:${appointmentId}:${documentFileId}:${role}`
 }
 
-/** Survives HyperVerge redirect so the acknowledgment checkbox stays checked. */
-function ienAttestAckStorageKey(
-	appointmentId: string,
-	documentFileId: string,
-	role: IenAttestationRole
-) {
-	return `qlegal:ien-attest-ack:${appointmentId}:${documentFileId || "_"}:${role}`
-}
-
-function readIenAttestAck(storageKey: string): boolean {
-	if (typeof sessionStorage === "undefined") return false
-	try {
-		return sessionStorage.getItem(storageKey) === "1"
-	} catch {
-		return false
-	}
-}
-
-function writeIenAttestAck(storageKey: string, acknowledged: boolean) {
-	if (typeof sessionStorage === "undefined") return
-	try {
-		if (acknowledged) sessionStorage.setItem(storageKey, "1")
-		else sessionStorage.removeItem(storageKey)
-	} catch {
-		/* private mode / quota */
-	}
-}
-
 function hasActiveIenSignRedirectLock(lockKey: string): boolean {
 	if (typeof sessionStorage === "undefined") return false
 	const raw = sessionStorage.getItem(lockKey)
@@ -145,10 +117,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		{ pollWhileSigning: role !== "principal" }
 	)
 
-	const ackStorageKey = React.useMemo(
-		() => ienAttestAckStorageKey(appointmentId, documentFileId, role),
-		[appointmentId, documentFileId, role]
-	)
+	/** Remote / non–in-person only — in-person uses liveness + location instead of a checkbox. */
 	const [acknowledged, setAcknowledged] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [redirecting, setRedirecting] = React.useState(false)
@@ -230,37 +199,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return attestations.some(a => a.role === role && a.userId === userId)
 	}, [attestations, role, userId])
 
-	const enpMustConfirmOnSignPage = role === "enp"
-	// Checkbox counts as ready so doc 2+ (presence already verified) can record + open DocOnChain.
-	// ENP always re-confirms via checkbox; principal/witness also need the checkbox to unlock redirect
-	// before the server attestation row exists.
-	const attestationSatisfied = enpMustConfirmOnSignPage
-		? acknowledged
-		: userAttested || acknowledged
+	// In-person: presence (liveness + location) is the gate; attestation is auto-recorded.
+	// Remote: still requires the notarial statement checkbox.
+	const attestationSatisfied = isInPersonQuickSign ? true : userAttested || acknowledged
 
-	// Restore checkbox after HyperVerge full-page redirect (sessionStorage only).
-	// ENP always re-confirms on this page even if attestation was saved at meeting setup.
-	React.useLayoutEffect(() => {
-		if (userAttested && !enpMustConfirmOnSignPage) {
-			setAcknowledged(true)
-			writeIenAttestAck(ackStorageKey, false)
-			return
-		}
-		setAcknowledged(readIenAttestAck(ackStorageKey))
-	}, [ackStorageKey, enpMustConfirmOnSignPage, userAttested])
-
-	React.useEffect(() => {
-		if (userAttested) return
-		writeIenAttestAck(ackStorageKey, acknowledged)
-	}, [ackStorageKey, acknowledged, userAttested])
-
-	const onAcknowledgedChange = React.useCallback(
-		(checked: boolean) => {
-			setAcknowledged(checked)
-			writeIenAttestAck(ackStorageKey, checked)
-		},
-		[ackStorageKey]
-	)
+	const onAcknowledgedChange = React.useCallback((checked: boolean) => {
+		setAcknowledged(checked)
+	}, [])
 
 	const redirectToSign = React.useCallback(async () => {
 		if (!documentFileId || redirectAttemptedRef.current) return
@@ -321,7 +266,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [redirectToSign])
 
 	const ensureAttestationRecorded = React.useCallback(async (): Promise<boolean> => {
-		if (userAttested && !enpMustConfirmOnSignPage) return true
+		if (userAttested) return true
 		if (!documentFileId) return false
 		try {
 			await recordAttestation.mutateAsync({
@@ -330,23 +275,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				role,
 				acknowledged: true,
 			})
-			writeIenAttestAck(ackStorageKey, false)
 			await attestationsQ.refetch()
 			return true
 		} catch (e) {
 			setError(getOrpcMutationErrorMessage(e))
 			return false
 		}
-	}, [
-		ackStorageKey,
-		appointmentId,
-		attestationsQ,
-		documentFileId,
-		recordAttestation,
-		role,
-		userAttested,
-		enpMustConfirmOnSignPage,
-	])
+	}, [appointmentId, attestationsQ, documentFileId, recordAttestation, role, userAttested])
 
 	React.useEffect(() => {
 		if (!waitingForPrincipal || role !== "witness") return
@@ -401,13 +336,11 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		setWaitingForPrincipal(false)
 		if (presenceGateCompletedRef.current || redirectAttemptedRef.current) return
-		if (enpPresenceSatisfied && attestationSatisfied) {
+		// Doc 2+: presence already verified — auto-record attestation and open signing.
+		if (enpPresenceSatisfied) {
 			presenceGateCompletedRef.current = true
 			void recordThenRedirect()
-			return
 		}
-		// Presence already open (doc 2+): stay on ack-only card until checkbox is checked.
-		if (enpPresenceSatisfied) return
 	}, [
 		apt,
 		attestationSatisfied,
@@ -542,8 +475,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				<CardHeader>
 					<CardTitle className="text-base">Waiting for principal</CardTitle>
 					<CardDescription>
-						The principal must sign first. After they finish, you will acknowledge, verify your
-						presence, and complete your witness signature.
+						The principal must sign first. After they finish, you will verify your presence and
+						complete your witness signature.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -574,71 +507,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	// In-person QuickSign: never fall through to the remote "Continue to sign" card.
-	// Doc 2+: presence may already be open — show only the acknowledgment checkbox (auto-redirect).
-	// First visit: full presence gate (ack + identity + location).
+	// In-person QuickSign: presence gate (liveness + location), then auto-open signing.
+	// Attestation is recorded server-side without a separate checkbox.
 	if (isInPersonQuickSign) {
-		if (!attestationSatisfied && enpPresenceSatisfied) {
-			return (
-				<Card className="mx-auto max-w-lg">
-					<CardHeader>
-						<CardTitle className="text-base">Acknowledge before signing</CardTitle>
-						<CardDescription>
-							Confirm the notarial statement for this document. Your identity and location were
-							already verified for this session.
-						</CardDescription>
-					</CardHeader>
-					<CardContent className="space-y-4">
-						<IenAttestationPrompt
-							role={role}
-							notarizationType={apt?.notarizationType ?? "acknowledgment"}
-							attestationText={attestationText}
-							acknowledged={acknowledged}
-							onAcknowledgedChange={onAcknowledgedChange}
-							disabled={recordAttestation.isPending || resolveSignUrl.isPending}
-						/>
-						{recordAttestation.isPending || redirecting ? (
-							<div className="text-muted-foreground flex items-center justify-center gap-2 text-sm">
-								<Spinner />
-								{role === "enp" ? "Opening notary signing…" : "Opening document signing…"}
-							</div>
-						) : null}
-						{error ? (
-							<p className="text-destructive text-sm" role="alert">
-								{error}
-							</p>
-						) : null}
-						{acknowledged ? (
-							<Button
-								type="button"
-								className="w-full"
-								disabled={recordAttestation.isPending || resolveSignUrl.isPending || redirecting}
-								onClick={() => {
-									redirectAttemptedRef.current = false
-									presenceGateCompletedRef.current = false
-									setError(null)
-									void recordThenRedirect()
-								}}
-							>
-								{(recordAttestation.isPending || resolveSignUrl.isPending || redirecting) && (
-									<Spinner className="mr-2" />
-								)}
-								{error ? "Try again" : "Continue to sign"}
-							</Button>
-						) : null}
-						<Button
-							type="button"
-							variant="outline"
-							className="w-full"
-							onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
-						>
-							Back to meeting
-						</Button>
-					</CardContent>
-				</Card>
-			)
-		}
-
 		if (!enpPresenceSatisfied) {
 			return (
 				<>
@@ -646,15 +517,6 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 						appointmentId={appointmentId}
 						role={role}
 						returnPath={returnPath}
-						attestation={{
-							role,
-							notarizationType: apt?.notarizationType ?? "acknowledgment",
-							attestationText,
-							acknowledged: enpMustConfirmOnSignPage ? acknowledged : userAttested || acknowledged,
-							onAcknowledgedChange,
-							alreadyRecorded: enpMustConfirmOnSignPage ? false : userAttested,
-							disabled: recordAttestation.isPending || resolveSignUrl.isPending,
-						}}
 						onBeforeGateOpen={ensureAttestationRecorded}
 						onGateOpen={() => {
 							void handlePresenceGateOpen()

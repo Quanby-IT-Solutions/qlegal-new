@@ -1,9 +1,15 @@
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
+import { generateDoconchainSignLink } from "./generate-sign-link"
 
 function isDoconchainUnauthorizedError(message: string): boolean {
 	return message.includes("401") || message.toLowerCase().includes("unauthorized")
+}
+
+/** DocOnChain rejects edit-draft/plot links once the envelope has been sent for signing. */
+function isDoconchainProjectAlreadySentError(message: string): boolean {
+	return /project has already been sent/i.test(message)
 }
 
 function plotLinkHasSessionToken(url: URL): boolean {
@@ -306,128 +312,105 @@ export async function generateDoconchainPlotLink(
 }
 
 /**
- * Pre-signed IEN/REN: open the DocOnChain project workspace to apply the notarial seal.
- * Do not use `/link/generate` — that endpoint is for live per-signer signing URLs.
+ * Pre-signed IEN/REN: open DocOnChain for ENP seal plotting / signing.
+ * - Before plot complete: edit-draft (plot workspace).
+ * - After plot complete (or DC "already been sent"): per-signer sign link — never edit-draft.
  */
 export async function mintPresignedDoconchainAccessLink(
 	dc: DoconchainAdapterService,
 	args: {
 		projectUuid: string
 		enpEmail: string
-		/** After plot complete, prefer per-signer sign link — edit-draft often opens DC login until DC catches up. */
+		/** After plot complete, mint a sign link — edit-draft fails with "Project has already been sent." */
 		afterPlotComplete?: boolean
 	}
 ): Promise<string> {
 	const ownerEmail = args.enpEmail.trim()
-	const orgEmail = doconchainOrgEmailFallback()?.trim()
-	const tokenCandidates = [ownerEmail, orgEmail].filter(
-		(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
-	)
-	if (!tokenCandidates.length) {
+	if (!ownerEmail) {
 		throw new Error("ENP email is required to open the DocOnChain pre-signed seal workspace")
 	}
 
-	const finalizeAccessLink = (link: string): string => {
-		if (isDoconchainShortPlotLink(link)) {
-			assertDoconchainEditDraftPlotLink(link.trim(), ownerEmail)
-			return link.trim()
-		}
-		return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
-	}
+	const mintSignLink = () =>
+		generateDoconchainSignLink(dc, {
+			projectUuid: args.projectUuid,
+			signerEmail: ownerEmail,
+			projectOwnerEmail: ownerEmail,
+		})
 
-	const mintSignLink = async (token: string): Promise<string> => {
-		const link = normalizeDoconchainPlotLink(
-			await dc.getSignLink({
-				token,
-				projectUuid: args.projectUuid,
-				email: ownerEmail,
-			})
+	const mintEditDraftLink = async (): Promise<string> => {
+		const orgEmail = doconchainOrgEmailFallback()?.trim()
+		const tokenCandidates = [ownerEmail, orgEmail].filter(
+			(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
 		)
-		assertDoconchainEditDraftPlotLink(link, ownerEmail)
-		return finalizeAccessLink(link)
-	}
 
-	const mintEditDraftLink = async (token: string): Promise<string> => {
-		const link = normalizeDoconchainPlotLink(
-			await dc.getEditDraftProjectLink({
-				token,
+		let lastError: unknown
+		for (const tokenEmail of tokenCandidates) {
+			for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
+				try {
+					if (attempt > 0) {
+						dc.clearTokenCacheForEmail(tokenEmail)
+					}
+					const token = await dc.getAccessToken(tokenEmail, {
+						allowOrgFallback: false,
+						preferGenerated: true,
+					})
+					const raw = await dc.getEditDraftProjectLink({
+						token,
+						projectUuid: args.projectUuid,
+					})
+					if (isDoconchainShortPlotLink(raw)) {
+						assertDoconchainEditDraftPlotLink(raw.trim(), ownerEmail)
+						return raw.trim()
+					}
+					return finalizeDoconchainPlotLinkForClient(raw, ownerEmail)
+				} catch (e) {
+					lastError = e
+					const msg = e instanceof Error ? e.message : String(e)
+					if (isDoconchainProjectAlreadySentError(msg)) {
+						throw e instanceof Error ? e : new Error(String(e))
+					}
+					if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
+						dc.clearTokenCacheForEmail(tokenEmail)
+						continue
+					}
+					if (isDoconchainUnauthorizedError(msg)) {
+						dc.clearTokenCacheForEmail(tokenEmail)
+						break
+					}
+					throw e instanceof Error ? e : new Error(String(e))
+				}
+			}
+		}
+
+		const staticToken = env.DOCONCHAIN_API_TOKEN?.trim()
+		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
+		if (staticToken && !forceGenerated) {
+			const raw = await dc.getEditDraftProjectLink({
+				token: staticToken,
 				projectUuid: args.projectUuid,
 			})
-		)
-		assertDoconchainEditDraftPlotLink(link, ownerEmail)
-		return finalizeAccessLink(link)
-	}
-
-	const mintAccessLink = async (token: string): Promise<string> => {
-		if (args.afterPlotComplete) {
-			try {
-				return await mintSignLink(token)
-			} catch {
-				// Fall back to edit-draft when sign link is not ready yet.
-				return mintEditDraftLink(token)
+			if (isDoconchainShortPlotLink(raw)) {
+				assertDoconchainEditDraftPlotLink(raw.trim(), ownerEmail)
+				return raw.trim()
 			}
+			return finalizeDoconchainPlotLinkForClient(raw, ownerEmail)
 		}
 
-		try {
-			return await mintEditDraftLink(token)
-		} catch {
-			// After plotting, DC may reject edit-draft links (401) — use per-signer seal URL instead.
-			return mintSignLink(token)
-		}
+		throw lastError instanceof Error ? lastError : new Error(String(lastError))
 	}
 
-	let lastError: unknown
-	for (const tokenEmail of tokenCandidates) {
-		for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
-			try {
-				if (attempt > 0) {
-					dc.clearTokenCacheForEmail(tokenEmail)
-				}
-				const token = await dc.getAccessToken(tokenEmail, {
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-				const link = await mintAccessLink(token)
-				if (
-					isDoconchainShortPlotLink(link) ||
-					isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)
-				) {
-					return link
-				}
-				if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-					dc.clearTokenCacheForEmail(tokenEmail)
-					continue
-				}
-				throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
-			} catch (e) {
-				lastError = e
-				const msg = e instanceof Error ? e.message : String(e)
-				if (isDoconchainUnauthorizedError(msg) && attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
-					dc.clearTokenCacheForEmail(tokenEmail)
-					continue
-				}
-				if (isDoconchainUnauthorizedError(msg)) {
-					dc.clearTokenCacheForEmail(tokenEmail)
-					break
-				}
-				throw e instanceof Error ? e : new Error(String(e))
-			}
-		}
+	if (args.afterPlotComplete) {
+		return mintSignLink()
 	}
 
-	const staticToken = env.DOCONCHAIN_API_TOKEN?.trim()
-	const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-	if (staticToken && !forceGenerated) {
-		try {
-			const link = await mintAccessLink(staticToken)
-			if (isDoconchainShortPlotLink(link) || isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
-				return link
-			}
-			throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
-		} catch (e) {
-			lastError = e
+	try {
+		return await mintEditDraftLink()
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e)
+		// Plot finished on DocOnChain (or links already sent) — open signer URL instead.
+		if (isDoconchainProjectAlreadySentError(msg) || isDoconchainUnauthorizedError(msg)) {
+			return mintSignLink()
 		}
+		throw e instanceof Error ? e : new Error(String(e))
 	}
-
-	throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }
