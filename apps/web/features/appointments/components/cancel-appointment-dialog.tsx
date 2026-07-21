@@ -131,7 +131,7 @@ export function CancelAppointmentDialog({
 								{selectedLabel ? (
 									<span className="truncate text-left">{selectedLabel}</span>
 								) : (
-									<SelectValue placeholder="Select a reason" />
+									<SelectValue>Select a reason</SelectValue>
 								)}
 							</SelectTrigger>
 							<SelectContent>

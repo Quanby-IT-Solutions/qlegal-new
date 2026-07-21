@@ -60,8 +60,8 @@ function EnbAppointmentStatusProbe({
 	const refetch = enbQ.refetch
 
 	React.useEffect(() => {
-		onStatus(appointmentId, enbQ.data?.status)
-	}, [appointmentId, enbQ.data?.status, onStatus])
+		onStatus(appointmentId, (enbQ.data as MeetingEnbSigningStatus | undefined)?.status)
+	}, [appointmentId, enbQ.data, onStatus])
 
 	React.useEffect(() => {
 		const unsubscribe = subscribeQlegalEvent("session:enb-signing", event => {
@@ -152,7 +152,13 @@ export function IenReviewDocumentsPanel({
 		appointmentIds.length > 0 &&
 		appointmentIds.every(id => enbStatusByAppointment[id] === "completed")
 
-	const notarizationComplete = allDocumentsSealed && allEnbComplete
+	/**
+	 * Live IEN: ENP seal on every document finishes notarization (ENB is automatic / separate).
+	 * Pre-signed IEN: also wait until ENB signing is finished.
+	 */
+	const notarizationComplete = isPreSignedReview
+		? allDocumentsSealed && allEnbComplete
+		: allDocumentsSealed
 
 	React.useEffect(() => {
 		onAllLinksSentChange?.(allLinksSent)
@@ -226,8 +232,8 @@ export function IenReviewDocumentsPanel({
 				) : (
 					<>
 						All {rows.length} documents are ready. Live signing order: principal and witnesses
-						finish assigned documents → you seal as ENP. That finishes the session; the notarial
-						book records DocOnChain signatures from the pre-sign acknowledgments automatically.
+						finish assigned documents → you seal as ENP. Once you have sealed every document, this
+						IEN session is complete.
 					</>
 				)}
 			</p>
@@ -250,19 +256,36 @@ export function IenReviewDocumentsPanel({
 								: "IEN notarization complete"}
 						</p>
 						<p className="text-muted-foreground text-xs leading-snug">
-							All documents are sealed and ENB signing is finished. You can download the sealed PDFs
-							or press Done.
+							{isPreSignedReview
+								? "All documents are sealed and ENB signing is finished. You can download the sealed PDFs or press Done."
+								: "You sealed every document as ENP. Notarization is finished — download the sealed PDFs below or return to Appointments."}
+						</p>
+					</div>
+				</div>
+			) : allDocumentsSealed && isPreSignedReview && !allEnbComplete ? (
+				<div
+					className="flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5"
+					role="status"
+				>
+					<div className="min-w-0">
+						<p className="text-sm font-medium text-amber-800 dark:text-amber-400">
+							Documents sealed — finish ENB signing
+						</p>
+						<p className="text-muted-foreground text-xs leading-snug">
+							All documents are sealed. Complete notarial book (ENB) signing to finish this
+							pre-signed IEN session.
 						</p>
 					</div>
 				</div>
 			) : null}
 
-			<div className="max-h-[70vh] overflow-auto pr-1">
+			<div className="max-h-[min(75vh,900px)] overflow-auto pr-1">
 				<div
 					className={
-						isPreSignedReview
-							? "grid gap-3 lg:grid-cols-2"
-							: "mx-auto grid max-w-4xl grid-cols-1 gap-4"
+						rows.length > 1
+							? "grid gap-4 md:grid-cols-2"
+							: // Match one column of the 2-col layout so a lone card doesn't stretch full width
+								"w-full max-w-xl"
 					}
 				>
 					{rows.map(row => (

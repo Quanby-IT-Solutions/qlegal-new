@@ -26,8 +26,7 @@ export function AppointmentsUploadsRedirect() {
 		if (profileQ.isLoading) return
 
 		const isEnp = profile?.role === "enp"
-		const isWitness = profile?.role === "witness"
-		if (isEnp || isWitness) {
+		if (isEnp) {
 			if (searchParams.get("tab") === "uploads") {
 				router.replace("/appointments" as Route)
 			}

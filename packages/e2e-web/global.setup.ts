@@ -1,5 +1,7 @@
 import { expect, request, test as setup } from "@playwright/test"
 
+import { assertAuthApiReady } from "./assert-auth-api-ready"
+import { clearSessionMfaForEmail } from "./clear-session-mfa"
 import { AUTH_FILE } from "./constants"
 
 const TEST_EMAIL = process.env.E2E_TEST_EMAIL ?? "test@gmail.com"
@@ -13,6 +15,10 @@ const AUTH_API = process.env.E2E_AUTH_API_URL ?? "http://localhost:3000/api/v1/a
 const WEB_ORIGIN = process.env.BASE_URL ?? "http://localhost:3001"
 
 setup("authenticate", async ({ page }) => {
+	if (process.env.CI || process.env.E2E_AUTH_API_URL) {
+		await assertAuthApiReady(AUTH_API)
+	}
+
 	// ── Call the backend auth API directly — more reliable than form interaction ──
 	const api = await request.newContext({
 		baseURL: AUTH_API,
@@ -46,9 +52,14 @@ setup("authenticate", async ({ page }) => {
 
 		if (!authRes.ok()) {
 			const body = await authRes.text()
-			throw new Error(`[e2e setup] Failed to sign in after registration: ${authRes.status()} – ${body}`)
+			throw new Error(
+				`[e2e setup] Failed to sign in after registration: ${authRes.status()} – ${body}`
+			)
 		}
 	}
+
+	// Email/password sessions require MFA; clear it against the disposable CI DB (or local DATABASE_URL).
+	await clearSessionMfaForEmail(TEST_EMAIL)
 
 	// ── Transfer auth cookies from API context → browser context ───────────────
 	const { cookies } = await api.storageState()
@@ -65,7 +76,7 @@ setup("authenticate", async ({ page }) => {
 	// Navigate to the home page so Next.js validates the session server-side
 	await page.goto("/")
 
-	await expect(page.locator("p").filter({ hasText: /^Hello\s/ })).toBeVisible()
+	await expect(page.getByText(/welcome back/i)).toBeVisible()
 
 	await page.goto("/dashboard")
 	await expect(page).toHaveURL(/\/dashboard/)

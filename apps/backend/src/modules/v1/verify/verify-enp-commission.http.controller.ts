@@ -25,7 +25,7 @@ export class VerifyEnpCommissionHttpController {
 		@Query("commission") commission?: string,
 		@Query("roll") roll?: string
 	) {
-		this.checkRateLimit(req)
+		await this.checkRateLimit(req)
 		const commissionNo = commission?.trim()
 		const rollNo = roll?.trim()
 		if (!commissionNo || !rollNo) {
@@ -34,8 +34,8 @@ export class VerifyEnpCommissionHttpController {
 		return this.service.lookupEnpCommissionStatus({ commissionNo, rollNo })
 	}
 
-	private checkRateLimit(req: Request) {
-		this.rateLimit.check(`verify-enp-commission:${getClientIp(req)}`, {
+	private async checkRateLimit(req: Request) {
+		await this.rateLimit.check(`verify-enp-commission:${getClientIp(req)}`, {
 			limit: env.VERIFY_DOCUMENT_RATE_LIMIT_PER_IP,
 			windowMs: 60_000,
 			message: "Too many verification requests from this address. Try again in a minute.",

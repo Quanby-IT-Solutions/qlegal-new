@@ -5,10 +5,16 @@ import { eq } from "drizzle-orm"
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { doconchainDevMockOnFailure, env, publicAppUrl } from "@/config/env.config"
+import {
+	doconchainDevMockOnFailure,
+	env,
+	publicAppUrl,
+	usesDocusignForLiveSigning,
+} from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import {
 	buildDoconchainStampJsonFromEnpRow,
 	type AppointmentSessionMode,
@@ -48,6 +54,7 @@ export class DoconchainProjectProvisionService {
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
+		private readonly docusign: DocusignEsignService,
 		private readonly files: FilesService
 	) {}
 
@@ -113,13 +120,13 @@ export class DoconchainProjectProvisionService {
 		const mime = (fileRow?.mime ?? "").toLowerCase()
 		if (mime !== "application/pdf") {
 			throw new Error(
-				"DocOnChain requires a PDF. Upload a PDF file, or use a different format only for local viewing."
+				"Signing requires a PDF. Upload a PDF file, or use a different format only for local viewing."
 			)
 		}
 
 		const enp = await this.loadEnpForDoconchain(args.enpUserId)
 		if (!enp?.email?.trim()) {
-			throw new Error("ENP profile email is required for DocOnChain")
+			throw new Error("ENP profile email is required for document signing")
 		}
 		const govId = await assertGovernmentIdAllowsNotarialActs(args.enpUserId)
 		if (!govId.ok) {
@@ -131,6 +138,17 @@ export class DoconchainProjectProvisionService {
 		}
 		if (!args.subOrgIds.length) {
 			throw new Error("No sub-organization context for file access")
+		}
+
+		const signingMode = args.stampLayout === "presigned" ? "pre_signed" : "live"
+		if (usesDocusignForLiveSigning(signingMode)) {
+			return this.createDocusignEnvelopeFromPdfFile({
+				...args,
+				enpEmail: enp.email.trim(),
+				enpName:
+					[enp.prefix, enp.firstName, enp.lastName, enp.suffix].filter(Boolean).join(" ").trim() ||
+					enp.email.trim(),
+			})
 		}
 
 		const { stream } = await this.files.openDownloadStreamForTenant(
@@ -208,5 +226,39 @@ export class DoconchainProjectProvisionService {
 		}
 
 		throw new Error("Could not create DocOnChain project")
+	}
+
+	private async createDocusignEnvelopeFromPdfFile(
+		args: Parameters<DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]>[0] & {
+			enpEmail: string
+			enpName: string
+		}
+	): Promise<DoconchainProjectCreateResult> {
+		const { stream } = await this.files.openDownloadStreamForTenant(
+			args.fileObjectId,
+			args.subOrgIds
+		)
+		const pdf = await readableToBuffer(stream)
+		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+
+		const { envelopeId } = await this.docusign.createDraftEnvelopeFromPdf({
+			pdf,
+			documentName: args.documentName,
+			emailSubject: `QLegal: ${args.documentName}`,
+			signers: [
+				{
+					email: args.enpEmail,
+					name: args.enpName,
+					clientUserId: args.enpUserId,
+					routingOrder: args.creatorAsViewer ? 99 : 1,
+					role: "notary",
+				},
+			],
+		})
+
+		this.log.log(
+			`DocuSign envelope ${args.logContext} uuid=…${envelopeId.slice(-12)} email=${args.enpEmail}`
+		)
+		return { uuid: envelopeId, documentPassword }
 	}
 }

@@ -1,5 +1,6 @@
 import { expect, request, test } from "@playwright/test"
 
+import { clearSessionMfaForEmail } from "../clear-session-mfa"
 import { loginHeading } from "./auth-helpers"
 
 // All tests in this file run with stored auth session (chromium-authenticated project)
@@ -42,6 +43,7 @@ test.describe("authenticated home page", () => {
 		})
 
 		await api.post("sign-in/email", { data: { email: testEmail, password: testPassword } })
+		await clearSessionMfaForEmail(testEmail)
 		const { cookies } = await api.storageState()
 		await page.context().addCookies(cookies)
 		await api.dispose()
@@ -68,6 +70,56 @@ test.describe("authenticated dashboard", () => {
 		await expect(
 			page.locator('[data-slot="breadcrumb-page"]', { hasText: /dashboard/i })
 		).toBeVisible()
+	})
+})
+
+test.describe("authenticated client workflow entry points", () => {
+	test("shows the empty Book Appointment workspace", async ({ page }) => {
+		await page.goto("/book-appointments")
+
+		await expect(page.getByRole("heading", { name: /book appointment/i })).toBeVisible()
+		await expect(page.getByRole("tab", { name: /uploads/i })).toBeVisible()
+		await expect(page.getByText(/no review requests yet/i)).toBeVisible()
+	})
+
+	test("shows the empty appointments state", async ({ page }) => {
+		await page.goto("/book-appointments?tab=appointments")
+
+		await expect(page.getByText(/no appointments yet/i)).toBeVisible()
+	})
+
+	test("redirects legacy appointment routes to the client workspace", async ({ page }) => {
+		await page.goto("/appointments")
+
+		await expect(page).toHaveURL(/\/book-appointments\?tab=appointments/)
+	})
+
+	test("shows the empty messaging workspace", async ({ page }) => {
+		await page.goto("/messages")
+
+		await expect(page.getByRole("heading", { name: /^messages$/i })).toBeVisible()
+		await expect(page.getByText(/no conversations yet/i)).toBeVisible()
+		await expect(page.getByText(/select a conversation/i)).toBeVisible()
+	})
+
+	test("redirects completed client onboarding to the dashboard", async ({ page }) => {
+		await page.goto("/onboarding")
+
+		await expect(page).toHaveURL(/\/dashboard/)
+	})
+
+	test("denies client access to the ENP registry", async ({ page }) => {
+		await page.goto("/registry")
+
+		await expect(page.getByRole("heading", { name: /access restricted/i })).toBeVisible()
+		await expect(page.getByText(/electronic notarial book/i)).toBeVisible()
+	})
+
+	test("denies client access to admin payments", async ({ page }) => {
+		await page.goto("/admin/payments")
+
+		await expect(page.getByRole("heading", { name: /access denied/i })).toBeVisible()
+		await expect(page.getByRole("link", { name: /return to dashboard/i })).toBeVisible()
 	})
 })
 

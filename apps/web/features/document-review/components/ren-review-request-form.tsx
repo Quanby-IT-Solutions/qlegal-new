@@ -97,6 +97,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
+				appointmentPurpose: "notarization",
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,

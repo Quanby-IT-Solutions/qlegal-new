@@ -242,7 +242,10 @@ export function clearPersistedQuicksignSession(): void {
 }
 
 /** Pin a QuickSign project before navigating to `/quicksign` so resume picks the right session. */
-export function primeQuicksignProjectResume(projectId: string): void {
+export function primeQuicksignProjectResume(
+	projectId: string,
+	options?: { ienFromReview?: boolean }
+): void {
 	if (typeof window === "undefined" || !projectId.trim()) return
 	const existing = loadPersistedQuicksignSession()
 	try {
@@ -251,11 +254,21 @@ export function primeQuicksignProjectResume(projectId: string): void {
 			JSON.stringify({
 				...existing,
 				projectId,
+				...(options?.ienFromReview === true
+					? { ienFromReview: true, sessionMode: "in_person" as const }
+					: {}),
 			} satisfies PersistedQuicksignSession)
 		)
 	} catch {
 		/* quota / private mode */
 	}
+}
+
+/** True when session storage already indicates an IEN (document-review / in-person) flow. */
+export function isIenQuicksignSessionPending(): boolean {
+	if (typeof window === "undefined") return false
+	const persisted = loadPersistedQuicksignSession()
+	return Boolean(persisted?.ienFromReview || persisted?.reviewQueue)
 }
 
 export function quicksignWizardStepLabel(step: WizardStep): string {

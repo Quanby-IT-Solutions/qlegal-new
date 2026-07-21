@@ -76,13 +76,14 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { ScRegistryAdapterService } from "@/services/sc-registry/sc-registry-adapter.service"
 import { defaultScAddress } from "@/services/sc-registry/supreme-court-client.js"
 import { db } from "@/common/database/database.client"
 import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
-import { env } from "@/config/env.config"
+import { env, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
@@ -238,7 +239,7 @@ function parseFeesFromDescription(description: string | null): number | null {
 
 /** Treat 0 / negative / missing as unset so `??` defaults are not blocked by a literal 0. */
 function positiveFeePhp(value: number | null | undefined): number | null {
-	if (value == null || !Number.isFinite(value) || value <= 0) return null
+	if (value === null || value === undefined || !Number.isFinite(value) || value <= 0) return null
 	return value
 }
 
@@ -265,7 +266,7 @@ function isUnresolvedDoconchainStampAct(row: typeof registryActs.$inferSelect): 
 		})
 	if (!pendingOnly) return false
 	const noDocument = !row.documentUrl?.trim()
-	const noPositiveFee = positiveFeePhp(row.feePhp) == null
+	const noPositiveFee = positiveFeePhp(row.feePhp) === null
 	const pendingTitle = /pending notarization/i.test(row.title ?? "")
 	return noDocument && (noPositiveFee || pendingTitle)
 }
@@ -463,6 +464,7 @@ export class RegistryService {
 	constructor(
 		private readonly scRegistry: ScRegistryAdapterService,
 		private readonly dc: DoconchainAdapterService,
+		private readonly docusign: DocusignEsignService,
 		private readonly files: FilesService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly enbBackup: EnbBackupService,
@@ -704,6 +706,70 @@ export class RegistryService {
 		}
 	}
 
+	private async syncMeetingSignaturesFromDocusignForRegistry(
+		appointmentId: string,
+		documentFileId: string,
+		envelopeId: string
+	): Promise<void> {
+		try {
+			const status = await this.docusign.getEnvelopeStatus(envelopeId)
+			const reqRows = await db
+				.select({
+					id: meetingSignatureRequests.id,
+					signerUserId: meetingSignatureRequests.signerUserId,
+					status: meetingSignatureRequests.status,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+					)
+				)
+
+			const now = new Date()
+			for (const row of reqRows) {
+				if (row.status === "signed") continue
+				const [user] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, row.signerUserId))
+					.limit(1)
+				const emailNorm = user?.email?.trim().toLowerCase()
+				if (!emailNorm) continue
+
+				const recipient = status.recipients.find(
+					r =>
+						r.email === emailNorm ||
+						r.clientUserId === row.signerUserId ||
+						r.clientUserId?.toLowerCase() === emailNorm
+				)
+				const completed =
+					recipient?.status === "completed" ||
+					recipient?.status === "signed" ||
+					Boolean(recipient?.signedDateTime)
+				if (!completed) continue
+
+				const signedAt = recipient?.signedDateTime
+					? new Date(recipient.signedDateTime)
+					: now
+				await db
+					.update(meetingSignatureRequests)
+					.set({
+						status: "signed",
+						signedAt: Number.isNaN(signedAt.getTime()) ? now : signedAt,
+						updatedAt: now,
+					})
+					.where(eq(meetingSignatureRequests.id, row.id))
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(
+				`Registry populate: meeting signature DocuSign sync skipped for ${envelopeId.slice(0, 8)}… — ${msg.slice(0, 120)}`
+			)
+		}
+	}
+
 	private async buildPartiesForRegistryAct(
 		enpUserId: string,
 		enpDisplayName: string,
@@ -823,15 +889,20 @@ export class RegistryService {
 			}
 			const enpEmailNorm = enpEmail.toLowerCase()
 
-			let dcToken: string
+			let dcToken: string | null = null
 			try {
 				dcToken = await this.dc.getAccessToken(enpEmail, { allowMock: false })
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Registry populate: DocOnChain token failed for appointment ${args.appointmentId}: ${msg.slice(0, 200)}`
+				if (!this.docusign.isConfigured()) {
+					this.log.warn(
+						`Registry populate: DocOnChain token failed for appointment ${args.appointmentId}: ${msg.slice(0, 200)}`
+					)
+					return { created: 0, skipped: 0 }
+				}
+				this.log.debug(
+					`Registry populate: DocOnChain token unavailable for appointment ${args.appointmentId}, continuing with DocuSign — ${msg.slice(0, 120)}`
 				)
-				return { created: 0, skipped: 0 }
 			}
 
 			const [enpProf] = await db
@@ -951,19 +1022,28 @@ export class RegistryService {
 				}
 
 				const isPreSignedProject = project.signingMode === "pre_signed"
+				const useDocusignLive = usesDocusignForLiveSigning(project.signingMode)
 				if (!isPreSignedProject && projectUuid) {
-					await this.syncMeetingSignaturesFromDoconchainForRegistry(
-						args.appointmentId,
-						link.fileObjectId,
-						projectUuid,
-						dcToken
-					)
+					if (useDocusignLive) {
+						await this.syncMeetingSignaturesFromDocusignForRegistry(
+							args.appointmentId,
+							link.fileObjectId,
+							projectUuid
+						)
+					} else if (dcToken) {
+						await this.syncMeetingSignaturesFromDoconchainForRegistry(
+							args.appointmentId,
+							link.fileObjectId,
+							projectUuid,
+							dcToken
+						)
+					}
 				}
 				const dcDetails =
-					isPreSignedProject || !projectUuid
+					isPreSignedProject || !projectUuid || useDocusignLive || !dcToken
 						? null
 						: await this.dc.getProjectDetails({ token: dcToken, projectUuid })
-				if (!dcDetails && !isPreSignedProject) {
+				if (!dcDetails && !isPreSignedProject && !useDocusignLive) {
 					skipped++
 					this.log.debug(
 						`Registry populate: no DocOnChain project details for ${projectUuid.slice(0, 8)}… (appointment ${args.appointmentId})`
@@ -980,7 +1060,18 @@ export class RegistryService {
 					r => r.signerRole === "principal" && r.status === "signed"
 				)
 				const isPreSigned = project.signingMode === "pre_signed"
-				const dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
+				let dcCompleted = dcDetails ? isDoconchainProjectCompleted(dcDetails) : false
+				if (useDocusignLive && projectUuid) {
+					try {
+						const envelopeStatus = await this.docusign.getEnvelopeStatus(projectUuid)
+						dcCompleted =
+							envelopeStatus.status === "completed" ||
+							envelopeStatus.status === "signed" ||
+							meetingSignaturesComplete
+					} catch {
+						dcCompleted = meetingSignaturesComplete
+					}
+				}
 				if (
 					!isPreSigned &&
 					!dcCompleted &&
@@ -1046,7 +1137,7 @@ export class RegistryService {
 				})
 
 				let doconchainDocumentCode: string | null = null
-				if (projectUuid) {
+				if (projectUuid && dcToken && !useDocusignLive) {
 					try {
 						doconchainDocumentCode = await this.dc.fetchVaultDocumentCode({
 							token: dcToken,
@@ -3047,7 +3138,7 @@ export class RegistryService {
 		const parties = row.parties as { name: string }[]
 		if (parties.length > 0 && parties[0]?.name !== "Pending") score += 15
 		if (row.appointmentId) score += 5
-		if (positiveFeePhp(row.feePhp) != null) score += 20
+		if (positiveFeePhp(row.feePhp) !== null) score += 20
 		return score
 	}
 
@@ -3140,9 +3231,9 @@ export class RegistryService {
 		let bestFee = positiveFeePhp(patch.feePhp ?? winner.feePhp)
 		for (const loser of losers) {
 			const fee = positiveFeePhp(loser.feePhp)
-			if (fee != null && (bestFee == null || fee > bestFee)) bestFee = fee
+			if (fee !== null && (bestFee === null || fee > bestFee)) bestFee = fee
 		}
-		if (bestFee != null && bestFee !== winner.feePhp) {
+		if (bestFee !== null && bestFee !== winner.feePhp) {
 			patch.feePhp = bestFee
 			dirty = true
 		}
@@ -3275,7 +3366,7 @@ export class RegistryService {
 
 		let updated = 0
 		for (const row of rows) {
-			if (positiveFeePhp(row.feePhp) != null) continue
+			if (positiveFeePhp(row.feePhp) !== null) continue
 			if (isUnresolvedDoconchainStampAct(row)) continue
 
 			let appointmentFee: number | null = null

@@ -383,7 +383,7 @@ export class IenAttestationService {
 			if (e instanceof ORPCError) throw e
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Could not open DocOnChain signing: ${msg.slice(0, 240)}`,
+				message: `Could not open signing: ${msg.slice(0, 240)}`,
 			})
 		}
 	}

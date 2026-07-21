@@ -7,9 +7,11 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { AppModule } from "@/app.module"
+import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
 import { env } from "@/config/env.config"
+import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { setupSwagger } from "@/config/swagger.config"
 
 const logger = new Logger("Bootstrap")
@@ -210,7 +212,17 @@ async function createApplication(): Promise<INestApplication> {
 	logger.log("Creating NestJS application...")
 	const app = await NestFactory.create(AppModule, { bodyParser: false })
 	app.enableShutdownHooks()
-	app.useWebSocketAdapter(new IoAdapter(app))
+
+	if (env.REDIS_URL?.trim()) {
+		const redisAdapter = new RedisIoAdapter(app, env.REDIS_URL, logger)
+		await redisAdapter.connectToRedis()
+		app.useWebSocketAdapter(redisAdapter)
+		logger.log("Using Redis-backed Socket.IO adapter")
+	} else {
+		app.useWebSocketAdapter(new IoAdapter(app))
+		logger.log("Using process-local Socket.IO adapter (set REDIS_URL for multi-instance)")
+	}
+
 	configureCors(app)
 
 	// IMPORTANT: Better Auth must be registered BEFORE express.json() body parser.
@@ -264,6 +276,11 @@ export async function bootstrap(): Promise<void> {
 	const port = env.PORT
 
 	try {
+		if (env.LOAD_TEST_MODE === "true") {
+			assertSafeTestEnvironment(env)
+			logger.warn("Disposable load-test safeguards are active; external providers are disabled")
+		}
+
 		await releaseStaleDevListener(port)
 		await closeActiveApp()
 

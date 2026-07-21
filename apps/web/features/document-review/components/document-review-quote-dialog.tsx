@@ -309,15 +309,15 @@ export function DocumentReviewQuoteDialog({
 		)
 	}
 
-	const paymentApt = React.useMemo(() => {
-		if (paymentAppointment) return paymentAppointment
-		if (!quoteAppointmentId || !request) return null
-		return {
-			id: quoteAppointmentId,
-			sessionMode: request.sessionMode,
-			quoteTotalPhp,
-		} as Appointment
-	}, [paymentAppointment, quoteAppointmentId, quoteTotalPhp, request?.sessionMode])
+	const paymentApt =
+		paymentAppointment ??
+		(quoteAppointmentId && request
+			? ({
+					id: quoteAppointmentId,
+					sessionMode: request.sessionMode,
+					quoteTotalPhp,
+				} as Appointment)
+			: null)
 
 	return (
 		<>
