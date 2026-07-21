@@ -1,5 +1,7 @@
 import type { DocumentReviewQuicksignQueue, QuicksignProject, SigningMode } from "@repo/contracts"
 
+import { loadReviewQuicksignBootstrap } from "@/features/document-review/lib/review-quicksign-bootstrap"
+
 import {
 	createInitialQuickSignState,
 	type FixtureFailure,
@@ -242,7 +244,10 @@ export function clearPersistedQuicksignSession(): void {
 }
 
 /** Pin a QuickSign project before navigating to `/quicksign` so resume picks the right session. */
-export function primeQuicksignProjectResume(projectId: string): void {
+export function primeQuicksignProjectResume(
+	projectId: string,
+	options?: { ienFromReview?: boolean }
+): void {
 	if (typeof window === "undefined" || !projectId.trim()) return
 	const existing = loadPersistedQuicksignSession()
 	try {
@@ -251,11 +256,24 @@ export function primeQuicksignProjectResume(projectId: string): void {
 			JSON.stringify({
 				...existing,
 				projectId,
+				...(options?.ienFromReview === true
+					? { ienFromReview: true, sessionMode: "in_person" as const }
+					: {}),
 			} satisfies PersistedQuicksignSession)
 		)
 	} catch {
 		/* quota / private mode */
 	}
+}
+
+/** True when session storage already indicates an IEN (document-review / in-person) flow. */
+export function isIenQuicksignSessionPending(): boolean {
+	if (typeof window === "undefined") return false
+	if (loadReviewQuicksignBootstrap()) return true
+	const persisted = loadPersistedQuicksignSession()
+	return Boolean(
+		persisted?.ienFromReview || persisted?.reviewQueue || persisted?.sessionMode === "in_person"
+	)
 }
 
 export function quicksignWizardStepLabel(step: WizardStep): string {
@@ -371,7 +389,10 @@ export function buildQuickSignStateFromProject(
 	const ienFromReview =
 		options?.ienFromReview === true ||
 		Boolean(reviewQueue) ||
-		(samePersisted && (persisted.ienFromReview || persisted.reviewQueue) ? true : false)
+		(samePersisted &&
+		(persisted.ienFromReview || persisted.reviewQueue || persisted.sessionMode === "in_person")
+			? true
+			: false)
 
 	const signingMode = project.signingMode
 	const isPreSignedReview = ienFromReview && signingMode === "pre_signed"
@@ -394,8 +415,11 @@ export function buildQuickSignStateFromProject(
 					? persisted.documentFileId
 					: project.documentFileId,
 		signingMode: project.signingMode,
-		sessionMode:
-			samePersisted && persisted?.sessionMode ? persisted.sessionMode : initial.sessionMode,
+		sessionMode: ienFromReview
+			? "in_person"
+			: samePersisted && persisted?.sessionMode
+				? persisted.sessionMode
+				: initial.sessionMode,
 		upload: {
 			file: null,
 			fileName:

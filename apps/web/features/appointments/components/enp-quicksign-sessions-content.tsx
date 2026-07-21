@@ -56,7 +56,7 @@ export function EnpQuicksignSessionsContent() {
 	const projects = sortSessions((sessionsQ.data as QuicksignProject[] | undefined) ?? [])
 
 	function handleResume(project: QuicksignProject) {
-		primeQuicksignProjectResume(project.id)
+		primeQuicksignProjectResume(project.id, { ienFromReview: true })
 		router.push("/quicksign" as Route)
 	}
 

@@ -84,19 +84,14 @@ export function MeetingPaymentLinkDisplay({
 					Checkout
 				</a>
 			) : card ? (
-				<>
-					<p className="text-muted-foreground text-center text-xs leading-relaxed">
-						Opens AltPayNet secure card checkout in your browser.
-					</p>
-					<a
-						href={paymentUrl}
-						target="_blank"
-						rel="noopener noreferrer"
-						className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
-					>
-						Checkout
-					</a>
-				</>
+				<a
+					href={paymentUrl}
+					target="_blank"
+					rel="noopener noreferrer"
+					className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
+				>
+					Checkout
+				</a>
 			) : null}
 
 			{qrPh && linkOnly ? (
@@ -425,13 +420,6 @@ export function MeetingPaymentPanel({
 								paymentUrl={displayPaymentUrl}
 								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}
 							/>
-						) : null}
-
-						{isClient && !paid && showPaymentLink ? (
-							<p className="text-muted-foreground text-center text-xs">
-								Already paid? Return to this tab after checkout — payment status refreshes
-								immediately when AltPayNet confirms.
-							</p>
 						) : null}
 
 						{isClient && devSimulateEnabled && !paid ? (

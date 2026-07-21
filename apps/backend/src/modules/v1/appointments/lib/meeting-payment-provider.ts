@@ -28,6 +28,7 @@ export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName
 
 /** True when explicit dev payment skip is enabled (development only). */
 export function meetingPaymentDevSkipConfigured(): boolean {
+	if (env.LOAD_TEST_MODE === "true") return true
 	if (env.NODE_ENV !== "development") return false
 	return env.MEETING_PAYMENT_DEV_SKIP === "true"
 }

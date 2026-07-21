@@ -91,7 +91,7 @@ export function EnpSessionUsageCard() {
 					</Label>
 					<Select value={period} onValueChange={value => setPeriod(value as LivekitUsagePeriod)}>
 						<SelectTrigger id="usage-period" className="w-full">
-							<SelectValue placeholder="All time" />
+							<SelectValue>All time</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
 							<SelectItem value="all">All time</SelectItem>

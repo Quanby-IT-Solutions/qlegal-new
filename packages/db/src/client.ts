@@ -39,21 +39,25 @@ function getClientCache(): Map<string, PooledClient> {
  * @returns A Drizzle database client
  * @throws Error if connection string is not provided and DATABASE_URL is not set
  */
-export function createDBClient(connectionString?: string): DBClient {
+function resolvePoolCacheKey(connectionString?: string): { connString: string; cacheKey: string } {
 	const connString = connectionString ?? process.env.DATABASE_URL
 	if (!connString) {
 		throw new Error("DATABASE_URL environment variable is not set")
 	}
 
 	const poolMax = parsePositiveInteger(process.env.DATABASE_POOL_MAX, DEFAULT_POOL_MAX)
-	const cacheKey = `${connString}|max=${poolMax}`
+	return { connString, cacheKey: `${connString}|max=${poolMax}` }
+}
+
+export function createDBClient(connectionString?: string): DBClient {
+	const { connString, cacheKey } = resolvePoolCacheKey(connectionString)
 	const cache = getClientCache()
 	const cached = cache.get(cacheKey)
 	if (cached) return cached.db
 
 	const pool = new Pool({
 		connectionString: connString,
-		max: poolMax,
+		max: parsePositiveInteger(process.env.DATABASE_POOL_MAX, DEFAULT_POOL_MAX),
 		idleTimeoutMillis: parsePositiveInteger(
 			process.env.DATABASE_IDLE_TIMEOUT_MS,
 			DEFAULT_IDLE_TIMEOUT_MS
@@ -66,4 +70,19 @@ export function createDBClient(connectionString?: string): DBClient {
 	const db = drizzle({ client: pool, schema })
 	cache.set(cacheKey, { db, pool })
 	return db
+}
+
+/**
+ * Returns the underlying `pg` pool for the given connection string (or DATABASE_URL).
+ * Used by readiness/metrics; creates the client if it does not exist yet.
+ */
+export function getDBPool(connectionString?: string): Pool {
+	const { cacheKey } = resolvePoolCacheKey(connectionString)
+	const cache = getClientCache()
+	const cached = cache.get(cacheKey)
+	if (cached) return cached.pool
+	createDBClient(connectionString)
+	const created = cache.get(cacheKey)
+	if (!created) throw new Error("Failed to initialize database pool")
+	return created.pool
 }

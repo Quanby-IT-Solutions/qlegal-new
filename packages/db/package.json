@@ -59,7 +59,9 @@
 		"db:seed:filters": "tsx src/seed/filter-terms.seed.ts",
 		"reconcile:enb-backup": "tsx scripts/reconcile-enb-backup.ts",
 		"db:promote-enp": "tsx scripts/promote-client-to-enp.ts",
-		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts"
+		"db:extend-gov-id": "tsx scripts/extend-government-id-expiry.ts",
+		"db:assert:disposable": "tsx scripts/assert-disposable-database.ts",
+		"test:disposable-guard": "node --import tsx --test scripts/assert-disposable-database.test.ts"
 	},
 	"dependencies": {
 		"better-auth": "catalog:",

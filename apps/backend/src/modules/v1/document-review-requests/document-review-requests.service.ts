@@ -2097,18 +2097,23 @@ export class DocumentReviewRequestsService {
 		const now = new Date()
 		const isInPersonQuote = row.sessionMode === "in_person"
 
-		// Retire prior upload checkout shells (incl. orphans from repeated Pay now / TLPE retries).
-		await db
-			.update(appointments)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(
-				and(
-					eq(appointments.clientUserId, row.clientUserId),
-					eq(appointments.enpUserId, enpUserId),
-					eq(appointments.title, row.title),
-					eq(appointments.status, "quote_sent")
+		/**
+		 * Retire only this review's previous quote appointment shell when recreating.
+		 * Never match on client/enp/title — that cancelled sibling bookings (and even
+		 * unrelated direct quotes) that shared the same document title.
+		 */
+		if (row.quoteAppointmentId) {
+			await db
+				.update(appointments)
+				.set({
+					status: "cancelled",
+					declineReason: "Replaced by updated quote checkout",
+					updatedAt: now,
+				})
+				.where(
+					and(eq(appointments.id, row.quoteAppointmentId), eq(appointments.status, "quote_sent"))
 				)
-			)
+		}
 
 		/** IEN quote appointments are payment shells; QuickSign attaches the signed PDF at session finalize. */
 		const meetingFileLinks = isInPersonQuote
@@ -2377,6 +2382,7 @@ export class DocumentReviewRequestsService {
 							id: quicksignProjects.id,
 							status: quicksignProjects.status,
 							appointmentId: quicksignProjects.appointmentId,
+							signingMode: quicksignProjects.signingMode,
 						})
 						.from(quicksignProjects)
 						.where(inArray(quicksignProjects.id, [...allProjectIds]))
@@ -2426,6 +2432,13 @@ export class DocumentReviewRequestsService {
 				]
 
 				if (linkedAptIds.length === 0) {
+					result.set(row.id, true)
+					continue
+				}
+
+				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
+				const requiresEnb = projectIds.some(id => projectById.get(id)?.signingMode === "pre_signed")
+				if (!requiresEnb) {
 					result.set(row.id, true)
 					continue
 				}

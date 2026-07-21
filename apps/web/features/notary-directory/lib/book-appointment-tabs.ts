@@ -8,6 +8,6 @@ export function bookAppointmentTabFromParam(value: string | null): BookAppointme
 
 /** Principal list/hub href under Book Appointment (replaces standalone `/appointments`). */
 export function bookAppointmentHref(tab: BookAppointmentTab = "uploads"): string {
-	if (tab === "uploads") return "/find-notary"
-	return `/find-notary?tab=${tab}`
+	if (tab === "uploads") return "/book-appointments"
+	return `/book-appointments?tab=${tab}`
 }

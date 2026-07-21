@@ -17,6 +17,7 @@
 		"db:generate": "pnpm -F @repo/db generate",
 		"db:migrate": "turbo --ui=tui -F @repo/db migrate",
 		"db:seed": "pnpm -F @repo/db seed",
+		"db:assert:disposable": "pnpm -F @repo/db db:assert:disposable",
 		"db:seed:filters": "pnpm -F @repo/db db:seed:filters",
 		"db:promote-enp": "pnpm -F @repo/db db:promote-enp",
 		"dev": "turbo run build --filter={./packages/**} && turbo run dev --continue",
@@ -34,6 +35,10 @@
 		"postinstall": "node -e \"try { require('node:child_process').execSync('pnpm lint:ws', { stdio: 'inherit' }) } catch { console.warn('Skipping workspace dependency check during postinstall') }\"",
 		"test:e2e:web": "turbo run test:e2e --filter=@repo/e2e-web",
 		"show-report:e2e:web": "pnpm --filter @repo/e2e-web run show-report",
+		"load-test:up": "node packages/db/scripts/load-test-environment.mjs up",
+		"load-test:reset": "node packages/db/scripts/load-test-environment.mjs reset",
+		"load-test:backend": "node packages/db/scripts/load-test-environment.mjs backend",
+		"load-test:down": "node packages/db/scripts/load-test-environment.mjs down",
 		"typecheck": "turbo run typecheck",
 		"prepare": "husky"
 	},

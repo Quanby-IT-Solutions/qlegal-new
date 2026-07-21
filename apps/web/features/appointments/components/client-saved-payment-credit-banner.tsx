@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { toast } from "sonner"
@@ -8,6 +9,16 @@ import type { ClientSavedPaymentCredit } from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 
@@ -15,6 +26,14 @@ import { useRequestWalletRefundMutation } from "../api/wallet.hooks"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
+}
+
+function parseRefundAmountPhp(raw: string): number | null {
+	const trimmed = raw.trim().replace(/,/g, "")
+	if (!trimmed) return null
+	const n = Number.parseInt(trimmed, 10)
+	if (!Number.isFinite(n) || n <= 0) return null
+	return n
 }
 
 function WalletCardChip({ className }: { className?: string }) {
@@ -71,8 +90,41 @@ export function ClientSavedPaymentCreditBanner({
 	credit: ClientSavedPaymentCredit | null | undefined
 }) {
 	const refund = useRequestWalletRefundMutation()
+	const [refundOpen, setRefundOpen] = React.useState(false)
+	const [amountInput, setAmountInput] = React.useState("")
 
 	if (!credit || credit.totalAmountPhp <= 0) return null
+
+	const maxRefundPhp = credit.totalAmountPhp
+
+	function openRefundDialog() {
+		setAmountInput(String(maxRefundPhp))
+		setRefundOpen(true)
+	}
+
+	function submitRefund() {
+		const amountPhp = parseRefundAmountPhp(amountInput)
+		if (amountPhp == null) {
+			toast.error("Enter a valid refund amount")
+			return
+		}
+		if (amountPhp > maxRefundPhp) {
+			toast.error(`Refund cannot exceed ${formatPhp(maxRefundPhp)}`)
+			return
+		}
+
+		refund.mutate(amountPhp, {
+			onSuccess: result => {
+				toast.success(
+					`Refund of ${formatPhp(result.requestedPhp)} requested — pending admin approval`
+				)
+				setRefundOpen(false)
+			},
+			onError: err => {
+				toast.error(getOrpcMutationErrorMessage(err, "Could not request refund"))
+			},
+		})
+	}
 
 	return (
 		<section className="flex flex-col gap-4 sm:flex-row sm:items-stretch sm:gap-6">
@@ -140,7 +192,7 @@ export function ClientSavedPaymentCreditBanner({
 					</h2>
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Use this balance on your next notarization quote, or request a refund to your original
-						payment method.
+						payment method. You can refund the full balance or any unused portion.
 					</p>
 					<PaymentSettlementHint
 						variant="reusable"
@@ -151,7 +203,7 @@ export function ClientSavedPaymentCreditBanner({
 					/>
 				</div>
 				<div className="flex flex-wrap gap-2">
-					<Link href={"/find-notary" as Route} className={cn(buttonVariants({ size: "sm" }))}>
+					<Link href={"/book-appointments" as Route} className={cn(buttonVariants({ size: "sm" }))}>
 						Use on a new quote
 					</Link>
 					<Button
@@ -159,21 +211,68 @@ export function ClientSavedPaymentCreditBanner({
 						size="sm"
 						variant="outline"
 						disabled={refund.isPending}
-						onClick={() => {
-							refund.mutate(undefined, {
-								onSuccess: () => {
-									toast.success("Refund requested — pending admin approval")
-								},
-								onError: err => {
-									toast.error(getOrpcMutationErrorMessage(err, "Could not request refund"))
-								},
-							})
-						}}
+						onClick={openRefundDialog}
 					>
-						{refund.isPending ? "Requesting…" : "Request refund"}
+						Request refund
 					</Button>
 				</div>
 			</div>
+
+			<Dialog open={refundOpen} onOpenChange={setRefundOpen}>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Request wallet refund</DialogTitle>
+						<DialogDescription>
+							Enter how much to refund to your original payment method. Available balance:{" "}
+							{formatPhp(maxRefundPhp)}.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-2">
+						<Label htmlFor="wallet-refund-amount">Amount (PHP)</Label>
+						<div className="relative">
+							<span className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm">
+								₱
+							</span>
+							<Input
+								id="wallet-refund-amount"
+								type="number"
+								min={1}
+								max={maxRefundPhp}
+								step={1}
+								inputMode="numeric"
+								className="pl-7"
+								value={amountInput}
+								onChange={e => setAmountInput(e.target.value)}
+								disabled={refund.isPending}
+							/>
+						</div>
+						<div className="flex flex-wrap gap-2">
+							<Button
+								type="button"
+								size="sm"
+								variant="ghost"
+								disabled={refund.isPending}
+								onClick={() => setAmountInput(String(maxRefundPhp))}
+							>
+								Refund all ({formatPhp(maxRefundPhp)})
+							</Button>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button
+							type="button"
+							variant="outline"
+							disabled={refund.isPending}
+							onClick={() => setRefundOpen(false)}
+						>
+							Cancel
+						</Button>
+						<Button type="button" disabled={refund.isPending} onClick={submitRefund}>
+							{refund.isPending ? "Requesting…" : "Submit refund request"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 		</section>
 	)
 }

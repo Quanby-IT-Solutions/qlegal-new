@@ -30,7 +30,7 @@ type ParticipantRole = "enp" | "client" | "guest_signer" | "admin_host" | "unkno
 
 function webhookEventTime(event: WebhookEvent): Date {
 	const raw = event.createdAt
-	if (raw != null) {
+	if (raw !== null && raw !== undefined) {
 		const n = typeof raw === "bigint" ? Number(raw) : Number(raw)
 		if (Number.isFinite(n) && n > 0) {
 			return n > 1e12 ? new Date(n) : new Date(n * 1000)
@@ -41,7 +41,7 @@ function webhookEventTime(event: WebhookEvent): Date {
 
 function participantJoinedTime(event: WebhookEvent): Date {
 	const joinedAt = event.participant?.joinedAt
-	if (joinedAt != null) {
+	if (joinedAt !== null && joinedAt !== undefined) {
 		const n = typeof joinedAt === "bigint" ? Number(joinedAt) : Number(joinedAt)
 		if (Number.isFinite(n) && n > 0) {
 			return n > 1e12 ? new Date(n) : new Date(n * 1000)

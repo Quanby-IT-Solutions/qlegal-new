@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common"
+import { createHash } from "node:crypto"
 import { AccessToken, TrackSource } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
@@ -11,6 +12,8 @@ export type LiveKitParticipantRole =
 	| "hearing_applicant"
 	| "hearing_oppositor"
 
+const LOAD_TEST_LIVEKIT_URL = "ws://127.0.0.1:17880"
+
 @Injectable()
 export class LiveKitTokenService {
 	/**
@@ -22,6 +25,10 @@ export class LiveKitTokenService {
 		displayName: string
 		role: LiveKitParticipantRole
 	}): Promise<string> {
+		if (env.LOAD_TEST_MODE === "true") {
+			return this.mintLoadTestParticipantToken(args)
+		}
+
 		const apiKey = env.LIVEKIT_API_KEY
 		const apiSecret = env.LIVEKIT_API_SECRET
 		if (!apiKey?.trim() || !apiSecret?.trim()) {
@@ -53,7 +60,29 @@ export class LiveKitTokenService {
 	}
 
 	livekitWsUrl(): string | undefined {
+		if (env.LOAD_TEST_MODE === "true") return LOAD_TEST_LIVEKIT_URL
 		const raw = env.LIVEKIT_URL?.trim()
 		return raw || undefined
+	}
+
+	private mintLoadTestParticipantToken(args: {
+		roomName: string
+		identity: string
+		displayName: string
+		role: LiveKitParticipantRole
+	}): string {
+		const digest = createHash("sha256")
+			.update(
+				JSON.stringify({
+					roomName: args.roomName,
+					identity: args.identity,
+					displayName: args.displayName,
+					role: args.role,
+				})
+			)
+			.digest("hex")
+			.slice(0, 24)
+
+		return `load-test.${digest}.mock`
 	}
 }

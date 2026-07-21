@@ -25,7 +25,7 @@ export const clientNavItems: NavItem[] = [
 	{
 		label: "Book Appointment",
 		shortLabel: "Book",
-		href: "/find-notary" as Route,
+		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Signed", href: "/signed" as Route },

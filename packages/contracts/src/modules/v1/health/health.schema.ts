@@ -1,15 +1,20 @@
 import { z } from "zod"
 
-// ============================================================================
-// SCHEMAS
-// ============================================================================
 const ServiceCheckSchema = z.object({
-	status: z.string(),
+	status: z.enum(["up", "down"]),
 	message: z.string().optional(),
 })
 
+export const LivenessCheckSchema = z.object({
+	status: z.literal("ok"),
+	timestamp: z.string(),
+	uptime: z.number(),
+	version: z.string(),
+	environment: z.string(),
+})
+
 export const HealthCheckSchema = z.object({
-	status: z.string(),
+	status: z.enum(["ok", "error"]),
 	timestamp: z.string(),
 	uptime: z.number(),
 	version: z.string(),
@@ -18,3 +23,9 @@ export const HealthCheckSchema = z.object({
 		database: ServiceCheckSchema,
 	}),
 })
+
+export const ReadinessCheckSchema = HealthCheckSchema
+
+export type LivenessCheck = z.infer<typeof LivenessCheckSchema>
+export type HealthCheck = z.infer<typeof HealthCheckSchema>
+export type ReadinessCheck = z.infer<typeof ReadinessCheckSchema>

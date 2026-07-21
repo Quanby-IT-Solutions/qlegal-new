@@ -33,7 +33,8 @@ export function AppointmentEnpCancelledPaymentNotice({
 	if (appointment.refundRequestStatus) return null
 
 	const credit = appointment.releasedPaymentCredit
-	const hadOnlinePayment = appointment.bookingPaymentMethod === "online" || credit != null
+	const hadOnlinePayment =
+		appointment.bookingPaymentMethod === "online" || (credit !== undefined && credit !== null)
 
 	if (!hadOnlinePayment) return null
 
@@ -167,10 +168,10 @@ export function AppointmentEnpCancelledPaymentNotice({
 				</div>
 
 				<Link
-					href={"/find-notary" as Route}
+					href={"/book-appointments" as Route}
 					className={cn(buttonVariants({ size: "sm", variant: "outline" }), "w-full sm:w-auto")}
 				>
-					Find a notary
+					Book appointment
 				</Link>
 			</AlertDescription>
 		</Alert>

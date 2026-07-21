@@ -135,7 +135,7 @@ export class MeetingDocumentsController {
 			throw new ForbiddenException("Authentication required")
 		}
 
-		this.rateLimit.check(`file-upload:${q.userId}`, {
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 			message: "File upload rate limit exceeded. Try again later.",
@@ -205,7 +205,7 @@ export class MeetingDocumentsController {
 		}
 
 		try {
-			this.rateLimit.check(`file-upload:${q.userId}`, {
+			await this.rateLimit.check(`file-upload:${q.userId}`, {
 				limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 				windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 				message: "File upload rate limit exceeded. Try again later.",

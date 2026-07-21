@@ -156,6 +156,12 @@ export function useIenEnpSignCompletion(
 				return
 			}
 
+			toast.message("Signing opened in a new tab", {
+				description:
+					"If DocOnChain asks you to log in, close that tab and click Sign again — or open the link on your phone.",
+				duration: 10_000,
+			})
+
 			sessionStorage.setItem(ienEnpSignPendingStorageKey(meetingId, documentId), String(Date.now()))
 
 			signPopupWindowRef.current = tab

@@ -417,13 +417,6 @@ export function BookingQuotePaymentPanel({
 				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 			) : null}
 
-			{!devSimulateEnabled && hasActiveCheckout ? (
-				<p className="text-muted-foreground text-center text-xs leading-relaxed">
-					Already paid? Return to this tab after checkout — payment status refreshes automatically
-					when AltPayNet confirms.
-				</p>
-			) : null}
-
 			{!devSimulateEnabled && checkoutError ? (
 				<p className="text-destructive text-center text-xs" role="alert">
 					{checkoutError}

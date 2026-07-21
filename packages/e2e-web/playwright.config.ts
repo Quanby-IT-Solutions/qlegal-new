@@ -2,7 +2,16 @@ import { defineConfig, devices } from "@playwright/test"
 
 import { AUTH_FILE } from "./constants"
 
+const isCI = !!process.env.CI
 const hasBackend = !!process.env.E2E_AUTH_API_URL
+
+if (isCI && !hasBackend) {
+	throw new Error(
+		"[e2e] CI requires E2E_AUTH_API_URL so authenticated Playwright projects run. " +
+			"Set it to the Better Auth base URL with a trailing slash " +
+			"(e.g. http://127.0.0.1:3080/api/v1/auth/)."
+	)
+}
 
 const baseURL = process.env.BASE_URL ?? "http://localhost:3001"
 
@@ -10,10 +19,10 @@ export default defineConfig({
 	globalSetup: "./global-setup.ts",
 	testDir: "./tests",
 	fullyParallel: true,
-	forbidOnly: !!process.env.CI,
-	retries: process.env.CI ? 2 : 0,
-	workers: process.env.CI ? 1 : undefined,
-	reporter: process.env.CI ? [["html", { open: "never" }]] : "html",
+	forbidOnly: isCI,
+	retries: isCI ? 2 : 0,
+	workers: isCI ? 1 : undefined,
+	reporter: isCI ? [["html", { open: "never" }]] : "html",
 	timeout: 90_000,
 	expect: {
 		timeout: 15_000,
@@ -31,7 +40,7 @@ export default defineConfig({
 		: {
 				command: "pnpm --filter @repo/web dev",
 				url: baseURL,
-				reuseExistingServer: !process.env.CI,
+				reuseExistingServer: !isCI,
 				timeout: 120_000,
 				cwd: "../..",
 			},

@@ -97,6 +97,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				title,
 				note: note.trim() || undefined,
 				sessionMode,
+				appointmentPurpose: "notarization",
 				documentTypeIds: [],
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
@@ -106,7 +107,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 			})
 			toast.success("Document sent for review")
 			onSubmitted?.()
-			router.push("/find-notary")
+			router.push("/book-appointments")
 		} catch (error) {
 			toast.error(mutationErrorMessage(error))
 		}
