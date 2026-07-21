@@ -32,13 +32,13 @@ const faqs: {
 }[] = [
 	{
 		category: "General",
-		question: "What is QLegal used for?",
+		question: "What is Gorriceta used for?",
 		answer:
-			"QLegal supports electronic notarization workflows from client intake and document review to appointments, signing sessions, notarial registers, recordings, and final document access.",
+			"Gorriceta supports electronic notarization workflows from client intake and document review to appointments, signing sessions, notarial registers, recordings, and final document access.",
 	},
 	{
 		category: "General",
-		question: "Who can use QLegal?",
+		question: "Who can use Gorriceta?",
 		answer:
 			"The platform is built for clients, principals, witnesses, Electronic Notaries Public, compliance reviewers, and administrators who need a structured notarization workspace.",
 	},
@@ -68,7 +68,7 @@ const faqs: {
 	},
 	{
 		category: "ENP",
-		question: "What can an Electronic Notary Public manage in QLegal?",
+		question: "What can an Electronic Notary Public manage in Gorriceta?",
 		answer:
 			"ENPs can review documents, manage appointments, run in-person or remote electronic notarization sessions, assign signers, record required evidence, and maintain notarial register entries.",
 	},
@@ -76,7 +76,7 @@ const faqs: {
 		category: "ENP",
 		question: "Can ENPs handle both IEN and REN sessions?",
 		answer:
-			"Yes. QLegal supports in-person and remote electronic notarization paths with role-aware meeting, review, signing, and record workflows.",
+			"Yes. Gorriceta supports in-person and remote electronic notarization paths with role-aware meeting, review, signing, and record workflows.",
 	},
 	{
 		category: "ENP",
@@ -146,9 +146,9 @@ const faqs: {
 	},
 	{
 		category: "Supreme Court",
-		question: "Does QLegal replace legal judgment?",
+		question: "Does Gorriceta replace legal judgment?",
 		answer:
-			"No. QLegal organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
+			"No. Gorriceta organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
 	},
 	{
 		category: "Supreme Court",
@@ -158,7 +158,7 @@ const faqs: {
 	},
 	{
 		category: "Security",
-		question: "How does QLegal protect notarization evidence?",
+		question: "How does Gorriceta protect notarization evidence?",
 		answer:
 			"The system centralizes authenticated access, role-aware workspaces, document-level signing, recordings, registry records, and audit history so notarization activity can be reviewed consistently.",
 	},
@@ -178,7 +178,7 @@ const faqs: {
 		category: "Tools",
 		question: "Which tools are available inside the platform?",
 		answer:
-			"QLegal includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, verification pages, messaging, recordings, and compliance dashboards.",
+			"Gorriceta includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, verification pages, messaging, recordings, and compliance dashboards.",
 	},
 	{
 		category: "Tools",
@@ -205,10 +205,16 @@ export function FAQ() {
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-12 lg:py-16">
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
+			<div
+				className="absolute inset-0"
+				style={{
+					background:
+						"radial-gradient(ellipse at left, var(--landing-glow) 0%, transparent 50%)",
+				}}
+			/>
 			<div className="relative z-10 mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.65fr_1fr] lg:gap-12 lg:px-8">
 				<div className="lg:sticky lg:top-28 lg:self-start">
-					<p className="text-primary bg-primary/10 mb-3 inline-flex rounded-md px-3 py-1 text-xs font-bold tracking-wide uppercase">
+					<p className="text-primary border-primary/35 bg-primary/10 mb-3 inline-flex rounded-md border px-3 py-1 text-xs font-bold tracking-wide uppercase">
 						FAQs
 					</p>
 					<h2 className="max-w-xl text-4xl leading-tight font-bold tracking-tight sm:text-5xl lg:text-6xl">
@@ -216,7 +222,7 @@ export function FAQ() {
 					</h2>
 					<p className="text-muted-foreground mt-4 max-w-lg text-base leading-relaxed">
 						Filter by role or workflow area to quickly find the answers that match how you use
-						QLegal.
+						Gorriceta.
 					</p>
 
 					<div className="mt-5 flex flex-wrap gap-2" aria-label="FAQ categories">
@@ -244,7 +250,7 @@ export function FAQ() {
 						<AccordionItem
 							key={faq.question}
 							value={faq.question}
-							className="bg-muted/40 hover:bg-muted/60 rounded-lg border px-5 shadow-sm transition-colors not-last:border-b-0 sm:px-7"
+							className="bg-card/60 hover:bg-card/80 rounded-lg border px-5 shadow-sm transition-colors not-last:border-b-0 sm:px-7"
 						>
 							<AccordionTrigger className="min-h-16 gap-4 py-4 text-base font-bold hover:no-underline sm:text-lg">
 								{faq.question}

@@ -216,3 +216,116 @@
 [data-ien-demo-principal-quote-dialog] {
 	z-index: 1200 !important;
 }
+
+/* Gorriceta landing — deep navy + muted gold (scoped; app theme stays purple) */
+.landing-gorriceta {
+	--background: #0c1b2a;
+	--foreground: #ffffff;
+	--primary: #c5a059;
+	--primary-foreground: #0c1b2a;
+	--color-primary: #c5a059;
+	--color-primary-foreground: #0c1b2a;
+	--secondary: #111d2e;
+	--secondary-foreground: #ffffff;
+	--color-secondary: #111d2e;
+	--color-secondary-foreground: #ffffff;
+	--accent: #c5a059;
+	--accent-foreground: #0c1b2a;
+	--color-accent: #c5a059;
+	--color-accent-foreground: #0c1b2a;
+	--muted: #111d2e;
+	--muted-foreground: #c8d0dc;
+	--color-muted: #111d2e;
+	--color-muted-foreground: #c8d0dc;
+	--card: #111d2e;
+	--card-foreground: #ffffff;
+	--color-card: #111d2e;
+	--color-card-foreground: #ffffff;
+	--popover: #111d2e;
+	--popover-foreground: #ffffff;
+	--destructive: #f87171;
+	--border: #2a3a4f;
+	--input: #2a3a4f;
+	--ring: #c5a059;
+	--color-border: #2a3a4f;
+	--color-ring: #c5a059;
+	--chart-1: #0c1b2a;
+	--chart-2: #c5a059;
+	--chart-3: #2b2b2b;
+	--chart-4: #ffffff;
+	--chart-5: #c8d0dc;
+	--sidebar: #0c1b2a;
+	--sidebar-foreground: #ffffff;
+	--sidebar-primary: #c5a059;
+	--sidebar-primary-foreground: #0c1b2a;
+	--sidebar-accent: #111d2e;
+	--sidebar-accent-foreground: #ffffff;
+	--sidebar-border: #2a3a4f;
+	--sidebar-ring: #c5a059;
+	--landing-gold: #c5a059;
+	--landing-navy: #0c1b2a;
+	--landing-charcoal: #2b2b2b;
+	--landing-grid: rgba(255, 255, 255, 0.06);
+	--landing-glow: rgba(197, 160, 89, 0.12);
+	color-scheme: dark;
+}
+
+/* Light mode — white surfaces, charcoal text, navy/gold accents */
+html.light .landing-gorriceta {
+	--background: #ffffff;
+	--foreground: #2b2b2b;
+	--primary: #c5a059;
+	--primary-foreground: #0c1b2a;
+	--color-primary: #c5a059;
+	--color-primary-foreground: #0c1b2a;
+	--secondary: #f3f5f8;
+	--secondary-foreground: #2b2b2b;
+	--color-secondary: #f3f5f8;
+	--color-secondary-foreground: #2b2b2b;
+	--accent: #c5a059;
+	--accent-foreground: #0c1b2a;
+	--color-accent: #c5a059;
+	--color-accent-foreground: #0c1b2a;
+	--muted: #f3f5f8;
+	--muted-foreground: #5a6578;
+	--color-muted: #f3f5f8;
+	--color-muted-foreground: #5a6578;
+	--card: #f7f8fb;
+	--card-foreground: #2b2b2b;
+	--color-card: #f7f8fb;
+	--color-card-foreground: #2b2b2b;
+	--popover: #ffffff;
+	--popover-foreground: #2b2b2b;
+	--destructive: #ef4444;
+	--border: #d8dee8;
+	--input: #d8dee8;
+	--ring: #c5a059;
+	--color-border: #d8dee8;
+	--color-ring: #c5a059;
+	--chart-1: #0c1b2a;
+	--chart-2: #c5a059;
+	--chart-3: #2b2b2b;
+	--chart-4: #111d2e;
+	--chart-5: #5a6578;
+	--sidebar: #ffffff;
+	--sidebar-foreground: #2b2b2b;
+	--sidebar-primary: #0c1b2a;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #f3f5f8;
+	--sidebar-accent-foreground: #0c1b2a;
+	--sidebar-border: #d8dee8;
+	--sidebar-ring: #c5a059;
+	--landing-grid: rgba(12, 27, 42, 0.06);
+	--landing-glow: rgba(197, 160, 89, 0.1);
+	color-scheme: light;
+}
+
+.landing-gorriceta .landing-display {
+	font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+	letter-spacing: -0.02em;
+}
+
+.landing-gorriceta .landing-gold-rule {
+	background: linear-gradient(90deg, transparent, var(--landing-gold), transparent);
+	height: 1px;
+}

@@ -37,7 +37,13 @@ const actions = [
 export function CTA() {
 	return (
 		<section id="contact-us" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="from-primary/10 via-background absolute inset-0 bg-linear-to-br to-pink-500/10" />
+			<div
+				className="absolute inset-0"
+				style={{
+					background:
+						"radial-gradient(ellipse at center, var(--landing-glow) 0%, transparent 55%)",
+				}}
+			/>
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
@@ -54,8 +60,8 @@ export function CTA() {
 
 				<div className="grid gap-5 lg:grid-cols-3">
 					{actions.map(action => (
-						<Card key={action.title} className="p-6">
-							<div className="bg-primary/10 text-primary mb-5 flex size-12 items-center justify-center rounded-lg">
+						<Card key={action.title} className="bg-card/90 p-6 shadow-sm">
+							<div className="border-primary/35 bg-primary/10 text-primary mb-5 flex size-12 items-center justify-center rounded-lg border">
 								<HugeiconsIcon icon={action.icon} strokeWidth={2} className="size-6" />
 							</div>
 							<h3 className="text-xl font-semibold">{action.title}</h3>

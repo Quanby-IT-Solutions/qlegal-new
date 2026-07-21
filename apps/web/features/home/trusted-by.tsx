@@ -27,7 +27,7 @@ const partners = [
 
 export function TrustedBy() {
 	return (
-		<section className="bg-muted/20 relative overflow-hidden border-y py-12">
+		<section className="bg-muted/40 relative overflow-hidden border-y py-12">
 			<div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
 				<h2 className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
 					Aligned with trusted legal and technology standards
@@ -39,7 +39,7 @@ export function TrustedBy() {
 							href={partner.url}
 							target="_blank"
 							rel="noopener noreferrer"
-							className="bg-background/70 hover:border-primary/40 flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium shadow-sm transition-colors"
+							className="bg-background/70 hover:border-primary/50 flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium shadow-sm transition-colors"
 						>
 							<HugeiconsIcon icon={partner.icon} strokeWidth={2} className="text-primary size-5" />
 							<span>{partner.name}</span>

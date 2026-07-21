@@ -54,7 +54,20 @@ const features = [
 export function Features() {
 	return (
 		<section id="features" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="from-primary/5 via-background absolute inset-0 bg-linear-to-br to-pink-500/5" />
+			<div
+				className="absolute inset-0 bg-size-[24px_24px] opacity-60"
+				style={{
+					backgroundImage:
+						"linear-gradient(to right, var(--landing-grid) 1px, transparent 1px), linear-gradient(to bottom, var(--landing-grid) 1px, transparent 1px)",
+				}}
+			/>
+			<div
+				className="absolute inset-0"
+				style={{
+					background:
+						"radial-gradient(ellipse at top, var(--landing-glow) 0%, transparent 50%)",
+				}}
+			/>
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
@@ -81,9 +94,9 @@ export function Features() {
 							slide={{ direction: "up", offset: 20 }}
 							delay={index * 0.04}
 							transition={{ duration: 0.45 }}
-							className="bg-background/80 rounded-lg border p-6 shadow-sm backdrop-blur"
+							className="bg-card/80 rounded-lg border p-6 shadow-sm backdrop-blur"
 						>
-							<div className="bg-primary/10 text-primary mb-5 flex size-11 items-center justify-center rounded-lg">
+							<div className="border-primary/35 bg-primary/10 text-primary mb-5 flex size-11 items-center justify-center rounded-lg border">
 								<HugeiconsIcon icon={feature.icon} strokeWidth={2} className="size-5" />
 							</div>
 							<h3 className="text-xl font-semibold">{feature.title}</h3>

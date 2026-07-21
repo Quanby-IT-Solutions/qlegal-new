@@ -9,6 +9,7 @@ import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
+import { useLandingLogo } from "@/features/home/lib/use-landing-logo"
 
 const navItems = [
 	{ label: "Features", href: "#features" },
@@ -24,6 +25,7 @@ export function Navbar({
 	homeHref?: "/admin" | "/dashboard"
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
+	const logo = useLandingLogo()
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -36,12 +38,21 @@ export function Navbar({
 		<header className="fixed inset-x-0 top-0 z-50 px-3 pt-3">
 			<nav
 				className={cn(
-					"mx-auto flex h-14 max-w-7xl items-center gap-4 rounded-lg border px-3 transition-all",
+					"mx-auto flex h-14 max-w-7xl items-center gap-3 overflow-hidden rounded-lg border px-3 transition-all",
 					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>
-				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
-				<div className="ml-auto hidden items-center gap-1 md:flex">
+				<Logo
+					href={"/" as Route}
+					text=""
+					size="sm"
+					variant="wide"
+					tone={logo.tone}
+					src={logo.src}
+					alt={logo.alt}
+					className="max-w-[min(42vw,11rem)] shrink-0 sm:max-w-[12.5rem]"
+				/>
+				<div className="ml-auto hidden min-w-0 items-center gap-1 md:flex">
 					{navItems.map(item => (
 						<a
 							key={item.href}
