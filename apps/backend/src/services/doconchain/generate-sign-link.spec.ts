@@ -81,7 +81,9 @@ describe("generateDoconchainSignLink", () => {
 			.mockRejectedValueOnce(
 				new Error('DC sign link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
 			)
-			.mockResolvedValueOnce("https://app.test/sign/org?token=x&signer_role=Signer&email=p%40ex.com")
+			.mockResolvedValueOnce(
+				"https://app.test/sign/org?token=x&signer_role=Signer&email=p%40ex.com"
+			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,

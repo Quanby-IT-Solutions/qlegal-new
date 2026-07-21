@@ -2111,10 +2111,7 @@ export class DocumentReviewRequestsService {
 					updatedAt: now,
 				})
 				.where(
-					and(
-						eq(appointments.id, row.quoteAppointmentId),
-						eq(appointments.status, "quote_sent")
-					)
+					and(eq(appointments.id, row.quoteAppointmentId), eq(appointments.status, "quote_sent"))
 				)
 		}
 
@@ -2440,9 +2437,7 @@ export class DocumentReviewRequestsService {
 				}
 
 				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
-				const requiresEnb = projectIds.some(
-					id => projectById.get(id)?.signingMode === "pre_signed"
-				)
+				const requiresEnb = projectIds.some(id => projectById.get(id)?.signingMode === "pre_signed")
 				if (!requiresEnb) {
 					result.set(row.id, true)
 					continue

@@ -109,8 +109,8 @@ export class DocusignEsignService {
 		const envelopesApi = new docusign.EnvelopesApi(apiClient)
 
 		const existing = await envelopesApi.listRecipients(accountId, args.envelopeId)
-		const existingSigners = (existing.signers ?? []).filter(
-			(s: { recipientId?: string }) => Boolean(s.recipientId?.trim())
+		const existingSigners = (existing.signers ?? []).filter((s: { recipientId?: string }) =>
+			Boolean(s.recipientId?.trim())
 		)
 		if (existingSigners.length) {
 			await envelopesApi.deleteRecipients(accountId, args.envelopeId, {

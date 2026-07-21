@@ -1,3 +1,7 @@
+import { ORPCError } from "@orpc/server"
+
+import { SlidingWindowRateLimitService } from "./sliding-window-rate-limit.service"
+
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
 		code: string
@@ -7,10 +11,6 @@ jest.mock("@orpc/server", () => ({
 		}
 	},
 }))
-
-import { ORPCError } from "@orpc/server"
-
-import { SlidingWindowRateLimitService } from "./sliding-window-rate-limit.service"
 
 describe("SlidingWindowRateLimitService", () => {
 	it("enforces the in-memory sliding window", async () => {

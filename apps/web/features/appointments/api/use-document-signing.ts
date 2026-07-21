@@ -172,7 +172,13 @@ export function useDocumentSigning(meetingId: string) {
 				autoConfirmInFlightRef.current = false
 			}
 		},
-		[checkSigningProgressAfterReturn, clearSignWatchers, meetingId, recordLocalSigned, refetchDocumentSigners]
+		[
+			checkSigningProgressAfterReturn,
+			clearSignWatchers,
+			meetingId,
+			recordLocalSigned,
+			refetchDocumentSigners,
+		]
 	)
 
 	const tryOpenSignConfirmDialog = React.useCallback(

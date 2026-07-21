@@ -750,9 +750,7 @@ export class RegistryService {
 					Boolean(recipient?.signedDateTime)
 				if (!completed) continue
 
-				const signedAt = recipient?.signedDateTime
-					? new Date(recipient.signedDateTime)
-					: now
+				const signedAt = recipient?.signedDateTime ? new Date(recipient.signedDateTime) : now
 				await db
 					.update(meetingSignatureRequests)
 					.set({

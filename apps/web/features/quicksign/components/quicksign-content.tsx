@@ -90,9 +90,7 @@ export function QuickSignContent() {
 	})
 
 	React.useEffect(() => {
-		setPendingIenChrome(
-			Boolean(loadReviewQuicksignBootstrap()) || isIenQuicksignSessionPending()
-		)
+		setPendingIenChrome(Boolean(loadReviewQuicksignBootstrap()) || isIenQuicksignSessionPending())
 	}, [])
 
 	const createProject = useCreateQuicksignProjectMutation()
@@ -783,9 +781,7 @@ export function QuickSignContent() {
 			{!sessionReady ? (
 				<Card className={showAsIenSession ? "w-full" : "mx-auto max-w-lg"}>
 					<CardContent className="text-muted-foreground py-8 text-center text-sm">
-						{showAsIenSession
-							? "Restoring your IEN session…"
-							: "Restoring your QuickSign session…"}
+						{showAsIenSession ? "Restoring your IEN session…" : "Restoring your QuickSign session…"}
 					</CardContent>
 				</Card>
 			) : null}

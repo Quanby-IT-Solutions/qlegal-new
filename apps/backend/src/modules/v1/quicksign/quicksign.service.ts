@@ -57,7 +57,12 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { env, publicAppUrl, docusignEmbeddedReturnUrl, usesDocusignForLiveSigning } from "@/config/env.config"
+import {
+	docusignEmbeddedReturnUrl,
+	env,
+	publicAppUrl,
+	usesDocusignForLiveSigning,
+} from "@/config/env.config"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
@@ -1642,8 +1647,7 @@ export class QuicksignService {
 				const envelopeSigners = await this.buildDocusignSignersFromQuicksign(row, signers, {
 					enpUserId: ctx.userId,
 					enpEmail: enp.email,
-					enpName:
-						[enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+					enpName: [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
 				})
 				await this.docusign.updateDraftSigners({
 					envelopeId: projectUuid,
@@ -1843,9 +1847,7 @@ export class QuicksignService {
 			const email = signer.email.trim()
 			const emailNorm = email.toLowerCase()
 			const isEnp = emailNorm === enpEmailNorm || signer.role === "notary"
-			const name = isEnp
-				? enp.enpName
-				: `${signer.firstName} ${signer.lastName}`.trim() || email
+			const name = isEnp ? enp.enpName : `${signer.firstName} ${signer.lastName}`.trim() || email
 			let clientUserId = isEnp ? enp.enpUserId : emailNorm
 			if (!isEnp) {
 				try {
@@ -1865,7 +1867,9 @@ export class QuicksignService {
 			})
 		}
 
-		if (!out.some(s => s.clientUserId === enp.enpUserId || s.email.toLowerCase() === enpEmailNorm)) {
+		if (
+			!out.some(s => s.clientUserId === enp.enpUserId || s.email.toLowerCase() === enpEmailNorm)
+		) {
 			out.push({
 				email: enp.enpEmail.trim(),
 				name: enp.enpName,
@@ -1967,8 +1971,7 @@ export class QuicksignService {
 					const envelopeSigners = await this.buildDocusignSignersFromQuicksign(row, signers, {
 						enpUserId: ctx.userId,
 						enpEmail: enp.email,
-						enpName:
-							[enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+						enpName: [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
 					})
 					await this.docusign.updateDraftSigners({
 						envelopeId: projectUuid,
@@ -2858,9 +2861,7 @@ export class QuicksignService {
 						signers.every(s => {
 							const r = byEmail.get(s.email.trim().toLowerCase())
 							return (
-								r?.status === "completed" ||
-								r?.status === "signed" ||
-								Boolean(r?.signedDateTime)
+								r?.status === "completed" || r?.status === "signed" || Boolean(r?.signedDateTime)
 							)
 						})
 				} else {

@@ -834,13 +834,13 @@ export function StepCreateMeeting({
 	}
 
 	return (
-			<Card
-				className={cn(
-					"mx-auto flex max-h-[min(85vh,720px)] w-full flex-col",
-					ienFromReview && !isPreSigned ? "max-w-5xl" : ienFromReview ? "max-w-3xl" : "max-w-lg"
-				)}
-				size="sm"
-			>
+		<Card
+			className={cn(
+				"mx-auto flex max-h-[min(85vh,720px)] w-full flex-col",
+				ienFromReview && !isPreSigned ? "max-w-5xl" : ienFromReview ? "max-w-3xl" : "max-w-lg"
+			)}
+			size="sm"
+		>
 			<CardHeader className="shrink-0 border-b pb-3">
 				<CardTitle>
 					{isPreSigned ? "Create session" : ienFromReview ? "Send for signing" : "Create Meeting"}

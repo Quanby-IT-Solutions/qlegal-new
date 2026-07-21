@@ -47,7 +47,6 @@ import {
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
-import { usesDocusignForLiveSigning, docusignEmbeddedReturnUrl } from "@/config/env.config"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -56,6 +55,7 @@ import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-deli
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { docusignEmbeddedReturnUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -863,7 +863,7 @@ export class MeetingSignersService {
 					r =>
 						r.email === emailNorm ||
 						r.clientUserId === row.signerUserId ||
-						(r.clientUserId?.toLowerCase() === emailNorm)
+						r.clientUserId?.toLowerCase() === emailNorm
 				)
 				const completed =
 					recipient?.status === "completed" ||
@@ -871,9 +871,7 @@ export class MeetingSignersService {
 					Boolean(recipient?.signedDateTime)
 				if (!completed) continue
 
-				const signedAt = recipient?.signedDateTime
-					? new Date(recipient.signedDateTime)
-					: now
+				const signedAt = recipient?.signedDateTime ? new Date(recipient.signedDateTime) : now
 				await db
 					.update(meetingSignatureRequests)
 					.set({
@@ -890,8 +888,7 @@ export class MeetingSignersService {
 				void this.emitMeetingSigningUpdated(appointmentId, documentFileId)
 			}
 
-			const envelopeComplete =
-				status.status === "completed" || status.status === "signed"
+			const envelopeComplete = status.status === "completed" || status.status === "signed"
 			if (anyNewlySigned || envelopeComplete) {
 				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
 					const msg = e instanceof Error ? e.message : String(e)
@@ -924,7 +921,7 @@ export class MeetingSignersService {
 		for (const signer of sorted) {
 			const meta = args.userMeta.get(signer.userId)
 			const isEnp = signer.userId === args.enpUserId || signer.role === "notary"
-			const email = (isEnp ? args.enpEmail : meta?.email ?? "").trim()
+			const email = (isEnp ? args.enpEmail : (meta?.email ?? "")).trim()
 			if (!email) continue
 			const name = isEnp
 				? args.enpName
@@ -1588,8 +1585,7 @@ export class MeetingSignersService {
 				const envelopeSigners = this.buildDocusignSignersFromMeetingAssignments({
 					enpUserId: apt.enpUserId,
 					enpEmail: enp.email,
-					enpName:
-						[enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+					enpName: [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
 					signers: signersForPlot,
 					userMeta,
 				})
@@ -1806,8 +1802,7 @@ export class MeetingSignersService {
 					const envelopeSigners = this.buildDocusignSignersFromMeetingAssignments({
 						enpUserId: apt.enpUserId,
 						enpEmail: enp.email,
-						enpName:
-							[enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+						enpName: [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
 						signers: signersForDc,
 						userMeta,
 					})
@@ -1903,12 +1898,7 @@ export class MeetingSignersService {
 
 		if (projectUuid && qs && usesDocusignForLiveSigning(qs.signingMode)) {
 			try {
-				await this.syncMeetingSignaturesFromDocusign(
-					apt.id,
-					documentId,
-					projectUuid,
-					apt.enpUserId
-				)
+				await this.syncMeetingSignaturesFromDocusign(apt.id, documentId, projectUuid, apt.enpUserId)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(`Post-sign DocuSign sync skipped: ${msg.slice(0, 120)}`)
