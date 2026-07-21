@@ -1373,10 +1373,11 @@ export class MeetingSignersService {
 					projectUuid,
 					enpEmail: enp.email,
 				})
+				// Plot is already asserted complete — never mint edit-draft (DC "already been sent").
 				const link = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
-					afterPlotComplete: Boolean(qs?.plotCompletedAt),
+					afterPlotComplete: true,
 				})
 				return { projectUuid, link, kind: "sign" }
 			}
@@ -1476,10 +1477,11 @@ export class MeetingSignersService {
 					projectUuid,
 					enpEmail: enp.email,
 				})
+				// Plot is already asserted complete — never mint edit-draft (DC "already been sent").
 				const signLink = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
-					afterPlotComplete: Boolean(qs?.plotCompletedAt),
+					afterPlotComplete: true,
 				})
 				return { signLink }
 			}
