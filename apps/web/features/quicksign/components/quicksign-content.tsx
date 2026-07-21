@@ -103,7 +103,9 @@ export function QuickSignContent() {
 	const advanceReviewQuicksign = useAdvanceDocumentReviewQuicksignMutation()
 
 	React.useEffect(() => {
-		if (sessionReady || projectsQ.isPending || reviewListQ.isPending) return
+		// Do not block restore on the review list — IEN branding / bootstrap can proceed from
+		// sessionStorage, and review queue metadata merges when the list arrives.
+		if (sessionReady || projectsQ.isPending) return
 
 		const reviewBootstrap = loadReviewQuicksignBootstrap()
 		const persisted = loadPersistedQuicksignSession()
@@ -122,7 +124,9 @@ export function QuickSignContent() {
 				reviewBootstrap ||
 				queueFromReviews ||
 				(persisted?.projectId === resumable.id &&
-					(persisted.ienFromReview || persisted.reviewQueue))
+					(persisted.ienFromReview ||
+						persisted.reviewQueue ||
+						persisted.sessionMode === "in_person"))
 			)
 
 			setState(prev => {
@@ -197,13 +201,16 @@ export function QuickSignContent() {
 					},
 					meeting: persisted.meeting ?? initial.meeting,
 					reviewQueue: persisted.reviewQueue ?? null,
-					ienFromReview: persisted.ienFromReview ?? false,
+					ienFromReview:
+						persisted.ienFromReview === true ||
+						Boolean(persisted.reviewQueue) ||
+						persisted.sessionMode === "in_person",
 					witnesses: persisted.witnesses ?? initial.witnesses,
 				}
 			})
 		}
 		setSessionReady(true)
-	}, [projectsQ.isPending, projectsQ.data, reviewListQ.isPending, reviewListQ.data, sessionReady])
+	}, [projectsQ.isPending, projectsQ.data, reviewListQ.data, sessionReady])
 
 	React.useEffect(() => {
 		if (!sessionReady || !state.projectId) return
