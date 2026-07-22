@@ -108,6 +108,7 @@ export class MaintenanceService {
 			.limit(1)
 		const role = qlegalRoleFromProfiles(u.platformRole ?? "none", enp, client)
 		if (role === "none") return "client"
+		if (role === "secretary") return "client"
 		return role
 	}
 

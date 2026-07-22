@@ -28,6 +28,7 @@ import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
+import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
@@ -52,6 +53,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		SessionsModule,
 		QuicksignModule,
 		RegistryModule,
+		SecretaryModule,
 		EnbAccessModule,
 		SignedModule,
 		MessagesModule,

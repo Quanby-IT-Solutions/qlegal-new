@@ -21,6 +21,7 @@ import {
 	enpCommissionApplications,
 	enpProfiles,
 	fileObjects,
+	secretaryEnpAssignments,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -482,6 +483,22 @@ export class FilesService {
 			}
 			if (reviewLink.enpUserId === ctx.userId) {
 				return row
+			}
+			if (ctx.role === "secretary" && reviewLink.enpUserId) {
+				const [assignment] = await db
+					.select({ id: secretaryEnpAssignments.id })
+					.from(secretaryEnpAssignments)
+					.where(
+						and(
+							eq(secretaryEnpAssignments.secretaryUserId, ctx.userId),
+							eq(secretaryEnpAssignments.enpUserId, reviewLink.enpUserId),
+							isNull(secretaryEnpAssignments.deactivatedAt)
+						)
+					)
+					.limit(1)
+				if (assignment) {
+					return row
+				}
 			}
 			if (reviewLink.status === "open" && !reviewLink.enpUserId) {
 				const [enp] = await db
