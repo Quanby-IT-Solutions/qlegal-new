@@ -664,6 +664,8 @@ export class SessionsService {
 			participantRole: lobby.participantRole,
 			displayName: lobby.displayName,
 			meetingEndsAt: isRen ? (meetingEndsAt ? meetingEndsAt.toISOString() : null) : null,
+			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
+			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
 		}
 	}
 

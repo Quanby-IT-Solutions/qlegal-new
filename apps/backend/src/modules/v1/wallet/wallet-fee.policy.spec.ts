@@ -1,7 +1,7 @@
 describe("client cancellation fee policy", () => {
 	const CLIENT_CANCELLATION_FEE_PHP = 75
 
-	it("charges 75 PHP after the first cancellation", () => {
+	it("charges 75 PHP after the first cancellation (deferred to next quote)", () => {
 		function feeForCancelCount(count: number): number {
 			return count < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
 		}
@@ -11,14 +11,16 @@ describe("client cancellation fee policy", () => {
 		expect(feeForCancelCount(2)).toBe(75)
 	})
 
-	it("nets wallet credit minus fee when cancelling a paid booking", () => {
+	it("does not debit wallet at cancel time — full credit kept; fee deferred", () => {
 		const paidPhp = 500
 		const cancelCount = 1
-		const fee = cancelCount < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
-		expect(paidPhp - fee).toBe(425)
+		const feeDeferred = cancelCount < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
+		const walletCreditPhp = paidPhp
+		expect(walletCreditPhp).toBe(500)
+		expect(feeDeferred).toBe(75)
 	})
 
-	it("ENP cancel never charges the client cancellation fee", () => {
+	it("ENP cancel never creates a client cancellation fee debt", () => {
 		function feeForCancel(cancelledBy: "client" | "enp", priorClientCancelCount: number): number {
 			if (cancelledBy === "enp") return 0
 			return priorClientCancelCount < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
@@ -30,22 +32,17 @@ describe("client cancellation fee policy", () => {
 		expect(feeForCancel("client", 1)).toBe(75)
 	})
 
-	it("includes applied wallet funds in projected cancel balance so fee can debit after restore", () => {
+	it("cancel preview never requires wallet balance for the fee", () => {
 		const availablePhp = 0
 		const creditFromPaidIntentPhp = 0
-		const appliedToQuotePhp = 146
+		const appliedToQuotePhp = 0
 		const cancelCount = 2
 		const fee = cancelCount < 1 ? 0 : CLIENT_CANCELLATION_FEE_PHP
 		const projected = availablePhp + creditFromPaidIntentPhp + appliedToQuotePhp
-		expect(projected >= fee).toBe(true)
-		expect(projected - fee).toBe(71)
-	})
-
-	it("stub cancellation_fee intents must not satisfy the fee", () => {
-		function countsAsFeePaid(provider: string, status: string): boolean {
-			return status === "succeeded" && provider !== "stub"
-		}
-		expect(countsAsFeePaid("stub", "succeeded")).toBe(false)
-		expect(countsAsFeePaid("tlpe", "succeeded")).toBe(true)
+		const requiresCancellationFeePayment = false
+		const deferFeeToNextQuotePhp = fee
+		expect(requiresCancellationFeePayment).toBe(false)
+		expect(deferFeeToNextQuotePhp).toBe(75)
+		expect(projected).toBe(0)
 	})
 })

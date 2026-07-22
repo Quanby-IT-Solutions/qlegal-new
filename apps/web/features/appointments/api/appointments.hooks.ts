@@ -271,6 +271,17 @@ export function useCancelAppointmentMutation() {
 	})
 }
 
+export function useApplyClientNoShowMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(orpcClient as any).appointment.applyClientNoShow(input) as Promise<Appointment>,
+		onSuccess: async () => {
+			await queryClient.invalidateQueries()
+		},
+	})
+}
+
 export function useClientCancelPreviewQuery(appointmentId: string, enabled: boolean) {
 	return useQuery({
 		queryKey: ["appointment", "cancel-preview", appointmentId],

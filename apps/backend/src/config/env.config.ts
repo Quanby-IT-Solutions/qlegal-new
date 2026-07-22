@@ -167,6 +167,12 @@ export const env = createEnv({
 			.max(24 * 60)
 			.default(15),
 
+		/**
+		 * Minutes after ENP starts a meeting (`session_rooms.started_at`) before the ENP
+		 * may cancel as client no-show (fee from held session payment).
+		 */
+		CLIENT_NO_SHOW_GRACE_MINUTES: z.coerce.number().int().min(1).max(24 * 60).default(10),
+
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
 		LIVEKIT_API_KEY: z.string().optional(),

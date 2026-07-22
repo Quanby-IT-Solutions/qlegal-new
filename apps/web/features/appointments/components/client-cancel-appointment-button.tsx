@@ -26,12 +26,6 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 
 	async function handleConfirm(payload: { reason: string; reasonCode: string }) {
 		try {
-			if (preview?.requiresCancellationFeePayment) {
-				toast.error(
-					`A ₱${Number(preview.cancellationFeePhp ?? 75).toLocaleString("en-PH")} cancellation fee is required. Your QLegal Wallet doesn’t have enough balance yet.`
-				)
-				return
-			}
 			await cancel.mutateAsync({
 				id: appointment.id,
 				reason: payload.reason,
@@ -63,7 +57,7 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}
 				creditToWalletPhp={preview?.creditToWalletPhp ?? 0}
-				requiresCancellationFeePayment={preview?.requiresCancellationFeePayment ?? false}
+				deferFeeToNextQuotePhp={preview?.deferFeeToNextQuotePhp ?? 0}
 				onConfirm={handleConfirm}
 			/>
 		</>

@@ -2,6 +2,13 @@
 
 export const APPOINTMENT_CANCEL_REASON_OTHER = "other" as const
 
+/**
+ * System declineReason when a started meeting auto-cancels because the client never joined LiveKit.
+ * Distinct from a manual ENP cancel with reason code `client_unresponsive`.
+ */
+export const CLIENT_NO_SHOW_CANCEL_REASON =
+	"Client unresponsive (no-show after session start)" as const
+
 export const CLIENT_CANCEL_REASON_OPTIONS = [
 	{ value: "schedule_conflict", label: "Schedule conflict" },
 	{ value: "change_of_plans", label: "Change of plans" },

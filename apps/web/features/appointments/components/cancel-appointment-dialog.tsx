@@ -43,7 +43,9 @@ interface CancelAppointmentDialogProps {
 	isFirstFreeCancellation?: boolean
 	cancellationFeePhp?: number
 	creditToWalletPhp?: number
+	/** @deprecated Fee is always deferred to next quote; kept for call-site compat. */
 	requiresCancellationFeePayment?: boolean
+	deferFeeToNextQuotePhp?: number
 }
 
 export function CancelAppointmentDialog({
@@ -55,8 +57,9 @@ export function CancelAppointmentDialog({
 	isFirstFreeCancellation = true,
 	cancellationFeePhp = 0,
 	creditToWalletPhp = 0,
-	requiresCancellationFeePayment = false,
+	deferFeeToNextQuotePhp = 0,
 }: CancelAppointmentDialogProps) {
+	const deferredFeePhp = deferFeeToNextQuotePhp > 0 ? deferFeeToNextQuotePhp : cancellationFeePhp
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
 
@@ -105,16 +108,12 @@ export function CancelAppointmentDialog({
 							) : null}
 							{isFirstFreeCancellation ? (
 								<p>This is your first cancellation — no fee applies.</p>
-							) : (
+							) : deferredFeePhp > 0 ? (
 								<p>
-									A cancellation fee of ₱{cancellationFeePhp.toLocaleString("en-PH")} will be
-									deducted from your QLegal Wallet
-									{requiresCancellationFeePayment
-										? " after any credits from this booking are restored. You need enough wallet balance to cover the fee before cancelling."
-										: ""}
-									.
+									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be
+									added to your next booking quote. It is not deducted from your wallet now.
 								</p>
-							)}
+							) : null}
 							<p>This cannot be undone.</p>
 						</div>
 					</AlertDialogDescription>
