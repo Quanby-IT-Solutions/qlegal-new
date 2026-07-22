@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Figtree, Geist, Geist_Mono, Montserrat, Poppins, PT_Serif } from "next/font/google"
+import { Figtree, Geist, Geist_Mono, Inter, Montserrat, PT_Serif } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
@@ -25,10 +25,9 @@ const geistMono = Geist_Mono({
 	subsets: ["latin"],
 })
 
-const poppins = Poppins({
-	variable: "--font-poppins",
+const inter = Inter({
+	variable: "--font-brand-sans",
 	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
 })
 
 const montserrat = Montserrat({
@@ -60,7 +59,7 @@ export default function RootLayout({
 	return (
 		<html lang="en" className={figtree.variable} suppressHydrationWarning>
 			<body
-				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} ${ptSerif.variable} antialiased`}
+				className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${montserrat.variable} ${ptSerif.variable} antialiased`}
 			>
 				<AuthProvider>
 					<QueryProvider>

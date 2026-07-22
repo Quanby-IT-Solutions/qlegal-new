@@ -9,7 +9,7 @@
 	--color-foreground: var(--foreground);
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-geist-mono);
-	--font-poppins: var(--font-poppins);
+	--font-inter: var(--font-brand-sans);
 	--font-montserrat: var(--font-montserrat);
 	--font-display: var(--font-pt-serif);
 	--font-pt-serif: var(--font-pt-serif);
@@ -494,9 +494,52 @@ html.light .client-gorriceta,
 }
 
 /*
- * When portal shells are mounted, push CTA navy onto <html> too so portaled
- * dialogs/menus (outside the shell) inherit the same primary.
+ * When portal shells are mounted, push brand tokens onto <html> so portaled
+ * dialogs/menus (outside the shell) inherit Gorriceta surfaces — not the
+ * default purple app theme.
  */
+html.dark:has(.enp-gorriceta),
+html.dark:has(.admin-gorriceta),
+html.dark:has(.client-gorriceta),
+.dark:has(.enp-gorriceta),
+.dark:has(.admin-gorriceta),
+.dark:has(.client-gorriceta) {
+	--background: #0f1c35;
+	--foreground: #ffffff;
+	--primary: #c5a059;
+	--primary-foreground: #0c1b2a;
+	--color-primary: #c5a059;
+	--color-primary-foreground: #0c1b2a;
+	--secondary: #152844;
+	--secondary-foreground: #ffffff;
+	--color-secondary: #152844;
+	--color-secondary-foreground: #ffffff;
+	--accent: #c5a059;
+	--accent-foreground: #0c1b2a;
+	--color-accent: #c5a059;
+	--color-accent-foreground: #0c1b2a;
+	--muted: #152844;
+	--muted-foreground: #c8d0dc;
+	--color-muted: #152844;
+	--color-muted-foreground: #c8d0dc;
+	--card: #152844;
+	--card-foreground: #ffffff;
+	--color-card: #152844;
+	--color-card-foreground: #ffffff;
+	--popover: #152844;
+	--popover-foreground: #ffffff;
+	--border: #2a3a4f;
+	--input: #2a3a4f;
+	--ring: #c5a059;
+	--color-border: #2a3a4f;
+	--color-ring: #c5a059;
+	--landing-gold: #c5a059;
+	--landing-navy: #0f1c35;
+	--gorriceta-cta: #c5a059;
+	--gorriceta-cta-fg: #0c1b2a;
+	--gorriceta-cta-border: #c5a059;
+}
+
 html.light:has(.enp-gorriceta),
 html.light:has(.admin-gorriceta),
 html.light:has(.client-gorriceta),
@@ -507,8 +550,31 @@ html.light:has(.client-gorriceta),
 	--primary-foreground: #ffffff;
 	--color-primary: #3d6bb5;
 	--color-primary-foreground: #ffffff;
+	--secondary: #eef1f7;
+	--secondary-foreground: #3d6bb5;
+	--color-secondary: #eef1f7;
+	--color-secondary-foreground: #3d6bb5;
+	--accent: #c5a059;
+	--accent-foreground: #0c1b2a;
+	--color-accent: #c5a059;
+	--color-accent-foreground: #0c1b2a;
+	--muted: #f3f5f8;
+	--muted-foreground: #5a6578;
+	--color-muted: #f3f5f8;
+	--color-muted-foreground: #5a6578;
+	--card: #f7f8fb;
+	--card-foreground: #0c1b2a;
+	--color-card: #f7f8fb;
+	--color-card-foreground: #0c1b2a;
+	--popover: #ffffff;
+	--popover-foreground: #0c1b2a;
+	--border: #d5dbe8;
+	--input: #d5dbe8;
 	--ring: #3d6bb5;
+	--color-border: #d5dbe8;
 	--color-ring: #3d6bb5;
+	--landing-gold: #c5a059;
+	--landing-navy: #3d6bb5;
 	--sidebar-primary: #3d6bb5;
 	--sidebar-primary-foreground: #ffffff;
 	--gorriceta-cta: #3d6bb5;
@@ -594,13 +660,13 @@ html.light .auth-gorriceta-classic {
 	color-scheme: light;
 }
 
-/* Landing — always Poppins */
+/* Landing — always Inter */
 .landing-gorriceta {
-	font-family: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
+	font-family: var(--font-brand-sans), "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 .landing-gorriceta .landing-display {
-	font-family: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
+	font-family: var(--font-brand-sans), "Inter", ui-sans-serif, system-ui, sans-serif;
 	letter-spacing: -0.02em;
 }
 
@@ -609,10 +675,10 @@ html.light .auth-gorriceta-classic {
 	height: 1px;
 }
 
-/* Auth — Poppins default; PT Serif via .font-pt-serif (auth toggle only) */
+/* Auth — Inter default; PT Serif via .font-pt-serif (auth toggle only) */
 .auth-gorriceta,
 .auth-gorriceta-classic {
-	font-family: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
+	font-family: var(--font-brand-sans), "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 .auth-gorriceta.font-pt-serif,
@@ -626,17 +692,17 @@ html.light .auth-gorriceta-classic {
 	letter-spacing: -0.02em;
 }
 
-/* In-app ENP / Admin / Client — PT Serif default; Poppins via .font-poppins on the shell */
+/* In-app ENP / Admin / Client — PT Serif default; Inter via .font-inter on the shell */
 .enp-gorriceta,
 .admin-gorriceta,
 .client-gorriceta {
 	font-family: var(--font-pt-serif), "PT Serif", "Iowan Old Style", Georgia, serif;
 }
 
-.enp-gorriceta.font-poppins,
-.admin-gorriceta.font-poppins,
-.client-gorriceta.font-poppins {
-	font-family: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
+.enp-gorriceta.font-inter,
+.admin-gorriceta.font-inter,
+.client-gorriceta.font-inter {
+	font-family: var(--font-brand-sans), "Inter", ui-sans-serif, system-ui, sans-serif;
 }
 
 .enp-gorriceta .landing-display,

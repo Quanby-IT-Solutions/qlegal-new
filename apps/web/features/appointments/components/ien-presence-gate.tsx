@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Image from "next/image"
 
 import type {
 	IenAttestationRole,
@@ -18,6 +19,7 @@ import {
 } from "@/features/appointments/api/session-presence.hooks"
 import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components/lobby-hyperverge-liveness-check"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
 interface IenPresenceGateAttestation {
@@ -192,9 +194,38 @@ export function IenPresenceGate({
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">
-			<div className="space-y-3">
+			<div className="space-y-4">
+				<div className="flex items-center gap-2.5">
+					<span className="relative size-8 shrink-0">
+						<Image
+							src={LANDING_BRAND.logoSrc3dGold}
+							alt=""
+							width={32}
+							height={32}
+							className="size-8 object-contain dark:hidden"
+							aria-hidden
+						/>
+						<Image
+							src={LANDING_BRAND.logoSrc3dLight}
+							alt=""
+							width={32}
+							height={32}
+							className="hidden size-8 object-contain dark:block"
+							aria-hidden
+						/>
+					</span>
+					<div className="min-w-0 leading-tight">
+						<p className="landing-display text-foreground truncate text-sm font-semibold tracking-tight">
+							{LANDING_BRAND.name}
+						</p>
+						<p className="text-accent truncate text-[10px] font-semibold tracking-[0.14em] uppercase">
+							Electronic notarization
+						</p>
+					</div>
+				</div>
+
 				<header className="space-y-1">
-					<h1 className="text-foreground text-lg font-semibold tracking-tight">
+					<h1 className="landing-display text-foreground text-xl font-semibold tracking-tight sm:text-2xl">
 						{showAttestation ? "Acknowledge & verify before signing" : "Verify before signing"}
 					</h1>
 					<p className="text-muted-foreground text-sm leading-snug">

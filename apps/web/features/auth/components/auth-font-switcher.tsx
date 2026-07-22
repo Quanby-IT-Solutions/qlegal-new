@@ -12,7 +12,7 @@ import {
 import { cn } from "@/core/lib/utils"
 
 const options: { value: AuthFont; label: string; sample: string; sampleClass: string }[] = [
-	{ value: "poppins", label: "Poppins", sample: "Aa", sampleClass: "font-poppins" },
+	{ value: "inter", label: "Inter", sample: "Aa", sampleClass: "font-inter" },
 	{ value: "pt-serif", label: "PT Serif", sample: "T", sampleClass: "font-pt-serif" },
 ]
 
@@ -29,7 +29,7 @@ export function useAuthFont() {
 	return { font, setFont: saveAuthFont }
 }
 
-/** Auth-page only — Aa (Poppins) / T (PT Serif). Does not affect ENP portal. */
+/** Auth-page only — Aa (Inter) / T (PT Serif). Does not affect ENP portal. */
 export function AuthFontSwitcher({ className }: { className?: string }) {
 	const { font, setFont } = useAuthFont()
 	const isClient = useIsClient()

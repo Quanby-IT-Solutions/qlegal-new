@@ -280,7 +280,7 @@ export function ClientActivityBento({
 										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
 											QLegal Wallet
 										</p>
-										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
+										<p className="font-inter mt-1 text-lg font-semibold tabular-nums">
 											{formatPhp(savedPaymentCredit.amountPhp)}
 										</p>
 										<p className="mt-0.5 text-[0.7rem] text-white/65">Ready for your next quote</p>

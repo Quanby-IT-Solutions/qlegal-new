@@ -133,7 +133,7 @@ function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
 export function AuthBrandShell({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const { font: authFont } = useAuthFont()
-	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-poppins"
+	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-inter"
 	const enterTransition = shouldReduceMotion
 		? { duration: 0 }
 		: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const }

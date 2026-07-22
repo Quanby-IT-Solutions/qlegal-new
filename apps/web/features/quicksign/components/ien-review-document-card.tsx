@@ -872,8 +872,12 @@ export function IenReviewDocumentCard({
 						<Button
 							type="button"
 							size="sm"
-							variant="secondary"
-							className="sm:flex-1"
+							variant={linksSent ? "outline" : "default"}
+							className={cn(
+								"sm:flex-1",
+								!linksSent &&
+									"border-transparent bg-accent text-accent-foreground hover:bg-accent/90"
+							)}
 							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
 							onClick={() => void handleSendSignLink()}
 						>

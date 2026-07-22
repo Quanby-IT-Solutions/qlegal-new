@@ -189,7 +189,7 @@ export function LegalDocumentSheet({ document, externalUrl, className }: LegalDo
 									{meta.badge}
 								</Badge>
 							</div>
-							<SheetTitle className="font-poppins text-sm leading-snug">{meta.title}</SheetTitle>
+							<SheetTitle className="font-inter text-sm leading-snug">{meta.title}</SheetTitle>
 							<SheetDescription className="font-montserrat mt-0.5 text-xs">
 								{meta.subtitle}
 							</SheetDescription>

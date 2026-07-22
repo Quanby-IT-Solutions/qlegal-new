@@ -316,7 +316,7 @@ function AdminAccountMenu({
 export function AdminSidebarShell({ user, profile, role, children }: AdminSidebarShellProps) {
 	const pathname = usePathname()
 	const { font: brandFont } = useBrandFont()
-	const brandFontClass = brandFont === "poppins" ? "font-poppins" : "font-pt-serif"
+	const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
 
 	return (
 		<TooltipProvider delay={0}>

@@ -1,20 +1,28 @@
-export type AuthFont = "pt-serif" | "poppins"
+export type AuthFont = "pt-serif" | "inter"
 
 const STORAGE_KEY = "ql-auth-font"
 const FONT_CHANGE_EVENT = "ql-auth-font-change"
 
-/** Auth pages default to Poppins; independent from ENP portal font. */
-export const defaultAuthFont: AuthFont = "poppins"
+/** Auth pages default to Inter; independent from ENP portal font. */
+export const defaultAuthFont: AuthFont = "inter"
 
 export function isAuthFont(value: string | null | undefined): value is AuthFont {
-	return value === "pt-serif" || value === "poppins"
+	return value === "pt-serif" || value === "inter"
+}
+
+/** Map legacy Poppins preference to Inter. */
+function normalizeAuthFont(value: string | null): AuthFont | null {
+	if (value === "poppins") return "inter"
+	if (isAuthFont(value)) return value
+	return null
 }
 
 export function loadAuthFont(): AuthFont {
 	if (typeof window === "undefined") return defaultAuthFont
 	try {
 		const value = window.localStorage.getItem(STORAGE_KEY)
-		if (isAuthFont(value)) return value
+		const font = normalizeAuthFont(value)
+		if (font) return font
 	} catch {
 		// ignore
 	}

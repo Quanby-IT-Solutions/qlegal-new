@@ -592,7 +592,7 @@ export function SettingsPageContent() {
 										<div>
 											<p className="text-sm font-medium">Font style</p>
 											<p className="text-muted-foreground text-xs">
-												Applies to the Gorriceta portal only — PT Serif or Poppins
+												Applies to the Gorriceta portal only — PT Serif or Inter
 											</p>
 										</div>
 									</div>

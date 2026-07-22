@@ -1,4 +1,4 @@
-export type BrandFont = "pt-serif" | "poppins"
+export type BrandFont = "pt-serif" | "inter"
 
 const STORAGE_KEY = "ql-brand-font"
 const FONT_CHANGE_EVENT = "ql-brand-font-change"
@@ -6,14 +6,22 @@ const FONT_CHANGE_EVENT = "ql-brand-font-change"
 export const defaultBrandFont: BrandFont = "pt-serif"
 
 export function isBrandFont(value: string | null | undefined): value is BrandFont {
-	return value === "pt-serif" || value === "poppins"
+	return value === "pt-serif" || value === "inter"
+}
+
+/** Map legacy Poppins preference to Inter. */
+function normalizeBrandFont(value: string | null): BrandFont | null {
+	if (value === "poppins") return "inter"
+	if (isBrandFont(value)) return value
+	return null
 }
 
 export function loadBrandFont(): BrandFont {
 	if (typeof window === "undefined") return defaultBrandFont
 	try {
 		const value = window.localStorage.getItem(STORAGE_KEY)
-		if (isBrandFont(value)) return value
+		const font = normalizeBrandFont(value)
+		if (font) return font
 	} catch {
 		// ignore
 	}

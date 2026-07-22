@@ -34,7 +34,7 @@ export function RegistryActDetailDialog({
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent
 				className={cn(
-					"flex max-h-[min(90vh,52rem)] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0",
+					"enp-gorriceta flex max-h-[min(90vh,52rem)] w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0",
 					"sm:max-w-3xl"
 				)}
 			>

@@ -333,7 +333,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
-	const brandFontClass = brandFont === "poppins" ? "font-poppins" : "font-pt-serif"
+	const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
 
 	if (isMeetingSessionPath(pathname)) {
 		return (

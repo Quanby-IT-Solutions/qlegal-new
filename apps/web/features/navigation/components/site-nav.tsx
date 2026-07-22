@@ -253,7 +253,7 @@ function DesktopNavLink({
 		<Link
 			href={item.href as Route}
 			className={cn(
-				"font-poppins relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+				"font-inter relative flex h-14 shrink-0 items-center px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
 				isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 			)}
 		>
@@ -310,7 +310,7 @@ export function SiteNav({
 	const isClientRole = activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
 	const enpBrandFontClass =
-		brandFont === "poppins" ? "font-poppins" : "font-pt-serif"
+		brandFont === "inter" ? "font-inter" : "font-pt-serif"
 
 	function wrapGuidedTours(node: React.ReactNode) {
 		if (!isClientRole && !isEnpRole) return node
@@ -450,7 +450,7 @@ export function SiteNav({
 						>
 							<LogoIcon />
 						</motion.div>
-						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
+						<span className="font-inter from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
 							Quanby Legal
 						</span>
 					</Link>
@@ -473,7 +473,7 @@ export function SiteNav({
 								<DropdownMenu>
 									<DropdownMenuTrigger
 										className={cn(
-											"font-poppins relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
+											"font-inter relative flex h-14 shrink-0 items-center gap-1 px-2.5 text-xs font-medium tracking-wide whitespace-nowrap transition-colors duration-200 outline-none xl:px-3 xl:text-[13px]",
 											overflowActive
 												? "text-foreground"
 												: "text-muted-foreground hover:text-foreground"
@@ -508,7 +508,7 @@ export function SiteNav({
 														<Link
 															href={item.href as Route}
 															className={cn(
-																"font-poppins w-full",
+																"font-inter w-full",
 																isActive && "text-foreground font-semibold"
 															)}
 														/>
@@ -563,7 +563,7 @@ export function SiteNav({
 															key={i}
 															href={action.href as Route}
 															onClick={() => setActionsOpen(false)}
-															className="font-poppins text-foreground hover:bg-muted block w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
+															className="font-inter text-foreground hover:bg-muted block w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
 														>
 															{action.label}
 														</Link>
@@ -571,7 +571,7 @@ export function SiteNav({
 														<button
 															key={i}
 															onClick={() => setActionsOpen(false)}
-															className="font-poppins text-foreground hover:bg-muted w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
+															className="font-inter text-foreground hover:bg-muted w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium transition-colors"
 														>
 															{action.label}
 														</button>
@@ -643,7 +643,7 @@ export function SiteNav({
 									>
 										<Avatar size="sm" className="border-border size-[34px] border">
 											{accountImage && <AvatarImage src={accountImage} alt={accountName} />}
-											<AvatarFallback className="from-primary to-accent font-poppins bg-gradient-to-tr text-xs font-semibold text-white">
+											<AvatarFallback className="from-primary to-accent font-inter bg-gradient-to-tr text-xs font-semibold text-white">
 												{getInitials(accountName)}
 											</AvatarFallback>
 										</Avatar>
@@ -664,7 +664,7 @@ export function SiteNav({
 													</AvatarFallback>
 												</Avatar>
 												<div className="min-w-0 flex-1">
-													<p className="font-poppins text-foreground truncate text-sm font-semibold">
+													<p className="font-inter text-foreground truncate text-sm font-semibold">
 														{accountName}
 													</p>
 													<p className="text-muted-foreground truncate text-xs">{accountEmail}</p>
@@ -754,7 +754,7 @@ export function SiteNav({
 								onClick={() => setMobileMenuOpen(false)}
 							>
 								<LogoIcon />
-								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+								<span className="font-inter text-lg font-bold tracking-tight">Quanby Legal</span>
 							</Link>
 							<button
 								onClick={() => setMobileMenuOpen(false)}
@@ -780,7 +780,7 @@ export function SiteNav({
 									href={item.href as Route}
 									onClick={() => setMobileMenuOpen(false)}
 									className={cn(
-										"font-poppins rounded-lg px-2 py-2.5 text-xl font-medium transition-colors",
+										"font-inter rounded-lg px-2 py-2.5 text-xl font-medium transition-colors",
 										isNavItemActive(pathname, item.href)
 											? "bg-muted text-foreground"
 											: "text-muted-foreground hover:text-foreground"
@@ -800,7 +800,7 @@ export function SiteNav({
 											href={item.href as Route}
 											onClick={() => setMobileMenuOpen(false)}
 											className={cn(
-												"font-poppins rounded-lg px-2 py-2.5 text-lg font-medium transition-colors",
+												"font-inter rounded-lg px-2 py-2.5 text-lg font-medium transition-colors",
 												isNavItemActive(pathname, item.href)
 													? "bg-muted text-foreground"
 													: "text-muted-foreground hover:text-foreground"
@@ -823,7 +823,7 @@ export function SiteNav({
 										</AvatarFallback>
 									</Avatar>
 									<div>
-										<p className="font-poppins text-sm font-semibold">{user.name}</p>
+										<p className="font-inter text-sm font-semibold">{user.name}</p>
 										<p className="text-muted-foreground text-xs">{user.email}</p>
 									</div>
 								</div>

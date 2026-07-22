@@ -113,7 +113,7 @@ function AuthMobileBrandMarkClassic() {
 export function AuthBrandShellClassic({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const { font: authFont } = useAuthFont()
-	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-poppins"
+	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-inter"
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
