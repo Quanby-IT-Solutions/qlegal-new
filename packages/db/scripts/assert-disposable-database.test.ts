@@ -10,6 +10,7 @@ describe("isDisposableDatabaseName", () => {
 	for (const databaseName of [
 		"qlegal_load_test",
 		"qlegal_e2e",
+		"q-legal-new",
 		"app_loadtest",
 		"tenant_load_test",
 		"tenant_test",
