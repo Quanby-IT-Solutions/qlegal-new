@@ -95,8 +95,7 @@ export class LiveKitEgressService {
 			secret,
 			region: env.LIVEKIT_EGRESS_S3_REGION ?? env.S3_REGION ?? "us-east-1",
 			...(endpoint ? { endpoint } : {}),
-			bucket:
-				env.LIVEKIT_EGRESS_S3_BUCKET ?? env.S3_BUCKET_NAME ?? "qlegal-sessions",
+			bucket: env.LIVEKIT_EGRESS_S3_BUCKET ?? env.S3_BUCKET_NAME ?? "qlegal-sessions",
 			forcePathStyle:
 				(env.LIVEKIT_EGRESS_S3_FORCE_PATH_STYLE ?? env.S3_FORCE_PATH_STYLE) === "true",
 		})

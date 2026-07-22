@@ -172,7 +172,13 @@ export function useDocumentSigning(meetingId: string) {
 				autoConfirmInFlightRef.current = false
 			}
 		},
-		[checkSigningProgressAfterReturn, clearSignWatchers, meetingId, recordLocalSigned, refetchDocumentSigners]
+		[
+			checkSigningProgressAfterReturn,
+			clearSignWatchers,
+			meetingId,
+			recordLocalSigned,
+			refetchDocumentSigners,
+		]
 	)
 
 	const tryOpenSignConfirmDialog = React.useCallback(
@@ -249,6 +255,12 @@ export function useDocumentSigning(meetingId: string) {
 					)
 					return
 				}
+
+				toast.message("Signing opened in a new tab", {
+					description:
+						"If DocOnChain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
+					duration: 10_000,
+				})
 
 				signPopupWindowRef.current = signTab
 				signPopupDocumentIdRef.current = documentId

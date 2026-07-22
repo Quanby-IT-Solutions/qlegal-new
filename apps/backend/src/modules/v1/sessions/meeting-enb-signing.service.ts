@@ -1719,8 +1719,7 @@ export class MeetingEnbSigningService {
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 		if (!projectUuid) {
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"E-sign project is missing for this document — cannot record the ENB signature",
+				message: "E-sign project is missing for this document — cannot record the ENB signature",
 			})
 		}
 

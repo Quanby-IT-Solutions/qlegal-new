@@ -152,7 +152,9 @@ jest.mock("@/config/env.config", () => ({
 		DOCUMENT_SIGNING_PROVIDER: "doconchain",
 	},
 	publicAppUrl: jest.fn().mockReturnValue("https://app.test"),
-	docusignEmbeddedReturnUrl: jest.fn().mockReturnValue("https://app.test/quicksign/docusign-return"),
+	docusignEmbeddedReturnUrl: jest
+		.fn()
+		.mockReturnValue("https://app.test/quicksign/docusign-return"),
 	usesDocusignForLiveSigning: jest.fn().mockReturnValue(false),
 }))
 
