@@ -59,19 +59,16 @@ function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
 			aria-hidden="true"
 			className="pointer-events-none absolute inset-0 overflow-hidden select-none"
 		>
+			{/* Solid stage — page color comes from .auth-gorriceta --background */}
+			<div className="bg-background absolute inset-0" />
+
+			{/* Grid only (no radial glow / vignette — those read as a gradient) */}
 			<div
 				className="absolute inset-0"
 				style={{
 					backgroundImage:
 						"linear-gradient(to right, var(--landing-grid) 1px, transparent 1px), linear-gradient(to bottom, var(--landing-grid) 1px, transparent 1px)",
 					backgroundSize: "24px 24px",
-				}}
-			/>
-			<div
-				className="absolute inset-0"
-				style={{
-					background:
-						"radial-gradient(ellipse 70% 55% at 22% 48%, var(--landing-glow) 0%, transparent 62%), radial-gradient(ellipse 50% 40% at 78% 20%, color-mix(in oklab, var(--primary) 10%, transparent) 0%, transparent 55%)",
 				}}
 			/>
 
@@ -86,7 +83,9 @@ function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
 					"sm:top-[40%] sm:size-[min(70vw,22rem)] sm:opacity-[0.07]",
 					"lg:top-[48%] lg:left-[24%] lg:size-[min(40vw,32rem)] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:opacity-[0.16]",
 					"xl:size-[min(38vw,36rem)]",
-					"2xl:left-[22%] 2xl:size-[min(34vw,40rem)]"
+					"2xl:left-[22%] 2xl:size-[min(34vw,40rem)]",
+					/* Gold on white needs more presence than white-on-navy */
+					"light:opacity-[0.18] sm:light:opacity-[0.22] lg:light:opacity-[0.34]"
 				)}
 				animate={
 					paused
@@ -118,25 +117,15 @@ function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
 				</span>
 				<span className="absolute inset-0 hidden light:block">
 					<Image
-						src={LANDING_BRAND.logoSrc3dDark}
+						src={LANDING_BRAND.logoSrc3dGold}
 						alt=""
 						fill
 						priority
 						sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
-						className="object-contain opacity-80"
+						className="object-contain [filter:saturate(1.15)_contrast(1.05)]"
 					/>
 				</span>
 			</motion.div>
-
-			{/* Mobile: soft fade under form. Desktop: fade into form column */}
-			<div
-				aria-hidden="true"
-				className={cn(
-					"absolute inset-0",
-					"bg-[radial-gradient(ellipse_120%_80%_at_50%_70%,color-mix(in_oklab,var(--background)_78%,transparent)_0%,transparent_65%)]",
-					"lg:bg-[linear-gradient(90deg,transparent_0%,transparent_40%,color-mix(in_oklab,var(--background)_50%,transparent)_58%,color-mix(in_oklab,var(--background)_88%,transparent)_100%)]"
-				)}
-			/>
 		</div>
 	)
 }
@@ -152,7 +141,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 	return (
 		<div
 			className={cn(
-				"auth-gorriceta relative flex min-h-dvh w-full flex-col overflow-x-hidden",
+				"auth-gorriceta bg-background relative flex min-h-dvh w-full flex-col overflow-x-hidden",
 				authFontClass
 			)}
 		>

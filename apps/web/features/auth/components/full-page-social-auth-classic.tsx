@@ -99,7 +99,7 @@ function AuthColumnHeadingClassic({ isRegister, subtitle }: { isRegister: boolea
 							</span>
 							<span className="absolute inset-0 hidden light:block">
 								<Image
-									src={LANDING_BRAND.logoSrc3dDark}
+									src={LANDING_BRAND.logoSrc3dGold}
 									alt=""
 									aria-hidden
 									fill

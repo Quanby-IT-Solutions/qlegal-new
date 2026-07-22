@@ -93,7 +93,7 @@ function AuthMobileBrandMarkClassic() {
 			<span className="relative size-7 shrink-0">
 				<LogoIcon
 					size="sm"
-					src={LANDING_BRAND.logoSrc3dDark}
+					src={LANDING_BRAND.logoSrc3dGold}
 					alt={LANDING_BRAND.logoAlt}
 					className="size-7 dark:hidden"
 				/>
@@ -131,7 +131,7 @@ export function AuthBrandShellClassic({ children, footer, desktopAlign = "center
 					className="pointer-events-none absolute inset-0 opacity-95"
 					style={{
 						background:
-							"linear-gradient(160deg, #0c1b2a 0%, #111d2e 48%, #08111c 100%)",
+							"linear-gradient(160deg, #13295b 0%, #183465 48%, #0f2148 100%)",
 					}}
 				/>
 				<div

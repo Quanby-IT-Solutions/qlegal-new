@@ -223,7 +223,8 @@
 /* Gorriceta — deep navy + muted gold (scoped; app theme stays purple) */
 .landing-gorriceta,
 .enp-gorriceta,
-.admin-gorriceta {
+.admin-gorriceta,
+.client-gorriceta {
 	--background: #0c1b2a;
 	--foreground: #ffffff;
 	--primary: #c5a059;
@@ -279,84 +280,102 @@
 	color-scheme: dark;
 }
 
+/* Inside pages (ENP / Admin / Client) — match auth dark stage */
+.enp-gorriceta,
+.admin-gorriceta,
+.client-gorriceta {
+	--background: #0f1c35;
+	--landing-navy: #0f1c35;
+	--card: #152844;
+	--color-card: #152844;
+	--popover: #152844;
+	--secondary: #152844;
+	--color-secondary: #152844;
+	--muted: #152844;
+	--color-muted: #152844;
+	--sidebar-accent: #152844;
+}
+
 /*
- * Auth dark mode — full-bleed navy stage (aligned with landing) + elevated form card.
+ * Auth dark mode — deep midnight blue + gold accents.
+ * Stage: #0f1c35 (same blue family, much darker)
+ * CTA button uses #13295b directly in the form (not --primary).
  */
 .auth-gorriceta {
-	--background: #0c1b2a;
+	--background: #0f1c35;
 	--foreground: #ffffff;
 	--primary: #c5a059;
 	--primary-foreground: #0c1b2a;
 	--color-primary: #c5a059;
 	--color-primary-foreground: #0c1b2a;
-	--secondary: #111d2e;
+	--secondary: #0a1428;
 	--secondary-foreground: #ffffff;
-	--color-secondary: #111d2e;
+	--color-secondary: #0a1428;
 	--color-secondary-foreground: #ffffff;
 	--accent: #c5a059;
 	--accent-foreground: #0c1b2a;
 	--color-accent: #c5a059;
 	--color-accent-foreground: #0c1b2a;
-	--muted: #111d2e;
+	--muted: #0a1428;
 	--muted-foreground: #c8d0dc;
-	--color-muted: #111d2e;
+	--color-muted: #0a1428;
 	--color-muted-foreground: #c8d0dc;
-	--card: #111d2e;
+	--card: #162844;
 	--card-foreground: #ffffff;
-	--color-card: #111d2e;
+	--color-card: #162844;
 	--color-card-foreground: #ffffff;
-	--popover: #111d2e;
+	--popover: #162844;
 	--popover-foreground: #ffffff;
 	--destructive: #f87171;
-	--border: #2a3a4f;
-	--input: #2a3a4f;
+	--border: #2a4068;
+	--input: #2a4068;
 	--ring: #c5a059;
-	--color-border: #2a3a4f;
+	--color-border: #2a4068;
 	--color-ring: #c5a059;
 	--landing-gold: #c5a059;
-	--landing-navy: #0c1b2a;
+	--landing-navy: #0f1c35;
 	--landing-charcoal: #2b2b2b;
-	--landing-grid: rgba(255, 255, 255, 0.06);
-	--landing-glow: rgba(197, 160, 89, 0.14);
+	--landing-grid: rgba(255, 255, 255, 0.055);
+	--landing-glow: rgba(197, 160, 89, 0.16);
 	color-scheme: dark;
 }
 
 /*
- * Classic auth (qlegal-gorriceta split panel) — slate form column + navy brand aside.
+ * Classic auth (qlegal-gorriceta split panel) — website-navy form column + brand aside.
  */
 .auth-gorriceta-classic {
-	--background: #1e293b;
+	--background: #183465;
 	--foreground: #f8fafc;
 	--primary: #c5a059;
 	--primary-foreground: #0c1b2a;
 	--color-primary: #c5a059;
 	--color-primary-foreground: #0c1b2a;
-	--secondary: #334155;
+	--secondary: #13295b;
 	--secondary-foreground: #f8fafc;
-	--color-secondary: #334155;
+	--color-secondary: #13295b;
 	--color-secondary-foreground: #f8fafc;
 	--accent: #c5a059;
 	--accent-foreground: #0c1b2a;
 	--color-accent: #c5a059;
 	--color-accent-foreground: #0c1b2a;
-	--muted: #334155;
-	--muted-foreground: #cbd5e1;
-	--color-muted: #334155;
-	--color-muted-foreground: #cbd5e1;
-	--card: #273449;
+	--muted: #13295b;
+	--muted-foreground: #c8d0dc;
+	--color-muted: #13295b;
+	--color-muted-foreground: #c8d0dc;
+	--card: #1c3a70;
 	--card-foreground: #f8fafc;
-	--color-card: #273449;
+	--color-card: #1c3a70;
 	--color-card-foreground: #f8fafc;
-	--popover: #273449;
+	--popover: #1c3a70;
 	--popover-foreground: #f8fafc;
 	--destructive: #f87171;
-	--border: #64748b;
-	--input: #64748b;
+	--border: #3a5688;
+	--input: #3a5688;
 	--ring: #c5a059;
-	--color-border: #64748b;
+	--color-border: #3a5688;
 	--color-ring: #c5a059;
 	--landing-gold: #c5a059;
-	--landing-navy: #0c1b2a;
+	--landing-navy: #13295b;
 	--landing-charcoal: #2b2b2b;
 	--landing-grid: rgba(255, 255, 255, 0.08);
 	--landing-glow: rgba(197, 160, 89, 0.16);
@@ -413,21 +432,24 @@ html.light .landing-gorriceta {
 	color-scheme: light;
 }
 
-/* Light mode — ENP / Admin portal: white + navy primary CTAs + gold accents */
+/* Light mode — ENP / Admin / Client portal: white + mid navy CTAs + gold accents */
 html.light .enp-gorriceta,
 html.light .admin-gorriceta,
+html.light .client-gorriceta,
 .light .enp-gorriceta,
-.light .admin-gorriceta {
+.light .admin-gorriceta,
+.light .client-gorriceta {
 	--background: #ffffff;
 	--foreground: #0c1b2a;
-	--primary: #13295b;
+	/* Mid navy — clearly lighter than #13295b / #183465 so CTAs read as blue */
+	--primary: #3d6bb5;
 	--primary-foreground: #ffffff;
-	--color-primary: #13295b;
+	--color-primary: #3d6bb5;
 	--color-primary-foreground: #ffffff;
 	--secondary: #eef1f7;
-	--secondary-foreground: #13295b;
+	--secondary-foreground: #3d6bb5;
 	--color-secondary: #eef1f7;
-	--color-secondary-foreground: #13295b;
+	--color-secondary-foreground: #3d6bb5;
 	--accent: #c5a059;
 	--accent-foreground: #0c1b2a;
 	--color-accent: #c5a059;
@@ -445,31 +467,53 @@ html.light .admin-gorriceta,
 	--destructive: #ef4444;
 	--border: #d5dbe8;
 	--input: #d5dbe8;
-	--ring: #13295b;
+	--ring: #3d6bb5;
 	--color-border: #d5dbe8;
-	--color-ring: #13295b;
-	--chart-1: #13295b;
+	--color-ring: #3d6bb5;
+	--chart-1: #3d6bb5;
 	--chart-2: #c5a059;
 	--chart-3: #0c1b2a;
-	--chart-4: #3d5a8a;
+	--chart-4: #5a82c4;
 	--chart-5: #5a6578;
 	--sidebar: #ffffff;
 	--sidebar-foreground: #0c1b2a;
-	--sidebar-primary: #13295b;
+	--sidebar-primary: #3d6bb5;
 	--sidebar-primary-foreground: #ffffff;
 	--sidebar-accent: #eef1f7;
-	--sidebar-accent-foreground: #13295b;
+	--sidebar-accent-foreground: #3d6bb5;
 	--sidebar-border: #d5dbe8;
 	--sidebar-ring: #c5a059;
 	--landing-gold: #c5a059;
-	--landing-navy: #13295b;
-	--landing-grid: rgba(19, 41, 91, 0.06);
+	--landing-navy: #3d6bb5;
+	--landing-grid: rgba(61, 107, 181, 0.08);
 	--landing-glow: rgba(197, 160, 89, 0.14);
-	/* Light portal CTAs = navy blue */
-	--gorriceta-cta: #13295b;
+	--gorriceta-cta: #3d6bb5;
 	--gorriceta-cta-fg: #ffffff;
-	--gorriceta-cta-border: #13295b;
+	--gorriceta-cta-border: #3d6bb5;
 	color-scheme: light;
+}
+
+/*
+ * When portal shells are mounted, push CTA navy onto <html> too so portaled
+ * dialogs/menus (outside the shell) inherit the same primary.
+ */
+html.light:has(.enp-gorriceta),
+html.light:has(.admin-gorriceta),
+html.light:has(.client-gorriceta),
+.light:has(.enp-gorriceta),
+.light:has(.admin-gorriceta),
+.light:has(.client-gorriceta) {
+	--primary: #3d6bb5;
+	--primary-foreground: #ffffff;
+	--color-primary: #3d6bb5;
+	--color-primary-foreground: #ffffff;
+	--ring: #3d6bb5;
+	--color-ring: #3d6bb5;
+	--sidebar-primary: #3d6bb5;
+	--sidebar-primary-foreground: #ffffff;
+	--gorriceta-cta: #3d6bb5;
+	--gorriceta-cta-fg: #ffffff;
+	--gorriceta-cta-border: #3d6bb5;
 }
 
 /* Light mode — auth: soft mist stage + white form card + navy accent */
@@ -582,21 +626,25 @@ html.light .auth-gorriceta-classic {
 	letter-spacing: -0.02em;
 }
 
-/* In-app ENP / Admin — PT Serif default; Poppins via .font-poppins on the shell */
+/* In-app ENP / Admin / Client — PT Serif default; Poppins via .font-poppins on the shell */
 .enp-gorriceta,
-.admin-gorriceta {
+.admin-gorriceta,
+.client-gorriceta {
 	font-family: var(--font-pt-serif), "PT Serif", "Iowan Old Style", Georgia, serif;
 }
 
 .enp-gorriceta.font-poppins,
-.admin-gorriceta.font-poppins {
+.admin-gorriceta.font-poppins,
+.client-gorriceta.font-poppins {
 	font-family: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 
 .enp-gorriceta .landing-display,
 .enp-gorriceta h1,
 .admin-gorriceta .landing-display,
-.admin-gorriceta h1 {
+.admin-gorriceta h1,
+.client-gorriceta .landing-display,
+.client-gorriceta h1 {
 	font-family: inherit;
 	letter-spacing: -0.02em;
 }

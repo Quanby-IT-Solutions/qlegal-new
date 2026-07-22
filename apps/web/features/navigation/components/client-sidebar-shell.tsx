@@ -25,8 +25,10 @@ import { motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { BrandFontSwitcher } from "@/core/components/brand-font-switcher"
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
+import { useBrandFont } from "@/core/context/brand-font-provider"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -72,6 +74,7 @@ import {
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -122,6 +125,47 @@ function ClientSectionLabel({ children }: { children: React.ReactNode }) {
 	)
 }
 
+function ClientBrandLink() {
+	const { state } = useSidebar()
+	const collapsed = state === "collapsed"
+
+	return (
+		<Link
+			href={"/dashboard" as Route}
+			className={cn(
+				"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
+				"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+			)}
+		>
+			<span className="relative size-7 shrink-0">
+				<LogoIcon
+					size="sm"
+					src={LANDING_BRAND.logoSrc3dDark}
+					alt={LANDING_BRAND.logoAlt}
+					className="size-7 dark:hidden"
+				/>
+				<LogoIcon
+					size="sm"
+					src={LANDING_BRAND.logoSrc3dLight}
+					alt=""
+					aria-hidden
+					className="hidden size-7 dark:block"
+				/>
+			</span>
+			{collapsed ? null : (
+				<div className="grid min-w-0 flex-1 text-left leading-tight">
+					<span className="landing-display truncate text-sm font-semibold">
+						{LANDING_BRAND.name}
+					</span>
+					<span className="text-primary truncate text-[11px] font-medium tracking-wide">
+						Client Portal
+					</span>
+				</div>
+			)}
+		</Link>
+	)
+}
+
 function ClientNavLink({
 	item,
 	isActive,
@@ -153,8 +197,8 @@ function ClientNavLink({
 					className={cn(
 						"size-4 shrink-0 transition-colors",
 						isActive
-							? "text-primary"
-							: "text-muted-foreground group-hover/menu-button:text-foreground"
+							? "text-accent"
+							: "text-accent/70 group-hover/menu-button:text-accent"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
@@ -286,14 +330,21 @@ function ClientUserMenu({
 
 export function ClientSidebarShell({ user, profile, children }: ClientSidebarShellProps) {
 	const pathname = usePathname()
+	const { font: brandFont } = useBrandFont()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
+	const brandFontClass = brandFont === "poppins" ? "font-poppins" : "font-pt-serif"
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
-			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div
+				className={cn(
+					"client-gorriceta bg-background text-foreground relative flex min-h-dvh flex-col",
+					brandFontClass
+				)}
+			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -305,28 +356,15 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 			<SidebarProvider
 				defaultOpen
 				className={cn(
-					"bg-background relative",
+					"client-gorriceta bg-background relative",
+					brandFontClass,
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<Link
-							href="/dashboard"
-							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
-								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-							)}
-						>
-							<LogoIcon size="sm" className="shrink-0" />
-							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-								<span className="truncate text-sm font-semibold tracking-tight">Quanby Legal</span>
-								<span className="text-primary truncate text-[11px] font-medium">
-									Client Portal
-								</span>
-							</div>
-						</Link>
+						<ClientBrandLink />
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
@@ -345,11 +383,14 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<span className="landing-display text-sm font-semibold md:hidden">
+								{LANDING_BRAND.name}
+							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
+							<BrandFontSwitcher />
 							{user ? <SidebarAccountMenu user={user} profile={profile} role="client" /> : null}
 						</div>
 						<HeaderExpiryWarningStrip />

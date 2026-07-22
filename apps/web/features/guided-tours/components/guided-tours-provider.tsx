@@ -111,8 +111,8 @@ export function GuidedToursProvider({ children }: { children: React.ReactNode })
 				steps={guidedTours}
 				cardComponent={TourCard}
 				cardTransition={tourCardTransition}
-				shadowRgb="88,28,135"
-				shadowOpacity="0.78"
+				shadowRgb="19,41,91"
+				shadowOpacity="0.72"
 				overlayZIndex={2000}
 				scrollToTop={false}
 				noInViewScroll
