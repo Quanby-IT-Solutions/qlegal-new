@@ -4,23 +4,13 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
-import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 const AUTH_HOME_HREF = "/" as Route
-
-const TRUST_POINTS = [
-	"Court-compliant electronic notarization",
-	"Data Privacy Act aligned processing",
-	"Verified identity workflows",
-	"Secure document archiving",
-] as const
 
 interface AuthBrandShellProps {
 	children: React.ReactNode
@@ -28,295 +18,229 @@ interface AuthBrandShellProps {
 	desktopAlign?: "start" | "center"
 }
 
-const fadeUpItem = {
-	hidden: { opacity: 0, y: 14 },
-	visible: {
-		opacity: 1,
-		y: 0,
-		transition: { duration: 0.32, ease: "easeOut" as const },
-	},
-}
-
-const fadeLeftItem = {
-	hidden: { opacity: 0, x: -18 },
-	visible: {
-		opacity: 1,
-		x: 0,
-		transition: { duration: 0.38, ease: "easeOut" as const },
-	},
-}
-
-const staggerContainer = {
-	hidden: {},
-	visible: {
-		transition: { staggerChildren: 0.07, delayChildren: 0.04 },
-	},
-}
-
-const formStaggerContainer = {
-	hidden: {},
-	visible: {
-		transition: { staggerChildren: 0.09, delayChildren: 0.08 },
-	},
-}
-
-const FORM_FLOATING_ORBS = [
-	{
-		className: "top-[6%] right-[8%] size-52 bg-primary/20",
-		duration: 16,
-		drift: { y: 22, x: 14 },
-	},
-	{
-		className: "top-[38%] -left-16 size-64 bg-[color:var(--landing-navy,#0c1b2a)]/10",
-		duration: 20,
-		drift: { y: -18, x: 16 },
-	},
-	{
-		className: "right-[18%] bottom-[12%] size-44 bg-primary/14",
-		duration: 18,
-		drift: { y: 16, x: -12 },
-	},
-	{
-		className: "bottom-[38%] left-[28%] size-36 bg-primary/10",
-		duration: 22,
-		drift: { y: -14, x: -10 },
-	},
-] as const
-
-function AuthFormFloatingOrbs({ paused }: { paused: boolean }) {
-	return (
-		<>
-			{FORM_FLOATING_ORBS.map((orb, index) => (
-				<motion.div
-					key={index}
-					className={cn("absolute rounded-full blur-3xl", orb.className)}
-					animate={
-						paused
-							? undefined
-							: {
-									y: [0, orb.drift.y, 0],
-									x: [0, orb.drift.x, 0],
-									scale: [1, 1.06, 1],
-								}
-					}
-					transition={
-						paused
-							? undefined
-							: {
-									duration: orb.duration,
-									repeat: Infinity,
-									ease: "easeInOut",
-								}
-					}
-				/>
-			))}
-		</>
-	)
-}
-
-function AuthBrandMark({ className }: { className?: string }) {
+function AuthWordmark({ className }: { className?: string }) {
 	return (
 		<Link
 			href={AUTH_HOME_HREF}
 			aria-label={`Go to ${LANDING_BRAND.name} home`}
 			className={cn(
-				"w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none",
+				"inline-flex w-fit rounded-sm transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:outline-none",
 				className
 			)}
 		>
-			<Image
-				src={LANDING_BRAND.logoSrc}
-				alt={LANDING_BRAND.logoAlt}
-				width={280}
-				height={72}
-				priority
-				className="h-10 w-auto max-w-[13rem] object-contain md:h-11 md:max-w-[15rem]"
-			/>
-		</Link>
-	)
-}
-
-function AuthMobileBrandMark() {
-	return (
-		<Link
-			href={AUTH_HOME_HREF}
-			aria-label={`Go to ${LANDING_BRAND.name} home`}
-			className="flex w-fit items-center gap-2 rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
-		>
-			<span className="relative size-7 shrink-0">
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc3dDark}
+			<span className="relative block light:hidden">
+				<Image
+					src={LANDING_BRAND.logoSrc}
 					alt={LANDING_BRAND.logoAlt}
-					className="size-7 dark:hidden"
-				/>
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc3dLight}
-					alt=""
-					aria-hidden
-					className="hidden size-7 dark:block"
+					width={280}
+					height={72}
+					priority
+					className="h-8 w-auto max-w-[9.5rem] object-contain sm:h-9 sm:max-w-[11rem] md:h-10 md:max-w-[13rem]"
 				/>
 			</span>
-			<span className="truncate text-sm font-semibold">{LANDING_BRAND.name}</span>
+			<span className="relative hidden light:block">
+				<Image
+					src={LANDING_BRAND.logoSrcDark}
+					alt={LANDING_BRAND.logoAlt}
+					width={280}
+					height={72}
+					priority
+					className="h-8 w-auto max-w-[9.5rem] object-contain sm:h-9 sm:max-w-[11rem] md:h-10 md:max-w-[13rem]"
+				/>
+			</span>
 		</Link>
 	)
 }
 
-export function AuthBrandShell({ children, footer, desktopAlign = "start" }: AuthBrandShellProps) {
+function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
+	return (
+		<div
+			aria-hidden="true"
+			className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+		>
+			<div
+				className="absolute inset-0"
+				style={{
+					backgroundImage:
+						"linear-gradient(to right, var(--landing-grid) 1px, transparent 1px), linear-gradient(to bottom, var(--landing-grid) 1px, transparent 1px)",
+					backgroundSize: "24px 24px",
+				}}
+			/>
+			<div
+				className="absolute inset-0"
+				style={{
+					background:
+						"radial-gradient(ellipse 70% 55% at 22% 48%, var(--landing-glow) 0%, transparent 62%), radial-gradient(ellipse 50% 40% at 78% 20%, color-mix(in oklab, var(--primary) 10%, transparent) 0%, transparent 55%)",
+				}}
+			/>
+
+			{/*
+			  Mobile: faint watermark behind form (centered, smaller).
+			  Desktop+: behind brand copy at ~24%.
+			  XL+: slightly larger, still locked to brand column.
+			*/}
+			<motion.div
+				className={cn(
+					"absolute top-[38%] left-1/2 size-[min(78vw,18rem)] -translate-x-1/2 -translate-y-1/2 opacity-[0.06]",
+					"sm:top-[40%] sm:size-[min(70vw,22rem)] sm:opacity-[0.07]",
+					"lg:top-[48%] lg:left-[24%] lg:size-[min(40vw,32rem)] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:opacity-[0.16]",
+					"xl:size-[min(38vw,36rem)]",
+					"2xl:left-[22%] 2xl:size-[min(34vw,40rem)]"
+				)}
+				animate={
+					paused
+						? undefined
+						: {
+								y: [0, -10, 0],
+								rotate: [0, 1.2, 0],
+							}
+				}
+				transition={
+					paused
+						? undefined
+						: {
+								duration: 18,
+								repeat: Infinity,
+								ease: "easeInOut",
+							}
+				}
+			>
+				<span className="absolute inset-0 light:hidden">
+					<Image
+						src={LANDING_BRAND.logoSrc3dLight}
+						alt=""
+						fill
+						priority
+						sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
+						className="object-contain"
+					/>
+				</span>
+				<span className="absolute inset-0 hidden light:block">
+					<Image
+						src={LANDING_BRAND.logoSrc3dDark}
+						alt=""
+						fill
+						priority
+						sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
+						className="object-contain opacity-80"
+					/>
+				</span>
+			</motion.div>
+
+			{/* Mobile: soft fade under form. Desktop: fade into form column */}
+			<div
+				aria-hidden="true"
+				className={cn(
+					"absolute inset-0",
+					"bg-[radial-gradient(ellipse_120%_80%_at_50%_70%,color-mix(in_oklab,var(--background)_78%,transparent)_0%,transparent_65%)]",
+					"lg:bg-[linear-gradient(90deg,transparent_0%,transparent_40%,color-mix(in_oklab,var(--background)_50%,transparent)_58%,color-mix(in_oklab,var(--background)_88%,transparent)_100%)]"
+				)}
+			/>
+		</div>
+	)
+}
+
+export function AuthBrandShell({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
-	const motionProps = shouldReduceMotion
-		? { initial: false as const, animate: undefined }
-		: { initial: "hidden" as const, animate: "visible" as const }
+	const enterTransition = shouldReduceMotion
+		? { duration: 0 }
+		: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const }
 
 	return (
-		<div className="auth-gorriceta relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
-			{/* Brand panel — always navy (split stays visible in light + dark) */}
-			<aside className="relative hidden w-full flex-col justify-between overflow-hidden border-r border-white/10 px-8 py-10 text-white lg:flex lg:min-h-dvh lg:w-[44%] lg:max-w-[34rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[42%]">
-				<div
-					className="pointer-events-none absolute inset-0 opacity-95"
-					style={{
-						background:
-							"linear-gradient(160deg, #0c1b2a 0%, #111d2e 48%, #08111c 100%)",
-					}}
-				/>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute inset-0 opacity-[0.12]"
-					style={{
-						backgroundImage:
-							"radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.35) 1px, transparent 0)",
-						backgroundSize: "28px 28px",
-					}}
-				/>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute -top-20 -right-16 size-72 rounded-full bg-[#c5a059]/20 blur-3xl"
-				/>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute -bottom-24 left-8 size-64 rounded-full bg-[#13295b]/35 blur-3xl"
-				/>
+		<div className="auth-gorriceta relative flex min-h-dvh w-full flex-col overflow-x-hidden">
+			<AuthMonogramBackdrop paused={shouldReduceMotion === true} />
+
+			<header className="relative z-20 flex shrink-0 items-center justify-between gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5 md:px-8 lg:px-10 xl:px-14">
 				<motion.div
-					className="relative z-10 flex flex-col gap-10"
-					variants={shouldReduceMotion ? undefined : staggerContainer}
-					{...motionProps}
-				>
-					<motion.div variants={shouldReduceMotion ? undefined : fadeLeftItem}>
-						<AuthBrandMark />
-					</motion.div>
-
-					<motion.div
-						className="space-y-4"
-						variants={shouldReduceMotion ? undefined : fadeLeftItem}
-					>
-						<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
-							Digital notarization made secure, simple, and trusted.
-						</h1>
-						<p className="max-w-md text-sm leading-relaxed text-white/85 md:text-base">
-							One platform for remote and in-person electronic notarization — appointments, signing,
-							registry, and compliance in a single workspace.
-						</p>
-					</motion.div>
-
-					<motion.ul
-						className="grid max-w-md gap-2 sm:grid-cols-2 sm:gap-2.5"
-						variants={shouldReduceMotion ? undefined : fadeLeftItem}
-					>
-						{TRUST_POINTS.map(point => (
-							<li
-								key={point}
-								className="flex items-start gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2.5 text-sm text-white shadow-sm backdrop-blur-sm"
-							>
-								<HugeiconsIcon
-									icon={CheckmarkCircle02Icon}
-									strokeWidth={2}
-									className="mt-0.5 size-4 shrink-0 text-[#c5a059]"
-								/>
-								<span className="leading-snug">{point}</span>
-							</li>
-						))}
-					</motion.ul>
-				</motion.div>
-
-				<motion.p
-					className="relative z-10 text-xs text-white/50"
-					initial={shouldReduceMotion ? false : { opacity: 0 }}
-					animate={{ opacity: 1 }}
-					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.4, delay: 0.35 }}
-				>
-					&copy; {new Date().getFullYear()} {LANDING_BRAND.fullName}
-				</motion.p>
-			</aside>
-
-			{/* Form column — theme surfaces; contrasts with navy brand panel */}
-			<div className="bg-background relative flex w-full flex-1 flex-col overflow-hidden">
-				<div aria-hidden="true" className="pointer-events-none absolute inset-0">
-					<AuthFormFloatingOrbs paused={shouldReduceMotion === true} />
-					<div
-						className="absolute inset-0 opacity-[0.22] dark:opacity-[0.14]"
-						style={{
-							backgroundImage:
-								"radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--primary) 18%, transparent) 1px, transparent 0)",
-							backgroundSize: "32px 32px",
-						}}
-					/>
-				</div>
-
-				<motion.div
-					className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6"
 					initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
 					animate={{ opacity: 1, y: 0 }}
-					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.28, delay: 0.1 }}
+					transition={enterTransition}
+				>
+					<AuthWordmark />
+				</motion.div>
+				<motion.div
+					initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
+					animate={{ opacity: 1, y: 0 }}
+					transition={
+						shouldReduceMotion ? { duration: 0 } : { ...enterTransition, delay: 0.06 }
+					}
 				>
 					<ThemeSwitcher />
 				</motion.div>
+			</header>
 
-				<motion.div
-					className="border-primary/10 from-primary/5 relative z-10 border-b bg-linear-to-r to-transparent px-4 py-4 sm:px-6 lg:hidden"
-					initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, ease: "easeOut" }}
+			<main className="relative z-10 flex flex-1 flex-col px-4 pb-6 sm:px-6 sm:pb-8 md:px-8 lg:px-10 lg:pb-10 xl:px-14">
+				<div
+					className={cn(
+						"mx-auto flex w-full max-w-lg flex-1 flex-col",
+						"md:max-w-xl",
+						/* Right gutter pulls the form column left of the far edge */
+						"lg:max-w-6xl lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)_minmax(0,2.5rem)] lg:items-center lg:gap-8",
+						"xl:max-w-7xl xl:grid-cols-[minmax(0,1.05fr)_minmax(22rem,26rem)_minmax(0,4rem)] xl:gap-10",
+						"2xl:max-w-[88rem] 2xl:grid-cols-[minmax(0,1.1fr)_minmax(24rem,28rem)_minmax(0,6rem)] 2xl:gap-12",
+						desktopAlign === "start" && "lg:items-start lg:pt-4 xl:pt-6"
+					)}
 				>
-					<AuthMobileBrandMark />
-				</motion.div>
-
-				<div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-14">
+					{/* Brand copy — tablet+ abbreviated strip; full panel from lg */}
 					<motion.div
 						className={cn(
-							"mx-auto flex w-full max-w-[28rem] flex-1 flex-col gap-4 sm:max-w-[26rem]",
-							desktopAlign === "center" ? "justify-center" : "justify-start lg:pt-4"
+							"mb-5 hidden flex-col text-center md:mb-6 md:flex lg:mb-0 lg:max-w-lg lg:justify-center lg:text-left xl:max-w-xl",
+							desktopAlign === "start" && "lg:justify-start lg:pt-2"
 						)}
-						variants={shouldReduceMotion ? undefined : formStaggerContainer}
-						{...motionProps}
+						initial={shouldReduceMotion ? false : { opacity: 0, x: -16 }}
+						animate={{ opacity: 1, x: 0 }}
+						transition={
+							shouldReduceMotion ? { duration: 0 } : { ...enterTransition, delay: 0.08 }
+						}
 					>
-						{React.Children.map(children, (child, index) => (
-							<motion.div
-								key={index}
-								variants={shouldReduceMotion ? undefined : fadeUpItem}
-								className="w-full"
-							>
-								{child}
-							</motion.div>
-						))}
+						<p className="text-primary mb-2 text-[10px] font-semibold tracking-[0.2em] uppercase sm:mb-3 sm:text-xs sm:tracking-[0.22em] lg:mb-4">
+							Electronic notarization
+						</p>
+						<p className="landing-display text-2xl leading-[1.15] font-semibold tracking-tight text-balance sm:text-3xl md:text-4xl lg:text-4xl xl:text-5xl 2xl:text-[3.25rem]">
+							Secure signing,{" "}
+							<span className="text-primary">trusted</span> by design.
+						</p>
+						<p className="text-muted-foreground mx-auto mt-3 max-w-md text-sm leading-relaxed sm:mt-4 sm:text-[0.9375rem] lg:mx-0 lg:mt-5 lg:text-base">
+							Appointments, remote notarization, and registry — in one workspace for{" "}
+							{LANDING_BRAND.fullName}.
+						</p>
+						<div
+							aria-hidden="true"
+							className="mx-auto mt-5 hidden h-px w-20 bg-linear-to-r from-primary/80 to-transparent sm:mt-6 lg:mx-0 lg:mt-8 lg:block lg:w-24"
+						/>
 					</motion.div>
 
-					{footer ? (
-						<motion.div
-							className="mx-auto w-full max-w-[26rem] shrink-0 pt-4"
-							initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-							animate={{ opacity: 1, y: 0 }}
-							transition={
-								shouldReduceMotion
-									? { duration: 0 }
-									: { duration: 0.3, delay: 0.28, ease: "easeOut" }
-							}
-						>
-							{footer}
-						</motion.div>
-					) : null}
+					{/* Mobile-only short brand line (logo already in header) */}
+					<p className="text-primary mb-4 text-center text-[10px] font-semibold tracking-[0.2em] uppercase md:hidden">
+						Electronic notarization
+					</p>
+
+					<motion.div
+						className={cn(
+							"mx-auto flex w-full max-w-[22rem] flex-1 flex-col sm:max-w-[24rem] md:max-w-[26rem] lg:col-start-2 lg:mx-0 lg:max-w-none",
+							desktopAlign === "center" ? "justify-center" : "justify-start",
+							"max-md:justify-start max-md:pt-1"
+						)}
+						initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+						animate={{ opacity: 1, y: 0 }}
+						transition={
+							shouldReduceMotion ? { duration: 0 } : { ...enterTransition, delay: 0.12 }
+						}
+					>
+						<div className="flex w-full flex-col gap-4 sm:gap-5">{children}</div>
+
+						{footer ? (
+							<div className="mt-4 w-full shrink-0 sm:mt-5">{footer}</div>
+						) : null}
+					</motion.div>
 				</div>
-			</div>
+			</main>
+
+			<footer className="relative z-10 shrink-0 px-4 py-3 sm:px-6 sm:py-4 md:px-8 lg:px-10 xl:px-14">
+				<p className="text-muted-foreground/70 text-center text-[10px] tracking-wide sm:text-[11px] lg:text-left">
+					&copy; {new Date().getFullYear()} {LANDING_BRAND.fullName}
+				</p>
+			</footer>
 		</div>
 	)
 }

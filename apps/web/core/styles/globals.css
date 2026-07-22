@@ -273,44 +273,44 @@
 }
 
 /*
- * Auth dark mode — gold accents + high-contrast form column vs navy brand panel.
+ * Auth dark mode — full-bleed navy stage (aligned with landing) + elevated form card.
  */
 .auth-gorriceta {
-	--background: #1e293b;
-	--foreground: #f8fafc;
+	--background: #0c1b2a;
+	--foreground: #ffffff;
 	--primary: #c5a059;
 	--primary-foreground: #0c1b2a;
 	--color-primary: #c5a059;
 	--color-primary-foreground: #0c1b2a;
-	--secondary: #334155;
-	--secondary-foreground: #f8fafc;
-	--color-secondary: #334155;
-	--color-secondary-foreground: #f8fafc;
+	--secondary: #111d2e;
+	--secondary-foreground: #ffffff;
+	--color-secondary: #111d2e;
+	--color-secondary-foreground: #ffffff;
 	--accent: #c5a059;
 	--accent-foreground: #0c1b2a;
 	--color-accent: #c5a059;
 	--color-accent-foreground: #0c1b2a;
-	--muted: #334155;
-	--muted-foreground: #cbd5e1;
-	--color-muted: #334155;
-	--color-muted-foreground: #cbd5e1;
-	--card: #273449;
-	--card-foreground: #f8fafc;
-	--color-card: #273449;
-	--color-card-foreground: #f8fafc;
-	--popover: #273449;
-	--popover-foreground: #f8fafc;
+	--muted: #111d2e;
+	--muted-foreground: #c8d0dc;
+	--color-muted: #111d2e;
+	--color-muted-foreground: #c8d0dc;
+	--card: #111d2e;
+	--card-foreground: #ffffff;
+	--color-card: #111d2e;
+	--color-card-foreground: #ffffff;
+	--popover: #111d2e;
+	--popover-foreground: #ffffff;
 	--destructive: #f87171;
-	--border: #64748b;
-	--input: #64748b;
+	--border: #2a3a4f;
+	--input: #2a3a4f;
 	--ring: #c5a059;
-	--color-border: #64748b;
+	--color-border: #2a3a4f;
 	--color-ring: #c5a059;
 	--landing-gold: #c5a059;
 	--landing-navy: #0c1b2a;
 	--landing-charcoal: #2b2b2b;
-	--landing-grid: rgba(255, 255, 255, 0.08);
-	--landing-glow: rgba(197, 160, 89, 0.16);
+	--landing-grid: rgba(255, 255, 255, 0.06);
+	--landing-glow: rgba(197, 160, 89, 0.14);
 	color-scheme: dark;
 }
 
@@ -364,9 +364,8 @@ html.light .landing-gorriceta {
 	color-scheme: light;
 }
 
-/* Light mode — ENP portal + auth: white surfaces + corporate navy accent (not gold) */
-html.light .enp-gorriceta,
-html.light .auth-gorriceta {
+/* Light mode — ENP portal: white surfaces + corporate navy accent (not gold) */
+html.light .enp-gorriceta {
 	--background: #ffffff;
 	--foreground: #2b2b2b;
 	--primary: #13295b;
@@ -417,7 +416,47 @@ html.light .auth-gorriceta {
 	color-scheme: light;
 }
 
-.landing-gorriceta .landing-display {
+/* Light mode — auth: soft mist stage + white form card + navy accent */
+html.light .auth-gorriceta {
+	--background: #f4f6fa;
+	--foreground: #0c1b2a;
+	--primary: #13295b;
+	--primary-foreground: #ffffff;
+	--color-primary: #13295b;
+	--color-primary-foreground: #ffffff;
+	--secondary: #e8ecf4;
+	--secondary-foreground: #13295b;
+	--color-secondary: #e8ecf4;
+	--color-secondary-foreground: #13295b;
+	--accent: #13295b;
+	--accent-foreground: #ffffff;
+	--color-accent: #13295b;
+	--color-accent-foreground: #ffffff;
+	--muted: #e8ecf4;
+	--muted-foreground: #5a6578;
+	--color-muted: #e8ecf4;
+	--color-muted-foreground: #5a6578;
+	--card: #ffffff;
+	--card-foreground: #0c1b2a;
+	--color-card: #ffffff;
+	--color-card-foreground: #0c1b2a;
+	--popover: #ffffff;
+	--popover-foreground: #0c1b2a;
+	--destructive: #ef4444;
+	--border: #d5dbe8;
+	--input: #d5dbe8;
+	--ring: #13295b;
+	--color-border: #d5dbe8;
+	--color-ring: #13295b;
+	--landing-gold: #13295b;
+	--landing-navy: #0c1b2a;
+	--landing-grid: rgba(19, 41, 91, 0.07);
+	--landing-glow: rgba(19, 41, 91, 0.1);
+	color-scheme: light;
+}
+
+.landing-gorriceta .landing-display,
+.auth-gorriceta .landing-display {
 	font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
 	letter-spacing: -0.02em;
 }
