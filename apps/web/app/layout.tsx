@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
-import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
+import { Figtree, Geist, Geist_Mono, Montserrat, Poppins, PT_Serif } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
+import { BrandFontProvider } from "@/core/context/brand-font-provider"
 import { ThemeProvider } from "@/core/context/theme-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
@@ -36,6 +37,13 @@ const montserrat = Montserrat({
 	weight: ["400", "500", "600", "700"],
 })
 
+/** Gorriceta site display face (headings / brand) — scoped via `.enp-gorriceta` etc. */
+const ptSerif = PT_Serif({
+	variable: "--font-pt-serif",
+	subsets: ["latin"],
+	weight: ["400", "700"],
+})
+
 export const metadata: Metadata = {
 	title: {
 		default: "Quanby Legal",
@@ -52,16 +60,18 @@ export default function RootLayout({
 	return (
 		<html lang="en" className={figtree.variable} suppressHydrationWarning>
 			<body
-				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
+				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} ${ptSerif.variable} antialiased`}
 			>
 				<AuthProvider>
 					<QueryProvider>
 						<NavigationLayoutProvider>
-							<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-								<BreakpointIndicator />
-								{children}
-								<Toaster richColors closeButton />
-							</ThemeProvider>
+							<BrandFontProvider>
+								<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+									<BreakpointIndicator />
+									{children}
+									<Toaster richColors closeButton />
+								</ThemeProvider>
+							</BrandFontProvider>
 						</NavigationLayoutProvider>
 					</QueryProvider>
 				</AuthProvider>

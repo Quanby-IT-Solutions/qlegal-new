@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation"
 import {
 	ArrowRight01Icon,
 	ComputerIcon,
+	Font,
 	HelpCircleFreeIcons,
 	Logout01FreeIcons,
 	Moon01Icon,
@@ -22,6 +23,7 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { BrandFontSwitcher } from "@/core/components/brand-font-switcher"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { ErrorState, LoadingState } from "@/core/components/shared-states"
 import { Badge } from "@/core/components/ui/badge"
@@ -577,6 +579,22 @@ export function SettingsPageContent() {
 								</div>
 								<ThemeSwitcher />
 							</div>
+							{isEnp ? (
+								<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+									<div className="flex items-center gap-3">
+										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
+											<HugeiconsIcon icon={Font} className="size-5" strokeWidth={2} />
+										</div>
+										<div>
+											<p className="text-sm font-medium">Font style</p>
+											<p className="text-muted-foreground text-xs">
+												Applies to the ENP portal only — PT Serif or Poppins
+											</p>
+										</div>
+									</div>
+									<BrandFontSwitcher />
+								</div>
+							) : null}
 							<div className="text-muted-foreground flex items-center gap-4 text-xs">
 								<span className="inline-flex items-center gap-1">
 									<HugeiconsIcon icon={Sun01Icon} className="size-3.5" strokeWidth={2} />

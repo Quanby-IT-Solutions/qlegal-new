@@ -11,6 +11,7 @@ import { motion, useReducedMotion } from "motion/react"
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
+import { AuthFontSwitcher, useAuthFont } from "@/features/auth/components/auth-font-switcher"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -111,12 +112,19 @@ function AuthMobileBrandMarkClassic() {
 
 export function AuthBrandShellClassic({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
+	const { font: authFont } = useAuthFont()
+	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-poppins"
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
 
 	return (
-		<div className="auth-gorriceta-classic relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
+		<div
+			className={cn(
+				"auth-gorriceta-classic relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row",
+				authFontClass
+			)}
+		>
 			{/* Brand panel — always navy (split stays visible in light + dark) */}
 			<aside className="relative hidden w-full flex-col justify-between overflow-hidden border-r border-white/10 px-8 py-10 text-white lg:flex lg:min-h-dvh lg:w-[42%] lg:max-w-[32rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[40%]">
 				<div
@@ -208,11 +216,12 @@ export function AuthBrandShellClassic({ children, footer, desktopAlign = "center
 				</div>
 
 				<motion.div
-					className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6"
+					className="absolute top-4 right-4 z-20 flex items-center gap-2 sm:top-6 sm:right-6"
 					initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.28, delay: 0.1 }}
 				>
+					<AuthFontSwitcher />
 					<ThemeSwitcher />
 				</motion.div>
 

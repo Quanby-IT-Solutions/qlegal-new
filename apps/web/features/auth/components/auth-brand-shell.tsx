@@ -8,6 +8,7 @@ import { motion, useReducedMotion } from "motion/react"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
+import { AuthFontSwitcher, useAuthFont } from "@/features/auth/components/auth-font-switcher"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -142,12 +143,19 @@ function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
 
 export function AuthBrandShell({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
+	const { font: authFont } = useAuthFont()
+	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-poppins"
 	const enterTransition = shouldReduceMotion
 		? { duration: 0 }
 		: { duration: 0.45, ease: [0.22, 1, 0.36, 1] as const }
 
 	return (
-		<div className="auth-gorriceta relative flex min-h-dvh w-full flex-col overflow-x-hidden">
+		<div
+			className={cn(
+				"auth-gorriceta relative flex min-h-dvh w-full flex-col overflow-x-hidden",
+				authFontClass
+			)}
+		>
 			<AuthMonogramBackdrop paused={shouldReduceMotion === true} />
 
 			<header className="relative z-20 flex shrink-0 items-center justify-between gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5 md:px-8 lg:px-10 xl:px-14">
@@ -164,7 +172,9 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 					transition={
 						shouldReduceMotion ? { duration: 0 } : { ...enterTransition, delay: 0.06 }
 					}
+					className="flex items-center gap-2"
 				>
+					<AuthFontSwitcher />
 					<ThemeSwitcher />
 				</motion.div>
 			</header>

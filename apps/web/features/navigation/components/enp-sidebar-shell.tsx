@@ -26,7 +26,9 @@ import { motion } from "motion/react"
 import type { UserProfile } from "@repo/contracts"
 
 import { LogoIcon } from "@/core/components/logo"
+import { BrandFontSwitcher } from "@/core/components/brand-font-switcher"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
+import { useBrandFont } from "@/core/context/brand-font-provider"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -110,8 +112,12 @@ function EnpBrandLink() {
 			</span>
 			{collapsed ? null : (
 				<div className="grid min-w-0 flex-1 text-left leading-tight">
-					<span className="truncate text-sm font-semibold">{LANDING_BRAND.name}</span>
-					<span className="text-primary truncate text-[11px] font-medium">ENP Portal</span>
+					<span className="landing-display truncate text-sm font-semibold">
+						{LANDING_BRAND.name}
+					</span>
+					<span className="text-primary truncate text-[11px] font-medium tracking-wide">
+						ENP Portal
+					</span>
 				</div>
 			)}
 		</Link>
@@ -321,14 +327,21 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 
 export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProps) {
 	const pathname = usePathname()
+	const { font: brandFont } = useBrandFont()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
+	const brandFontClass = brandFont === "poppins" ? "font-poppins" : "font-pt-serif"
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
-			<div className="enp-gorriceta bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div
+				className={cn(
+					"enp-gorriceta bg-background text-foreground relative flex min-h-dvh flex-col",
+					brandFontClass
+				)}
+			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -341,6 +354,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 				defaultOpen
 				className={cn(
 					"enp-gorriceta bg-background relative",
+					brandFontClass,
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
 			>
@@ -366,13 +380,14 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="font-poppins text-sm font-semibold md:hidden">
+							<span className="landing-display text-sm font-semibold md:hidden">
 								{LANDING_BRAND.name}
 							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
+							<BrandFontSwitcher />
 							{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
 						</div>
 						<HeaderExpiryWarningStrip />

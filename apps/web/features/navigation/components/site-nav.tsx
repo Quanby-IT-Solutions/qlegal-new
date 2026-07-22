@@ -27,6 +27,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Separator } from "@/core/components/ui/separator"
+import { useBrandFont } from "@/core/context/brand-font-provider"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
@@ -304,9 +305,12 @@ export function SiteNav({
 
 	const activeRole: SiteRole = role || "client"
 	const { layout: navigationLayout } = useNavigationLayout()
+	const { font: brandFont } = useBrandFont()
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
+	const enpBrandFontClass =
+		brandFont === "poppins" ? "font-poppins" : "font-pt-serif"
 
 	function wrapGuidedTours(node: React.ReactNode) {
 		if (!isClientRole && !isEnpRole) return node
@@ -423,7 +427,13 @@ export function SiteNav({
 	]
 
 	return wrapClientGuidedTours(
-		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
+		<div
+			className={cn(
+				"bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300",
+				isEnpRole && "enp-gorriceta",
+				isEnpRole && enpBrandFontClass
+			)}
+		>
 			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}
 			<header className="border-border bg-background/85 sticky top-0 z-50 w-full border-b backdrop-blur-md">
