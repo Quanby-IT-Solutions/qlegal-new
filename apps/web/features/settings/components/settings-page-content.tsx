@@ -160,6 +160,10 @@ export function SettingsPageContent() {
 	const profile = profileQuery.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
 	const isClient = profile?.role === "client"
+	const isAdmin =
+		profile?.role === "admin" ||
+		profile?.role === "super_admin" ||
+		profile?.role === "sub_org_admin"
 
 	const sections = React.useMemo(() => {
 		if (!isEnp) return BASE_SECTIONS
@@ -579,7 +583,7 @@ export function SettingsPageContent() {
 								</div>
 								<ThemeSwitcher />
 							</div>
-							{isEnp ? (
+							{isEnp || isAdmin ? (
 								<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
 									<div className="flex items-center gap-3">
 										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
@@ -588,7 +592,7 @@ export function SettingsPageContent() {
 										<div>
 											<p className="text-sm font-medium">Font style</p>
 											<p className="text-muted-foreground text-xs">
-												Applies to the ENP portal only — PT Serif or Poppins
+												Applies to the Gorriceta portal only — PT Serif or Poppins
 											</p>
 										</div>
 									</div>

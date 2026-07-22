@@ -222,7 +222,8 @@
 
 /* Gorriceta — deep navy + muted gold (scoped; app theme stays purple) */
 .landing-gorriceta,
-.enp-gorriceta {
+.enp-gorriceta,
+.admin-gorriceta {
 	--background: #0c1b2a;
 	--foreground: #ffffff;
 	--primary: #c5a059;
@@ -271,6 +272,10 @@
 	--landing-charcoal: #2b2b2b;
 	--landing-grid: rgba(255, 255, 255, 0.06);
 	--landing-glow: rgba(197, 160, 89, 0.12);
+	/* Dark portal CTAs stay gold */
+	--gorriceta-cta: #c5a059;
+	--gorriceta-cta-fg: #0c1b2a;
+	--gorriceta-cta-border: #c5a059;
 	color-scheme: dark;
 }
 
@@ -408,14 +413,17 @@ html.light .landing-gorriceta {
 	color-scheme: light;
 }
 
-/* Light mode — ENP portal: white + navy blue + gold brown */
-html.light .enp-gorriceta {
+/* Light mode — ENP / Admin portal: white + navy primary CTAs + gold accents */
+html.light .enp-gorriceta,
+html.light .admin-gorriceta,
+.light .enp-gorriceta,
+.light .admin-gorriceta {
 	--background: #ffffff;
 	--foreground: #0c1b2a;
-	--primary: #c5a059;
-	--primary-foreground: #0c1b2a;
-	--color-primary: #c5a059;
-	--color-primary-foreground: #0c1b2a;
+	--primary: #13295b;
+	--primary-foreground: #ffffff;
+	--color-primary: #13295b;
+	--color-primary-foreground: #ffffff;
 	--secondary: #eef1f7;
 	--secondary-foreground: #13295b;
 	--color-secondary: #eef1f7;
@@ -437,9 +445,9 @@ html.light .enp-gorriceta {
 	--destructive: #ef4444;
 	--border: #d5dbe8;
 	--input: #d5dbe8;
-	--ring: #c5a059;
+	--ring: #13295b;
 	--color-border: #d5dbe8;
-	--color-ring: #c5a059;
+	--color-ring: #13295b;
 	--chart-1: #13295b;
 	--chart-2: #c5a059;
 	--chart-3: #0c1b2a;
@@ -457,6 +465,10 @@ html.light .enp-gorriceta {
 	--landing-navy: #13295b;
 	--landing-grid: rgba(19, 41, 91, 0.06);
 	--landing-glow: rgba(197, 160, 89, 0.14);
+	/* Light portal CTAs = navy blue */
+	--gorriceta-cta: #13295b;
+	--gorriceta-cta-fg: #ffffff;
+	--gorriceta-cta-border: #13295b;
 	color-scheme: light;
 }
 
@@ -570,17 +582,21 @@ html.light .auth-gorriceta-classic {
 	letter-spacing: -0.02em;
 }
 
-/* In-app ENP only — PT Serif default; Poppins via .font-poppins on the shell */
-.enp-gorriceta {
+/* In-app ENP / Admin — PT Serif default; Poppins via .font-poppins on the shell */
+.enp-gorriceta,
+.admin-gorriceta {
 	font-family: var(--font-pt-serif), "PT Serif", "Iowan Old Style", Georgia, serif;
 }
 
-.enp-gorriceta.font-poppins {
+.enp-gorriceta.font-poppins,
+.admin-gorriceta.font-poppins {
 	font-family: var(--font-poppins), "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 
 .enp-gorriceta .landing-display,
-.enp-gorriceta h1 {
+.enp-gorriceta h1,
+.admin-gorriceta .landing-display,
+.admin-gorriceta h1 {
 	font-family: inherit;
 	letter-spacing: -0.02em;
 }

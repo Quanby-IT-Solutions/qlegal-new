@@ -322,7 +322,9 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 							<LogoIcon size="sm" className="shrink-0" />
 							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
 								<span className="truncate text-sm font-semibold tracking-tight">Quanby Legal</span>
-								<span className="text-primary truncate text-[11px] font-medium">Client Portal</span>
+								<span className="text-primary truncate text-[11px] font-medium">
+									Client Portal
+								</span>
 							</div>
 						</Link>
 					</SidebarHeader>

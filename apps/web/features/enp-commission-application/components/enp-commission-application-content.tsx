@@ -332,7 +332,7 @@ export function EnpCommissionApplicationContent({
 			<Card className="border-border overflow-hidden shadow-sm">
 				<div className="bg-muted/30 border-b px-4 py-4 sm:px-6">
 					<div className="flex flex-wrap items-start gap-3">
-						<span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
+						<span className="bg-accent/10 text-accent inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
 							<HugeiconsIcon icon={JusticeScaleFreeIcons} className="size-5" strokeWidth={2} />
 						</span>
 						<div className="min-w-0 flex-1">
@@ -349,7 +349,7 @@ export function EnpCommissionApplicationContent({
 								key={item}
 								className="bg-background/60 border-border/50 flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
 							>
-								<span className="bg-primary/10 text-primary inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
+								<span className="bg-accent/10 text-accent inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold">
 									{index + 1}
 								</span>
 								<span className="text-muted-foreground leading-snug">{item}</span>

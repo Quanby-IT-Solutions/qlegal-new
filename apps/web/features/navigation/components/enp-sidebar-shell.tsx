@@ -67,6 +67,7 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
+import { HeaderCommissionHearingButton } from "@/features/navigation/components/header-commission-hearing-button"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
@@ -198,8 +199,8 @@ function EnpNavLink({
 					className={cn(
 						"size-4 shrink-0 transition-colors",
 						isActive
-							? "text-primary"
-							: "text-muted-foreground group-hover/menu-button:text-foreground"
+							? "text-accent"
+							: "text-accent/70 group-hover/menu-button:text-accent"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
@@ -384,6 +385,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 								{LANDING_BRAND.name}
 							</span>
 							<div className="min-w-0 flex-1" />
+							<HeaderCommissionHearingButton />
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
