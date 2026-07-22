@@ -764,13 +764,14 @@ export function StepCreateMeeting({
 								className={cn(
 									"w-full rounded-lg p-0.5",
 									enpTurnReady &&
-										"from-primary/40 via-accent/30 to-primary/40 shadow-primary/20 bg-linear-to-r shadow-lg"
+										"from-accent/40 via-accent/25 to-accent/40 shadow-accent/20 bg-linear-to-r shadow-lg"
 								)}
 							>
 								<Button
 									className={cn(
 										"h-10 w-full transition-all duration-300",
-										enpTurnReady && "text-base font-semibold"
+										enpTurnReady &&
+											"border-transparent bg-accent text-base font-semibold text-accent-foreground hover:bg-accent/90"
 									)}
 									variant={enpTurnReady ? "default" : "secondary"}
 									disabled={enpHasSigned || (!isPreSigned && !priorSignersCompleteForEnp)}
@@ -791,7 +792,7 @@ export function StepCreateMeeting({
 									{enpTurnReady ? (
 										<span className="flex items-center justify-center gap-2">
 											<motion.span
-												className="bg-primary-foreground size-2 rounded-full"
+												className="bg-accent-foreground size-2 rounded-full"
 												animate={{ scale: [1, 1.35, 1], opacity: [1, 0.65, 1] }}
 												transition={{ duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
 												aria-hidden
