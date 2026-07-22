@@ -1,0 +1,59 @@
+import type { WalletLedgerEntry } from "@repo/contracts"
+
+export type WalletLedgerEntryLike = Pick<
+	WalletLedgerEntry,
+	| "id"
+	| "entryType"
+	| "amountPhp"
+	| "remainingPhp"
+	| "appointmentTitle"
+	| "appointmentId"
+	| "createdAt"
+>
+
+export function walletLedgerEntryLabel(entry: WalletLedgerEntryLike): string {
+	switch (entry.entryType) {
+		case "cancel_credit":
+			return entry.appointmentTitle
+				? `Credited from cancelled booking · ${entry.appointmentTitle}`
+				: "Credited from cancelled booking"
+		case "migration":
+			return "Wallet credit"
+		case "quote_apply":
+			return entry.appointmentTitle
+				? `Applied to quote · ${entry.appointmentTitle}`
+				: "Applied to a quote"
+		case "quote_apply_reversal":
+			return entry.appointmentTitle
+				? `Restored from quote · ${entry.appointmentTitle}`
+				: "Restored from a quote"
+		case "refund_pending":
+			return "Refund requested (pending approval)"
+		case "refund_completed":
+			return "Refund completed"
+		case "refund_rejected":
+			return "Refund request declined — balance restored"
+		case "cancellation_fee":
+			return "Cancellation fee"
+		default:
+			return "Wallet activity"
+	}
+}
+
+/** Credits that still contribute to the available balance. */
+export function activeWalletCreditSources(entries: WalletLedgerEntryLike[]): WalletLedgerEntryLike[] {
+	return entries.filter(
+		e =>
+			(e.entryType === "cancel_credit" || e.entryType === "migration") &&
+			(e.remainingPhp ?? 0) > 0
+	)
+}
+
+export function formatWalletLedgerDate(iso: string): string {
+	const d = new Date(iso)
+	if (Number.isNaN(d.getTime())) return iso
+	return d.toLocaleString("en-PH", {
+		dateStyle: "medium",
+		timeStyle: "short",
+	})
+}

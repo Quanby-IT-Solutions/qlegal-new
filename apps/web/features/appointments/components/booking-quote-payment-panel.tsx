@@ -371,6 +371,24 @@ export function BookingQuotePaymentPanel({
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							+ ₱{Number(status.outstandingCancellationFeePhp).toLocaleString("en-PH")} prior
+							cancellation
+							{(status.outstandingCancellationFeeCount ?? 0) > 1
+								? ` fees (${status.outstandingCancellationFeeCount})`
+								: " fee"}{" "}
+							— added to this quote (no MDR/VAT on this line).
+						</p>
+					) : null}
+					{totalFeePhp > 0 ? (
+						<p className="text-foreground text-sm font-medium">
+							Total due: ₱{amountDuePhp.toLocaleString("en-PH")}
+							{walletAppliedPhp > 0
+								? ` (₱${totalFeePhp.toLocaleString("en-PH")} − ₱${walletAppliedPhp.toLocaleString("en-PH")} wallet)`
+								: ""}
+						</p>
+					) : null}
 				</div>
 			) : null}
 

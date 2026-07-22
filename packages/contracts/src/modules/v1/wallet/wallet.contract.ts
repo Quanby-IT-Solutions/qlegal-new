@@ -3,6 +3,9 @@ import { oc } from "@orpc/contract"
 import {
 	CreateCancellationFeePaymentInputSchema,
 	CreateCancellationFeePaymentResultSchema,
+	EnpWalletListLedgerInputSchema,
+	EnpWalletListLedgerResultSchema,
+	EnpWalletSchema,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerInputSchema,
@@ -33,6 +36,25 @@ export const walletContract = {
 		})
 		.input(WalletListLedgerInputSchema)
 		.output(WalletListLedgerResultSchema),
+
+	getEnpEarnings: oc
+		.route({
+			method: "GET",
+			path: "/wallet/enp",
+			summary: "Get ENP earnings balance and recent ledger (no-show fees, etc.)",
+			tags: ["Wallet"],
+		})
+		.output(EnpWalletSchema),
+
+	listEnpEarningsLedger: oc
+		.route({
+			method: "GET",
+			path: "/wallet/enp/ledger",
+			summary: "List ENP earnings ledger entries",
+			tags: ["Wallet"],
+		})
+		.input(EnpWalletListLedgerInputSchema)
+		.output(EnpWalletListLedgerResultSchema),
 
 	applyToQuote: oc
 		.route({
