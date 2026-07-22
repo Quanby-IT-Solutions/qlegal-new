@@ -3,6 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import {
@@ -20,6 +21,11 @@ import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import {
+	AUTH_UI_QUERY_KEY,
+	buildAuthModeHref,
+	parseAuthUiVariant,
+} from "@/features/auth/lib/auth-ui-variant"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -42,11 +48,13 @@ interface AuthSignInCardProps {
 
 function authModeHref(
 	mode: "login" | "register",
-	postAuthRedirectPath?: string | null
+	postAuthRedirectPath?: string | null,
+	ui?: "current" | "classic" | null
 ): Route {
-	const base = mode === "register" ? "/register" : "/login"
-	if (!postAuthRedirectPath) return base as Route
-	return `${base}?redirect=${encodeURIComponent(postAuthRedirectPath)}` as Route
+	return buildAuthModeHref(mode, {
+		redirect: postAuthRedirectPath,
+		ui: ui ?? undefined,
+	}) as Route
 }
 
 export function AuthSignInCard({
@@ -59,6 +67,8 @@ export function AuthSignInCard({
 }: AuthSignInCardProps) {
 	const isRegister = viewMode === "register"
 	const shouldReduceMotion = useReducedMotion()
+	const searchParams = useSearchParams()
+	const uiVariant = parseAuthUiVariant(searchParams.get(AUTH_UI_QUERY_KEY))
 	const [emailRegisterConsented, setEmailRegisterConsented] = React.useState(false)
 	const [googleRegisterConsented, setGoogleRegisterConsented] = React.useState(false)
 	const [googleConsentDialogOpen, setGoogleConsentDialogOpen] = React.useState(false)
@@ -157,7 +167,11 @@ export function AuthSignInCard({
 		? { duration: 0 }
 		: { duration: 0.22, ease: "easeOut" as const }
 
-	const alternateHref = authModeHref(isRegister ? "login" : "register", postAuthRedirectPath)
+	const alternateHref = authModeHref(
+		isRegister ? "login" : "register",
+		postAuthRedirectPath,
+		uiVariant
+	)
 
 	return (
 		<div className="border-border/70 bg-card/90 relative w-full overflow-hidden rounded-2xl border shadow-[0_24px_60px_-28px_rgba(12,27,42,0.55)] backdrop-blur-md">

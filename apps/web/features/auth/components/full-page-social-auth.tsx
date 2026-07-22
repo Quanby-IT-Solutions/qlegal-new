@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { getApiUrl, getAppUrl } from "@/core/lib/utils"
@@ -11,6 +11,7 @@ import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { buildAuthModeHref, parseAuthUiVariant, AUTH_UI_QUERY_KEY } from "@/features/auth/lib/auth-ui-variant"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { env } from "@/env"
 
@@ -53,7 +54,7 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 		: { duration: 0.22, ease: "easeOut" as const }
 
 	return (
-		<div className="flex flex-col items-center gap-1.5 text-center sm:gap-2">
+		<div className="flex flex-col items-center text-center">
 			<AnimatePresence mode="wait" initial={false}>
 				<motion.div
 					key={isRegister ? "register" : "login"}
@@ -61,15 +62,33 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 					animate={{ opacity: 1, y: 0 }}
 					exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
 					transition={headingTransition}
-					className="space-y-1 sm:space-y-1.5"
+					className="flex flex-col items-center gap-3 sm:gap-3.5"
 				>
+					<p className="text-primary text-[11px] font-semibold tracking-[0.22em] uppercase">
+						{isRegister ? "Get started" : "Sign in"}
+					</p>
+
 					<h1
 						data-testid="auth-heading"
-						className="text-foreground text-lg font-semibold tracking-tight sm:text-xl md:text-2xl"
+						className="landing-display text-foreground text-[1.75rem] leading-tight font-semibold tracking-tight sm:text-3xl md:text-4xl"
 					>
-						{isRegister ? "Create your account" : "Welcome back"}
+						{isRegister ? (
+							<>
+								Create your <span className="text-primary">account</span>
+							</>
+						) : (
+							<>
+								Welcome <span className="text-primary">back</span>
+							</>
+						)}
 					</h1>
-					<p className="text-muted-foreground mx-auto max-w-[20rem] text-sm leading-relaxed sm:max-w-none">
+
+					<div
+						aria-hidden="true"
+						className="h-px w-14 bg-linear-to-r from-transparent via-primary to-transparent sm:w-16"
+					/>
+
+					<p className="text-muted-foreground mx-auto max-w-[22rem] text-sm leading-relaxed sm:max-w-sm">
 						{subtitle}
 					</p>
 				</motion.div>
@@ -83,6 +102,7 @@ export function FullPageSocialAuth({
 	postAuthRedirectPath,
 }: FullPageSocialAuthProps) {
 	const router = useRouter()
+	const searchParams = useSearchParams()
 	const [viewMode, setViewMode] = React.useState<"login" | "register">(mode)
 	const [isPending, setIsPending] = React.useState(false)
 	const [errorDetails, setErrorDetails] = React.useState<SSOErrorDetails | null>(null)
@@ -92,18 +112,21 @@ export function FullPageSocialAuth({
 	}, [mode])
 
 	const isRegister = viewMode === "register"
+	const uiVariant = parseAuthUiVariant(searchParams.get(AUTH_UI_QUERY_KEY))
 
 	const switchAuthMode = React.useCallback(
 		(next: "login" | "register") => {
 			setViewMode(next)
 			setErrorDetails(null)
-			const base = next === "register" ? "/register" : "/login"
-			const href = postAuthRedirectPath
-				? `${base}?redirect=${encodeURIComponent(postAuthRedirectPath)}`
-				: base
-			router.replace(href as Route, { scroll: false })
+			router.replace(
+				buildAuthModeHref(next, {
+					redirect: postAuthRedirectPath,
+					ui: uiVariant,
+				}) as Route,
+				{ scroll: false }
+			)
 		},
-		[postAuthRedirectPath, router]
+		[postAuthRedirectPath, router, uiVariant]
 	)
 
 	const handleContinueWithGoogle = async () => {

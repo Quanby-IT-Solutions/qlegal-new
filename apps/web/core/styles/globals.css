@@ -314,6 +314,48 @@
 	color-scheme: dark;
 }
 
+/*
+ * Classic auth (qlegal-gorriceta split panel) — slate form column + navy brand aside.
+ */
+.auth-gorriceta-classic {
+	--background: #1e293b;
+	--foreground: #f8fafc;
+	--primary: #c5a059;
+	--primary-foreground: #0c1b2a;
+	--color-primary: #c5a059;
+	--color-primary-foreground: #0c1b2a;
+	--secondary: #334155;
+	--secondary-foreground: #f8fafc;
+	--color-secondary: #334155;
+	--color-secondary-foreground: #f8fafc;
+	--accent: #c5a059;
+	--accent-foreground: #0c1b2a;
+	--color-accent: #c5a059;
+	--color-accent-foreground: #0c1b2a;
+	--muted: #334155;
+	--muted-foreground: #cbd5e1;
+	--color-muted: #334155;
+	--color-muted-foreground: #cbd5e1;
+	--card: #273449;
+	--card-foreground: #f8fafc;
+	--color-card: #273449;
+	--color-card-foreground: #f8fafc;
+	--popover: #273449;
+	--popover-foreground: #f8fafc;
+	--destructive: #f87171;
+	--border: #64748b;
+	--input: #64748b;
+	--ring: #c5a059;
+	--color-border: #64748b;
+	--color-ring: #c5a059;
+	--landing-gold: #c5a059;
+	--landing-navy: #0c1b2a;
+	--landing-charcoal: #2b2b2b;
+	--landing-grid: rgba(255, 255, 255, 0.08);
+	--landing-glow: rgba(197, 160, 89, 0.16);
+	color-scheme: dark;
+}
+
 /* Light mode — landing keeps gold accents */
 html.light .landing-gorriceta {
 	--background: #ffffff;
@@ -455,8 +497,48 @@ html.light .auth-gorriceta {
 	color-scheme: light;
 }
 
+/* Light mode — classic auth split panel (white form column + navy accent) */
+html.light .auth-gorriceta-classic {
+	--background: #ffffff;
+	--foreground: #2b2b2b;
+	--primary: #13295b;
+	--primary-foreground: #ffffff;
+	--color-primary: #13295b;
+	--color-primary-foreground: #ffffff;
+	--secondary: #eef1f7;
+	--secondary-foreground: #13295b;
+	--color-secondary: #eef1f7;
+	--color-secondary-foreground: #13295b;
+	--accent: #13295b;
+	--accent-foreground: #ffffff;
+	--color-accent: #13295b;
+	--color-accent-foreground: #ffffff;
+	--muted: #f3f5f8;
+	--muted-foreground: #5a6578;
+	--color-muted: #f3f5f8;
+	--color-muted-foreground: #5a6578;
+	--card: #f7f8fb;
+	--card-foreground: #2b2b2b;
+	--color-card: #f7f8fb;
+	--color-card-foreground: #2b2b2b;
+	--popover: #ffffff;
+	--popover-foreground: #2b2b2b;
+	--destructive: #ef4444;
+	--border: #d5dbe8;
+	--input: #d5dbe8;
+	--ring: #13295b;
+	--color-border: #d5dbe8;
+	--color-ring: #13295b;
+	--landing-gold: #13295b;
+	--landing-navy: #13295b;
+	--landing-grid: rgba(19, 41, 91, 0.06);
+	--landing-glow: rgba(19, 41, 91, 0.12);
+	color-scheme: light;
+}
+
 .landing-gorriceta .landing-display,
-.auth-gorriceta .landing-display {
+.auth-gorriceta .landing-display,
+.auth-gorriceta-classic .landing-display {
 	font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
 	letter-spacing: -0.02em;
 }
