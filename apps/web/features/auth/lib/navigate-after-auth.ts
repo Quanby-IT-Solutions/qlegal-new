@@ -64,7 +64,9 @@ export async function navigateAfterAuth(
 	try {
 		const me = (await rpc.authProfile.me()) as UserProfile | undefined
 
-		if (isAdminRole(me?.role)) {
+		if (me?.role === "secretary") {
+			nextPath = "/secretary"
+		} else if (isAdminRole(me?.role)) {
 			nextPath = "/admin"
 		} else if (me && shouldRedirectToOnboarding(me)) {
 			nextPath = "/onboarding"

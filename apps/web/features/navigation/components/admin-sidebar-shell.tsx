@@ -73,6 +73,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin": Home01Icon,
 	"/admin/commission-applications": FileEditIcon,
 	"/admin/users": UserGroupIcon,
+	"/admin/secretaries": UserGroupIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
@@ -90,6 +91,7 @@ const adminNavGroups = [
 		hrefs: [
 			"/admin/commission-applications",
 			"/admin/users",
+			"/admin/secretaries",
 			"/admin/content-filter",
 			"/admin/settings",
 		],
@@ -121,7 +123,7 @@ function roleLabel(role: SiteRole | null): string {
 
 function AdminSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold uppercase tracking-widest">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -229,7 +231,7 @@ function AdminAccountMenu({
 
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger className="ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2 focus-visible:ring-2">
+			<DropdownMenuTrigger className="ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors focus-visible:ring-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2">
 				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
 					{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
 					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
@@ -237,7 +239,7 @@ function AdminAccountMenu({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate text-sm leading-tight font-medium">{accountName}</p>
+					<p className="truncate text-sm font-medium leading-tight">{accountName}</p>
 					<p className="text-muted-foreground truncate text-[11px] leading-tight">{accountEmail}</p>
 				</div>
 			</DropdownMenuTrigger>
@@ -281,7 +283,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 						<Link
 							href="/admin"
 							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
+								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 outline-none transition-colors focus-visible:ring-2",
 								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 							)}
 						>

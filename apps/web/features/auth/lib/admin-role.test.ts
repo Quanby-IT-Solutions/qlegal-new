@@ -17,6 +17,10 @@ describe("homeHrefForRole", () => {
 		expect(homeHrefForRole(role)).toBe("/admin")
 	})
 
+	it("sends secretary users to the secretary console", () => {
+		expect(homeHrefForRole("secretary")).toBe("/secretary")
+	})
+
 	it.each(["enp", "client", null, undefined])("sends %s to dashboard", role => {
 		expect(homeHrefForRole(role)).toBe("/dashboard")
 	})

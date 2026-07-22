@@ -1,8 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminAssignableEnp,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminSecretary,
 	AdminUser,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
@@ -18,11 +22,90 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
+type SecretaryAdminClient = {
+	admin: {
+		createSecretary: (input: AdminCreateSecretaryInput) => Promise<AdminCreateSecretaryResult>
+		deactivateSecretary: (input: { secretaryUserId: string }) => Promise<AdminSecretary>
+		assignSecretaryEnp: (input: {
+			secretaryUserId: string
+			enpUserId: string
+		}) => Promise<AdminSecretary>
+		unassignSecretaryEnp: (input: {
+			secretaryUserId: string
+			enpUserId: string
+		}) => Promise<AdminSecretary>
+	}
+}
+
+const secretaryAdminClient = orpcClient as unknown as SecretaryAdminClient
+
 export function useAdminUsersQuery() {
 	return useQuery<AdminUser[]>({
 		...api.admin.listUsers.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminSecretariesQuery() {
+	return useQuery<AdminSecretary[]>({
+		...api.admin.listSecretaries.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminSecretaryAssignableEnpsQuery() {
+	return useQuery<AdminAssignableEnp[]>({
+		...api.admin.listSecretaryAssignableEnps.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useCreateSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateSecretaryInput) =>
+			secretaryAdminClient.admin.createSecretary(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+		},
+	})
+}
+
+export function useDeactivateSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (secretaryUserId: string) =>
+			secretaryAdminClient.admin.deactivateSecretary({ secretaryUserId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+		},
+	})
+}
+
+export function useAssignSecretaryEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { secretaryUserId: string; enpUserId: string }) =>
+			secretaryAdminClient.admin.assignSecretaryEnp(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaryAssignableEnps.key() })
+		},
+	})
+}
+
+export function useUnassignSecretaryEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { secretaryUserId: string; enpUserId: string }) =>
+			secretaryAdminClient.admin.unassignSecretaryEnp(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaryAssignableEnps.key() })
+		},
 	})
 }
 

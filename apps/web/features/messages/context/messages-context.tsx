@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -64,6 +65,7 @@ const api = orpc as any
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const queryClient = useQueryClient()
+	const searchParams = useSearchParams()
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
@@ -101,12 +103,17 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const typingTimeoutsRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
 	React.useEffect(() => {
+		const requestedConversation = searchParams.get("conversation")
+		if (requestedConversation && conversations.some(item => item.id === requestedConversation)) {
+			setSelectedId(requestedConversation)
+			return
+		}
 		if (!selectedId && conversations[0]) {
 			if (typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches) {
 				setSelectedId(conversations[0].id)
 			}
 		}
-	}, [conversations, selectedId])
+	}, [conversations, searchParams, selectedId])
 
 	React.useEffect(() => {
 		ensureQlegalSocketConnected()
