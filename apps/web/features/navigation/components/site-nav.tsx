@@ -375,9 +375,9 @@ export function SiteNav({
 				return "from-pink-500 to-rose-400 shadow-pink-500/10 text-white font-medium"
 			case "enp":
 			case "attorney_enp":
-				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
+				return "from-primary to-accent shadow-primary/10 text-white font-medium"
 			case "admin":
-				return "bg-primary shadow-purple-950/20 text-white font-medium"
+				return "bg-primary shadow-primary/20 text-white font-medium"
 			default:
 				return "from-pink-500 to-rose-400 text-white"
 		}
@@ -541,7 +541,7 @@ export function SiteNav({
 											animate={{ opacity: 1, y: 0, scale: 1 }}
 											exit={{ opacity: 0, y: 10, scale: 0.95 }}
 											transition={{ duration: 0.15 }}
-											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
+											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-primary/20"
 										>
 											<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
 												Quick Actions

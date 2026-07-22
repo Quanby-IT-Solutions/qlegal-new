@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -13,6 +14,7 @@ import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-ac
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -56,48 +58,86 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 		: { duration: 0.2, ease: "easeOut" as const }
 
 	return (
-		<AnimatePresence mode="wait" initial={false}>
-			<motion.div
-				key={isRegister ? "register" : "login"}
-				initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-				animate={{ opacity: 1, y: 0 }}
-				exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
-				transition={headingTransition}
-				className="space-y-2 text-center lg:text-left"
-			>
-				<p className="text-primary border-primary/20 bg-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase lg:mx-0">
-					<span className="bg-primary size-1.5 rounded-full" />
-					{isRegister ? "Get started" : "Welcome back"}
-				</p>
-				<h1 data-testid="auth-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">
-					{isRegister ? (
-						<>
-							Create your{" "}
-							<Link
-								href={AUTH_HOME_HREF}
-								aria-label="Go to QLegal home"
-								className="text-primary hover:underline"
-							>
-								QLegal
-							</Link>{" "}
-							account
-						</>
-					) : (
-						<>
-							Sign in to{" "}
-							<Link
-								href={AUTH_HOME_HREF}
-								aria-label="Go to QLegal home"
-								className="text-primary hover:underline"
-							>
-								QLegal
-							</Link>
-						</>
-					)}
-				</h1>
-				<p className="text-muted-foreground text-sm">{subtitle}</p>
-			</motion.div>
-		</AnimatePresence>
+		<div className="space-y-3 text-center lg:text-left">
+			<p className="text-primary border-primary/20 bg-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase lg:mx-0">
+				<span className="bg-primary size-1.5 rounded-full" />
+				{isRegister ? "Get started" : "Welcome back"}
+			</p>
+			<AnimatePresence mode="wait" initial={false}>
+				<motion.div
+					key={isRegister ? "register" : "login"}
+					initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+					animate={{ opacity: 1, y: 0 }}
+					exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
+					transition={headingTransition}
+					className="space-y-2"
+				>
+					<div className="flex items-center justify-center gap-3 lg:justify-start">
+						{/*
+						  Auth surfaces are dark unless `html.light` — match that CSS,
+						  not only next-themes resolvedTheme (avoids black-on-dark flash).
+						*/}
+						<Link
+							href={AUTH_HOME_HREF}
+							aria-label={`Go to ${LANDING_BRAND.name} home`}
+							className="relative size-11 shrink-0 rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none sm:size-12"
+						>
+							<span className="absolute inset-0 light:hidden">
+								<Image
+									src={LANDING_BRAND.logoSrc3dLight}
+									alt=""
+									aria-hidden
+									fill
+									priority
+									className="object-contain drop-shadow-sm"
+								/>
+							</span>
+							<span className="absolute inset-0 hidden light:block">
+								<Image
+									src={LANDING_BRAND.logoSrc3dDark}
+									alt=""
+									aria-hidden
+									fill
+									priority
+									className="object-contain drop-shadow-sm"
+								/>
+							</span>
+							<span className="sr-only">{LANDING_BRAND.logoAlt}</span>
+						</Link>
+						<h1
+							data-testid="auth-heading"
+							className="text-xl font-semibold tracking-tight sm:text-2xl"
+						>
+							{isRegister ? (
+								<>
+									Create your{" "}
+									<Link
+										href={AUTH_HOME_HREF}
+										aria-label={`Go to ${LANDING_BRAND.name} home`}
+										className="text-primary hover:underline"
+									>
+										{LANDING_BRAND.name}
+									</Link>{" "}
+									account
+								</>
+							) : (
+								<>
+									Sign in to{" "}
+									<Link
+										href={AUTH_HOME_HREF}
+										aria-label={`Go to ${LANDING_BRAND.name} home`}
+										className="text-primary hover:underline"
+									>
+										{LANDING_BRAND.name}
+									</Link>
+								</>
+							)}
+						</h1>
+					</div>
+					<p className="text-muted-foreground text-sm">{subtitle}</p>
+				</motion.div>
+			</AnimatePresence>
+		</div>
 	)
 }
 

@@ -17,8 +17,8 @@ export const CERTIFICATION_MODULES: CertificationModule[] = [
 		lessons: [
 			{
 				id: "1.1",
-				title: "1.1 What is Quanby Legal",
-				body: `Quanby Legal (qLegal) is an accredited electronic notarization platform aligned with Supreme Court rules for Electronic Notary Publics (ENPs). It connects principals who need notarized instruments with certified ENPs through secure remote or in-person electronic sessions, preserving identity assurance, audit trails, and directory visibility once you are commission-active.`,
+				title: "1.1 What is Gorriceta",
+				body: `Gorriceta is an accredited electronic notarization platform aligned with Supreme Court rules for Electronic Notary Publics (ENPs). It connects principals who need notarized instruments with certified ENPs through secure remote or in-person electronic sessions, preserving identity assurance, audit trails, and directory visibility once you are commission-active.`,
 			},
 			{
 				id: "1.2",
@@ -28,7 +28,7 @@ export const CERTIFICATION_MODULES: CertificationModule[] = [
 			{
 				id: "1.3",
 				title: "1.3 Course Objectives",
-				body: `By the end of this course you should understand qLegal dashboards and services, how principals and witnesses participate, the difference between remote and in-person electronic acts, and the legal/compliance framing that underpins the certification exam.`,
+				body: `By the end of this course you should understand Gorriceta dashboards and services, how principals and witnesses participate, the difference between remote and in-person electronic acts, and the legal/compliance framing that underpins the certification exam.`,
 			},
 		],
 	},

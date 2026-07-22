@@ -8,6 +8,7 @@ import type { UserProfile } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { BentoSectionTitle } from "./enp-dashboard-bento"
@@ -58,7 +59,7 @@ function identityDescription(profile: UserProfile): string {
 	const isVerified = profile.identityStatus === "verified"
 	if (profile.role === "enp") {
 		return isVerified
-			? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
+			? `Your identity is verified. You can perform electronic notarization and manage your ENP practice on ${LANDING_BRAND.name}.`
 			: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."
 	}
 	return isVerified

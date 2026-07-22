@@ -61,7 +61,7 @@ export function AdminSignInForm() {
 						<span className="bg-primary size-1.5 rounded-full" />
 						Admin access
 					</p>
-					<h1 className="text-2xl font-semibold tracking-tight">Sign in to QLegal Admin</h1>
+					<h1 className="text-2xl font-semibold tracking-tight">Sign in to Admin</h1>
 					<p className="text-muted-foreground text-sm">
 						Use your administrator username to access the admin workspace.
 					</p>

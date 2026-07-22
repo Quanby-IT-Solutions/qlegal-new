@@ -17,7 +17,7 @@ export const enpApplyTour: Tour = {
 			icon: tourIcon.graduation,
 			title: "Apply as ENP",
 			content:
-				"Ready to notarize on qLegal? Click Apply as ENP to start certification. We'll bootstrap your notary profile and open the setup wizard.",
+				"Ready to notarize on Gorriceta? Click Apply as ENP to start certification. We'll bootstrap your notary profile and open the setup wizard.",
 			selector: `#${tourAnchors.enpApplyBtn}`,
 			side: "bottom-right",
 		},
@@ -35,7 +35,7 @@ export const enpApplyTour: Tour = {
 			icon: tourIcon.books,
 			title: "Certification on QLearn",
 			content:
-				"Next is certification. The Mastering Quanby Legal course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
+				"Next is certification. The Mastering Gorriceta course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
 			selector: `#${tourAnchors.enpApplyCourseCard}`,
 			side: "left",
 		},
@@ -53,7 +53,7 @@ export const enpApplyTour: Tour = {
 			icon: tourIcon.verified,
 			title: "Sync your progress",
 			content:
-				"Finished the course and Final Quiz on QLearn? Press this to sync your progress. Once qLegal confirms a passing result, you're certified as an ENP.",
+				"Finished the course and Final Quiz on QLearn? Press this to sync your progress. Once Gorriceta confirms a passing result, you're certified as an ENP.",
 			selector: `#${tourAnchors.enpApplySyncBtn}`,
 			side: "bottom",
 		},

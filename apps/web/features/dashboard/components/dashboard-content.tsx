@@ -69,6 +69,7 @@ import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import {
 	downloadLmsCertificate,
 	inferQlearnCertificatePdfUrl,
@@ -608,7 +609,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							) : lmsEnabled ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
 									Issued by QLearn after you pass the Final Quiz on{" "}
-									<strong>Mastering Quanby Legal</strong>.
+									<strong>Mastering {LANDING_BRAND.name}</strong>.
 								</p>
 							) : null}
 							<div className="mt-auto grid gap-2">
@@ -708,7 +709,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 							</div>
 							<p className="text-muted-foreground text-sm leading-relaxed">
 								{profile.identityStatus === "verified"
-									? "Your identity is verified. You can perform electronic notarization and manage your ENP practice on qLegal."
+									? `Your identity is verified. You can perform electronic notarization and manage your ENP practice on ${LANDING_BRAND.name}.`
 									: "Complete liveness check and upload a valid government ID to unlock notarization and registry features."}
 							</p>
 							<ul className="divide-border/70 mt-auto divide-y rounded-lg border">

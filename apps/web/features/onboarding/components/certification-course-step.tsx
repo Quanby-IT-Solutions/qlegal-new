@@ -246,7 +246,7 @@ function QLearnCertificationCourseStep() {
 			<CardHeader className="space-y-1">
 				<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 				<CardDescription>
-					Click below to open <strong>Mastering Quanby Legal</strong> on QLearn in a new tab. Work
+					Click below to open <strong>Mastering Gorriceta</strong> on QLearn in a new tab. Work
 					through every module, then complete the <strong>Final Quiz</strong> at the bottom of the
 					course. When you&apos;re done, return here and sync progress.
 					<br />
@@ -290,13 +290,13 @@ function QLearnCertificationCourseStep() {
 								</a>
 								.
 							</li>
-							<li>Continue ENP onboarding on qLegal once sync succeeds.</li>
+							<li>Continue ENP onboarding on Gorriceta once sync succeeds.</li>
 						</ol>
 					</div>
 				) : (
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Reminder: scroll to the bottom of the course on QLearn and complete the{" "}
-						<strong>Final Quiz</strong> before syncing — qLegal checks QLearn for a passed result.
+						<strong>Final Quiz</strong> before syncing — Gorriceta checks QLearn for a passed result.
 					</p>
 				)}
 
@@ -334,7 +334,7 @@ function QLearnCertificationCourseStep() {
 					<ol className="text-muted-foreground mt-3 list-decimal space-y-2.5 pl-5 text-sm leading-relaxed">
 						<li>
 							<span className="text-foreground font-medium">Complete all modules</span> on QLearn
-							(Mastering Quanby Legal).
+							(Mastering Gorriceta).
 						</li>
 						<li>
 							<span className="text-foreground font-medium">Take the Final Quiz</span> — at the
@@ -342,7 +342,7 @@ function QLearnCertificationCourseStep() {
 						</li>
 						<li>
 							<span className="text-foreground font-medium">Sync progress</span> — return here and
-							use the sync button so qLegal reads your result from QLearn.
+							use the sync button so Gorriceta reads your result from QLearn.
 						</li>
 					</ol>
 				</details>
@@ -372,7 +372,7 @@ function QLearnCertificationCourseStep() {
 						</li>
 						<li>
 							<span className="text-foreground font-medium">
-								Look/Search for &quot;Mastering Quanby Legal&quot;
+								Look/Search for &quot;Mastering Gorriceta&quot;
 							</span>{" "}
 							— open the course, finish all modules, then complete the <strong>Final Quiz</strong>{" "}
 							at the bottom before syncing here.
