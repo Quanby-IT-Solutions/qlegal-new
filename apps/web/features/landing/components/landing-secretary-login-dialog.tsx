@@ -38,7 +38,7 @@ export function LandingSecretaryLoginDialog({
 							variant="outline"
 							size={compact ? "sm" : "lg"}
 							className={cn(
-								"flex w-full cursor-pointer select-none items-center justify-between rounded-xl border border-dashed border-emerald-500/35 bg-emerald-500/5 font-mono uppercase tracking-wider text-emerald-400 transition-all duration-200 hover:border-emerald-500/60 hover:bg-emerald-500/10 hover:shadow-md hover:shadow-emerald-500/5 active:scale-[0.98]",
+								"flex w-full cursor-pointer items-center justify-between rounded-xl border border-dashed border-emerald-500/35 bg-emerald-500/5 font-mono tracking-wider text-emerald-400 uppercase transition-all duration-200 select-none hover:border-emerald-500/60 hover:bg-emerald-500/10 hover:shadow-md hover:shadow-emerald-500/5 active:scale-[0.98]",
 								compact ? "h-9 px-3 text-[10px]" : "h-12 px-4 text-[11px]"
 							)}
 						>

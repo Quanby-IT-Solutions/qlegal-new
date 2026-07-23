@@ -197,7 +197,9 @@ export function useQuicksignPlotting(projectId: string | null) {
 			}
 			if (plotRequestInFlightRef.current) {
 				closeDoconchainTab(pendingTab)
-				toast.message("Plotting is already in progress. Wait for the other tab or try again shortly.")
+				toast.message(
+					"Plotting is already in progress. Wait for the other tab or try again shortly."
+				)
 				return
 			}
 

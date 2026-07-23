@@ -50,7 +50,8 @@ export function useSuperAdminLandingLoginMutation() {
 				// Account already seeded — surface the sign-in failure (wrong password), not sign-up.
 				if (/already exists/i.test(signUpMsg)) {
 					throw new Error(
-						signIn.error.message || "Invalid username or password. Use superadmin / superadmin12345."
+						signIn.error.message ||
+							"Invalid username or password. Use superadmin / superadmin12345."
 					)
 				}
 				throw new Error(signUpMsg || signIn.error.message || "Failed to sign in as super admin")

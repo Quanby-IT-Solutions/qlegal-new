@@ -39,7 +39,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	Table,
 	TableBody,
@@ -48,6 +47,11 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import {
+	downloadReviewFile,
+	openReviewFile,
+} from "@/features/document-review/lib/review-file-actions"
 import {
 	useSecretaryAppointmentsQuery,
 	useSecretaryDocumentReviewsQuery,
@@ -57,7 +61,6 @@ import {
 	useSecretaryRegistryQuery,
 	useSecretaryReportsQuery,
 } from "@/features/secretary/api/secretary.hooks"
-import { downloadReviewFile, openReviewFile } from "@/features/document-review/lib/review-file-actions"
 import { SecretaryMessageClientButton } from "@/features/secretary/components/secretary-message-client-button"
 
 function formatDate(value: string | null | undefined): string {
@@ -418,10 +421,7 @@ export function SecretaryRequestsContent() {
 				<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
 					<TabsTrigger value="appointments">
 						Appointments
-						<CountBadge
-							count={appointments.data?.length ?? 0}
-							loading={appointments.isPending}
-						/>
+						<CountBadge count={appointments.data?.length ?? 0} loading={appointments.isPending} />
 					</TabsTrigger>
 					<TabsTrigger value="reviews">
 						Document reviews
@@ -607,9 +607,7 @@ function SecretaryReviewFiles({
 				const isViewBusy =
 					fileBusy !== null && fileBusy.id === file.fileObjectId && fileBusy.action === "view"
 				const isDownloadBusy =
-					fileBusy !== null &&
-					fileBusy.id === file.fileObjectId &&
-					fileBusy.action === "download"
+					fileBusy !== null && fileBusy.id === file.fileObjectId && fileBusy.action === "download"
 				return (
 					<div
 						key={file.fileObjectId}

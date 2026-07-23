@@ -215,11 +215,7 @@ function SecretaryRow({
 						size="sm"
 						disabled={!secretary.isActive}
 						nativeButton={false}
-						render={
-							<Link
-								href={`/admin/secretaries/${secretary.id}/assignments` as Route}
-							/>
-						}
+						render={<Link href={`/admin/secretaries/${secretary.id}/assignments` as Route} />}
 					>
 						Manage ENPs
 					</Button>

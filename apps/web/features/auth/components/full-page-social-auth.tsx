@@ -10,8 +10,12 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
+import {
+	AUTH_UI_QUERY_KEY,
+	buildAuthModeHref,
+	parseAuthUiVariant,
+} from "@/features/auth/lib/auth-ui-variant"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
-import { buildAuthModeHref, parseAuthUiVariant, AUTH_UI_QUERY_KEY } from "@/features/auth/lib/auth-ui-variant"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { env } from "@/env"
 
@@ -85,7 +89,7 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 
 					<div
 						aria-hidden="true"
-						className="h-px w-14 bg-linear-to-r from-transparent via-primary to-transparent sm:w-16"
+						className="via-primary h-px w-14 bg-linear-to-r from-transparent to-transparent sm:w-16"
 					/>
 
 					<p className="text-muted-foreground mx-auto max-w-[22rem] text-sm leading-relaxed sm:max-w-sm">

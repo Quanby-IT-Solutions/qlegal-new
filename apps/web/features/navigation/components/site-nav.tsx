@@ -309,8 +309,7 @@ export function SiteNav({
 	const isEnpRole = activeRole === "enp" || activeRole === "attorney_enp"
 	const isClientRole = activeRole === "client"
 	const fullBleedContent = isMessagesPath(pathname)
-	const enpBrandFontClass =
-		brandFont === "inter" ? "font-inter" : "font-pt-serif"
+	const enpBrandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
 
 	function wrapGuidedTours(node: React.ReactNode) {
 		if (!isClientRole && !isEnpRole) return node
@@ -551,7 +550,7 @@ export function SiteNav({
 											animate={{ opacity: 1, y: 0, scale: 1 }}
 											exit={{ opacity: 0, y: 10, scale: 0.95 }}
 											transition={{ duration: 0.15 }}
-											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-primary/20"
+											className="border-border bg-card shadow-primary/20 absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl"
 										>
 											<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
 												Quick Actions

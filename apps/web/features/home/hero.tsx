@@ -48,8 +48,7 @@ export function Hero({
 }) {
 	const { tone } = useLandingLogo()
 	// Light mode → black monogram; dark/navy → white monogram
-	const logo3d =
-		tone === "dark" ? LANDING_BRAND.logoSrc3dDark : LANDING_BRAND.logoSrc3dLight
+	const logo3d = tone === "dark" ? LANDING_BRAND.logoSrc3dDark : LANDING_BRAND.logoSrc3dLight
 
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
@@ -63,8 +62,7 @@ export function Hero({
 			<div
 				className="absolute inset-0"
 				style={{
-					background:
-						"radial-gradient(ellipse at center, var(--landing-glow) 0%, transparent 55%)",
+					background: "radial-gradient(ellipse at center, var(--landing-glow) 0%, transparent 55%)",
 				}}
 			/>
 
@@ -91,7 +89,7 @@ export function Hero({
 							</div>
 						</div>
 					) : (
-						<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border border-primary/40 px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
+						<div className="bg-background/70 border-primary/40 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
 							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
 							Supreme Court-compliant electronic notarization platform
 						</div>
@@ -157,8 +155,8 @@ export function Hero({
 					transition={{ duration: 0.7, delay: 0.1 }}
 					className="relative mx-auto hidden aspect-square w-full max-w-[520px] items-center justify-center overflow-hidden lg:flex"
 				>
-					<div className="absolute inset-8 rounded-full border border-border" />
-					<div className="absolute inset-20 rounded-full border border-primary/40" />
+					<div className="border-border absolute inset-8 rounded-full border" />
+					<div className="border-primary/40 absolute inset-20 rounded-full border" />
 					<div className="relative z-10 flex size-64 items-center justify-center">
 						<Image
 							src={logo3d}

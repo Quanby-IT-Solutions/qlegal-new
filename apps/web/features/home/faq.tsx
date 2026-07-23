@@ -208,8 +208,7 @@ export function FAQ() {
 			<div
 				className="absolute inset-0"
 				style={{
-					background:
-						"radial-gradient(ellipse at left, var(--landing-glow) 0%, transparent 50%)",
+					background: "radial-gradient(ellipse at left, var(--landing-glow) 0%, transparent 50%)",
 				}}
 			/>
 			<div className="relative z-10 mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.65fr_1fr] lg:gap-12 lg:px-8">

@@ -219,7 +219,7 @@ export function AdminUsersContent() {
 											<TableRow key={user.id} className="align-middle">
 												<TableCell>
 													<div className="space-y-0.5">
-														<p className="font-medium leading-tight">{user.name}</p>
+														<p className="leading-tight font-medium">{user.name}</p>
 														<p className="text-muted-foreground text-xs leading-tight">
 															{user.email}
 														</p>
@@ -410,7 +410,7 @@ function CertificateCell({
 	const label = certificateId?.trim() || "No certificate ID"
 
 	return (
-		<p className={cn("break-all text-xs", certificateId ? "font-mono" : "text-muted-foreground")}>
+		<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
 			{viewHref ? (
 				<a
 					href={viewHref}

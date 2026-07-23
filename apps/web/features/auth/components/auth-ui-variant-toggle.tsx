@@ -7,9 +7,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { cn } from "@/core/lib/utils"
 import {
 	AUTH_UI_QUERY_KEY,
-	type AuthUiVariant,
 	authUiQueryValue,
 	storeAuthUiVariant,
+	type AuthUiVariant,
 } from "@/features/auth/lib/auth-ui-variant"
 
 const OPTIONS: { id: AuthUiVariant; label: string }[] = [

@@ -120,7 +120,7 @@ export function Logo({
 		return (
 			<Link
 				className={cn(
-					"flex min-w-0 max-w-full shrink items-center overflow-hidden rounded-md transition-colors hover:opacity-80",
+					"flex max-w-full min-w-0 shrink items-center overflow-hidden rounded-md transition-colors hover:opacity-80",
 					className
 				)}
 				href={href}

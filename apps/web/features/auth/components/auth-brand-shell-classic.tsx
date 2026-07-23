@@ -88,7 +88,7 @@ function AuthMobileBrandMarkClassic() {
 		<Link
 			href={AUTH_HOME_HREF}
 			aria-label={`Go to ${LANDING_BRAND.name} home`}
-			className="flex w-fit items-center gap-2 rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none"
+			className="focus-visible:ring-primary/40 flex w-fit items-center gap-2 rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none"
 		>
 			<span className="relative size-7 shrink-0">
 				<LogoIcon
@@ -110,7 +110,11 @@ function AuthMobileBrandMarkClassic() {
 	)
 }
 
-export function AuthBrandShellClassic({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
+export function AuthBrandShellClassic({
+	children,
+	footer,
+	desktopAlign = "center",
+}: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const { font: authFont } = useAuthFont()
 	const authFontClass = authFont === "pt-serif" ? "font-pt-serif" : "font-inter"
@@ -130,8 +134,7 @@ export function AuthBrandShellClassic({ children, footer, desktopAlign = "center
 				<div
 					className="pointer-events-none absolute inset-0 opacity-95"
 					style={{
-						background:
-							"linear-gradient(160deg, #13295b 0%, #183465 48%, #0f2148 100%)",
+						background: "linear-gradient(160deg, #13295b 0%, #183465 48%, #0f2148 100%)",
 					}}
 				/>
 				<div

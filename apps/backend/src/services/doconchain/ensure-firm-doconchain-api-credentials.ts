@@ -12,10 +12,7 @@ function resolveParentOrganizationUuid(): string | null {
 	const uuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim()
 	if (uuid) return uuid
 	const id = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-	if (
-		id &&
-		/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
-	) {
+	if (id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
 		return id
 	}
 	return null
@@ -62,8 +59,7 @@ export async function ensureFirmDoconchainApiCredentials(args: {
 	}
 
 	const address =
-		env.DOCONCHAIN_SUBORG_DEFAULT_ADDRESS?.trim() ||
-		"Makati City, Metro Manila, Philippines"
+		env.DOCONCHAIN_SUBORG_DEFAULT_ADDRESS?.trim() || "Makati City, Metro Manila, Philippines"
 
 	args.log?.warn(
 		`Firm "${org.name}" is missing DocOnChain client_key/secret — creating a DocOnChain sub-org to obtain API credentials`
@@ -116,9 +112,7 @@ export async function ensureFirmDoconchainApiCredentials(args: {
 					role: "Member",
 					organizationId,
 				})
-				args.log?.debug?.(
-					`Re-attached ${enpEmail} to DocOnChain sub-org …${created.id.slice(-12)}`
-				)
+				args.log?.debug?.(`Re-attached ${enpEmail} to DocOnChain sub-org …${created.id.slice(-12)}`)
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)

@@ -1,11 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type {
-	FirmCreditsMine,
-	FirmWallet,
-	FirmWalletLedgerEntry,
-	SubOrg,
-} from "@repo/contracts"
+import type { FirmCreditsMine, FirmWallet, FirmWalletLedgerEntry, SubOrg } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 

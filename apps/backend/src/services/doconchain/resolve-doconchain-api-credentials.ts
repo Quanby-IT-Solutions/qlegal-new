@@ -67,9 +67,7 @@ export async function resolveDoconchainApiCredentialsForSubOrgs(
 }
 
 /** Latest Admin member invite/move/join firm for this ENP email (DocOnChain membership). */
-async function findLatestFirmSubOrgFromMemberAudit(
-	enpEmail: string
-): Promise<{
+async function findLatestFirmSubOrgFromMemberAudit(enpEmail: string): Promise<{
 	id: string
 	name: string | null
 	/** DocOnChain uuid recorded on that Admin action (may differ from current firm row). */
@@ -144,8 +142,7 @@ export async function resolvePreferredDoconchainApiCredentialsDetailed(
 	const firm = email ? await findLatestFirmSubOrgFromMemberAudit(email) : null
 	const firmUuid = firm ? await loadFirmDoconchainUuid(firm.id) : null
 	const previousUuid =
-		firm?.auditDoconchainSubOrgUuid &&
-		firm.auditDoconchainSubOrgUuid !== firmUuid
+		firm?.auditDoconchainSubOrgUuid && firm.auditDoconchainSubOrgUuid !== firmUuid
 			? firm.auditDoconchainSubOrgUuid
 			: null
 

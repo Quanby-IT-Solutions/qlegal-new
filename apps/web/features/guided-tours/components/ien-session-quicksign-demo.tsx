@@ -312,8 +312,7 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 					variant={linksSent ? "outline" : "default"}
 					className={cn(
 						"sm:flex-1",
-						!linksSent &&
-							"border-transparent bg-accent text-accent-foreground hover:bg-accent/90"
+						!linksSent && "bg-accent text-accent-foreground hover:bg-accent/90 border-transparent"
 					)}
 					disabled={isPrimary ? !plotDone || linksSent : true}
 					tabIndex={-1}

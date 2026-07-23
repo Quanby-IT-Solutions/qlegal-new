@@ -195,10 +195,7 @@ export const AdminSubOrgCreatePhotoSchema = z.object({
 		.string()
 		.min(1)
 		.max(120)
-		.refine(
-			v => /^image\/(png|jpe?g|webp|gif)$/i.test(v),
-			"Photo must be PNG, JPEG, WebP, or GIF"
-		),
+		.refine(v => /^image\/(png|jpe?g|webp|gif)$/i.test(v), "Photo must be PNG, JPEG, WebP, or GIF"),
 })
 
 export const AdminSubOrgCreateSchema = z.object({

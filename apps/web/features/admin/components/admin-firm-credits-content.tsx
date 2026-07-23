@@ -7,7 +7,13 @@ import type { FirmWalletLedgerEntry, SubOrg } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -75,7 +81,9 @@ function CreditsBalanceCard({
 	return (
 		<Card className="border-primary/20">
 			<CardHeader className="pb-2">
-				<CardDescription>{orgName ? `${orgName} · platform credits` : "Platform credits"}</CardDescription>
+				<CardDescription>
+					{orgName ? `${orgName} · platform credits` : "Platform credits"}
+				</CardDescription>
 				<CardTitle className="font-inter flex flex-wrap items-baseline gap-2 text-3xl tracking-tight">
 					{available.toLocaleString()}
 					<span className="text-muted-foreground text-sm font-normal">credits</span>
@@ -105,9 +113,7 @@ function LedgerTable({ items, loading }: { items: FirmWalletLedgerEntry[]; loadi
 	}
 
 	if (items.length === 0) {
-		return (
-			<p className="text-muted-foreground text-sm">No credit movements yet.</p>
-		)
+		return <p className="text-muted-foreground text-sm">No credit movements yet.</p>
 	}
 
 	return (
@@ -123,7 +129,7 @@ function LedgerTable({ items, loading }: { items: FirmWalletLedgerEntry[]; loadi
 			<TableBody>
 				{items.map(row => (
 					<TableRow key={row.id}>
-						<TableCell className="whitespace-nowrap text-sm">{formatWhen(row.createdAt)}</TableCell>
+						<TableCell className="text-sm whitespace-nowrap">{formatWhen(row.createdAt)}</TableCell>
 						<TableCell className="text-sm">{entryLabel(row)}</TableCell>
 						<TableCell className="text-right font-medium tabular-nums">
 							{row.amountCredits > 0 ? `+${row.amountCredits}` : row.amountCredits}
@@ -160,7 +166,9 @@ function FirmSelfServeCredits() {
 				credits: amount,
 				note: note.trim() || undefined,
 			})
-			toast.success("Top-up request sent. Quanby will credit your wallet after payment is confirmed.")
+			toast.success(
+				"Top-up request sent. Quanby will credit your wallet after payment is confirmed."
+			)
 			setOpen(false)
 			setNote("")
 		} catch (e) {
@@ -246,7 +254,11 @@ function FirmSelfServeCredits() {
 						<Button type="button" variant="outline" onClick={() => setOpen(false)}>
 							Cancel
 						</Button>
-						<Button type="button" onClick={() => void submitRequest()} disabled={requestTopUp.isPending}>
+						<Button
+							type="button"
+							onClick={() => void submitRequest()}
+							disabled={requestTopUp.isPending}
+						>
 							{requestTopUp.isPending ? "Sending…" : "Submit request"}
 						</Button>
 					</DialogFooter>
@@ -317,7 +329,9 @@ function PlatformAdminFirmCredits() {
 			<Card>
 				<CardHeader>
 					<CardTitle className="text-base">Firm organization</CardTitle>
-					<CardDescription>Select the Gorriceta (or other) firm sub-org to manage credits.</CardDescription>
+					<CardDescription>
+						Select the Gorriceta (or other) firm sub-org to manage credits.
+					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-end gap-3">
 					<div className="min-w-[16rem] flex-1 space-y-1.5">

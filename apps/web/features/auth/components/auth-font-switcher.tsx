@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react"
 
+import { cn } from "@/core/lib/utils"
 import {
 	defaultAuthFont,
 	loadAuthFont,
@@ -9,7 +10,6 @@ import {
 	subscribeAuthFont,
 	type AuthFont,
 } from "@/features/auth/lib/auth-font-preference"
-import { cn } from "@/core/lib/utils"
 
 const options: { value: AuthFont; label: string; sample: string; sampleClass: string }[] = [
 	{ value: "inter", label: "Inter", sample: "Aa", sampleClass: "font-inter" },

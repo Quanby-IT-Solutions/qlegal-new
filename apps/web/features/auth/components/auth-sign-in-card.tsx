@@ -177,7 +177,12 @@ export function AuthSignInCard({
 		<div className="border-border/70 bg-card/90 relative w-full overflow-hidden rounded-2xl border shadow-[0_24px_60px_-28px_rgba(12,27,42,0.55)] backdrop-blur-md">
 			<div className="from-primary/50 via-primary/10 absolute inset-x-0 top-0 h-px bg-linear-to-r to-transparent" />
 
-			<div className={cn("flex flex-col px-4 py-4 sm:px-5 sm:py-5 md:px-6 md:py-6", isRegister ? "gap-4" : "gap-3.5")}>
+			<div
+				className={cn(
+					"flex flex-col px-4 py-4 sm:px-5 sm:py-5 md:px-6 md:py-6",
+					isRegister ? "gap-4" : "gap-3.5"
+				)}
+			>
 				<div className="overflow-hidden">
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div

@@ -343,10 +343,7 @@ export function useTransferDoconchainCreditsMutation() {
 			(
 				orpcClient as {
 					admin: {
-						transferDoconchainCredits: (input: {
-							subOrgId: string
-							credits: number
-						}) => Promise<{
+						transferDoconchainCredits: (input: { subOrgId: string; credits: number }) => Promise<{
 							ok: true
 							subOrgId: string
 							doconchainSubOrgUuid: string
@@ -417,11 +414,7 @@ export function useDoconchainSubOrgMembersQuery(subOrgId: string | null | undefi
 export function useMoveDoconchainMemberToParentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: {
-			subOrgId: string
-			memberId: string
-			role?: "Member" | "Admin"
-		}) =>
+		mutationFn: async (input: { subOrgId: string; memberId: string; role?: "Member" | "Admin" }) =>
 			(
 				orpcClient as {
 					admin: {

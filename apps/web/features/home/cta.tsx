@@ -40,8 +40,7 @@ export function CTA() {
 			<div
 				className="absolute inset-0"
 				style={{
-					background:
-						"radial-gradient(ellipse at center, var(--landing-glow) 0%, transparent 55%)",
+					background: "radial-gradient(ellipse at center, var(--landing-glow) 0%, transparent 55%)",
 				}}
 			/>
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

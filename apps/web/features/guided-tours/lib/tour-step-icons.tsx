@@ -59,9 +59,7 @@ import {
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react"
 
 function StepIcon({ glyph }: { glyph: IconSvgElement }) {
-	return (
-		<HugeiconsIcon icon={glyph} className="text-accent size-4 shrink-0" strokeWidth={2} />
-	)
+	return <HugeiconsIcon icon={glyph} className="text-accent size-4 shrink-0" strokeWidth={2} />
 }
 
 /**

@@ -161,10 +161,19 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 					Back
 				</Button>
 				<div className="flex flex-wrap items-center gap-2">
-					<Button type="button" variant="outline" disabled={!hasChanges || saving} onClick={resetDraft}>
+					<Button
+						type="button"
+						variant="outline"
+						disabled={!hasChanges || saving}
+						onClick={resetDraft}
+					>
 						Reset
 					</Button>
-					<Button type="button" disabled={!hasChanges || saving} onClick={() => void saveAssignments()}>
+					<Button
+						type="button"
+						disabled={!hasChanges || saving}
+						onClick={() => void saveAssignments()}
+					>
 						<HugeiconsIcon icon={Tick02Icon} className="size-4" strokeWidth={2} />
 						{saving ? "Saving..." : "Save assignments"}
 					</Button>
@@ -233,7 +242,10 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 								) : null}
 								{!loading && pageRows.length === 0 ? (
 									<TableRow>
-										<TableCell colSpan={4} className="text-muted-foreground h-24 text-center text-sm">
+										<TableCell
+											colSpan={4}
+											className="text-muted-foreground h-24 text-center text-sm"
+										>
 											No ENPs match this search.
 										</TableCell>
 									</TableRow>

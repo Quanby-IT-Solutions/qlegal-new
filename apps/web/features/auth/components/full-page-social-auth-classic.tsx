@@ -12,12 +12,12 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShellClassic } from "@/features/auth/components/auth-brand-shell-classic"
 import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCardClassic } from "@/features/auth/components/auth-sign-in-card-classic"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import {
 	AUTH_UI_QUERY_KEY,
 	buildAuthModeHref,
 	parseAuthUiVariant,
 } from "@/features/auth/lib/auth-ui-variant"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { env } from "@/env"
@@ -56,7 +56,13 @@ interface FullPageSocialAuthClassicProps {
 	postAuthRedirectPath?: string | null
 }
 
-function AuthColumnHeadingClassic({ isRegister, subtitle }: { isRegister: boolean; subtitle: string }) {
+function AuthColumnHeadingClassic({
+	isRegister,
+	subtitle,
+}: {
+	isRegister: boolean
+	subtitle: string
+}) {
 	const shouldReduceMotion = useReducedMotion()
 	const headingTransition = shouldReduceMotion
 		? { duration: 0 }
@@ -85,9 +91,9 @@ function AuthColumnHeadingClassic({ isRegister, subtitle }: { isRegister: boolea
 						<Link
 							href={AUTH_HOME_HREF}
 							aria-label={`Go to ${LANDING_BRAND.name} home`}
-							className="relative size-11 shrink-0 rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none sm:size-12"
+							className="focus-visible:ring-primary/40 relative size-11 shrink-0 rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:outline-none sm:size-12"
 						>
-							<span className="absolute inset-0 light:hidden">
+							<span className="light:hidden absolute inset-0">
 								<Image
 									src={LANDING_BRAND.logoSrc3dLight}
 									alt=""
@@ -97,7 +103,7 @@ function AuthColumnHeadingClassic({ isRegister, subtitle }: { isRegister: boolea
 									className="object-contain drop-shadow-sm"
 								/>
 							</span>
-							<span className="absolute inset-0 hidden light:block">
+							<span className="light:block absolute inset-0 hidden">
 								<Image
 									src={LANDING_BRAND.logoSrc3dGold}
 									alt=""
@@ -222,7 +228,9 @@ export function FullPageSocialAuthClassic({
 		: "Access your appointments, documents, and notarial registry."
 
 	return (
-		<AuthBrandShellClassic footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}>
+		<AuthBrandShellClassic
+			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
+		>
 			<AuthColumnHeadingClassic isRegister={isRegister} subtitle={subtitle} />
 
 			<AuthSignInCardClassic

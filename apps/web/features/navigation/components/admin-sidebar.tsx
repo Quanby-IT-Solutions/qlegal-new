@@ -47,9 +47,7 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 						href="/admin"
 						size="sm"
 						text={`${portal.brand.name} Admin`}
-						src={
-							portal.kind === "quanby" ? portal.brand.logoSrc : portal.brand.logoSrc3dDark
-						}
+						src={portal.kind === "quanby" ? portal.brand.logoSrc : portal.brand.logoSrc3dDark}
 					/>
 				</div>
 				<nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">

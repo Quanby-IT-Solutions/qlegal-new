@@ -194,9 +194,7 @@ export class DoconchainProjectProvisionService {
 				)
 			}
 		} else if (doconchainApiCreds) {
-			this.log.debug(
-				`DC project create using sub-org API credentials from DB for ${enp.email}`
-			)
+			this.log.debug(`DC project create using sub-org API credentials from DB for ${enp.email}`)
 		} else {
 			this.log.warn(
 				`No DocOnChain sub-org API credentials in DB for ${enp.email}; using parent org env credentials`
@@ -211,10 +209,9 @@ export class DoconchainProjectProvisionService {
 				enpEmail: enp.email,
 				enpFirstName: enp.firstName,
 				enpLastName: enp.lastName,
-				alsoSearchOrganizationUuids: [
-					resolved.previousDoconchainSubOrgUuid,
-					firmDcUuid,
-				].filter((u): u is string => Boolean(u?.trim())),
+				alsoSearchOrganizationUuids: [resolved.previousDoconchainSubOrgUuid, firmDcUuid].filter(
+					(u): u is string => Boolean(u?.trim())
+				),
 				log: this.log,
 			})
 		}
@@ -239,11 +236,7 @@ export class DoconchainProjectProvisionService {
 				return await this.dc.getAccessToken(enp.email, tokenOpts)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
-				if (
-					doconchainApiCreds &&
-					firmDcUuid &&
-					/user not found/i.test(msg)
-				) {
+				if (doconchainApiCreds && firmDcUuid && /user not found/i.test(msg)) {
 					this.log.warn(
 						`Firm-key token mint User not found for ${enp.email}; re-syncing DocOnChain membership and retrying once`
 					)
@@ -253,10 +246,9 @@ export class DoconchainProjectProvisionService {
 						enpEmail: enp.email,
 						enpFirstName: enp.firstName,
 						enpLastName: enp.lastName,
-						alsoSearchOrganizationUuids: [
-							resolved.previousDoconchainSubOrgUuid,
-							firmDcUuid,
-						].filter((u): u is string => Boolean(u?.trim())),
+						alsoSearchOrganizationUuids: [resolved.previousDoconchainSubOrgUuid, firmDcUuid].filter(
+							(u): u is string => Boolean(u?.trim())
+						),
 						log: this.log,
 					})
 					this.dc.clearTokenCooldownsForEmail(enp.email)

@@ -24,6 +24,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
@@ -32,7 +33,6 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {

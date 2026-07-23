@@ -67,10 +67,7 @@ export function HeaderCommissionHearingButton() {
 					) : null}
 				</div>
 				{actionPath ? (
-					<Link
-						href={actionPath as Route}
-						className={cn(buttonVariants({ size: "sm" }), "w-full")}
-					>
+					<Link href={actionPath as Route} className={cn(buttonVariants({ size: "sm" }), "w-full")}>
 						{showOutcome ? "View outcome" : "Open lobby"}
 					</Link>
 				) : null}

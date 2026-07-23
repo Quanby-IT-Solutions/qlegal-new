@@ -64,8 +64,7 @@ export function Features() {
 			<div
 				className="absolute inset-0"
 				style={{
-					background:
-						"radial-gradient(ellipse at top, var(--landing-glow) 0%, transparent 50%)",
+					background: "radial-gradient(ellipse at top, var(--landing-glow) 0%, transparent 50%)",
 				}}
 			/>
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

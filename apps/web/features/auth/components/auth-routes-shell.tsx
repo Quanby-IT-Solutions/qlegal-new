@@ -4,14 +4,14 @@ import * as React from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 
 import { AuthUiVariantToggle } from "@/features/auth/components/auth-ui-variant-toggle"
-import { FullPageSocialAuthClassic } from "@/features/auth/components/full-page-social-auth-classic"
 import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
+import { FullPageSocialAuthClassic } from "@/features/auth/components/full-page-social-auth-classic"
 import {
 	AUTH_UI_QUERY_KEY,
-	type AuthUiVariant,
 	parseAuthUiVariant,
 	readStoredAuthUiVariant,
 	storeAuthUiVariant,
+	type AuthUiVariant,
 } from "@/features/auth/lib/auth-ui-variant"
 import {
 	readPostLoginRedirectFromQuery,

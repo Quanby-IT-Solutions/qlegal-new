@@ -26,7 +26,13 @@ import {
 } from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -56,8 +62,8 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
-import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	useAddDoconchainMemberMutation,
 	useAdminSubOrgsQuery,
@@ -116,7 +122,12 @@ function DoconchainParentCreditsCard() {
 							{getOrpcMutationErrorMessage(creditsQ.error) ??
 								"Could not load DocOnChain parent credits."}
 						</p>
-						<Button type="button" variant="outline" size="sm" onClick={() => void creditsQ.refetch()}>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => void creditsQ.refetch()}
+						>
 							Retry
 						</Button>
 					</div>
@@ -129,7 +140,12 @@ function DoconchainParentCreditsCard() {
 				{data?.configured && data.error ? (
 					<div className="space-y-2">
 						<p className="text-destructive text-sm">{data.error}</p>
-						<Button type="button" variant="outline" size="sm" onClick={() => void creditsQ.refetch()}>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={() => void creditsQ.refetch()}
+						>
 							Retry
 						</Button>
 					</div>
@@ -144,7 +160,9 @@ function DoconchainParentCreditsCard() {
 						</div>
 						<div>
 							<p className="text-muted-foreground text-xs">Used</p>
-							<p className="text-xl font-medium tabular-nums">{data.usedCredits.toLocaleString()}</p>
+							<p className="text-xl font-medium tabular-nums">
+								{data.usedCredits.toLocaleString()}
+							</p>
 						</div>
 						<div>
 							<p className="text-muted-foreground text-xs">Total</p>
@@ -197,8 +215,11 @@ export function AdminSubOrgsContent() {
 	const addMember = useAddDoconchainMemberMutation()
 	const moveToParent = useMoveDoconchainMemberToParentMutation()
 	const softDeleteOrg = useSoftDeleteAdminSubOrgMutation()
-	const { map: dcCreditsByUuid, isLoading: dcCreditsLoading, isError: dcCreditsError } =
-		useDoconchainSubOrgCreditsByUuid()
+	const {
+		map: dcCreditsByUuid,
+		isLoading: dcCreditsLoading,
+		isError: dcCreditsError,
+	} = useDoconchainSubOrgCreditsByUuid()
 
 	const [createOpen, setCreateOpen] = React.useState(false)
 	const [transferOpen, setTransferOpen] = React.useState(false)
@@ -306,9 +327,7 @@ export function AdminSubOrgsContent() {
 				photo,
 			})
 			toast.success(
-				creatingOnDoconchain
-					? "Firm sub-org created (local + DocOnChain)"
-					: "Sub-org created"
+				creatingOnDoconchain ? "Firm sub-org created (local + DocOnChain)" : "Sub-org created"
 			)
 			setCreateOpen(false)
 			setAddress("")
@@ -423,11 +442,7 @@ export function AdminSubOrgsContent() {
 		}
 	}
 
-	async function onMoveMemberToParent(member: {
-		id: string | null
-		name: string
-		email: string
-	}) {
+	async function onMoveMemberToParent(member: { id: string | null; name: string; email: string }) {
 		if (!membersListTarget) return
 		if (!member.id?.trim()) {
 			toast.error("This member has no DocOnChain member id — cannot move.")
@@ -440,8 +455,7 @@ export function AdminSubOrgsContent() {
 				role: "Member",
 			})
 			toast.success(
-				result.message ??
-					`Moved ${member.email || member.name} back to the parent organization`
+				result.message ?? `Moved ${member.email || member.name} back to the parent organization`
 			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not move member to parent")
@@ -534,7 +548,10 @@ export function AdminSubOrgsContent() {
 														{dcBalance.remainingCredits.toLocaleString()}
 													</span>
 												) : dcCreditsError ? (
-													<span className="text-muted-foreground" title="Could not load DocOnChain credits">
+													<span
+														className="text-muted-foreground"
+														title="Could not load DocOnChain credits"
+													>
 														—
 													</span>
 												) : (
@@ -543,9 +560,7 @@ export function AdminSubOrgsContent() {
 											</TableCell>
 											<TableCell className="text-sm tabular-nums">
 												{org.doconchainSubOrgUuid ? (
-													<span title="DocOnChain sub-organization members">
-														{org.memberCount}
-													</span>
+													<span title="DocOnChain sub-organization members">{org.memberCount}</span>
 												) : (
 													<span className="text-muted-foreground" title="Local tenancy members">
 														{org.memberCount}
@@ -760,8 +775,7 @@ export function AdminSubOrgsContent() {
 										>
 											<SelectTrigger id="suborg-owner" className="w-full">
 												<SelectValue placeholder="Select owner">
-													{adminOwners.find(u => u.id === ownerUserId)?.name ??
-														"Select owner"}
+													{adminOwners.find(u => u.id === ownerUserId)?.name ?? "Select owner"}
 												</SelectValue>
 											</SelectTrigger>
 											<SelectContent className="min-w-[var(--anchor-width)]">
@@ -834,9 +848,7 @@ export function AdminSubOrgsContent() {
 											onChange={e => setTypeName(e.target.value)}
 											placeholder="Department"
 										/>
-										<p className="text-muted-foreground text-xs">
-											Usually Department or Client.
-										</p>
+										<p className="text-muted-foreground text-xs">Usually Department or Client.</p>
 									</div>
 									<div className="space-y-2">
 										<Label htmlFor="suborg-photo">Branding photo</Label>
@@ -851,11 +863,11 @@ export function AdminSubOrgsContent() {
 											}}
 										/>
 										<p className="text-muted-foreground text-xs">
-											Optional logo shown on DocOnChain emails and the signing page (PNG/JPEG,
-											max 5MB).
+											Optional logo shown on DocOnChain emails and the signing page (PNG/JPEG, max
+											5MB).
 										</p>
 										{photoFile && photoPreviewUrl ? (
-											<div className="flex items-center gap-3 rounded-md border bg-background p-2">
+											<div className="bg-background flex items-center gap-3 rounded-md border p-2">
 												{/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
 												<img
 													src={photoPreviewUrl}
@@ -963,9 +975,9 @@ export function AdminSubOrgsContent() {
 					<DialogHeader>
 						<DialogTitle>Add DocOnChain member</DialogTitle>
 						<DialogDescription>
-							Add someone to <strong>{memberTarget?.name}</strong>. Existing Quanby users are usually
-							already on the parent org from login — we move them into this sub-org automatically. New
-							DocOnChain emails may receive an invite.
+							Add someone to <strong>{memberTarget?.name}</strong>. Existing Quanby users are
+							usually already on the parent org from login — we move them into this sub-org
+							automatically. New DocOnChain emails may receive an invite.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-1">
@@ -1024,11 +1036,7 @@ export function AdminSubOrgsContent() {
 						<Button type="button" variant="outline" onClick={() => setMemberOpen(false)}>
 							Cancel
 						</Button>
-						<Button
-							type="button"
-							onClick={() => void onAddMember()}
-							disabled={addMember.isPending}
-						>
+						<Button type="button" onClick={() => void onAddMember()} disabled={addMember.isPending}>
 							{addMember.isPending ? "Adding…" : "Add member"}
 						</Button>
 					</DialogFooter>
@@ -1047,8 +1055,8 @@ export function AdminSubOrgsContent() {
 						<DialogTitle>DocOnChain members</DialogTitle>
 						<DialogDescription className="text-balance">
 							Members currently in <strong>{membersListTarget?.name}</strong>. Use{" "}
-							<strong>Move to parent</strong> to return someone to the main DocOnChain
-							organization (Quanby).
+							<strong>Move to parent</strong> to return someone to the main DocOnChain organization
+							(Quanby).
 						</DialogDescription>
 					</DialogHeader>
 					<div className="min-h-0 min-w-0 flex-1 overflow-hidden py-0">
@@ -1102,14 +1110,9 @@ export function AdminSubOrgsContent() {
 																		type="button"
 																		variant="ghost"
 																		size="icon-sm"
-																		disabled={
-																			!member.id ||
-																			moveToParent.isPending
-																		}
+																		disabled={!member.id || moveToParent.isPending}
 																		aria-label={`Move ${member.email || member.name} to parent organization`}
-																		onClick={() =>
-																			void onMoveMemberToParent(member)
-																		}
+																		onClick={() => void onMoveMemberToParent(member)}
 																	/>
 																}
 															>
@@ -1206,11 +1209,7 @@ export function AdminSubOrgsContent() {
 						<Button type="button" variant="outline" onClick={() => setCredsOpen(false)}>
 							Cancel
 						</Button>
-						<Button
-							type="button"
-							onClick={() => void onSaveCreds()}
-							disabled={updateOrg.isPending}
-						>
+						<Button type="button" onClick={() => void onSaveCreds()} disabled={updateOrg.isPending}>
 							{updateOrg.isPending ? "Saving…" : "Save credentials"}
 						</Button>
 					</DialogFooter>

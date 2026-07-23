@@ -28,7 +28,6 @@ import type { UserProfile } from "@repo/contracts"
 import { BrandFontSwitcher } from "@/core/components/brand-font-switcher"
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
-import { useBrandFont } from "@/core/context/brand-font-provider"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import {
@@ -58,9 +57,11 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { useBrandFont } from "@/core/context/brand-font-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import {
 	HeaderExpiryWarningIndicator,
@@ -74,7 +75,6 @@ import {
 } from "@/features/navigation/lib/navigation-layout-preference"
 import { clientNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 interface ClientSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -196,9 +196,7 @@ function ClientNavLink({
 					icon={icon}
 					className={cn(
 						"size-4 shrink-0 transition-colors",
-						isActive
-							? "text-accent"
-							: "text-accent/70 group-hover/menu-button:text-accent"
+						isActive ? "text-accent" : "text-accent/70 group-hover/menu-button:text-accent"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>

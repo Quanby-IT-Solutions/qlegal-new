@@ -16,6 +16,7 @@ import { enbAccessContract } from "./enb-access/enb-access.contract.js"
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { v1Example } from "./examples/v1.example.js"
+import { firmCreditsContract } from "./firm-credits/firm-credits.contract.js"
 import { healthContract } from "./health/health.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
@@ -33,7 +34,6 @@ import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
-import { firmCreditsContract } from "./firm-credits/firm-credits.contract.js"
 
 /**
  * V1 contract router (versioned paths: /v1/*)

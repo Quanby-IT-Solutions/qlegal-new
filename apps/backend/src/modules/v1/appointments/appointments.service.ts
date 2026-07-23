@@ -108,6 +108,7 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { FirmCreditsService } from "../firm-credits/firm-credits.service"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -117,7 +118,6 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import { WalletService } from "../wallet/wallet.service"
-import { FirmCreditsService } from "../firm-credits/firm-credits.service"
 import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,

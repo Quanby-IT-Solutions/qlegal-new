@@ -80,7 +80,7 @@ export function LandingDevLoginDialogShell({
 
 	return (
 		<DialogContent className="border-border/70 bg-card gap-0 overflow-hidden rounded-xl border p-0 shadow-xl sm:max-w-md">
-			<DialogHeader className="border-border/60 space-y-3 border-b px-5 pb-4 pt-5 text-left">
+			<DialogHeader className="border-border/60 space-y-3 border-b px-5 pt-5 pb-4 text-left">
 				<div className="flex items-start gap-3 pr-8">
 					<span
 						className={cn(
@@ -97,7 +97,7 @@ export function LandingDevLoginDialogShell({
 							</DialogTitle>
 							<span
 								className={cn(
-									"rounded-md border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
+									"rounded-md border px-1.5 py-0.5 text-[10px] font-medium tracking-wide uppercase",
 									config.badgeClassName
 								)}
 							>

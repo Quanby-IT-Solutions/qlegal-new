@@ -460,10 +460,7 @@ export class DoconchainAdapterService {
 			this.tokenHardFailUntil.set(cacheKey, Date.now() + 60_000)
 		}
 
-		this.logTokenFailOnce(
-			cacheKey,
-			`DC token failed for ${email}: ${result.status} ${failureBody}`
-		)
+		this.logTokenFailOnce(cacheKey, `DC token failed for ${email}: ${result.status} ${failureBody}`)
 		return {
 			failure: `${email}: ${result.status} ${failureBody}`,
 		}
@@ -808,10 +805,10 @@ export class DoconchainAdapterService {
 		const res = await fetch(`${apiV2}/organization/members/add?user_type=ENTERPRISE_API`, {
 			method: "POST",
 			headers: {
-				Authorization: `Bearer ${token}`,
+				"Authorization": `Bearer ${token}`,
 				"user-token": token,
 				"Content-Type": `multipart/form-data; boundary=${boundary}`,
-				Accept: "application/json",
+				"Accept": "application/json",
 			},
 			body,
 		})
@@ -874,10 +871,10 @@ export class DoconchainAdapterService {
 			{
 				method: "PUT",
 				headers: {
-					Authorization: `Bearer ${token}`,
+					"Authorization": `Bearer ${token}`,
 					"user-token": token,
 					"Content-Type": `multipart/form-data; boundary=${boundary}`,
-					Accept: "application/json",
+					"Accept": "application/json",
 				},
 				body,
 			}
@@ -929,8 +926,7 @@ export class DoconchainAdapterService {
 				? env.DOCONCHAIN_ORGANIZATION_ID!.trim()
 				: null)
 		const parentNumeric =
-			env.DOCONCHAIN_ORGANIZATION_ID?.trim() &&
-			/^\d+$/.test(env.DOCONCHAIN_ORGANIZATION_ID.trim())
+			env.DOCONCHAIN_ORGANIZATION_ID?.trim() && /^\d+$/.test(env.DOCONCHAIN_ORGANIZATION_ID.trim())
 				? env.DOCONCHAIN_ORGANIZATION_ID.trim()
 				: null
 
@@ -949,9 +945,9 @@ export class DoconchainAdapterService {
 		}
 
 		const headers = {
-			Authorization: `Bearer ${token}`,
+			"Authorization": `Bearer ${token}`,
 			"user-token": token,
-			Accept: "application/json",
+			"Accept": "application/json",
 		}
 
 		for (const url of urls) {
@@ -973,7 +969,9 @@ export class DoconchainAdapterService {
 			}
 		}
 
-		for (const uuid of [...new Set((opts?.alsoSearchOrganizationUuids ?? []).map(u => u.trim()).filter(Boolean))]) {
+		for (const uuid of [
+			...new Set((opts?.alsoSearchOrganizationUuids ?? []).map(u => u.trim()).filter(Boolean)),
+		]) {
 			try {
 				const members = await this.listSubOrganizationMembers(uuid)
 				const hit = members.find(m => m.email.trim().toLowerCase() === want)
@@ -1150,9 +1148,9 @@ export class DoconchainAdapterService {
 
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const headers = {
-			Authorization: `Bearer ${token}`,
+			"Authorization": `Bearer ${token}`,
 			"user-token": token,
-			Accept: "application/json",
+			"Accept": "application/json",
 		}
 
 		const urls = [
@@ -1262,10 +1260,7 @@ export class DoconchainAdapterService {
 				r.role ?? r.access_level ?? r.accessLevel ?? r.member_role ?? "member"
 			).trim()
 			const statusRaw = r.status ?? r.member_status ?? null
-			const status =
-				statusRaw == null || statusRaw === ""
-					? null
-					: String(statusRaw).trim() || null
+			const status = statusRaw == null || statusRaw === "" ? null : String(statusRaw).trim() || null
 
 			const idRaw = r.id ?? r.user_id ?? r.code ?? null
 			const id =
@@ -1310,9 +1305,9 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 		const res = await fetch(`${apiV2}/organizations`, {
 			headers: {
-				Authorization: `Bearer ${token}`,
+				"Authorization": `Bearer ${token}`,
 				"user-token": token,
-				Accept: "application/json",
+				"Accept": "application/json",
 			},
 		})
 		const text = await res.text()
@@ -4680,12 +4675,21 @@ export class DoconchainAdapterService {
 		return parseDoconchainUserUuidFromToken(token)
 	}
 
-	private readDoconchainCreditNumber(row: Record<string, unknown>, kind: "total" | "remaining" | "used"): number {
+	private readDoconchainCreditNumber(
+		row: Record<string, unknown>,
+		kind: "total" | "remaining" | "used"
+	): number {
 		const keys =
 			kind === "total"
 				? ["total_credits", "totalCredits", "credits", "credit"]
 				: kind === "remaining"
-					? ["remaining_credits", "remainingCredits", "available_credits", "availableCredits", "balance"]
+					? [
+							"remaining_credits",
+							"remainingCredits",
+							"available_credits",
+							"availableCredits",
+							"balance",
+						]
 					: ["used_credits", "usedCredits", "used"]
 		for (const key of keys) {
 			const raw = row[key]
@@ -4871,9 +4875,9 @@ export class DoconchainAdapterService {
 
 			const apiV2 = this.doconchainApiV2Prefix(baseUrl)
 			const headersFor = (bearer: string) => ({
-				Authorization: `Bearer ${bearer}`,
+				"Authorization": `Bearer ${bearer}`,
 				"user-token": bearer,
-				Accept: "application/json",
+				"Accept": "application/json",
 			})
 
 			let [creditsRes, orgsRes] = await Promise.all([
@@ -5045,9 +5049,7 @@ export class DoconchainAdapterService {
 
 		const extracted = this.extractDoconchainSubOrgIdentity(json, input.name)
 		if (!extracted?.id) {
-			throw new Error(
-				`DocOnChain create sub-org response missing id/uuid: ${text.slice(0, 400)}`
-			)
+			throw new Error(`DocOnChain create sub-org response missing id/uuid: ${text.slice(0, 400)}`)
 		}
 		const apiCreds = this.extractDoconchainSubOrgApiCredentials(json)
 		return {
@@ -5082,7 +5084,10 @@ export class DoconchainAdapterService {
 			throw new Error("Photo must be 5MB or smaller.")
 		}
 		const fileName =
-			photo.fileName.trim().replace(/[^\w.\- ()[\]]+/g, "_").slice(0, 200) || "logo.png"
+			photo.fileName
+				.trim()
+				.replace(/[^\w.\- ()[\]]+/g, "_")
+				.slice(0, 200) || "logo.png"
 		return { bytes, fileName, mimeType }
 	}
 
@@ -5096,13 +5101,9 @@ export class DoconchainAdapterService {
 
 		const pickFrom = (row: Record<string, unknown> | null) => {
 			if (!row) return { clientKey: null as string | null, clientSecret: null as string | null }
-			const keyRaw =
-				row.client_key ?? row.clientKey ?? row.api_client_key ?? row.apiClientKey
+			const keyRaw = row.client_key ?? row.clientKey ?? row.api_client_key ?? row.apiClientKey
 			const secretRaw =
-				row.client_secret ??
-				row.clientSecret ??
-				row.api_client_secret ??
-				row.apiClientSecret
+				row.client_secret ?? row.clientSecret ?? row.api_client_secret ?? row.apiClientSecret
 			const clientKey = typeof keyRaw === "string" && keyRaw.trim() ? keyRaw.trim() : null
 			const clientSecret =
 				typeof secretRaw === "string" && secretRaw.trim() ? secretRaw.trim() : null
@@ -5111,7 +5112,10 @@ export class DoconchainAdapterService {
 
 		const root = asRecord(json)
 		const data = asRecord(root?.data)
-		const nested = asRecord(data?.organization) ?? asRecord(data?.sub_organization) ?? asRecord(data?.subOrganization)
+		const nested =
+			asRecord(data?.organization) ??
+			asRecord(data?.sub_organization) ??
+			asRecord(data?.subOrganization)
 		for (const row of [data, nested, root]) {
 			const hit = pickFrom(row)
 			if (hit.clientKey && hit.clientSecret) return hit
@@ -5124,8 +5128,7 @@ export class DoconchainAdapterService {
 		json: unknown,
 		preferredName?: string
 	): { id: string; name?: string } | null {
-		const uuidRe =
-			/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+		const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 		const preferred = preferredName?.trim().toLowerCase()
 
 		const asRecord = (v: unknown): Record<string, unknown> | null =>
@@ -5217,10 +5220,7 @@ export class DoconchainAdapterService {
 	/**
 	 * POST /api/v2/organizations/transfer/credits — parent → sub-org DocOnChain credits.
 	 */
-	async transferOrganizationCredits(input: {
-		subOrgUuid: string
-		credits: number
-	}): Promise<{
+	async transferOrganizationCredits(input: { subOrgUuid: string; credits: number }): Promise<{
 		transferredCredits: number
 		remainingCredits: number | null
 		parentOrgUuid: string | null
@@ -5288,7 +5288,9 @@ export class DoconchainAdapterService {
 				? Math.floor(transferred)
 				: Math.floor(input.credits),
 			remainingCredits:
-				remaining !== null && Number.isFinite(remaining) ? Math.max(0, Math.floor(remaining)) : null,
+				remaining !== null && Number.isFinite(remaining)
+					? Math.max(0, Math.floor(remaining))
+					: null,
 			parentOrgUuid: parent,
 		}
 	}
@@ -5321,9 +5323,9 @@ export class DoconchainAdapterService {
 		const res = await fetch(url, {
 			method: "DELETE",
 			headers: {
-				Authorization: `Bearer ${token}`,
+				"Authorization": `Bearer ${token}`,
 				"user-token": token,
-				Accept: "application/json",
+				"Accept": "application/json",
 			},
 		})
 		const text = await res.text()

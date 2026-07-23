@@ -2,11 +2,7 @@ import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq } from "drizzle-orm"
 
-import type {
-	FirmCreditsMine,
-	FirmWallet,
-	FirmWalletLedgerEntry,
-} from "@repo/contracts"
+import type { FirmCreditsMine, FirmWallet, FirmWalletLedgerEntry } from "@repo/contracts"
 import {
 	appointments,
 	auditEvents,
@@ -123,11 +119,7 @@ export class FirmCreditsService {
 	}
 
 	async getMine(ctx: QlegalSessionContext): Promise<FirmCreditsMine> {
-		if (
-			ctx.role !== "sub_org_admin" &&
-			ctx.role !== "admin" &&
-			ctx.role !== "super_admin"
-		) {
+		if (ctx.role !== "sub_org_admin" && ctx.role !== "admin" && ctx.role !== "super_admin") {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only firm or platform admins can view firm credits",
 			})
@@ -179,11 +171,7 @@ export class FirmCreditsService {
 		ctx: QlegalSessionContext,
 		input: { credits: number; note?: string }
 	): Promise<{ ok: true; subOrgId: string; requestedCredits: number }> {
-		if (
-			ctx.role !== "sub_org_admin" &&
-			ctx.role !== "admin" &&
-			ctx.role !== "super_admin"
-		) {
+		if (ctx.role !== "sub_org_admin" && ctx.role !== "admin" && ctx.role !== "super_admin") {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only firm or platform admins can request credit top-ups",
 			})
@@ -298,10 +286,7 @@ export class FirmCreditsService {
 				.select()
 				.from(firmWallets)
 				.where(
-					and(
-						eq(firmWallets.subOrgId, enp.subOrgId),
-						eq(firmWallets.coversClientPlatformFee, true)
-					)
+					and(eq(firmWallets.subOrgId, enp.subOrgId), eq(firmWallets.coversClientPlatformFee, true))
 				)
 				.limit(1)
 			if (wallet) return { subOrgId: wallet.subOrgId, wallet }
@@ -313,10 +298,7 @@ export class FirmCreditsService {
 				.select()
 				.from(firmWallets)
 				.where(
-					and(
-						eq(firmWallets.subOrgId, fallbackId),
-						eq(firmWallets.coversClientPlatformFee, true)
-					)
+					and(eq(firmWallets.subOrgId, fallbackId), eq(firmWallets.coversClientPlatformFee, true))
 				)
 				.limit(1)
 			if (wallet) return { subOrgId: wallet.subOrgId, wallet }

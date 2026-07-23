@@ -20,9 +20,7 @@ export async function ensureEnpMemberOfFirmDoconchainSubOrg(args: {
 
 	const alsoSearch = [
 		...new Set(
-			(args.alsoSearchOrganizationUuids ?? [])
-				.map(u => u.trim())
-				.filter(u => u && u !== uuid)
+			(args.alsoSearchOrganizationUuids ?? []).map(u => u.trim()).filter(u => u && u !== uuid)
 		),
 	]
 
@@ -43,9 +41,7 @@ export async function ensureEnpMemberOfFirmDoconchainSubOrg(args: {
 
 	const organizationId = await args.dc.resolveOrganizationNumericIdByUuid(uuid)
 	if (!organizationId) {
-		throw new Error(
-			`Could not resolve DocOnChain numeric id for firm sub-org …${uuid.slice(-12)}`
-		)
+		throw new Error(`Could not resolve DocOnChain numeric id for firm sub-org …${uuid.slice(-12)}`)
 	}
 
 	args.log?.warn(

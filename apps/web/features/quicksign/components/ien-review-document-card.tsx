@@ -850,7 +850,7 @@ export function IenReviewDocumentCard({
 							<Button
 								type="button"
 								size="sm"
-								className="sm:flex-1 border-transparent bg-accent text-accent-foreground hover:bg-accent/90"
+								className="bg-accent text-accent-foreground hover:bg-accent/90 border-transparent sm:flex-1"
 								onClick={openPresignedEnpSign}
 							>
 								Sign &amp; seal (ENP)
@@ -876,7 +876,7 @@ export function IenReviewDocumentCard({
 							className={cn(
 								"sm:flex-1",
 								!linksSent &&
-									"border-transparent bg-accent text-accent-foreground hover:bg-accent/90"
+									"bg-accent text-accent-foreground hover:bg-accent/90 border-transparent"
 							)}
 							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
 							onClick={() => void handleSendSignLink()}
@@ -964,7 +964,7 @@ export function IenReviewDocumentCard({
 									<Button
 										type="button"
 										size="sm"
-										className="sm:flex-1 border-transparent bg-accent text-accent-foreground hover:bg-accent/90"
+										className="bg-accent text-accent-foreground hover:bg-accent/90 border-transparent sm:flex-1"
 										onClick={() => {
 											window.open(enpSignUrl, "_blank", "noopener,noreferrer")
 										}}

@@ -56,8 +56,8 @@ import { useBrandFont } from "@/core/context/brand-font-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useFirmCreditsMineQuery } from "@/features/admin/api/firm-credits.hooks"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { adminPortalBrand } from "@/features/navigation/lib/admin-portal-brand"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
+import { adminPortalBrand } from "@/features/navigation/lib/admin-portal-brand"
 import {
 	adminNavItems,
 	isNavItemActive,
@@ -113,11 +113,7 @@ const adminNavGroups = [
 	},
 	{
 		label: "Reports",
-		hrefs: [
-			"/admin/payments",
-			"/admin/cancellation-analytics",
-			"/admin/session-usage",
-		],
+		hrefs: ["/admin/payments", "/admin/cancellation-analytics", "/admin/session-usage"],
 	},
 ] as const
 

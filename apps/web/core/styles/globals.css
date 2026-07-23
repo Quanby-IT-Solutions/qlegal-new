@@ -149,7 +149,7 @@
 		color-scheme: light;
 	}
 	body {
-		@apply bg-background font-sans text-foreground;
+		@apply bg-background text-foreground font-sans;
 	}
 }
 
@@ -727,4 +727,3 @@ html.light .auth-gorriceta-classic {
 	font-family: inherit;
 	letter-spacing: -0.02em;
 }
-

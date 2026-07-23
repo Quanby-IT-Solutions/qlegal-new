@@ -315,9 +315,7 @@ export class SessionLivenessService {
 					updatedAt: now,
 				})
 				.onConflictDoNothing({ target: livenessValidations.transactionId })
-			this.logger.log(
-				`Dev liveness bypass userId=${userId} appointmentId=${appointmentId}`
-			)
+			this.logger.log(`Dev liveness bypass userId=${userId} appointmentId=${appointmentId}`)
 			return {
 				redirectUrl: null,
 				transactionId,

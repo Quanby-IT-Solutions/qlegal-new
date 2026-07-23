@@ -169,20 +169,20 @@ export class NotarizedPdfDeliveryService {
 				...(apiCreds ?? {}),
 			})
 			.catch(e => {
-			const msg = e instanceof Error ? e.message : String(e)
-			if (
-				/user not found/i.test(msg) ||
-				/\b429\b/.test(msg) ||
-				/rate limited/i.test(msg) ||
-				/cooling down/i.test(msg)
-			) {
-				this.log.warn(
-					`Notarized PDF delivery aborted (DocOnChain token unavailable) project=${projectId}: ${msg.slice(0, 160)}`
-				)
-				return null
-			}
-			throw e
-		})
+				const msg = e instanceof Error ? e.message : String(e)
+				if (
+					/user not found/i.test(msg) ||
+					/\b429\b/.test(msg) ||
+					/rate limited/i.test(msg) ||
+					/cooling down/i.test(msg)
+				) {
+					this.log.warn(
+						`Notarized PDF delivery aborted (DocOnChain token unavailable) project=${projectId}: ${msg.slice(0, 160)}`
+					)
+					return null
+				}
+				throw e
+			})
 		if (!token) return "abort"
 		const pdfBytes = await this.dc.fetchNotarizedPdfBytes({
 			token,

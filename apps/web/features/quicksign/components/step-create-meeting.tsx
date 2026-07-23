@@ -771,7 +771,7 @@ export function StepCreateMeeting({
 									className={cn(
 										"h-10 w-full transition-all duration-300",
 										enpTurnReady &&
-											"border-transparent bg-accent text-base font-semibold text-accent-foreground hover:bg-accent/90"
+											"bg-accent text-accent-foreground hover:bg-accent/90 border-transparent text-base font-semibold"
 									)}
 									variant={enpTurnReady ? "default" : "secondary"}
 									disabled={enpHasSigned || (!isPreSigned && !priorSignersCompleteForEnp)}

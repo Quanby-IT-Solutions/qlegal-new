@@ -1,6 +1,6 @@
-import type { SiteRole } from "@/features/navigation/nav-config"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { QUANBY_BRAND } from "@/features/home/lib/quanby-brand"
+import type { SiteRole } from "@/features/navigation/nav-config"
 
 /** Quanby platform operator — default app theme, full ops sidebar. */
 export function isQuanbySuperAdmin(role: SiteRole | null | undefined): boolean {
