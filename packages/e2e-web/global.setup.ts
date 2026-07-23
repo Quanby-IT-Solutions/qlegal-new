@@ -3,6 +3,7 @@ import { expect, request, test as setup } from "@playwright/test"
 import { assertAuthApiReady } from "./assert-auth-api-ready"
 import { clearSessionMfaForEmail } from "./clear-session-mfa"
 import { AUTH_FILE } from "./constants"
+import { cookiesForWebOrigin } from "./cookies-for-web-origin"
 
 const TEST_EMAIL = process.env.E2E_TEST_EMAIL ?? "test@gmail.com"
 const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "Password123"
@@ -68,15 +69,17 @@ setup("authenticate", async ({ page }) => {
 		throw new Error("[e2e setup] Sign-in succeeded but no session cookies were returned")
 	}
 
-	const hasSessionCookie = cookies.some(c => c.name === "better-auth.session_token")
+	const hasSessionCookie = cookies.some(
+		c =>
+			c.name === "better-auth.session_token" || c.name === "__Secure-better-auth.session_token"
+	)
 	expect(hasSessionCookie).toBe(true)
 
-	await page.context().addCookies(cookies)
+	await page.context().addCookies(cookiesForWebOrigin(cookies, WEB_ORIGIN))
 
-	// Navigate to the home page so Next.js validates the session server-side
+	// Navigate so Next.js validates the session server-side (getSession → Nest).
 	await page.goto("/")
-
-	await expect(page.getByText(/you're signed in/i)).toBeVisible()
+	await expect(page.getByRole("link", { name: /go to dashboard/i })).toBeVisible()
 
 	await page.goto("/dashboard")
 	await expect(page).toHaveURL(/\/dashboard/)

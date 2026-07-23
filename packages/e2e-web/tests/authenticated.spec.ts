@@ -1,6 +1,7 @@
 import { expect, request, test } from "@playwright/test"
 
 import { clearSessionMfaForEmail } from "../clear-session-mfa"
+import { cookiesForWebOrigin } from "../cookies-for-web-origin"
 import { loginHeading } from "./auth-helpers"
 
 // All tests in this file run with stored auth session (chromium-authenticated project)
@@ -11,6 +12,7 @@ test.describe("authenticated home page", () => {
 	})
 
 	test("shows the signed-in state", async ({ page }) => {
+		await expect(page.getByRole("link", { name: /go to dashboard/i })).toBeVisible()
 		await expect(page.getByText(/you're signed in/i)).toBeVisible()
 	})
 
@@ -45,7 +47,7 @@ test.describe("authenticated home page", () => {
 		await api.post("sign-in/email", { data: { email: testEmail, password: testPassword } })
 		await clearSessionMfaForEmail(testEmail)
 		const { cookies } = await api.storageState()
-		await page.context().addCookies(cookies)
+		await page.context().addCookies(cookiesForWebOrigin(cookies, webOrigin))
 		await api.dispose()
 
 		await page.goto("/dashboard")
