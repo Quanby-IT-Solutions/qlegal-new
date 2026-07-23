@@ -65,7 +65,7 @@ export function useRequestWalletRefundMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (amountPhp?: number) =>
-			(orpcClient as any).wallet.requestRefund(amountPhp != null ? { amountPhp } : {}) as Promise<{
+			(orpcClient as any).wallet.requestRefund(amountPhp !== undefined ? { amountPhp } : {}) as Promise<{
 				requestedPhp: number
 				availableBalancePhp: number
 				refundRequestIds: string[]

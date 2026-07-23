@@ -10,11 +10,6 @@ import { WALLET_REFUND_MIN_PHP, type ClientSavedPaymentCredit } from "@repo/cont
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "@/core/components/ui/collapsible"
-import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
@@ -235,47 +230,40 @@ export function ClientSavedPaymentCreditBanner({
 						>
 							Request refund
 						</Button>
+						<Button type="button" size="sm" variant="ghost" onClick={() => setHistoryOpen(true)}>
+							View history
+						</Button>
 					</div>
 				</div>
 			</div>
 
-			<Collapsible open={historyOpen} onOpenChange={setHistoryOpen}>
-				<div className="border-border/70 bg-muted/30 rounded-xl border">
-					<CollapsibleTrigger
-						className={cn(
-							"hover:bg-muted/50 flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left transition-colors",
-							"focus-visible:ring-ring outline-none focus-visible:ring-2"
-						)}
-					>
-						<div>
-							<p className="text-foreground text-sm font-medium">Wallet history</p>
-							<p className="text-muted-foreground text-xs">
-								See which cancelled bookings funded this balance
-							</p>
-						</div>
-						<span className="text-muted-foreground text-xs tabular-nums">
-							{historyOpen ? "Hide" : "Show"}
-						</span>
-					</CollapsibleTrigger>
-					<CollapsibleContent className="border-border/60 border-t px-4 pb-4">
+			<Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+				<DialogContent className="flex max-h-[min(90vh,36rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+					<DialogHeader className="border-border/60 space-y-1 border-b px-6 py-4 text-left">
+						<DialogTitle>Wallet history</DialogTitle>
+						<DialogDescription>
+							See which cancelled bookings funded this balance, and recent wallet activity.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">
 						{walletLedgerQ.isLoading ? (
-							<p className="text-muted-foreground pt-3 text-sm">Loading history…</p>
+							<p className="text-muted-foreground text-sm">Loading history…</p>
 						) : walletLedgerQ.isError ? (
-							<p className="text-destructive pt-3 text-sm" role="alert">
+							<p className="text-destructive text-sm" role="alert">
 								Could not load wallet history.
 							</p>
 						) : (
-							<div className="max-h-64 space-y-4 overflow-y-auto overscroll-contain pt-3 sm:max-h-72">
+							<div className="space-y-5">
 								{activeSources.length > 0 ? (
 									<div className="space-y-2">
-										<p className="text-muted-foreground sticky top-0 z-10 bg-muted/30 pb-1 text-xs font-medium tracking-wide uppercase backdrop-blur-sm">
+										<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 											Still in your balance
 										</p>
 										<ul className="space-y-2">
 											{activeSources.map(entry => (
 												<li
 													key={entry.id}
-													className="bg-background flex items-start justify-between gap-3 rounded-lg border px-3 py-2.5"
+													className="bg-muted/40 flex items-start justify-between gap-3 rounded-lg border px-3 py-2.5"
 												>
 													<div className="min-w-0 space-y-0.5">
 														<p className="text-foreground text-sm leading-snug">
@@ -295,7 +283,7 @@ export function ClientSavedPaymentCreditBanner({
 								) : null}
 
 								<div className="space-y-2">
-									<p className="text-muted-foreground sticky top-0 z-10 bg-muted/30 pb-1 text-xs font-medium tracking-wide uppercase backdrop-blur-sm">
+									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 										Recent activity
 									</p>
 									{ledger.length === 0 ? (
@@ -341,9 +329,14 @@ export function ClientSavedPaymentCreditBanner({
 								</div>
 							</div>
 						)}
-					</CollapsibleContent>
-				</div>
-			</Collapsible>
+					</div>
+					<DialogFooter className="border-border/60 border-t px-6 py-3">
+						<Button type="button" variant="outline" onClick={() => setHistoryOpen(false)}>
+							Close
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
 
 			<Dialog open={refundOpen} onOpenChange={setRefundOpen}>
 				<DialogContent className="sm:max-w-md">
