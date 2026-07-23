@@ -32,7 +32,10 @@ export function ClientJoinPresenceWatcher({
 }) {
 	const participants = useParticipants()
 	const onClientJoinedRef = useRef(onClientJoined)
-	onClientJoinedRef.current = onClientJoined
+
+	useEffect(() => {
+		onClientJoinedRef.current = onClientJoined
+	}, [onClientJoined])
 
 	useEffect(() => {
 		if (!enabled) return

@@ -6,14 +6,14 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type {
-	Appointment,
-	IenAttestationRole,
-	JoinTokenPayload,
-	LobbyCheckResult,
-	UserProfile,
+import {
+	CLIENT_CANCELLATION_FEE_PHP,
+	type Appointment,
+	type IenAttestationRole,
+	type JoinTokenPayload,
+	type LobbyCheckResult,
+	type UserProfile,
 } from "@repo/contracts"
-import { CLIENT_CANCELLATION_FEE_PHP } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
