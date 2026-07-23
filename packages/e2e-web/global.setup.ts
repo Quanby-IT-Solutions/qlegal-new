@@ -76,7 +76,7 @@ setup("authenticate", async ({ page }) => {
 	// Navigate to the home page so Next.js validates the session server-side
 	await page.goto("/")
 
-	await expect(page.getByText(/welcome back/i)).toBeVisible()
+	await expect(page.getByText(/you're signed in/i)).toBeVisible()
 
 	await page.goto("/dashboard")
 	await expect(page).toHaveURL(/\/dashboard/)

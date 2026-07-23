@@ -10,8 +10,8 @@ test.describe("authenticated home page", () => {
 		await page.goto("/")
 	})
 
-	test("shows the logged-in user's name", async ({ page }) => {
-		await expect(page.getByText(/welcome back/i)).toBeVisible()
+	test("shows the signed-in state", async ({ page }) => {
+		await expect(page.getByText(/you're signed in/i)).toBeVisible()
 	})
 
 	test("shows dashboard CTA instead of Sign In", async ({ page }) => {
@@ -52,7 +52,9 @@ test.describe("authenticated home page", () => {
 		await page.locator("header button.rounded-full").click()
 		await page.getByRole("menuitem", { name: /sign out/i }).click()
 		await expect(page.getByRole("link", { name: /sign in/i }).first()).toBeVisible()
-		await expect(page.getByRole("heading", { level: 1 })).toContainText(/legal services/i)
+		await expect(page.getByRole("heading", { level: 1 })).toContainText(
+			/electronic notarization/i
+		)
 
 		await page.goto("/dashboard")
 		await expect(page).not.toHaveURL(/\/dashboard/)
