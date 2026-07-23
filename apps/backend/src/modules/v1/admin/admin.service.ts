@@ -1,5 +1,7 @@
-import { Injectable, NotFoundException } from "@nestjs/common"
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common"
+import { randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
+import { hashPassword } from "better-auth/crypto"
 import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm"
 
 import {
@@ -9,6 +11,7 @@ import {
 	type AdminCancellationAnalyticsInput,
 } from "@repo/contracts"
 import {
+	accounts,
 	appointments,
 	auditEvents,
 	clientProfiles,
@@ -16,6 +19,7 @@ import {
 	hypervergeTransactions,
 	paymentIntents,
 	registryActs,
+	secretaryEnpAssignments,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -80,6 +84,10 @@ function slugify(name: string, id: string): string {
 		.slice(0, 40)
 	const suffix = id.replace(/[^a-z0-9]/gi, "").slice(0, 8)
 	return base.length > 0 ? `${base}-${suffix}` : `org-${suffix}`
+}
+
+function generateTemporaryPassword(): string {
+	return `Ql-${randomBytes(9).toString("base64url")}-7a`
 }
 
 const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
@@ -170,13 +178,14 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin",
+		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" {
+	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
+		if (platformRole === "secretary") return "secretary"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
@@ -230,7 +239,7 @@ export class AdminService {
 			id: string
 			email: string
 			name: string
-			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin"
+			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary"
 			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
 			certificateStatus:
@@ -302,16 +311,264 @@ export class AdminService {
 		return out
 	}
 
+	private async assertSecretaryUser(secretaryUserId: string) {
+		const [secretary] = await db.select().from(users).where(eq(users.id, secretaryUserId)).limit(1)
+		if (!secretary || secretary.platformRole !== "secretary") {
+			throw new ORPCError("BAD_REQUEST", { message: "Secretary user not found" })
+		}
+		return secretary
+	}
+
+	private async assertEnpUser(enpUserId: string) {
+		const [enp] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		if (!enp) {
+			throw new ORPCError("BAD_REQUEST", { message: "Assigned user must be an ENP" })
+		}
+		const [user] = await db.select().from(users).where(eq(users.id, enpUserId)).limit(1)
+		if (!user || user.deletedAt) {
+			throw new ORPCError("BAD_REQUEST", { message: "Assigned ENP user is inactive" })
+		}
+		return user
+	}
+
+	private async secretaryDto(secretaryUserId: string) {
+		const [secretary] = await db.select().from(users).where(eq(users.id, secretaryUserId)).limit(1)
+		if (!secretary || secretary.platformRole !== "secretary") {
+			throw new NotFoundException(`Secretary ${secretaryUserId} not found`)
+		}
+
+		const rows = await db
+			.select({
+				id: secretaryEnpAssignments.id,
+				enpUserId: secretaryEnpAssignments.enpUserId,
+				enpName: users.name,
+				enpEmail: users.email,
+				deactivatedAt: secretaryEnpAssignments.deactivatedAt,
+				createdAt: secretaryEnpAssignments.createdAt,
+			})
+			.from(secretaryEnpAssignments)
+			.innerJoin(users, eq(users.id, secretaryEnpAssignments.enpUserId))
+			.where(eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId))
+			.orderBy(desc(secretaryEnpAssignments.createdAt))
+
+		return {
+			id: secretary.id,
+			name: secretary.name,
+			email: secretary.email,
+			isActive: secretary.deletedAt === null,
+			createdAt: secretary.createdAt.toISOString(),
+			assignments: rows.map(row => ({
+				id: row.id,
+				enpUserId: row.enpUserId,
+				enpName: row.enpName,
+				enpEmail: row.enpEmail,
+				active: row.deactivatedAt === null,
+				createdAt: row.createdAt.toISOString(),
+				deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
+			})),
+		}
+	}
+
+	async listSecretaries() {
+		const rows = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.platformRole, "secretary"))
+			.orderBy(desc(users.createdAt))
+		return Promise.all(rows.map(row => this.secretaryDto(row.id)))
+	}
+
+	async listSecretaryAssignableEnps() {
+		const rows = await db
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(isNull(users.deletedAt))
+			.orderBy(users.name)
+
+		const assignments = await db
+			.select({
+				enpUserId: secretaryEnpAssignments.enpUserId,
+				secretaryUserId: secretaryEnpAssignments.secretaryUserId,
+			})
+			.from(secretaryEnpAssignments)
+			.where(isNull(secretaryEnpAssignments.deactivatedAt))
+
+		const assignedByEnp = new Map<string, string[]>()
+		for (const assignment of assignments) {
+			const current = assignedByEnp.get(assignment.enpUserId) ?? []
+			current.push(assignment.secretaryUserId)
+			assignedByEnp.set(assignment.enpUserId, current)
+		}
+
+		return rows.map(row => ({
+			id: row.id,
+			name: row.name,
+			email: row.email,
+			assignedSecretaryIds: assignedByEnp.get(row.id) ?? [],
+		}))
+	}
+
+	async createSecretary(input: { name: string; email: string }, actorUserId: string) {
+		const email = input.email.trim().toLowerCase()
+		const [existing] = await db.select().from(users).where(eq(users.email, email)).limit(1)
+		if (existing) {
+			throw new ConflictException("A user with this email already exists")
+		}
+
+		const temporaryPassword = generateTemporaryPassword()
+		const now = new Date()
+		const userId = randomUUID()
+		await db.transaction(async tx => {
+			await tx.insert(users).values({
+				id: userId,
+				name: input.name.trim(),
+				email,
+				emailVerified: true,
+				image: null,
+				platformRole: "secretary",
+				createdAt: now,
+				updatedAt: now,
+			})
+			await tx.insert(accounts).values({
+				id: randomUUID(),
+				accountId: userId,
+				providerId: "credential",
+				userId,
+				password: await hashPassword(temporaryPassword),
+				createdAt: now,
+				updatedAt: now,
+			})
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "secretary_created",
+				targetTable: "users",
+				targetId: userId,
+				payload: { email },
+			})
+		})
+
+		return {
+			secretary: await this.secretaryDto(userId),
+			temporaryPassword,
+		}
+	}
+
+	async deactivateSecretary(secretaryUserId: string, actorUserId: string) {
+		await this.assertSecretaryUser(secretaryUserId)
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(users)
+				.set({ deletedAt: now, updatedAt: now })
+				.where(eq(users.id, secretaryUserId))
+			await tx
+				.update(secretaryEnpAssignments)
+				.set({ deactivatedAt: now, deactivatedByUserId: actorUserId, updatedAt: now })
+				.where(
+					and(
+						eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
+						isNull(secretaryEnpAssignments.deactivatedAt)
+					)
+				)
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "secretary_deactivated",
+				targetTable: "users",
+				targetId: secretaryUserId,
+				payload: null,
+			})
+		})
+		return this.secretaryDto(secretaryUserId)
+	}
+
+	async assignSecretaryEnp(secretaryUserId: string, enpUserId: string, actorUserId: string) {
+		await this.assertSecretaryUser(secretaryUserId)
+		await this.assertEnpUser(enpUserId)
+
+		const [existing] = await db
+			.select()
+			.from(secretaryEnpAssignments)
+			.where(
+				and(
+					eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
+					eq(secretaryEnpAssignments.enpUserId, enpUserId),
+					isNull(secretaryEnpAssignments.deactivatedAt)
+				)
+			)
+			.limit(1)
+		if (!existing) {
+			await db.insert(secretaryEnpAssignments).values({
+				secretaryUserId,
+				enpUserId,
+				createdByUserId: actorUserId,
+			})
+			await this.insertAudit(
+				actorUserId,
+				"secretary_enp_assigned",
+				"secretary_enp_assignments",
+				null,
+				{
+					secretaryUserId,
+					enpUserId,
+				}
+			)
+		}
+		return this.secretaryDto(secretaryUserId)
+	}
+
+	async unassignSecretaryEnp(secretaryUserId: string, enpUserId: string, actorUserId: string) {
+		await this.assertSecretaryUser(secretaryUserId)
+		await this.assertEnpUser(enpUserId)
+		const now = new Date()
+		await db
+			.update(secretaryEnpAssignments)
+			.set({ deactivatedAt: now, deactivatedByUserId: actorUserId, updatedAt: now })
+			.where(
+				and(
+					eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
+					eq(secretaryEnpAssignments.enpUserId, enpUserId),
+					isNull(secretaryEnpAssignments.deactivatedAt)
+				)
+			)
+		await this.insertAudit(
+			actorUserId,
+			"secretary_enp_unassigned",
+			"secretary_enp_assignments",
+			null,
+			{
+				secretaryUserId,
+				enpUserId,
+			}
+		)
+		return this.secretaryDto(secretaryUserId)
+	}
+
 	async updateUserRole(
 		userId: string,
-		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin",
+		role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary",
 		actorUserId: string
 	) {
 		const [u] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${userId} not found`)
 
-		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" = "none"
-		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
+		let platform: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" = "none"
+		if (
+			role === "admin" ||
+			role === "super_admin" ||
+			role === "sub_org_admin" ||
+			role === "secretary"
+		) {
 			platform = role
 		}
 

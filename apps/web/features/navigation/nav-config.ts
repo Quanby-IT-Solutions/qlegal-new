@@ -6,6 +6,7 @@ export type SiteRole =
 	| "admin"
 	| "super_admin"
 	| "sub_org_admin"
+	| "secretary"
 	| "witness"
 	| "attorney_enp"
 
@@ -70,6 +71,11 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin"],
 	},
 	{
+		label: "Secretaries",
+		href: "/admin/secretaries" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Message Filters",
 		shortLabel: "Filters",
 		href: "/admin/content-filter" as Route,
@@ -123,6 +129,15 @@ export const adminNavItems: NavItem[] = [
 	},
 ]
 
+export const secretaryNavItems: NavItem[] = [
+	{ label: "Overview", href: "/secretary" as Route },
+	{ label: "Requests", href: "/secretary/requests" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
+	{ label: "Registry", href: "/secretary/registry" as Route },
+	{ label: "Reports", href: "/secretary/reports" as Route },
+	{ label: "Messages", href: "/secretary/messages" as Route },
+]
+
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Sessions", href: "/appointments" as Route },
@@ -145,6 +160,8 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 			return adminNavItems.filter(
 				item => !item.roles || (normalizedRole ? item.roles.includes(normalizedRole) : false)
 			)
+		case "secretary":
+			return secretaryNavItems
 		case "witness":
 			return witnessNavItems
 		default:

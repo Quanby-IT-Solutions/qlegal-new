@@ -77,6 +77,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin": Home01Icon,
 	"/admin/commission-applications": FileEditIcon,
 	"/admin/users": UserGroupIcon,
+	"/admin/secretaries": UserGroupIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
 	"/admin/sub-orgs": UserGroupIcon,
@@ -96,6 +97,7 @@ const adminNavGroups = [
 		hrefs: [
 			"/admin/commission-applications",
 			"/admin/users",
+			"/admin/secretaries",
 			"/admin/content-filter",
 			"/admin/settings",
 			"/admin/sub-orgs",
@@ -284,9 +286,7 @@ function AdminNavLink({
 					icon={icon}
 					className={cn(
 						"size-4 shrink-0 transition-colors",
-						isActive
-							? "text-accent"
-							: "text-accent/70 group-hover/menu-button:text-accent"
+						isActive ? "text-accent" : "text-accent/70 group-hover/menu-button:text-accent"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>

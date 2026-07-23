@@ -237,10 +237,25 @@ export type {
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
+	AdminAssignableEnp,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminSecretary,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
+export type {
+	SecretaryAppointmentRow,
+	SecretaryDocumentReviewRow,
+	SecretaryEnbAccessRow,
+	SecretaryEnp,
+	SecretaryListInput,
+	SecretaryOverview,
+	SecretaryQuicksignRow,
+	SecretaryRegistryActRow,
+	SecretaryReport,
+} from "./modules/v1/secretary/secretary.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,

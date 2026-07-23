@@ -12,9 +12,12 @@ import {
 	FirmWalletSchema,
 } from "../firm-credits/firm-credits.schema.js"
 import {
+	AdminAssignableEnpSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
+	AdminCreateSecretaryResultSchema,
+	AdminCreateSecretarySchema,
 	AdminDashboardStatsSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
@@ -28,6 +31,9 @@ import {
 	AdminRejectRefundRequestSchema,
 	AdminReviewIdentitySchema,
 	AdminScSyncStatusSchema,
+	AdminSecretaryAssignmentInputSchema,
+	AdminSecretaryIdSchema,
+	AdminSecretarySchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
@@ -62,6 +68,64 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminUserSchema)),
+
+	listSecretaries: oc
+		.route({
+			method: "GET",
+			path: "/admin/secretaries",
+			summary: "List secretary accounts and ENP assignments",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminSecretarySchema)),
+
+	createSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries",
+			summary: "Create a secretary account with a one-time temporary password",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateSecretarySchema)
+		.output(AdminCreateSecretaryResultSchema),
+
+	deactivateSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries/deactivate",
+			summary: "Deactivate a secretary account",
+			tags: ["Admin"],
+		})
+		.input(AdminSecretaryIdSchema)
+		.output(AdminSecretarySchema),
+
+	listSecretaryAssignableEnps: oc
+		.route({
+			method: "GET",
+			path: "/admin/secretaries/enps",
+			summary: "List ENPs assignable to secretaries",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminAssignableEnpSchema)),
+
+	assignSecretaryEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries/assign",
+			summary: "Assign an ENP to a secretary",
+			tags: ["Admin"],
+		})
+		.input(AdminSecretaryAssignmentInputSchema)
+		.output(AdminSecretarySchema),
+
+	unassignSecretaryEnp: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries/unassign",
+			summary: "Unassign an ENP from a secretary",
+			tags: ["Admin"],
+		})
+		.input(AdminSecretaryAssignmentInputSchema)
+		.output(AdminSecretarySchema),
 
 	updateUserRole: oc
 		.route({

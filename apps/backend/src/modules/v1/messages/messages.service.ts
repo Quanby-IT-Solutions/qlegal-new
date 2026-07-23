@@ -3,7 +3,17 @@ import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, gt, ilike, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 
 import { DM_MESSAGES_DEFAULT_PAGE_SIZE } from "@repo/contracts"
-import { clientProfiles, dmConversations, dmMessages, enpProfiles, users } from "@repo/db/schema"
+import {
+	appointments,
+	clientProfiles,
+	dmConversations,
+	dmMessages,
+	documentReviewRequests,
+	enbAccessRequests,
+	enpProfiles,
+	secretaryEnpAssignments,
+	users,
+} from "@repo/db/schema"
 
 import { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
@@ -40,6 +50,66 @@ export class MessagesService {
 
 	getFilterTerms() {
 		return this.contentFilter.getActiveTerms()
+	}
+
+	private async userPlatformRole(userId: string) {
+		const [user] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		return user?.platformRole ?? "none"
+	}
+
+	private async assignedEnpIdsForSecretary(secretaryUserId: string): Promise<string[]> {
+		const rows = await db
+			.select({ enpUserId: secretaryEnpAssignments.enpUserId })
+			.from(secretaryEnpAssignments)
+			.where(
+				and(
+					eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
+					isNull(secretaryEnpAssignments.deactivatedAt)
+				)
+			)
+		return rows.map(row => row.enpUserId)
+	}
+
+	private async connectedClientIdsForSecretary(secretaryUserId: string): Promise<string[]> {
+		const enpIds = await this.assignedEnpIdsForSecretary(secretaryUserId)
+		if (enpIds.length === 0) return []
+
+		const [appointmentRows, reviewRows, enbRows] = await Promise.all([
+			db
+				.select({ clientUserId: appointments.clientUserId })
+				.from(appointments)
+				.where(inArray(appointments.enpUserId, enpIds)),
+			db
+				.select({ clientUserId: documentReviewRequests.clientUserId })
+				.from(documentReviewRequests)
+				.where(inArray(documentReviewRequests.enpUserId, enpIds)),
+			db
+				.select({ clientUserId: enbAccessRequests.requesterUserId })
+				.from(enbAccessRequests)
+				.where(inArray(enbAccessRequests.enpUserId, enpIds)),
+		])
+
+		return [
+			...new Set(
+				[
+					...appointmentRows.map(row => row.clientUserId),
+					...reviewRows.map(row => row.clientUserId),
+					...enbRows.map(row => row.clientUserId).filter((id): id is string => Boolean(id)),
+				].filter(id => id !== secretaryUserId)
+			),
+		]
+	}
+
+	private async assertSecretaryCanMessagePeer(viewerUserId: string, peerUserId: string) {
+		if ((await this.userPlatformRole(viewerUserId)) !== "secretary") return
+		const connectedClientIds = await this.connectedClientIdsForSecretary(viewerUserId)
+		if (!connectedClientIds.includes(peerUserId)) {
+			throw new ForbiddenException("Secretaries can only message connected clients")
+		}
 	}
 
 	private async unreadCountFor(
@@ -300,7 +370,6 @@ export class MessagesService {
 		createdAt: string
 		updatedAt: string
 	}> {
-		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
 		const unreadCount = await this.unreadCountFor(conv.id, viewerUserId, conv)
 		return {
 			id: conv.id,
@@ -486,6 +555,7 @@ export class MessagesService {
 			.where(and(eq(users.id, peerUserId), isNull(users.deletedAt)))
 			.limit(1)
 		if (!peer) throw new NotFoundException("Peer user not found")
+		await this.assertSecretaryCanMessagePeer(viewerUserId, peerUserId)
 
 		const key = convKeyFor(viewerUserId, peerUserId)
 		const [existing] = await db
@@ -520,6 +590,11 @@ export class MessagesService {
 	async resolvePeerByEmail(viewerUserId: string, email: string) {
 		const normalized = email.trim().toLowerCase()
 		if (!normalized) return null
+		const secretaryConnectedClientIds =
+			(await this.userPlatformRole(viewerUserId)) === "secretary"
+				? await this.connectedClientIdsForSecretary(viewerUserId)
+				: null
+		if (secretaryConnectedClientIds?.length === 0) return null
 
 		const [peer] = await db
 			.select({
@@ -546,6 +621,7 @@ export class MessagesService {
 
 		if (!peer) return null
 		if (isQuanbyLegalSystemUserId(peer.id)) return null
+		if (secretaryConnectedClientIds && !secretaryConnectedClientIds.includes(peer.id)) return null
 
 		const [existingConversation] = await db
 			.select({ id: dmConversations.id })
@@ -567,6 +643,11 @@ export class MessagesService {
 	async searchPeers(viewerUserId: string, query: string) {
 		const normalized = query.trim()
 		if (!normalized) return []
+		const secretaryConnectedClientIds =
+			(await this.userPlatformRole(viewerUserId)) === "secretary"
+				? await this.connectedClientIdsForSecretary(viewerUserId)
+				: null
+		if (secretaryConnectedClientIds?.length === 0) return []
 
 		const pattern = `%${normalized}%`
 		const emailPattern = `%${normalized.toLowerCase()}%`
@@ -589,6 +670,7 @@ export class MessagesService {
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
+					secretaryConnectedClientIds ? inArray(users.id, secretaryConnectedClientIds) : undefined,
 					or(
 						ilike(users.name, pattern),
 						ilike(users.email, emailPattern),
@@ -664,14 +746,18 @@ export class MessagesService {
 
 		if (!peer) return null
 
-		const role: "ENP" | "Client" | "Admin" | "User" =
-			peer.platformRole === "admin" || peer.platformRole === "sub_org_admin"
-				? "Admin"
-				: peer.hasEnpProfile
-					? "ENP"
-					: peer.hasClientProfile
-						? "Client"
-						: "User"
+		const role: "ENP" | "Client" | "Admin" | "Secretary" | "User" =
+			peer.platformRole === "secretary"
+				? "Secretary"
+				: peer.platformRole === "admin" ||
+					  peer.platformRole === "super_admin" ||
+					  peer.platformRole === "sub_org_admin"
+					? "Admin"
+					: peer.hasEnpProfile
+						? "ENP"
+						: peer.hasClientProfile
+							? "Client"
+							: "User"
 
 		return {
 			id: peer.id,

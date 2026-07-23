@@ -30,6 +30,50 @@ export const AdminUserSchema = z.object({
 	createdAt: z.string(),
 })
 
+export const AdminSecretaryAssignmentSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	enpEmail: z.string().email(),
+	active: z.boolean(),
+	createdAt: z.string(),
+	deactivatedAt: z.string().nullable(),
+})
+
+export const AdminSecretarySchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	isActive: z.boolean(),
+	createdAt: z.string(),
+	assignments: z.array(AdminSecretaryAssignmentSchema),
+})
+
+export const AdminCreateSecretarySchema = z.object({
+	name: z.string().min(1).max(255),
+	email: z.string().email().max(320),
+})
+
+export const AdminCreateSecretaryResultSchema = z.object({
+	secretary: AdminSecretarySchema,
+	temporaryPassword: z.string().min(12),
+})
+
+export const AdminSecretaryIdSchema = z.object({
+	secretaryUserId: z.string().min(1),
+})
+
+export const AdminSecretaryAssignmentInputSchema = AdminSecretaryIdSchema.extend({
+	enpUserId: z.string().min(1),
+})
+
+export const AdminAssignableEnpSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	assignedSecretaryIds: z.array(z.string()),
+})
+
 export const AdminSetEnpScCommissionStatusSchema = z.object({
 	userId: z.string().min(1),
 	status: ScCommissionStatusEnum,
@@ -284,6 +328,10 @@ export type AdminCancellationReasonBreakdown = z.infer<
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
+export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
+export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretarySchema>
+export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
+export type AdminAssignableEnp = z.infer<typeof AdminAssignableEnpSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>

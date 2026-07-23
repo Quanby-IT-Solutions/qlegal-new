@@ -10,7 +10,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 
-type DevLoginVariant = "admin" | "super-admin"
+type DevLoginVariant = "admin" | "super-admin" | "secretary"
 
 const VARIANT_CONFIG = {
 	"admin": {
@@ -49,6 +49,24 @@ const VARIANT_CONFIG = {
 			</svg>
 		),
 	},
+	"secretary": {
+		title: "Secretary sign-in",
+		badge: "Secretary",
+		seedUser: "secretary",
+		description: "Secretary console access for local development.",
+		iconClassName: "border-emerald-500/20 bg-emerald-500/10 text-emerald-500",
+		badgeClassName: "border-emerald-500/25 bg-emerald-500/8 text-emerald-600 dark:text-emerald-400",
+		calloutClassName: "border-emerald-500/20 bg-emerald-500/5",
+		icon: (
+			<svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+				<path
+					strokeLinecap="round"
+					strokeLinejoin="round"
+					d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414A1 1 0 0119 9.414V19a2 2 0 01-2 2z"
+				/>
+			</svg>
+		),
+	},
 } as const
 
 export function LandingDevLoginDialogShell({
@@ -62,7 +80,7 @@ export function LandingDevLoginDialogShell({
 
 	return (
 		<DialogContent className="border-border/70 bg-card gap-0 overflow-hidden rounded-xl border p-0 shadow-xl sm:max-w-md">
-			<DialogHeader className="border-border/60 space-y-3 border-b px-5 pt-5 pb-4 text-left">
+			<DialogHeader className="border-border/60 space-y-3 border-b px-5 pb-4 pt-5 text-left">
 				<div className="flex items-start gap-3 pr-8">
 					<span
 						className={cn(
@@ -79,7 +97,7 @@ export function LandingDevLoginDialogShell({
 							</DialogTitle>
 							<span
 								className={cn(
-									"rounded-md border px-1.5 py-0.5 text-[10px] font-medium tracking-wide uppercase",
+									"rounded-md border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide",
 									config.badgeClassName
 								)}
 							>

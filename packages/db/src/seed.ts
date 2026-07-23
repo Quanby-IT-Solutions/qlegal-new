@@ -12,6 +12,7 @@ import {
 	clientProfiles,
 	enpProfiles,
 	schema,
+	secretaryEnpAssignments,
 	subOrgs,
 	tickets,
 	todos,
@@ -49,6 +50,13 @@ const ENP_SUB_ORG_ID = "seed-sub-org-enp-lawyer"
 const ENP_NAME = "Atty. Elena Reyes"
 const ENP_EMAIL = "lawyer@qlegal.local"
 const ENP_PASSWORD = "lawyer12345"
+
+const SECRETARY_USER_ID = "seed-user-secretary"
+const SECRETARY_ACCOUNT_ID = "seed-account-secretary-credential"
+const SECRETARY_ASSIGNMENT_ID = "seed-secretary-enp-assignment"
+const SECRETARY_NAME = "Secretary"
+const SECRETARY_EMAIL = "secretary@qlegal.local"
+const SECRETARY_PASSWORD = "secretary12345"
 
 /** DocOnChain seal display string — matches `enp_profiles.ibp_date` text column. */
 function formatIbpDateDisplay(date: Date): string {
@@ -132,6 +140,17 @@ async function seedDatabase() {
 			updatedAt: now,
 		},
 		{
+			id: SECRETARY_USER_ID,
+			name: SECRETARY_NAME,
+			email: SECRETARY_EMAIL,
+			emailVerified: true,
+			image: null,
+			platformRole: "secretary",
+			deletedAt: null,
+			createdAt: now,
+			updatedAt: now,
+		},
+		{
 			id: "seed-user-alex",
 			name: "Alex Johnson",
 			email: "alex@turbo-template.local",
@@ -165,6 +184,7 @@ async function seedDatabase() {
 		{ id: PRINCIPAL_ONE_ACCOUNT_ID, userId: PRINCIPAL_ONE_USER_ID, password: PRINCIPAL_PASSWORD },
 		{ id: PRINCIPAL_TWO_ACCOUNT_ID, userId: PRINCIPAL_TWO_USER_ID, password: PRINCIPAL_PASSWORD },
 		{ id: ENP_ACCOUNT_ID, userId: ENP_USER_ID, password: ENP_PASSWORD },
+		{ id: SECRETARY_ACCOUNT_ID, userId: SECRETARY_USER_ID, password: SECRETARY_PASSWORD },
 	] as const
 
 	const seedAccounts: Array<typeof accounts.$inferInsert> = await Promise.all(
@@ -284,6 +304,19 @@ async function seedDatabase() {
 			bookingInviteExpiresAt: null,
 			kycSkippedAt: null,
 			courseCompletedAt: now,
+			createdAt: now,
+			updatedAt: now,
+		},
+	]
+
+	const seedSecretaryAssignments: Array<typeof secretaryEnpAssignments.$inferInsert> = [
+		{
+			id: SECRETARY_ASSIGNMENT_ID,
+			secretaryUserId: SECRETARY_USER_ID,
+			enpUserId: ENP_USER_ID,
+			createdByUserId: ADMIN_USER_ID,
+			deactivatedByUserId: null,
+			deactivatedAt: null,
 			createdAt: now,
 			updatedAt: now,
 		},
@@ -487,6 +520,23 @@ async function seedDatabase() {
 					})
 			}
 
+			for (const assignment of seedSecretaryAssignments) {
+				await tx
+					.insert(secretaryEnpAssignments)
+					.values(assignment)
+					.onConflictDoUpdate({
+						target: secretaryEnpAssignments.id,
+						set: {
+							secretaryUserId: assignment.secretaryUserId,
+							enpUserId: assignment.enpUserId,
+							createdByUserId: assignment.createdByUserId,
+							deactivatedByUserId: null,
+							deactivatedAt: null,
+							updatedAt: now,
+						},
+					})
+			}
+
 			await tx.delete(todos).where(inArray(todos.authorId, seededUserIds))
 
 			await tx
@@ -500,7 +550,7 @@ async function seedDatabase() {
 		})
 
 		console.log(
-			`Seeded ${seedUsers.length} users, ${seedAccounts.length} credential accounts, ${seedClientProfiles.length} client profiles, ${seedEnpProfiles.length} ENP profiles, ${seedTodos.length} todos, and ${seedTickets.length} tickets.`
+			`Seeded ${seedUsers.length} users, ${seedAccounts.length} credential accounts, ${seedClientProfiles.length} client profiles, ${seedEnpProfiles.length} ENP profiles, ${seedSecretaryAssignments.length} secretary assignments, ${seedTodos.length} todos, and ${seedTickets.length} tickets.`
 		)
 	} finally {
 		await pool.end()

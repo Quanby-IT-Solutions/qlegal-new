@@ -30,7 +30,7 @@ export function LandingAccountMenu({
 	homeHref = "/dashboard",
 }: {
 	user: LandingAccountUser
-	homeHref?: "/admin" | "/dashboard"
+	homeHref?: "/admin" | "/dashboard" | "/secretary"
 }) {
 	const signOut = useSignOutMutation()
 
@@ -67,7 +67,7 @@ export function LandingAccountMenu({
 				<DropdownMenuSeparator />
 				<DropdownMenuItem render={<Link href={homeHref as Route} className="gap-2" />}>
 					<HugeiconsIcon icon={Home01Icon} className="size-4" strokeWidth={2} />
-					{homeHref === "/admin" ? "Admin" : "Dashboard"}
+					{homeHref === "/admin" ? "Admin" : homeHref === "/secretary" ? "Secretary" : "Dashboard"}
 				</DropdownMenuItem>
 				<DropdownMenuItem render={<Link href={"/profile" as Route} className="gap-2" />}>
 					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />

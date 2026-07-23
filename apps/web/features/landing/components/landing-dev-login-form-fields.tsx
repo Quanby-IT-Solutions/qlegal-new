@@ -16,7 +16,7 @@ const DevLoginSchema = z.object({
 	password: z.string().min(1, "Password is required"),
 })
 
-type DevLoginVariant = "admin" | "super-admin"
+type DevLoginVariant = "admin" | "super-admin" | "secretary"
 
 const VARIANT_CONFIG = {
 	"admin": {
@@ -34,6 +34,14 @@ const VARIANT_CONFIG = {
 		submitLabel: "Open super admin panel",
 		buttonClassName:
 			"bg-indigo-600 text-white hover:bg-indigo-600/90 dark:bg-indigo-500 dark:hover:bg-indigo-500/90",
+	},
+	"secretary": {
+		defaultUsername: "secretary",
+		usernameId: "secretary-username",
+		passwordId: "secretary-password",
+		submitLabel: "Open secretary console",
+		buttonClassName:
+			"bg-emerald-600 text-white hover:bg-emerald-600/90 dark:bg-emerald-500 dark:hover:bg-emerald-500/90",
 	},
 } as const
 

@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
+import { LandingSecretaryLoginDialog } from "@/features/landing/components/landing-secretary-login-dialog"
 import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
 
 function DevAccessTriggerIcon({ open }: { open: boolean }) {
@@ -53,13 +54,13 @@ export function AuthDevAccessCollapsible() {
 				aria-controls="auth-dev-access-panel"
 				aria-label={open ? "Hide developer sign-in options" : "Show developer sign-in options"}
 				className={cn(
-					"group relative flex size-9 cursor-pointer items-center justify-center rounded-full border border-dashed transition-all duration-200 select-none active:scale-95",
+					"group relative flex size-9 cursor-pointer select-none items-center justify-center rounded-full border border-dashed transition-all duration-200 active:scale-95",
 					open
 						? "border-primary/45 bg-primary/10 text-primary shadow-primary/10 shadow-sm"
 						: "border-muted-foreground/30 bg-muted/40 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary"
 				)}
 			>
-				<span className="absolute -top-0.5 -right-0.5 flex size-2">
+				<span className="absolute -right-0.5 -top-0.5 flex size-2">
 					<span
 						className={cn(
 							"absolute inline-flex size-full rounded-full opacity-70",
@@ -100,6 +101,14 @@ export function AuthDevAccessCollapsible() {
 							animate={{ opacity: 1, y: 0 }}
 							exit={shouldReduceMotion ? undefined : { opacity: 0, y: 4 }}
 							transition={{ ...itemTransition, delay: shouldReduceMotion ? 0 : 0.08 }}
+						>
+							<LandingSecretaryLoginDialog isDevAccess compact />
+						</motion.div>
+						<motion.div
+							initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
+							animate={{ opacity: 1, y: 0 }}
+							exit={shouldReduceMotion ? undefined : { opacity: 0, y: 4 }}
+							transition={{ ...itemTransition, delay: shouldReduceMotion ? 0 : 0.12 }}
 						>
 							<LandingSuperAdminLoginDialog isDevAccess compact />
 						</motion.div>
