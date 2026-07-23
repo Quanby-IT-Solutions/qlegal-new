@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient, type Query } from "@tanstack/react-query"
 
 import type {
@@ -85,19 +85,26 @@ export function useMeetingPaymentStatusQuery(
 	options?: { enabled?: boolean; paymentOptionCode?: string }
 ) {
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
+	const paymentOptionCodeRef = useRef(paymentOptionCode)
+	paymentOptionCodeRef.current = paymentOptionCode
+
+	/** Stable key — brand preview must not cancel in-flight TLPE sync. */
+	const stableInput = { id: appointmentId ?? "__skip__" }
+
 	return useQuery({
 		...api.appointment.getMeetingPaymentStatus.queryOptions({
-			input: {
-				id: appointmentId ?? "__skip__",
-				...(paymentOptionCode ? { paymentOptionCode } : {}),
-			},
+			input: stableInput,
 		}),
 		queryKey: api.appointment.getMeetingPaymentStatus.key({
-			input: {
-				id: appointmentId ?? "__skip__",
-				...(paymentOptionCode ? { paymentOptionCode } : {}),
-			},
+			input: stableInput,
 		}),
+		queryFn: async () =>
+			(orpcClient as any).appointment.getMeetingPaymentStatus({
+				id: appointmentId ?? "__skip__",
+				...(paymentOptionCodeRef.current
+					? { paymentOptionCode: paymentOptionCodeRef.current }
+					: {}),
+			}) as Promise<MeetingPaymentStatus>,
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		staleTime: 0,
 		refetchOnWindowFocus: true,
@@ -107,7 +114,7 @@ export function useMeetingPaymentStatusQuery(
 			const data = query.state.data as MeetingPaymentStatus | undefined
 			if (!data?.required || data.paid) return false
 			const hasActiveCheckout = Boolean(data.checkoutUrl?.trim() || data.qrCode?.trim())
-			return hasActiveCheckout ? 15_000 : 8_000
+			return hasActiveCheckout ? 5_000 : 8_000
 		},
 	})
 }

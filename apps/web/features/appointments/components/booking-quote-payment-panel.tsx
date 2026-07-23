@@ -129,7 +129,7 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 	}, [appointmentId, queryClient, selectedBrandLabel, statusQ])
 
-	useRefetchOnPaymentReturn(() => void statusQ.refetch(), enabled && !paid)
+	useRefetchOnPaymentReturn(() => void refetchStatus(), enabled && !paid)
 
 	React.useEffect(() => {
 		if (!enabled || paid) return

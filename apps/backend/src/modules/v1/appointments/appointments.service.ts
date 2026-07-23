@@ -3314,6 +3314,34 @@ export class AppointmentsService {
 		}
 	}
 
+	/**
+	 * After a meeting_session intent is paid, confirm the quote appointment and approve
+	 * linked document-review staging. Safe to call repeatedly (no-ops when already done).
+	 */
+	private async healOnlineBookingPaymentSideEffects(
+		appointmentId: string,
+		clientUserId: string,
+		_enpUserId: string
+	): Promise<void> {
+		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
+			const payload = { appointmentId, status: "confirmed" as const }
+			this.events.emitToUser(clientId, "appointments:updated", payload)
+			if (enpId !== clientId) {
+				this.events.emitToUser(enpId, "appointments:updated", payload)
+			}
+		})
+		await tryFinalizeDocumentReviewAfterQuotePayment(appointmentId, (clientId, enpId, payload) => {
+			this.events.emitToUser(clientId, "document-review:updated", payload)
+			if (enpId && enpId !== clientId) {
+				this.events.emitToUser(enpId, "document-review:updated", payload)
+			}
+		})
+		await this.wallet.collectPendingCancellationFeeDebts({
+			clientUserId,
+			collectedOnAppointmentId: appointmentId,
+		})
+	}
+
 	private async markMeetingPaymentIntentSucceeded(
 		intent: typeof paymentIntents.$inferSelect,
 		clientUserId: string,
@@ -3321,20 +3349,12 @@ export class AppointmentsService {
 		hitpayId?: string
 	): Promise<typeof paymentIntents.$inferSelect> {
 		const appointmentId = intent.appointmentId
-		const collectDebts = async () => {
-			if (!appointmentId) return
-			await this.wallet.collectPendingCancellationFeeDebts({
-				clientUserId,
-				collectedOnAppointmentId: appointmentId,
-			})
-		}
+		if (!appointmentId) return intent
 
 		if (intent.status === "succeeded") {
-			await collectDebts()
+			await this.healOnlineBookingPaymentSideEffects(appointmentId, clientUserId, enpUserId)
 			return intent
 		}
-
-		if (!appointmentId) return intent
 
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const shouldStoreExternalId =
@@ -3350,23 +3370,7 @@ export class AppointmentsService {
 
 		const finalRow = updated ?? intent
 		this.emitMeetingPaymentUpdated(appointmentId, clientUserId, enpUserId)
-		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
-			const payload = { appointmentId, status: "confirmed" as const }
-			this.events.emitToUser(clientId, "appointments:updated", payload)
-			if (enpId !== clientId) {
-				this.events.emitToUser(enpId, "appointments:updated", payload)
-			}
-		})
-		await tryFinalizeDocumentReviewAfterQuotePayment(
-			appointmentId,
-			(clientId, enpId, payload) => {
-				this.events.emitToUser(clientId, "document-review:updated", payload)
-				if (enpId && enpId !== clientId) {
-					this.events.emitToUser(enpId, "document-review:updated", payload)
-				}
-			}
-		)
-		await collectDebts()
+		await this.healOnlineBookingPaymentSideEffects(appointmentId, clientUserId, enpUserId)
 		return finalRow
 	}
 
@@ -3498,7 +3502,15 @@ export class AppointmentsService {
 
 		for (const row of rows) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
-			if (succeeded) continue
+			if (succeeded) {
+				// Intent may have been captured while confirm/finalize was skipped (webhook race).
+				await this.healOnlineBookingPaymentSideEffects(
+					row.id,
+					row.clientUserId,
+					row.enpUserId
+				)
+				continue
+			}
 			const active = await this.findActiveMeetingPaymentIntent(row.id)
 			if (!active) continue
 			await this.trySyncMeetingPaymentFromRemote(
@@ -3585,6 +3597,28 @@ export class AppointmentsService {
 			const wrap = (status: MeetingPaymentStatus) =>
 				this.withMeetingPaymentDevSimulateFlag(status, row)
 			if (succeeded) {
+				if (row.status === "quote_sent") {
+					await this.healOnlineBookingPaymentSideEffects(
+						appointmentId,
+						row.clientUserId,
+						row.enpUserId
+					)
+					const [fresh] = await db
+						.select()
+						.from(appointments)
+						.where(eq(appointments.id, appointmentId))
+						.limit(1)
+					if (fresh) {
+						return wrap(
+							this.shapeMeetingPaymentStatus(
+								appointmentId,
+								breakdown,
+								succeeded,
+								this.meetingPaymentShapeContext(fresh, walletApplied, outstanding)
+							)
+						)
+					}
+				}
 				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx))
 			}
 			if (active) {
@@ -4181,6 +4215,33 @@ export class AppointmentsService {
 			})
 		}
 		if (succeeded) {
+			if (row.status === "quote_sent") {
+				await this.healOnlineBookingPaymentSideEffects(
+					appointmentId,
+					row.clientUserId,
+					row.enpUserId
+				)
+				const [fresh] = await db
+					.select()
+					.from(appointments)
+					.where(eq(appointments.id, appointmentId))
+					.limit(1)
+				if (fresh) {
+					const healedCtx = this.meetingPaymentShapeContext(
+						fresh,
+						walletApplied,
+						outstanding
+					)
+					return withCredit(
+						this.shapeMeetingPaymentStatus(
+							appointmentId,
+							breakdown,
+							succeeded,
+							healedCtx
+						)
+					)
+				}
+			}
 			return withCredit(
 				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
 			)
@@ -4198,6 +4259,19 @@ export class AppointmentsService {
 				transactionIdHint: opts?.tlpeTransactionId,
 			})
 			const intent = synced ?? active
+			if (intent.status === "succeeded" && row.status === "quote_sent") {
+				const [fresh] = await db
+					.select()
+					.from(appointments)
+					.where(eq(appointments.id, appointmentId))
+					.limit(1)
+				const shapeCtx = fresh
+					? this.meetingPaymentShapeContext(fresh, walletApplied, outstanding)
+					: paymentCtx
+				return withCredit(
+					this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, shapeCtx)
+				)
+			}
 			return withCredit(
 				this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx)
 			)

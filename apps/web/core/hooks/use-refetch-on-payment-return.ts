@@ -39,9 +39,11 @@ export function useRefetchOnPaymentReturn(refetch: () => void, enabled = true) {
 		runRefetch()
 		document.addEventListener("visibilitychange", runRefetch)
 		window.addEventListener("focus", runRefetch)
+		window.addEventListener("pageshow", runRefetch)
 		return () => {
 			document.removeEventListener("visibilitychange", runRefetch)
 			window.removeEventListener("focus", runRefetch)
+			window.removeEventListener("pageshow", runRefetch)
 			clearBurstTimers()
 		}
 	}, [enabled])

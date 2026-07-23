@@ -176,10 +176,33 @@ export function useBookingQuotePaymentStatusQuery(
 	}
 ) {
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
-	const input = bookingQuotePaymentStatusInput(appointmentId ?? "__skip__", { paymentOptionCode })
+	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
+	paymentOptionCodeRef.current = paymentOptionCode
+
+	/**
+	 * Keep the query key stable on appointmentId only. Including paymentOptionCode caused
+	 * brand-picker updates to cancel in-flight TLPE /sync before capture completed.
+	 */
+	const stableInput = { id: appointmentId ?? "__skip__" }
+
 	return useQuery({
-		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
-		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input }),
+		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input: stableInput }),
+		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: stableInput }),
+		queryFn: async () => {
+			const id = appointmentId ?? "__skip__"
+			const tlpeTransactionId = appointmentId
+				? resolveTlpeTransactionIdForAppointment(appointmentId)
+				: undefined
+			const input = bookingQuotePaymentStatusInput(id, {
+				paymentOptionCode: paymentOptionCodeRef.current,
+				...(tlpeTransactionId
+					? { tlpeTransactionId, syncFromRemote: true }
+					: { syncFromRemote: true }),
+			})
+			return (orpcClient as any).appointment.getBookingQuotePaymentStatus(
+				input
+			) as Promise<BookingQuotePaymentStatus>
+		},
 		enabled: Boolean(appointmentId) && options?.enabled !== false,
 		placeholderData: previous => previous,
 		staleTime: 0,
