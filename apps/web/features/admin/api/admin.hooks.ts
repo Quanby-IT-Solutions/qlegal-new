@@ -253,6 +253,7 @@ export function useCreateAdminSubOrgMutation() {
 			address?: string
 			subOrganizationTypeName?: string
 			doconchainSubOrgUuid?: string
+			photo?: { base64: string; fileName: string; mimeType: string }
 		}) =>
 			(
 				orpcClient as {
@@ -265,10 +266,40 @@ export function useCreateAdminSubOrgMutation() {
 							address?: string
 							subOrganizationTypeName?: string
 							doconchainSubOrgUuid?: string
+							photo?: { base64: string; fileName: string; mimeType: string }
 						}) => Promise<SubOrg>
 					}
 				}
 			).admin.createSubOrg(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
+	})
+}
+
+export function useUpdateAdminSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			id: string
+			name?: string
+			doconchainSubOrgUuid?: string | null
+			doconchainClientKey?: string | null
+			doconchainClientSecret?: string | null
+		}) =>
+			(
+				orpcClient as {
+					admin: {
+						updateSubOrg: (input: {
+							id: string
+							name?: string
+							doconchainSubOrgUuid?: string | null
+							doconchainClientKey?: string | null
+							doconchainClientSecret?: string | null
+						}) => Promise<SubOrg>
+					}
+				}
+			).admin.updateSubOrg(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
 		},
@@ -300,6 +331,8 @@ export function useDoconchainOrgCreditsQuery() {
 		...api.admin.getDoconchainOrgCredits.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+		retry: 1,
+		refetchOnWindowFocus: false,
 	})
 }
 
@@ -378,6 +411,42 @@ export function useDoconchainSubOrgMembersQuery(subOrgId: string | null | undefi
 			staleTime: 30 * 1000,
 			enabled: Boolean(subOrgId),
 		}),
+	})
+}
+
+export function useMoveDoconchainMemberToParentMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			subOrgId: string
+			memberId: string
+			role?: "Member" | "Admin"
+		}) =>
+			(
+				orpcClient as {
+					admin: {
+						moveDoconchainMemberToParent: (input: {
+							subOrgId: string
+							memberId: string
+							role?: "Member" | "Admin"
+						}) => Promise<{
+							ok: true
+							subOrgId: string
+							memberId: string
+							parentOrganizationId: string
+							message: string | null
+						}>
+					}
+				}
+			).admin.moveDoconchainMemberToParent(input),
+		onSuccess: async (_data, variables) => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listDoconchainSubOrgMembers.key({
+					input: { subOrgId: variables.subOrgId },
+				}),
+			})
+		},
 	})
 }
 

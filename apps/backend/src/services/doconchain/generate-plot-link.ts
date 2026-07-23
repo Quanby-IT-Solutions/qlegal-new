@@ -118,15 +118,26 @@ export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): bo
  */
 export async function doconchainProjectPlotLinkNeedsRecreate(
 	dc: DoconchainAdapterService,
-	args: { projectUuid: string; enpEmail: string }
+	args: {
+		projectUuid: string
+		enpEmail: string
+		clientKey?: string
+		clientSecret?: string
+	}
 ): Promise<boolean> {
 	const enpEmail = args.enpEmail.trim()
 	const projectUuid = args.projectUuid.trim()
 	if (!enpEmail || !projectUuid) return true
 
+	const apiCreds =
+		args.clientKey?.trim() && args.clientSecret?.trim()
+			? { clientKey: args.clientKey.trim(), clientSecret: args.clientSecret.trim() }
+			: null
+
 	const token = await dc.getAccessToken(enpEmail, {
 		allowOrgFallback: false,
 		preferGenerated: true,
+		...(apiCreds ?? {}),
 	})
 	if (token.startsWith("mock_dc_token_")) return false
 
@@ -237,12 +248,18 @@ export async function generateDoconchainPlotLink(
 	args: {
 		projectUuid: string
 		projectOwnerEmail: string
+		clientKey?: string
+		clientSecret?: string
 	}
 ): Promise<string> {
 	const ownerEmail = args.projectOwnerEmail.trim()
 	if (!ownerEmail) {
 		throw new Error("ENP email is required to mint DocOnChain plot links")
 	}
+	const apiCreds =
+		args.clientKey?.trim() && args.clientSecret?.trim()
+			? { clientKey: args.clientKey.trim(), clientSecret: args.clientSecret.trim() }
+			: null
 
 	const mintPlotLink = async (refreshToken: boolean): Promise<string> => {
 		if (refreshToken) {
@@ -251,6 +268,7 @@ export async function generateDoconchainPlotLink(
 		const token = await dc.getAccessToken(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
+			...(apiCreds ?? {}),
 		})
 		const raw = await dc.getEditDraftProjectLink({
 			token,
@@ -323,18 +341,25 @@ export async function mintPresignedDoconchainAccessLink(
 		enpEmail: string
 		/** After plot complete, mint a sign link — edit-draft fails with "Project has already been sent." */
 		afterPlotComplete?: boolean
+		clientKey?: string
+		clientSecret?: string
 	}
 ): Promise<string> {
 	const ownerEmail = args.enpEmail.trim()
 	if (!ownerEmail) {
 		throw new Error("ENP email is required to open the DocOnChain pre-signed seal workspace")
 	}
+	const apiCreds =
+		args.clientKey?.trim() && args.clientSecret?.trim()
+			? { clientKey: args.clientKey.trim(), clientSecret: args.clientSecret.trim() }
+			: null
 
 	const mintSignLink = () =>
 		generateDoconchainSignLink(dc, {
 			projectUuid: args.projectUuid,
 			signerEmail: ownerEmail,
 			projectOwnerEmail: ownerEmail,
+			...(apiCreds ?? {}),
 		})
 
 	const mintEditDraftLink = async (): Promise<string> => {
@@ -353,6 +378,7 @@ export async function mintPresignedDoconchainAccessLink(
 					const token = await dc.getAccessToken(tokenEmail, {
 						allowOrgFallback: false,
 						preferGenerated: true,
+						...(apiCreds ?? {}),
 					})
 					const raw = await dc.getEditDraftProjectLink({
 						token,

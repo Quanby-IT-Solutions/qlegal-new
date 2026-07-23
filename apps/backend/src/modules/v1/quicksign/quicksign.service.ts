@@ -47,6 +47,11 @@ import {
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import {
+	resolvePreferredDoconchainApiCredentials,
+	resolvePreferredDoconchainApiCredentialsForEnpUser,
+	type DoconchainApiCredentials,
+} from "@/services/doconchain/resolve-doconchain-api-credentials"
+import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
@@ -169,6 +174,47 @@ export class QuicksignService {
 			.where(eq(enpProfiles.userId, ctx.userId))
 			.limit(1)
 		return enp ? [enp.subOrgId] : []
+	}
+
+	private async resolveSubOrgIdsForEnpUser(enpUserId: string): Promise<string[]> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return enp?.subOrgId ? [enp.subOrgId] : []
+	}
+
+	/** Firm/sub-org DocOnChain API keys when the ENP belongs to an enterprise workspace. */
+	private async resolveDoconchainApiCreds(
+		subOrgIds: string[],
+		enpEmail?: string
+	): Promise<DoconchainApiCredentials | null> {
+		return resolvePreferredDoconchainApiCredentials(subOrgIds, { enpEmail })
+	}
+
+	private async resolveDoconchainApiCredsForEnpUser(
+		enpUserId: string
+	): Promise<DoconchainApiCredentials | null> {
+		return resolvePreferredDoconchainApiCredentialsForEnpUser(enpUserId)
+	}
+
+	/**
+	 * Mint a DocOnChain bearer for the ENP.
+	 * Uses the ENP's sub-org client_key/secret from DB when present (same as parent env keys before).
+	 * Otherwise parent env credentials. No retry storms — adapter circuit-breaker handles failures.
+	 */
+	private async getDoconchainTokenForEnp(
+		enpEmail: string,
+		apiCreds: DoconchainApiCredentials | null,
+		opts?: { allowOrgFallback?: boolean; preferGenerated?: boolean; allowMock?: boolean }
+	): Promise<string> {
+		return this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: opts?.allowOrgFallback ?? false,
+			preferGenerated: opts?.preferGenerated ?? true,
+			allowMock: opts?.allowMock,
+			...(apiCreds ?? {}),
+		})
 	}
 
 	private async assertEnp(ctx: QlegalSessionContext | null): Promise<QlegalSessionContext> {
@@ -529,7 +575,12 @@ export class QuicksignService {
 		} else if (row.doconchainProjectUuid?.trim()) {
 			const enp = await this.loadEnpRow(ctx.userId)
 			if (enp?.email) {
-				await this.syncSignatoriesFromDoconchain(id, row.doconchainProjectUuid, enp.email)
+				await this.syncSignatoriesFromDoconchain(
+					id,
+					row.doconchainProjectUuid,
+					enp.email,
+					ctx.userId
+				)
 			}
 		}
 
@@ -1150,7 +1201,10 @@ export class QuicksignService {
 
 			if (principal) {
 				try {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: true })
+					const apiCreds = await this.resolveDoconchainApiCredsForEnpUser(ctx.userId)
+					const token = await this.getDoconchainTokenForEnp(enpEmail, apiCreds, {
+						allowOrgFallback: true,
+					})
 					await this.dc.addSigner({
 						token,
 						projectUuid,
@@ -1430,7 +1484,8 @@ export class QuicksignService {
 		try {
 			const enp = await this.loadEnpRow(enpUserId)
 			if (!enp) throw new Error("ENP profile missing")
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			const apiCreds = await this.resolveDoconchainApiCredsForEnpUser(enpUserId)
+			const token = await this.getDoconchainTokenForEnp(enp.email, apiCreds)
 			const isEnpSigner = input.email.trim().toLowerCase() === enp.email.trim().toLowerCase()
 			await this.dc.addSigner({
 				token,
@@ -1667,9 +1722,17 @@ export class QuicksignService {
 			}
 		}
 
+		const apiCreds = await this.resolveDoconchainApiCreds(subOrgIds, enp.email)
+		if (!apiCreds) {
+			this.log.warn(
+				`No DocOnChain sub-org API credentials for quicksign plot ENP=${enp.email} subOrgs=${subOrgIds.join(",") || "(none)"}; using parent org env credentials`
+			)
+		}
+
 		const ensurePlotSignersOnProject = async (uuid: string) => {
 			await this.syncQuicksignPlotSigners(ctx.userId, uuid, signers, {
 				preSignedEnpOnly: isPreSigned,
+				apiCreds,
 			})
 		}
 
@@ -1677,6 +1740,7 @@ export class QuicksignService {
 			generateDoconchainPlotLink(this.dc, {
 				projectUuid: uuid,
 				projectOwnerEmail: enp.email,
+				...(apiCreds ?? {}),
 			})
 
 		const looksLikeSignLink = isDoconchainPlotLinkRecreateWorthyError
@@ -1697,6 +1761,7 @@ export class QuicksignService {
 						needsRecreate = await doconchainProjectPlotLinkNeedsRecreate(this.dc, {
 							projectUuid: activeUuid,
 							enpEmail: enp.email,
+							...(apiCreds ?? {}),
 						})
 					}
 				} catch (e) {
@@ -1890,7 +1955,10 @@ export class QuicksignService {
 		enpUserId: string,
 		projectUuid: string,
 		signers: SignerRow[],
-		opts?: { preSignedEnpOnly?: boolean }
+		opts?: {
+			preSignedEnpOnly?: boolean
+			apiCreds?: DoconchainApiCredentials | null
+		}
 	) {
 		if (opts?.preSignedEnpOnly) {
 			// Principal signature is already on the uploaded PDF; ENP plots notary fields only.
@@ -1910,7 +1978,11 @@ export class QuicksignService {
 			throw new Error("At least one principal or witness is required before plotting")
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		const apiCreds =
+			opts?.apiCreds !== undefined
+				? opts.apiCreds
+				: await this.resolveDoconchainApiCredsForEnpUser(enpUserId)
+		const token = await this.getDoconchainTokenForEnp(enp.email, apiCreds)
 		/** Same signing group for all parties; IEN invite order is enforced in-app (principal → witness → ENP). */
 		const signingGroup = 1
 
@@ -2211,10 +2283,8 @@ export class QuicksignService {
 			)
 		}
 
-		const token = await this.dc.getAccessToken(enpEmail, {
-			allowOrgFallback: false,
-			preferGenerated: true,
-		})
+		const apiCreds = await this.resolveDoconchainApiCredsForEnpUser(enpUserId)
+		const token = await this.getDoconchainTokenForEnp(enpEmail, apiCreds)
 		const details = await this.dc.getProjectDetails({ token, projectUuid })
 		if (!details) return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
 
@@ -2525,7 +2595,7 @@ export class QuicksignService {
 		const enpEmail = enp.email.trim()
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		if (projectUuid) {
-			await this.syncSignatoriesFromDoconchain(projectId, projectUuid, enpEmail)
+			await this.syncSignatoriesFromDoconchain(projectId, projectUuid, enpEmail, row.enpUserId)
 		}
 		const [freshRow] = await db
 			.select()
@@ -2807,7 +2877,7 @@ export class QuicksignService {
 
 		if (!appointmentId) {
 			if (!usesDocusignForLiveSigning(row.signingMode)) {
-				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
+				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail, row.enpUserId)
 			}
 		}
 
@@ -2865,7 +2935,8 @@ export class QuicksignService {
 							)
 						})
 				} else {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+					const apiCreds = await this.resolveDoconchainApiCredsForEnpUser(row.enpUserId)
+					const token = await this.getDoconchainTokenForEnp(enpEmail, apiCreds)
 					const details = await this.dc.getProjectDetails({ token, projectUuid })
 					dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
 					if (isPreSigned || effectiveSigningMode === "pre_signed") {
@@ -2970,10 +3041,14 @@ export class QuicksignService {
 	private async syncSignatoriesFromDoconchain(
 		projectId: string,
 		projectUuid: string,
-		enpEmail: string
+		enpEmail: string,
+		enpUserId?: string
 	): Promise<void> {
 		try {
-			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const apiCreds = enpUserId
+				? await this.resolveDoconchainApiCredsForEnpUser(enpUserId)
+				: await this.resolveDoconchainApiCreds([], enpEmail)
+			const token = await this.getDoconchainTokenForEnp(enpEmail, apiCreds)
 			const details = await this.dc.getProjectDetails({ token, projectUuid })
 			if (!details?.signers.length) return
 
@@ -2999,13 +3074,15 @@ export class QuicksignService {
 	private async resolveSignDocumentUrl(
 		projectUuid: string,
 		signerEmail: string,
-		projectOwnerEmail: string
+		projectOwnerEmail: string,
+		apiCreds?: DoconchainApiCredentials | null
 	): Promise<string> {
 		try {
 			return await generateDoconchainSignLink(this.dc, {
 				projectUuid,
 				signerEmail,
 				projectOwnerEmail,
+				...(apiCreds ?? {}),
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -3881,9 +3958,10 @@ export class QuicksignService {
 				if (!primarySigner) {
 					throwQuicksign("INVALID_STATE", "Add a principal signer before finalizing")
 				}
+				const apiCreds = await this.resolveDoconchainApiCredsForEnpUser(ctx.userId)
 				;[clientSignDocumentUrl, enpSignDocumentUrl] = await Promise.all([
-					this.resolveSignDocumentUrl(projectUuid, primarySigner.email, enpEmail),
-					this.resolveSignDocumentUrl(projectUuid, enpEmail, enpEmail),
+					this.resolveSignDocumentUrl(projectUuid, primarySigner.email, enpEmail, apiCreds),
+					this.resolveSignDocumentUrl(projectUuid, enpEmail, enpEmail, apiCreds),
 				])
 				signDocumentUrl = clientSignDocumentUrl
 			}

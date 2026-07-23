@@ -244,6 +244,8 @@ export type {
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminSecretary,
+	AdminSubOrgCreateInput,
+	AdminSubOrgCreatePhoto,
 	AdminUser,
 	DoconchainSubOrgMember,
 } from "./modules/v1/admin/admin.schema.js"

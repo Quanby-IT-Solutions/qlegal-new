@@ -421,4 +421,15 @@ export class AdminController {
 			return this.service.listDoconchainSubOrgMembers(input.subOrgId)
 		})
 	}
+
+	@Implement(v1.admin.moveDoconchainMemberToParent)
+	async moveDoconchainMemberToParent(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.moveDoconchainMemberToParent).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Move DocOnChain member to parent")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.moveDoconchainMemberToParent(input, actorId)
+		})
+	}
 }

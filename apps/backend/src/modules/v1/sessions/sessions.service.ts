@@ -42,6 +42,7 @@ import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { isDevLivenessBypassUser } from "./lib/dev-liveness-bypass"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
 function sha256Hex(value: string): string {
@@ -820,6 +821,9 @@ export class SessionsService {
 		appointmentId: string
 	): Promise<{ ok: true } | { ok: false; detail: string }> {
 		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
+			return { ok: true }
+		}
+		if (await isDevLivenessBypassUser(userId)) {
 			return { ok: true }
 		}
 		const [passed] = await db

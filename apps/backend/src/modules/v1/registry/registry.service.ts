@@ -76,6 +76,7 @@ import {
 	DoconchainAdapterService,
 	isDoconchainProjectCompleted,
 } from "@/services/doconchain/doconchain-adapter.service"
+import { resolvePreferredDoconchainApiCredentialsForEnpUser } from "@/services/doconchain/resolve-doconchain-api-credentials"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
@@ -889,7 +890,9 @@ export class RegistryService {
 
 			let dcToken: string | null = null
 			try {
-				dcToken = await this.dc.getAccessToken(enpEmail, { allowMock: false })
+				dcToken = await this.getDoconchainTokenForEnp(args.enpUserId, enpEmail, {
+					allowMock: false,
+				})
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				if (!this.docusign.isConfigured()) {
@@ -2059,6 +2062,21 @@ export class RegistryService {
 		return row?.email?.trim() ?? null
 	}
 
+	/** Mint DocOnChain bearer with firm sub-org keys from DB when present (same as QuickSign). */
+	private async getDoconchainTokenForEnp(
+		enpUserId: string,
+		enpEmail: string,
+		opts?: { allowMock?: boolean }
+	): Promise<string> {
+		const apiCreds = await resolvePreferredDoconchainApiCredentialsForEnpUser(enpUserId)
+		return this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+			allowMock: opts?.allowMock,
+			...(apiCreds ?? {}),
+		})
+	}
+
 	private async resolveNotarizedPdfUrlForRegistryAct(
 		enpUserId: string,
 		documentFileObjectId: string,
@@ -2076,7 +2094,7 @@ export class RegistryService {
 			const enpEmail = await this.loadEnpEmail(enpUserId)
 			if (!enpEmail) return null
 
-			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const token = await this.getDoconchainTokenForEnp(enpUserId, enpEmail)
 
 			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
 			if (!url?.startsWith("http")) {
@@ -2128,7 +2146,7 @@ export class RegistryService {
 			const enpEmail = await this.loadEnpEmail(enpUserId)
 			if (enpEmail) {
 				try {
-					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+					const token = await this.getDoconchainTokenForEnp(enpUserId, enpEmail)
 					documentCode = await this.dc.fetchVaultDocumentCode({ token, projectUuid })
 					if (documentCode) {
 						const now = new Date()

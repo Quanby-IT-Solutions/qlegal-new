@@ -227,6 +227,12 @@ export const subOrgs = createTable(
 		kind: t.text("kind").notNull().$type<"personal" | "firm">(),
 		/** DocOnChain enterprise sub-org UUID (for credit transfer / branding sync). */
 		doconchainSubOrgUuid: t.text("doconchain_sub_org_uuid"),
+		/**
+		 * DocOnChain API credentials issued when the enterprise sub-org is created
+		 * (`data.client_key` / `data.client_secret`). Used to mint ENP Bearers under that sub-org.
+		 */
+		doconchainClientKey: t.text("doconchain_client_key"),
+		doconchainClientSecret: t.text("doconchain_client_secret"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),

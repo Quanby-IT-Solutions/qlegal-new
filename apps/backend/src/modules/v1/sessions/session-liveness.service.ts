@@ -30,6 +30,8 @@ import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 
+import { isDevLivenessBypassUser } from "./lib/dev-liveness-bypass"
+
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
 type CompleteDto = V1Outputs["session"]["completeSessionLiveness"]
@@ -286,6 +288,44 @@ export class SessionLivenessService {
 	): Promise<StartDto> {
 		const apt = await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
+		if (await isDevLivenessBypassUser(userId)) {
+			const transactionId = `DEV_LIVENESS_BYPASS_${appointmentId}`
+			const now = new Date()
+			const decision: LivenessDecisionResult = {
+				isLive: true,
+				actionPassed: true,
+				isApproved: true,
+				message: "Dev liveness bypass (SESSION_DEV_LIVENESS_BYPASS_EMAILS).",
+				qualityIssues: [],
+				liveFaceValue: "unknown",
+				summaryAction: "pass",
+			}
+			await db
+				.insert(livenessValidations)
+				.values({
+					id: randomUUID(),
+					userId,
+					appointmentId,
+					transactionId,
+					status: "pass",
+					attemptNumber: 1,
+					decisionJson: decision,
+					errorMessage: null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoNothing({ target: livenessValidations.transactionId })
+			this.logger.log(
+				`Dev liveness bypass userId=${userId} appointmentId=${appointmentId}`
+			)
+			return {
+				redirectUrl: null,
+				transactionId,
+				workflowId: "dev_liveness_bypass",
+				alreadyVerified: true,
+			}
+		}
+
 		const transactionId = generateLivenessTransactionId(userId)
 		const trimmedGuest = guestInviteToken?.trim()
 		const returnParams = new URLSearchParams()
@@ -461,6 +501,14 @@ export class SessionLivenessService {
 		guestInviteToken?: string
 	): Promise<StatusDto> {
 		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
+
+		if (await isDevLivenessBypassUser(userId)) {
+			return {
+				isVerified: true,
+				verifiedAt: new Date().toISOString(),
+				transactionId: `DEV_LIVENESS_BYPASS_${appointmentId}`,
+			}
+		}
 
 		const [row] = await db
 			.select()

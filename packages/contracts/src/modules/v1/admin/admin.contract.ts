@@ -49,6 +49,8 @@ import {
 	AdminAddDoconchainMemberSchema,
 	AdminListDoconchainSubOrgMembersResultSchema,
 	AdminListDoconchainSubOrgMembersSchema,
+	AdminMoveDoconchainMemberToParentResultSchema,
+	AdminMoveDoconchainMemberToParentSchema,
 	DoconchainOrgCreditsSchema,
 } from "./admin.schema.js"
 
@@ -442,4 +444,14 @@ export const adminContract = {
 		})
 		.input(AdminListDoconchainSubOrgMembersSchema)
 		.output(AdminListDoconchainSubOrgMembersResultSchema),
+
+	moveDoconchainMemberToParent: oc
+		.route({
+			method: "POST",
+			path: "/admin/doconchain/move-member-to-parent",
+			summary: "Move a DocOnChain sub-org member back to the parent organization",
+			tags: ["Admin", "DocOnChain"],
+		})
+		.input(AdminMoveDoconchainMemberToParentSchema)
+		.output(AdminMoveDoconchainMemberToParentResultSchema),
 }

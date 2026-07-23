@@ -34,11 +34,17 @@ export async function generateDoconchainSignLink(
 		projectUuid: string
 		signerEmail: string
 		projectOwnerEmail: string
+		clientKey?: string
+		clientSecret?: string
 	}
 ): Promise<string> {
 	const ownerEmail = args.projectOwnerEmail.trim()
 	const signerEmail = args.signerEmail.trim()
 	const orgEmail = doconchainOrgEmailFallback()?.trim()
+	const apiCreds =
+		args.clientKey?.trim() && args.clientSecret?.trim()
+			? { clientKey: args.clientKey.trim(), clientSecret: args.clientSecret.trim() }
+			: null
 
 	const tokenCandidates = [ownerEmail, orgEmail].filter(
 		(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
@@ -54,6 +60,7 @@ export async function generateDoconchainSignLink(
 			const token = await dc.getAccessToken(tokenEmail, {
 				allowOrgFallback: false,
 				preferGenerated: true,
+				...(apiCreds ?? {}),
 			})
 			const link = await dc.getSignLink({
 				token,

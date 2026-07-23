@@ -24,6 +24,12 @@ import {
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
+import { ensureEnpMemberOfFirmDoconchainSubOrg } from "./ensure-enp-firm-doconchain-membership"
+import { ensureFirmDoconchainApiCredentials } from "./ensure-firm-doconchain-api-credentials"
+import {
+	missingFirmDoconchainCredentialsMessage,
+	resolvePreferredDoconchainApiCredentialsDetailed,
+} from "./resolve-doconchain-api-credentials"
 
 export type DoconchainProjectCreateResult = {
 	uuid: string
@@ -164,20 +170,108 @@ export class DoconchainProjectProvisionService {
 			publicAppUrl: publicAppUrl(),
 		})
 		const devMock = doconchainDevMockOnFailure()
+		const resolved = await resolvePreferredDoconchainApiCredentialsDetailed(args.subOrgIds, {
+			enpEmail: enp.email,
+		})
+		let doconchainApiCreds = resolved.creds
+		if (!doconchainApiCreds && resolved.firmSubOrgIdMissingCreds) {
+			try {
+				doconchainApiCreds = await ensureFirmDoconchainApiCredentials({
+					dc: this.dc,
+					firmSubOrgId: resolved.firmSubOrgIdMissingCreds,
+					enpEmail: enp.email,
+					enpFirstName: enp.firstName,
+					enpLastName: enp.lastName,
+					log: this.log,
+				})
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(`Auto-create firm DocOnChain credentials failed: ${msg.slice(0, 240)}`)
+				// Lead with the ensure failure — outer callers truncate ~240 chars and would
+				// otherwise hide it behind the long Admin paste instructions.
+				throw new Error(
+					`Could not auto-provision DocOnChain API credentials for ${resolved.firmNameMissingCreds?.trim() || "firm"}: ${msg.slice(0, 200)}. ${missingFirmDoconchainCredentialsMessage(resolved.firmNameMissingCreds)}`
+				)
+			}
+		} else if (doconchainApiCreds) {
+			this.log.debug(
+				`DC project create using sub-org API credentials from DB for ${enp.email}`
+			)
+		} else {
+			this.log.warn(
+				`No DocOnChain sub-org API credentials in DB for ${enp.email}; using parent org env credentials`
+			)
+		}
+
+		const firmDcUuid = resolved.firmDoconchainSubOrgUuid?.trim()
+		if (doconchainApiCreds && firmDcUuid) {
+			await ensureEnpMemberOfFirmDoconchainSubOrg({
+				dc: this.dc,
+				firmDoconchainSubOrgUuid: firmDcUuid,
+				enpEmail: enp.email,
+				enpFirstName: enp.firstName,
+				enpLastName: enp.lastName,
+				alsoSearchOrganizationUuids: [
+					resolved.previousDoconchainSubOrgUuid,
+					firmDcUuid,
+				].filter((u): u is string => Boolean(u?.trim())),
+				log: this.log,
+			})
+		}
+
 		const tokenOpts = {
 			allowOrgFallback: false,
 			preferGenerated: true,
 			allowMock: devMock || !this.dc.isConfigured(),
+			...(doconchainApiCreds
+				? {
+						clientKey: doconchainApiCreds.clientKey,
+						clientSecret: doconchainApiCreds.clientSecret,
+					}
+				: {}),
 		}
 		const maxCreateAttempts = 3
 		// One password for the whole create/retry series so DC + our DB never drift across attempts.
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 
+		const mintProvisionToken = async () => {
+			try {
+				return await this.dc.getAccessToken(enp.email, tokenOpts)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				if (
+					doconchainApiCreds &&
+					firmDcUuid &&
+					/user not found/i.test(msg)
+				) {
+					this.log.warn(
+						`Firm-key token mint User not found for ${enp.email}; re-syncing DocOnChain membership and retrying once`
+					)
+					await ensureEnpMemberOfFirmDoconchainSubOrg({
+						dc: this.dc,
+						firmDoconchainSubOrgUuid: firmDcUuid,
+						enpEmail: enp.email,
+						enpFirstName: enp.firstName,
+						enpLastName: enp.lastName,
+						alsoSearchOrganizationUuids: [
+							resolved.previousDoconchainSubOrgUuid,
+							firmDcUuid,
+						].filter((u): u is string => Boolean(u?.trim())),
+						log: this.log,
+					})
+					this.dc.clearTokenCooldownsForEmail(enp.email)
+					this.dc.clearTokenCacheForEmail(enp.email)
+					return this.dc.getAccessToken(enp.email, tokenOpts)
+				}
+				throw e
+			}
+		}
+
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
 			if (attempt > 0) {
 				this.dc.clearTokenCacheForEmail(enp.email)
 			}
-			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
+			const token = await mintProvisionToken()
 			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}

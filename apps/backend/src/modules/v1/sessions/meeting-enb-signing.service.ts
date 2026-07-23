@@ -27,6 +27,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { resolvePreferredDoconchainApiCredentialsForEnpUser } from "@/services/doconchain/resolve-doconchain-api-credentials"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-email"
@@ -1795,7 +1796,12 @@ export class MeetingEnbSigningService {
 			})
 		}
 
-		const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+		const apiCreds = await resolvePreferredDoconchainApiCredentialsForEnpUser(args.apt.enpUserId)
+		const token = await this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+			...(apiCreds ?? {}),
+		})
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid,

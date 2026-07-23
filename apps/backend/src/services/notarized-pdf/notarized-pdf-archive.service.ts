@@ -12,6 +12,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { resolvePreferredDoconchainApiCredentialsForEnpUser } from "@/services/doconchain/resolve-doconchain-api-credentials"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
 import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
@@ -183,13 +184,17 @@ export class NotarizedPdfArchiveService {
 				}
 			} else {
 				try {
-					const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
-					bytes =
-						(await this.dc.fetchNotarizedPdfBytes({
-							token,
-							projectUuid: row.doconchainProjectUuid.trim(),
-							tryVault: true,
-						})) ?? undefined
+					// ENP may not exist on DocOnChain staging — try org operator email too.
+					const tokens = await this.listDoconchainTokenCandidates(row.enpUserId, enp.email)
+					for (const token of tokens) {
+						bytes =
+							(await this.dc.fetchNotarizedPdfBytes({
+								token,
+								projectUuid: row.doconchainProjectUuid.trim(),
+								tryVault: true,
+							})) ?? undefined
+						if (bytes?.length) break
+					}
 				} catch (e) {
 					const msg = e instanceof Error ? e.message : String(e)
 					this.log.debug(
@@ -497,7 +502,7 @@ export class NotarizedPdfArchiveService {
 
 			if (!enp?.email?.trim()) return null
 
-			const tokens = await this.listDoconchainTokenCandidates(enp.email)
+			const tokens = await this.listDoconchainTokenCandidates(enpUserId, enp.email)
 			for (const token of tokens) {
 				try {
 					const certificate = await this.dc.fetchCertificateOfCompletionPdfBytes({
@@ -720,7 +725,7 @@ export class NotarizedPdfArchiveService {
 			.where(eq(enpProfiles.userId, row.enpUserId))
 			.limit(1)
 		if (enp?.email?.trim()) {
-			const tokens = await this.listDoconchainTokenCandidates(enp.email)
+			const tokens = await this.listDoconchainTokenCandidates(row.enpUserId, enp.email)
 			for (const token of tokens) {
 				if (await this.dc.isVaultNotarizedFilePublished({ token, projectUuid })) {
 					ready = true
@@ -745,16 +750,29 @@ export class NotarizedPdfArchiveService {
 		return row ? this.isPreSignedProject(row) : false
 	}
 
-	private async listDoconchainTokenCandidates(enpEmail: string): Promise<string[]> {
+	private async listDoconchainTokenCandidates(
+		enpUserId: string,
+		enpEmail: string
+	): Promise<string[]> {
+		const apiCreds = await resolvePreferredDoconchainApiCredentialsForEnpUser(enpUserId)
 		const emails = [enpEmail.trim()].filter(Boolean)
-		const org = doconchainOrgEmailFallback()?.trim()
-		if (org && !emails.some(e => e.toLowerCase() === org.toLowerCase())) {
-			emails.push(org)
+		// Parent-org operator email only for legacy projects (no firm sub-org keys).
+		if (!apiCreds) {
+			const org = doconchainOrgEmailFallback()?.trim()
+			if (org && !emails.some(e => e.toLowerCase() === org.toLowerCase())) {
+				emails.push(org)
+			}
 		}
 		const tokens: string[] = []
 		for (const email of emails) {
 			try {
-				tokens.push(await this.dc.getAccessToken(email, { allowOrgFallback: false }))
+				tokens.push(
+					await this.dc.getAccessToken(email, {
+						allowOrgFallback: false,
+						preferGenerated: true,
+						...(apiCreds ?? {}),
+					})
+				)
 			} catch {
 				/* try next email */
 			}
@@ -811,7 +829,7 @@ export class NotarizedPdfArchiveService {
 			.limit(1)
 		if (!enp?.email?.trim()) return null
 
-		const tokens = await this.listDoconchainTokenCandidates(enp.email)
+		const tokens = await this.listDoconchainTokenCandidates(row.enpUserId, enp.email)
 		if (!tokens.length) {
 			this.log.warn("Notarized PDF resolve: no DocOnChain token (ENP or org email)")
 			return null

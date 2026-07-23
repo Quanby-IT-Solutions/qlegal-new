@@ -13,6 +13,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { isDoconchainProjectCompleted } from "@/services/doconchain/doconchain-project-details"
+import { resolvePreferredDoconchainApiCredentialsForEnpUser } from "@/services/doconchain/resolve-doconchain-api-credentials"
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
@@ -160,7 +161,29 @@ export class NotarizedPdfDeliveryService {
 			)
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		const apiCreds = await resolvePreferredDoconchainApiCredentialsForEnpUser(row.enpUserId)
+		const token = await this.dc
+			.getAccessToken(enp.email, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+				...(apiCreds ?? {}),
+			})
+			.catch(e => {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (
+				/user not found/i.test(msg) ||
+				/\b429\b/.test(msg) ||
+				/rate limited/i.test(msg) ||
+				/cooling down/i.test(msg)
+			) {
+				this.log.warn(
+					`Notarized PDF delivery aborted (DocOnChain token unavailable) project=${projectId}: ${msg.slice(0, 160)}`
+				)
+				return null
+			}
+			throw e
+		})
+		if (!token) return "abort"
 		const pdfBytes = await this.dc.fetchNotarizedPdfBytes({
 			token,
 			projectUuid,
@@ -279,6 +302,7 @@ export class NotarizedPdfDeliveryService {
 	private async isSigningComplete(
 		row: {
 			id: string
+			enpUserId: string
 			status: string
 			appointmentId: string | null
 			documentFileObjectId: string
@@ -312,7 +336,12 @@ export class NotarizedPdfDeliveryService {
 		if (!checkDoconchainStatus) return false
 
 		try {
-			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
+			const apiCreds = await resolvePreferredDoconchainApiCredentialsForEnpUser(row.enpUserId)
+			const token = await this.dc.getAccessToken(enpEmail, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+				...(apiCreds ?? {}),
+			})
 			const details = await this.dc.getProjectDetails({ token, projectUuid })
 			return Boolean(details && isDoconchainProjectCompleted(details))
 		} catch {

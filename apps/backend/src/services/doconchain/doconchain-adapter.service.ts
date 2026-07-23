@@ -157,6 +157,18 @@ export class DoconchainAdapterService {
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
+	/**
+	 * Hard cooldown after User not found / repeated mint failures — stops registry/PDF/poll
+	 * loops from re-hitting DocOnChain every few hundred ms.
+	 */
+	private readonly tokenHardFailUntil = new Map<string, number>()
+	/** Coalesce parallel mint calls for the same email+credentials. */
+	private readonly tokenMintInflight = new Map<
+		string,
+		Promise<{ token: string } | { failure: string }>
+	>()
+	/** Throttle identical token-failure warn lines. */
+	private readonly tokenFailLogAt = new Map<string, number>()
 	private readonly meetingNotarizedPdfCache = new Map<string, MeetingNotarizedPdfCacheEntry>()
 	/** Throttle repeated vault diagnostic lines (same key, 60s). */
 	private readonly vaultDiagLogAt = new Map<string, number>()
@@ -174,6 +186,14 @@ export class DoconchainAdapterService {
 		if (env.DOCONCHAIN_VERBOSE_LOGS === "true") {
 			this.log.debug(message)
 		}
+	}
+
+	private logTokenFailOnce(cacheKey: string, message: string): void {
+		const now = Date.now()
+		const last = this.tokenFailLogAt.get(cacheKey) ?? 0
+		if (now - last < 30_000) return
+		this.tokenFailLogAt.set(cacheKey, now)
+		this.log.warn(message)
 	}
 
 	private logVaultDiagOnce(key: string, message: string, level: "debug" | "warn" = "debug"): void {
@@ -202,9 +222,25 @@ export class DoconchainAdapterService {
 	}
 
 	clearTokenCacheForEmail(email: string): void {
-		const key = email.toLowerCase().trim()
-		this.tokenCache.delete(key)
-		this.tokenRateLimitUntil.delete(key)
+		const prefix = `${email.toLowerCase().trim()}::`
+		for (const key of this.tokenCache.keys()) {
+			if (key === email.toLowerCase().trim() || key.startsWith(prefix)) {
+				this.tokenCache.delete(key)
+				// Keep rate-limit + hard-fail cooldowns — clearing them re-spams /generate/token.
+			}
+		}
+	}
+
+	/** Clear mint cooldowns for an email (admin/debug only — not used on normal plot/sign). */
+	clearTokenCooldownsForEmail(email: string): void {
+		const prefix = `${email.toLowerCase().trim()}::`
+		for (const key of [...this.tokenRateLimitUntil.keys(), ...this.tokenHardFailUntil.keys()]) {
+			if (key === email.toLowerCase().trim() || key.startsWith(prefix)) {
+				this.tokenRateLimitUntil.delete(key)
+				this.tokenHardFailUntil.delete(key)
+				this.tokenFailLogAt.delete(key)
+			}
+		}
 	}
 
 	private sleepMs(ms: number): Promise<void> {
@@ -310,87 +346,139 @@ export class DoconchainAdapterService {
 		clientKey: string,
 		clientSecret: string
 	): Promise<{ token: string } | { failure: string }> {
-		const cacheKey = email.toLowerCase()
+		const credFp = createHash("sha256")
+			.update(`${clientKey}\0${clientSecret}`)
+			.digest("hex")
+			.slice(0, 12)
+		const cacheKey = `${email.toLowerCase()}::${credFp}`
+
+		const inflight = this.tokenMintInflight.get(cacheKey)
+		if (inflight) return inflight
+
+		const work = this.mintAndCacheTokenForEmailUncoalesced(
+			email,
+			baseUrl,
+			clientKey,
+			clientSecret,
+			cacheKey
+		)
+		this.tokenMintInflight.set(cacheKey, work)
+		try {
+			return await work
+		} finally {
+			if (this.tokenMintInflight.get(cacheKey) === work) {
+				this.tokenMintInflight.delete(cacheKey)
+			}
+		}
+	}
+
+	private async mintAndCacheTokenForEmailUncoalesced(
+		email: string,
+		baseUrl: string,
+		clientKey: string,
+		clientSecret: string,
+		cacheKey: string
+	): Promise<{ token: string } | { failure: string }> {
 		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
 		const now = Date.now()
 		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
+		const hardFailUntil = this.tokenHardFailUntil.get(cacheKey) ?? 0
 		const rateLimited = now < rateLimitUntil
+		const hardFailed = now < hardFailUntil
 		const cached = this.tokenCache.get(cacheKey)
 
-		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
+		if (this.cachedTokenStillValid(cached, now, { rateLimited: rateLimited || hardFailed })) {
 			return { token: cached.token }
 		}
 
-		if (rateLimited && !cached) {
-			const waitMs = Math.min(rateLimitUntil - now, 60_000)
-			if (waitMs > 0) {
-				this.logDcVerbose(`DC token waiting ${waitMs}ms for rate-limit cooldown (${email})`)
-				await this.sleepMs(waitMs)
-			}
-		}
-
-		for (let attempt = 0; attempt < 2; attempt++) {
-			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
-			if (result.ok) {
-				const expMs = parseJwtExpMs(result.token) ?? Date.now() + 300_000
-				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
-				this.tokenRateLimitUntil.delete(cacheKey)
-
-				if (this.logSensitiveEnabled()) {
-					this.log.warn(
-						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
-					)
-				} else {
-					this.logDcVerbose(
-						`DC token minted email=${email} token=${this.formatBearerForLogs(result.token)}`
-					)
-				}
-				return { token: result.token }
-			}
-
-			if (result.status === 429) {
-				const retryMs = this.parseDoconchainRetryAfterMs(429, result.json)
-				this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
-				const cachedAfter429 = this.tokenCache.get(cacheKey)
-				if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
-					this.log.warn(
-						`DC token rate limited for ${email}; reusing cached token (${Math.ceil(retryMs / 1000)}s cooldown)`
-					)
-					return { token: cachedAfter429.token }
-				}
-				if (attempt === 0) {
-					this.log.warn(
-						`DC token rate limited for ${email}; waiting ${Math.ceil(retryMs / 1000)}s before retry`
-					)
-					await this.sleepMs(retryMs)
-					continue
-				}
-				return {
-					failure: `${email}: 429 ${result.raw.slice(0, 200)}`,
-				}
-			}
-
+		if (hardFailed && !cached) {
+			const waitSec = Math.max(1, Math.ceil((hardFailUntil - now) / 1000))
+			this.logTokenFailOnce(
+				cacheKey,
+				`DC token cooldown for ${email}; skipping mint (${waitSec}s left)`
+			)
 			return {
-				failure: `${email}: ${result.status} ${result.raw.slice(0, 200)}`,
+				failure: `${email}: token mint cooling down; retry after ${waitSec}s`,
 			}
 		}
 
-		return { failure: `${email}: token mint failed after rate-limit retry` }
+		if (rateLimited && !cached) {
+			const waitSec = Math.max(1, Math.ceil((rateLimitUntil - now) / 1000))
+			this.logTokenFailOnce(
+				cacheKey,
+				`DC token rate limited for ${email}; skipping mint (${waitSec}s left)`
+			)
+			return {
+				failure: `${email}: 429 rate limited; retry after ${waitSec}s`,
+			}
+		}
+
+		const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
+		if (result.ok) {
+			const expMs = parseJwtExpMs(result.token) ?? Date.now() + 300_000
+			this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
+			this.tokenRateLimitUntil.delete(cacheKey)
+			this.tokenHardFailUntil.delete(cacheKey)
+
+			if (this.logSensitiveEnabled()) {
+				this.log.warn(
+					`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+				)
+			} else {
+				this.logDcVerbose(
+					`DC token minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+				)
+			}
+			return { token: result.token }
+		}
+
+		if (result.status === 429) {
+			const retryMs = this.parseDoconchainRetryAfterMs(429, result.json)
+			this.tokenRateLimitUntil.set(cacheKey, Date.now() + retryMs)
+			const cachedAfter429 = this.tokenCache.get(cacheKey)
+			if (cachedAfter429 && Date.now() < cachedAfter429.expiresAtMs) {
+				this.logTokenFailOnce(
+					cacheKey,
+					`DC token rate limited for ${email}; reusing cached token (${Math.ceil(retryMs / 1000)}s cooldown)`
+				)
+				return { token: cachedAfter429.token }
+			}
+			this.logTokenFailOnce(
+				cacheKey,
+				`DC token rate limited for ${email}; failing fast (${Math.ceil(retryMs / 1000)}s cooldown)`
+			)
+			return {
+				failure: `${email}: 429 ${result.raw.slice(0, 200)}`,
+			}
+		}
+
+		const failureBody = result.raw.slice(0, 200)
+		if (result.status === 400 && /user not found/i.test(failureBody)) {
+			// 5 minutes — User not found won't fix itself from poll spam.
+			this.tokenHardFailUntil.set(cacheKey, Date.now() + 5 * 60_000)
+		} else if (result.status >= 400) {
+			this.tokenHardFailUntil.set(cacheKey, Date.now() + 60_000)
+		}
+
+		this.logTokenFailOnce(
+			cacheKey,
+			`DC token failed for ${email}: ${result.status} ${failureBody}`
+		)
+		return {
+			failure: `${email}: ${result.status} ${failureBody}`,
+		}
 	}
 
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * **Main org only (this service):** tokens are minted with `DOCONCHAIN_CLIENT_KEY` + `DOCONCHAIN_CLIENT_SECRET` via
-	 * `POST …/api/v2/generate/token` and the given `email`. There is **no** alternate DocOnChain “sub-org client key” path here
-	 * (Quanby sub-orgs in Postgres are for tenancy/files, not DC JWT issuance).
+	 * Tokens are minted via `POST …/api/v2/generate/token` with `client_key` + `client_secret` + `email`.
+	 * Prefer firm sub-org credentials (`options.clientKey` / `clientSecret` from create-sub-org response)
+	 * when provided; otherwise use parent `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET`.
 	 *
 	 * If `DOCONCHAIN_API_TOKEN` is set, it is returned as-is unless `DOCONCHAIN_FORCE_GENERATED_TOKEN=true` — then generation
 	 * runs anyway. A static token must belong to the **same DC user** as the vault/project owner or `GET /vault/items/...`
 	 * returns **401** (`E_UNAUTHORIZED_ACCESS`).
-	 *
-	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email` (ENP then optional org
-	 * fallback from {@link doconchainOrgEmailFallback}).
 	 */
 	async getAccessToken(
 		enpEmail: string,
@@ -399,6 +487,9 @@ export class DoconchainAdapterService {
 			allowOrgFallback?: boolean
 			/** Mint a per-ENP JWT instead of returning `DOCONCHAIN_API_TOKEN` (required for sign-link generate on ENP-owned projects). */
 			preferGenerated?: boolean
+			/** DocOnChain sub-org API credentials (from create-sub-org `data.client_key` / `client_secret`). */
+			clientKey?: string
+			clientSecret?: string
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
@@ -409,12 +500,12 @@ export class DoconchainAdapterService {
 		if (staticToken && !forceGenerated && !preferGenerated) return staticToken
 
 		const baseUrl = env.DOCONCHAIN_API_URL
-		const clientKey = env.DOCONCHAIN_CLIENT_KEY
-		const clientSecret = env.DOCONCHAIN_CLIENT_SECRET
+		const clientKey = options?.clientKey?.trim() || env.DOCONCHAIN_CLIENT_KEY
+		const clientSecret = options?.clientSecret?.trim() || env.DOCONCHAIN_CLIENT_SECRET
 		if (!baseUrl || !clientKey || !clientSecret) {
 			if (!allowMock) {
 				throw new Error(
-					"DOCONCHAIN is not configured. Set DOCONCHAIN_API_URL, DOCONCHAIN_CLIENT_KEY, and DOCONCHAIN_CLIENT_SECRET."
+					"DOCONCHAIN is not configured. Set DOCONCHAIN_API_URL, DOCONCHAIN_CLIENT_KEY, and DOCONCHAIN_CLIENT_SECRET (or store sub-org API credentials)."
 				)
 			}
 			return `mock_dc_token_${createHash("sha256").update(enpEmail).digest("hex").slice(0, 32)}`
@@ -435,7 +526,7 @@ export class DoconchainAdapterService {
 				return minted.token
 			}
 			lastTokenFailure = minted.failure
-			this.log.warn(`DC token failed for ${email}: ${minted.failure.replace(/^[^:]+:\s*/, "")}`)
+			// mintAndCacheTokenForEmail already throttles warn logs — don't spam again here.
 		}
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
@@ -698,6 +789,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) {
 			throw new Error("DocOnChain credentials are not configured.")
@@ -764,6 +856,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) {
 			throw new Error("DocOnChain credentials are not configured.")
@@ -806,9 +899,13 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Find a DocOnChain member id by email, preferring the configured parent org
-	 * (users are auto-joined there on Quanby register/login).
+	 * (users are auto-joined there on Quanby register/login), then optional extra orgs
+	 * (e.g. a previous firm sub-org UUID after API keys were recreated).
 	 */
-	async findOrganizationMemberIdByEmail(email: string): Promise<string | null> {
+	async findOrganizationMemberIdByEmail(
+		email: string,
+		opts?: { alsoSearchOrganizationUuids?: string[] }
+	): Promise<string | null> {
 		const want = email.trim().toLowerCase()
 		if (!want) return null
 
@@ -819,6 +916,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) return null
 
@@ -875,6 +973,16 @@ export class DoconchainAdapterService {
 			}
 		}
 
+		for (const uuid of [...new Set((opts?.alsoSearchOrganizationUuids ?? []).map(u => u.trim()).filter(Boolean))]) {
+			try {
+				const members = await this.listSubOrganizationMembers(uuid)
+				const hit = members.find(m => m.email.trim().toLowerCase() === want)
+				if (hit?.id) return hit.id
+			} catch {
+				/* try next uuid */
+			}
+		}
+
 		return null
 	}
 
@@ -888,11 +996,15 @@ export class DoconchainAdapterService {
 		lastName: string
 		role: string
 		organizationId: string
+		/** Extra DocOnChain org UUIDs to search when locating an existing member to move. */
+		alsoSearchOrganizationUuids?: string[]
 	}): Promise<{ message: string | null; action: "moved" | "joined" | "invited" }> {
 		const email = input.email.trim().toLowerCase()
 
 		// Quanby users are auto-joined to the parent org on register/login — move them in.
-		const existingMemberId = await this.findOrganizationMemberIdByEmail(email)
+		const existingMemberId = await this.findOrganizationMemberIdByEmail(email, {
+			alsoSearchOrganizationUuids: input.alsoSearchOrganizationUuids,
+		})
 		if (existingMemberId) {
 			const moved = await this.moveOrganizationMember({
 				memberId: existingMemberId,
@@ -914,6 +1026,7 @@ export class DoconchainAdapterService {
 			const token = await this.getAccessToken(orgEmail, {
 				allowMock: false,
 				allowOrgFallback: true,
+				preferGenerated: true,
 			})
 			if (!token.startsWith("mock_dc_token_")) {
 				try {
@@ -990,7 +1103,7 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * GET /api/v2/sub-organizations/{uuid}/members?user_type=ENTERPRISE_API
+	 * List members for a DocOnChain sub-org (UUID). Tries several ENTERPRISE_API shapes.
 	 */
 	async listSubOrganizationMembers(subOrganizationUuid: string): Promise<
 		Array<{
@@ -1011,38 +1124,79 @@ export class DoconchainAdapterService {
 		}
 
 		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
-		const token = await this.getAccessToken(orgEmail, {
+		const tokenPromise = this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
+		let token: string
+		try {
+			token = await Promise.race([
+				tokenPromise,
+				new Promise<string>((_, reject) =>
+					setTimeout(() => reject(new Error("DocOnChain token timed out after 20s")), 20_000)
+				),
+			])
+		} catch (e) {
+			void tokenPromise.then(
+				() => undefined,
+				() => undefined
+			)
+			throw e
+		}
 		if (token.startsWith("mock_dc_token_")) {
 			throw new Error("DocOnChain credentials are not configured.")
 		}
 
 		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
-		const res = await fetch(
+		const headers = {
+			Authorization: `Bearer ${token}`,
+			"user-token": token,
+			Accept: "application/json",
+		}
+
+		const urls = [
+			`${apiV2}/organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`,
 			`${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`,
-			{
-				headers: {
-					Authorization: `Bearer ${token}`,
-					"user-token": token,
-					Accept: "application/json",
-				},
+		]
+
+		const errors: string[] = []
+		for (const url of urls) {
+			const res = await this.fetchDoconchainJson(url, headers, 15_000)
+			if (!res.ok) {
+				errors.push(res.error ? res.error : `HTTP ${res.status}`)
+				continue
 			}
+			try {
+				return this.parseSubOrganizationMembersPayload(JSON.parse(res.text) as unknown)
+			} catch {
+				errors.push("invalid JSON")
+			}
+		}
+
+		// Last resort: numeric org id lookup (extra DocOnChain round-trip).
+		const numericId = await this.resolveOrganizationNumericIdByUuid(uuid).catch(() => null)
+		if (numericId) {
+			for (const url of [
+				`${apiV2}/organizations/${encodeURIComponent(numericId)}/members?user_type=ENTERPRISE_API`,
+				`${apiV2}/organization/members?user_type=ENTERPRISE_API&organization_id=${encodeURIComponent(numericId)}`,
+			]) {
+				const res = await this.fetchDoconchainJson(url, headers, 15_000)
+				if (!res.ok) {
+					errors.push(res.error ? res.error : `HTTP ${res.status}`)
+					continue
+				}
+				try {
+					return this.parseSubOrganizationMembersPayload(JSON.parse(res.text) as unknown)
+				} catch {
+					errors.push("invalid JSON")
+				}
+			}
+		}
+
+		throw new Error(
+			`DocOnChain list members failed for ${uuid.slice(0, 8)}… (${errors.slice(0, 3).join("; ") || "no response"})`
 		)
-		const text = await res.text()
-		if (!res.ok) {
-			throw new Error(`DocOnChain list members HTTP ${res.status}: ${text.slice(0, 300)}`)
-		}
-
-		let json: unknown
-		try {
-			json = JSON.parse(text) as unknown
-		} catch {
-			throw new Error("DocOnChain list members returned invalid JSON.")
-		}
-
-		return this.parseSubOrganizationMembersPayload(json)
 	}
 
 	private parseSubOrganizationMembersPayload(root: unknown): Array<{
@@ -1149,6 +1303,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) return null
 
@@ -4525,6 +4680,22 @@ export class DoconchainAdapterService {
 		return parseDoconchainUserUuidFromToken(token)
 	}
 
+	private readDoconchainCreditNumber(row: Record<string, unknown>, kind: "total" | "remaining" | "used"): number {
+		const keys =
+			kind === "total"
+				? ["total_credits", "totalCredits", "credits", "credit"]
+				: kind === "remaining"
+					? ["remaining_credits", "remainingCredits", "available_credits", "availableCredits", "balance"]
+					: ["used_credits", "usedCredits", "used"]
+		for (const key of keys) {
+			const raw = row[key]
+			if (raw == null || raw === "") continue
+			const n = typeof raw === "number" ? raw : Number(String(raw).replace(/,/g, ""))
+			if (Number.isFinite(n)) return n
+		}
+		return Number.NaN
+	}
+
 	/**
 	 * Resolve parent org credit fields + nested sub-org balances from DocOnChain payloads.
 	 */
@@ -4549,9 +4720,7 @@ export class DoconchainAdapterService {
 				(item): item is Record<string, unknown> => Boolean(item) && typeof item === "object"
 			)
 			row =
-				(preferUuid
-					? rows.find(r => String(r.uuid ?? "") === preferUuid)
-					: undefined) ??
+				(preferUuid ? rows.find(r => String(r.uuid ?? "") === preferUuid) : undefined) ??
 				(preferId ? rows.find(r => String(r.id ?? "") === preferId) : undefined) ??
 				rows[0] ??
 				null
@@ -4562,19 +4731,17 @@ export class DoconchainAdapterService {
 		}
 		if (!row) return null
 
-		const total = Number(row.total_credits ?? row.totalCredits ?? 0)
-		const remaining = Number(row.remaining_credits ?? row.remainingCredits ?? 0)
-		let used = Number(row.used_credits ?? row.usedCredits)
+		const total = this.readDoconchainCreditNumber(row, "total")
+		const remaining = this.readDoconchainCreditNumber(row, "remaining")
+		let used = this.readDoconchainCreditNumber(row, "used")
 		if (!Number.isFinite(used)) {
 			used =
-				Number.isFinite(total) && Number.isFinite(remaining)
-					? Math.max(0, total - remaining)
-					: 0
+				Number.isFinite(total) && Number.isFinite(remaining) ? Math.max(0, total - remaining) : 0
 		}
 
 		if (!Number.isFinite(total) && !Number.isFinite(remaining)) return null
 
-		const nested = row.sub_organizations ?? row.subOrganizations
+		const nested = row.sub_organizations ?? row.subOrganizations ?? row.sub_orgs ?? row.subOrgs
 		const subOrganizations: Array<{
 			uuid: string
 			name?: string
@@ -4593,8 +4760,8 @@ export class DoconchainAdapterService {
 							? String(uuidRaw)
 							: ""
 				if (!uuid) continue
-				const subTotal = Number(sub.total_credits ?? sub.totalCredits ?? 0)
-				const subRemaining = Number(sub.remaining_credits ?? sub.remainingCredits ?? 0)
+				const subTotal = this.readDoconchainCreditNumber(sub, "total")
+				const subRemaining = this.readDoconchainCreditNumber(sub, "remaining")
 				subOrganizations.push({
 					uuid,
 					name: typeof sub.name === "string" ? sub.name : undefined,
@@ -4611,6 +4778,31 @@ export class DoconchainAdapterService {
 			usedCredits: Math.max(0, Math.floor(used)),
 			remainingCredits: Number.isFinite(remaining) ? Math.max(0, Math.floor(remaining)) : 0,
 			subOrganizations,
+		}
+	}
+
+	private async fetchDoconchainJson(
+		url: string,
+		headers: Record<string, string>,
+		timeoutMs = 15_000
+	): Promise<{ ok: boolean; status: number; text: string; error?: string }> {
+		const controller = new AbortController()
+		const timer = setTimeout(() => controller.abort(), timeoutMs)
+		try {
+			const res = await fetch(url, { headers, signal: controller.signal })
+			const text = await res.text()
+			return { ok: res.ok, status: res.status, text }
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			const aborted = controller.signal.aborted || /abort/i.test(msg)
+			return {
+				ok: false,
+				status: 0,
+				text: "",
+				error: aborted ? `timeout after ${timeoutMs}ms` : msg.slice(0, 200),
+			}
+		} finally {
+			clearTimeout(timer)
 		}
 	}
 
@@ -4653,10 +4845,22 @@ export class DoconchainAdapterService {
 
 		try {
 			const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
-			const token = await this.getAccessToken(orgEmail, {
-				allowMock: false,
-				allowOrgFallback: true,
-			})
+			const mintOrgToken = async () => {
+				this.clearTokenCacheForEmail(orgEmail)
+				return this.getAccessToken(orgEmail, {
+					allowMock: false,
+					allowOrgFallback: true,
+					// Always mint — a stale DOCONCHAIN_API_TOKEN in the process env causes 401 on credits/orgs.
+					preferGenerated: true,
+				})
+			}
+
+			let token = await Promise.race([
+				mintOrgToken(),
+				new Promise<string>((_, reject) =>
+					setTimeout(() => reject(new Error("DocOnChain token timed out after 20s")), 20_000)
+				),
+			])
 			if (token.startsWith("mock_dc_token_")) {
 				return {
 					...empty,
@@ -4666,46 +4870,54 @@ export class DoconchainAdapterService {
 			}
 
 			const apiV2 = this.doconchainApiV2Prefix(baseUrl)
-			const headers = {
-				Authorization: `Bearer ${token}`,
+			const headersFor = (bearer: string) => ({
+				Authorization: `Bearer ${bearer}`,
+				"user-token": bearer,
 				Accept: "application/json",
+			})
+
+			let [creditsRes, orgsRes] = await Promise.all([
+				this.fetchDoconchainJson(`${apiV2}/organizations/credits`, headersFor(token)),
+				this.fetchDoconchainJson(`${apiV2}/organizations`, headersFor(token)),
+			])
+
+			if (creditsRes.status === 401 || orgsRes.status === 401) {
+				this.log.warn(
+					"DocOnChain parent credits/orgs returned 401; reminting org token and retrying once"
+				)
+				token = await mintOrgToken()
+				if (!token.startsWith("mock_dc_token_")) {
+					;[creditsRes, orgsRes] = await Promise.all([
+						this.fetchDoconchainJson(`${apiV2}/organizations/credits`, headersFor(token)),
+						this.fetchDoconchainJson(`${apiV2}/organizations`, headersFor(token)),
+					])
+				}
 			}
 
-			const [creditsRes, orgsRes] = await Promise.all([
-				fetch(`${apiV2}/organizations/credits`, { headers }),
-				fetch(`${apiV2}/organizations`, { headers }),
-			])
-			const [creditsText, orgsText] = await Promise.all([creditsRes.text(), orgsRes.text()])
-
-			let parent = empty
-			let fromCredits: {
-				totalCredits: number
-				usedCredits: number
-				remainingCredits: number
-				subOrganizations: Array<{
-					uuid: string
-					name?: string
-					totalCredits: number
-					remainingCredits: number
-				}>
-			} | null = null
-			let fromOrgs: typeof fromCredits = null
+			type ParsedOrgCredits = NonNullable<
+				ReturnType<DoconchainAdapterService["parseDoconchainOrgCreditsPayload"]>
+			>
+			let fromCredits: ParsedOrgCredits | null = null
+			let fromOrgs: ParsedOrgCredits | null = null
 
 			if (creditsRes.ok) {
 				try {
-					fromCredits = this.parseDoconchainOrgCreditsPayload(JSON.parse(creditsText) as unknown)
+					fromCredits = this.parseDoconchainOrgCreditsPayload(
+						JSON.parse(creditsRes.text) as unknown
+					)
 				} catch {
 					/* ignore */
 				}
 			}
 			if (orgsRes.ok) {
 				try {
-					fromOrgs = this.parseDoconchainOrgCreditsPayload(JSON.parse(orgsText) as unknown)
+					fromOrgs = this.parseDoconchainOrgCreditsPayload(JSON.parse(orgsRes.text) as unknown)
 				} catch {
 					/* ignore */
 				}
 			}
 
+			let parent = empty
 			if (fromCredits && (fromCredits.totalCredits > 0 || fromCredits.remainingCredits > 0)) {
 				parent = {
 					totalCredits: fromCredits.totalCredits,
@@ -4729,16 +4941,27 @@ export class DoconchainAdapterService {
 				}
 			}
 
-			// Org list is the authoritative source for nested sub-org balances.
 			if (fromOrgs && fromOrgs.subOrganizations.length > 0) {
 				parent = { ...parent, subOrganizations: fromOrgs.subOrganizations }
 			}
 
 			if (!fromCredits && !fromOrgs) {
+				const parts = [
+					creditsRes.ok
+						? "credits parse failed"
+						: creditsRes.error
+							? `credits ${creditsRes.error}`
+							: `credits HTTP ${creditsRes.status}`,
+					orgsRes.ok
+						? "organizations parse failed"
+						: orgsRes.error
+							? `organizations ${orgsRes.error}`
+							: `organizations HTTP ${orgsRes.status}`,
+				]
 				return {
 					...empty,
 					configured: true,
-					error: `DocOnChain credits HTTP ${creditsRes.status}; organizations HTTP ${orgsRes.status}`,
+					error: `DocOnChain ${parts.join("; ")}`,
 				}
 			}
 
@@ -4755,13 +4978,20 @@ export class DoconchainAdapterService {
 
 	/**
 	 * POST /api/v2/organizations/sub?user_type=ENTERPRISE_API — create DocOnChain sub-org.
+	 * Optional `photo` is branding for emails / signing page (multipart file field).
 	 */
 	async createSubOrganization(input: {
 		name: string
 		address: string
 		subOrganizationTypeName: string
 		organizationUuid: string
-	}): Promise<{ id: string; name: string }> {
+		photo?: { base64: string; fileName: string; mimeType: string }
+	}): Promise<{
+		id: string
+		name: string
+		clientKey: string | null
+		clientSecret: string | null
+	}> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
 		if (!baseUrl) {
 			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
@@ -4770,6 +5000,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) {
 			throw new Error("DocOnChain credentials are not configured.")
@@ -4782,6 +5013,15 @@ export class DoconchainAdapterService {
 		form.set("address", input.address)
 		form.set("sub_organization_type_name", input.subOrganizationTypeName)
 		form.set("organization_uuid", input.organizationUuid)
+
+		if (input.photo) {
+			const decoded = this.decodeDoconchainSubOrgPhoto(input.photo)
+			form.append(
+				"photo",
+				new Blob([Uint8Array.from(decoded.bytes)], { type: decoded.mimeType }),
+				decoded.fileName
+			)
+		}
 
 		const res = await fetch(url, {
 			method: "POST",
@@ -4809,7 +5049,74 @@ export class DoconchainAdapterService {
 				`DocOnChain create sub-org response missing id/uuid: ${text.slice(0, 400)}`
 			)
 		}
-		return { id: extracted.id, name: extracted.name ?? input.name }
+		const apiCreds = this.extractDoconchainSubOrgApiCredentials(json)
+		return {
+			id: extracted.id,
+			name: extracted.name ?? input.name,
+			clientKey: apiCreds.clientKey,
+			clientSecret: apiCreds.clientSecret,
+		}
+	}
+
+	/** Decode optional branding photo for DocOnChain create-sub-org multipart `photo`. */
+	private decodeDoconchainSubOrgPhoto(photo: {
+		base64: string
+		fileName: string
+		mimeType: string
+	}): { bytes: Buffer; fileName: string; mimeType: string } {
+		const raw = photo.base64.trim()
+		const dataUrl = /^data:([^;]+);base64,(.+)$/i.exec(raw)
+		const mimeType = (dataUrl?.[1] ?? photo.mimeType).trim() || "image/png"
+		const b64 = (dataUrl?.[2] ?? raw).replace(/\s+/g, "")
+		let bytes: Buffer
+		try {
+			bytes = Buffer.from(b64, "base64")
+		} catch {
+			throw new Error("Invalid photo encoding (expected base64).")
+		}
+		if (bytes.length === 0) {
+			throw new Error("Photo file is empty.")
+		}
+		const maxBytes = 5 * 1024 * 1024
+		if (bytes.length > maxBytes) {
+			throw new Error("Photo must be 5MB or smaller.")
+		}
+		const fileName =
+			photo.fileName.trim().replace(/[^\w.\- ()[\]]+/g, "_").slice(0, 200) || "logo.png"
+		return { bytes, fileName, mimeType }
+	}
+
+	/** Pull `client_key` / `client_secret` from create-sub-org response (`data.client_*`). */
+	private extractDoconchainSubOrgApiCredentials(json: unknown): {
+		clientKey: string | null
+		clientSecret: string | null
+	} {
+		const asRecord = (v: unknown): Record<string, unknown> | null =>
+			v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+
+		const pickFrom = (row: Record<string, unknown> | null) => {
+			if (!row) return { clientKey: null as string | null, clientSecret: null as string | null }
+			const keyRaw =
+				row.client_key ?? row.clientKey ?? row.api_client_key ?? row.apiClientKey
+			const secretRaw =
+				row.client_secret ??
+				row.clientSecret ??
+				row.api_client_secret ??
+				row.apiClientSecret
+			const clientKey = typeof keyRaw === "string" && keyRaw.trim() ? keyRaw.trim() : null
+			const clientSecret =
+				typeof secretRaw === "string" && secretRaw.trim() ? secretRaw.trim() : null
+			return { clientKey, clientSecret }
+		}
+
+		const root = asRecord(json)
+		const data = asRecord(root?.data)
+		const nested = asRecord(data?.organization) ?? asRecord(data?.sub_organization) ?? asRecord(data?.subOrganization)
+		for (const row of [data, nested, root]) {
+			const hit = pickFrom(row)
+			if (hit.clientKey && hit.clientSecret) return hit
+		}
+		return { clientKey: null, clientSecret: null }
 	}
 
 	/** Pull sub-org uuid/id from common DocOnChain create/list response shapes. */
@@ -4926,6 +5233,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) {
 			throw new Error("DocOnChain credentials are not configured.")
@@ -5002,6 +5310,7 @@ export class DoconchainAdapterService {
 		const token = await this.getAccessToken(orgEmail, {
 			allowMock: false,
 			allowOrgFallback: true,
+			preferGenerated: true,
 		})
 		if (token.startsWith("mock_dc_token_")) {
 			throw new Error("DocOnChain credentials are not configured.")

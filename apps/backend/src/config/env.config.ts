@@ -207,6 +207,13 @@ export const env = createEnv({
 		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: z.enum(["true", "false"]).optional(),
 
 		/**
+		 * Comma-separated user emails that skip session/hearing liveness in development
+		 * (lobby status, join gates, presence). Never enable in production traffic.
+		 * Example: `mavismontesor@gmail.com,07101471@dwc-legazpi.edu`
+		 */
+		SESSION_DEV_LIVENESS_BYPASS_EMAILS: z.string().optional(),
+
+		/**
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
@@ -239,6 +246,11 @@ export const env = createEnv({
 		 * Required for `POST /api/v2/organizations/sub` — numeric `DOCONCHAIN_ORGANIZATION_ID` is not accepted.
 		 */
 		DOCONCHAIN_ORGANIZATION_UUID: z.string().uuid().optional(),
+		/**
+		 * Address used when auto-creating a DocOnChain sub-org to obtain missing
+		 * `client_key` / `client_secret` for a firm (create-sub-org requires address).
+		 */
+		DOCONCHAIN_SUBORG_DEFAULT_ADDRESS: z.string().min(1).max(500).optional(),
 		/** Role to assign when auto-joining users into the Doconchain organization. */
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */

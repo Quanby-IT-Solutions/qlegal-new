@@ -48,6 +48,11 @@ import {
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import {
+	resolvePreferredDoconchainApiCredentials,
+	resolvePreferredDoconchainApiCredentialsForEnpUser,
+	type DoconchainApiCredentials,
+} from "@/services/doconchain/resolve-doconchain-api-credentials"
+import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
@@ -130,9 +135,14 @@ export class MeetingSignersService {
 
 	private async meetingDoconchainProjectNeedsPlotRecreate(
 		projectUuid: string,
-		enpEmail: string
+		enpEmail: string,
+		apiCreds?: { clientKey: string; clientSecret: string } | null
 	): Promise<boolean> {
-		return doconchainProjectPlotLinkNeedsRecreate(this.dc, { projectUuid, enpEmail })
+		return doconchainProjectPlotLinkNeedsRecreate(this.dc, {
+			projectUuid,
+			enpEmail,
+			...(apiCreds ?? {}),
+		})
 	}
 
 	private scheduleProgressiveEnbSync(appointmentId: string, documentFileObjectId: string) {
@@ -661,7 +671,8 @@ export class MeetingSignersService {
 		if (!enp?.email) return null
 
 		try {
-			const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+			const apiCreds = await this.resolveDoconchainApiCredsForEnp(enpUserId)
+			const token = await this.getDoconchainTokenForEnp(enp.email, apiCreds)
 
 			let url = await this.dc.fetchSignedPdfUrlFromProjectFast({ token, projectUuid })
 			if (!url?.startsWith("http")) {
@@ -717,10 +728,8 @@ export class MeetingSignersService {
 		}
 
 		try {
-			const token = await this.dc.getAccessToken(enpEmail, {
-				allowOrgFallback: false,
-				preferGenerated: true,
-			})
+			const apiCreds = await this.resolveDoconchainApiCredsForEnp(enpUserId)
+			const token = await this.getDoconchainTokenForEnp(enpEmail, apiCreds)
 			const details = await this.dc.getProjectDetails({ token, projectUuid })
 			if (!details?.signers.length) return false
 
@@ -1368,20 +1377,24 @@ export class MeetingSignersService {
 			}
 
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				const apiCreds = await this.resolveDoconchainApiCredsForEnp(apt.enpUserId)
 				await this.ensurePresignedEnpOnDoconchainProject({
 					enpUserId: apt.enpUserId,
 					projectUuid,
 					enpEmail: enp.email,
+					apiCreds,
 				})
 				// Plot is already asserted complete — never mint edit-draft (DC "already been sent").
 				const link = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
 					afterPlotComplete: true,
+					...(apiCreds ?? {}),
 				})
 				return { projectUuid, link, kind: "sign" }
 			}
 
+			const apiCreds = await this.resolveDoconchainApiCredsForEnp(apt.enpUserId)
 			await this.ensureMeetingDoconchainSignersBeforeSignLink({
 				enpUserId: apt.enpUserId,
 				projectUuid,
@@ -1389,11 +1402,13 @@ export class MeetingSignersService {
 				qsId: qs?.id,
 				signerEmail,
 				signerUserId: ctx.userId,
+				apiCreds,
 			})
 			const link = await this.mintFreshMeetingSignLink({
 				projectUuid,
 				signerEmail,
 				enpEmail: enp.email,
+				apiCreds,
 			})
 			return { projectUuid, link, kind: "sign" }
 		} catch (e) {
@@ -1472,20 +1487,24 @@ export class MeetingSignersService {
 			}
 
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
+				const apiCreds = await this.resolveDoconchainApiCredsForEnp(apt.enpUserId)
 				await this.ensurePresignedEnpOnDoconchainProject({
 					enpUserId: apt.enpUserId,
 					projectUuid,
 					enpEmail: enp.email,
+					apiCreds,
 				})
 				// Plot is already asserted complete — never mint edit-draft (DC "already been sent").
 				const signLink = await mintPresignedDoconchainAccessLink(this.dc, {
 					projectUuid,
 					enpEmail: enp.email,
 					afterPlotComplete: true,
+					...(apiCreds ?? {}),
 				})
 				return { signLink }
 			}
 
+			const apiCreds = await this.resolveDoconchainApiCredsForEnp(apt.enpUserId)
 			await this.ensureMeetingDoconchainSignersBeforeSignLink({
 				enpUserId: apt.enpUserId,
 				projectUuid,
@@ -1493,11 +1512,13 @@ export class MeetingSignersService {
 				qsId: qs?.id,
 				signerEmail: email,
 				signerUserId: ctx.userId,
+				apiCreds,
 			})
 			const signLink = await this.mintFreshMeetingSignLink({
 				projectUuid,
 				signerEmail: email,
 				enpEmail: enp.email,
+				apiCreds,
 			})
 			return { signLink }
 		} catch (e) {
@@ -1616,6 +1637,11 @@ export class MeetingSignersService {
 			}
 		}
 
+		const subOrgIds = await this.resolveEnpSubOrgIds(apt.enpUserId)
+		const apiCreds = await resolvePreferredDoconchainApiCredentials(subOrgIds, {
+			enpEmail: enp.email,
+		})
+
 		const ensurePlotSignersOnProject = async (uuid: string) => {
 			await this.syncDoconchainPlotSigners({
 				enpUserId: apt.enpUserId,
@@ -1623,6 +1649,7 @@ export class MeetingSignersService {
 				signers: signersForPlot,
 				userMeta,
 				preSignedEnpOnly: isPreSignedEnpDoconchain,
+				apiCreds,
 			})
 		}
 
@@ -1630,6 +1657,7 @@ export class MeetingSignersService {
 			generateDoconchainPlotLink(this.dc, {
 				projectUuid: uuid,
 				projectOwnerEmail: enp.email,
+				...(apiCreds ?? {}),
 			})
 
 		try {
@@ -1648,7 +1676,8 @@ export class MeetingSignersService {
 					try {
 						needsRecreate = await this.meetingDoconchainProjectNeedsPlotRecreate(
 							activeUuid,
-							enp.email
+							enp.email,
+							apiCreds
 						)
 					} catch (e) {
 						const msg = e instanceof Error ? e.message : String(e)
@@ -2130,11 +2159,13 @@ export class MeetingSignersService {
 		projectUuid: string
 		signerEmail: string
 		enpEmail: string
+		apiCreds?: DoconchainApiCredentials | null
 	}): Promise<string> {
 		return generateDoconchainSignLink(this.dc, {
 			projectUuid: args.projectUuid,
 			signerEmail: args.signerEmail,
 			projectOwnerEmail: args.enpEmail,
+			...(args.apiCreds ?? {}),
 		})
 	}
 
@@ -2146,6 +2177,7 @@ export class MeetingSignersService {
 		enpUserId: string
 		projectUuid: string
 		enpEmail: string
+		apiCreds?: DoconchainApiCredentials | null
 	}): Promise<void> {
 		const enp = await this.loadEnpRow(args.enpUserId)
 		if (!enp?.email) {
@@ -2153,10 +2185,11 @@ export class MeetingSignersService {
 		}
 
 		const enpEmailNorm = args.enpEmail.trim().toLowerCase()
-		const token = await this.dc.getAccessToken(enp.email, {
-			allowOrgFallback: true,
-			preferGenerated: true,
-		})
+		const apiCreds =
+			args.apiCreds !== undefined
+				? args.apiCreds
+				: await this.resolveDoconchainApiCredsForEnp(args.enpUserId)
+		const token = await this.getDoconchainTokenForEnp(enp.email, apiCreds)
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
@@ -2183,6 +2216,9 @@ export class MeetingSignersService {
 	 * Plot-time sync only registers guests; finalize can be skipped on later documents in a shared
 	 * IEN appointment. Re-sync any missing guests and ensure the recipient exists on the project
 	 * before `/link/generate` — otherwise DocOnChain returns 401 for unknown signers.
+	 *
+	 * Principals/witnesses are DocOnChain GUESTs — they do not need firm/sub-org membership.
+	 * The ENP's firm credentials must be used so the token can see the firm-scoped project.
 	 */
 	private async ensureMeetingDoconchainSignersBeforeSignLink(args: {
 		enpUserId: string
@@ -2191,11 +2227,17 @@ export class MeetingSignersService {
 		qsId?: string
 		signerEmail: string
 		signerUserId: string
+		apiCreds?: DoconchainApiCredentials | null
 	}): Promise<void> {
 		const isPreSignedEnpDoconchain = args.qsId
 			? await this.notarizedArchive.isPreSignedQuicksignProject(args.qsId)
 			: false
 		if (isPreSignedEnpDoconchain) return
+
+		const apiCreds =
+			args.apiCreds !== undefined
+				? args.apiCreds
+				: await this.resolveDoconchainApiCredsForEnp(args.enpUserId)
 
 		const userMeta = await this.loadSignerUserMeta(args.signers.map(s => s.userId))
 		await this.syncDoconchainProjectSigners({
@@ -2203,6 +2245,7 @@ export class MeetingSignersService {
 			projectUuid: args.projectUuid,
 			signers: args.signers,
 			userMeta,
+			apiCreds,
 		})
 
 		const signerEmailNorm = args.signerEmail.trim().toLowerCase()
@@ -2218,10 +2261,7 @@ export class MeetingSignersService {
 			throw new Error("ENP profile email is required for DocOnChain signer registration")
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, {
-			allowOrgFallback: true,
-			preferGenerated: true,
-		})
+		const token = await this.getDoconchainTokenForEnp(enp.email, apiCreds)
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
@@ -2699,6 +2739,7 @@ export class MeetingSignersService {
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
 		/** Pre-signed REN/IEN: principal already signed on PDF; ENP plots notary fields only. */
 		preSignedEnpOnly?: boolean
+		apiCreds?: DoconchainApiCredentials | null
 	}) {
 		if (args.preSignedEnpOnly) {
 			return
@@ -2722,16 +2763,18 @@ export class MeetingSignersService {
 		projectUuid: string
 		signers: { userId: string; role: MeetingSignerRole }[]
 		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+		apiCreds?: DoconchainApiCredentials | null
 	}) {
 		const enp = await this.loadEnpRow(args.enpUserId)
 		if (!enp?.email) {
 			throw new Error("ENP profile email is required for DocOnChain signer registration")
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, {
-			allowOrgFallback: true,
-			preferGenerated: true,
-		})
+		const apiCreds =
+			args.apiCreds !== undefined
+				? args.apiCreds
+				: await this.resolveDoconchainApiCredsForEnp(args.enpUserId)
+		const token = await this.getDoconchainTokenForEnp(enp.email, apiCreds)
 		const details = await this.dc.getProjectDetails({
 			token,
 			projectUuid: args.projectUuid,
@@ -2839,6 +2882,30 @@ export class MeetingSignersService {
 			.where(eq(enpProfiles.userId, enpUserId))
 			.limit(1)
 		return enp?.subOrgId ? [enp.subOrgId] : []
+	}
+
+	/** Firm/sub-org DocOnChain API keys for the ENP's workspace (principals/witnesses stay GUEST). */
+	private async resolveDoconchainApiCredsForEnp(
+		enpUserId: string
+	): Promise<DoconchainApiCredentials | null> {
+		return resolvePreferredDoconchainApiCredentialsForEnpUser(enpUserId)
+	}
+
+	/**
+	 * Mint a DocOnChain bearer for the ENP.
+	 * Uses the ENP's sub-org client_key/secret from DB when present (same as parent env keys before).
+	 * Otherwise parent env credentials. No retry storms — adapter circuit-breaker handles failures.
+	 */
+	private async getDoconchainTokenForEnp(
+		enpEmail: string,
+		apiCreds: DoconchainApiCredentials | null,
+		opts?: { allowOrgFallback?: boolean }
+	): Promise<string> {
+		return this.dc.getAccessToken(enpEmail, {
+			allowOrgFallback: opts?.allowOrgFallback ?? false,
+			preferGenerated: true,
+			...(apiCreds ?? {}),
+		})
 	}
 
 	private async loadEnpRow(enpUserId: string) {

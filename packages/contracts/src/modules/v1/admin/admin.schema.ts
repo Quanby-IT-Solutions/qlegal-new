@@ -186,6 +186,21 @@ export const AdminRefundExecutionResultSchema = z.object({
 
 export type AdminRefundExecutionResult = z.infer<typeof AdminRefundExecutionResultSchema>
 
+/** Optional branding logo for DocOnChain create-sub-org (`photo` multipart field). */
+export const AdminSubOrgCreatePhotoSchema = z.object({
+	/** Raw base64 or `data:<mime>;base64,...` (max ~5MB decoded). */
+	base64: z.string().min(1).max(7_000_000),
+	fileName: z.string().min(1).max(255),
+	mimeType: z
+		.string()
+		.min(1)
+		.max(120)
+		.refine(
+			v => /^image\/(png|jpe?g|webp|gif)$/i.test(v),
+			"Photo must be PNG, JPEG, WebP, or GIF"
+		),
+})
+
 export const AdminSubOrgCreateSchema = z.object({
 	ownerUserId: z.string().min(1),
 	name: z.string().min(1).max(255),
@@ -197,12 +212,17 @@ export const AdminSubOrgCreateSchema = z.object({
 	subOrganizationTypeName: z.string().min(1).max(120).optional(),
 	/** Link an existing DocOnChain sub-org UUID without calling create. */
 	doconchainSubOrgUuid: z.string().min(1).optional(),
+	/** Branding photo forwarded to DocOnChain when createOnDoconchain is true. */
+	photo: AdminSubOrgCreatePhotoSchema.optional(),
 })
 
 export const AdminSubOrgUpdateSchema = z.object({
 	id: z.string().min(1),
 	name: z.string().min(1).max(255).optional(),
 	doconchainSubOrgUuid: z.string().min(1).nullable().optional(),
+	/** Paste DocOnChain credentials from create-sub-org response when they were not saved. */
+	doconchainClientKey: z.string().min(1).max(500).nullable().optional(),
+	doconchainClientSecret: z.string().min(1).max(500).nullable().optional(),
 })
 
 export const AdminSoftDeleteSubOrgSchema = z.object({
@@ -284,6 +304,21 @@ export const AdminListDoconchainSubOrgMembersResultSchema = z.object({
 	members: z.array(DoconchainSubOrgMemberSchema),
 })
 
+export const AdminMoveDoconchainMemberToParentSchema = z.object({
+	subOrgId: z.string().min(1),
+	/** DocOnChain member id (from list members). */
+	memberId: z.string().min(1),
+	role: z.enum(["Member", "Admin"]).default("Member"),
+})
+
+export const AdminMoveDoconchainMemberToParentResultSchema = z.object({
+	ok: z.literal(true),
+	subOrgId: z.string(),
+	memberId: z.string(),
+	parentOrganizationId: z.string(),
+	message: z.string().nullable(),
+})
+
 export type DoconchainSubOrgCredits = z.infer<typeof DoconchainSubOrgCreditsSchema>
 export type DoconchainOrgCredits = z.infer<typeof DoconchainOrgCreditsSchema>
 export type DoconchainSubOrgMember = z.infer<typeof DoconchainSubOrgMemberSchema>
@@ -354,6 +389,9 @@ export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
+
+export type AdminSubOrgCreateInput = z.infer<typeof AdminSubOrgCreateSchema>
+export type AdminSubOrgCreatePhoto = z.infer<typeof AdminSubOrgCreatePhotoSchema>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>

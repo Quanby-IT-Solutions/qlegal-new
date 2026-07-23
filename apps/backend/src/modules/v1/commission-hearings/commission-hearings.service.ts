@@ -34,6 +34,7 @@ import {
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
+import { isDevLivenessBypassUser } from "@/modules/v1/sessions/lib/dev-liveness-bypass"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
 import { assertHearingPaymentSettled } from "./lib/commission-hearing-payment-gate"
@@ -1330,21 +1331,23 @@ export class CommissionHearingsService {
 	}
 
 	private async assertHearingLobbyChecksOk(userId: string, verificationAppointmentId: string) {
-		const [passedLiveness] = await db
-			.select({ id: livenessValidations.id })
-			.from(livenessValidations)
-			.where(
-				and(
-					eq(livenessValidations.userId, userId),
-					eq(livenessValidations.appointmentId, verificationAppointmentId),
-					eq(livenessValidations.status, "pass")
+		if (!(await isDevLivenessBypassUser(userId))) {
+			const [passedLiveness] = await db
+				.select({ id: livenessValidations.id })
+				.from(livenessValidations)
+				.where(
+					and(
+						eq(livenessValidations.userId, userId),
+						eq(livenessValidations.appointmentId, verificationAppointmentId),
+						eq(livenessValidations.status, "pass")
+					)
 				)
-			)
-			.limit(1)
-		if (!passedLiveness) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Complete the session liveness check in the lobby before joining the hearing.",
-			})
+				.limit(1)
+			if (!passedLiveness) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Complete the session liveness check in the lobby before joining the hearing.",
+				})
+			}
 		}
 		if (!(await hasRecentAllowedLocationAudit(userId, verificationAppointmentId))) {
 			throw new ORPCError("FORBIDDEN", {

@@ -26,8 +26,26 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+const PLOT_LINK_FETCH_TIMEOUT_MS = 55_000
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined
+	try {
+		return await Promise.race([
+			promise,
+			new Promise<T>((_, reject) => {
+				timer = setTimeout(
+					() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s. Try again.`)),
+					ms
+				)
+			}),
+		])
+	} finally {
+		if (timer) clearTimeout(timer)
+	}
+}
 
 function popupReturnedFromDocusign(win: Window): boolean {
 	try {
@@ -63,14 +81,20 @@ export function useQuicksignPlotting(projectId: string | null) {
 
 		for (let attempt = 0; attempt < maxAttempts; attempt++) {
 			try {
-				return await (orpcClient as any).quicksign.generatePlotLink({
-					id: projectId,
-				})
+				return await withTimeout(
+					(orpcClient as any).quicksign.generatePlotLink({
+						id: projectId,
+					}),
+					PLOT_LINK_FETCH_TIMEOUT_MS,
+					"Plot link"
+				)
 			} catch (e) {
 				lastError = e
 				const msg = getOrpcMutationErrorMessage(e, "")
+				const timedOut = /timed out/i.test(msg)
 				const retryable =
 					attempt < maxAttempts - 1 &&
+					!timedOut &&
 					/DocOnChain|DocuSign|plot|signing project|API workspace|API-integrated/i.test(msg)
 				if (!retryable) throw e
 				await new Promise(resolve => setTimeout(resolve, 1200))
@@ -166,8 +190,14 @@ export function useQuicksignPlotting(projectId: string | null) {
 
 	const openDoconchainPlotting = React.useCallback(
 		async (pendingTab: Window) => {
-			if (!projectId || plotRequestInFlightRef.current) {
+			if (!projectId) {
 				closeDoconchainTab(pendingTab)
+				toast.error("Signing project is not ready yet.")
+				return
+			}
+			if (plotRequestInFlightRef.current) {
+				closeDoconchainTab(pendingTab)
+				toast.message("Plotting is already in progress. Wait for the other tab or try again shortly.")
 				return
 			}
 
@@ -190,6 +220,11 @@ export function useQuicksignPlotting(projectId: string | null) {
 				if (!link) {
 					closeDoconchainTab(pendingTab)
 					toast.error("Could not load the signature plotter link.")
+					return
+				}
+
+				if (pendingTab.closed) {
+					toast.error("The plotting tab was closed before the link was ready. Try again.")
 					return
 				}
 

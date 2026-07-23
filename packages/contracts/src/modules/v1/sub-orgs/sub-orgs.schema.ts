@@ -16,6 +16,12 @@ export const SubOrgSchema = z.object({
 	isActive: z.boolean(),
 	/** Linked DocOnChain enterprise sub-organization UUID, when synced. */
 	doconchainSubOrgUuid: z.string().nullable().optional(),
+	/** True when DocOnChain create-sub-org API credentials are stored for this firm. */
+	hasDoconchainApiCredentials: z.boolean().optional(),
+	/** DocOnChain sub-org `client_key` (admin surfaces only; treat as secret). */
+	doconchainClientKey: z.string().nullable().optional(),
+	/** DocOnChain sub-org `client_secret` (admin surfaces only; treat as secret). */
+	doconchainClientSecret: z.string().nullable().optional(),
 	...TimestampFields,
 })
 

@@ -159,8 +159,18 @@ export class AdminService {
 	}
 
 	private async toSubOrgDto(row: typeof subOrgs.$inferSelect) {
-		const memberCount = await this.subOrgMemberCount(row)
 		const ownerName = await this.ownerDisplayName(row.ownerId)
+		const dcUuid = row.doconchainSubOrgUuid?.trim() || null
+		let memberCount = await this.subOrgMemberCount(row)
+		// Prefer DocOnChain roster when linked — matches the View members dialog.
+		if (dcUuid) {
+			try {
+				const dcMembers = await this.doconchain.listSubOrganizationMembers(dcUuid)
+				memberCount = dcMembers.length
+			} catch {
+				/* keep local tenancy count if DocOnChain is unavailable */
+			}
+		}
 		return {
 			id: row.id,
 			name: row.name,
@@ -171,7 +181,12 @@ export class AdminService {
 			ownerName,
 			memberCount,
 			isActive: row.deletedAt === null,
-			doconchainSubOrgUuid: row.doconchainSubOrgUuid ?? null,
+			doconchainSubOrgUuid: dcUuid,
+			hasDoconchainApiCredentials: Boolean(
+				row.doconchainClientKey?.trim() && row.doconchainClientSecret?.trim()
+			),
+			doconchainClientKey: row.doconchainClientKey?.trim() || null,
+			doconchainClientSecret: row.doconchainClientSecret?.trim() || null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
@@ -1076,6 +1091,7 @@ export class AdminService {
 			address?: string
 			subOrganizationTypeName?: string
 			doconchainSubOrgUuid?: string
+			photo?: { base64: string; fileName: string; mimeType: string }
 		},
 		actorUserId: string
 	) {
@@ -1083,6 +1099,8 @@ export class AdminService {
 		if (!owner || owner.deletedAt) throw new NotFoundException("Owner user not found")
 
 		let doconchainSubOrgUuid = input.doconchainSubOrgUuid?.trim() || null
+		let doconchainClientKey: string | null = null
+		let doconchainClientSecret: string | null = null
 
 		if (input.createOnDoconchain) {
 			const parentOrgUuid =
@@ -1110,9 +1128,20 @@ export class AdminService {
 					address,
 					subOrganizationTypeName: input.subOrganizationTypeName?.trim() || "Department",
 					organizationUuid: parentOrgUuid,
+					photo: input.photo,
 				})
 				doconchainSubOrgUuid = created.id
+				doconchainClientKey = created.clientKey
+				doconchainClientSecret = created.clientSecret
+				if (!doconchainClientKey?.trim() || !doconchainClientSecret?.trim()) {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"DocOnChain created the sub-org but did not return client_key/client_secret. " +
+							"Save those credentials on the sub-org before minting ENP tokens.",
+					})
+				}
 			} catch (e) {
+				if (e instanceof ORPCError) throw e
 				const msg = e instanceof Error ? e.message : String(e)
 				throw new ORPCError("BAD_REQUEST", {
 					message: `DocOnChain sub-org create failed: ${msg.slice(0, 300)}`,
@@ -1128,6 +1157,8 @@ export class AdminService {
 				name: input.name,
 				kind: input.kind,
 				doconchainSubOrgUuid,
+				doconchainClientKey,
+				doconchainClientSecret,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -1137,12 +1168,19 @@ export class AdminService {
 			ownerId: input.ownerUserId,
 			doconchainSubOrgUuid,
 			createOnDoconchain: Boolean(input.createOnDoconchain),
+			hasDoconchainApiCredentials: Boolean(doconchainClientKey && doconchainClientSecret),
 		})
 		return this.toSubOrgDto(row)
 	}
 
 	async updateSubOrg(
-		input: { id: string; name?: string; doconchainSubOrgUuid?: string | null },
+		input: {
+			id: string
+			name?: string
+			doconchainSubOrgUuid?: string | null
+			doconchainClientKey?: string | null
+			doconchainClientSecret?: string | null
+		},
 		actorUserId: string
 	) {
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.id)).limit(1)
@@ -1153,11 +1191,19 @@ export class AdminService {
 		if (input.doconchainSubOrgUuid !== undefined) {
 			patch.doconchainSubOrgUuid = input.doconchainSubOrgUuid
 		}
+		if (input.doconchainClientKey !== undefined) {
+			patch.doconchainClientKey = input.doconchainClientKey
+		}
+		if (input.doconchainClientSecret !== undefined) {
+			patch.doconchainClientSecret = input.doconchainClientSecret
+		}
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
 			name: input.name,
 			doconchainSubOrgUuid: input.doconchainSubOrgUuid,
+			credentialsUpdated:
+				input.doconchainClientKey !== undefined || input.doconchainClientSecret !== undefined,
 		})
 		return this.toSubOrgDto(row)
 	}
@@ -1316,6 +1362,73 @@ export class AdminService {
 				subOrgId: org.id,
 				doconchainSubOrgUuid: dcUuid,
 				members,
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 400) })
+		}
+	}
+
+	/**
+	 * Move a DocOnChain member from a firm sub-org back to the parent org
+	 * (`PUT …/organization/members/{id}/move` with parent `organization_id`).
+	 */
+	async moveDoconchainMemberToParent(
+		input: { subOrgId: string; memberId: string; role?: "Member" | "Admin" },
+		actorUserId: string
+	) {
+		const [org] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.subOrgId)).limit(1)
+		if (!org || org.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "Sub-organization not found" })
+		}
+		const dcUuid = org.doconchainSubOrgUuid?.trim()
+		if (!dcUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This sub-org has no DocOnChain UUID. Link or create it on DocOnChain first.",
+			})
+		}
+
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!parentOrganizationId || !/^\d+$/.test(parentOrganizationId)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Set DOCONCHAIN_ORGANIZATION_ID to the parent org numeric id (e.g. 1287) to move members back.",
+			})
+		}
+
+		const memberId = input.memberId.trim()
+		if (!memberId) {
+			throw new ORPCError("BAD_REQUEST", { message: "DocOnChain member id is required." })
+		}
+
+		const role = input.role?.trim() || "Member"
+
+		try {
+			const moved = await this.doconchain.moveOrganizationMember({
+				memberId,
+				organizationId: parentOrganizationId,
+				role,
+			})
+			await this.insertAudit(
+				actorUserId,
+				"admin_doconchain_member_moved_to_parent",
+				"sub_orgs",
+				org.id,
+				{
+					doconchainSubOrgUuid: dcUuid,
+					memberId,
+					parentOrganizationId,
+					role,
+				}
+			)
+			return {
+				ok: true as const,
+				subOrgId: org.id,
+				memberId,
+				parentOrganizationId,
+				message:
+					moved.message ??
+					`Moved member ${memberId} from this sub-org back to the parent organization.`,
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
