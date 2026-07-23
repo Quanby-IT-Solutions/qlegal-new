@@ -4,6 +4,7 @@ import { assertAuthApiReady } from "./assert-auth-api-ready"
 import { clearSessionMfaForEmail } from "./clear-session-mfa"
 import { AUTH_FILE } from "./constants"
 import { cookiesForWebOrigin } from "./cookies-for-web-origin"
+import { ensureE2eClientReady } from "./ensure-e2e-client"
 
 const TEST_EMAIL = process.env.E2E_TEST_EMAIL ?? "test@gmail.com"
 const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "Password123"
@@ -75,6 +76,12 @@ setup("authenticate", async ({ page }) => {
 	)
 	expect(hasSessionCookie).toBe(true)
 
+	await ensureE2eClientReady({
+		authApiUrl: AUTH_API,
+		webOrigin: WEB_ORIGIN,
+		cookies,
+	})
+
 	await page.context().addCookies(cookiesForWebOrigin(cookies, WEB_ORIGIN))
 
 	// Navigate so Next.js validates the session server-side (getSession → Nest).
@@ -83,6 +90,7 @@ setup("authenticate", async ({ page }) => {
 
 	await page.goto("/dashboard")
 	await expect(page).toHaveURL(/\/dashboard/)
+	await expect(page.getByRole("heading", { name: /^dashboard$/i })).toBeVisible()
 
 	// Persist the full browser context (cookies + localStorage) for authenticated tests
 	await page.context().storageState({ path: AUTH_FILE })
