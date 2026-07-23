@@ -46,9 +46,14 @@ export function useSuperAdminLandingLoginMutation() {
 				name: "Super Admin",
 			})
 			if (signUp.error) {
-				throw new Error(
-					signUp.error.message || signIn.error.message || "Failed to sign in as super admin"
-				)
+				const signUpMsg = signUp.error.message ?? ""
+				// Account already seeded — surface the sign-in failure (wrong password), not sign-up.
+				if (/already exists/i.test(signUpMsg)) {
+					throw new Error(
+						signIn.error.message || "Invalid username or password. Use superadmin / superadmin12345."
+					)
+				}
+				throw new Error(signUpMsg || signIn.error.message || "Failed to sign in as super admin")
 			}
 
 			const retry = await authClient.signIn.email({ email, password: input.password })

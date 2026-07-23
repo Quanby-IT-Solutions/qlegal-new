@@ -2,7 +2,15 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
-import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
+import { SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
+import {
+	FirmCreditsEnsureSchema,
+	FirmCreditsListLedgerInputSchema,
+	FirmCreditsListLedgerResultSchema,
+	FirmCreditsSubOrgParamSchema,
+	FirmCreditsTopUpSchema,
+	FirmWalletSchema,
+} from "../firm-credits/firm-credits.schema.js"
 import {
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
@@ -24,9 +32,16 @@ import {
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
+	AdminSoftDeleteSubOrgResultSchema,
+	AdminSoftDeleteSubOrgSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
 	AdminUserSchema,
+	AdminTransferDoconchainCreditsResultSchema,
+	AdminTransferDoconchainCreditsSchema,
+	AdminAddDoconchainMemberResultSchema,
+	AdminAddDoconchainMemberSchema,
+	DoconchainOrgCreditsSchema,
 } from "./admin.schema.js"
 
 export const adminContract = {
@@ -257,12 +272,12 @@ export const adminContract = {
 	softDeleteSubOrg: oc
 		.route({
 			method: "POST",
-			path: "/admin/sub-orgs/soft-delete",
+			path: "/admin/sub-orgs/{subOrgId}/soft-delete",
 			summary: "Soft-delete a sub-organization (admin)",
 			tags: ["Admin"],
 		})
-		.input(SubOrgIdSchema)
-		.output(z.object({ ok: z.literal(true) })),
+		.input(AdminSoftDeleteSubOrgSchema)
+		.output(AdminSoftDeleteSubOrgResultSchema),
 
 	registryOversight: oc
 		.route({
@@ -282,4 +297,73 @@ export const adminContract = {
 		})
 		.input(AdminCancellationAnalyticsInputSchema)
 		.output(AdminCancellationAnalyticsSchema),
+
+	getFirmCredits: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-credits/{subOrgId}",
+			summary: "Get enterprise firm credit wallet balance",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsSubOrgParamSchema)
+		.output(FirmWalletSchema.nullable()),
+
+	ensureFirmCredits: oc
+		.route({
+			method: "POST",
+			path: "/admin/firm-credits/ensure",
+			summary: "Create a firm credit wallet for a sub-org if missing",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsEnsureSchema)
+		.output(FirmWalletSchema),
+
+	topUpFirmCredits: oc
+		.route({
+			method: "POST",
+			path: "/admin/firm-credits/top-up",
+			summary: "Top up enterprise firm platform credits",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsTopUpSchema)
+		.output(FirmWalletSchema),
+
+	listFirmCreditsLedger: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-credits/{subOrgId}/ledger",
+			summary: "List firm credit ledger entries",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsListLedgerInputSchema)
+		.output(FirmCreditsListLedgerResultSchema),
+
+	getDoconchainOrgCredits: oc
+		.route({
+			method: "GET",
+			path: "/admin/doconchain/org-credits",
+			summary: "Get DocOnChain parent organization credit balance",
+			tags: ["Admin", "DocOnChain"],
+		})
+		.output(DoconchainOrgCreditsSchema),
+
+	transferDoconchainCredits: oc
+		.route({
+			method: "POST",
+			path: "/admin/doconchain/transfer-credits",
+			summary: "Transfer DocOnChain credits from parent org to a linked firm sub-org",
+			tags: ["Admin", "DocOnChain"],
+		})
+		.input(AdminTransferDoconchainCreditsSchema)
+		.output(AdminTransferDoconchainCreditsResultSchema),
+
+	addDoconchainMember: oc
+		.route({
+			method: "POST",
+			path: "/admin/doconchain/add-member",
+			summary: "Invite a member to a linked DocOnChain sub-organization",
+			tags: ["Admin", "DocOnChain"],
+		})
+		.input(AdminAddDoconchainMemberSchema)
+		.output(AdminAddDoconchainMemberResultSchema),
 }

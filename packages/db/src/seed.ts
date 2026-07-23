@@ -24,6 +24,12 @@ const ADMIN_NAME = "Electronic Notary Administrator"
 const ADMIN_EMAIL = "admin@qlegal.local"
 const ADMIN_PASSWORD = "admin12345"
 
+const SUPER_ADMIN_USER_ID = "seed-user-super-admin"
+const SUPER_ADMIN_ACCOUNT_ID = "seed-account-super-admin-credential"
+const SUPER_ADMIN_NAME = "Super Admin"
+const SUPER_ADMIN_EMAIL = "superadmin@qlegal.local"
+const SUPER_ADMIN_PASSWORD = "superadmin12345"
+
 const PRINCIPAL_ONE_USER_ID = "seed-user-principal-one"
 const PRINCIPAL_ONE_ACCOUNT_ID = "seed-account-principal-one-credential"
 const PRINCIPAL_ONE_SUB_ORG_ID = "seed-sub-org-principal-one"
@@ -77,6 +83,17 @@ async function seedDatabase() {
 			emailVerified: true,
 			image: null,
 			platformRole: "admin",
+			deletedAt: null,
+			createdAt: now,
+			updatedAt: now,
+		},
+		{
+			id: SUPER_ADMIN_USER_ID,
+			name: SUPER_ADMIN_NAME,
+			email: SUPER_ADMIN_EMAIL,
+			emailVerified: true,
+			image: null,
+			platformRole: "super_admin",
 			deletedAt: null,
 			createdAt: now,
 			updatedAt: now,
@@ -140,6 +157,11 @@ async function seedDatabase() {
 
 	const seedCredentialInputs = [
 		{ id: ADMIN_ACCOUNT_ID, userId: ADMIN_USER_ID, password: ADMIN_PASSWORD },
+		{
+			id: SUPER_ADMIN_ACCOUNT_ID,
+			userId: SUPER_ADMIN_USER_ID,
+			password: SUPER_ADMIN_PASSWORD,
+		},
 		{ id: PRINCIPAL_ONE_ACCOUNT_ID, userId: PRINCIPAL_ONE_USER_ID, password: PRINCIPAL_PASSWORD },
 		{ id: PRINCIPAL_TWO_ACCOUNT_ID, userId: PRINCIPAL_TWO_USER_ID, password: PRINCIPAL_PASSWORD },
 		{ id: ENP_ACCOUNT_ID, userId: ENP_USER_ID, password: ENP_PASSWORD },

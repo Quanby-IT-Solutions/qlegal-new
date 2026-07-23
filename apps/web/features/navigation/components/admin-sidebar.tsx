@@ -10,7 +10,7 @@ import { Logo } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { adminPortalBrand } from "@/features/navigation/lib/admin-portal-brand"
 import { adminNavItems, type SiteRole } from "@/features/navigation/nav-config"
 
 const SIDEBAR_WIDTH_CLASS = "w-56"
@@ -30,12 +30,14 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 	const signOut = useSignOutMutation()
 	const visibility = desktopOnly ? "hidden xl:flex" : "flex"
 	const navItems = sidebarNavItemsForRole(role)
+	const portal = adminPortalBrand(role)
 
 	return (
 		<>
 			<aside
 				className={cn(
-					"admin-gorriceta bg-card fixed inset-y-0 left-0 z-40 flex h-dvh flex-col border-r",
+					portal.shellClass,
+					"bg-card fixed inset-y-0 left-0 z-40 flex h-dvh flex-col border-r",
 					SIDEBAR_WIDTH_CLASS,
 					visibility
 				)}
@@ -44,8 +46,10 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 					<Logo
 						href="/admin"
 						size="sm"
-						text={`${LANDING_BRAND.name} Admin`}
-						src={LANDING_BRAND.logoSrc3dDark}
+						text={`${portal.brand.name} Admin`}
+						src={
+							portal.kind === "quanby" ? portal.brand.logoSrc : portal.brand.logoSrc3dDark
+						}
 					/>
 				</div>
 				<nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
@@ -80,15 +84,13 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 						onClick={() => signOut.mutate()}
 						disabled={signOut.isPending}
 					>
-						<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" strokeWidth={2} />
-						{signOut.isPending ? "Signing out…" : "Sign out"}
+						<HugeiconsIcon icon={Logout01FreeIcons} className="size-4" />
+						{signOut.isPending ? "Signing out..." : "Sign out"}
 					</Button>
 				</div>
 			</aside>
-			<div
-				className={cn(SIDEBAR_WIDTH_CLASS, "shrink-0", desktopOnly ? "hidden xl:block" : "block")}
-				aria-hidden
-			/>
+			{/* Spacer so content isn't under the fixed sidebar */}
+			<div className={cn(SIDEBAR_WIDTH_CLASS, "shrink-0", visibility)} aria-hidden />
 		</>
 	)
 }

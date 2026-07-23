@@ -10,6 +10,7 @@ import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { PaymentsModule } from "../payments/payments.module"
 import { RegistryModule } from "../registry/registry.module"
+import { FirmCreditsModule } from "../firm-credits/firm-credits.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { AppointmentsCanStartCron } from "./appointments-can-start.cron"
 import { AppointmentsController } from "./appointments.controller"
@@ -28,6 +29,7 @@ import { MeetingDocumentsController } from "./meeting-documents.controller"
 		PaymentsModule,
 		forwardRef(() => RegistryModule),
 		WalletModule,
+		FirmCreditsModule,
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
 	],
 	controllers: [AppointmentsController, MeetingDocumentsController],

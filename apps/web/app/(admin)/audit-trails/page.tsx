@@ -15,7 +15,7 @@ export default async function AuditTrailsPage({
 	searchParams: Promise<{ enpUserId?: string; bookNo?: string }>
 }) {
 	const profile = await loadDashboardProfile()
-	if (profile?.role !== "admin" && profile?.role !== "super_admin") {
+	if (profile?.role !== "super_admin") {
 		return <AdminForbidden />
 	}
 

@@ -153,6 +153,15 @@
 	}
 }
 
+/* Used by SidebarContent / Command — hide native scrollbars while keeping overflow scroll. */
+@utility no-scrollbar {
+	-ms-overflow-style: none;
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
+
 @media (prefers-reduced-motion: no-preference) {
 	html.theme-transition-active *,
 	html.theme-transition-active *::before,
@@ -220,7 +229,11 @@
 	z-index: 1200 !important;
 }
 
-/* Gorriceta — deep navy + muted gold (scoped; app theme stays purple) */
+.admin-quanby {
+	/* Uses default Quanby Legal (purple) theme tokens from :root / .dark */
+	color-scheme: light dark;
+}
+
 .landing-gorriceta,
 .enp-gorriceta,
 .admin-gorriceta,

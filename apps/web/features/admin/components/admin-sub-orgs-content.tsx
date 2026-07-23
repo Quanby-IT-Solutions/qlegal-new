@@ -1,10 +1,45 @@
 "use client"
 
-import type { SubOrg } from "@repo/contracts"
+import * as React from "react"
+import { Delete02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
+import type { AdminUser, SubOrg } from "@repo/contracts"
+
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
+import { Separator } from "@/core/components/ui/separator"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { Switch } from "@/core/components/ui/switch"
 import {
 	Table,
 	TableBody,
@@ -13,7 +48,17 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { useAdminSubOrgsQuery } from "@/features/admin/api/admin.hooks"
+import { cn } from "@/core/lib/utils"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import {
+	useAddDoconchainMemberMutation,
+	useAdminSubOrgsQuery,
+	useAdminUsersQuery,
+	useCreateAdminSubOrgMutation,
+	useDoconchainOrgCreditsQuery,
+	useSoftDeleteAdminSubOrgMutation,
+	useTransferDoconchainCreditsMutation,
+} from "@/features/admin/api/admin.hooks"
 
 const KIND_LABELS: Record<SubOrg["kind"], string> = {
 	personal: "Personal",
@@ -26,74 +71,689 @@ function formatCreatedAt(value: SubOrg["createdAt"]): string {
 	return d.toISOString().slice(0, 10)
 }
 
-export function AdminSubOrgsContent() {
-	const { data: orgs = [], isPending, isError, error, refetch } = useAdminSubOrgsQuery()
+function DoconchainParentCreditsCard() {
+	const creditsQ = useDoconchainOrgCreditsQuery()
+	const data = creditsQ.data as
+		| {
+				totalCredits: number
+				usedCredits: number
+				remainingCredits: number
+				configured: boolean
+				error?: string | null
+				subOrganizations?: Array<{
+					uuid: string
+					name?: string
+					totalCredits: number
+					remainingCredits: number
+				}>
+		  }
+		| undefined
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle>Sub-Organizations</CardTitle>
+			<CardHeader className="pb-2">
+				<CardTitle className="text-base">DocOnChain parent credits</CardTitle>
+				<CardDescription>
+					Signing credits on the main DocOnChain organization (not Quanby platform fees).
+				</CardDescription>
 			</CardHeader>
-			<CardContent className="space-y-4">
-				{isError && (
-					<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
-						<span>
-							{error instanceof Error ? error.message : "Failed to load sub-organizations"}
-						</span>
-						<Button variant="outline" size="sm" onClick={() => refetch()}>
-							Retry
-						</Button>
+			<CardContent>
+				{creditsQ.isLoading ? <Skeleton className="h-16 w-full" /> : null}
+				{data && !data.configured ? (
+					<p className="text-muted-foreground text-sm">
+						{data.error ?? "DocOnChain is not configured in this environment."}
+					</p>
+				) : null}
+				{data?.configured && data.error ? (
+					<p className="text-destructive text-sm">{data.error}</p>
+				) : null}
+				{data?.configured && !data.error ? (
+					<div className="grid gap-3 sm:grid-cols-3">
+						<div>
+							<p className="text-muted-foreground text-xs">Remaining</p>
+							<p className="text-2xl font-semibold tabular-nums">
+								{data.remainingCredits.toLocaleString()}
+							</p>
+						</div>
+						<div>
+							<p className="text-muted-foreground text-xs">Used</p>
+							<p className="text-xl font-medium tabular-nums">{data.usedCredits.toLocaleString()}</p>
+						</div>
+						<div>
+							<p className="text-muted-foreground text-xs">Total</p>
+							<p className="text-xl font-medium tabular-nums">
+								{data.totalCredits.toLocaleString()}
+							</p>
+						</div>
 					</div>
-				)}
-
-				<Table>
-					<TableHeader>
-						<TableRow>
-							<TableHead>Name</TableHead>
-							<TableHead>Type</TableHead>
-							<TableHead>Owner</TableHead>
-							<TableHead>Members</TableHead>
-							<TableHead>Created</TableHead>
-							<TableHead>Status</TableHead>
-						</TableRow>
-					</TableHeader>
-					<TableBody>
-						{isPending && (
-							<TableRow>
-								<TableCell colSpan={6} className="text-muted-foreground text-center">
-									Loading sub-organizations…
-								</TableCell>
-							</TableRow>
-						)}
-						{!isPending &&
-							orgs.map(org => (
-								<TableRow key={org.id}>
-									<TableCell className="font-medium">{org.name}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{KIND_LABELS[org.kind]}
-									</TableCell>
-									<TableCell className="text-sm">{org.ownerName}</TableCell>
-									<TableCell className="text-sm">{org.memberCount}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{formatCreatedAt(org.createdAt)}
-									</TableCell>
-									<TableCell>
-										<Badge variant={org.isActive ? "default" : "secondary"}>
-											{org.isActive ? "active" : "inactive"}
-										</Badge>
-									</TableCell>
-								</TableRow>
-							))}
-						{!isPending && !isError && orgs.length === 0 && (
-							<TableRow>
-								<TableCell colSpan={6} className="text-muted-foreground text-center">
-									No sub-organizations yet.
-								</TableCell>
-							</TableRow>
-						)}
-					</TableBody>
-				</Table>
+				) : null}
 			</CardContent>
 		</Card>
+	)
+}
+
+function useDoconchainSubOrgCreditsByUuid() {
+	const creditsQ = useDoconchainOrgCreditsQuery()
+	return React.useMemo(() => {
+		const map = new Map<string, { remainingCredits: number; totalCredits: number }>()
+		const data = creditsQ.data as
+			| {
+					subOrganizations?: Array<{
+						uuid: string
+						totalCredits: number
+						remainingCredits: number
+					}>
+			  }
+			| undefined
+		for (const row of data?.subOrganizations ?? []) {
+			if (!row?.uuid) continue
+			map.set(row.uuid, {
+				remainingCredits: row.remainingCredits,
+				totalCredits: row.totalCredits,
+			})
+		}
+		return { map, isLoading: creditsQ.isLoading, isFetching: creditsQ.isFetching }
+	}, [creditsQ.data, creditsQ.isLoading, creditsQ.isFetching])
+}
+
+export function AdminSubOrgsContent() {
+	const { data: orgs = [], isPending, isError, error, refetch } = useAdminSubOrgsQuery()
+	const usersQ = useAdminUsersQuery()
+	const createOrg = useCreateAdminSubOrgMutation()
+	const transferCredits = useTransferDoconchainCreditsMutation()
+	const addMember = useAddDoconchainMemberMutation()
+	const softDeleteOrg = useSoftDeleteAdminSubOrgMutation()
+	const { map: dcCreditsByUuid, isLoading: dcCreditsLoading } = useDoconchainSubOrgCreditsByUuid()
+
+	const [createOpen, setCreateOpen] = React.useState(false)
+	const [transferOpen, setTransferOpen] = React.useState(false)
+	const [transferTarget, setTransferTarget] = React.useState<SubOrg | null>(null)
+	const [memberOpen, setMemberOpen] = React.useState(false)
+	const [memberTarget, setMemberTarget] = React.useState<SubOrg | null>(null)
+	const [deleteTarget, setDeleteTarget] = React.useState<SubOrg | null>(null)
+
+	const [name, setName] = React.useState("Gorriceta")
+	const [kind, setKind] = React.useState<"personal" | "firm">("firm")
+	const [ownerUserId, setOwnerUserId] = React.useState("")
+	const [createOnDoconchain, setCreateOnDoconchain] = React.useState(true)
+	const [address, setAddress] = React.useState("")
+	const [typeName, setTypeName] = React.useState("Department")
+	const [linkUuid, setLinkUuid] = React.useState("")
+
+	const [transferAmount, setTransferAmount] = React.useState("20")
+
+	const [memberEmail, setMemberEmail] = React.useState("")
+	const [memberFirstName, setMemberFirstName] = React.useState("")
+	const [memberLastName, setMemberLastName] = React.useState("")
+	const [memberRole, setMemberRole] = React.useState<"Member" | "Admin">("Member")
+
+	const users = (usersQ.data ?? []) as AdminUser[]
+	const adminOwners = users.filter(
+		u => u.role === "admin" || u.role === "super_admin" || u.role === "sub_org_admin"
+	)
+
+	React.useEffect(() => {
+		if (!ownerUserId && adminOwners[0]?.id) setOwnerUserId(adminOwners[0].id)
+	}, [adminOwners, ownerUserId])
+
+	async function onCreate() {
+		if (!name.trim() || !ownerUserId) {
+			toast.error("Name and owner are required")
+			return
+		}
+		try {
+			await createOrg.mutateAsync({
+				name: name.trim(),
+				kind,
+				ownerUserId,
+				createOnDoconchain: createOnDoconchain && !linkUuid.trim(),
+				address: createOnDoconchain && !linkUuid.trim() ? address.trim() : undefined,
+				subOrganizationTypeName: typeName.trim() || "Department",
+				doconchainSubOrgUuid: linkUuid.trim() || undefined,
+			})
+			toast.success(
+				createOnDoconchain && !linkUuid.trim()
+					? "Firm sub-org created (local + DocOnChain)"
+					: "Sub-org created"
+			)
+			setCreateOpen(false)
+			setAddress("")
+			setLinkUuid("")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not create sub-org")
+		}
+	}
+
+	async function onTransfer() {
+		if (!transferTarget) return
+		const credits = Math.floor(Number(transferAmount))
+		if (!Number.isFinite(credits) || credits <= 0) {
+			toast.error("Enter a positive credit amount")
+			return
+		}
+		try {
+			const result = await transferCredits.mutateAsync({
+				subOrgId: transferTarget.id,
+				credits,
+			})
+			toast.success(
+				`Transferred ${result.transferredCredits} DocOnChain credits` +
+					(result.remainingParentCredits != null
+						? ` · parent remaining ${result.remainingParentCredits}`
+						: "")
+			)
+			setTransferOpen(false)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Transfer failed")
+		}
+	}
+
+	async function onAddMember() {
+		if (!memberTarget) return
+		if (!memberEmail.trim() || !memberFirstName.trim() || !memberLastName.trim()) {
+			toast.error("Email, first name, and last name are required")
+			return
+		}
+		try {
+			const result = await addMember.mutateAsync({
+				subOrgId: memberTarget.id,
+				email: memberEmail.trim(),
+				firstName: memberFirstName.trim(),
+				lastName: memberLastName.trim(),
+				role: memberRole,
+			})
+			toast.success(result.message ?? `Invitation sent to ${result.email}`)
+			setMemberOpen(false)
+			setMemberEmail("")
+			setMemberFirstName("")
+			setMemberLastName("")
+			setMemberRole("Member")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not invite member")
+		}
+	}
+
+	async function onDelete() {
+		if (!deleteTarget) return
+		try {
+			await softDeleteOrg.mutateAsync({ subOrgId: deleteTarget.id })
+			toast.success(
+				deleteTarget.doconchainSubOrgUuid
+					? `Deleted ${deleteTarget.name} (local + DocOnChain)`
+					: `Deleted ${deleteTarget.name}`
+			)
+			setDeleteTarget(null)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not delete sub-org")
+		}
+	}
+
+	return (
+		<div className="space-y-6">
+			<DoconchainParentCreditsCard />
+
+			<Card>
+				<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
+					<div>
+						<CardTitle>Sub-Organizations</CardTitle>
+						<CardDescription>
+							Create a <strong>Law firm</strong> row for Gorriceta (local tenancy + optional
+							DocOnChain sub-org for signing credits).
+						</CardDescription>
+					</div>
+					<Button type="button" onClick={() => setCreateOpen(true)}>
+						Create sub-org
+					</Button>
+				</CardHeader>
+				<CardContent className="space-y-4">
+					{isError && (
+						<div className="bg-destructive/10 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-sm">
+							<span>
+								{error instanceof Error ? error.message : "Failed to load sub-organizations"}
+							</span>
+							<Button variant="outline" size="sm" onClick={() => refetch()}>
+								Retry
+							</Button>
+						</div>
+					)}
+
+					<Table>
+						<TableHeader>
+							<TableRow>
+								<TableHead>Name</TableHead>
+								<TableHead>Type</TableHead>
+								<TableHead>Owner</TableHead>
+								<TableHead>DocOnChain</TableHead>
+								<TableHead className="text-right">DC credits</TableHead>
+								<TableHead>Members</TableHead>
+								<TableHead>Created</TableHead>
+								<TableHead>Status</TableHead>
+								<TableHead className="text-right">Actions</TableHead>
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{isPending && (
+								<TableRow>
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
+										Loading sub-organizations…
+									</TableCell>
+								</TableRow>
+							)}
+							{!isPending && orgs.length === 0 ? (
+								<TableRow>
+									<TableCell colSpan={9} className="text-muted-foreground text-center">
+										No sub-organizations yet. Create a Law firm for Gorriceta.
+									</TableCell>
+								</TableRow>
+							) : null}
+							{!isPending &&
+								orgs.map(org => {
+									const dcUuid = org.doconchainSubOrgUuid?.trim()
+									const dcBalance = dcUuid ? dcCreditsByUuid.get(dcUuid) : undefined
+									return (
+										<TableRow key={org.id}>
+											<TableCell className="font-medium">{org.name}</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{KIND_LABELS[org.kind]}
+											</TableCell>
+											<TableCell className="text-sm">{org.ownerName}</TableCell>
+											<TableCell className="font-mono text-xs">
+												{dcUuid ? (
+													<span title={dcUuid}>{dcUuid.slice(0, 8)}…</span>
+												) : (
+													<span className="text-muted-foreground">—</span>
+												)}
+											</TableCell>
+											<TableCell className="text-right text-sm tabular-nums">
+												{!dcUuid ? (
+													<span className="text-muted-foreground">—</span>
+												) : dcCreditsLoading && !dcBalance ? (
+													<span className="text-muted-foreground">…</span>
+												) : dcBalance ? (
+													<span title={`Total ${dcBalance.totalCredits.toLocaleString()}`}>
+														{dcBalance.remainingCredits.toLocaleString()}
+													</span>
+												) : (
+													<span className="text-muted-foreground">0</span>
+												)}
+											</TableCell>
+											<TableCell className="text-sm">{org.memberCount}</TableCell>
+											<TableCell className="text-muted-foreground text-sm">
+												{formatCreatedAt(org.createdAt)}
+											</TableCell>
+											<TableCell>
+												<Badge variant={org.isActive ? "default" : "secondary"}>
+													{org.isActive ? "active" : "deleted"}
+												</Badge>
+											</TableCell>
+											<TableCell className="text-right">
+												<div className="flex flex-wrap items-center justify-end gap-1.5">
+													{org.kind === "firm" && dcUuid ? (
+														<>
+															<Button
+																type="button"
+																variant="outline"
+																size="sm"
+																onClick={() => {
+																	setMemberTarget(org)
+																	setMemberOpen(true)
+																}}
+															>
+																Add member
+															</Button>
+															<Button
+																type="button"
+																variant="outline"
+																size="sm"
+																onClick={() => {
+																	setTransferTarget(org)
+																	setTransferOpen(true)
+																}}
+															>
+																Transfer DC credits
+															</Button>
+														</>
+													) : null}
+													<Button
+														type="button"
+														variant="ghost"
+														size="icon-sm"
+														className="text-muted-foreground hover:text-destructive"
+														aria-label={`Delete ${org.name}`}
+														onClick={() => setDeleteTarget(org)}
+													>
+														<HugeiconsIcon icon={Delete02Icon} className="size-4" strokeWidth={2} />
+													</Button>
+												</div>
+											</TableCell>
+										</TableRow>
+									)
+								})}
+						</TableBody>
+					</Table>
+				</CardContent>
+			</Card>
+
+			<Dialog open={createOpen} onOpenChange={setCreateOpen}>
+				<DialogContent className="flex max-h-[min(90dvh,40rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+					<DialogHeader className="shrink-0 space-y-1.5 border-b px-6 py-4 pr-12 text-left">
+						<DialogTitle>Create sub-organization</DialogTitle>
+						<DialogDescription>
+							Choose <strong>Law firm</strong> for Gorriceta billing. You can also create or link a
+							DocOnChain sub-org for signing credits.
+						</DialogDescription>
+					</DialogHeader>
+
+					<div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-6 py-4">
+						<section className="space-y-3">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Local tenancy
+							</p>
+							<div className="space-y-3">
+								<div className="space-y-2">
+									<Label htmlFor="suborg-name">Name</Label>
+									<Input
+										id="suborg-name"
+										value={name}
+										onChange={e => setName(e.target.value)}
+										placeholder="e.g. Gorriceta"
+										autoComplete="organization"
+									/>
+								</div>
+								<div className="grid gap-3 sm:grid-cols-2">
+									<div className="space-y-2">
+										<Label htmlFor="suborg-kind">Type</Label>
+										<Select
+											value={kind}
+											onValueChange={v => {
+												if (v === "firm" || v === "personal") setKind(v)
+											}}
+										>
+											<SelectTrigger id="suborg-kind" className="w-full">
+												<SelectValue placeholder="Select type">{KIND_LABELS[kind]}</SelectValue>
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="firm">Law firm</SelectItem>
+												<SelectItem value="personal">Personal</SelectItem>
+											</SelectContent>
+										</Select>
+										{kind === "firm" ? (
+											<p className="text-muted-foreground text-xs">
+												Needed for firm platform-credit wallets.
+											</p>
+										) : null}
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="suborg-owner">Owner</Label>
+										<Select
+											value={ownerUserId || undefined}
+											onValueChange={v => {
+												if (v) setOwnerUserId(v)
+											}}
+										>
+											<SelectTrigger id="suborg-owner" className="w-full">
+												<SelectValue placeholder="Select owner">
+													{adminOwners.find(u => u.id === ownerUserId)?.name ??
+														"Select owner"}
+												</SelectValue>
+											</SelectTrigger>
+											<SelectContent className="min-w-[var(--anchor-width)]">
+												{adminOwners.map(u => (
+													<SelectItem key={u.id} value={u.id}>
+														{u.name} · {u.email}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+										{ownerUserId ? (
+											<p className="text-muted-foreground truncate text-xs">
+												{adminOwners.find(u => u.id === ownerUserId)?.email} ·{" "}
+												<span className="text-foreground font-medium">
+													{adminOwners.find(u => u.id === ownerUserId)?.role}
+												</span>
+											</p>
+										) : null}
+									</div>
+								</div>
+							</div>
+						</section>
+
+						<Separator />
+
+						<section className="space-y-3">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								DocOnChain (optional)
+							</p>
+
+							<div
+								className={cn(
+									"flex items-start justify-between gap-4 rounded-lg border p-3",
+									linkUuid.trim() && "opacity-60"
+								)}
+							>
+								<div className="min-w-0 space-y-1 pr-2">
+									<Label htmlFor="suborg-dc" className="text-sm font-medium">
+										Create on DocOnChain
+									</Label>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Creates a matching sub-org so you can transfer signing credits.
+									</p>
+								</div>
+								<Switch
+									id="suborg-dc"
+									checked={createOnDoconchain && !linkUuid.trim()}
+									onCheckedChange={checked => setCreateOnDoconchain(checked)}
+									disabled={Boolean(linkUuid.trim())}
+									className="mt-0.5 shrink-0"
+								/>
+							</div>
+
+							{createOnDoconchain && !linkUuid.trim() ? (
+								<div className="bg-muted/40 space-y-3 rounded-lg border border-dashed p-3">
+									<div className="space-y-2">
+										<Label htmlFor="suborg-address">Address / contact</Label>
+										<Input
+											id="suborg-address"
+											value={address}
+											onChange={e => setAddress(e.target.value)}
+											placeholder="Makati City, Philippines"
+										/>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="suborg-type">DocOnChain type</Label>
+										<Input
+											id="suborg-type"
+											value={typeName}
+											onChange={e => setTypeName(e.target.value)}
+											placeholder="Department"
+										/>
+										<p className="text-muted-foreground text-xs">
+											Usually Department or Client.
+										</p>
+									</div>
+								</div>
+							) : null}
+
+							<div className="relative py-1">
+								<div className="absolute inset-0 flex items-center" aria-hidden>
+									<span className="w-full border-t" />
+								</div>
+								<div className="relative flex justify-center text-xs uppercase">
+									<span className="bg-popover text-muted-foreground px-2">or link existing</span>
+								</div>
+							</div>
+
+							<div className="space-y-2">
+								<Label htmlFor="suborg-link">DocOnChain sub-org UUID</Label>
+								<Input
+									id="suborg-link"
+									value={linkUuid}
+									onChange={e => setLinkUuid(e.target.value)}
+									placeholder="Paste UUID to skip DocOnChain create"
+									className="font-mono text-xs"
+								/>
+								<p className="text-muted-foreground text-xs">
+									If set, local create only links this UUID — DocOnChain create is skipped.
+								</p>
+							</div>
+						</section>
+					</div>
+
+					<DialogFooter className="bg-popover mx-0 mb-0 shrink-0 rounded-none border-t px-6 py-3 sm:justify-end">
+						<Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+							Cancel
+						</Button>
+						<Button type="button" onClick={() => void onCreate()} disabled={createOrg.isPending}>
+							{createOrg.isPending ? "Creating…" : "Create sub-org"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Transfer DocOnChain credits</DialogTitle>
+						<DialogDescription>
+							Move signing credits from the parent DocOnChain org to{" "}
+							<strong>{transferTarget?.name}</strong>.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-1.5 py-2">
+						<Label htmlFor="dc-transfer-credits">Credits</Label>
+						<Input
+							id="dc-transfer-credits"
+							type="number"
+							min={1}
+							value={transferAmount}
+							onChange={e => setTransferAmount(e.target.value)}
+						/>
+					</div>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={() => setTransferOpen(false)}>
+							Cancel
+						</Button>
+						<Button
+							type="button"
+							onClick={() => void onTransfer()}
+							disabled={transferCredits.isPending}
+						>
+							{transferCredits.isPending ? "Transferring…" : "Transfer"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={memberOpen}
+				onOpenChange={open => {
+					setMemberOpen(open)
+					if (!open) setMemberTarget(null)
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Add DocOnChain member</DialogTitle>
+						<DialogDescription>
+							Send a DocOnChain invite to join <strong>{memberTarget?.name}</strong>. They can accept
+							or decline by email.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-3 py-1">
+						<div className="space-y-2">
+							<Label htmlFor="dc-member-email">Email</Label>
+							<Input
+								id="dc-member-email"
+								type="email"
+								value={memberEmail}
+								onChange={e => setMemberEmail(e.target.value)}
+								placeholder="colleague@firm.com"
+								autoComplete="email"
+							/>
+						</div>
+						<div className="grid gap-3 sm:grid-cols-2">
+							<div className="space-y-2">
+								<Label htmlFor="dc-member-first">First name</Label>
+								<Input
+									id="dc-member-first"
+									value={memberFirstName}
+									onChange={e => setMemberFirstName(e.target.value)}
+									placeholder="Juan"
+									autoComplete="given-name"
+								/>
+							</div>
+							<div className="space-y-2">
+								<Label htmlFor="dc-member-last">Last name</Label>
+								<Input
+									id="dc-member-last"
+									value={memberLastName}
+									onChange={e => setMemberLastName(e.target.value)}
+									placeholder="Dela Cruz"
+									autoComplete="family-name"
+								/>
+							</div>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="dc-member-role">Role</Label>
+							<Select
+								value={memberRole}
+								onValueChange={v => {
+									if (v === "Member" || v === "Admin") setMemberRole(v)
+								}}
+							>
+								<SelectTrigger id="dc-member-role" className="w-full">
+									<SelectValue>{memberRole}</SelectValue>
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="Member">Member</SelectItem>
+									<SelectItem value="Admin">Admin</SelectItem>
+								</SelectContent>
+							</Select>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={() => setMemberOpen(false)}>
+							Cancel
+						</Button>
+						<Button type="button" onClick={() => void onAddMember()} disabled={addMember.isPending}>
+							{addMember.isPending ? "Sending…" : "Send invite"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<AlertDialog
+				open={Boolean(deleteTarget)}
+				onOpenChange={open => {
+					if (!open) setDeleteTarget(null)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This removes the local sub-organization
+							{deleteTarget?.doconchainSubOrgUuid
+								? " and deletes the linked DocOnChain sub-org (only if it has no members)."
+								: "."}{" "}
+							This cannot be undone.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={softDeleteOrg.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							variant="destructive"
+							disabled={softDeleteOrg.isPending}
+							onClick={e => {
+								e.preventDefault()
+								void onDelete()
+							}}
+						>
+							{softDeleteOrg.isPending ? "Deleting…" : "Delete"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</div>
 	)
 }

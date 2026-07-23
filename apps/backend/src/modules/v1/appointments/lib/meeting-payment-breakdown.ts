@@ -55,3 +55,28 @@ export function computeCashMeetingPaymentBreakdown(notarialFeePhp: number): Meet
 		processingFeeLabel: "Cash",
 	}
 }
+
+/**
+ * Enterprise firm-sponsored platform fee: client pays notarial (+ MDR/VAT on that base).
+ * Convenience/platform fee is 0 — the firm wallet is debited per completed appointment.
+ */
+export function computeFirmSponsoredMeetingPaymentBreakdown(
+	notarialFeePhp: number,
+	input: MeetingPaymentBreakdownInput = {}
+): MeetingFeeBreakdown {
+	const notarial = Math.max(0, Math.floor(notarialFeePhp))
+	const convenienceFeePhp = 0
+	const processingFeePhp = computeAltPayNetProcessingFeePhp(notarial, input.paymentBrandLabel)
+	const vatBase = notarial + processingFeePhp
+	const vatPhp = feeFromBps(vatBase, env.MEETING_VAT_BPS)
+	const totalPhp = vatBase + vatPhp
+
+	return {
+		notarialFeePhp: notarial,
+		convenienceFeePhp,
+		processingFeePhp,
+		vatPhp,
+		totalPhp,
+		processingFeeLabel: formatAltPayNetMdrHint(input.paymentBrandLabel),
+	}
+}

@@ -189,11 +189,17 @@ export const subOrgs = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		name: t.text("name").notNull(),
 		kind: t.text("kind").notNull().$type<"personal" | "firm">(),
+		/** DocOnChain enterprise sub-org UUID (for credit transfer / branding sync). */
+		doconchainSubOrgUuid: t.text("doconchain_sub_org_uuid"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [index("sub_orgs_owner_id_idx").on(t.ownerId), index("sub_orgs_kind_idx").on(t.kind)]
+	t => [
+		index("sub_orgs_owner_id_idx").on(t.ownerId),
+		index("sub_orgs_kind_idx").on(t.kind),
+		index("sub_orgs_doconchain_sub_org_uuid_idx").on(t.doconchainSubOrgUuid),
+	]
 )
 
 export const fileObjects = createTable(
@@ -762,6 +768,55 @@ export const clientWallets = createTable("client_wallets", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+/**
+ * Enterprise firm credit wallet (e.g. Gorriceta white-label).
+ * When `coversClientPlatformFee` is true, clients pay notarial only; firm is debited
+ * `creditsPerAppointment` on each completed appointment (`status = ended`).
+ */
+export const firmWallets = createTable("firm_wallets", t => ({
+	subOrgId: t
+		.text("sub_org_id")
+		.primaryKey()
+		.references(() => subOrgs.id, { onDelete: "cascade" }),
+	availableCredits: t.integer("available_credits").notNull().default(0),
+	creditsPerAppointment: t.integer("credits_per_appointment").notNull().default(1),
+	coversClientPlatformFee: t.boolean("covers_client_platform_fee").notNull().default(true),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export type FirmWalletLedgerEntryType = "top_up" | "appointment_debit" | "adjustment"
+
+/** Append-only ledger for enterprise firm credit movements. */
+export const firmWalletLedger = createTable(
+	"firm_wallet_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		/** Signed credits: positive = top-up/adjustment credit, negative = debit. */
+		amountCredits: t.integer("amount_credits").notNull(),
+		balanceAfterCredits: t.integer("balance_after_credits").notNull(),
+		entryType: t.text("entry_type").notNull().$type<FirmWalletLedgerEntryType>(),
+		appointmentId: t
+			.text("appointment_id")
+			.references(() => appointments.id, { onDelete: "set null" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("firm_wallet_ledger_sub_org_id_idx").on(t.subOrgId),
+		index("firm_wallet_ledger_entry_type_idx").on(t.entryType),
+		index("firm_wallet_ledger_appointment_idx").on(t.appointmentId),
+	]
+)
 
 export type ClientWalletLedgerEntryType =
 	| "cancel_credit"
@@ -2447,6 +2502,8 @@ export const relations = defineRelations(
 		paymentRefundAttempts,
 		clientWallets,
 		clientWalletLedger,
+		firmWallets,
+		firmWalletLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -2716,6 +2773,26 @@ export const relations = defineRelations(
 			paymentIntent: r.one.paymentIntents({
 				from: r.clientWalletLedger.paymentIntentId,
 				to: r.paymentIntents.id,
+			}),
+		},
+		firmWallets: {
+			subOrg: r.one.subOrgs({
+				from: r.firmWallets.subOrgId,
+				to: r.subOrgs.id,
+			}),
+		},
+		firmWalletLedger: {
+			subOrg: r.one.subOrgs({
+				from: r.firmWalletLedger.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.firmWalletLedger.appointmentId,
+				to: r.appointments.id,
+			}),
+			actor: r.one.users({
+				from: r.firmWalletLedger.actorUserId,
+				to: r.users.id,
 			}),
 		},
 		examVersions: {
@@ -3138,6 +3215,8 @@ export const schema = Object.assign(
 		paymentRefundAttempts,
 		clientWallets,
 		clientWalletLedger,
+		firmWallets,
+		firmWalletLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,

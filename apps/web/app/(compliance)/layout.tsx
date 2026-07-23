@@ -6,6 +6,7 @@ import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status
 import { ComplianceForbidden } from "@/features/compliance-audit/components/compliance-forbidden"
 import { ComplianceHeader } from "@/features/compliance-audit/components/compliance-header"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { cn } from "@/core/lib/utils"
 import { AdminSidebar } from "@/features/navigation/components/admin-sidebar"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
@@ -36,21 +37,22 @@ export default async function ComplianceLayout({
 	}
 
 	const profile = await loadDashboardProfile()
-	const isPlatformOperator = profile?.role === "admin" || profile?.role === "super_admin"
-	const allowed = isPlatformOperator || profile?.complianceAuditAccess === true
+	const isQuanbyOps = profile?.role === "super_admin"
+	const allowed = isQuanbyOps || profile?.complianceAuditAccess === true
 	if (!allowed) return <ComplianceForbidden />
 
 	const session = auth.session
+	const shellClass = isQuanbyOps ? "admin-quanby" : "admin-gorriceta"
 
 	return (
-		<div className="admin-gorriceta flex min-h-screen">
-			{isPlatformOperator && <AdminSidebar desktopOnly role={profile.role} />}
+		<div className={cn(shellClass, "flex min-h-screen")}>
+			{isQuanbyOps && <AdminSidebar desktopOnly role={profile.role} />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
 				<ComplianceHeader
 					userName={session.user.name}
 					userEmail={session.user.email}
-					showAdminMenu={isPlatformOperator}
+					showAdminMenu={isQuanbyOps}
 				/>
 				<main className="min-w-0 flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
 			</div>

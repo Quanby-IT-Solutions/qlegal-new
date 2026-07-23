@@ -18,6 +18,7 @@ import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.
 import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
+import { FirmCreditsModule } from "./firm-credits/firm-credits.module"
 import { HealthModule } from "./health/health.module"
 import { IntegrationModule } from "./integration/integration.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
@@ -71,6 +72,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		LegalTemplatesModule,
 		LivekitUsageModule,
 		WalletModule,
+		FirmCreditsModule,
 	],
 })
 export class V1Module {}

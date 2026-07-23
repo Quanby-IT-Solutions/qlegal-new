@@ -10,13 +10,17 @@ import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
+import { FirmCreditsService } from "../firm-credits/firm-credits.service"
 import { AdminService } from "./admin.service"
 
 @Controller()
 @UseGuards(QlegalSessionGuard, RoleGuard)
 @Roles("admin", "super_admin")
 export class AdminController {
-	constructor(private readonly service: AdminService) {}
+	constructor(
+		private readonly service: AdminService,
+		private readonly firmCredits: FirmCreditsService
+	) {}
 
 	@Implement(v1.admin.dashboard)
 	async dashboard(@Req() req: Request) {
@@ -237,7 +241,7 @@ export class AdminController {
 		return implement(v1.admin.softDeleteSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.softDeleteSubOrg(input.id, actorId)
+			return this.service.softDeleteSubOrg(input.subOrgId, actorId)
 		})
 	}
 
@@ -265,6 +269,81 @@ export class AdminController {
 			}
 			applyCommonScenario(scenario, "Cancellation analytics")
 			return this.service.cancellationAnalytics(input)
+		})
+	}
+
+	@Implement(v1.admin.getFirmCredits)
+	async getFirmCredits(@Req() req: Request) {
+		return implement(v1.admin.getFirmCredits).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Firm credits")
+			return this.firmCredits.getWallet(input.subOrgId)
+		})
+	}
+
+	@Implement(v1.admin.ensureFirmCredits)
+	async ensureFirmCredits(@Req() req: Request) {
+		return implement(v1.admin.ensureFirmCredits).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Ensure firm credits")
+			return this.firmCredits.ensureWallet(input.subOrgId)
+		})
+	}
+
+	@Implement(v1.admin.topUpFirmCredits)
+	async topUpFirmCredits(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.topUpFirmCredits).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Top up firm credits")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.firmCredits.topUp({
+				subOrgId: input.subOrgId,
+				credits: input.credits,
+				actorUserId: actorId,
+				note: input.note,
+			})
+		})
+	}
+
+	@Implement(v1.admin.listFirmCreditsLedger)
+	async listFirmCreditsLedger(@Req() req: Request) {
+		return implement(v1.admin.listFirmCreditsLedger).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return { items: [] }
+			applyCommonScenario(scenario, "Firm credits ledger")
+			return this.firmCredits.listLedger(input.subOrgId, input.limit)
+		})
+	}
+
+	@Implement(v1.admin.getDoconchainOrgCredits)
+	async getDoconchainOrgCredits(@Req() req: Request) {
+		return implement(v1.admin.getDoconchainOrgCredits).handler(async () => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "DocOnChain org credits")
+			return this.service.getDoconchainOrgCredits()
+		})
+	}
+
+	@Implement(v1.admin.transferDoconchainCredits)
+	async transferDoconchainCredits(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.transferDoconchainCredits).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Transfer DocOnChain credits")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.transferDoconchainCredits(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.addDoconchainMember)
+	async addDoconchainMember(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.addDoconchainMember).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Add DocOnChain member")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.addDoconchainMember(input, actorId)
 		})
 	}
 }

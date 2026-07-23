@@ -146,12 +146,78 @@ export const AdminSubOrgCreateSchema = z.object({
 	ownerUserId: z.string().min(1),
 	name: z.string().min(1).max(255),
 	kind: z.enum(["personal", "firm"]),
+	/** When true, also create a DocOnChain enterprise sub-org and store its UUID. */
+	createOnDoconchain: z.boolean().optional(),
+	/** Required by DocOnChain when createOnDoconchain is true. */
+	address: z.string().min(1).max(500).optional(),
+	subOrganizationTypeName: z.string().min(1).max(120).optional(),
+	/** Link an existing DocOnChain sub-org UUID without calling create. */
+	doconchainSubOrgUuid: z.string().min(1).optional(),
 })
 
 export const AdminSubOrgUpdateSchema = z.object({
 	id: z.string().min(1),
 	name: z.string().min(1).max(255).optional(),
+	doconchainSubOrgUuid: z.string().min(1).nullable().optional(),
 })
+
+export const AdminSoftDeleteSubOrgSchema = z.object({
+	subOrgId: z.string().min(1),
+})
+
+export const AdminSoftDeleteSubOrgResultSchema = z.object({
+	ok: z.literal(true),
+	subOrgId: z.string().min(1),
+})
+
+export const DoconchainSubOrgCreditsSchema = z.object({
+	uuid: z.string().min(1),
+	name: z.string().optional(),
+	totalCredits: z.number().int().nonnegative(),
+	remainingCredits: z.number().int().nonnegative(),
+})
+
+export const DoconchainOrgCreditsSchema = z.object({
+	totalCredits: z.number().int().nonnegative(),
+	usedCredits: z.number().int().nonnegative(),
+	remainingCredits: z.number().int().nonnegative(),
+	configured: z.boolean(),
+	error: z.string().nullable().optional(),
+	/** DocOnChain sub-org balances keyed by UUID (from parent org list). */
+	subOrganizations: z.array(DoconchainSubOrgCreditsSchema).default([]),
+})
+
+export const AdminTransferDoconchainCreditsSchema = z.object({
+	subOrgId: z.string().min(1),
+	credits: z.number().int().positive(),
+})
+
+export const AdminTransferDoconchainCreditsResultSchema = z.object({
+	ok: z.literal(true),
+	subOrgId: z.string(),
+	doconchainSubOrgUuid: z.string(),
+	transferredCredits: z.number().int().positive(),
+	remainingParentCredits: z.number().int().nonnegative().nullable(),
+})
+
+export const AdminAddDoconchainMemberSchema = z.object({
+	subOrgId: z.string().min(1),
+	email: z.string().email().max(320),
+	firstName: z.string().min(1).max(120),
+	lastName: z.string().min(1).max(120),
+	role: z.enum(["Member", "Admin"]).default("Member"),
+})
+
+export const AdminAddDoconchainMemberResultSchema = z.object({
+	ok: z.literal(true),
+	subOrgId: z.string(),
+	doconchainOrganizationId: z.string(),
+	email: z.string().email(),
+	message: z.string().nullable(),
+})
+
+export type DoconchainSubOrgCredits = z.infer<typeof DoconchainSubOrgCreditsSchema>
+export type DoconchainOrgCredits = z.infer<typeof DoconchainOrgCreditsSchema>
 
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
 

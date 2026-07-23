@@ -680,6 +680,134 @@ export class DoconchainAdapterService {
 	}
 
 	/**
+	 * POST /api/v2/organization/members/add?user_type=ENTERPRISE_API — email invite to join an org/sub-org.
+	 * `organizationId` must be the DocOnChain numeric organization id (not UUID).
+	 */
+	async addOrganizationMember(input: {
+		email: string
+		firstName: string
+		lastName: string
+		role: string
+		organizationId: string
+	}): Promise<{ message: string | null }> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) {
+			throw new Error("DocOnChain credentials are not configured.")
+		}
+
+		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
+		const body = buildMultipartBody(boundary, {
+			"data[0][email]": input.email.trim(),
+			"data[0][first_name]": input.firstName.trim(),
+			"data[0][last_name]": input.lastName.trim(),
+			"data[0][role]": input.role.trim() || "Member",
+			"data[0][organization_id]": input.organizationId.trim(),
+		})
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const res = await fetch(`${apiV2}/organization/members/add?user_type=ENTERPRISE_API`, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${token}`,
+				"user-token": token,
+				"Content-Type": `multipart/form-data; boundary=${boundary}`,
+				Accept: "application/json",
+			},
+			body,
+		})
+		const text = await res.text()
+		if (res.status === 409 || text.toLowerCase().includes("already")) {
+			return { message: "User already exists in the organization." }
+		}
+		if (!res.ok) {
+			throw new Error(`DocOnChain add member HTTP ${res.status}: ${text.slice(0, 300)}`)
+		}
+
+		let message: string | null = "Invitation sent to user."
+		try {
+			const json = JSON.parse(text) as Record<string, unknown>
+			if (typeof json.message === "string" && json.message.trim()) message = json.message.trim()
+		} catch {
+			/* non-JSON success body */
+		}
+		return { message }
+	}
+
+	/**
+	 * Resolve DocOnChain numeric organization id from a UUID via GET /organizations
+	 * (parent + nested sub_organizations).
+	 */
+	async resolveOrganizationNumericIdByUuid(organizationUuid: string): Promise<string | null> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) return null
+		const preferUuid = organizationUuid.trim()
+		if (!preferUuid) return null
+
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) return null
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const res = await fetch(`${apiV2}/organizations`, {
+			headers: {
+				Authorization: `Bearer ${token}`,
+				"user-token": token,
+				Accept: "application/json",
+			},
+		})
+		const text = await res.text()
+		if (!res.ok) return null
+
+		let json: unknown
+		try {
+			json = JSON.parse(text) as unknown
+		} catch {
+			return null
+		}
+
+		const asRecord = (v: unknown): Record<string, unknown> | null =>
+			v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+
+		const matchId = (row: Record<string, unknown>): string | null => {
+			const uuid = String(row.uuid ?? "")
+			if (uuid !== preferUuid) return null
+			const id = row.id
+			if (typeof id === "number" && Number.isFinite(id)) return String(Math.floor(id))
+			if (typeof id === "string" && id.trim()) return id.trim()
+			return null
+		}
+
+		const queue: unknown[] = [json]
+		while (queue.length > 0) {
+			const cur = queue.shift()
+			if (!cur) continue
+			if (Array.isArray(cur)) {
+				for (const item of cur) queue.push(item)
+				continue
+			}
+			const row = asRecord(cur)
+			if (!row) continue
+			const found = matchId(row)
+			if (found) return found
+			for (const key of ["data", "sub_organizations", "subOrganizations"] as const) {
+				if (key in row) queue.push(row[key])
+			}
+		}
+		return null
+	}
+
+	/**
 	 * DocOnChain sign-link responses vary by environment (data.link, message.link, signing_url, etc.).
 	 */
 	private extractDoconchainLinkPayload(json: unknown): string | null {
@@ -4001,5 +4129,507 @@ export class DoconchainAdapterService {
 		if (fromProfile) return fromProfile
 
 		return parseDoconchainUserUuidFromToken(token)
+	}
+
+	/**
+	 * Resolve parent org credit fields + nested sub-org balances from DocOnChain payloads.
+	 */
+	private parseDoconchainOrgCreditsPayload(json: unknown): {
+		totalCredits: number
+		usedCredits: number
+		remainingCredits: number
+		subOrganizations: Array<{
+			uuid: string
+			name?: string
+			totalCredits: number
+			remainingCredits: number
+		}>
+	} | null {
+		const root = (json && typeof json === "object" ? json : {}) as Record<string, unknown>
+		const preferId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		const preferUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim()
+
+		let row: Record<string, unknown> | null = null
+		if (Array.isArray(root.data)) {
+			const rows = root.data.filter(
+				(item): item is Record<string, unknown> => Boolean(item) && typeof item === "object"
+			)
+			row =
+				(preferUuid
+					? rows.find(r => String(r.uuid ?? "") === preferUuid)
+					: undefined) ??
+				(preferId ? rows.find(r => String(r.id ?? "") === preferId) : undefined) ??
+				rows[0] ??
+				null
+		} else if (root.data && typeof root.data === "object" && !Array.isArray(root.data)) {
+			row = root.data as Record<string, unknown>
+		} else {
+			row = root
+		}
+		if (!row) return null
+
+		const total = Number(row.total_credits ?? row.totalCredits ?? 0)
+		const remaining = Number(row.remaining_credits ?? row.remainingCredits ?? 0)
+		let used = Number(row.used_credits ?? row.usedCredits)
+		if (!Number.isFinite(used)) {
+			used =
+				Number.isFinite(total) && Number.isFinite(remaining)
+					? Math.max(0, total - remaining)
+					: 0
+		}
+
+		if (!Number.isFinite(total) && !Number.isFinite(remaining)) return null
+
+		const nested = row.sub_organizations ?? row.subOrganizations
+		const subOrganizations: Array<{
+			uuid: string
+			name?: string
+			totalCredits: number
+			remainingCredits: number
+		}> = []
+		if (Array.isArray(nested)) {
+			for (const item of nested) {
+				if (!item || typeof item !== "object") continue
+				const sub = item as Record<string, unknown>
+				const uuidRaw = sub.uuid ?? sub.sub_org_uuid ?? sub.subOrgUuid
+				const uuid =
+					typeof uuidRaw === "string" && uuidRaw.trim()
+						? uuidRaw.trim()
+						: typeof uuidRaw === "number"
+							? String(uuidRaw)
+							: ""
+				if (!uuid) continue
+				const subTotal = Number(sub.total_credits ?? sub.totalCredits ?? 0)
+				const subRemaining = Number(sub.remaining_credits ?? sub.remainingCredits ?? 0)
+				subOrganizations.push({
+					uuid,
+					name: typeof sub.name === "string" ? sub.name : undefined,
+					totalCredits: Number.isFinite(subTotal) ? Math.max(0, Math.floor(subTotal)) : 0,
+					remainingCredits: Number.isFinite(subRemaining)
+						? Math.max(0, Math.floor(subRemaining))
+						: 0,
+				})
+			}
+		}
+
+		return {
+			totalCredits: Number.isFinite(total) ? Math.max(0, Math.floor(total)) : 0,
+			usedCredits: Math.max(0, Math.floor(used)),
+			remainingCredits: Number.isFinite(remaining) ? Math.max(0, Math.floor(remaining)) : 0,
+			subOrganizations,
+		}
+	}
+
+	/**
+	 * GET /api/v2/organizations/credits — parent org DocOnChain credit balance.
+	 * Always also loads GET /api/v2/organizations for nested sub-org credit balances.
+	 */
+	async getOrganizationCredits(): Promise<{
+		totalCredits: number
+		usedCredits: number
+		remainingCredits: number
+		configured: boolean
+		error?: string | null
+		subOrganizations: Array<{
+			uuid: string
+			name?: string
+			totalCredits: number
+			remainingCredits: number
+		}>
+	}> {
+		const empty = {
+			totalCredits: 0,
+			usedCredits: 0,
+			remainingCredits: 0,
+			subOrganizations: [] as Array<{
+				uuid: string
+				name?: string
+				totalCredits: number
+				remainingCredits: number
+			}>,
+		}
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			return {
+				...empty,
+				configured: false,
+				error: "DocOnChain is not configured (DOCONCHAIN_API_URL).",
+			}
+		}
+
+		try {
+			const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+			const token = await this.getAccessToken(orgEmail, {
+				allowMock: false,
+				allowOrgFallback: true,
+			})
+			if (token.startsWith("mock_dc_token_")) {
+				return {
+					...empty,
+					configured: false,
+					error: "DocOnChain credentials are not configured.",
+				}
+			}
+
+			const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+			const headers = {
+				Authorization: `Bearer ${token}`,
+				Accept: "application/json",
+			}
+
+			const [creditsRes, orgsRes] = await Promise.all([
+				fetch(`${apiV2}/organizations/credits`, { headers }),
+				fetch(`${apiV2}/organizations`, { headers }),
+			])
+			const [creditsText, orgsText] = await Promise.all([creditsRes.text(), orgsRes.text()])
+
+			let parent = empty
+			let fromCredits: {
+				totalCredits: number
+				usedCredits: number
+				remainingCredits: number
+				subOrganizations: Array<{
+					uuid: string
+					name?: string
+					totalCredits: number
+					remainingCredits: number
+				}>
+			} | null = null
+			let fromOrgs: typeof fromCredits = null
+
+			if (creditsRes.ok) {
+				try {
+					fromCredits = this.parseDoconchainOrgCreditsPayload(JSON.parse(creditsText) as unknown)
+				} catch {
+					/* ignore */
+				}
+			}
+			if (orgsRes.ok) {
+				try {
+					fromOrgs = this.parseDoconchainOrgCreditsPayload(JSON.parse(orgsText) as unknown)
+				} catch {
+					/* ignore */
+				}
+			}
+
+			if (fromCredits && (fromCredits.totalCredits > 0 || fromCredits.remainingCredits > 0)) {
+				parent = {
+					totalCredits: fromCredits.totalCredits,
+					usedCredits: fromCredits.usedCredits,
+					remainingCredits: fromCredits.remainingCredits,
+					subOrganizations: fromCredits.subOrganizations,
+				}
+			} else if (fromOrgs) {
+				parent = {
+					totalCredits: fromOrgs.totalCredits,
+					usedCredits: fromOrgs.usedCredits,
+					remainingCredits: fromOrgs.remainingCredits,
+					subOrganizations: fromOrgs.subOrganizations,
+				}
+			} else if (fromCredits) {
+				parent = {
+					totalCredits: fromCredits.totalCredits,
+					usedCredits: fromCredits.usedCredits,
+					remainingCredits: fromCredits.remainingCredits,
+					subOrganizations: fromCredits.subOrganizations,
+				}
+			}
+
+			// Org list is the authoritative source for nested sub-org balances.
+			if (fromOrgs && fromOrgs.subOrganizations.length > 0) {
+				parent = { ...parent, subOrganizations: fromOrgs.subOrganizations }
+			}
+
+			if (!fromCredits && !fromOrgs) {
+				return {
+					...empty,
+					configured: true,
+					error: `DocOnChain credits HTTP ${creditsRes.status}; organizations HTTP ${orgsRes.status}`,
+				}
+			}
+
+			return { ...parent, configured: true, error: null }
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			return {
+				...empty,
+				configured: Boolean(baseUrl),
+				error: msg.slice(0, 300),
+			}
+		}
+	}
+
+	/**
+	 * POST /api/v2/organizations/sub?user_type=ENTERPRISE_API — create DocOnChain sub-org.
+	 */
+	async createSubOrganization(input: {
+		name: string
+		address: string
+		subOrganizationTypeName: string
+		organizationUuid: string
+	}): Promise<{ id: string; name: string }> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) {
+			throw new Error("DocOnChain credentials are not configured.")
+		}
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const url = `${apiV2}/organizations/sub?user_type=ENTERPRISE_API`
+		const form = new FormData()
+		form.set("name", input.name)
+		form.set("address", input.address)
+		form.set("sub_organization_type_name", input.subOrganizationTypeName)
+		form.set("organization_uuid", input.organizationUuid)
+
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${token}`,
+				Accept: "application/json",
+			},
+			body: form,
+		})
+		const text = await res.text()
+		if (!res.ok) {
+			throw new Error(`DocOnChain create sub-org HTTP ${res.status}: ${text.slice(0, 300)}`)
+		}
+
+		let json: unknown
+		try {
+			json = JSON.parse(text) as unknown
+		} catch {
+			throw new Error(`DocOnChain create sub-org returned non-JSON: ${text.slice(0, 200)}`)
+		}
+
+		const extracted = this.extractDoconchainSubOrgIdentity(json, input.name)
+		if (!extracted?.id) {
+			throw new Error(
+				`DocOnChain create sub-org response missing id/uuid: ${text.slice(0, 400)}`
+			)
+		}
+		return { id: extracted.id, name: extracted.name ?? input.name }
+	}
+
+	/** Pull sub-org uuid/id from common DocOnChain create/list response shapes. */
+	private extractDoconchainSubOrgIdentity(
+		json: unknown,
+		preferredName?: string
+	): { id: string; name?: string } | null {
+		const uuidRe =
+			/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+		const preferred = preferredName?.trim().toLowerCase()
+
+		const asRecord = (v: unknown): Record<string, unknown> | null =>
+			v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+
+		const pickFromRow = (row: Record<string, unknown>): { id: string; name?: string } | null => {
+			const candidates = [
+				row.uuid,
+				row.sub_org_uuid,
+				row.subOrgUuid,
+				row.organization_uuid,
+				row.organizationUuid,
+				row.id,
+			]
+			let id = ""
+			for (const c of candidates) {
+				if (typeof c === "string" && uuidRe.test(c.trim())) {
+					id = c.trim()
+					break
+				}
+			}
+			if (!id) {
+				for (const c of candidates) {
+					if (typeof c === "string" && c.trim()) {
+						id = c.trim()
+						break
+					}
+					if (typeof c === "number" && Number.isFinite(c)) {
+						id = String(c)
+						break
+					}
+				}
+			}
+			if (!id) return null
+			const name = typeof row.name === "string" ? row.name : undefined
+			return { id, name }
+		}
+
+		const matchesName = (row: Record<string, unknown>) => {
+			if (!preferred) return false
+			return typeof row.name === "string" && row.name.trim().toLowerCase() === preferred
+		}
+
+		const root = asRecord(json) ?? {}
+		const namedHits: Array<{ id: string; name?: string }> = []
+		const anyHits: Array<{ id: string; name?: string }> = []
+
+		const visit = (cur: unknown, depth: number) => {
+			if (!cur || depth > 6) return
+			if (Array.isArray(cur)) {
+				for (const item of cur) visit(item, depth + 1)
+				return
+			}
+			const row = asRecord(cur)
+			if (!row) return
+
+			// Prefer nested sub-org payloads over the parent row itself.
+			for (const key of [
+				"sub_org_data",
+				"subOrgData",
+				"sub_organizations",
+				"subOrganizations",
+				"sub_organization",
+				"subOrganization",
+			] as const) {
+				if (key in row) visit(row[key], depth + 1)
+			}
+
+			const picked = pickFromRow(row)
+			if (picked) {
+				if (matchesName(row)) namedHits.push(picked)
+				else anyHits.push(picked)
+			}
+
+			for (const key of ["data", "result", "attributes", "organization"] as const) {
+				if (key in row) visit(row[key], depth + 1)
+			}
+		}
+
+		visit(root, 0)
+
+		// Prefer UUID-shaped ids when a name match exists.
+		const preferUuid = (hits: Array<{ id: string; name?: string }>) =>
+			hits.find(h => uuidRe.test(h.id)) ?? hits[hits.length - 1] ?? null
+
+		return preferUuid(namedHits) ?? preferUuid(anyHits)
+	}
+
+	/**
+	 * POST /api/v2/organizations/transfer/credits — parent → sub-org DocOnChain credits.
+	 */
+	async transferOrganizationCredits(input: {
+		subOrgUuid: string
+		credits: number
+	}): Promise<{
+		transferredCredits: number
+		remainingCredits: number | null
+		parentOrgUuid: string | null
+	}> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) {
+			throw new Error("DocOnChain credentials are not configured.")
+		}
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const url = `${apiV2}/organizations/transfer/credits`
+		const form = new FormData()
+		form.set("sub_org_uuid", input.subOrgUuid)
+		form.set("credits", String(Math.floor(input.credits)))
+
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${token}`,
+				Accept: "application/json",
+			},
+			body: form,
+		})
+		const text = await res.text()
+		if (!res.ok) {
+			throw new Error(`DocOnChain transfer credits HTTP ${res.status}: ${text.slice(0, 300)}`)
+		}
+
+		let json: unknown
+		try {
+			json = JSON.parse(text) as unknown
+		} catch {
+			throw new Error("DocOnChain transfer credits returned non-JSON")
+		}
+		const root = (json && typeof json === "object" ? json : {}) as Record<string, unknown>
+		if (root.success === false) {
+			const message =
+				typeof root.message === "string" ? root.message : "DocOnChain credit transfer failed"
+			throw new Error(message)
+		}
+		const data =
+			root.data && typeof root.data === "object" ? (root.data as Record<string, unknown>) : root
+		const transferred = Number(data.transferred_credits ?? data.transferredCredits ?? input.credits)
+		const remainingRaw = data.remaining_credits ?? data.remainingCredits
+		const remaining =
+			remainingRaw === undefined || remainingRaw === null ? null : Number(remainingRaw)
+		const parent =
+			typeof data.parent_org_uuid === "string"
+				? data.parent_org_uuid
+				: typeof data.parentOrgUuid === "string"
+					? data.parentOrgUuid
+					: null
+
+		return {
+			transferredCredits: Number.isFinite(transferred)
+				? Math.floor(transferred)
+				: Math.floor(input.credits),
+			remainingCredits:
+				remaining !== null && Number.isFinite(remaining) ? Math.max(0, Math.floor(remaining)) : null,
+			parentOrgUuid: parent,
+		}
+	}
+
+	/**
+	 * DELETE /api/v2/organizations/sub/:uuid?user_type=ENTERPRISE_API
+	 * Only succeeds when the DocOnChain sub-org has no members/admins.
+	 */
+	async deleteSubOrganization(subOrgUuid: string): Promise<{ ok: true; alreadyGone: boolean }> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		const uuid = subOrgUuid.trim()
+		if (!uuid) {
+			throw new Error("DocOnChain sub-org UUID is required to delete.")
+		}
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) {
+			throw new Error("DocOnChain credentials are not configured.")
+		}
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const url = `${apiV2}/organizations/sub/${encodeURIComponent(uuid)}?user_type=ENTERPRISE_API`
+		const res = await fetch(url, {
+			method: "DELETE",
+			headers: {
+				Authorization: `Bearer ${token}`,
+				"user-token": token,
+				Accept: "application/json",
+			},
+		})
+		const text = await res.text()
+		if (res.status === 404) {
+			return { ok: true, alreadyGone: true }
+		}
+		if (!res.ok) {
+			throw new Error(`DocOnChain delete sub-org HTTP ${res.status}: ${text.slice(0, 300)}`)
+		}
+		return { ok: true, alreadyGone: false }
 	}
 }

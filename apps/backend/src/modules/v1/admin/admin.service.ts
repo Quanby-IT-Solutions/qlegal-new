@@ -21,12 +21,14 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -104,7 +106,8 @@ export class AdminService {
 	constructor(
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
-		private readonly wallet: WalletService
+		private readonly wallet: WalletService,
+		private readonly doconchain: DoconchainAdapterService
 	) {}
 
 	private async insertAudit(
@@ -160,6 +163,7 @@ export class AdminService {
 			ownerName,
 			memberCount,
 			isActive: row.deletedAt === null,
+			doconchainSubOrgUuid: row.doconchainSubOrgUuid ?? null,
 			createdAt: row.createdAt,
 			updatedAt: row.updatedAt,
 		}
@@ -807,11 +811,57 @@ export class AdminService {
 	}
 
 	async createSubOrg(
-		input: { ownerUserId: string; name: string; kind: "personal" | "firm" },
+		input: {
+			ownerUserId: string
+			name: string
+			kind: "personal" | "firm"
+			createOnDoconchain?: boolean
+			address?: string
+			subOrganizationTypeName?: string
+			doconchainSubOrgUuid?: string
+		},
 		actorUserId: string
 	) {
 		const [owner] = await db.select().from(users).where(eq(users.id, input.ownerUserId)).limit(1)
 		if (!owner || owner.deletedAt) throw new NotFoundException("Owner user not found")
+
+		let doconchainSubOrgUuid = input.doconchainSubOrgUuid?.trim() || null
+
+		if (input.createOnDoconchain) {
+			const parentOrgUuid =
+				env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ||
+				(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+					env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? ""
+				)
+					? env.DOCONCHAIN_ORGANIZATION_ID!.trim()
+					: null)
+			if (!parentOrgUuid) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Set DOCONCHAIN_ORGANIZATION_UUID to the parent org UUID (e.g. ba2bbc98-…). Numeric DOCONCHAIN_ORGANIZATION_ID alone is not accepted by DocOnChain.",
+				})
+			}
+			const address = input.address?.trim()
+			if (!address) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Address is required when creating on DocOnChain",
+				})
+			}
+			try {
+				const created = await this.doconchain.createSubOrganization({
+					name: input.name.trim(),
+					address,
+					subOrganizationTypeName: input.subOrganizationTypeName?.trim() || "Department",
+					organizationUuid: parentOrgUuid,
+				})
+				doconchainSubOrgUuid = created.id
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", {
+					message: `DocOnChain sub-org create failed: ${msg.slice(0, 300)}`,
+				})
+			}
+		}
 
 		const now = new Date()
 		const [row] = await db
@@ -820,6 +870,7 @@ export class AdminService {
 				ownerId: input.ownerUserId,
 				name: input.name,
 				kind: input.kind,
+				doconchainSubOrgUuid,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -827,31 +878,171 @@ export class AdminService {
 		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to create sub-org" })
 		await this.insertAudit(actorUserId, "admin_sub_org_created", "sub_orgs", row.id, {
 			ownerId: input.ownerUserId,
+			doconchainSubOrgUuid,
+			createOnDoconchain: Boolean(input.createOnDoconchain),
 		})
 		return this.toSubOrgDto(row)
 	}
 
-	async updateSubOrg(input: { id: string; name?: string }, actorUserId: string) {
+	async updateSubOrg(
+		input: { id: string; name?: string; doconchainSubOrgUuid?: string | null },
+		actorUserId: string
+	) {
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.id)).limit(1)
 		if (!existing || existing.deletedAt) throw new NotFoundException("Sub-organization not found")
 		const now = new Date()
 		const patch: Partial<typeof subOrgs.$inferInsert> = { updatedAt: now }
 		if (input.name !== undefined) patch.name = input.name
+		if (input.doconchainSubOrgUuid !== undefined) {
+			patch.doconchainSubOrgUuid = input.doconchainSubOrgUuid
+		}
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
 			name: input.name,
+			doconchainSubOrgUuid: input.doconchainSubOrgUuid,
 		})
 		return this.toSubOrgDto(row)
 	}
 
+	async getDoconchainOrgCredits() {
+		return this.doconchain.getOrganizationCredits()
+	}
+
+	async transferDoconchainCredits(
+		input: { subOrgId: string; credits: number },
+		actorUserId: string
+	) {
+		const [org] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.subOrgId)).limit(1)
+		if (!org || org.deletedAt) {
+			throw new NotFoundException("Sub-organization not found")
+		}
+		const dcUuid = org.doconchainSubOrgUuid?.trim()
+		if (!dcUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This sub-org has no DocOnChain UUID. Create it with “Also create on DocOnChain”, or link a UUID first.",
+			})
+		}
+
+		try {
+			const result = await this.doconchain.transferOrganizationCredits({
+				subOrgUuid: dcUuid,
+				credits: input.credits,
+			})
+			await this.insertAudit(
+				actorUserId,
+				"admin_doconchain_credits_transferred",
+				"sub_orgs",
+				org.id,
+				{
+					doconchainSubOrgUuid: dcUuid,
+					credits: input.credits,
+					remainingParentCredits: result.remainingCredits,
+				}
+			)
+			return {
+				ok: true as const,
+				subOrgId: org.id,
+				doconchainSubOrgUuid: dcUuid,
+				transferredCredits: result.transferredCredits,
+				remainingParentCredits: result.remainingCredits,
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 400) })
+		}
+	}
+
+	async addDoconchainMember(
+		input: {
+			subOrgId: string
+			email: string
+			firstName: string
+			lastName: string
+			role: "Member" | "Admin"
+		},
+		actorUserId: string
+	) {
+		const [org] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.subOrgId)).limit(1)
+		if (!org || org.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "Sub-organization not found" })
+		}
+		const dcUuid = org.doconchainSubOrgUuid?.trim()
+		if (!dcUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This sub-org has no DocOnChain UUID. Link or create it on DocOnChain first.",
+			})
+		}
+
+		let organizationId: string | null = null
+		try {
+			organizationId = await this.doconchain.resolveOrganizationNumericIdByUuid(dcUuid)
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Could not resolve DocOnChain organization id: ${msg.slice(0, 300)}`,
+			})
+		}
+		if (!organizationId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Could not find this sub-org’s DocOnChain numeric id. Confirm the UUID is still under the parent org.",
+			})
+		}
+
+		try {
+			const result = await this.doconchain.addOrganizationMember({
+				email: input.email,
+				firstName: input.firstName,
+				lastName: input.lastName,
+				role: input.role,
+				organizationId,
+			})
+			await this.insertAudit(actorUserId, "admin_doconchain_member_invited", "sub_orgs", org.id, {
+				doconchainSubOrgUuid: dcUuid,
+				doconchainOrganizationId: organizationId,
+				email: input.email,
+				role: input.role,
+			})
+			return {
+				ok: true as const,
+				subOrgId: org.id,
+				doconchainOrganizationId: organizationId,
+				email: input.email.trim().toLowerCase(),
+				message: result.message,
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 400) })
+		}
+	}
+
 	async softDeleteSubOrg(subOrgId: string, actorUserId: string) {
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, subOrgId)).limit(1)
-		if (!existing || existing.deletedAt) throw new NotFoundException("Sub-organization not found")
+		if (!existing || existing.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "Sub-organization not found" })
+		}
+
+		const dcUuid = existing.doconchainSubOrgUuid?.trim()
+		if (dcUuid) {
+			try {
+				await this.doconchain.deleteSubOrganization(dcUuid)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", {
+					message: `DocOnChain sub-org delete failed: ${msg.slice(0, 400)}`,
+				})
+			}
+		}
+
 		const now = new Date()
 		await db.update(subOrgs).set({ deletedAt: now, updatedAt: now }).where(eq(subOrgs.id, subOrgId))
-		await this.insertAudit(actorUserId, "admin_sub_org_soft_deleted", "sub_orgs", subOrgId, {})
-		return { ok: true as const }
+		await this.insertAudit(actorUserId, "admin_sub_org_soft_deleted", "sub_orgs", subOrgId, {
+			doconchainSubOrgUuid: dcUuid ?? null,
+			deletedOnDoconchain: Boolean(dcUuid),
+		})
+		return { ok: true as const, subOrgId }
 	}
 
 	async registryOversight() {

@@ -8,7 +8,7 @@ export default async function AdminComplianceLayout({
 }>) {
 	const profile = await loadDashboardProfile()
 
-	if (profile?.role !== "admin" && profile?.role !== "super_admin") {
+	if (profile?.role !== "super_admin") {
 		return <AdminForbidden />
 	}
 

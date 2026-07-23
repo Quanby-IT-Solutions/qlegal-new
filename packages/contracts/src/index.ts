@@ -406,3 +406,17 @@ export type {
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
+export {
+	FirmCreditsEnsureSchema,
+	FirmCreditsListLedgerResultSchema,
+	FirmCreditsMineSchema,
+	FirmCreditsRequestTopUpSchema,
+	FirmCreditsTopUpSchema,
+	FirmWalletLedgerEntrySchema,
+	FirmWalletSchema,
+} from "./modules/v1/firm-credits/firm-credits.schema.js"
+export type {
+	FirmCreditsMine,
+	FirmWallet,
+	FirmWalletLedgerEntry,
+} from "./modules/v1/firm-credits/firm-credits.schema.js"

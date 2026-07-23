@@ -117,6 +117,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import { WalletService } from "../wallet/wallet.service"
+import { FirmCreditsService } from "../firm-credits/firm-credits.service"
 import {
 	aggregateDocumentTypeOverview,
 	mergeDocumentTypeOverviews,
@@ -133,6 +134,7 @@ import { isNotarizationActInstrumentLabel } from "./lib/known-document-instrumen
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
 	computeCashMeetingPaymentBreakdown,
+	computeFirmSponsoredMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 } from "./lib/meeting-payment-breakdown"
 import {
@@ -259,6 +261,7 @@ export class AppointmentsService {
 		private readonly visaSrc: VisaSrcService,
 		private readonly paymentRefunds: PaymentRefundService,
 		private readonly wallet: WalletService,
+		private readonly firmCredits: FirmCreditsService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
@@ -429,6 +432,13 @@ export class AppointmentsService {
 		this.log.log(
 			`IEN QuickSign appointment ${appointmentId} ended for notarial book after ENP seal`
 		)
+		void this.firmCredits
+			.debitForCompletedAppointment({ appointmentId, kind: row.kind })
+			.then(result => {
+				if (result.debited) {
+					this.log.log(`Firm credits debited for IEN appointment ${appointmentId}`)
+				}
+			})
 		return true
 	}
 
@@ -2901,7 +2911,10 @@ export class AppointmentsService {
 				breakdown: computeCashMeetingPaymentBreakdown(notarialFeePhp),
 			}
 		}
-		const breakdown = computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
+		const firmSponsored = await this.firmCredits.isFirmSponsoredPlatformFee(appointmentId)
+		const breakdown = firmSponsored
+			? computeFirmSponsoredMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
+			: computeMeetingPaymentBreakdown(notarialFeePhp, { paymentBrandLabel })
 		return { notarialFeePhp, breakdown }
 	}
 
@@ -4599,6 +4612,8 @@ export class AppointmentsService {
 				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 
+				await this.firmCredits.assertCreditsAvailableForStart(id)
+
 				const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(id)
 				if (notarialFeePhp > 0) {
 					if (row.bookingPaymentMethod === "cash") {
@@ -4712,6 +4727,13 @@ export class AppointmentsService {
 				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
 			}
+			void this.firmCredits
+				.debitForCompletedAppointment({ appointmentId: id, kind: row.kind })
+				.then(result => {
+					if (result.debited) {
+						this.log.log(`Firm credits debited for appointment ${id}`)
+					}
+				})
 		}
 
 		const shaped = (await this.shapeMany([updated]))[0]!

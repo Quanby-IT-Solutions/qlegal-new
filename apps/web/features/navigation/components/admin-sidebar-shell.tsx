@@ -54,8 +54,9 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { useBrandFont } from "@/core/context/brand-font-provider"
 import { cn, getInitials } from "@/core/lib/utils"
+import { useFirmCreditsMineQuery } from "@/features/admin/api/firm-credits.hooks"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { adminPortalBrand } from "@/features/navigation/lib/admin-portal-brand"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	adminNavItems,
@@ -78,10 +79,12 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/users": UserGroupIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
+	"/admin/sub-orgs": UserGroupIcon,
 	"/admin/sc-sync-monitor": Chart01Icon,
 	"/audit-trails": BookOpen01Icon,
 	"/admin/compliance": Shield01FreeIcons,
 	"/admin/payments": CreditCardIcon,
+	"/admin/firm-credits": CreditCardIcon,
 	"/admin/cancellation-analytics": Chart01Icon,
 	"/admin/session-usage": Chart01Icon,
 }
@@ -95,6 +98,7 @@ const adminNavGroups = [
 			"/admin/users",
 			"/admin/content-filter",
 			"/admin/settings",
+			"/admin/sub-orgs",
 		],
 	},
 	{
@@ -102,8 +106,16 @@ const adminNavGroups = [
 		hrefs: ["/admin/sc-sync-monitor", "/audit-trails", "/admin/compliance"],
 	},
 	{
+		label: "Billing",
+		hrefs: ["/admin/firm-credits"],
+	},
+	{
 		label: "Reports",
-		hrefs: ["/admin/payments", "/admin/cancellation-analytics", "/admin/session-usage"],
+		hrefs: [
+			"/admin/payments",
+			"/admin/cancellation-analytics",
+			"/admin/session-usage",
+		],
 	},
 ] as const
 
@@ -111,20 +123,82 @@ function sidebarNavItemsForRole(role: SiteRole | null): NavItem[] {
 	return adminNavItems.filter(item => !item.roles || (role ? item.roles.includes(role) : false))
 }
 
+function FirmCreditsSidebarChip({ role }: { role: SiteRole | null }) {
+	const { state } = useSidebar()
+	const collapsed = state === "collapsed"
+	/** Gorriceta enterprise admins monitor their prepaid balance in the chrome. */
+	const enabled = role === "sub_org_admin" || role === "admin"
+	const mineQ = useFirmCreditsMineQuery()
+	const wallet = mineQ.data?.wallet
+
+	if (!enabled || !wallet) return null
+
+	const low = mineQ.data?.lowBalance === true
+
+	return (
+		<Link
+			href={"/admin/firm-credits" as Route}
+			className={cn(
+				"hover:bg-sidebar-accent mb-1 flex items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors",
+				"group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+			)}
+			title={`${wallet.availableCredits.toLocaleString()} platform credits`}
+		>
+			{collapsed ? (
+				<span
+					className={cn(
+						"inline-flex size-8 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold tabular-nums",
+						low ? "bg-destructive/15 text-destructive" : "bg-primary/10 text-primary"
+					)}
+				>
+					{wallet.availableCredits > 999 ? "999+" : wallet.availableCredits}
+				</span>
+			) : (
+				<>
+					<span
+						className={cn(
+							"inline-flex size-8 shrink-0 items-center justify-center rounded-md",
+							low ? "bg-destructive/15 text-destructive" : "bg-primary/10 text-primary"
+						)}
+					>
+						<HugeiconsIcon icon={CreditCardIcon} className="size-4" strokeWidth={2} />
+					</span>
+					<div className="min-w-0 flex-1">
+						<p className="truncate text-xs font-medium">Platform credits</p>
+						<p
+							className={cn(
+								"truncate text-[11px]",
+								low ? "text-destructive" : "text-muted-foreground"
+							)}
+						>
+							{wallet.availableCredits.toLocaleString()} available
+							{low ? " · low" : ""}
+						</p>
+					</div>
+				</>
+			)}
+		</Link>
+	)
+}
+
 function roleLabel(role: SiteRole | null): string {
 	switch (role) {
 		case "super_admin":
 			return "Super admin"
 		case "sub_org_admin":
-			return "Sub-org admin"
+			return "Organization admin"
+		case "admin":
+			return "Platform admin"
 		default:
 			return "Admin"
 	}
 }
 
-function AdminBrandLink() {
+function AdminBrandLink({ role }: { role: SiteRole | null }) {
 	const { state } = useSidebar()
 	const collapsed = state === "collapsed"
+	const portal = adminPortalBrand(role)
+	const brand = portal.brand
 
 	return (
 		<Link
@@ -135,27 +209,38 @@ function AdminBrandLink() {
 			)}
 		>
 			<span className="relative size-7 shrink-0">
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc3dDark}
-					alt={LANDING_BRAND.logoAlt}
-					className="size-7 dark:hidden"
-				/>
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc3dLight}
-					alt=""
-					aria-hidden
-					className="hidden size-7 dark:block"
-				/>
+				{portal.kind === "quanby" ? (
+					<LogoIcon size="sm" src={brand.logoSrc} alt={brand.logoAlt} className="size-7" />
+				) : (
+					<>
+						<LogoIcon
+							size="sm"
+							src={brand.logoSrc3dDark}
+							alt={brand.logoAlt}
+							className="size-7 dark:hidden"
+						/>
+						<LogoIcon
+							size="sm"
+							src={brand.logoSrc3dLight}
+							alt=""
+							aria-hidden
+							className="hidden size-7 dark:block"
+						/>
+					</>
+				)}
 			</span>
 			{collapsed ? null : (
 				<div className="grid min-w-0 flex-1 text-left leading-tight">
-					<span className="landing-display truncate text-sm font-semibold">
-						{LANDING_BRAND.name}
+					<span
+						className={cn(
+							"truncate text-sm font-semibold",
+							portal.kind === "gorriceta" && "landing-display"
+						)}
+					>
+						{brand.name}
 					</span>
 					<span className="text-primary truncate text-[11px] font-medium tracking-wide">
-						Admin Portal
+						{portal.portalLabel}
 					</span>
 				</div>
 			)}
@@ -316,18 +401,24 @@ function AdminAccountMenu({
 export function AdminSidebarShell({ user, profile, role, children }: AdminSidebarShellProps) {
 	const pathname = usePathname()
 	const { font: brandFont } = useBrandFont()
-	const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
+	const portal = adminPortalBrand(role)
+	const brandFontClass =
+		portal.kind === "gorriceta"
+			? brandFont === "inter"
+				? "font-inter"
+				: "font-pt-serif"
+			: undefined
 
 	return (
 		<TooltipProvider delay={0}>
 			<SidebarProvider
 				defaultOpen
-				className={cn("admin-gorriceta bg-background relative", brandFontClass)}
+				className={cn(portal.shellClass, "bg-background relative", brandFontClass)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<AdminBrandLink />
+						<AdminBrandLink role={role} />
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
@@ -335,6 +426,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
+						<FirmCreditsSidebarChip role={role} />
 						<AdminAccountMenu user={user} profile={profile} role={role} />
 					</SidebarFooter>
 					<SidebarRail />
@@ -344,13 +436,18 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="landing-display text-sm font-semibold md:hidden">
-								{LANDING_BRAND.name}
+							<span
+								className={cn(
+									"truncate text-sm font-semibold md:hidden",
+									portal.kind === "gorriceta" && "landing-display"
+								)}
+							>
+								{portal.brand.name}
 							</span>
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
-							<BrandFontSwitcher />
+							{portal.kind === "gorriceta" ? <BrandFontSwitcher /> : null}
 						</div>
 					</header>
 

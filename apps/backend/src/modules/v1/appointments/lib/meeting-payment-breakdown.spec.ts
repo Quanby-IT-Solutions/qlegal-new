@@ -1,6 +1,7 @@
 import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
 import {
 	computeCashMeetingPaymentBreakdown,
+	computeFirmSponsoredMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
 } from "./meeting-payment-breakdown"
 
@@ -98,5 +99,27 @@ describe("computeCashMeetingPaymentBreakdown", () => {
 			totalPhp: 100,
 			processingFeeLabel: "Cash",
 		})
+	})
+})
+
+describe("computeFirmSponsoredMeetingPaymentBreakdown", () => {
+	it("waives convenience fee and still applies MDR + VAT on notarial", () => {
+		const breakdown = computeFirmSponsoredMeetingPaymentBreakdown(1_000)
+		expect(breakdown.notarialFeePhp).toBe(1_000)
+		expect(breakdown.convenienceFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(30)
+		expect(breakdown.processingFeeLabel).toBe("Card · 3%")
+		expect(breakdown.vatPhp).toBe(124)
+		expect(breakdown.totalPhp).toBe(1_154)
+	})
+
+	it("applies QR Ph flat MDR on notarial only", () => {
+		const breakdown = computeFirmSponsoredMeetingPaymentBreakdown(1_000, {
+			paymentBrandLabel: "QR Ph",
+		})
+		expect(breakdown.convenienceFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(15)
+		expect(breakdown.vatPhp).toBe(122)
+		expect(breakdown.totalPhp).toBe(1_137)
 	})
 })

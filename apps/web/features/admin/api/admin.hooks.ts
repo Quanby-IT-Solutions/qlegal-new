@@ -159,6 +159,129 @@ export function useAdminSubOrgsQuery() {
 	})
 }
 
+export function useCreateAdminSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			ownerUserId: string
+			name: string
+			kind: "personal" | "firm"
+			createOnDoconchain?: boolean
+			address?: string
+			subOrganizationTypeName?: string
+			doconchainSubOrgUuid?: string
+		}) =>
+			(
+				orpcClient as {
+					admin: {
+						createSubOrg: (input: {
+							ownerUserId: string
+							name: string
+							kind: "personal" | "firm"
+							createOnDoconchain?: boolean
+							address?: string
+							subOrganizationTypeName?: string
+							doconchainSubOrgUuid?: string
+						}) => Promise<SubOrg>
+					}
+				}
+			).admin.createSubOrg(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
+	})
+}
+
+export function useSoftDeleteAdminSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { subOrgId: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						softDeleteSubOrg: (input: {
+							subOrgId: string
+						}) => Promise<{ ok: true; subOrgId: string }>
+					}
+				}
+			).admin.softDeleteSubOrg(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getDoconchainOrgCredits.key() })
+		},
+	})
+}
+
+export function useDoconchainOrgCreditsQuery() {
+	return useQuery({
+		...api.admin.getDoconchainOrgCredits.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useTransferDoconchainCreditsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { subOrgId: string; credits: number }) =>
+			(
+				orpcClient as {
+					admin: {
+						transferDoconchainCredits: (input: {
+							subOrgId: string
+							credits: number
+						}) => Promise<{
+							ok: true
+							subOrgId: string
+							doconchainSubOrgUuid: string
+							transferredCredits: number
+							remainingParentCredits: number | null
+						}>
+					}
+				}
+			).admin.transferDoconchainCredits(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.getDoconchainOrgCredits.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
+	})
+}
+
+export function useAddDoconchainMemberMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			subOrgId: string
+			email: string
+			firstName: string
+			lastName: string
+			role: "Member" | "Admin"
+		}) =>
+			(
+				orpcClient as {
+					admin: {
+						addDoconchainMember: (input: {
+							subOrgId: string
+							email: string
+							firstName: string
+							lastName: string
+							role: "Member" | "Admin"
+						}) => Promise<{
+							ok: true
+							subOrgId: string
+							doconchainOrganizationId: string
+							email: string
+							message: string | null
+						}>
+					}
+				}
+			).admin.addDoconchainMember(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
+	})
+}
+
 export function useAdminRegistryOversightQuery() {
 	return useQuery<AdminRegistryOversightEntry[]>({
 		...api.admin.registryOversight.queryOptions({

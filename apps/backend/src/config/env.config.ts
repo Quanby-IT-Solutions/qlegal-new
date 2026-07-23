@@ -99,6 +99,12 @@ export const env = createEnv({
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
 		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
 		MEETING_VAT_BPS: z.coerce.number().int().nonnegative().default(1200),
+		/**
+		 * Optional firm `sub_orgs.id` for enterprise white-label billing (e.g. Gorriceta).
+		 * When set, appointments may bill platform fees to this firm's credit wallet
+		 * (and waive client convenience fees) even if the ENP's profile sub-org differs.
+		 */
+		ENTERPRISE_FIRM_BILLING_SUB_ORG_ID: z.string().min(1).optional(),
 		/** AltPayNet QR Ph MDR flat pass-through (PHP per transaction; proposal: ₱15 @ T+3). */
 		MEETING_QRPH_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(15),
 		/** AltPayNet PESONET MDR flat pass-through (PHP per transaction; proposal: ₱120 @ T+3). */
@@ -226,8 +232,13 @@ export const env = createEnv({
 		DOCONCHAIN_ORG_EMAIL: z.string().email().optional(),
 		/** Legacy alias for DOCONCHAIN_ORG_EMAIL (many .env files use this name). */
 		DOCONCHAIN_EMAIL: z.string().email().optional(),
-		/** Organization ID used for automatic member join after registration. */
+		/** Organization ID used for automatic member join after registration (may be numeric). */
 		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/**
+		 * Parent org UUID for DocOnChain enterprise APIs (create sub-org, credits lookup).
+		 * Required for `POST /api/v2/organizations/sub` — numeric `DOCONCHAIN_ORGANIZATION_ID` is not accepted.
+		 */
+		DOCONCHAIN_ORGANIZATION_UUID: z.string().uuid().optional(),
 		/** Role to assign when auto-joining users into the Doconchain organization. */
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */

@@ -14,6 +14,8 @@ export const SubOrgSchema = z.object({
 	ownerName: z.string(),
 	memberCount: z.number().int(),
 	isActive: z.boolean(),
+	/** Linked DocOnChain enterprise sub-organization UUID, when synced. */
+	doconchainSubOrgUuid: z.string().nullable().optional(),
 	...TimestampFields,
 })
 
