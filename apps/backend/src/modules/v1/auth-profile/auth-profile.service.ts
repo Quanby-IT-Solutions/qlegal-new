@@ -48,8 +48,8 @@ import {
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import {
 	calendarYmdFromDate,
+	dateToIsoOrEpoch,
 	dateToIsoOrNull,
-	ensureSerializableDate,
 } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
@@ -448,7 +448,11 @@ export class AuthProfileService {
 		}
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
+		// When `createEnv({ skipValidation })` is on (CI), Zod defaults/coercion are skipped —
+		// `process.env` values stay strings (or missing). Always normalize here.
+		const parsedValidity = Number(env.KYC_VERIFICATION_VALIDITY_DAYS)
+		const validityDays =
+			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const lmsCertificationEnabled = isLmsCertificationPath()
@@ -492,8 +496,8 @@ export class AuthProfileService {
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
-				createdAt: ensureSerializableDate(userRow.createdAt),
-				updatedAt: ensureSerializableDate(userRow.updatedAt),
+				createdAt: dateToIsoOrEpoch(userRow.createdAt),
+				updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 			}
 		}
 
@@ -551,8 +555,8 @@ export class AuthProfileService {
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
-				createdAt: ensureSerializableDate(userRow.createdAt),
-				updatedAt: ensureSerializableDate(userRow.updatedAt),
+				createdAt: dateToIsoOrEpoch(userRow.createdAt),
+				updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 			}
 		}
 
@@ -597,8 +601,8 @@ export class AuthProfileService {
 			governmentIdExpiry: null,
 			governmentIdValidation: null,
 			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
-			createdAt: ensureSerializableDate(userRow.createdAt),
-			updatedAt: ensureSerializableDate(userRow.updatedAt),
+			createdAt: dateToIsoOrEpoch(userRow.createdAt),
+			updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 		}
 	}
 

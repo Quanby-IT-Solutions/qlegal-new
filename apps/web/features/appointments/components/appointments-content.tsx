@@ -86,7 +86,7 @@ export function AppointmentsContent() {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isClientView = profile?.role === "client"
+	const isClientView = profile?.role !== "enp"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
 	const cancelAppointment = useCancelAppointmentMutation()

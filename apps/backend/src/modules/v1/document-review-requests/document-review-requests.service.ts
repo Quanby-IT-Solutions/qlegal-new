@@ -37,10 +37,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
-import {
-	bookingQuoteCashAllowed,
-	bookingQuoteRequiresOnlinePayment,
-} from "../appointments/lib/booking-quote-payment"
+import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -2586,8 +2583,8 @@ export class DocumentReviewRequestsService {
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
-				createdAt: row.createdAt,
-				updatedAt: row.updatedAt,
+				createdAt: dateToIsoOrEpoch(row.createdAt),
+				updatedAt: dateToIsoOrEpoch(row.updatedAt),
 			})
 		}
 		return shaped

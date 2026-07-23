@@ -8,7 +8,6 @@ import {
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
-import { TimestampFields } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -82,7 +81,9 @@ export const DocumentReviewRequestSchema = z.object({
 	notarizationComplete: z.boolean().default(false),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
-	...TimestampFields,
+	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
+	createdAt: z.string(),
+	updatedAt: z.string(),
 })
 
 export const CreateDocumentReviewRequestSchema = z.object({

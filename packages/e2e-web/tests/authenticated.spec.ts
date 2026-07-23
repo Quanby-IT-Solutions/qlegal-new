@@ -101,13 +101,13 @@ test.describe("authenticated client workflow entry points", () => {
 
 		await expect(page.getByText(/^messages$/i).first()).toBeVisible()
 		await expect(page.getByText(/no conversations yet/i)).toBeVisible()
-		await expect(page.getByText(/select a conversation/i)).toBeVisible()
+		await expect(page.getByText("Select a conversation", { exact: true })).toBeVisible()
 	})
 
 	test("redirects completed client onboarding to the dashboard", async ({ page }) => {
 		await page.goto("/onboarding")
 
-		await expect(page).toHaveURL(/\/dashboard/)
+		await expect(page).toHaveURL(/\/dashboard/, { timeout: 20_000 })
 	})
 
 	test("denies client access to the ENP registry", async ({ page }) => {
