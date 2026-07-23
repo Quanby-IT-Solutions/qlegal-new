@@ -41,11 +41,12 @@ export function walletLedgerEntryLabel(entry: WalletLedgerEntryLike): string {
 }
 
 /** Credits that still contribute to the available balance. */
-export function activeWalletCreditSources(entries: WalletLedgerEntryLike[]): WalletLedgerEntryLike[] {
+export function activeWalletCreditSources(
+	entries: WalletLedgerEntryLike[]
+): WalletLedgerEntryLike[] {
 	return entries.filter(
 		e =>
-			(e.entryType === "cancel_credit" || e.entryType === "migration") &&
-			(e.remainingPhp ?? 0) > 0
+			(e.entryType === "cancel_credit" || e.entryType === "migration") && (e.remainingPhp ?? 0) > 0
 	)
 }
 

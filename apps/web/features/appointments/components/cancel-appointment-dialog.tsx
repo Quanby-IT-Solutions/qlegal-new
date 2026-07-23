@@ -110,8 +110,8 @@ export function CancelAppointmentDialog({
 								<p>This is your first cancellation — no fee applies.</p>
 							) : deferredFeePhp > 0 ? (
 								<p>
-									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be
-									added to your next booking quote. It is not deducted from your wallet now.
+									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
+									your next booking quote. It is not deducted from your wallet now.
 								</p>
 							) : null}
 							<p>This cannot be undone.</p>

@@ -89,15 +89,19 @@ import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appoin
 import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
-import { canAccessMeetingLobby, isClientNoShowCancellation, MEETING_ENDED_BY_NOTARY_STORAGE_KEY } from "../lib/meeting-access"
+import {
+	canAccessMeetingLobby,
+	isClientNoShowCancellation,
+	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+} from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
+import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
-import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
@@ -921,8 +925,7 @@ export function AppointmentMeetingContent({
 	}
 	if (apt && isClientNoShowCancellation(apt)) {
 		const viewerIsEnp =
-			Boolean(isEnp) ||
-			Boolean(session?.user?.id && session.user.id === apt.enpId)
+			Boolean(isEnp) || Boolean(session?.user?.id && session.user.id === apt.enpId)
 		return (
 			<ClientNoShowEndedPanel
 				sessionTitle={apt.title}
@@ -1174,13 +1177,13 @@ export function AppointmentMeetingContent({
 				) : null}
 
 				{isEnp && !clientHasJoinedRoom ? (
-					<div className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100 rounded-md border px-3 py-2 text-xs leading-relaxed">
+					<div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-100">
 						<span className="font-medium">Waiting for the client.</span>{" "}
 						{keepWaitingAfterNoShow ? (
 							<>
-								Use <span className="font-medium">Cancel appointment</span> when you are ready
-								to cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
-								next quote; credited to your earnings when they pay).
+								Use <span className="font-medium">Cancel appointment</span> when you are ready to
+								cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
+								quote; credited to your earnings when they pay).
 							</>
 						) : (
 							<>
@@ -1475,12 +1478,12 @@ export function AppointmentMeetingContent({
 										)}
 									</p>
 									<p>
-										Ending now closes the session as completed. It does{" "}
-										<strong>not</strong> apply the client no-show fee.
+										Ending now closes the session as completed. It does <strong>not</strong> apply
+										the client no-show fee.
 									</p>
 									<p>
-										To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the
-										client’s next quote), wait for the grace prompt or use{" "}
+										To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
+										next quote), wait for the grace prompt or use{" "}
 										<span className="text-foreground font-medium">Cancel appointment</span> after
 										choosing Keep waiting.
 									</p>
@@ -1488,9 +1491,7 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
-							<AlertDialogCancel disabled={startSession.isPending}>
-								Keep waiting
-							</AlertDialogCancel>
+							<AlertDialogCancel disabled={startSession.isPending}>Keep waiting</AlertDialogCancel>
 							<AlertDialogAction
 								variant="destructive"
 								disabled={startSession.isPending}
@@ -1536,21 +1537,21 @@ export function AppointmentMeetingContent({
 											</>
 										) : (
 											<>
-												The client did not join within the {clientNoShowGraceMinutes}-minute
-												grace period.
+												The client did not join within the {clientNoShowGraceMinutes}-minute grace
+												period.
 											</>
 										)}
 									</p>
 									<p>
 										<strong>Keep waiting</strong> leaves the meeting open and shows a{" "}
-										<span className="text-foreground font-medium">Cancel appointment</span>{" "}
-										button so you can cancel as a no-show later.
+										<span className="text-foreground font-medium">Cancel appointment</span> button
+										so you can cancel as a no-show later.
 									</p>
 									<p>
-										<strong>Cancel appointment immediately</strong> applies the no-show cancel
-										now. A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next
-										booking quote (credited to your earnings when they pay). Any held online
-										payment is credited in full to their wallet.
+										<strong>Cancel appointment immediately</strong> applies the no-show cancel now.
+										A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
+										(credited to your earnings when they pay). Any held online payment is credited
+										in full to their wallet.
 									</p>
 								</div>
 							</AlertDialogDescription>
@@ -1567,9 +1568,7 @@ export function AppointmentMeetingContent({
 									void confirmClientNoShowCancel()
 								}}
 							>
-								{applyClientNoShow.isPending
-									? "Cancelling…"
-									: "Cancel appointment immediately"}
+								{applyClientNoShow.isPending ? "Cancelling…" : "Cancel appointment immediately"}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>
@@ -1586,8 +1585,8 @@ export function AppointmentMeetingContent({
 									<p>
 										This cancels the appointment because the client never joined. A ₱
 										{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
-										credited to your earnings when they pay. Any held online payment is
-										returned in full to their wallet.
+										credited to your earnings when they pay. Any held online payment is returned in
+										full to their wallet.
 									</p>
 								</div>
 							</AlertDialogDescription>
@@ -1656,9 +1655,9 @@ function ClientNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									A ₱{CLIENT_CANCELLATION_FEE_PHP} no-show fee is added to the client’s next
-									booking quote. The notary is credited when that quote is paid. Any held
-									online payment from this booking goes in full to the client wallet.
+									A ₱{CLIENT_CANCELLATION_FEE_PHP} no-show fee is added to the client’s next booking
+									quote. The notary is credited when that quote is paid. Any held online payment
+									from this booking goes in full to the client wallet.
 								</span>
 							</li>
 							<li className="flex gap-3">
@@ -1671,8 +1670,8 @@ function ClientNoShowEndedPanel({
 								<li className="flex gap-3">
 									<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 									<span>
-										No-show cancel is confirmed by the notary after the grace period (Keep
-										waiting or Cancel appointment), not applied automatically.
+										No-show cancel is confirmed by the notary after the grace period (Keep waiting
+										or Cancel appointment), not applied automatically.
 									</span>
 								</li>
 							) : null}

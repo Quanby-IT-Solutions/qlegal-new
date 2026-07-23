@@ -32,8 +32,8 @@ export function ClientPendingCancellationFeeBanner({
 			</AlertTitle>
 			<AlertDescription className="space-y-3">
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					You have a {feeLabel} that will be added to your next booking quote when you pay.
-					It is not taken from your QLegal Wallet now.
+					You have a {feeLabel} that will be added to your next booking quote when you pay. It is
+					not taken from your QLegal Wallet now.
 				</p>
 				<Link
 					href={"/book-appointments" as Route}
