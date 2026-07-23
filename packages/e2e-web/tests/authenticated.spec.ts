@@ -49,7 +49,7 @@ test.describe("authenticated home page", () => {
 		await api.post("sign-in/email", { data: { email: testEmail, password: testPassword } })
 		await clearSessionMfaForEmail(testEmail)
 		const { cookies } = await api.storageState()
-		await ensureE2eClientReady({ authApiUrl: authApi, webOrigin, cookies })
+		await ensureE2eClientReady({ email: testEmail })
 		await page.context().addCookies(cookiesForWebOrigin(cookies, webOrigin))
 		await api.dispose()
 

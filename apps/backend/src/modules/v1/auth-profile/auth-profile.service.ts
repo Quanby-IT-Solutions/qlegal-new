@@ -372,7 +372,7 @@ export class AuthProfileService {
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		// Google OAuth users should be treated as verified.
-		let emailVerified = userRow.emailVerified
+		let emailVerified = Boolean(userRow.emailVerified)
 		if (!emailVerified) {
 			const [google] = await db
 				.select({ id: accounts.accountId })
@@ -491,7 +491,7 @@ export class AuthProfileService {
 				commissionValidation: mapCommissionValidation(enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
-				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
+				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -550,7 +550,7 @@ export class AuthProfileService {
 				commissionValidation: enpInProgress && enpRow ? mapCommissionValidation(enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
-				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
+				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 				createdAt: ensureSerializableDate(userRow.createdAt),
 				updatedAt: ensureSerializableDate(userRow.updatedAt),
 			}
@@ -596,7 +596,7 @@ export class AuthProfileService {
 			commissionValidation: null,
 			governmentIdExpiry: null,
 			governmentIdValidation: null,
-			termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
+			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
 			createdAt: ensureSerializableDate(userRow.createdAt),
 			updatedAt: ensureSerializableDate(userRow.updatedAt),
 		}

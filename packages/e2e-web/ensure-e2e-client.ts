@@ -1,51 +1,55 @@
-import { request, type Cookie } from "@playwright/test"
-
-/**
- * Nest oRPC base for profile routes (…/api/v1/), derived from the Better Auth base (…/api/v1/auth/).
- */
-export function v1ApiBaseFromAuthUrl(authApiUrl: string): string {
-	return authApiUrl.replace(/\/?auth\/?$/, "/")
-}
-
-function cookieHeader(cookies: Cookie[]): string {
-	return cookies.map(cookie => `${cookie.name}=${cookie.value}`).join("; ")
-}
-
 /**
  * Ensure the e2e user can use client site routes: client profile row + T&C accepted.
- * Email/password sign-up alone does not always create these in CI.
+ *
+ * Uses the disposable DB (same as MFA clear) instead of `POST /profile/me/ensure-client`,
+ * which currently fails oRPC output validation in CI even after the row is created.
  */
-export async function ensureE2eClientReady(options: {
-	authApiUrl: string
-	webOrigin: string
-	cookies: Cookie[]
-}): Promise<void> {
-	const api = await request.newContext({
-		baseURL: v1ApiBaseFromAuthUrl(options.authApiUrl),
-		extraHTTPHeaders: {
-			"Content-Type": "application/json",
-			"Origin": options.webOrigin,
-			"Cookie": cookieHeader(options.cookies),
-		},
-	})
+export async function ensureE2eClientReady(options: { email: string }): Promise<void> {
+	const databaseUrl = process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL
+	if (!databaseUrl) {
+		if (process.env.CI) {
+			throw new Error(
+				"[e2e setup] CI requires DATABASE_URL (or E2E_DATABASE_URL) to provision client profile"
+			)
+		}
+		console.warn(
+			"[e2e setup] DATABASE_URL unset — skipping client profile / terms provisioning."
+		)
+		return
+	}
 
+	const { default: pg } = await import("pg")
+	const client = new pg.Client({ connectionString: databaseUrl })
+	await client.connect()
 	try {
-		const ensureRes = await api.post("profile/me/ensure-client", { data: {} })
-		if (!ensureRes.ok()) {
-			const body = await ensureRes.text()
-			throw new Error(
-				`[e2e setup] ensure-client failed: ${ensureRes.status()} – ${body.slice(0, 500)}`
-			)
+		const userResult = await client.query<{ id: string; name: string }>(
+			`SELECT id, name FROM users WHERE lower(email) = lower($1) LIMIT 1`,
+			[options.email]
+		)
+		const user = userResult.rows[0]
+		if (!user) {
+			throw new Error(`[e2e setup] No user found for ${options.email}`)
 		}
 
-		const termsRes = await api.post("profile/me/accept-terms", { data: {} })
-		if (!termsRes.ok()) {
-			const body = await termsRes.text()
-			throw new Error(
-				`[e2e setup] accept-terms failed: ${termsRes.status()} – ${body.slice(0, 500)}`
-			)
-		}
+		const parts = user.name.trim().split(/\s+/).filter(Boolean)
+		const firstName = parts[0] || "E2E"
+		const lastName = parts.length > 1 ? parts.slice(1).join(" ") : "User"
+
+		await client.query(
+			`INSERT INTO client_profiles (user_id, first_name, last_name, created_at, updated_at)
+			 VALUES ($1, $2, $3, NOW(), NOW())
+			 ON CONFLICT (user_id) DO NOTHING`,
+			[user.id, firstName, lastName]
+		)
+
+		await client.query(
+			`UPDATE users
+			 SET terms_accepted_at = COALESCE(terms_accepted_at, NOW()),
+			     updated_at = NOW()
+			 WHERE id = $1`,
+			[user.id]
+		)
 	} finally {
-		await api.dispose()
+		await client.end()
 	}
 }

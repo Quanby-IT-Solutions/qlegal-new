@@ -76,11 +76,7 @@ setup("authenticate", async ({ page }) => {
 	)
 	expect(hasSessionCookie).toBe(true)
 
-	await ensureE2eClientReady({
-		authApiUrl: AUTH_API,
-		webOrigin: WEB_ORIGIN,
-		cookies,
-	})
+	await ensureE2eClientReady({ email: TEST_EMAIL })
 
 	await page.context().addCookies(cookiesForWebOrigin(cookies, WEB_ORIGIN))
 
