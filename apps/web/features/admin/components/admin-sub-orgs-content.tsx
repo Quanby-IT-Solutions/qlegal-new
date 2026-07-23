@@ -1,7 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { Delete02Icon } from "@hugeicons/core-free-icons"
+import {
+	CreditCardIcon,
+	Delete02Icon,
+	UserAdd01Icon,
+	UserGroupIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -48,6 +53,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
@@ -56,6 +62,7 @@ import {
 	useAdminUsersQuery,
 	useCreateAdminSubOrgMutation,
 	useDoconchainOrgCreditsQuery,
+	useDoconchainSubOrgMembersQuery,
 	useSoftDeleteAdminSubOrgMutation,
 	useTransferDoconchainCreditsMutation,
 } from "@/features/admin/api/admin.hooks"
@@ -170,6 +177,8 @@ export function AdminSubOrgsContent() {
 	const [transferTarget, setTransferTarget] = React.useState<SubOrg | null>(null)
 	const [memberOpen, setMemberOpen] = React.useState(false)
 	const [memberTarget, setMemberTarget] = React.useState<SubOrg | null>(null)
+	const [membersListOpen, setMembersListOpen] = React.useState(false)
+	const [membersListTarget, setMembersListTarget] = React.useState<SubOrg | null>(null)
 	const [deleteTarget, setDeleteTarget] = React.useState<SubOrg | null>(null)
 
 	const [name, setName] = React.useState("Gorriceta")
@@ -186,6 +195,11 @@ export function AdminSubOrgsContent() {
 	const [memberFirstName, setMemberFirstName] = React.useState("")
 	const [memberLastName, setMemberLastName] = React.useState("")
 	const [memberRole, setMemberRole] = React.useState<"Member" | "Admin">("Member")
+
+	const membersQ = useDoconchainSubOrgMembersQuery(
+		membersListOpen && membersListTarget?.doconchainSubOrgUuid ? membersListTarget.id : null
+	)
+	const existingMembers = membersQ.data?.members ?? []
 
 	const users = (usersQ.data ?? []) as AdminUser[]
 	const adminOwners = users.filter(
@@ -262,14 +276,21 @@ export function AdminSubOrgsContent() {
 				lastName: memberLastName.trim(),
 				role: memberRole,
 			})
-			toast.success(result.message ?? `Invitation sent to ${result.email}`)
+			toast.success(
+				result.message ??
+					(result.action === "moved"
+						? `Moved ${result.email} into this sub-org`
+						: result.action === "joined"
+							? `Added ${result.email} to this sub-org`
+							: `Invitation sent to ${result.email}`)
+			)
 			setMemberOpen(false)
 			setMemberEmail("")
 			setMemberFirstName("")
 			setMemberLastName("")
 			setMemberRole("Member")
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not invite member")
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not add member")
 		}
 	}
 
@@ -387,43 +408,105 @@ export function AdminSubOrgsContent() {
 												</Badge>
 											</TableCell>
 											<TableCell className="text-right">
-												<div className="flex flex-wrap items-center justify-end gap-1.5">
+												<div className="flex items-center justify-end gap-0.5">
 													{org.kind === "firm" && dcUuid ? (
 														<>
-															<Button
-																type="button"
-																variant="outline"
-																size="sm"
-																onClick={() => {
-																	setMemberTarget(org)
-																	setMemberOpen(true)
-																}}
-															>
-																Add member
-															</Button>
-															<Button
-																type="button"
-																variant="outline"
-																size="sm"
-																onClick={() => {
-																	setTransferTarget(org)
-																	setTransferOpen(true)
-																}}
-															>
-																Transfer DC credits
-															</Button>
+															<Tooltip>
+																<TooltipTrigger
+																	nativeButton={false}
+																	render={
+																		<Button
+																			type="button"
+																			variant="ghost"
+																			size="icon-sm"
+																			aria-label={`View members of ${org.name}`}
+																			onClick={() => {
+																				setMembersListTarget(org)
+																				setMembersListOpen(true)
+																			}}
+																		/>
+																	}
+																>
+																	<HugeiconsIcon
+																		icon={UserGroupIcon}
+																		className="size-4"
+																		strokeWidth={2}
+																	/>
+																</TooltipTrigger>
+																<TooltipContent>View members</TooltipContent>
+															</Tooltip>
+															<Tooltip>
+																<TooltipTrigger
+																	nativeButton={false}
+																	render={
+																		<Button
+																			type="button"
+																			variant="ghost"
+																			size="icon-sm"
+																			aria-label={`Add member to ${org.name}`}
+																			onClick={() => {
+																				setMemberTarget(org)
+																				setMemberOpen(true)
+																			}}
+																		/>
+																	}
+																>
+																	<HugeiconsIcon
+																		icon={UserAdd01Icon}
+																		className="size-4"
+																		strokeWidth={2}
+																	/>
+																</TooltipTrigger>
+																<TooltipContent>Add member</TooltipContent>
+															</Tooltip>
+															<Tooltip>
+																<TooltipTrigger
+																	nativeButton={false}
+																	render={
+																		<Button
+																			type="button"
+																			variant="ghost"
+																			size="icon-sm"
+																			aria-label={`Transfer DocOnChain credits to ${org.name}`}
+																			onClick={() => {
+																				setTransferTarget(org)
+																				setTransferOpen(true)
+																			}}
+																		/>
+																	}
+																>
+																	<HugeiconsIcon
+																		icon={CreditCardIcon}
+																		className="size-4"
+																		strokeWidth={2}
+																	/>
+																</TooltipTrigger>
+																<TooltipContent>Transfer DC credits</TooltipContent>
+															</Tooltip>
 														</>
 													) : null}
-													<Button
-														type="button"
-														variant="ghost"
-														size="icon-sm"
-														className="text-muted-foreground hover:text-destructive"
-														aria-label={`Delete ${org.name}`}
-														onClick={() => setDeleteTarget(org)}
-													>
-														<HugeiconsIcon icon={Delete02Icon} className="size-4" strokeWidth={2} />
-													</Button>
+													<Tooltip>
+														<TooltipTrigger
+															nativeButton={false}
+															render={
+																<Button
+																	type="button"
+																	variant="ghost"
+																	size="icon-sm"
+																	className="text-muted-foreground hover:text-destructive"
+																	aria-label={`Delete ${org.name}`}
+																	onClick={() => setDeleteTarget(org)}
+																/>
+															}
+														>
+															<HugeiconsIcon
+																icon={Delete02Icon}
+																className="size-4"
+																strokeWidth={2}
+															/>
+														</TooltipTrigger>
+														<TooltipContent>Delete</TooltipContent>
+													</Tooltip>
 												</div>
 											</TableCell>
 										</TableRow>
@@ -655,8 +738,9 @@ export function AdminSubOrgsContent() {
 					<DialogHeader>
 						<DialogTitle>Add DocOnChain member</DialogTitle>
 						<DialogDescription>
-							Send a DocOnChain invite to join <strong>{memberTarget?.name}</strong>. They can accept
-							or decline by email.
+							Add someone to <strong>{memberTarget?.name}</strong>. Existing Quanby users are usually
+							already on the parent org from login — we move them into this sub-org automatically. New
+							DocOnChain emails may receive an invite.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-1">
@@ -715,8 +799,90 @@ export function AdminSubOrgsContent() {
 						<Button type="button" variant="outline" onClick={() => setMemberOpen(false)}>
 							Cancel
 						</Button>
-						<Button type="button" onClick={() => void onAddMember()} disabled={addMember.isPending}>
-							{addMember.isPending ? "Sending…" : "Send invite"}
+						<Button
+							type="button"
+							onClick={() => void onAddMember()}
+							disabled={addMember.isPending}
+						>
+							{addMember.isPending ? "Adding…" : "Add member"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={membersListOpen}
+				onOpenChange={open => {
+					setMembersListOpen(open)
+					if (!open) setMembersListTarget(null)
+				}}
+			>
+				<DialogContent className="sm:max-w-lg">
+					<DialogHeader>
+						<DialogTitle>DocOnChain members</DialogTitle>
+						<DialogDescription>
+							Members currently in <strong>{membersListTarget?.name}</strong>.
+						</DialogDescription>
+					</DialogHeader>
+					<div className="py-1">
+						{membersQ.isLoading ? <Skeleton className="h-28 w-full" /> : null}
+						{membersQ.isError ? (
+							<p className="text-destructive text-sm">
+								{getOrpcMutationErrorMessage(membersQ.error) ??
+									"Could not load DocOnChain members."}
+							</p>
+						) : null}
+						{!membersQ.isLoading && !membersQ.isError ? (
+							existingMembers.length === 0 ? (
+								<p className="text-muted-foreground text-sm">No members yet on this sub-org.</p>
+							) : (
+								<div className="border-border max-h-72 overflow-auto rounded-md border">
+									<Table>
+										<TableHeader>
+											<TableRow>
+												<TableHead>Name</TableHead>
+												<TableHead>Email</TableHead>
+												<TableHead>Role</TableHead>
+												<TableHead>Status</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{existingMembers.map(member => (
+												<TableRow key={member.id ?? `${member.email}-${member.role}`}>
+													<TableCell className="font-medium">{member.name}</TableCell>
+													<TableCell className="text-muted-foreground text-sm">
+														{member.email}
+													</TableCell>
+													<TableCell>
+														<Badge variant="outline" className="text-[10px] capitalize">
+															{member.role}
+														</Badge>
+													</TableCell>
+													<TableCell className="text-muted-foreground text-sm">
+														{member.status ?? "—"}
+													</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+								</div>
+							)
+						) : null}
+					</div>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={() => setMembersListOpen(false)}>
+							Close
+						</Button>
+						<Button
+							type="button"
+							onClick={() => {
+								if (!membersListTarget) return
+								setMemberTarget(membersListTarget)
+								setMembersListOpen(false)
+								setMemberOpen(true)
+							}}
+						>
+							Add member
 						</Button>
 					</DialogFooter>
 				</DialogContent>

@@ -66,7 +66,9 @@ export function AdminSecretariesContent() {
 		<div className="space-y-6">
 			<div className="flex justify-end">
 				<Dialog>
-					<DialogTrigger render={<Button />}>Create secretary</DialogTrigger>
+					<DialogTrigger nativeButton={false} render={<Button type="button" />}>
+						Create secretary
+					</DialogTrigger>
 					<DialogContent>
 						<DialogHeader>
 							<DialogTitle>Create secretary</DialogTitle>
@@ -212,6 +214,7 @@ function SecretaryRow({
 						variant="outline"
 						size="sm"
 						disabled={!secretary.isActive}
+						nativeButton={false}
 						render={
 							<Link
 								href={`/admin/secretaries/${secretary.id}/assignments` as Route}

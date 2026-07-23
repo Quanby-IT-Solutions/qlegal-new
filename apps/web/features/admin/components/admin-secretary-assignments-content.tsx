@@ -136,7 +136,11 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 					<p className="text-muted-foreground text-sm">
 						The selected secretary account does not exist or is no longer available.
 					</p>
-					<Button variant="outline" render={<Link href={"/admin/secretaries" as Route} />}>
+					<Button
+						variant="outline"
+						nativeButton={false}
+						render={<Link href={"/admin/secretaries" as Route} />}
+					>
 						Back to secretaries
 					</Button>
 				</CardContent>
@@ -149,6 +153,7 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 			<div className="flex flex-wrap items-center justify-between gap-3">
 				<Button
 					variant="outline"
+					nativeButton={false}
 					render={<Link href={"/admin/secretaries" as Route} />}
 					className="gap-2"
 				>

@@ -47,6 +47,8 @@ import {
 	AdminTransferDoconchainCreditsSchema,
 	AdminAddDoconchainMemberResultSchema,
 	AdminAddDoconchainMemberSchema,
+	AdminListDoconchainSubOrgMembersResultSchema,
+	AdminListDoconchainSubOrgMembersSchema,
 	DoconchainOrgCreditsSchema,
 } from "./admin.schema.js"
 
@@ -430,4 +432,14 @@ export const adminContract = {
 		})
 		.input(AdminAddDoconchainMemberSchema)
 		.output(AdminAddDoconchainMemberResultSchema),
+
+	listDoconchainSubOrgMembers: oc
+		.route({
+			method: "GET",
+			path: "/admin/doconchain/sub-org-members",
+			summary: "List members of a linked DocOnChain sub-organization",
+			tags: ["Admin", "DocOnChain"],
+		})
+		.input(AdminListDoconchainSubOrgMembersSchema)
+		.output(AdminListDoconchainSubOrgMembersResultSchema),
 }

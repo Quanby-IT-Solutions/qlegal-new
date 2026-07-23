@@ -258,10 +258,38 @@ export const AdminAddDoconchainMemberResultSchema = z.object({
 	doconchainOrganizationId: z.string(),
 	email: z.string().email(),
 	message: z.string().nullable(),
+	/**
+	 * - `moved`: already on parent org (Quanby login auto-join) → moved into this sub-org
+	 * - `joined`: auto-joined into this sub-org (no email acceptance step)
+	 * - `invited`: email invite sent (brand-new DocOnChain users only)
+	 */
+	action: z.enum(["moved", "joined", "invited"]).default("joined"),
+})
+
+export const AdminListDoconchainSubOrgMembersSchema = z.object({
+	subOrgId: z.string().min(1),
+})
+
+export const DoconchainSubOrgMemberSchema = z.object({
+	id: z.string().nullable(),
+	name: z.string(),
+	email: z.string(),
+	role: z.string(),
+	status: z.string().nullable(),
+})
+
+export const AdminListDoconchainSubOrgMembersResultSchema = z.object({
+	subOrgId: z.string(),
+	doconchainSubOrgUuid: z.string(),
+	members: z.array(DoconchainSubOrgMemberSchema),
 })
 
 export type DoconchainSubOrgCredits = z.infer<typeof DoconchainSubOrgCreditsSchema>
 export type DoconchainOrgCredits = z.infer<typeof DoconchainOrgCreditsSchema>
+export type DoconchainSubOrgMember = z.infer<typeof DoconchainSubOrgMemberSchema>
+export type AdminListDoconchainSubOrgMembersResult = z.infer<
+	typeof AdminListDoconchainSubOrgMembersResultSchema
+>
 
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
 

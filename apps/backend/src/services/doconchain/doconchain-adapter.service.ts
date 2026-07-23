@@ -742,6 +742,400 @@ export class DoconchainAdapterService {
 	}
 
 	/**
+	 * PUT /api/v2/organization/members/{memberId}/move — move a member from parent (or another org) into a sub-org.
+	 * Used when invite fails because the user was already auto-joined to the parent org on register/login.
+	 */
+	async moveOrganizationMember(input: {
+		memberId: string
+		organizationId: string
+		role: string
+	}): Promise<{ message: string | null }> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		const memberId = input.memberId.trim()
+		const organizationId = input.organizationId.trim()
+		if (!memberId || !organizationId) {
+			throw new Error("memberId and organization_id are required to move a DocOnChain member.")
+		}
+
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) {
+			throw new Error("DocOnChain credentials are not configured.")
+		}
+
+		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
+		const body = buildMultipartBody(boundary, {
+			organization_id: organizationId,
+			role: input.role.trim() || "Member",
+		})
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const res = await fetch(
+			`${apiV2}/organization/members/${encodeURIComponent(memberId)}/move?user_type=ENTERPRISE_API`,
+			{
+				method: "PUT",
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"user-token": token,
+					"Content-Type": `multipart/form-data; boundary=${boundary}`,
+					Accept: "application/json",
+				},
+				body,
+			}
+		)
+		const text = await res.text()
+		if (!res.ok) {
+			throw new Error(`DocOnChain move member HTTP ${res.status}: ${text.slice(0, 300)}`)
+		}
+
+		let message: string | null = "Member moved into the sub-organization."
+		try {
+			const json = JSON.parse(text) as Record<string, unknown>
+			if (typeof json.message === "string" && json.message.trim()) message = json.message.trim()
+		} catch {
+			/* non-JSON success body */
+		}
+		return { message }
+	}
+
+	/**
+	 * Find a DocOnChain member id by email, preferring the configured parent org
+	 * (users are auto-joined there on Quanby register/login).
+	 */
+	async findOrganizationMemberIdByEmail(email: string): Promise<string | null> {
+		const want = email.trim().toLowerCase()
+		if (!want) return null
+
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) return null
+
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) return null
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const parentUuid =
+			env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ||
+			(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+				env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? ""
+			)
+				? env.DOCONCHAIN_ORGANIZATION_ID!.trim()
+				: null)
+		const parentNumeric =
+			env.DOCONCHAIN_ORGANIZATION_ID?.trim() &&
+			/^\d+$/.test(env.DOCONCHAIN_ORGANIZATION_ID.trim())
+				? env.DOCONCHAIN_ORGANIZATION_ID.trim()
+				: null
+
+		const urls: string[] = []
+		if (parentUuid) {
+			urls.push(
+				`${apiV2}/organizations/${encodeURIComponent(parentUuid)}/members?user_type=ENTERPRISE_API`,
+				`${apiV2}/sub-organizations/${encodeURIComponent(parentUuid)}/members?user_type=ENTERPRISE_API`
+			)
+		}
+		if (parentNumeric) {
+			urls.push(
+				`${apiV2}/organization/members?user_type=ENTERPRISE_API&organization_id=${encodeURIComponent(parentNumeric)}`,
+				`${apiV2}/organizations/${encodeURIComponent(parentNumeric)}/members?user_type=ENTERPRISE_API`
+			)
+		}
+
+		const headers = {
+			Authorization: `Bearer ${token}`,
+			"user-token": token,
+			Accept: "application/json",
+		}
+
+		for (const url of urls) {
+			try {
+				const res = await fetch(url, { headers })
+				const text = await res.text()
+				if (!res.ok) continue
+				let json: unknown
+				try {
+					json = JSON.parse(text) as unknown
+				} catch {
+					continue
+				}
+				const members = this.parseSubOrganizationMembersPayload(json)
+				const hit = members.find(m => m.email.trim().toLowerCase() === want)
+				if (hit?.id) return hit.id
+			} catch {
+				/* try next candidate */
+			}
+		}
+
+		return null
+	}
+
+	/**
+	 * Add a member to a DocOnChain sub-org.
+	 * Prefer automatic paths: move from parent (login auto-join) → auto-join → email invite last.
+	 */
+	async inviteOrMoveMemberToOrganization(input: {
+		email: string
+		firstName: string
+		lastName: string
+		role: string
+		organizationId: string
+	}): Promise<{ message: string | null; action: "moved" | "joined" | "invited" }> {
+		const email = input.email.trim().toLowerCase()
+
+		// Quanby users are auto-joined to the parent org on register/login — move them in.
+		const existingMemberId = await this.findOrganizationMemberIdByEmail(email)
+		if (existingMemberId) {
+			const moved = await this.moveOrganizationMember({
+				memberId: existingMemberId,
+				organizationId: input.organizationId,
+				role: input.role,
+			})
+			return {
+				message:
+					moved.message ??
+					`Moved ${email} from the parent organization into this sub-organization.`,
+				action: "moved",
+			}
+		}
+
+		// Auto-join into the sub-org (no email acceptance step).
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (baseUrl) {
+			const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+			const token = await this.getAccessToken(orgEmail, {
+				allowMock: false,
+				allowOrgFallback: true,
+			})
+			if (!token.startsWith("mock_dc_token_")) {
+				try {
+					await this.autoJoinMemberInOrganization({
+						token,
+						email: input.email.trim(),
+						firstName: input.firstName,
+						lastName: input.lastName,
+						role: input.role.trim() || "Member",
+						organizationId: input.organizationId,
+					})
+					return {
+						message: `Added ${email} to the sub-organization.`,
+						action: "joined",
+					}
+				} catch (e) {
+					const msg = e instanceof Error ? e.message.toLowerCase() : String(e).toLowerCase()
+					if (msg.includes("already")) {
+						const memberId = await this.findOrganizationMemberIdByEmail(email)
+						if (memberId) {
+							const moved = await this.moveOrganizationMember({
+								memberId,
+								organizationId: input.organizationId,
+								role: input.role,
+							})
+							return {
+								message:
+									moved.message ??
+									`Moved ${email} from the parent organization into this sub-organization.`,
+								action: "moved",
+							}
+						}
+						throw new Error(
+							"This email is already in the DocOnChain parent organization (auto-joined on register/login), but their DocOnChain member id could not be resolved to move them into this sub-org."
+						)
+					}
+					this.log.warn(
+						`DocOnChain auto-join to sub-org failed for ${email}; falling back to invite: ${
+							e instanceof Error ? e.message : String(e)
+						}`
+					)
+				}
+			}
+		}
+
+		// Last resort: email invite for brand-new DocOnChain accounts.
+		const added = await this.addOrganizationMember(input)
+		const already =
+			typeof added.message === "string" && added.message.toLowerCase().includes("already")
+		if (already) {
+			const memberId = await this.findOrganizationMemberIdByEmail(email)
+			if (!memberId) {
+				throw new Error(
+					"This email is already in the DocOnChain parent organization (auto-joined on register/login), but their DocOnChain member id could not be resolved to move them into this sub-org."
+				)
+			}
+			const moved = await this.moveOrganizationMember({
+				memberId,
+				organizationId: input.organizationId,
+				role: input.role,
+			})
+			return {
+				message:
+					moved.message ??
+					`Moved ${email} from the parent organization into this sub-organization.`,
+				action: "moved",
+			}
+		}
+
+		return {
+			message: added.message ?? `Invitation sent to ${email}.`,
+			action: "invited",
+		}
+	}
+
+	/**
+	 * GET /api/v2/sub-organizations/{uuid}/members?user_type=ENTERPRISE_API
+	 */
+	async listSubOrganizationMembers(subOrganizationUuid: string): Promise<
+		Array<{
+			id: string | null
+			name: string
+			email: string
+			role: string
+			status: string | null
+		}>
+	> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		if (!baseUrl) {
+			throw new Error("DocOnChain is not configured (DOCONCHAIN_API_URL).")
+		}
+		const uuid = subOrganizationUuid.trim()
+		if (!uuid) {
+			throw new Error("Sub-organization UUID is required.")
+		}
+
+		const orgEmail = doconchainOrgEmailFallback() ?? "org@example.com"
+		const token = await this.getAccessToken(orgEmail, {
+			allowMock: false,
+			allowOrgFallback: true,
+		})
+		if (token.startsWith("mock_dc_token_")) {
+			throw new Error("DocOnChain credentials are not configured.")
+		}
+
+		const apiV2 = this.doconchainApiV2Prefix(baseUrl)
+		const res = await fetch(
+			`${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`,
+			{
+				headers: {
+					Authorization: `Bearer ${token}`,
+					"user-token": token,
+					Accept: "application/json",
+				},
+			}
+		)
+		const text = await res.text()
+		if (!res.ok) {
+			throw new Error(`DocOnChain list members HTTP ${res.status}: ${text.slice(0, 300)}`)
+		}
+
+		let json: unknown
+		try {
+			json = JSON.parse(text) as unknown
+		} catch {
+			throw new Error("DocOnChain list members returned invalid JSON.")
+		}
+
+		return this.parseSubOrganizationMembersPayload(json)
+	}
+
+	private parseSubOrganizationMembersPayload(root: unknown): Array<{
+		id: string | null
+		name: string
+		email: string
+		role: string
+		status: string | null
+	}> {
+		const asRecord = (v: unknown): Record<string, unknown> | null =>
+			v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null
+
+		const rows: unknown[] = []
+		if (Array.isArray(root)) {
+			rows.push(...root)
+		} else {
+			const obj = asRecord(root)
+			const data = obj?.data
+			if (Array.isArray(data)) rows.push(...data)
+			else if (data && typeof data === "object") {
+				const nested = asRecord(data)
+				for (const key of ["members", "users", "items", "data"] as const) {
+					const arr = nested?.[key]
+					if (Array.isArray(arr)) {
+						rows.push(...arr)
+						break
+					}
+				}
+			}
+			if (rows.length === 0 && obj) {
+				for (const key of ["members", "users", "items"] as const) {
+					const arr = obj[key]
+					if (Array.isArray(arr)) {
+						rows.push(...arr)
+						break
+					}
+				}
+			}
+		}
+
+		const out: Array<{
+			id: string | null
+			name: string
+			email: string
+			role: string
+			status: string | null
+		}> = []
+
+		for (const row of rows) {
+			const r = asRecord(row)
+			if (!r) continue
+
+			const email = String(r.email ?? r.user_email ?? "").trim()
+			const first = String(r.first_name ?? r.firstName ?? "").trim()
+			const last = String(r.last_name ?? r.lastName ?? "").trim()
+			const combinedName = String(r.name ?? r.full_name ?? "").trim()
+			const name =
+				combinedName ||
+				[first, last].filter(Boolean).join(" ").trim() ||
+				(email ? email.split("@")[0]! : "Unknown")
+
+			const role = String(
+				r.role ?? r.access_level ?? r.accessLevel ?? r.member_role ?? "member"
+			).trim()
+			const statusRaw = r.status ?? r.member_status ?? null
+			const status =
+				statusRaw == null || statusRaw === ""
+					? null
+					: String(statusRaw).trim() || null
+
+			const idRaw = r.id ?? r.user_id ?? r.code ?? null
+			const id =
+				idRaw == null || idRaw === ""
+					? null
+					: typeof idRaw === "number"
+						? String(Math.floor(idRaw))
+						: String(idRaw).trim() || null
+
+			if (!email && !combinedName && !first && !last) continue
+
+			out.push({
+				id,
+				name,
+				email: email || "—",
+				role: role || "member",
+				status,
+			})
+		}
+
+		return out
+	}
+
+	/**
 	 * Resolve DocOnChain numeric organization id from a UUID via GET /organizations
 	 * (parent + nested sub_organizations).
 	 */

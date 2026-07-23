@@ -405,4 +405,20 @@ export class AdminController {
 			return this.service.addDoconchainMember(input, actorId)
 		})
 	}
+
+	@Implement(v1.admin.listDoconchainSubOrgMembers)
+	async listDoconchainSubOrgMembers(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgMembers).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return {
+					subOrgId: input.subOrgId,
+					doconchainSubOrgUuid: "00000000-0000-0000-0000-000000000000",
+					members: [],
+				}
+			}
+			applyCommonScenario(scenario, "List DocOnChain sub-org members")
+			return this.service.listDoconchainSubOrgMembers(input.subOrgId)
+		})
+	}
 }

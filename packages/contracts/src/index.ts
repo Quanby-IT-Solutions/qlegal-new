@@ -240,10 +240,12 @@ export type {
 	AdminAssignableEnp,
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
+	AdminListDoconchainSubOrgMembersResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminSecretary,
 	AdminUser,
+	DoconchainSubOrgMember,
 } from "./modules/v1/admin/admin.schema.js"
 export type {
 	SecretaryAppointmentRow,

@@ -1249,25 +1249,73 @@ export class AdminService {
 		}
 
 		try {
-			const result = await this.doconchain.addOrganizationMember({
+			const existingOnTarget = await this.doconchain.listSubOrganizationMembers(dcUuid)
+			const wantEmail = input.email.trim().toLowerCase()
+			if (existingOnTarget.some(m => m.email.trim().toLowerCase() === wantEmail)) {
+				throw new ORPCError("CONFLICT", {
+					message: "That email is already a member of this DocOnChain sub-organization.",
+				})
+			}
+
+			const result = await this.doconchain.inviteOrMoveMemberToOrganization({
 				email: input.email,
 				firstName: input.firstName,
 				lastName: input.lastName,
 				role: input.role,
 				organizationId,
 			})
-			await this.insertAudit(actorUserId, "admin_doconchain_member_invited", "sub_orgs", org.id, {
-				doconchainSubOrgUuid: dcUuid,
-				doconchainOrganizationId: organizationId,
-				email: input.email,
-				role: input.role,
-			})
+			await this.insertAudit(
+				actorUserId,
+				result.action === "moved"
+					? "admin_doconchain_member_moved"
+					: result.action === "joined"
+						? "admin_doconchain_member_joined"
+						: "admin_doconchain_member_invited",
+				"sub_orgs",
+				org.id,
+				{
+					doconchainSubOrgUuid: dcUuid,
+					doconchainOrganizationId: organizationId,
+					email: input.email,
+					role: input.role,
+					action: result.action,
+				}
+			)
 			return {
 				ok: true as const,
 				subOrgId: org.id,
 				doconchainOrganizationId: organizationId,
 				email: input.email.trim().toLowerCase(),
 				message: result.message,
+				action: result.action,
+			}
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			const conflict =
+				msg.toLowerCase().includes("already") || msg.toLowerCase().includes("could not be resolved")
+			throw new ORPCError(conflict ? "CONFLICT" : "BAD_REQUEST", { message: msg.slice(0, 400) })
+		}
+	}
+
+	async listDoconchainSubOrgMembers(subOrgId: string) {
+		const [org] = await db.select().from(subOrgs).where(eq(subOrgs.id, subOrgId)).limit(1)
+		if (!org || org.deletedAt) {
+			throw new ORPCError("NOT_FOUND", { message: "Sub-organization not found" })
+		}
+		const dcUuid = org.doconchainSubOrgUuid?.trim()
+		if (!dcUuid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This sub-org has no DocOnChain UUID. Link or create it on DocOnChain first.",
+			})
+		}
+
+		try {
+			const members = await this.doconchain.listSubOrganizationMembers(dcUuid)
+			return {
+				subOrgId: org.id,
+				doconchainSubOrgUuid: dcUuid,
+				members,
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)

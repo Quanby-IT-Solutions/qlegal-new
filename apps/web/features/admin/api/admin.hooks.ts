@@ -355,13 +355,29 @@ export function useAddDoconchainMemberMutation() {
 							doconchainOrganizationId: string
 							email: string
 							message: string | null
+							action: "moved" | "joined" | "invited"
 						}>
 					}
 				}
 			).admin.addDoconchainMember(input),
-		onSuccess: async () => {
+		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listDoconchainSubOrgMembers.key({
+					input: { subOrgId: variables.subOrgId },
+				}),
+			})
 		},
+	})
+}
+
+export function useDoconchainSubOrgMembersQuery(subOrgId: string | null | undefined) {
+	return useQuery({
+		...api.admin.listDoconchainSubOrgMembers.queryOptions({
+			input: { subOrgId: subOrgId ?? "" },
+			staleTime: 30 * 1000,
+			enabled: Boolean(subOrgId),
+		}),
 	})
 }
 
