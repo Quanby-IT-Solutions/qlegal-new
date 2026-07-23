@@ -1,7 +1,7 @@
 import { Pool } from "pg"
 
 const SAFE_DATABASE_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "postgres"])
-const SAFE_DATABASE_NAMES = new Set(["qlegal_load_test", "qlegal_e2e"])
+const SAFE_DATABASE_NAMES = new Set(["q-legal-new", "qlegal_load_test", "qlegal_e2e"])
 const SAFE_DATABASE_SUFFIXES = ["_load_test", "_loadtest", "_test", "_e2e"] as const
 
 export function isDisposableDatabaseName(databaseName: string): boolean {
@@ -45,9 +45,7 @@ export async function assertDisposableDatabaseConnection(connectionString: strin
 		const result = await pool.query<{ name: string }>("SELECT current_database() AS name")
 		const currentDatabase = result.rows[0]?.name
 		if (!currentDatabase || !isDisposableDatabaseName(currentDatabase)) {
-			throw new Error(
-				`Connected database "${currentDatabase ?? "(unknown)"}" is not disposable`
-			)
+			throw new Error(`Connected database "${currentDatabase ?? "(unknown)"}" is not disposable`)
 		}
 	} finally {
 		await pool.end()

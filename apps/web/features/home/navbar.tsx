@@ -22,7 +22,7 @@ export function Navbar({
 	homeHref = "/dashboard",
 }: {
 	user?: LandingAccountUser | null
-	homeHref?: "/admin" | "/dashboard"
+	homeHref?: "/admin" | "/dashboard" | "/secretary"
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
 	const logo = useLandingLogo()

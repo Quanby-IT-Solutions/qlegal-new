@@ -10,7 +10,12 @@ export function isMeetingSessionPath(pathname: string): boolean {
 }
 
 export function isMessagesPath(pathname: string): boolean {
-	return pathname === "/messages" || pathname.startsWith("/messages/")
+	return (
+		pathname === "/messages" ||
+		pathname.startsWith("/messages/") ||
+		pathname === "/secretary/messages" ||
+		pathname.startsWith("/secretary/messages/")
+	)
 }
 
 export function loadNavigationLayout(): NavigationLayout {

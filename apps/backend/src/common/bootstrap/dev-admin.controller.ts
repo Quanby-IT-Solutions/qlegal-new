@@ -8,11 +8,14 @@ import { db } from "@/common/database/database.client"
 import { SessionContextService } from "@/common/session/session-context.service"
 import { env } from "@/config/env.config"
 
-import { DEV_ADMIN_EMAIL, DEV_SUPER_ADMIN_EMAIL } from "./dev-admin.constants"
+import { DEV_ADMIN_EMAIL, DEV_SECRETARY_EMAIL, DEV_SUPER_ADMIN_EMAIL } from "./dev-admin.constants"
 
-const DEV_OPERATOR_PLATFORM_ROLES: Record<string, "admin" | "super_admin"> = {
+type DevOperatorPlatformRole = "admin" | "super_admin" | "secretary"
+
+const DEV_OPERATOR_PLATFORM_ROLES: Record<string, DevOperatorPlatformRole> = {
 	[DEV_ADMIN_EMAIL]: "admin",
 	[DEV_SUPER_ADMIN_EMAIL]: "super_admin",
+	[DEV_SECRETARY_EMAIL]: "secretary",
 }
 
 /**
@@ -23,7 +26,7 @@ export class DevAdminController {
 	constructor(private readonly sessionContext: SessionContextService) {}
 
 	@Post("sync-admin-role")
-	async syncAdminRole(@Req() req: Request): Promise<{ ok: true; role: "admin" | "super_admin" }> {
+	async syncAdminRole(@Req() req: Request): Promise<{ ok: true; role: DevOperatorPlatformRole }> {
 		return this.syncOperatorPlatformRole(req)
 	}
 
@@ -31,13 +34,13 @@ export class DevAdminController {
 	@Post("sync-super-admin-role")
 	async syncSuperAdminRole(
 		@Req() req: Request
-	): Promise<{ ok: true; role: "admin" | "super_admin" }> {
+	): Promise<{ ok: true; role: DevOperatorPlatformRole }> {
 		return this.syncOperatorPlatformRole(req)
 	}
 
 	private async syncOperatorPlatformRole(
 		req: Request
-	): Promise<{ ok: true; role: "admin" | "super_admin" }> {
+	): Promise<{ ok: true; role: DevOperatorPlatformRole }> {
 		if (env.NODE_ENV === "production") {
 			throw new ForbiddenException("Not available in production")
 		}

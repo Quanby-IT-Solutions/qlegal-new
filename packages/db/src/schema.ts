@@ -18,7 +18,7 @@ export const users = createTable("users", t => ({
 		.text("platform_role")
 		.notNull()
 		.default("none")
-		.$type<"none" | "admin" | "super_admin" | "sub_org_admin">(),
+		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "secretary">(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
@@ -146,6 +146,42 @@ export const todos = createTable("todos", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+// ============================================================================
+// SECRETARY ASSIGNMENTS
+// ============================================================================
+
+export const secretaryEnpAssignments = createTable(
+	"secretary_enp_assignments",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		secretaryUserId: t
+			.text("secretary_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		createdByUserId: t.text("created_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		deactivatedByUserId: t.text("deactivated_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		deactivatedAt: t.timestamp("deactivated_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("secretary_enp_assignments_secretary_user_id_idx").on(t.secretaryUserId),
+		index("secretary_enp_assignments_enp_user_id_idx").on(t.enpUserId),
+		index("secretary_enp_assignments_active_idx").on(t.secretaryUserId, t.deactivatedAt),
+	]
+)
 
 // ============================================================================
 // TICKETS
@@ -2430,6 +2466,7 @@ export const relations = defineRelations(
 		verifications,
 		emailVerificationOtps,
 		todos,
+		secretaryEnpAssignments,
 		tickets,
 		subOrgs,
 		fileObjects,
@@ -2490,6 +2527,14 @@ export const relations = defineRelations(
 		users: {
 			sessions: r.many.sessions(),
 			accounts: r.many.accounts(),
+			secretaryAssignments: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.secretaryUserId,
+			}),
+			enpSecretaryAssignments: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.enpUserId,
+			}),
 			ownedSubOrgs: r.many.subOrgs(),
 			registryActsAsEnp: r.many.registryActs({
 				from: r.users.id,
@@ -2558,6 +2603,24 @@ export const relations = defineRelations(
 		todos: {
 			author: r.one.users({
 				from: r.todos.authorId,
+				to: r.users.id,
+			}),
+		},
+		secretaryEnpAssignments: {
+			secretary: r.one.users({
+				from: r.secretaryEnpAssignments.secretaryUserId,
+				to: r.users.id,
+			}),
+			enp: r.one.users({
+				from: r.secretaryEnpAssignments.enpUserId,
+				to: r.users.id,
+			}),
+			createdBy: r.one.users({
+				from: r.secretaryEnpAssignments.createdByUserId,
+				to: r.users.id,
+			}),
+			deactivatedBy: r.one.users({
+				from: r.secretaryEnpAssignments.deactivatedByUserId,
 				to: r.users.id,
 			}),
 		},
@@ -3121,6 +3184,7 @@ export const schema = Object.assign(
 		verifications,
 		emailVerificationOtps,
 		todos,
+		secretaryEnpAssignments,
 		tickets,
 		subOrgs,
 		fileObjects,

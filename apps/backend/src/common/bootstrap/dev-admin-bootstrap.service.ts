@@ -11,6 +11,9 @@ import {
 	DEV_ADMIN_EMAIL,
 	DEV_ADMIN_NAME,
 	DEV_ADMIN_PASSWORD,
+	DEV_SECRETARY_EMAIL,
+	DEV_SECRETARY_NAME,
+	DEV_SECRETARY_PASSWORD,
 	DEV_SUPER_ADMIN_EMAIL,
 	DEV_SUPER_ADMIN_NAME,
 	DEV_SUPER_ADMIN_PASSWORD,
@@ -20,7 +23,7 @@ type DevOperatorAccount = {
 	email: string
 	password: string
 	name: string
-	platformRole: "admin" | "super_admin"
+	platformRole: "admin" | "super_admin" | "secretary"
 }
 
 const DEV_OPERATOR_ACCOUNTS: DevOperatorAccount[] = [
@@ -35,6 +38,12 @@ const DEV_OPERATOR_ACCOUNTS: DevOperatorAccount[] = [
 		password: DEV_SUPER_ADMIN_PASSWORD,
 		name: DEV_SUPER_ADMIN_NAME,
 		platformRole: "super_admin",
+	},
+	{
+		email: DEV_SECRETARY_EMAIL,
+		password: DEV_SECRETARY_PASSWORD,
+		name: DEV_SECRETARY_NAME,
+		platformRole: "secretary",
 	},
 ]
 

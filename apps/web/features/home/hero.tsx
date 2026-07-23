@@ -44,7 +44,7 @@ export function Hero({
 }: {
 	isLoggedIn?: boolean
 	user?: LandingAccountUser | null
-	homeHref?: "/admin" | "/dashboard"
+	homeHref?: "/admin" | "/dashboard" | "/secretary"
 }) {
 	const { tone } = useLandingLogo()
 	// Light mode → black monogram; dark/navy → white monogram
@@ -113,7 +113,11 @@ export function Hero({
 								href={homeHref as Route}
 								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
 							>
-								{homeHref === "/admin" ? "Go to admin" : "Go to dashboard"}
+								{homeHref === "/admin"
+									? "Go to admin"
+									: homeHref === "/secretary"
+										? "Go to secretary"
+										: "Go to dashboard"}
 							</Link>
 						) : (
 							<>

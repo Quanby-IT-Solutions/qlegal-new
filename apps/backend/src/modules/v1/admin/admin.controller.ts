@@ -37,6 +37,65 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listSecretaries)
+	@Roles("super_admin")
+	async listSecretaries(@Req() req: Request) {
+		return implement(v1.admin.listSecretaries).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Secretaries")
+			return this.service.listSecretaries()
+		})
+	}
+
+	@Implement(v1.admin.createSecretary)
+	@Roles("super_admin")
+	async createSecretary(@Session() session: UserSession) {
+		return implement(v1.admin.createSecretary).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.createSecretary(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.deactivateSecretary)
+	@Roles("super_admin")
+	async deactivateSecretary(@Session() session: UserSession) {
+		return implement(v1.admin.deactivateSecretary).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.deactivateSecretary(input.secretaryUserId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.listSecretaryAssignableEnps)
+	@Roles("super_admin")
+	async listSecretaryAssignableEnps() {
+		return implement(v1.admin.listSecretaryAssignableEnps).handler(async () => {
+			return this.service.listSecretaryAssignableEnps()
+		})
+	}
+
+	@Implement(v1.admin.assignSecretaryEnp)
+	@Roles("super_admin")
+	async assignSecretaryEnp(@Session() session: UserSession) {
+		return implement(v1.admin.assignSecretaryEnp).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.assignSecretaryEnp(input.secretaryUserId, input.enpUserId, actorId)
+		})
+	}
+
+	@Implement(v1.admin.unassignSecretaryEnp)
+	@Roles("super_admin")
+	async unassignSecretaryEnp(@Session() session: UserSession) {
+		return implement(v1.admin.unassignSecretaryEnp).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.unassignSecretaryEnp(input.secretaryUserId, input.enpUserId, actorId)
+		})
+	}
+
 	@Implement(v1.admin.updateUserRole)
 	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {

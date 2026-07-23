@@ -76,6 +76,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin": Home01Icon,
 	"/admin/commission-applications": FileEditIcon,
 	"/admin/users": UserGroupIcon,
+	"/admin/secretaries": UserGroupIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
@@ -93,6 +94,7 @@ const adminNavGroups = [
 		hrefs: [
 			"/admin/commission-applications",
 			"/admin/users",
+			"/admin/secretaries",
 			"/admin/content-filter",
 			"/admin/settings",
 		],
@@ -199,9 +201,7 @@ function AdminNavLink({
 					icon={icon}
 					className={cn(
 						"size-4 shrink-0 transition-colors",
-						isActive
-							? "text-accent"
-							: "text-accent/70 group-hover/menu-button:text-accent"
+						isActive ? "text-accent" : "text-accent/70 group-hover/menu-button:text-accent"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
@@ -327,7 +327,19 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<AdminBrandLink />
+						<Link
+							href="/admin"
+							className={cn(
+								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
+								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+							)}
+						>
+							<LogoIcon size="sm" className="shrink-0" />
+							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
+								<span className="truncate text-sm font-semibold tracking-tight">Quanby Legal</span>
+								<span className="text-primary truncate text-[11px] font-medium">Admin Portal</span>
+							</div>
+						</Link>
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
