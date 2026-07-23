@@ -409,6 +409,8 @@ function createService() {
 		signingComplete: false,
 		registrySynced: false,
 	})
+	jest.spyOn(service as any, "resolveDoconchainApiCredsForEnpUser").mockResolvedValue(null)
+	jest.spyOn(service as any, "applyMeetingSignersForFinalize").mockResolvedValue(undefined)
 	jest.spyOn(service as any, "resolveSignDocumentUrl").mockResolvedValue("https://app.test/sign")
 
 	return {
