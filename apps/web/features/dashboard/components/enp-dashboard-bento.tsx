@@ -76,7 +76,7 @@ function BentoTile({
 					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 						{label}
 					</p>
-					<span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
+					<span className="bg-accent/10 text-accent inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
 						<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
 					</span>
 				</div>
@@ -149,7 +149,7 @@ export function VizBentoTile({
 					<p className="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase">
 						{label}
 					</p>
-					<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
+					<span className="bg-accent/10 text-accent inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
 						<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
 					</span>
 				</div>

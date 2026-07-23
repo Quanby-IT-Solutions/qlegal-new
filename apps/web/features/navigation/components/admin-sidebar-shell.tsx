@@ -21,6 +21,7 @@ import { motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { BrandFontSwitcher } from "@/core/components/brand-font-switcher"
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -51,8 +52,10 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { useBrandFont } from "@/core/context/brand-font-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	adminNavItems,
@@ -121,9 +124,50 @@ function roleLabel(role: SiteRole | null): string {
 	}
 }
 
+function AdminBrandLink() {
+	const { state } = useSidebar()
+	const collapsed = state === "collapsed"
+
+	return (
+		<Link
+			href={"/admin" as Route}
+			className={cn(
+				"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
+				"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+			)}
+		>
+			<span className="relative size-7 shrink-0">
+				<LogoIcon
+					size="sm"
+					src={LANDING_BRAND.logoSrc3dDark}
+					alt={LANDING_BRAND.logoAlt}
+					className="size-7 dark:hidden"
+				/>
+				<LogoIcon
+					size="sm"
+					src={LANDING_BRAND.logoSrc3dLight}
+					alt=""
+					aria-hidden
+					className="hidden size-7 dark:block"
+				/>
+			</span>
+			{collapsed ? null : (
+				<div className="grid min-w-0 flex-1 text-left leading-tight">
+					<span className="landing-display truncate text-sm font-semibold">
+						{LANDING_BRAND.name}
+					</span>
+					<span className="text-primary truncate text-[11px] font-medium tracking-wide">
+						Admin Portal
+					</span>
+				</div>
+			)}
+		</Link>
+	)
+}
+
 function AdminSectionLabel({ children }: { children: React.ReactNode }) {
 	return (
-		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold uppercase tracking-widest">
+		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
 	)
@@ -157,9 +201,7 @@ function AdminNavLink({
 					icon={icon}
 					className={cn(
 						"size-4 shrink-0 transition-colors",
-						isActive
-							? "text-primary"
-							: "text-muted-foreground group-hover/menu-button:text-foreground"
+						isActive ? "text-accent" : "text-accent/70 group-hover/menu-button:text-accent"
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
@@ -231,7 +273,7 @@ function AdminAccountMenu({
 
 	return (
 		<DropdownMenu>
-			<DropdownMenuTrigger className="ring-sidebar-ring hover:bg-sidebar-accent outline-hidden flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors focus-visible:ring-2 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2">
+			<DropdownMenuTrigger className="ring-sidebar-ring hover:bg-sidebar-accent flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm outline-hidden transition-colors group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2 focus-visible:ring-2">
 				<Avatar className="ring-sidebar-border size-8 shrink-0 ring-1">
 					{accountImage ? <AvatarImage src={accountImage} alt={accountName} /> : null}
 					<AvatarFallback className="from-primary to-accent bg-gradient-to-br text-xs font-semibold text-white">
@@ -239,7 +281,7 @@ function AdminAccountMenu({
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-					<p className="truncate text-sm font-medium leading-tight">{accountName}</p>
+					<p className="truncate text-sm leading-tight font-medium">{accountName}</p>
 					<p className="text-muted-foreground truncate text-[11px] leading-tight">{accountEmail}</p>
 				</div>
 			</DropdownMenuTrigger>
@@ -273,17 +315,22 @@ function AdminAccountMenu({
 
 export function AdminSidebarShell({ user, profile, role, children }: AdminSidebarShellProps) {
 	const pathname = usePathname()
+	const { font: brandFont } = useBrandFont()
+	const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
 
 	return (
 		<TooltipProvider delay={0}>
-			<SidebarProvider defaultOpen className="bg-background relative">
+			<SidebarProvider
+				defaultOpen
+				className={cn("admin-gorriceta bg-background relative", brandFontClass)}
+			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
 						<Link
 							href="/admin"
 							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 outline-none transition-colors focus-visible:ring-2",
+								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
 								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 							)}
 						>
@@ -309,10 +356,13 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<span className="landing-display text-sm font-semibold md:hidden">
+								{LANDING_BRAND.name}
+							</span>
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
+							<BrandFontSwitcher />
 						</div>
 					</header>
 

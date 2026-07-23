@@ -121,7 +121,7 @@ export function AuthEmailCredentialsForm({
 											placeholder="Juan Dela Cruz"
 											required
 											disabled={isPending}
-											className="h-9"
+											className="h-10"
 										/>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
@@ -147,7 +147,7 @@ export function AuthEmailCredentialsForm({
 											placeholder="you@example.com"
 											required
 											disabled={isPending}
-											className="h-9"
+											className="h-10"
 										/>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
@@ -175,7 +175,7 @@ export function AuthEmailCredentialsForm({
 										placeholder="you@example.com"
 										required
 										disabled={isPending}
-										className="h-9"
+										className="h-10"
 									/>
 									{isInvalid && <FieldError errors={field.state.meta.errors} />}
 								</Field>
@@ -202,7 +202,7 @@ export function AuthEmailCredentialsForm({
 									placeholder={isRegister ? "Min. 8 characters" : undefined}
 									required
 									disabled={isPending}
-									className="h-9"
+									className="h-10"
 								/>
 								{isInvalid && <FieldError errors={field.state.meta.errors} />}
 							</Field>
@@ -239,7 +239,7 @@ export function AuthEmailCredentialsForm({
 				<Button
 					type="submit"
 					disabled={isPending || (isRegister && !hasConsented)}
-					className={cn("h-9 w-full", isRegister && "mt-1")}
+					className={cn("h-10 w-full", isRegister && "mt-1")}
 				>
 					{isPending
 						? isRegister

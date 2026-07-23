@@ -1,6 +1,9 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import {
@@ -14,12 +17,15 @@ import {
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
-import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import {
+	AUTH_UI_QUERY_KEY,
+	buildAuthModeHref,
+	parseAuthUiVariant,
+} from "@/features/auth/lib/auth-ui-variant"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -40,6 +46,17 @@ interface AuthSignInCardProps {
 	onGoogleSignIn: () => void
 }
 
+function authModeHref(
+	mode: "login" | "register",
+	postAuthRedirectPath?: string | null,
+	ui?: "current" | "classic" | null
+): Route {
+	return buildAuthModeHref(mode, {
+		redirect: postAuthRedirectPath,
+		ui: ui ?? undefined,
+	}) as Route
+}
+
 export function AuthSignInCard({
 	viewMode,
 	postAuthRedirectPath,
@@ -50,6 +67,8 @@ export function AuthSignInCard({
 }: AuthSignInCardProps) {
 	const isRegister = viewMode === "register"
 	const shouldReduceMotion = useReducedMotion()
+	const searchParams = useSearchParams()
+	const uiVariant = parseAuthUiVariant(searchParams.get(AUTH_UI_QUERY_KEY))
 	const [emailRegisterConsented, setEmailRegisterConsented] = React.useState(false)
 	const [googleRegisterConsented, setGoogleRegisterConsented] = React.useState(false)
 	const [googleConsentDialogOpen, setGoogleConsentDialogOpen] = React.useState(false)
@@ -91,7 +110,7 @@ export function AuthSignInCard({
 			type="button"
 			variant="outline"
 			data-testid="continue-with-google"
-			className="h-9 w-full gap-2"
+			className="h-10 w-full gap-2"
 			disabled={isPending}
 			onClick={handleGoogleButtonClick}
 		>
@@ -104,11 +123,11 @@ export function AuthSignInCard({
 
 	const divider = (
 		<div className="flex items-center gap-3">
-			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
+			<div className="via-border to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
 			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">
 				{isRegister ? "or use email" : "or"}
 			</span>
-			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
+			<div className="via-border to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
 		</div>
 	)
 
@@ -148,13 +167,17 @@ export function AuthSignInCard({
 		? { duration: 0 }
 		: { duration: 0.22, ease: "easeOut" as const }
 
-	return (
-		<Card className="border-primary/15 bg-card/95 shadow-primary/5 relative w-full overflow-hidden shadow-md backdrop-blur-sm">
-			<CardContent
-				className={cn("flex flex-col px-4 py-4 sm:px-5 sm:py-5", isRegister ? "gap-4" : "gap-3.5")}
-			>
-				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} />
+	const alternateHref = authModeHref(
+		isRegister ? "login" : "register",
+		postAuthRedirectPath,
+		uiVariant
+	)
 
+	return (
+		<div className="border-border/70 bg-card/90 relative w-full overflow-hidden rounded-2xl border shadow-[0_24px_60px_-28px_rgba(12,27,42,0.55)] backdrop-blur-md">
+			<div className="from-primary/50 via-primary/10 absolute inset-x-0 top-0 h-px bg-linear-to-r to-transparent" />
+
+			<div className={cn("flex flex-col px-4 py-4 sm:px-5 sm:py-5 md:px-6 md:py-6", isRegister ? "gap-4" : "gap-3.5")}>
 				<div className="overflow-hidden">
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div
@@ -170,52 +193,84 @@ export function AuthSignInCard({
 					</AnimatePresence>
 				</div>
 
-				<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
-					<AlertDialogContent className="sm:max-w-md">
-						<AlertDialogHeader>
-							<AlertDialogTitle>Data privacy consent</AlertDialogTitle>
-							<AlertDialogDescription className="text-sm leading-relaxed">
-								To register with Google you must acknowledge that your personal information will be
-								collected and processed under Philippine law.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-
-						<div className="border-border bg-muted/30 space-y-2 rounded-lg border p-3">
-							<div className="flex items-center gap-2 text-sm">
-								<span className="text-muted-foreground">1.</span>
-								<LegalDocumentSheet document="ra10173" />
-							</div>
-							<div className="flex items-center gap-2 text-sm">
-								<span className="text-muted-foreground">2.</span>
-								<LegalDocumentSheet document="enb-guidelines" />
-							</div>
-						</div>
-
-						<div className="-mt-1">
-							<TermsPrivacyNote
-								id="google-terms-privacy-consent"
-								consentRequired
-								consented={googleRegisterConsented}
-								onConsentChange={setGoogleRegisterConsented}
-								onConsented={() => setGoogleRegisterConsented(true)}
-							/>
-						</div>
-
-						<AlertDialogFooter>
-							<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								disabled={isPending || !googleRegisterConsented}
+				<p className="text-muted-foreground text-center text-sm">
+					{isRegister ? (
+						<>
+							Already have an account?{" "}
+							<Link
+								href={alternateHref}
+								className="text-primary font-medium underline-offset-4 hover:underline"
 								onClick={e => {
 									e.preventDefault()
-									handleConfirmGoogleConsent()
+									onSwitchMode("login")
 								}}
 							>
-								Continue with Google
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
-			</CardContent>
-		</Card>
+								Sign in
+							</Link>
+						</>
+					) : (
+						<>
+							Don&apos;t have an account?{" "}
+							<Link
+								href={alternateHref}
+								className="text-primary font-medium underline-offset-4 hover:underline"
+								onClick={e => {
+									e.preventDefault()
+									onSwitchMode("register")
+								}}
+							>
+								Create an account
+							</Link>
+						</>
+					)}
+				</p>
+			</div>
+
+			<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
+				<AlertDialogContent className="sm:max-w-md">
+					<AlertDialogHeader>
+						<AlertDialogTitle>Data privacy consent</AlertDialogTitle>
+						<AlertDialogDescription className="text-sm leading-relaxed">
+							To register with Google you must acknowledge that your personal information will be
+							collected and processed under Philippine law.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+
+					<div className="border-border bg-muted/30 space-y-2 rounded-lg border p-3">
+						<div className="flex items-center gap-2 text-sm">
+							<span className="text-muted-foreground">1.</span>
+							<LegalDocumentSheet document="ra10173" />
+						</div>
+						<div className="flex items-center gap-2 text-sm">
+							<span className="text-muted-foreground">2.</span>
+							<LegalDocumentSheet document="enb-guidelines" />
+						</div>
+					</div>
+
+					<div className="-mt-1">
+						<TermsPrivacyNote
+							id="google-terms-privacy-consent"
+							consentRequired
+							consented={googleRegisterConsented}
+							onConsentChange={setGoogleRegisterConsented}
+							onConsented={() => setGoogleRegisterConsented(true)}
+						/>
+					</div>
+
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							disabled={isPending || !googleRegisterConsented}
+							onClick={e => {
+								e.preventDefault()
+								handleConfirmGoogleConsent()
+							}}
+						>
+							Continue with Google
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+		</div>
 	)
 }

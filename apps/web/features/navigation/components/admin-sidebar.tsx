@@ -10,6 +10,7 @@ import { Logo } from "@/core/components/logo"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { adminNavItems, type SiteRole } from "@/features/navigation/nav-config"
 
 const SIDEBAR_WIDTH_CLASS = "w-56"
@@ -34,13 +35,18 @@ export function AdminSidebar({ desktopOnly = false, role = null }: AdminSidebarP
 		<>
 			<aside
 				className={cn(
-					"bg-card fixed inset-y-0 left-0 z-40 flex h-dvh flex-col border-r",
+					"admin-gorriceta bg-card fixed inset-y-0 left-0 z-40 flex h-dvh flex-col border-r",
 					SIDEBAR_WIDTH_CLASS,
 					visibility
 				)}
 			>
 				<div className="flex h-12 items-center border-b px-4">
-					<Logo href="/admin" size="sm" text="qLegal Admin" />
+					<Logo
+						href="/admin"
+						size="sm"
+						text={`${LANDING_BRAND.name} Admin`}
+						src={LANDING_BRAND.logoSrc3dDark}
+					/>
 				</div>
 				<nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
 					{navItems.map(item => (

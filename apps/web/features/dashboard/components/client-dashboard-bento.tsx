@@ -127,7 +127,7 @@ function QuickActionRow({
 			rel={external ? "noopener noreferrer" : undefined}
 			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-2.5 rounded-lg border p-2.5 transition-colors"
 		>
-			<span className="bg-primary/10 text-primary inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
+			<span className="bg-accent/10 text-accent inline-flex size-8 shrink-0 items-center justify-center rounded-lg">
 				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={2} />
 			</span>
 			<span className="min-w-0 flex-1">
@@ -138,7 +138,7 @@ function QuickActionRow({
 			</span>
 			<HugeiconsIcon
 				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
+				className="text-muted-foreground group-hover:text-accent size-4 shrink-0 transition-colors"
 				strokeWidth={2}
 			/>
 		</Link>
@@ -280,7 +280,7 @@ export function ClientActivityBento({
 										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
 											QLegal Wallet
 										</p>
-										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
+										<p className="font-inter mt-1 text-lg font-semibold tabular-nums">
 											{formatPhp(savedPaymentCredit.amountPhp)}
 										</p>
 										<p className="mt-0.5 text-[0.7rem] text-white/65">Ready for your next quote</p>

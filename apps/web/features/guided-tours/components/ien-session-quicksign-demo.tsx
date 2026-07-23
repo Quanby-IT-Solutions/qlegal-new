@@ -211,7 +211,6 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 	const linksSent = isPrimary && phaseAtLeast(phase, "signing_links")
 	const showEnpSign = isPrimary && phaseAtLeast(phase, "enp_sign")
 	const showNotarized = isPrimary && phaseAtLeast(phase, "notarized")
-	const sendLinksReady = isPrimary && phaseAtLeast(phase, "send_links") && !linksSent
 
 	return (
 		<div
@@ -310,10 +309,11 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 					type="button"
 					id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
 					size="sm"
-					variant="secondary"
+					variant={linksSent ? "outline" : "default"}
 					className={cn(
 						"sm:flex-1",
-						sendLinksReady && "bg-fuchsia-600 text-white hover:bg-fuchsia-600/90"
+						!linksSent &&
+							"border-transparent bg-accent text-accent-foreground hover:bg-accent/90"
 					)}
 					disabled={isPrimary ? !plotDone || linksSent : true}
 					tabIndex={-1}

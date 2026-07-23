@@ -68,7 +68,6 @@ import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-
 // import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
-import { CommissionSummaryHearingNotice } from "@/features/enp-commission-application/components/commission-summary-hearing-notice"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import {
 	downloadLmsCertificate,
@@ -310,7 +309,7 @@ function NotarizationServiceRow({
 			rel={external ? "noopener noreferrer" : undefined}
 			className="border-border/70 hover:border-primary/30 hover:bg-muted/40 group flex min-w-0 items-center gap-3 rounded-lg border p-3 transition-colors"
 		>
-			<span className="bg-primary/10 text-primary inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
+			<span className="bg-accent/10 text-accent inline-flex size-9 shrink-0 items-center justify-center rounded-lg">
 				<HugeiconsIcon icon={icon} className="size-[18px]" strokeWidth={2} />
 			</span>
 			<span className="min-w-0 flex-1">
@@ -321,7 +320,7 @@ function NotarizationServiceRow({
 			</span>
 			<HugeiconsIcon
 				icon={ArrowRight01FreeIcons}
-				className="text-muted-foreground group-hover:text-primary size-4 shrink-0 transition-colors"
+				className="text-muted-foreground group-hover:text-accent size-4 shrink-0 transition-colors"
 				strokeWidth={2}
 			/>
 		</Link>
@@ -379,9 +378,6 @@ function issuedLmsCertificate(
 function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const commissionAppsQ = useMyEnpCommissionApplicationsQuery()
 	const latestCommissionApplication = commissionAppsQ.data?.[0] ?? null
-	const latestCommissionHearing = latestCommissionApplication?.summaryHearing.scheduledAt
-		? latestCommissionApplication.summaryHearing
-		: commissionAppsQ.data?.find(app => app.summaryHearing.scheduledAt)?.summaryHearing
 	const commissionAction = commissionApplicationAction(latestCommissionApplication)
 	const queryClient = useQueryClient()
 	const [certificateModalOpen, setCertificateModalOpen] = React.useState(false)
@@ -507,10 +503,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
-
-			{latestCommissionHearing?.scheduledAt ? (
-				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
-			) : null}
 
 			{/* Activity statistics + account status */}
 			<div className="space-y-8">

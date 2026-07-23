@@ -43,7 +43,7 @@ export default async function ComplianceLayout({
 	const session = auth.session
 
 	return (
-		<div className="flex min-h-screen">
+		<div className="admin-gorriceta flex min-h-screen">
 			{isPlatformOperator && <AdminSidebar desktopOnly role={profile.role} />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">

@@ -25,7 +25,7 @@ export default async function Page() {
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
-		<div className="landing-gorriceta relative bg-background text-foreground">
+		<div className="landing-gorriceta font-inter relative bg-background text-foreground">
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHref}

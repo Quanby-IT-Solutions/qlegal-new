@@ -249,7 +249,7 @@ export function TermsAcceptanceModal() {
 							/>
 						</div>
 						<div className="min-w-0 flex-1">
-							<DialogTitle className="font-poppins text-sm leading-tight font-bold sm:text-base">
+							<DialogTitle className="font-inter text-sm leading-tight font-bold sm:text-base">
 								Before you enter the platform
 							</DialogTitle>
 							<p className="font-montserrat mt-0.5 text-[11px] leading-snug text-[var(--muted-foreground)] sm:text-xs">
@@ -327,7 +327,7 @@ export function TermsAcceptanceModal() {
 								>
 									{tab.badge}
 								</Badge>
-								<p className="font-poppins truncate text-xs font-semibold text-[var(--foreground)] sm:text-sm">
+								<p className="font-inter truncate text-xs font-semibold text-[var(--foreground)] sm:text-sm">
 									{tab.title}
 								</p>
 							</div>

@@ -71,7 +71,7 @@ export function IenAttestationPrompt({
 					? "bg-card border-border space-y-2.5 p-3 shadow-xs"
 					: compact
 						? "bg-muted/30 border-border space-y-2 p-2.5"
-						: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4",
+						: "bg-muted/40 border-accent/25 flex h-full flex-col space-y-3 p-4",
 				className
 			)}
 		>
@@ -108,8 +108,8 @@ export function IenAttestationPrompt({
 				className={cn(
 					"flex items-start gap-2.5 rounded-lg border",
 					isBanner || compact
-						? "border-primary/40 bg-primary/5 p-2.5"
-						: "border-primary/40 bg-muted/50 p-3"
+						? "border-accent/35 bg-accent/5 p-2.5"
+						: "border-accent/35 bg-muted/50 p-3"
 				)}
 			>
 				<Checkbox
@@ -117,7 +117,7 @@ export function IenAttestationPrompt({
 					checked={acknowledged}
 					disabled={disabled}
 					onCheckedChange={value => onAcknowledgedChange(value === true)}
-					className="border-primary/80 bg-background dark:border-primary dark:bg-card data-checked:border-primary data-checked:bg-primary mt-0.5 size-5 shrink-0 border-2 shadow-sm"
+					className="border-accent/70 bg-background data-checked:border-accent data-checked:bg-accent data-checked:text-accent-foreground mt-0.5 size-5 shrink-0 border-2 shadow-sm"
 				/>
 				<Label
 					htmlFor={`ien-attest-${role}`}

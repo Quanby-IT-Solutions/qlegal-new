@@ -161,7 +161,7 @@ export function ClientSavedPaymentCreditBanner({
 							<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
 								QLegal
 							</p>
-							<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
+							<p className="font-inter text-sm font-semibold tracking-wide">Wallet</p>
 						</div>
 						<ContactlessMark />
 					</div>
@@ -170,7 +170,7 @@ export function ClientSavedPaymentCreditBanner({
 						<WalletCardChip />
 						<div className="text-right">
 							<p className="text-[0.65rem] tracking-wide text-white/65 uppercase">Available</p>
-							<p className="font-poppins text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
+							<p className="font-inter text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
 								{formatPhp(credit.totalAmountPhp)}
 							</p>
 						</div>
@@ -187,7 +187,7 @@ export function ClientSavedPaymentCreditBanner({
 
 			<div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
 				<div className="space-y-1.5">
-					<h2 className="font-poppins text-foreground text-base font-semibold tracking-tight">
+					<h2 className="font-inter text-foreground text-base font-semibold tracking-tight">
 						Your QLegal Wallet
 					</h2>
 					<p className="text-muted-foreground text-sm leading-relaxed">
