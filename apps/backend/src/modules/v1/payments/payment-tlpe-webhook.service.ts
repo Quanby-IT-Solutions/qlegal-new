@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, UnauthorizedException } from "@nestjs/common"
+import { BadRequestException, Inject, Injectable, Logger, UnauthorizedException, forwardRef } from "@nestjs/common"
 import { eq, or, sql } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
@@ -10,6 +10,7 @@ import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
 
@@ -19,7 +20,9 @@ export class PaymentTlpeWebhookService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Inject(forwardRef(() => WalletService))
+		private readonly wallet: WalletService
 	) {}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
@@ -173,6 +176,12 @@ export class PaymentTlpeWebhookService {
 			if (enpId && enpId !== clientId) {
 				this.events.emitToUser(enpId, "document-review:updated", payload)
 			}
+		})
+
+		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
+		await this.wallet.collectPendingCancellationFeeDebts({
+			clientUserId: apt.clientUserId,
+			collectedOnAppointmentId: appointmentId,
 		})
 	}
 }

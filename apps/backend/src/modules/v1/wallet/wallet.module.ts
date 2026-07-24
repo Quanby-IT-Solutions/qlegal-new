@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common"
+import { Module, forwardRef } from "@nestjs/common"
 
 import { EventsModule } from "../events/events.module"
 import { PaymentsModule } from "../payments/payments.module"
@@ -6,7 +6,7 @@ import { WalletController } from "./wallet.controller"
 import { WalletService } from "./wallet.service"
 
 @Module({
-	imports: [EventsModule, PaymentsModule],
+	imports: [EventsModule, forwardRef(() => PaymentsModule)],
 	controllers: [WalletController],
 	providers: [WalletService],
 	exports: [WalletService],

@@ -19,7 +19,7 @@ import type {
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
-import { resolveTlpeTransactionIdForAppointment } from "@/core/lib/tlpe-transaction-id"
+import { resolveTlpeTransactionIdForAppointment, readLastTlpeCheckoutAppointmentId } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
@@ -229,9 +229,10 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 	}, [onSynced])
 
 	const refetch = React.useCallback(async () => {
-		const appointmentId = new URLSearchParams(window.location.search).get("appointmentId")?.trim()
+		const params = new URLSearchParams(window.location.search)
+		const appointmentId =
+			params.get("appointmentId")?.trim() || readLastTlpeCheckoutAppointmentId()
 		if (!appointmentId) return
-		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
 		const input = bookingQuotePaymentStatusInput(appointmentId, {
 			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
@@ -239,13 +240,26 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 		})
 		const data = (await queryClient.fetchQuery({
 			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+			queryFn: async () =>
+				(orpcClient as any).appointment.getBookingQuotePaymentStatus(
+					input
+				) as Promise<BookingQuotePaymentStatus>,
 		})) as BookingQuotePaymentStatus
-		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
+		const cleared = data.paid
+			? {
+					...data,
+					outstandingCancellationFeePhp: undefined,
+					outstandingCancellationFeeCount: undefined,
+					amountDuePhp: 0,
+				}
+			: data
+		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, cleared)
 		await queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
+		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
-		onSyncedRef.current?.({ appointmentId, status: data })
+		onSyncedRef.current?.({ appointmentId, status: cleared })
 	}, [queryClient])
 
 	useTlpePaymentReturnRefetch(refetch, returnPath)

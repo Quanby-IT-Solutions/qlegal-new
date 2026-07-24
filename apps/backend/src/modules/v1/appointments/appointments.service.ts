@@ -796,10 +796,16 @@ export class AppointmentsService {
 		const total = Number(totalRow[0]?.total ?? 0)
 		const items = await this.shapeMany(rows)
 		/** Always load by user id so dual-role accounts still receive wallet balance for client UIs. */
-		const [savedPaymentCredit, outstandingFees] = await Promise.all([
-			this.loadSavedPaymentCreditFromWallet(ctx.userId),
-			this.outstandingCancellationFeesForClient(ctx.userId),
-		])
+		const savedPaymentCredit = await this.loadSavedPaymentCreditFromWallet(ctx.userId)
+		let outstandingFees = await this.outstandingCancellationFeesForClient(ctx.userId)
+		if (outstandingFees.outstandingCancellationFeePhp > 0) {
+			/**
+			 * Webhook may confirm a quote before debts are collected. If this client already paid a
+			 * meeting_session intent, collect now so pendingCancellationFee clears on the next list.
+			 */
+			await this.tryCollectOutstandingCancellationFeesAfterPaidQuote(ctx.userId)
+			outstandingFees = await this.outstandingCancellationFeesForClient(ctx.userId)
+		}
 		const pendingCancellationFee =
 			outstandingFees.outstandingCancellationFeePhp > 0
 				? {
@@ -3214,6 +3220,35 @@ export class AppointmentsService {
 		return { outstandingCancellationFeePhp, outstandingCancellationFeeCount }
 	}
 
+	/**
+	 * If the client still has pending cancellation debts but already paid a meeting quote,
+	 * collect those debts against the latest succeeded intent (webhook race heal).
+	 */
+	private async tryCollectOutstandingCancellationFeesAfterPaidQuote(
+		clientUserId: string
+	): Promise<void> {
+		const [paid] = await db
+			.select({
+				appointmentId: paymentIntents.appointmentId,
+			})
+			.from(paymentIntents)
+			.where(
+				and(
+					eq(paymentIntents.userId, clientUserId),
+					eq(paymentIntents.purpose, "meeting_session"),
+					eq(paymentIntents.status, "succeeded")
+				)
+			)
+			.orderBy(desc(paymentIntents.paidAt), desc(paymentIntents.updatedAt))
+			.limit(1)
+		const appointmentId = paid?.appointmentId?.trim()
+		if (!appointmentId) return
+		await this.wallet.collectPendingCancellationFeeDebts({
+			clientUserId,
+			collectedOnAppointmentId: appointmentId,
+		})
+	}
+
 	private shapeMeetingPaymentStatus(
 		appointmentId: string,
 		breakdown: MeetingFeeBreakdown,
@@ -3597,29 +3632,27 @@ export class AppointmentsService {
 			const wrap = (status: MeetingPaymentStatus) =>
 				this.withMeetingPaymentDevSimulateFlag(status, row)
 			if (succeeded) {
-				if (row.status === "quote_sent") {
-					await this.healOnlineBookingPaymentSideEffects(
+				await this.healOnlineBookingPaymentSideEffects(
+					appointmentId,
+					row.clientUserId,
+					row.enpUserId
+				)
+				const [fresh] = await db
+					.select()
+					.from(appointments)
+					.where(eq(appointments.id, appointmentId))
+					.limit(1)
+				const outstandingAfter = await this.outstandingCancellationFeesForClient(
+					row.clientUserId
+				)
+				return wrap(
+					this.shapeMeetingPaymentStatus(
 						appointmentId,
-						row.clientUserId,
-						row.enpUserId
+						breakdown,
+						succeeded,
+						this.meetingPaymentShapeContext(fresh ?? row, walletApplied, outstandingAfter)
 					)
-					const [fresh] = await db
-						.select()
-						.from(appointments)
-						.where(eq(appointments.id, appointmentId))
-						.limit(1)
-					if (fresh) {
-						return wrap(
-							this.shapeMeetingPaymentStatus(
-								appointmentId,
-								breakdown,
-								succeeded,
-								this.meetingPaymentShapeContext(fresh, walletApplied, outstanding)
-							)
-						)
-					}
-				}
-				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx))
+				)
 			}
 			if (active) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(
@@ -3633,6 +3666,28 @@ export class AppointmentsService {
 					}
 				)
 				const intent = synced ?? active
+				if (intent.status === "succeeded") {
+					const [fresh] = await db
+						.select()
+						.from(appointments)
+						.where(eq(appointments.id, appointmentId))
+						.limit(1)
+					const outstandingAfter = await this.outstandingCancellationFeesForClient(
+						row.clientUserId
+					)
+					return wrap(
+						this.shapeMeetingPaymentStatus(
+							appointmentId,
+							breakdown,
+							intent,
+							this.meetingPaymentShapeContext(
+								fresh ?? row,
+								walletApplied,
+								outstandingAfter
+							)
+						)
+					)
+				}
 				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx))
 			}
 			return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, null, paymentCtx))
@@ -4215,35 +4270,25 @@ export class AppointmentsService {
 			})
 		}
 		if (succeeded) {
-			if (row.status === "quote_sent") {
-				await this.healOnlineBookingPaymentSideEffects(
-					appointmentId,
-					row.clientUserId,
-					row.enpUserId
-				)
-				const [fresh] = await db
-					.select()
-					.from(appointments)
-					.where(eq(appointments.id, appointmentId))
-					.limit(1)
-				if (fresh) {
-					const healedCtx = this.meetingPaymentShapeContext(
-						fresh,
-						walletApplied,
-						outstanding
-					)
-					return withCredit(
-						this.shapeMeetingPaymentStatus(
-							appointmentId,
-							breakdown,
-							succeeded,
-							healedCtx
-						)
-					)
-				}
-			}
+			await this.healOnlineBookingPaymentSideEffects(
+				appointmentId,
+				row.clientUserId,
+				row.enpUserId
+			)
+			const [fresh] = await db
+				.select()
+				.from(appointments)
+				.where(eq(appointments.id, appointmentId))
+				.limit(1)
+			const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
+			const shapeRow = fresh ?? row
+			const healedCtx = this.meetingPaymentShapeContext(
+				shapeRow,
+				walletApplied,
+				outstandingAfter
+			)
 			return withCredit(
-				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, paymentCtx)
+				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, healedCtx)
 			)
 		}
 		if (active) {
@@ -4259,15 +4304,20 @@ export class AppointmentsService {
 				transactionIdHint: opts?.tlpeTransactionId,
 			})
 			const intent = synced ?? active
-			if (intent.status === "succeeded" && row.status === "quote_sent") {
+			if (intent.status === "succeeded") {
 				const [fresh] = await db
 					.select()
 					.from(appointments)
 					.where(eq(appointments.id, appointmentId))
 					.limit(1)
-				const shapeCtx = fresh
-					? this.meetingPaymentShapeContext(fresh, walletApplied, outstanding)
-					: paymentCtx
+				const outstandingAfter = await this.outstandingCancellationFeesForClient(
+					row.clientUserId
+				)
+				const shapeCtx = this.meetingPaymentShapeContext(
+					fresh ?? row,
+					walletApplied,
+					outstandingAfter
+				)
 				return withCredit(
 					this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, shapeCtx)
 				)

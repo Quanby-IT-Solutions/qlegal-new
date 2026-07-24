@@ -1,4 +1,5 @@
 const TLPE_CHECKOUT_STORAGE_PREFIX = "qlegal:tlpe-checkout:"
+const TLPE_LAST_CHECKOUT_APPOINTMENT_KEY = "qlegal:tlpe-checkout:last-appointment-id"
 
 /** Parse TLPE gateway id from hosted checkout or status URLs. */
 export function extractTlpeTransactionIdFromHostedUrl(
@@ -47,6 +48,7 @@ export function storeTlpeCheckoutTransactionId(
 	const transactionId = extractTlpeTransactionIdFromHostedUrl(checkoutUrl)
 	if (!transactionId) return
 	sessionStorage.setItem(`${TLPE_CHECKOUT_STORAGE_PREFIX}${appointmentId}`, transactionId)
+	sessionStorage.setItem(TLPE_LAST_CHECKOUT_APPOINTMENT_KEY, appointmentId)
 }
 
 export function readStoredTlpeCheckoutTransactionId(appointmentId: string): string | undefined {
@@ -56,9 +58,17 @@ export function readStoredTlpeCheckoutTransactionId(appointmentId: string): stri
 	)
 }
 
+export function readLastTlpeCheckoutAppointmentId(): string | undefined {
+	if (typeof window === "undefined") return undefined
+	return sessionStorage.getItem(TLPE_LAST_CHECKOUT_APPOINTMENT_KEY)?.trim() || undefined
+}
+
 export function clearStoredTlpeCheckoutTransactionId(appointmentId: string): void {
 	if (typeof window === "undefined") return
 	sessionStorage.removeItem(`${TLPE_CHECKOUT_STORAGE_PREFIX}${appointmentId}`)
+	if (sessionStorage.getItem(TLPE_LAST_CHECKOUT_APPOINTMENT_KEY) === appointmentId) {
+		sessionStorage.removeItem(TLPE_LAST_CHECKOUT_APPOINTMENT_KEY)
+	}
 }
 
 export function resolveTlpeTransactionIdForAppointment(
