@@ -145,13 +145,12 @@ export function RegistryFiltersToolbar({
 				<Button
 					id={tourAnchors.notarialBookRecordIncomplete}
 					size="sm"
-					variant="outline"
 					onClick={onRecordIncomplete}
 				>
 					Record incomplete act
 				</Button>
 				{pendingSyncCount > 0 ? (
-					<Button size="sm" variant="secondary" className="shrink-0" onClick={onBulkSync}>
+					<Button size="sm" className="shrink-0" onClick={onBulkSync}>
 						Sync all pending ({pendingSyncCount})
 					</Button>
 				) : null}

@@ -74,6 +74,29 @@ export const AdminAssignableEnpSchema = z.object({
 	assignedSecretaryIds: z.array(z.string()),
 })
 
+export const AdminFirmEnpSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	membershipEvent: z.enum(["invited", "joined", "moved"]),
+	membershipAt: z.string(),
+	appointmentCount: z.number().int().nonnegative(),
+	registryActCount: z.number().int().nonnegative(),
+})
+
+export const AdminFirmDashboardSchema = z.object({
+	subOrgId: z.string().nullable(),
+	subOrgName: z.string().nullable(),
+	availableCredits: z.number().int().nullable(),
+	appointmentsRemaining: z.number().int().nonnegative(),
+	lowBalance: z.boolean(),
+	firmEnpCount: z.number().int().nonnegative(),
+	activeSecretaryCount: z.number().int().nonnegative(),
+	activeAssignmentCount: z.number().int().nonnegative(),
+	appointmentCount: z.number().int().nonnegative(),
+	registryActCount: z.number().int().nonnegative(),
+})
+
 export const AdminSetEnpScCommissionStatusSchema = z.object({
 	userId: z.string().min(1),
 	status: ScCommissionStatusEnum,
@@ -395,6 +418,8 @@ export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
 export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretarySchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminAssignableEnp = z.infer<typeof AdminAssignableEnpSchema>
+export type AdminFirmEnp = z.infer<typeof AdminFirmEnpSchema>
+export type AdminFirmDashboard = z.infer<typeof AdminFirmDashboardSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>

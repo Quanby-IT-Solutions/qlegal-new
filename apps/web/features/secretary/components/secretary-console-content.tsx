@@ -10,7 +10,7 @@ import {
 	WorkAlertIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { Bar, BarChart, CartesianGrid, Legend, XAxis, YAxis } from "recharts"
+import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, XAxis, YAxis } from "recharts"
 import { toast } from "sonner"
 
 import type {
@@ -305,15 +305,36 @@ function SecretaryChartCard({
 }
 
 const volumeChartConfig = {
-	appointments: { label: "Appointments", color: "#13295b" },
-	documentReviews: { label: "Reviews", color: "#3d5a8a" },
-	quicksignProjects: { label: "QuickSign", color: "#6b7f9e" },
-	registryActs: { label: "Registry", color: "#c5a059" },
-	enbAccessRequests: { label: "ENB", color: "#10b981" },
+	appointments: {
+		label: "Appointments",
+		theme: { light: "#13295b", dark: "#5b8fd4" },
+	},
+	documentReviews: {
+		label: "Reviews",
+		theme: { light: "#3d5a8a", dark: "#7aa3e0" },
+	},
+	quicksignProjects: {
+		label: "QuickSign",
+		theme: { light: "#6b7f9e", dark: "#a8b8d0" },
+	},
+	registryActs: {
+		label: "Registry",
+		theme: { light: "#c5a059", dark: "#d4b56e" },
+	},
+	enbAccessRequests: {
+		label: "ENB",
+		theme: { light: "#10b981", dark: "#34d399" },
+	},
 } satisfies ChartConfig
 
 const statusChartConfig = {
-	count: { label: "Count", color: "#13295b" },
+	count: {
+		label: "Count",
+		theme: {
+			light: "#3d6bb5",
+			dark: "#c5a059",
+		},
+	},
 } satisfies ChartConfig
 
 function ChartEmptyState({ message }: { message: string }) {
@@ -324,39 +345,142 @@ function ChartEmptyState({ message }: { message: string }) {
 	)
 }
 
+const VOLUME_KEYS = [
+	"appointments",
+	"documentReviews",
+	"quicksignProjects",
+	"registryActs",
+	"enbAccessRequests",
+] as const satisfies ReadonlyArray<keyof typeof volumeChartConfig>
+
+function useChartTheme(): "light" | "dark" {
+	return React.useSyncExternalStore(
+		onStoreChange => {
+			const observer = new MutationObserver(() => onStoreChange())
+			observer.observe(document.documentElement, {
+				attributes: true,
+				attributeFilter: ["class"],
+			})
+			return () => observer.disconnect()
+		},
+		() => (document.documentElement.classList.contains("dark") ? "dark" : "light"),
+		() => "light"
+	)
+}
+
+function volumeSliceColor(key: (typeof VOLUME_KEYS)[number], theme: "light" | "dark") {
+	return volumeChartConfig[key].theme[theme]
+}
+
+function volumeSlicesForEnp(
+	row: SecretaryReport["volumeByEnp"][number],
+	theme: "light" | "dark"
+) {
+	return VOLUME_KEYS.map(key => ({
+		key,
+		label: volumeChartConfig[key].label,
+		count: row[key],
+		fill: volumeSliceColor(key, theme),
+	})).filter(slice => slice.count > 0)
+}
+
 function VolumeByEnpChart({ rows }: { rows: SecretaryReport["volumeByEnp"] }) {
+	const theme = useChartTheme()
+
 	if (rows.length === 0) {
 		return <ChartEmptyState message="No request volume yet." />
 	}
 
+	// One ENP: donut breakdown of request types (clearer than a single stacked column).
+	if (rows.length === 1) {
+		const row = rows[0]!
+		const slices = volumeSlicesForEnp(row, theme)
+		const total = slices.reduce((sum, slice) => sum + slice.count, 0)
+
+		if (total === 0) {
+			return <ChartEmptyState message="No request volume yet." />
+		}
+
+		return (
+			<div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+				<ChartContainer
+					config={volumeChartConfig}
+					className="mx-auto aspect-square h-[240px] w-full max-w-[260px]"
+				>
+					<PieChart>
+						<ChartTooltip content={<ChartTooltipContent nameKey="label" hideLabel />} />
+						<Pie
+							data={slices}
+							dataKey="count"
+							nameKey="label"
+							innerRadius={52}
+							outerRadius={84}
+							paddingAngle={2}
+							strokeWidth={0}
+						>
+							{slices.map(slice => (
+								<Cell key={slice.key} fill={slice.fill} stroke="transparent" />
+							))}
+						</Pie>
+					</PieChart>
+				</ChartContainer>
+				<ul className="space-y-2 self-center text-sm">
+					<li className="text-foreground mb-1 font-medium">{row.enpName}</li>
+					{slices.map(slice => (
+						<li key={slice.key} className="flex items-center justify-between gap-3">
+							<span className="flex min-w-0 items-center gap-2">
+								<span
+									className="size-2.5 shrink-0 rounded-full"
+									style={{ background: slice.fill }}
+								/>
+								<span className="truncate">{slice.label}</span>
+							</span>
+							<span className="text-muted-foreground tabular-nums">
+								{slice.count}
+								{` (${Math.round((slice.count / total) * 100)}%)`}
+							</span>
+						</li>
+					))}
+				</ul>
+			</div>
+		)
+	}
+
+	// Multiple ENPs: grouped bars so categories stay comparable across people.
 	const data = rows.map(row => ({
 		...row,
-		enpName: row.enpName.length > 18 ? `${row.enpName.slice(0, 18)}…` : row.enpName,
+		enpName: row.enpName.length > 14 ? `${row.enpName.slice(0, 14)}…` : row.enpName,
 	}))
 
 	return (
 		<ChartContainer config={volumeChartConfig} className="h-[260px] w-full">
-			<BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
-				<CartesianGrid vertical={false} />
-				<XAxis dataKey="enpName" tickLine={false} axisLine={false} tickMargin={8} />
-				<YAxis tickLine={false} axisLine={false} width={28} allowDecimals={false} />
+			<BarChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }} barGap={2}>
+				<CartesianGrid vertical={false} stroke="var(--border)" />
+				<XAxis
+					dataKey="enpName"
+					tickLine={false}
+					axisLine={false}
+					tickMargin={8}
+					tick={{ fill: "var(--muted-foreground)" }}
+				/>
+				<YAxis
+					tickLine={false}
+					axisLine={false}
+					width={28}
+					allowDecimals={false}
+					tick={{ fill: "var(--muted-foreground)" }}
+				/>
 				<ChartTooltip content={<ChartTooltipContent />} />
 				<Legend />
-				<Bar
-					dataKey="appointments"
-					stackId="volume"
-					fill="var(--color-appointments)"
-					radius={[0, 0, 3, 3]}
-				/>
-				<Bar dataKey="documentReviews" stackId="volume" fill="var(--color-documentReviews)" />
-				<Bar dataKey="quicksignProjects" stackId="volume" fill="var(--color-quicksignProjects)" />
-				<Bar dataKey="registryActs" stackId="volume" fill="var(--color-registryActs)" />
-				<Bar
-					dataKey="enbAccessRequests"
-					stackId="volume"
-					fill="var(--color-enbAccessRequests)"
-					radius={[3, 3, 0, 0]}
-				/>
+				{VOLUME_KEYS.map(key => (
+					<Bar
+						key={key}
+						dataKey={key}
+						fill={`var(--color-${key})`}
+						radius={[3, 3, 0, 0]}
+						maxBarSize={28}
+					/>
+				))}
 			</BarChart>
 		</ChartContainer>
 	)
@@ -379,8 +503,14 @@ function StatusBreakdownChart({ rows }: { rows: SecretaryReport["statusCounts"] 
 	return (
 		<ChartContainer config={statusChartConfig} className="h-[260px] w-full">
 			<BarChart data={data} layout="vertical" margin={{ top: 8, right: 16, left: 18, bottom: 4 }}>
-				<CartesianGrid horizontal={false} />
-				<XAxis type="number" tickLine={false} axisLine={false} allowDecimals={false} />
+				<CartesianGrid horizontal={false} stroke="var(--border)" />
+				<XAxis
+					type="number"
+					tickLine={false}
+					axisLine={false}
+					allowDecimals={false}
+					tick={{ fill: "var(--muted-foreground)" }}
+				/>
 				<YAxis
 					type="category"
 					dataKey="label"
@@ -388,6 +518,7 @@ function StatusBreakdownChart({ rows }: { rows: SecretaryReport["statusCounts"] 
 					axisLine={false}
 					width={122}
 					tickMargin={8}
+					tick={{ fill: "var(--muted-foreground)" }}
 				/>
 				<ChartTooltip content={<ChartTooltipContent hideLabel />} />
 				<Bar dataKey="count" fill="var(--color-count)" radius={4} />

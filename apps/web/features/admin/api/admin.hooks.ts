@@ -4,6 +4,8 @@ import type {
 	AdminAssignableEnp,
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
+	AdminFirmDashboard,
+	AdminFirmEnp,
 	AdminListDoconchainSubOrgMembersResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
@@ -51,6 +53,22 @@ export function useAdminUsersQuery() {
 export function useAdminSecretariesQuery() {
 	return useQuery<AdminSecretary[]>({
 		...api.admin.listSecretaries.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminFirmDashboardQuery() {
+	return useQuery<AdminFirmDashboard>({
+		...api.admin.getFirmDashboard.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminFirmEnpsQuery() {
+	return useQuery<AdminFirmEnp[]>({
+		...api.admin.listFirmEnps.queryOptions({
 			staleTime: 30 * 1000,
 		}),
 	})

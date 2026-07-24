@@ -240,6 +240,8 @@ export type {
 	AdminAssignableEnp,
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
+	AdminFirmDashboard,
+	AdminFirmEnp,
 	AdminListDoconchainSubOrgMembersResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,

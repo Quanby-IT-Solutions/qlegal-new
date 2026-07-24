@@ -1,7 +1,6 @@
 "use client"
 
 import type { Route } from "next"
-import Image from "next/image"
 import Link from "next/link"
 import {
 	Certificate01Icon,
@@ -19,7 +18,7 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
-import { useLandingLogo } from "@/features/home/lib/use-landing-logo"
+import { LandingHeroMonogram } from "@/features/home/components/landing-brand-mark"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [
@@ -46,10 +45,6 @@ export function Hero({
 	user?: LandingAccountUser | null
 	homeHref?: "/admin" | "/dashboard" | "/secretary"
 }) {
-	const { tone } = useLandingLogo()
-	// Light mode → black monogram; dark/navy → white monogram
-	const logo3d = tone === "dark" ? LANDING_BRAND.logoSrc3dDark : LANDING_BRAND.logoSrc3dLight
-
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
 			<div
@@ -158,16 +153,7 @@ export function Hero({
 					<div className="border-border absolute inset-8 rounded-full border" />
 					<div className="border-primary/40 absolute inset-20 rounded-full border" />
 					<div className="relative z-10 flex size-64 items-center justify-center">
-						<Image
-							src={logo3d}
-							alt={LANDING_BRAND.logoAlt}
-							width={320}
-							height={340}
-							priority
-							quality={100}
-							unoptimized
-							className="size-56 object-contain"
-						/>
+						<LandingHeroMonogram />
 					</div>
 					<div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
 						{orbitItems.map(item => (

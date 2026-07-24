@@ -3,9 +3,8 @@
 import type { Route } from "next"
 import Link from "next/link"
 
-import { Logo } from "@/core/components/logo"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
-import { useLandingLogo } from "@/features/home/lib/use-landing-logo"
+import { LandingBrandWordmark } from "@/features/home/components/landing-brand-mark"
 
 const footerGroups = [
 	{
@@ -37,22 +36,11 @@ const footerGroups = [
 ]
 
 export function Footer() {
-	const logo = useLandingLogo()
-
 	return (
 		<footer className="bg-background border-t px-4 py-16 sm:px-6 lg:px-8">
 			<div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.2fr_2fr]">
 				<div className="space-y-4">
-					<Logo
-						href={"/" as Route}
-						text=""
-						size="sm"
-						variant="wide"
-						tone={logo.tone}
-						src={logo.src}
-						alt={logo.alt}
-						className="max-w-[14rem]"
-					/>
+					<LandingBrandWordmark href={"/" as Route} size="sm" className="max-w-[14rem]" />
 					<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
 						{LANDING_BRAND.fullName} — certified legal consultation and electronic notarization
 						workflows for secure, compliant online service.

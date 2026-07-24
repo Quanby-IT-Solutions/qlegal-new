@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from "@nestjs/common
 import { randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { hashPassword } from "better-auth/crypto"
-import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm"
+import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm"
 
 import {
 	labelForCancelReasonCode,
@@ -16,6 +16,7 @@ import {
 	auditEvents,
 	clientProfiles,
 	enpProfiles,
+	firmWallets,
 	hypervergeTransactions,
 	paymentIntents,
 	registryActs,
@@ -388,6 +389,219 @@ export class AdminService {
 		}
 	}
 
+	private enterpriseFirmSubOrgId(): string | null {
+		const id = env.ENTERPRISE_FIRM_BILLING_SUB_ORG_ID?.trim()
+		return id || null
+	}
+
+	/**
+	 * ENPs linked to the enterprise firm via Admin DocOnChain membership audits.
+	 * Latest event per email wins.
+	 */
+	private async resolveFirmEnpUserIds(firmSubOrgId: string): Promise<
+		Array<{
+			userId: string
+			name: string
+			email: string
+			membershipEvent: "invited" | "joined" | "moved"
+			membershipAt: Date
+		}>
+	> {
+		const audits = await db
+			.select({
+				eventType: auditEvents.eventType,
+				occurredAt: auditEvents.occurredAt,
+				email: sql<string>`lower(coalesce(${auditEvents.payload}->>'email', ''))`.as("email"),
+			})
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.targetId, firmSubOrgId),
+					eq(auditEvents.targetTable, "sub_orgs"),
+					inArray(auditEvents.eventType, [
+						"admin_doconchain_member_moved",
+						"admin_doconchain_member_joined",
+						"admin_doconchain_member_invited",
+					])
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+
+		const latestByEmail = new Map<
+			string,
+			{ membershipEvent: "invited" | "joined" | "moved"; membershipAt: Date }
+		>()
+		for (const row of audits) {
+			const email = row.email?.trim().toLowerCase()
+			if (!email || latestByEmail.has(email)) continue
+			const membershipEvent =
+				row.eventType === "admin_doconchain_member_moved"
+					? "moved"
+					: row.eventType === "admin_doconchain_member_joined"
+						? "joined"
+						: "invited"
+			latestByEmail.set(email, { membershipEvent, membershipAt: row.occurredAt })
+		}
+
+		if (latestByEmail.size === 0) return []
+
+		const emails = [...latestByEmail.keys()]
+		const rows = await db
+			.select({
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(isNull(users.deletedAt))
+			.orderBy(users.name)
+
+		const emailSet = new Set(emails)
+		return rows
+			.filter(row => emailSet.has(row.email.trim().toLowerCase()))
+			.map(row => {
+				const meta = latestByEmail.get(row.email.trim().toLowerCase())!
+				return {
+					userId: row.userId,
+					name: row.name,
+					email: row.email,
+					membershipEvent: meta.membershipEvent,
+					membershipAt: meta.membershipAt,
+				}
+			})
+	}
+
+	async listFirmEnps() {
+		const firmId = this.enterpriseFirmSubOrgId()
+		if (!firmId) return []
+
+		const members = await this.resolveFirmEnpUserIds(firmId)
+		if (members.length === 0) return []
+
+		const userIds = members.map(m => m.userId)
+		const [aptCounts, actCounts] = await Promise.all([
+			db
+				.select({ enpUserId: appointments.enpUserId, n: count() })
+				.from(appointments)
+				.where(inArray(appointments.enpUserId, userIds))
+				.groupBy(appointments.enpUserId),
+			db
+				.select({ enpUserId: registryActs.enpUserId, n: count() })
+				.from(registryActs)
+				.where(inArray(registryActs.enpUserId, userIds))
+				.groupBy(registryActs.enpUserId),
+		])
+		const aptMap = new Map(aptCounts.map(r => [r.enpUserId, Number(r.n)]))
+		const actMap = new Map(actCounts.map(r => [r.enpUserId, Number(r.n)]))
+
+		return members.map(m => ({
+			id: m.userId,
+			name: m.name,
+			email: m.email,
+			membershipEvent: m.membershipEvent,
+			membershipAt: m.membershipAt.toISOString(),
+			appointmentCount: aptMap.get(m.userId) ?? 0,
+			registryActCount: actMap.get(m.userId) ?? 0,
+		}))
+	}
+
+	async getFirmDashboard() {
+		const firmId = this.enterpriseFirmSubOrgId()
+		if (!firmId) {
+			return {
+				subOrgId: null,
+				subOrgName: null,
+				availableCredits: null,
+				appointmentsRemaining: 0,
+				lowBalance: false,
+				firmEnpCount: 0,
+				activeSecretaryCount: 0,
+				activeAssignmentCount: 0,
+				appointmentCount: 0,
+				registryActCount: 0,
+			}
+		}
+
+		const [org] = await db
+			.select({ name: subOrgs.name })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, firmId))
+			.limit(1)
+
+		const members = await this.resolveFirmEnpUserIds(firmId)
+		const userIds = members.map(m => m.userId)
+
+		const [[wallet], [secCount], [assignCount], aptAgg, actAgg] = await Promise.all([
+			db
+				.select({
+					availableCredits: firmWallets.availableCredits,
+					creditsPerAppointment: firmWallets.creditsPerAppointment,
+				})
+				.from(firmWallets)
+				.where(eq(firmWallets.subOrgId, firmId))
+				.limit(1),
+			db
+				.select({ n: count() })
+				.from(users)
+				.where(and(eq(users.platformRole, "secretary"), isNull(users.deletedAt))),
+			db
+				.select({ n: count() })
+				.from(secretaryEnpAssignments)
+				.where(isNull(secretaryEnpAssignments.deactivatedAt)),
+			userIds.length === 0
+				? Promise.resolve([{ n: 0 }])
+				: db
+						.select({ n: count() })
+						.from(appointments)
+						.where(inArray(appointments.enpUserId, userIds)),
+			userIds.length === 0
+				? Promise.resolve([{ n: 0 }])
+				: db
+						.select({ n: count() })
+						.from(registryActs)
+						.where(inArray(registryActs.enpUserId, userIds)),
+		])
+
+		const available = wallet?.availableCredits ?? null
+		const per = Math.max(1, wallet?.creditsPerAppointment ?? 1)
+		const appointmentsRemaining =
+			available === null ? 0 : Math.max(0, Math.floor(available / per))
+		const lowBalance = available !== null && available < per
+
+		return {
+			subOrgId: firmId,
+			subOrgName: org?.name ?? null,
+			availableCredits: available,
+			appointmentsRemaining,
+			lowBalance,
+			firmEnpCount: members.length,
+			activeSecretaryCount: Number(secCount?.n ?? 0),
+			activeAssignmentCount: Number(assignCount?.n ?? 0),
+			appointmentCount: Number(aptAgg[0]?.n ?? 0),
+			registryActCount: Number(actAgg[0]?.n ?? 0),
+		}
+	}
+
+	private async assertEnpInFirmForAdmin(
+		enpUserId: string,
+		actorRole: string | null | undefined
+	) {
+		if (actorRole !== "admin") return
+		const firmId = this.enterpriseFirmSubOrgId()
+		if (!firmId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Enterprise firm is not configured (ENTERPRISE_FIRM_BILLING_SUB_ORG_ID)",
+			})
+		}
+		const members = await this.resolveFirmEnpUserIds(firmId)
+		if (!members.some(m => m.userId === enpUserId)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "ENP is not a member of this firm",
+			})
+		}
+	}
+
 	async listSecretaries() {
 		const rows = await db
 			.select({ id: users.id })
@@ -397,7 +611,16 @@ export class AdminService {
 		return Promise.all(rows.map(row => this.secretaryDto(row.id)))
 	}
 
-	async listSecretaryAssignableEnps() {
+	async listSecretaryAssignableEnps(actorRole?: string | null) {
+		const firmScoped = actorRole === "admin"
+		const firmId = firmScoped ? this.enterpriseFirmSubOrgId() : null
+		const firmMembers = firmId ? await this.resolveFirmEnpUserIds(firmId) : null
+		const firmUserIds = firmMembers ? new Set(firmMembers.map(m => m.userId)) : null
+
+		if (firmScoped && !firmId) {
+			return []
+		}
+
 		const rows = await db
 			.select({
 				id: users.id,
@@ -408,6 +631,8 @@ export class AdminService {
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.where(isNull(users.deletedAt))
 			.orderBy(users.name)
+
+		const filtered = firmUserIds ? rows.filter(row => firmUserIds.has(row.id)) : rows
 
 		const assignments = await db
 			.select({
@@ -424,7 +649,7 @@ export class AdminService {
 			assignedByEnp.set(assignment.enpUserId, current)
 		}
 
-		return rows.map(row => ({
+		return filtered.map(row => ({
 			id: row.id,
 			name: row.name,
 			email: row.email,
@@ -507,9 +732,15 @@ export class AdminService {
 		return this.secretaryDto(secretaryUserId)
 	}
 
-	async assignSecretaryEnp(secretaryUserId: string, enpUserId: string, actorUserId: string) {
+	async assignSecretaryEnp(
+		secretaryUserId: string,
+		enpUserId: string,
+		actorUserId: string,
+		actorRole?: string | null
+	) {
 		await this.assertSecretaryUser(secretaryUserId)
 		await this.assertEnpUser(enpUserId)
+		await this.assertEnpInFirmForAdmin(enpUserId, actorRole)
 
 		const [existing] = await db
 			.select()
@@ -542,9 +773,15 @@ export class AdminService {
 		return this.secretaryDto(secretaryUserId)
 	}
 
-	async unassignSecretaryEnp(secretaryUserId: string, enpUserId: string, actorUserId: string) {
+	async unassignSecretaryEnp(
+		secretaryUserId: string,
+		enpUserId: string,
+		actorUserId: string,
+		actorRole?: string | null
+	) {
 		await this.assertSecretaryUser(secretaryUserId)
 		await this.assertEnpUser(enpUserId)
+		await this.assertEnpInFirmForAdmin(enpUserId, actorRole)
 		const now = new Date()
 		await db
 			.update(secretaryEnpAssignments)

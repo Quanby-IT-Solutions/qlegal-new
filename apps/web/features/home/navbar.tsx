@@ -4,12 +4,11 @@ import { useEffect, useState } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
-import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { LandingBrandWordmark } from "@/features/home/components/landing-brand-mark"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
-import { useLandingLogo } from "@/features/home/lib/use-landing-logo"
 
 const navItems = [
 	{ label: "Features", href: "#features" },
@@ -25,7 +24,6 @@ export function Navbar({
 	homeHref?: "/admin" | "/dashboard" | "/secretary"
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
-	const logo = useLandingLogo()
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -42,14 +40,9 @@ export function Navbar({
 					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>
-				<Logo
+				<LandingBrandWordmark
 					href={"/" as Route}
-					text=""
 					size="sm"
-					variant="wide"
-					tone={logo.tone}
-					src={logo.src}
-					alt={logo.alt}
 					className="max-w-[min(42vw,11rem)] shrink-0 sm:max-w-[12.5rem]"
 				/>
 				<div className="ml-auto hidden min-w-0 items-center gap-1 md:flex">

@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { AdminSecretaryAssignmentsContent } from "@/features/admin/components/admin-secretary-assignments-content"
+import { requireAdminOrSuperAdmin } from "@/features/admin/lib/require-super-admin"
 
 export const metadata: Metadata = {
 	title: "Secretary ENP Assignments",
@@ -12,6 +13,9 @@ export default async function AdminSecretaryAssignmentsPage({
 }: {
 	params: Promise<{ secretaryId: string }>
 }) {
+	const { forbidden } = await requireAdminOrSuperAdmin()
+	if (forbidden) return forbidden
+
 	const { secretaryId } = await params
 
 	return (

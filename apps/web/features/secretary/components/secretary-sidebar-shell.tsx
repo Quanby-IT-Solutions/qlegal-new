@@ -17,6 +17,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
+import { BrandFontSwitcher } from "@/core/components/brand-font-switcher"
 import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback } from "@/core/components/ui/avatar"
@@ -48,6 +49,7 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { useBrandFont } from "@/core/context/brand-font-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
@@ -231,10 +233,12 @@ function SecretaryAccountMenu({ user }: { user: { name: string; email: string } 
 
 export function SecretarySidebarShell({ user, children }: SecretarySidebarShellProps) {
 	const pathname = usePathname()
+	const { font: brandFont } = useBrandFont()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
+	const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
 
 	return (
 		<TooltipProvider delay={0}>
@@ -242,6 +246,7 @@ export function SecretarySidebarShell({ user, children }: SecretarySidebarShellP
 				defaultOpen
 				className={cn(
 					"enp-gorriceta bg-background relative",
+					brandFontClass,
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
 			>
@@ -287,6 +292,7 @@ export function SecretarySidebarShell({ user, children }: SecretarySidebarShellP
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
+							<BrandFontSwitcher />
 						</div>
 					</header>
 

@@ -66,7 +66,7 @@ export function AdminSecretariesContent() {
 		<div className="space-y-6">
 			<div className="flex justify-end">
 				<Dialog>
-					<DialogTrigger nativeButton={false} render={<Button type="button" />}>
+					<DialogTrigger nativeButton={true} render={<Button type="button" />}>
 						Create secretary
 					</DialogTrigger>
 					<DialogContent>

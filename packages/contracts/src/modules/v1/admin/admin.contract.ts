@@ -21,6 +21,8 @@ import {
 	AdminCreateSecretaryResultSchema,
 	AdminCreateSecretarySchema,
 	AdminDashboardStatsSchema,
+	AdminFirmDashboardSchema,
+	AdminFirmEnpSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
@@ -110,6 +112,24 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminAssignableEnpSchema)),
+
+	getFirmDashboard: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-dashboard",
+			summary: "Firm-scoped dashboard for Gorriceta admin",
+			tags: ["Admin"],
+		})
+		.output(AdminFirmDashboardSchema),
+
+	listFirmEnps: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-enps",
+			summary: "List ENPs linked to the enterprise firm",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminFirmEnpSchema)),
 
 	assignSecretaryEnp: oc
 		.route({

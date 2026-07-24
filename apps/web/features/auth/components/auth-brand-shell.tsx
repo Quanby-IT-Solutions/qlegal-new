@@ -54,6 +54,16 @@ function AuthWordmark({ className }: { className?: string }) {
 }
 
 function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
+	const enterTransition = paused
+		? { duration: 0 }
+		: { duration: 0.9, ease: [0.22, 1, 0.36, 1] as const }
+	const floatTransition = {
+		duration: 12,
+		repeat: Infinity,
+		ease: "easeInOut" as const,
+		delay: paused ? 0 : 0.85,
+	}
+
 	return (
 		<div
 			aria-hidden="true"
@@ -73,59 +83,63 @@ function AuthMonogramBackdrop({ paused }: { paused: boolean }) {
 			/>
 
 			{/*
-			  Mobile: faint watermark behind form (centered, smaller).
-			  Desktop+: behind brand copy at ~24%.
-			  XL+: slightly larger, still locked to brand column.
+			  Positioning stays on this wrapper (Tailwind translate). Motion runs on the
+			  inner nodes so float/entrance never overwrite centering transforms.
+			  Mobile: faint watermark behind form. Desktop+: behind brand copy at ~24%.
 			*/}
-			<motion.div
+			<div
 				className={cn(
-					"absolute top-[38%] left-1/2 size-[min(78vw,18rem)] -translate-x-1/2 -translate-y-1/2 opacity-[0.06]",
-					"sm:top-[40%] sm:size-[min(70vw,22rem)] sm:opacity-[0.07]",
-					"lg:top-[48%] lg:left-[24%] lg:size-[min(40vw,32rem)] lg:-translate-x-1/2 lg:-translate-y-1/2 lg:opacity-[0.16]",
+					"absolute top-[38%] left-1/2 size-[min(78vw,18rem)] -translate-x-1/2 -translate-y-1/2",
+					"sm:top-[40%] sm:size-[min(70vw,22rem)]",
+					"lg:top-[48%] lg:left-[24%] lg:size-[min(40vw,32rem)]",
 					"xl:size-[min(38vw,36rem)]",
 					"2xl:left-[22%] 2xl:size-[min(34vw,40rem)]",
+					"opacity-[0.06] sm:opacity-[0.07] lg:opacity-[0.16]",
 					/* Gold on white needs more presence than white-on-navy */
 					"light:opacity-[0.18] sm:light:opacity-[0.22] lg:light:opacity-[0.34]"
 				)}
-				animate={
-					paused
-						? undefined
-						: {
-								y: [0, -10, 0],
-								rotate: [0, 1.2, 0],
-							}
-				}
-				transition={
-					paused
-						? undefined
-						: {
-								duration: 18,
-								repeat: Infinity,
-								ease: "easeInOut",
-							}
-				}
 			>
-				<span className="light:hidden absolute inset-0">
-					<Image
-						src={LANDING_BRAND.logoSrc3dLight}
-						alt=""
-						fill
-						priority
-						sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
-						className="object-contain"
-					/>
-				</span>
-				<span className="light:block absolute inset-0 hidden">
-					<Image
-						src={LANDING_BRAND.logoSrc3dGold}
-						alt=""
-						fill
-						priority
-						sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
-						className="object-contain [filter:saturate(1.15)_contrast(1.05)]"
-					/>
-				</span>
-			</motion.div>
+				<motion.div
+					className="relative size-full"
+					initial={paused ? false : { opacity: 0, scale: 0.88 }}
+					animate={{ opacity: 1, scale: 1 }}
+					transition={enterTransition}
+				>
+					<motion.div
+						className="relative size-full will-change-transform"
+						animate={
+							paused
+								? undefined
+								: {
+										y: [0, -14, 0],
+										rotate: [0, 1.8, 0],
+									}
+						}
+						transition={paused ? undefined : floatTransition}
+					>
+						<span className="light:hidden absolute inset-0">
+							<Image
+								src={LANDING_BRAND.logoSrc3dLight}
+								alt=""
+								fill
+								priority
+								sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
+								className="object-contain"
+							/>
+						</span>
+						<span className="light:block absolute inset-0 hidden">
+							<Image
+								src={LANDING_BRAND.logoSrc3dGold}
+								alt=""
+								fill
+								priority
+								sizes="(max-width: 640px) 78vw, (max-width: 1024px) 70vw, 40vw"
+								className="object-contain [filter:saturate(1.15)_contrast(1.05)]"
+							/>
+						</span>
+					</motion.div>
+				</motion.div>
+			</div>
 		</div>
 	)
 }

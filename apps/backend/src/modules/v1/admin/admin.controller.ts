@@ -42,7 +42,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.listSecretaries)
-	@Roles("super_admin")
+	@Roles("admin", "super_admin")
 	async listSecretaries(@Req() req: Request) {
 		return implement(v1.admin.listSecretaries).handler(async () => {
 			const scenario = getMockScenario(req)
@@ -53,7 +53,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.createSecretary)
-	@Roles("super_admin")
+	@Roles("admin", "super_admin")
 	async createSecretary(@Session() session: UserSession) {
 		return implement(v1.admin.createSecretary).handler(async ({ input }) => {
 			const actorId = session.user?.id
@@ -63,7 +63,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.deactivateSecretary)
-	@Roles("super_admin")
+	@Roles("admin", "super_admin")
 	async deactivateSecretary(@Session() session: UserSession) {
 		return implement(v1.admin.deactivateSecretary).handler(async ({ input }) => {
 			const actorId = session.user?.id
@@ -73,30 +73,56 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.listSecretaryAssignableEnps)
-	@Roles("super_admin")
-	async listSecretaryAssignableEnps() {
+	@Roles("admin", "super_admin")
+	async listSecretaryAssignableEnps(@Req() req: Request) {
 		return implement(v1.admin.listSecretaryAssignableEnps).handler(async () => {
-			return this.service.listSecretaryAssignableEnps()
+			return this.service.listSecretaryAssignableEnps(req.qlegalSessionContext?.role)
+		})
+	}
+
+	@Implement(v1.admin.getFirmDashboard)
+	@Roles("admin", "super_admin", "sub_org_admin")
+	async getFirmDashboard() {
+		return implement(v1.admin.getFirmDashboard).handler(async () => {
+			return this.service.getFirmDashboard()
+		})
+	}
+
+	@Implement(v1.admin.listFirmEnps)
+	@Roles("admin", "super_admin")
+	async listFirmEnps() {
+		return implement(v1.admin.listFirmEnps).handler(async () => {
+			return this.service.listFirmEnps()
 		})
 	}
 
 	@Implement(v1.admin.assignSecretaryEnp)
-	@Roles("super_admin")
-	async assignSecretaryEnp(@Session() session: UserSession) {
+	@Roles("admin", "super_admin")
+	async assignSecretaryEnp(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.admin.assignSecretaryEnp).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.assignSecretaryEnp(input.secretaryUserId, input.enpUserId, actorId)
+			return this.service.assignSecretaryEnp(
+				input.secretaryUserId,
+				input.enpUserId,
+				actorId,
+				req.qlegalSessionContext?.role
+			)
 		})
 	}
 
 	@Implement(v1.admin.unassignSecretaryEnp)
-	@Roles("super_admin")
-	async unassignSecretaryEnp(@Session() session: UserSession) {
+	@Roles("admin", "super_admin")
+	async unassignSecretaryEnp(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.admin.unassignSecretaryEnp).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.unassignSecretaryEnp(input.secretaryUserId, input.enpUserId, actorId)
+			return this.service.unassignSecretaryEnp(
+				input.secretaryUserId,
+				input.enpUserId,
+				actorId,
+				req.qlegalSessionContext?.role
+			)
 		})
 	}
 

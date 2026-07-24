@@ -49,8 +49,8 @@ export const enpNavItems: NavItem[] = [
 /**
  * Admin portal nav.
  * - `super_admin` (Quanby): full platform ops
- * - `admin` (Gorriceta platform / ENA): enterprise white-label ops
- * - `sub_org_admin` (firm): credits + overview only
+ * - `admin` (Gorriceta): firm overview, ENPs, secretaries, credits
+ * - `sub_org_admin` (firm): overview + credits only
  */
 export const adminNavItems: NavItem[] = [
 	{
@@ -59,20 +59,32 @@ export const adminNavItems: NavItem[] = [
 		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
-		label: "Commission Applications",
-		shortLabel: "Commission",
-		href: "/admin/commission-applications" as Route,
-		roles: ["admin", "super_admin"],
-	},
-	{
-		label: "Users & Roles",
-		shortLabel: "Users",
-		href: "/admin/users" as Route,
+		label: "Firm ENPs",
+		shortLabel: "ENPs",
+		href: "/admin/firm-enps" as Route,
 		roles: ["admin", "super_admin"],
 	},
 	{
 		label: "Secretaries",
 		href: "/admin/secretaries" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "Platform credits",
+		shortLabel: "Credits",
+		href: "/admin/firm-credits" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Commission Applications",
+		shortLabel: "Commission",
+		href: "/admin/commission-applications" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Users & Roles",
+		shortLabel: "Users",
+		href: "/admin/users" as Route,
 		roles: ["super_admin"],
 	},
 	{
@@ -85,7 +97,7 @@ export const adminNavItems: NavItem[] = [
 		label: "Configuration",
 		shortLabel: "Config",
 		href: "/admin/settings" as Route,
-		roles: ["admin", "super_admin"],
+		roles: ["super_admin"],
 	},
 	{
 		label: "Sub-organizations",
@@ -114,12 +126,6 @@ export const adminNavItems: NavItem[] = [
 		label: "Reports",
 		href: "/admin/payments" as Route,
 		roles: ["super_admin"],
-	},
-	{
-		label: "Platform credits",
-		shortLabel: "Credits",
-		href: "/admin/firm-credits" as Route,
-		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
 		label: "Cancellation Analysis",

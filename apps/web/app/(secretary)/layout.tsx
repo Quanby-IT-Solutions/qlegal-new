@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
+import { QueryProvider } from "@/services/tanstack-query/provider"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
@@ -39,8 +40,10 @@ export default async function SecretaryLayout({
 	}
 
 	return (
-		<SecretarySidebarShell user={{ name: auth.session.user.name, email: auth.session.user.email }}>
-			{children}
-		</SecretarySidebarShell>
+		<QueryProvider>
+			<SecretarySidebarShell user={{ name: auth.session.user.name, email: auth.session.user.email }}>
+				{children}
+			</SecretarySidebarShell>
+		</QueryProvider>
 	)
 }
