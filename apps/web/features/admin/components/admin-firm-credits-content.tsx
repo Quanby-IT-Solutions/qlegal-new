@@ -330,7 +330,9 @@ function PlatformAdminFirmCredits() {
 				<CardHeader>
 					<CardTitle className="text-base">Firm organization</CardTitle>
 					<CardDescription>
-						Select the Gorriceta (or other) firm sub-org to manage credits.
+						Select the Gorriceta firm. When an ENP who is a Gorriceta member finishes a REN/IEN
+						appointment, this wallet loses 1 credit (not per document). Keep ENPs on this firm via
+						Sub-organizations → DC members.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="flex flex-wrap items-end gap-3">

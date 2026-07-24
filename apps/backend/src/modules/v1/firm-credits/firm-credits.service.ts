@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm"
 
 import type { FirmCreditsMine, FirmWallet, FirmWalletLedgerEntry } from "@repo/contracts"
 import {
@@ -10,6 +10,7 @@ import {
 	firmWalletLedger,
 	firmWallets,
 	subOrgs,
+	users,
 	type FirmWalletLedgerEntryType,
 } from "@repo/db/schema"
 
@@ -263,6 +264,8 @@ export class FirmCreditsService {
 
 	/**
 	 * Resolve the firm credit wallet that covers platform fees for this appointment, if any.
+	 * ENPs usually live on a personal workspace; firm billing is the Admin-created law firm
+	 * (membership audit / ENTERPRISE_FIRM_BILLING_SUB_ORG_ID), not that personal row.
 	 */
 	async resolveBillingWalletForAppointment(appointmentId: string): Promise<{
 		subOrgId: string
@@ -276,35 +279,86 @@ export class FirmCreditsService {
 		if (!apt) return null
 
 		const [enp] = await db
-			.select({ subOrgId: enpProfiles.subOrgId })
+			.select({
+				subOrgId: enpProfiles.subOrgId,
+				email: users.email,
+			})
 			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.where(eq(enpProfiles.userId, apt.enpUserId))
 			.limit(1)
 
-		if (enp?.subOrgId) {
-			const [wallet] = await db
-				.select()
-				.from(firmWallets)
-				.where(
-					and(eq(firmWallets.subOrgId, enp.subOrgId), eq(firmWallets.coversClientPlatformFee, true))
-				)
-				.limit(1)
-			if (wallet) return { subOrgId: wallet.subOrgId, wallet }
-		}
+		const candidateIds: string[] = []
 
-		const fallbackId = env.ENTERPRISE_FIRM_BILLING_SUB_ORG_ID
-		if (fallbackId) {
+		if (enp?.subOrgId) candidateIds.push(enp.subOrgId)
+
+		const firmFromMembership = enp?.email
+			? await this.findLatestFirmSubOrgIdForEnpEmail(enp.email)
+			: null
+		if (firmFromMembership) candidateIds.push(firmFromMembership)
+
+		const fallbackId = env.ENTERPRISE_FIRM_BILLING_SUB_ORG_ID?.trim()
+		if (fallbackId) candidateIds.push(fallbackId)
+
+		const seen = new Set<string>()
+		for (const id of candidateIds) {
+			if (!id || seen.has(id)) continue
+			seen.add(id)
 			const [wallet] = await db
 				.select()
 				.from(firmWallets)
 				.where(
-					and(eq(firmWallets.subOrgId, fallbackId), eq(firmWallets.coversClientPlatformFee, true))
+					and(eq(firmWallets.subOrgId, id), eq(firmWallets.coversClientPlatformFee, true))
 				)
 				.limit(1)
-			if (wallet) return { subOrgId: wallet.subOrgId, wallet }
+			if (!wallet) continue
+
+			const [org] = await db
+				.select({ kind: subOrgs.kind, deletedAt: subOrgs.deletedAt })
+				.from(subOrgs)
+				.where(eq(subOrgs.id, id))
+				.limit(1)
+			if (!org || org.deletedAt) continue
+			// Prefer firm wallets; allow personal only if it somehow has a covering wallet.
+			if (org.kind === "firm" || id === enp?.subOrgId) {
+				return { subOrgId: wallet.subOrgId, wallet }
+			}
 		}
 
 		return null
+	}
+
+	/** Latest Admin firm membership for this ENP (DocOnChain invite/move/join audit). */
+	private async findLatestFirmSubOrgIdForEnpEmail(enpEmail: string): Promise<string | null> {
+		const email = enpEmail.trim().toLowerCase()
+		if (!email) return null
+
+		const [hit] = await db
+			.select({
+				firmSubOrgId: auditEvents.targetId,
+				kind: subOrgs.kind,
+				deletedAt: subOrgs.deletedAt,
+			})
+			.from(auditEvents)
+			.innerJoin(subOrgs, eq(subOrgs.id, auditEvents.targetId))
+			.where(
+				and(
+					inArray(auditEvents.eventType, [
+						"admin_doconchain_member_moved",
+						"admin_doconchain_member_joined",
+						"admin_doconchain_member_invited",
+					]),
+					eq(auditEvents.targetTable, "sub_orgs"),
+					isNotNull(auditEvents.targetId),
+					eq(subOrgs.kind, "firm"),
+					isNull(subOrgs.deletedAt),
+					sql`lower(coalesce(${auditEvents.payload}->>'email', '')) = ${email}`
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+			.limit(1)
+
+		return hit?.firmSubOrgId?.trim() || null
 	}
 
 	async isFirmSponsoredPlatformFee(appointmentId: string): Promise<boolean> {

@@ -207,7 +207,9 @@ function useDoconchainSubOrgCreditsByUuid() {
 }
 
 export function AdminSubOrgsContent() {
-	const { data: orgs = [], isPending, isError, error, refetch } = useAdminSubOrgsQuery()
+	const { data: allOrgs = [], isPending, isError, error, refetch } = useAdminSubOrgsQuery()
+	/** Personal workspaces belong under Users & Roles — this page is firm tenancy only. */
+	const orgs = allOrgs.filter(o => o.kind === "firm")
 	const usersQ = useAdminUsersQuery()
 	const createOrg = useCreateAdminSubOrgMutation()
 	const updateOrg = useUpdateAdminSubOrgMutation()
@@ -236,7 +238,6 @@ export function AdminSubOrgsContent() {
 	const [deleteTarget, setDeleteTarget] = React.useState<SubOrg | null>(null)
 
 	const [name, setName] = React.useState("Gorriceta")
-	const [kind, setKind] = React.useState<"personal" | "firm">("firm")
 	const [ownerUserId, setOwnerUserId] = React.useState("")
 	const [createOnDoconchain, setCreateOnDoconchain] = React.useState(true)
 	const [address, setAddress] = React.useState("")
@@ -318,7 +319,7 @@ export function AdminSubOrgsContent() {
 			}
 			await createOrg.mutateAsync({
 				name: name.trim(),
-				kind,
+				kind: "firm",
 				ownerUserId,
 				createOnDoconchain: creatingOnDoconchain,
 				address: creatingOnDoconchain ? address.trim() : undefined,
@@ -471,8 +472,9 @@ export function AdminSubOrgsContent() {
 					<div>
 						<CardTitle>Sub-Organizations</CardTitle>
 						<CardDescription>
-							Create a <strong>Law firm</strong> row for Gorriceta (local tenancy + optional
-							DocOnChain sub-org for signing credits).
+							Law firm tenancy only (e.g. Gorriceta). Add ENPs here as DocOnChain members so
+							finished appointments debit this firm’s platform credits. Do not delete/recreate the
+							billing firm casually. Personal workspaces stay under Users &amp; Roles.
 						</CardDescription>
 					</div>
 					<Button type="button" onClick={() => setCreateOpen(true)}>
@@ -742,59 +744,38 @@ export function AdminSubOrgsContent() {
 										autoComplete="organization"
 									/>
 								</div>
-								<div className="grid gap-3 sm:grid-cols-2">
-									<div className="space-y-2">
-										<Label htmlFor="suborg-kind">Type</Label>
-										<Select
-											value={kind}
-											onValueChange={v => {
-												if (v === "firm" || v === "personal") setKind(v)
-											}}
-										>
-											<SelectTrigger id="suborg-kind" className="w-full">
-												<SelectValue>{KIND_LABELS[kind]}</SelectValue>
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="firm">Law firm</SelectItem>
-												<SelectItem value="personal">Personal</SelectItem>
-											</SelectContent>
-										</Select>
-										{kind === "firm" ? (
-											<p className="text-muted-foreground text-xs">
-												Needed for firm platform-credit wallets.
-											</p>
-										) : null}
-									</div>
-									<div className="space-y-2">
-										<Label htmlFor="suborg-owner">Owner</Label>
-										<Select
-											value={ownerUserId || undefined}
-											onValueChange={v => {
-												if (v) setOwnerUserId(v)
-											}}
-										>
-											<SelectTrigger id="suborg-owner" className="w-full">
-												<SelectValue>
-													{adminOwners.find(u => u.id === ownerUserId)?.name ?? "Select owner"}
-												</SelectValue>
-											</SelectTrigger>
-											<SelectContent className="min-w-[var(--anchor-width)]">
-												{adminOwners.map(u => (
-													<SelectItem key={u.id} value={u.id}>
-														{u.name} · {u.email}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</Select>
-										{ownerUserId ? (
-											<p className="text-muted-foreground truncate text-xs">
-												{adminOwners.find(u => u.id === ownerUserId)?.email} ·{" "}
-												<span className="text-foreground font-medium">
-													{adminOwners.find(u => u.id === ownerUserId)?.role}
-												</span>
-											</p>
-										) : null}
-									</div>
+								<div className="space-y-2">
+									<Label htmlFor="suborg-owner">Owner</Label>
+									<Select
+										value={ownerUserId || undefined}
+										onValueChange={v => {
+											if (v) setOwnerUserId(v)
+										}}
+									>
+										<SelectTrigger id="suborg-owner" className="w-full">
+											<SelectValue>
+												{adminOwners.find(u => u.id === ownerUserId)?.name ?? "Select owner"}
+											</SelectValue>
+										</SelectTrigger>
+										<SelectContent className="min-w-[var(--anchor-width)]">
+											{adminOwners.map(u => (
+												<SelectItem key={u.id} value={u.id}>
+													{u.name} · {u.email}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+									{ownerUserId ? (
+										<p className="text-muted-foreground truncate text-xs">
+											{adminOwners.find(u => u.id === ownerUserId)?.email} ·{" "}
+											<span className="text-foreground font-medium">
+												{adminOwners.find(u => u.id === ownerUserId)?.role}
+											</span>
+										</p>
+									) : null}
+									<p className="text-muted-foreground text-xs">
+										Creates a law firm sub-organization (platform credits + DocOnChain signing).
+									</p>
 								</div>
 							</div>
 						</section>

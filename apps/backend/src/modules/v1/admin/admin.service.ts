@@ -1442,6 +1442,15 @@ export class AdminService {
 			throw new ORPCError("NOT_FOUND", { message: "Sub-organization not found" })
 		}
 
+		const billingFirmId = env.ENTERPRISE_FIRM_BILLING_SUB_ORG_ID?.trim()
+		if (billingFirmId && billingFirmId === subOrgId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"This firm is ENTERPRISE_FIRM_BILLING_SUB_ORG_ID (platform-credit billing). " +
+					"Update or clear that env var before deleting, or platform credits will stop debiting.",
+			})
+		}
+
 		const dcUuid = existing.doconchainSubOrgUuid?.trim()
 		if (dcUuid) {
 			try {
