@@ -30,6 +30,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { getSitePortalBrand } from "@/features/navigation/lib/site-portal-brand"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
@@ -56,6 +57,8 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 	const accountImage = profile?.avatarUrl ?? user.image ?? null
 	const isKycVerified = profile?.identityStatus === "verified"
 	const isEnp = role === "enp" || role === "attorney_enp"
+	const portal = getSitePortalBrand()
+	const showEnpCertifiedBadge = isEnp && portal.kind !== "pcmt"
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
@@ -97,14 +100,14 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 
 	return (
 		<div className="flex shrink-0 items-center gap-2">
-			{isEnp ? (
+			{showEnpCertifiedBadge ? (
 				<Badge
 					variant="outline"
 					className="border-primary/30 text-primary hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 				>
 					ENP Certified
 				</Badge>
-			) : (
+			) : isEnp ? null : (
 				<Tooltip>
 					<TooltipTrigger
 						render={

@@ -58,6 +58,11 @@ export const env = createEnv({
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
 		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
+		/**
+		 * In-app white-label for ENP/client sidebar + Contract Agent.
+		 * `gorriceta` (default) | `pcmt` (Point Care Medical Trading).
+		 */
+		NEXT_PUBLIC_PORTAL_BRAND: z.enum(["gorriceta", "pcmt"]).default("gorriceta"),
 	},
 
 	/**
@@ -85,6 +90,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: process.env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION,
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
+		NEXT_PUBLIC_PORTAL_BRAND: process.env.NEXT_PUBLIC_PORTAL_BRAND,
 	},
 
 	/**

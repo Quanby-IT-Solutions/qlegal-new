@@ -61,7 +61,6 @@ import { useBrandFont } from "@/core/context/brand-font-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { HeaderCommissionHearingButton } from "@/features/navigation/components/header-commission-hearing-button"
 import {
@@ -70,12 +69,26 @@ import {
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
+import { PcmtHeaderTitle } from "@/features/navigation/components/pcmt-header-title"
 import {
 	isMeetingSessionPath,
 	isMessagesPath,
 } from "@/features/navigation/lib/navigation-layout-preference"
+import { getSitePortalBrand } from "@/features/navigation/lib/site-portal-brand"
 import { enpNavItems, isNavItemActive, type NavItem } from "@/features/navigation/nav-config"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+
+const CONTRACT_AGENT_PATH = "/contract-copilot"
+
+function resolveEnpShellClass(pathname: string) {
+	const portal = getSitePortalBrand()
+	if (portal.kind !== "pcmt") return portal.enpShellClass
+	// PCMT: full brand on Contract Agent; elsewhere keep Gorriceta page theme + PCMT sidebar.
+	if (pathname === CONTRACT_AGENT_PATH || pathname.startsWith(`${CONTRACT_AGENT_PATH}/`)) {
+		return portal.enpShellClass
+	}
+	return `enp-gorriceta ${portal.enpShellClass}-sidebar`
+}
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
@@ -86,6 +99,8 @@ interface EnpSidebarShellProps {
 function EnpBrandLink() {
 	const { state } = useSidebar()
 	const collapsed = state === "collapsed"
+	const portal = getSitePortalBrand()
+	const { brand } = portal
 
 	return (
 		<Link
@@ -96,28 +111,37 @@ function EnpBrandLink() {
 			)}
 		>
 			{/* CSS theme classes — avoid next-themes resolvedTheme flash (white mark on light bg) */}
-			<span className="relative size-7 shrink-0">
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc3dDark}
-					alt={LANDING_BRAND.logoAlt}
-					className="size-7 dark:hidden"
-				/>
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc3dLight}
-					alt=""
-					aria-hidden
-					className="hidden size-7 dark:block"
-				/>
+			<span
+				className={cn(
+					"relative shrink-0 overflow-hidden rounded-md",
+					portal.kind === "pcmt" ? "size-11" : "size-7"
+				)}
+			>
+				{portal.kind === "pcmt" ? (
+					<LogoIcon size="lg" src={brand.logoSrc} alt={brand.logoAlt} className="size-11" />
+				) : (
+					<>
+						<LogoIcon
+							size="sm"
+							src={brand.logoSrc3dDark}
+							alt={brand.logoAlt}
+							className="size-7 dark:hidden"
+						/>
+						<LogoIcon
+							size="sm"
+							src={brand.logoSrc3dLight}
+							alt=""
+							aria-hidden
+							className="hidden size-7 dark:block"
+						/>
+					</>
+				)}
 			</span>
 			{collapsed ? null : (
 				<div className="grid min-w-0 flex-1 text-left leading-tight">
-					<span className="landing-display truncate text-sm font-semibold">
-						{LANDING_BRAND.name}
-					</span>
+					<span className="landing-display truncate text-sm font-semibold">{brand.name}</span>
 					<span className="text-primary truncate text-[11px] font-medium tracking-wide">
-						ENP Portal
+						{portal.kind === "pcmt" ? portal.brand.portalLabel : "ENP Portal"}
 					</span>
 				</div>
 			)}
@@ -327,17 +351,25 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProps) {
 	const pathname = usePathname()
 	const { font: brandFont } = useBrandFont()
+	const portal = getSitePortalBrand()
 	const conversationsQuery = useConversationsQuery()
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
-	const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
+	const brandFontClass =
+		portal.useBrandFontSwitcher && brandFont === "inter"
+			? "font-inter"
+			: portal.useBrandFontSwitcher
+				? "font-pt-serif"
+				: undefined
+	const shellClass = resolveEnpShellClass(pathname)
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
 			<div
 				className={cn(
-					"enp-gorriceta bg-background text-foreground relative flex min-h-dvh flex-col",
+					shellClass,
+					"bg-background text-foreground relative flex min-h-dvh flex-col",
 					brandFontClass
 				)}
 			>
@@ -352,7 +384,8 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 			<SidebarProvider
 				defaultOpen
 				className={cn(
-					"enp-gorriceta bg-background relative",
+					shellClass,
+					"bg-background relative",
 					brandFontClass,
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
@@ -379,15 +412,21 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="landing-display text-sm font-semibold md:hidden">
-								{LANDING_BRAND.name}
-							</span>
-							<div className="min-w-0 flex-1" />
+							{portal.kind === "pcmt" ? (
+								<PcmtHeaderTitle />
+							) : (
+								<>
+									<span className="landing-display text-sm font-semibold md:hidden">
+										{portal.brand.name}
+									</span>
+									<div className="min-w-0 flex-1" />
+								</>
+							)}
 							<HeaderCommissionHearingButton />
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />
-							<BrandFontSwitcher />
+							{portal.useBrandFontSwitcher ? <BrandFontSwitcher /> : null}
 							{user ? <SidebarAccountMenu user={user} profile={profile} role="enp" /> : null}
 						</div>
 						<HeaderExpiryWarningStrip />

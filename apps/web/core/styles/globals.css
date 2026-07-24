@@ -727,3 +727,277 @@ html.light .auth-gorriceta-classic {
 	font-family: inherit;
 	letter-spacing: -0.02em;
 }
+
+/*
+ * Point Care Medical Trading — sidebar chrome only (other pages keep host theme).
+ * Full page tokens live on `.enp-pcmt` / `.client-pcmt` / `.contract-pcmt`.
+ */
+.enp-pcmt-sidebar,
+.client-pcmt-sidebar {
+	--sidebar: #0e1130;
+	--sidebar-foreground: #ffffff;
+	--sidebar-primary: #2b2f99;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #2b2f99;
+	--sidebar-accent-foreground: #ffffff;
+	--sidebar-border: #232f8f;
+	--sidebar-ring: #0f7b7b;
+}
+
+/* Accent tokens scoped to the sidebar panel so page content stays Gorriceta. */
+.enp-pcmt-sidebar [data-slot="sidebar"],
+.client-pcmt-sidebar [data-slot="sidebar"],
+.enp-pcmt-sidebar [data-sidebar="sidebar"],
+.client-pcmt-sidebar [data-sidebar="sidebar"] {
+	--primary: #0f7b7b;
+	--primary-foreground: #ffffff;
+	--color-primary: #0f7b7b;
+	--color-primary-foreground: #ffffff;
+	--accent: #0f7b7b;
+	--accent-foreground: #ffffff;
+	--color-accent: #0f7b7b;
+	--color-accent-foreground: #ffffff;
+}
+
+html.light .enp-pcmt-sidebar,
+html.light .client-pcmt-sidebar,
+.light .enp-pcmt-sidebar,
+.light .client-pcmt-sidebar {
+	--sidebar: #ffffff;
+	--sidebar-foreground: #232f8f;
+	--sidebar-primary: #2b2f99;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e8e9f5;
+	--sidebar-accent-foreground: #2b2f99;
+	--sidebar-border: #d5d8e8;
+	--sidebar-ring: #0f7b7b;
+}
+
+html.light .enp-pcmt-sidebar [data-sidebar="sidebar"],
+html.light .client-pcmt-sidebar [data-sidebar="sidebar"],
+.light .enp-pcmt-sidebar [data-sidebar="sidebar"],
+.light .client-pcmt-sidebar [data-sidebar="sidebar"] {
+	--primary: #2b2f99;
+	--primary-foreground: #ffffff;
+	--color-primary: #2b2f99;
+	--color-primary-foreground: #ffffff;
+	--accent: #0f7b7b;
+	--accent-foreground: #ffffff;
+	--color-accent: #0f7b7b;
+	--color-accent-foreground: #ffffff;
+}
+
+/*
+ * Point Care Medical Trading — ENP/client + Contract Agent page (full tokens).
+ * Colors: Royal Blue #2B2F99, Deep Blue #232F8F, Teal #0F7B7B, Dark Teal #006B70.
+ */
+.enp-pcmt,
+.client-pcmt,
+.contract-pcmt {
+	--background: #12153a;
+	--foreground: #ffffff;
+	--primary: #0f7b7b;
+	--primary-foreground: #ffffff;
+	--color-primary: #0f7b7b;
+	--color-primary-foreground: #ffffff;
+	--secondary: #1a1f55;
+	--secondary-foreground: #ffffff;
+	--color-secondary: #1a1f55;
+	--color-secondary-foreground: #ffffff;
+	--accent: #0f7b7b;
+	--accent-foreground: #ffffff;
+	--color-accent: #0f7b7b;
+	--color-accent-foreground: #ffffff;
+	--muted: #1a1f55;
+	--muted-foreground: #c5c9e0;
+	--color-muted: #1a1f55;
+	--color-muted-foreground: #c5c9e0;
+	--card: #1a1f55;
+	--card-foreground: #ffffff;
+	--color-card: #1a1f55;
+	--color-card-foreground: #ffffff;
+	--popover: #1a1f55;
+	--popover-foreground: #ffffff;
+	--destructive: #f87171;
+	--border: #2b2f99;
+	--input: #2b2f99;
+	--ring: #0f7b7b;
+	--color-border: #2b2f99;
+	--color-ring: #0f7b7b;
+	--chart-1: #2b2f99;
+	--chart-2: #0f7b7b;
+	--chart-3: #232f8f;
+	--chart-4: #ffffff;
+	--chart-5: #c5c9e0;
+	--sidebar: #0e1130;
+	--sidebar-foreground: #ffffff;
+	--sidebar-primary: #2b2f99;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #2b2f99;
+	--sidebar-accent-foreground: #ffffff;
+	--sidebar-border: #232f8f;
+	--sidebar-ring: #0f7b7b;
+	--landing-gold: #0f7b7b;
+	--landing-navy: #2b2f99;
+	--landing-charcoal: #0e1130;
+	--landing-grid: rgba(255, 255, 255, 0.06);
+	--landing-glow: rgba(15, 123, 123, 0.14);
+	--pcmt-cta: #0f7b7b;
+	--pcmt-cta-fg: #ffffff;
+	--pcmt-cta-border: #006b70;
+	color-scheme: dark;
+	font-family: var(--font-brand-sans), "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+.enp-pcmt .landing-display,
+.enp-pcmt h1,
+.client-pcmt .landing-display,
+.client-pcmt h1,
+.contract-pcmt .landing-display,
+.contract-pcmt h1 {
+	font-family: inherit;
+	letter-spacing: -0.02em;
+}
+
+html.light .enp-pcmt,
+html.light .client-pcmt,
+html.light .contract-pcmt,
+.light .enp-pcmt,
+.light .client-pcmt,
+.light .contract-pcmt {
+	--background: #ffffff;
+	--foreground: #232f8f;
+	--primary: #2b2f99;
+	--primary-foreground: #ffffff;
+	--color-primary: #2b2f99;
+	--color-primary-foreground: #ffffff;
+	--secondary: #f2f2f2;
+	--secondary-foreground: #2b2f99;
+	--color-secondary: #f2f2f2;
+	--color-secondary-foreground: #2b2f99;
+	--accent: #0f7b7b;
+	--accent-foreground: #ffffff;
+	--color-accent: #0f7b7b;
+	--color-accent-foreground: #ffffff;
+	--muted: #f2f2f2;
+	--muted-foreground: #4a5568;
+	--color-muted: #f2f2f2;
+	--color-muted-foreground: #4a5568;
+	--card: #f2f2f2;
+	--card-foreground: #232f8f;
+	--color-card: #f2f2f2;
+	--color-card-foreground: #232f8f;
+	--popover: #ffffff;
+	--popover-foreground: #232f8f;
+	--destructive: #ef4444;
+	--border: #d5d8e8;
+	--input: #d5d8e8;
+	--ring: #2b2f99;
+	--color-border: #d5d8e8;
+	--color-ring: #2b2f99;
+	--chart-1: #2b2f99;
+	--chart-2: #0f7b7b;
+	--chart-3: #232f8f;
+	--chart-4: #006b70;
+	--chart-5: #4a5568;
+	--sidebar: #ffffff;
+	--sidebar-foreground: #232f8f;
+	--sidebar-primary: #2b2f99;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #e8e9f5;
+	--sidebar-accent-foreground: #2b2f99;
+	--sidebar-border: #d5d8e8;
+	--sidebar-ring: #0f7b7b;
+	--landing-gold: #0f7b7b;
+	--landing-navy: #2b2f99;
+	--landing-grid: rgba(43, 47, 153, 0.08);
+	--landing-glow: rgba(15, 123, 123, 0.12);
+	--pcmt-cta: #2b2f99;
+	--pcmt-cta-fg: #ffffff;
+	--pcmt-cta-border: #232f8f;
+	color-scheme: light;
+}
+
+html.dark:has(.enp-pcmt),
+html.dark:has(.client-pcmt),
+html.dark:has(.contract-pcmt),
+.dark:has(.enp-pcmt),
+.dark:has(.client-pcmt),
+.dark:has(.contract-pcmt) {
+	--background: #12153a;
+	--foreground: #ffffff;
+	--primary: #0f7b7b;
+	--primary-foreground: #ffffff;
+	--color-primary: #0f7b7b;
+	--color-primary-foreground: #ffffff;
+	--secondary: #1a1f55;
+	--secondary-foreground: #ffffff;
+	--color-secondary: #1a1f55;
+	--color-secondary-foreground: #ffffff;
+	--accent: #0f7b7b;
+	--accent-foreground: #ffffff;
+	--color-accent: #0f7b7b;
+	--color-accent-foreground: #ffffff;
+	--muted: #1a1f55;
+	--muted-foreground: #c5c9e0;
+	--color-muted: #1a1f55;
+	--color-muted-foreground: #c5c9e0;
+	--card: #1a1f55;
+	--card-foreground: #ffffff;
+	--color-card: #1a1f55;
+	--color-card-foreground: #ffffff;
+	--popover: #1a1f55;
+	--popover-foreground: #ffffff;
+	--border: #2b2f99;
+	--input: #2b2f99;
+	--ring: #0f7b7b;
+	--color-border: #2b2f99;
+	--color-ring: #0f7b7b;
+	--landing-gold: #0f7b7b;
+	--landing-navy: #2b2f99;
+	--pcmt-cta: #0f7b7b;
+	--pcmt-cta-fg: #ffffff;
+	--pcmt-cta-border: #006b70;
+}
+
+html.light:has(.enp-pcmt),
+html.light:has(.client-pcmt),
+html.light:has(.contract-pcmt),
+.light:has(.enp-pcmt),
+.light:has(.client-pcmt),
+.light:has(.contract-pcmt) {
+	--primary: #2b2f99;
+	--primary-foreground: #ffffff;
+	--color-primary: #2b2f99;
+	--color-primary-foreground: #ffffff;
+	--secondary: #f2f2f2;
+	--secondary-foreground: #2b2f99;
+	--color-secondary: #f2f2f2;
+	--color-secondary-foreground: #2b2f99;
+	--accent: #0f7b7b;
+	--accent-foreground: #ffffff;
+	--color-accent: #0f7b7b;
+	--color-accent-foreground: #ffffff;
+	--muted: #f2f2f2;
+	--muted-foreground: #4a5568;
+	--color-muted: #f2f2f2;
+	--color-muted-foreground: #4a5568;
+	--card: #f2f2f2;
+	--card-foreground: #232f8f;
+	--color-card: #f2f2f2;
+	--color-card-foreground: #232f8f;
+	--popover: #ffffff;
+	--popover-foreground: #232f8f;
+	--border: #d5d8e8;
+	--input: #d5d8e8;
+	--ring: #2b2f99;
+	--color-border: #d5d8e8;
+	--color-ring: #2b2f99;
+	--landing-gold: #0f7b7b;
+	--landing-navy: #2b2f99;
+	--sidebar-primary: #2b2f99;
+	--sidebar-primary-foreground: #ffffff;
+	--pcmt-cta: #2b2f99;
+	--pcmt-cta-fg: #ffffff;
+	--pcmt-cta-border: #232f8f;
+}

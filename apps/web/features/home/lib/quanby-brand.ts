@@ -10,4 +10,7 @@ export const QUANBY_BRAND = {
 	portalLabel: "Platform Ops",
 } as const
 
-export type PortalBrand = typeof QUANBY_BRAND | typeof import("./landing-brand").LANDING_BRAND
+export type PortalBrand =
+	| typeof QUANBY_BRAND
+	| typeof import("./landing-brand").LANDING_BRAND
+	| typeof import("./pcmt-brand").PCMT_BRAND
