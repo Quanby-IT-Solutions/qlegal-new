@@ -210,7 +210,6 @@ function SecretaryRow({
 			<TableCell className="text-right">
 				<div className="flex justify-end gap-2">
 					<Button
-						type="button"
 						variant="outline"
 						size="sm"
 						disabled={!secretary.isActive}
