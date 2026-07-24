@@ -16,9 +16,9 @@ import { motion } from "motion/react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
+import { LandingHeroMonogram } from "@/features/home/components/landing-brand-mark"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
-import { LandingHeroMonogram } from "@/features/home/components/landing-brand-mark"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const proofPoints = [

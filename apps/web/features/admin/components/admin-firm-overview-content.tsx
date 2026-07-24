@@ -109,9 +109,7 @@ export function AdminFirmOverviewContent() {
 					<CardContent className="text-muted-foreground text-sm">
 						<ul className="list-inside list-disc space-y-1">
 							<li>ENPs linked to {firmLabel} via DocOnChain membership</li>
-							{canManageStaff ? (
-								<li>Secretary accounts and which ENPs they can monitor</li>
-							) : null}
+							{canManageStaff ? <li>Secretary accounts and which ENPs they can monitor</li> : null}
 							<li>Prepaid platform credits for firm-sponsored appointments</li>
 						</ul>
 					</CardContent>

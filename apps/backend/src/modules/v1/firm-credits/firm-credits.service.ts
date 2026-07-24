@@ -307,9 +307,7 @@ export class FirmCreditsService {
 			const [wallet] = await db
 				.select()
 				.from(firmWallets)
-				.where(
-					and(eq(firmWallets.subOrgId, id), eq(firmWallets.coversClientPlatformFee, true))
-				)
+				.where(and(eq(firmWallets.subOrgId, id), eq(firmWallets.coversClientPlatformFee, true)))
 				.limit(1)
 			if (!wallet) continue
 

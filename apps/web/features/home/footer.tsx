@@ -3,8 +3,8 @@
 import type { Route } from "next"
 import Link from "next/link"
 
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { LandingBrandWordmark } from "@/features/home/components/landing-brand-mark"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 const footerGroups = [
 	{

@@ -32,8 +32,8 @@ export function AdminFirmEnpsContent() {
 	if (rows.length === 0) {
 		return (
 			<p className="text-muted-foreground text-sm">
-				No ENPs are linked to this firm yet. Once Quanby adds them to the firm DocOnChain org,
-				they will appear here.
+				No ENPs are linked to this firm yet. Once Quanby adds them to the firm DocOnChain org, they
+				will appear here.
 			</p>
 		)
 	}

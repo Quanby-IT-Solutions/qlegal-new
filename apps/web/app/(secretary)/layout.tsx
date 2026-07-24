@@ -41,7 +41,9 @@ export default async function SecretaryLayout({
 
 	return (
 		<QueryProvider>
-			<SecretarySidebarShell user={{ name: auth.session.user.name, email: auth.session.user.email }}>
+			<SecretarySidebarShell
+				user={{ name: auth.session.user.name, email: auth.session.user.email }}
+			>
 				{children}
 			</SecretarySidebarShell>
 		</QueryProvider>

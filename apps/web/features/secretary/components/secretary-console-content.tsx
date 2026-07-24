@@ -372,10 +372,7 @@ function volumeSliceColor(key: (typeof VOLUME_KEYS)[number], theme: "light" | "d
 	return volumeChartConfig[key].theme[theme]
 }
 
-function volumeSlicesForEnp(
-	row: SecretaryReport["volumeByEnp"][number],
-	theme: "light" | "dark"
-) {
+function volumeSlicesForEnp(row: SecretaryReport["volumeByEnp"][number], theme: "light" | "dark") {
 	return VOLUME_KEYS.map(key => ({
 		key,
 		label: volumeChartConfig[key].label,

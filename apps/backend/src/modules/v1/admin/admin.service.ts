@@ -565,8 +565,7 @@ export class AdminService {
 
 		const available = wallet?.availableCredits ?? null
 		const per = Math.max(1, wallet?.creditsPerAppointment ?? 1)
-		const appointmentsRemaining =
-			available === null ? 0 : Math.max(0, Math.floor(available / per))
+		const appointmentsRemaining = available === null ? 0 : Math.max(0, Math.floor(available / per))
 		const lowBalance = available !== null && available < per
 
 		return {
@@ -583,10 +582,7 @@ export class AdminService {
 		}
 	}
 
-	private async assertEnpInFirmForAdmin(
-		enpUserId: string,
-		actorRole: string | null | undefined
-	) {
+	private async assertEnpInFirmForAdmin(enpUserId: string, actorRole: string | null | undefined) {
 		if (actorRole !== "admin") return
 		const firmId = this.enterpriseFirmSubOrgId()
 		if (!firmId) {
