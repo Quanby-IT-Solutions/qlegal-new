@@ -99,7 +99,8 @@ async function findLatestFirmSubOrgFromMemberAudit(enpEmail: string): Promise<{
 		.orderBy(desc(auditEvents.occurredAt))
 		.limit(1)
 
-	const id = hit?.firmSubOrgId?.trim()
+	if (!hit) return null
+	const id = hit.firmSubOrgId?.trim()
 	if (!id) return null
 	const payload =
 		hit.payload && typeof hit.payload === "object" && !Array.isArray(hit.payload)
@@ -108,7 +109,7 @@ async function findLatestFirmSubOrgFromMemberAudit(enpEmail: string): Promise<{
 	const auditUuidRaw = payload?.doconchainSubOrgUuid ?? payload?.doconchain_sub_org_uuid
 	const auditDoconchainSubOrgUuid =
 		typeof auditUuidRaw === "string" && auditUuidRaw.trim() ? auditUuidRaw.trim() : null
-	return { id, name: hit?.firmName?.trim() || null, auditDoconchainSubOrgUuid }
+	return { id, name: hit.firmName?.trim() || null, auditDoconchainSubOrgUuid }
 }
 
 /**
