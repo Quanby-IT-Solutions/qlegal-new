@@ -752,7 +752,7 @@ export function AdminSubOrgsContent() {
 											}}
 										>
 											<SelectTrigger id="suborg-kind" className="w-full">
-												<SelectValue placeholder="Select type">{KIND_LABELS[kind]}</SelectValue>
+												<SelectValue>{KIND_LABELS[kind]}</SelectValue>
 											</SelectTrigger>
 											<SelectContent>
 												<SelectItem value="firm">Law firm</SelectItem>
@@ -774,7 +774,7 @@ export function AdminSubOrgsContent() {
 											}}
 										>
 											<SelectTrigger id="suborg-owner" className="w-full">
-												<SelectValue placeholder="Select owner">
+												<SelectValue>
 													{adminOwners.find(u => u.id === ownerUserId)?.name ?? "Select owner"}
 												</SelectValue>
 											</SelectTrigger>
