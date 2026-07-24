@@ -4,6 +4,7 @@ import type {
 	AdminAssignableEnp,
 	AdminCreateSecretaryInput,
 	AdminCreateSecretaryResult,
+	AdminListDoconchainSubOrgMembersResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminSecretary,
@@ -402,7 +403,7 @@ export function useAddDoconchainMemberMutation() {
 }
 
 export function useDoconchainSubOrgMembersQuery(subOrgId: string | null | undefined) {
-	return useQuery({
+	return useQuery<AdminListDoconchainSubOrgMembersResult>({
 		...api.admin.listDoconchainSubOrgMembers.queryOptions({
 			input: { subOrgId: subOrgId ?? "" },
 			staleTime: 30 * 1000,
