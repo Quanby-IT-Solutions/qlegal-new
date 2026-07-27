@@ -97,7 +97,7 @@ function formatBytes(value: number): string {
 function StatusBadge({ value }: { value: string }) {
 	return (
 		<Badge variant="secondary" className="capitalize">
-			{value.replaceAll("_", " ")}
+			{formatStatusLabel(value)}
 		</Badge>
 	)
 }
@@ -138,11 +138,53 @@ function EmptyRow({ columns, label }: { columns: number; label: string }) {
 
 const SECRETARY_TABLE_PAGE_SIZE = 10
 const SECRETARY_REPORT_PAGE_SIZE = 10
+const ALL_STATUSES = "all"
+
+const APPOINTMENT_STATUS_OPTIONS = [
+	"pending",
+	"quote_sent",
+	"confirmed",
+	"in_session",
+	"ended",
+	"declined",
+	"cancelled",
+] as const
+
+const DOCUMENT_REVIEW_STATUS_OPTIONS = [
+	"open",
+	"pending",
+	"quote_sent",
+	"approved",
+	"rejected",
+	"declined",
+	"cancelled",
+] as const
+
+const IEN_STATUS_OPTIONS = [
+	"draft",
+	"pending_signatures",
+	"partially_signed",
+	"completed",
+	"expired",
+	"cancelled",
+] as const
+
+function formatStatusLabel(value: string): string {
+	return value
+		.replaceAll("_", " ")
+		.split(" ")
+		.map(word => (word ? `${word[0]!.toUpperCase()}${word.slice(1)}` : word))
+		.join(" ")
+}
 
 function usePaginatedRows<T>(rows: T[], pageSize: number) {
 	const [page, setPage] = React.useState(1)
 	const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
 	const safePage = Math.min(page, totalPages)
+
+	React.useEffect(() => {
+		setPage(1)
+	}, [rows, pageSize])
 
 	React.useEffect(() => {
 		if (page !== safePage) setPage(safePage)
@@ -222,6 +264,34 @@ function SecretaryPagination({
 	)
 }
 
+function StatusFilter({
+	value,
+	options,
+	onChange,
+	label,
+}: {
+	value: string
+	options: readonly string[]
+	onChange: (value: string) => void
+	label: string
+}) {
+	return (
+		<Select value={value} onValueChange={next => onChange(next ?? ALL_STATUSES)}>
+			<SelectTrigger className="w-full sm:w-48" aria-label={label}>
+				<SelectValue />
+			</SelectTrigger>
+			<SelectContent>
+				<SelectItem value={ALL_STATUSES}>All statuses</SelectItem>
+				{options.map(option => (
+					<SelectItem key={option} value={option}>
+						{formatStatusLabel(option)}
+					</SelectItem>
+				))}
+			</SelectContent>
+		</Select>
+	)
+}
+
 function EnpFilter({
 	enps,
 	value,
@@ -284,7 +354,7 @@ export function SecretaryOverviewContent() {
 				<SecretaryMetricCard
 					label="Completed output"
 					value={overview.isPending ? undefined : completedOutput}
-					subtitle={`${metrics?.completedQuicksignProjects ?? 0} QuickSign completed, ${metrics?.registryActs ?? 0} registry acts recorded`}
+					subtitle={`${metrics?.completedQuicksignProjects ?? 0} IEN completed, ${metrics?.registryActs ?? 0} registry acts recorded`}
 					icon={File01Icon}
 					tone={completedOutput > 0 ? "success" : "neutral"}
 				/>
@@ -299,7 +369,7 @@ export function SecretaryOverviewContent() {
 			<div className="grid gap-4 xl:grid-cols-2">
 				<SecretaryChartCard
 					title="Request volume by ENP"
-					description="Appointments, reviews, QuickSign, registry, and ENB volume for the selected scope."
+					description="Appointments, reviews, IEN, registry, and ENB volume for the selected scope."
 					icon={Chart01Icon}
 					loading={report.isPending}
 				>
@@ -412,7 +482,7 @@ const volumeChartConfig = {
 		theme: { light: "#3d5a8a", dark: "#7aa3e0" },
 	},
 	quicksignProjects: {
-		label: "QuickSign",
+		label: "IEN",
 		theme: { light: "#6b7f9e", dark: "#a8b8d0" },
 	},
 	registryActs: {
@@ -584,7 +654,7 @@ function VolumeByEnpChart({ rows }: { rows: SecretaryReport["volumeByEnp"] }) {
 function StatusBreakdownChart({ rows }: { rows: SecretaryReport["statusCounts"] }) {
 	const data = rows
 		.map(row => ({
-			label: `${row.group} · ${row.status.replaceAll("_", " ")}`,
+			label: `${row.group} · ${formatStatusLabel(row.status)}`,
 			count: row.count,
 		}))
 		.filter(row => row.count > 0)
@@ -634,7 +704,7 @@ export function SecretaryRequestsContent() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Requests"
-				description="Appointments, document reviews, and QuickSign progress for assigned ENPs."
+				description="Appointments, document reviews, and IEN progress for assigned ENPs."
 				actions={
 					<EnpFilter
 						enps={overview.data?.assignedEnps ?? []}
@@ -654,7 +724,7 @@ export function SecretaryRequestsContent() {
 						<CountBadge count={reviews.data?.length ?? 0} loading={reviews.isPending} />
 					</TabsTrigger>
 					<TabsTrigger value="quicksign">
-						QuickSign progress
+						IEN progress
 						<CountBadge count={quicksign.data?.length ?? 0} loading={quicksign.isPending} />
 					</TabsTrigger>
 				</TabsList>
@@ -691,12 +761,23 @@ function AppointmentsTable({
 	rows: SecretaryAppointmentRow[]
 	loading: boolean
 }) {
-	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
+	const [statusFilter, setStatusFilter] = React.useState(ALL_STATUSES)
+	const filteredRows = React.useMemo(
+		() => (statusFilter === ALL_STATUSES ? rows : rows.filter(row => row.status === statusFilter)),
+		[rows, statusFilter]
+	)
+	const pagination = usePaginatedRows(filteredRows, SECRETARY_TABLE_PAGE_SIZE)
 
 	return (
 		<Card>
-			<CardHeader>
+			<CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<CardTitle>Appointments</CardTitle>
+				<StatusFilter
+					value={statusFilter}
+					options={APPOINTMENT_STATUS_OPTIONS}
+					onChange={setStatusFilter}
+					label="Filter appointment status"
+				/>
 			</CardHeader>
 			<CardContent>
 				<Table>
@@ -714,6 +795,9 @@ function AppointmentsTable({
 						{loading ? <LoadingRows columns={6} /> : null}
 						{!loading && rows.length === 0 ? (
 							<EmptyRow columns={6} label="No appointments." />
+						) : null}
+						{!loading && rows.length > 0 && filteredRows.length === 0 ? (
+							<EmptyRow columns={6} label="No appointments match this status." />
 						) : null}
 						{!loading &&
 							pagination.pagedRows.map(row => (
@@ -753,11 +837,16 @@ function DocumentReviewsTable({
 	rows: SecretaryDocumentReviewRow[]
 	loading: boolean
 }) {
+	const [statusFilter, setStatusFilter] = React.useState(ALL_STATUSES)
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
 	} | null>(null)
-	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
+	const filteredRows = React.useMemo(
+		() => (statusFilter === ALL_STATUSES ? rows : rows.filter(row => row.status === statusFilter)),
+		[rows, statusFilter]
+	)
+	const pagination = usePaginatedRows(filteredRows, SECRETARY_TABLE_PAGE_SIZE)
 
 	async function viewFile(fileObjectId: string) {
 		setFileBusy({ id: fileObjectId, action: "view" })
@@ -783,8 +872,14 @@ function DocumentReviewsTable({
 
 	return (
 		<Card>
-			<CardHeader>
+			<CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
 				<CardTitle>Document Reviews</CardTitle>
+				<StatusFilter
+					value={statusFilter}
+					options={DOCUMENT_REVIEW_STATUS_OPTIONS}
+					onChange={setStatusFilter}
+					label="Filter document review status"
+				/>
 			</CardHeader>
 			<CardContent>
 				<Table>
@@ -803,6 +898,9 @@ function DocumentReviewsTable({
 						{loading ? <LoadingRows columns={7} /> : null}
 						{!loading && rows.length === 0 ? (
 							<EmptyRow columns={7} label="No review requests." />
+						) : null}
+						{!loading && rows.length > 0 && filteredRows.length === 0 ? (
+							<EmptyRow columns={7} label="No review requests match this status." />
 						) : null}
 						{!loading &&
 							pagination.pagedRows.map(row => (
@@ -911,12 +1009,23 @@ function SecretaryReviewFiles({
 }
 
 function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; loading: boolean }) {
-	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
+	const [statusFilter, setStatusFilter] = React.useState(ALL_STATUSES)
+	const filteredRows = React.useMemo(
+		() => (statusFilter === ALL_STATUSES ? rows : rows.filter(row => row.status === statusFilter)),
+		[rows, statusFilter]
+	)
+	const pagination = usePaginatedRows(filteredRows, SECRETARY_TABLE_PAGE_SIZE)
 
 	return (
 		<Card>
-			<CardHeader>
-				<CardTitle>QuickSign Progress</CardTitle>
+			<CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+				<CardTitle>IEN Progress</CardTitle>
+				<StatusFilter
+					value={statusFilter}
+					options={IEN_STATUS_OPTIONS}
+					onChange={setStatusFilter}
+					label="Filter IEN status"
+				/>
 			</CardHeader>
 			<CardContent>
 				<Table>
@@ -932,7 +1041,10 @@ function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; load
 					<TableBody>
 						{loading ? <LoadingRows columns={5} /> : null}
 						{!loading && rows.length === 0 ? (
-							<EmptyRow columns={5} label="No QuickSign projects." />
+							<EmptyRow columns={5} label="No IEN projects." />
+						) : null}
+						{!loading && rows.length > 0 && filteredRows.length === 0 ? (
+							<EmptyRow columns={5} label="No IEN projects match this status." />
 						) : null}
 						{!loading &&
 							pagination.pagedRows.map(row => (
@@ -1094,7 +1206,7 @@ export function SecretaryReportsContent() {
 								<TableHead>ENP</TableHead>
 								<TableHead>Appointments</TableHead>
 								<TableHead>Reviews</TableHead>
-								<TableHead>QuickSign</TableHead>
+								<TableHead>IEN</TableHead>
 								<TableHead>Registry</TableHead>
 								<TableHead>ENB</TableHead>
 								<TableHead className="text-right">Reports</TableHead>
@@ -1194,7 +1306,7 @@ export function SecretaryEnpReportsContent({ enpUserId }: { enpUserId: string })
 				<SecretaryMetricCard
 					label="Total activity"
 					value={report.isPending ? undefined : totalRequests}
-					subtitle={`${volumeRow?.appointments ?? 0} appointments, ${volumeRow?.documentReviews ?? 0} reviews, ${volumeRow?.quicksignProjects ?? 0} QuickSign`}
+					subtitle={`${volumeRow?.appointments ?? 0} appointments, ${volumeRow?.documentReviews ?? 0} reviews, ${volumeRow?.quicksignProjects ?? 0} IEN`}
 					icon={Chart01Icon}
 				/>
 				<SecretaryMetricCard
