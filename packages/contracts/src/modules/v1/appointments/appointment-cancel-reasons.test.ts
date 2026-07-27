@@ -54,7 +54,9 @@ describe("resolveAppointmentCancelReason", () => {
 	})
 
 	it("returns null for an unknown code", () => {
-		expect(resolveAppointmentCancelReason("not_a_real_code", "", CLIENT_CANCEL_REASON_OPTIONS)).toBeNull()
+		expect(
+			resolveAppointmentCancelReason("not_a_real_code", "", CLIENT_CANCEL_REASON_OPTIONS)
+		).toBeNull()
 	})
 })
 

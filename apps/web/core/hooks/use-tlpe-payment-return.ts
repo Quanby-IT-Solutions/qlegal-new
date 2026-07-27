@@ -14,11 +14,8 @@ export function useTlpePaymentReturnRefetch(
 	const returnRequestId = searchParams.get("requestId")?.trim() ?? ""
 	const returnAppointmentId = searchParams.get("appointmentId")?.trim() ?? ""
 	const returnTransactionId =
-		searchParams.get("transaction_id")?.trim() ||
-		searchParams.get("transactionId")?.trim() ||
-		""
-	const isPaymentReturn =
-		searchParams.get("payment") === "return" || Boolean(returnTransactionId)
+		searchParams.get("transaction_id")?.trim() || searchParams.get("transactionId")?.trim() || ""
+	const isPaymentReturn = searchParams.get("payment") === "return" || Boolean(returnTransactionId)
 
 	React.useEffect(() => {
 		if (!isPaymentReturn) {

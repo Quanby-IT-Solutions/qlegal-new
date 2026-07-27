@@ -30,13 +30,13 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { PaymentRefundService } from "@/modules/v1/payments/payment-refund.service"
-import { env } from "@/config/env.config"
 
 import {
 	allocateNoShowFeeFromPaymentPhp,
@@ -626,10 +626,7 @@ export class WalletService {
 		reason: ClientCancellationFeeDebtReason
 		amountPhp?: number
 	}): Promise<{ recorded: boolean; amountPhp: number }> {
-		const amountPhp = Math.max(
-			0,
-			Math.floor(input.amountPhp ?? CLIENT_CANCELLATION_FEE_PHP)
-		)
+		const amountPhp = Math.max(0, Math.floor(input.amountPhp ?? CLIENT_CANCELLATION_FEE_PHP))
 		if (amountPhp <= 0) return { recorded: false, amountPhp: 0 }
 
 		if (await this.hasCancellationFeeDebtForAppointment(input.sourceAppointmentId)) {
@@ -696,9 +693,7 @@ export class WalletService {
 				if (!updated) continue
 
 				collectedPhp += debt.amountPhp
-				const entryType: EnpWalletLedgerEntryType = enpLedgerEntryTypeForDebtReason(
-					debt.reason
-				)
+				const entryType: EnpWalletLedgerEntryType = enpLedgerEntryTypeForDebtReason(debt.reason)
 				await this.appendEnpLedgerTx(tx, {
 					userId: debt.enpUserId,
 					amountPhp: debt.amountPhp,

@@ -37,12 +37,12 @@ describe("notarial IBP date and MCLE note", () => {
 		expect(isValidMcleComplianceNote("random text")).toBe(false)
 		expect(isValidMcleComplianceNote("Valid until 13/40/2026")).toBe(false)
 		expect(isValidMcleComplianceNote("Valid until 2026-13-40")).toBe(false)
-		expect(
-			isValidMcleComplianceNote("MCLE Exempt — Admitted to the Bar on 24 Fooember 2025")
-		).toBe(false)
-		expect(
-			isValidMcleComplianceNote("MCLE Exempt — Admitted to the Bar on 32 January 2025")
-		).toBe(false)
+		expect(isValidMcleComplianceNote("MCLE Exempt — Admitted to the Bar on 24 Fooember 2025")).toBe(
+			false
+		)
+		expect(isValidMcleComplianceNote("MCLE Exempt — Admitted to the Bar on 32 January 2025")).toBe(
+			false
+		)
 	})
 
 	it("surfaces field issues for invalid values", () => {

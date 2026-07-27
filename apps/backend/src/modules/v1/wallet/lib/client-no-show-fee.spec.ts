@@ -1,7 +1,4 @@
-import {
-	allocateNoShowFeeFromPaymentPhp,
-	CLIENT_NO_SHOW_FEE_PHP,
-} from "./client-no-show-fee"
+import { allocateNoShowFeeFromPaymentPhp, CLIENT_NO_SHOW_FEE_PHP } from "./client-no-show-fee"
 
 describe("allocateNoShowFeeFromPaymentPhp", () => {
 	it("nets ₱75 from a paid booking above the fee", () => {

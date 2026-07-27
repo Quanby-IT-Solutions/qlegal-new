@@ -1,4 +1,11 @@
-import { BadRequestException, Inject, Injectable, Logger, UnauthorizedException, forwardRef } from "@nestjs/common"
+import {
+	BadRequestException,
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+	UnauthorizedException,
+} from "@nestjs/common"
 import { eq, or, sql } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"

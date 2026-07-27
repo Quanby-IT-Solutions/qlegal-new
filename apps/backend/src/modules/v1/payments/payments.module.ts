@@ -1,4 +1,4 @@
-import { Module, forwardRef } from "@nestjs/common"
+import { forwardRef, Module } from "@nestjs/common"
 
 import { HitpayModule } from "@/services/hitpay/hitpay.module"
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
@@ -20,13 +20,7 @@ import { PaymentsController } from "./payments.controller"
 import { PaymentsService } from "./payments.service"
 
 @Module({
-	imports: [
-		HitpayModule,
-		TlpeModule,
-		VisaSrcModule,
-		EventsModule,
-		forwardRef(() => WalletModule),
-	],
+	imports: [HitpayModule, TlpeModule, VisaSrcModule, EventsModule, forwardRef(() => WalletModule)],
 	controllers: [
 		PaymentsController,
 		PaymentWebhookController,

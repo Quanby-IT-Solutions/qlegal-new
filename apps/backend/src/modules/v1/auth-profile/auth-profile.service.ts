@@ -46,11 +46,7 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
-import {
-	calendarYmdFromDate,
-	dateToIsoOrEpoch,
-	dateToIsoOrNull,
-} from "@/utils/safe-timestamp"
+import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
 type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][number]

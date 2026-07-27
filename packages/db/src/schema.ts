@@ -890,11 +890,7 @@ export const clientCancellationFeeDebts = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		amountPhp: t.integer("amount_php").notNull(),
 		reason: t.text("reason").notNull().$type<ClientCancellationFeeDebtReason>(),
-		status: t
-			.text("status")
-			.notNull()
-			.default("pending")
-			.$type<ClientCancellationFeeDebtStatus>(),
+		status: t.text("status").notNull().default("pending").$type<ClientCancellationFeeDebtStatus>(),
 		collectedOnAppointmentId: t
 			.text("collected_on_appointment_id")
 			.references(() => appointments.id, { onDelete: "set null" }),

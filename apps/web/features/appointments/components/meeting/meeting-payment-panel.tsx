@@ -281,10 +281,7 @@ export function MeetingPaymentPanel({
 		})
 	}, [appointmentId, queryClient, statusQ])
 
-	useRefetchOnPaymentReturn(
-		() => void refetchStatus(),
-		Boolean(appointmentId) && required && !paid
-	)
+	useRefetchOnPaymentReturn(() => void refetchStatus(), Boolean(appointmentId) && required && !paid)
 
 	React.useEffect(() => {
 		if (!paid || !required) return

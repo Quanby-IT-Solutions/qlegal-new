@@ -6,25 +6,25 @@ import {
 
 describe("deferredCancellationFeePhp", () => {
 	it("first client cancel is free (no debt)", () => {
-		expect(
-			deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 0 })
-		).toBe(0)
+		expect(deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 0 })).toBe(
+			0
+		)
 	})
 
 	it("2nd+ client cancel creates ₱75 debt", () => {
-		expect(
-			deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 1 })
-		).toBe(75)
-		expect(
-			deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 3 })
-		).toBe(75)
+		expect(deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 1 })).toBe(
+			75
+		)
+		expect(deferredCancellationFeePhp({ event: "client_cancel", priorClientCancelCount: 3 })).toBe(
+			75
+		)
 	})
 
 	it("client no-show always creates ₱75 debt", () => {
 		expect(deferredCancellationFeePhp({ event: "client_no_show" })).toBe(75)
-		expect(
-			deferredCancellationFeePhp({ event: "client_no_show", priorClientCancelCount: 0 })
-		).toBe(75)
+		expect(deferredCancellationFeePhp({ event: "client_no_show", priorClientCancelCount: 0 })).toBe(
+			75
+		)
 	})
 })
 

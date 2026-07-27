@@ -118,9 +118,7 @@ import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
-import {
-	CLIENT_NO_SHOW_CANCEL_REASON,
-} from "../wallet/lib/client-no-show-fee"
+import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -2907,7 +2905,8 @@ export class AppointmentsService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (!row) throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
 		if (ctx.userId !== row.enpUserId) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can cancel this appointment as a client no-show",
@@ -3539,11 +3538,7 @@ export class AppointmentsService {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
 			if (succeeded) {
 				// Intent may have been captured while confirm/finalize was skipped (webhook race).
-				await this.healOnlineBookingPaymentSideEffects(
-					row.id,
-					row.clientUserId,
-					row.enpUserId
-				)
+				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
 				continue
 			}
 			const active = await this.findActiveMeetingPaymentIntent(row.id)
@@ -3642,9 +3637,7 @@ export class AppointmentsService {
 					.from(appointments)
 					.where(eq(appointments.id, appointmentId))
 					.limit(1)
-				const outstandingAfter = await this.outstandingCancellationFeesForClient(
-					row.clientUserId
-				)
+				const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 				return wrap(
 					this.shapeMeetingPaymentStatus(
 						appointmentId,
@@ -3672,19 +3665,13 @@ export class AppointmentsService {
 						.from(appointments)
 						.where(eq(appointments.id, appointmentId))
 						.limit(1)
-					const outstandingAfter = await this.outstandingCancellationFeesForClient(
-						row.clientUserId
-					)
+					const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 					return wrap(
 						this.shapeMeetingPaymentStatus(
 							appointmentId,
 							breakdown,
 							intent,
-							this.meetingPaymentShapeContext(
-								fresh ?? row,
-								walletApplied,
-								outstandingAfter
-							)
+							this.meetingPaymentShapeContext(fresh ?? row, walletApplied, outstandingAfter)
 						)
 					)
 				}
@@ -4270,11 +4257,7 @@ export class AppointmentsService {
 			})
 		}
 		if (succeeded) {
-			await this.healOnlineBookingPaymentSideEffects(
-				appointmentId,
-				row.clientUserId,
-				row.enpUserId
-			)
+			await this.healOnlineBookingPaymentSideEffects(appointmentId, row.clientUserId, row.enpUserId)
 			const [fresh] = await db
 				.select()
 				.from(appointments)
@@ -4282,11 +4265,7 @@ export class AppointmentsService {
 				.limit(1)
 			const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 			const shapeRow = fresh ?? row
-			const healedCtx = this.meetingPaymentShapeContext(
-				shapeRow,
-				walletApplied,
-				outstandingAfter
-			)
+			const healedCtx = this.meetingPaymentShapeContext(shapeRow, walletApplied, outstandingAfter)
 			return withCredit(
 				this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, healedCtx)
 			)
@@ -4310,9 +4289,7 @@ export class AppointmentsService {
 					.from(appointments)
 					.where(eq(appointments.id, appointmentId))
 					.limit(1)
-				const outstandingAfter = await this.outstandingCancellationFeesForClient(
-					row.clientUserId
-				)
+				const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 				const shapeCtx = this.meetingPaymentShapeContext(
 					fresh ?? row,
 					walletApplied,
@@ -4516,17 +4493,13 @@ export class AppointmentsService {
 					walletAppliedAfterCredit > 0
 						? {
 								walletAppliedPhp: walletAppliedAfterCredit,
-								quoteTotalPhp:
-									breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-								outstandingCancellationFeePhp:
-									outstanding.outstandingCancellationFeePhp,
+								quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+								outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 							}
 						: outstanding.outstandingCancellationFeePhp > 0
 							? {
-									quoteTotalPhp:
-										breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-									outstandingCancellationFeePhp:
-										outstanding.outstandingCancellationFeePhp,
+									quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+									outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 								}
 							: null,
 				createdAt: now,
@@ -4555,10 +4528,8 @@ export class AppointmentsService {
 						metadata: {
 							feeBreakdown: breakdown,
 							walletAppliedPhp: walletAppliedAfterCredit,
-							quoteTotalPhp:
-								breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-							outstandingCancellationFeePhp:
-								outstanding.outstandingCancellationFeePhp,
+							quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+							outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 							merchantReferenceId: intent.id,
 							paymentOptionCode: VISA_CLICK_TO_PAY_CODE,
 							paymentBrandLabel: VISA_CLICK_TO_PAY_LABEL,
@@ -4610,10 +4581,8 @@ export class AppointmentsService {
 						metadata: {
 							feeBreakdown: breakdown,
 							walletAppliedPhp: walletAppliedAfterCredit,
-							quoteTotalPhp:
-								breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-							outstandingCancellationFeePhp:
-								outstanding.outstandingCancellationFeePhp,
+							quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+							outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 							checkoutUrl: tlpeResult.link,
 							merchantReferenceId: intent.id,
 							...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
@@ -4651,8 +4620,7 @@ export class AppointmentsService {
 					metadata: {
 						feeBreakdown: breakdown,
 						walletAppliedPhp: walletAppliedAfterCredit,
-						quoteTotalPhp:
-							breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+						quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
 						outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
 						qrCode: hitpayResult.qrCode,
 						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,

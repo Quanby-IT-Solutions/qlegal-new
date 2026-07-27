@@ -19,7 +19,10 @@ import type {
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
-import { resolveTlpeTransactionIdForAppointment, readLastTlpeCheckoutAppointmentId } from "@/core/lib/tlpe-transaction-id"
+import {
+	readLastTlpeCheckoutAppointmentId,
+	resolveTlpeTransactionIdForAppointment,
+} from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
@@ -230,8 +233,7 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 
 	const refetch = React.useCallback(async () => {
 		const params = new URLSearchParams(window.location.search)
-		const appointmentId =
-			params.get("appointmentId")?.trim() || readLastTlpeCheckoutAppointmentId()
+		const appointmentId = params.get("appointmentId")?.trim() || readLastTlpeCheckoutAppointmentId()
 		if (!appointmentId) return
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
 		const input = bookingQuotePaymentStatusInput(appointmentId, {

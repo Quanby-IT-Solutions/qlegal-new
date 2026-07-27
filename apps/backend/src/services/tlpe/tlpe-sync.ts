@@ -11,9 +11,7 @@ export interface TlpeSyncResult {
 type JsonRecord = Record<string, unknown>
 
 function asRecord(value: unknown): JsonRecord | null {
-	return value && typeof value === "object" && !Array.isArray(value)
-		? (value as JsonRecord)
-		: null
+	return value && typeof value === "object" && !Array.isArray(value) ? (value as JsonRecord) : null
 }
 
 function readString(record: JsonRecord | null, ...keys: string[]): string {
@@ -29,10 +27,7 @@ function readString(record: JsonRecord | null, ...keys: string[]): string {
  * TLPE /sync payloads vary by environment: snake_case `status_code`, camelCase
  * `statusCode`, nested `result`, or a stringified `data` blob.
  */
-export function parseTlpeSyncResponse(
-	raw: unknown,
-	fallbackTransactionId: string
-): TlpeSyncResult {
+export function parseTlpeSyncResponse(raw: unknown, fallbackTransactionId: string): TlpeSyncResult {
 	const root = asRecord(raw) ?? {}
 	let data = asRecord(root.data)
 	if (!data && typeof root.data === "string" && root.data.trim()) {
@@ -45,17 +40,14 @@ export function parseTlpeSyncResponse(
 	const result = asRecord(data?.result) ?? asRecord(root.result)
 
 	const dataStatus =
-		readString(data, "status_code", "statusCode") ||
-		readString(root, "status_code", "statusCode")
+		readString(data, "status_code", "statusCode") || readString(root, "status_code", "statusCode")
 	const resultStatus = readString(result, "status_code", "statusCode")
 	/**
 	 * Prefer nested `result` when it is the paid code — some payloads keep a
 	 * checkout-level `OK.01.00` on `data` after the card charge succeeds.
 	 */
 	const statusCode =
-		(isTlpePaymentSucceeded(resultStatus) ? resultStatus : "") ||
-		dataStatus ||
-		resultStatus
+		(isTlpePaymentSucceeded(resultStatus) ? resultStatus : "") || dataStatus || resultStatus
 
 	const statusMessage =
 		readString(data, "status_description", "status_message", "statusMessage", "message") ||
