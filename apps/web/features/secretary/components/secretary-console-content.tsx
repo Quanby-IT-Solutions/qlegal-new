@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import {
+	BookOpen01Icon,
 	Chart01Icon,
 	Download04FreeIcons,
 	File01Icon,
@@ -24,6 +27,7 @@ import type {
 
 import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
+import { buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	ChartContainer,
@@ -31,6 +35,13 @@ import {
 	ChartTooltipContent,
 	type ChartConfig,
 } from "@/core/components/ui/chart"
+import {
+	Pagination,
+	PaginationContent,
+	PaginationItem,
+	PaginationNext,
+	PaginationPrevious,
+} from "@/core/components/ui/pagination"
 import {
 	Select,
 	SelectContent,
@@ -48,6 +59,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { cn } from "@/core/lib/utils"
 import {
 	downloadReviewFile,
 	openReviewFile,
@@ -121,6 +133,92 @@ function EmptyRow({ columns, label }: { columns: number; label: string }) {
 				{label}
 			</TableCell>
 		</TableRow>
+	)
+}
+
+const SECRETARY_TABLE_PAGE_SIZE = 10
+const SECRETARY_REPORT_PAGE_SIZE = 10
+
+function usePaginatedRows<T>(rows: T[], pageSize: number) {
+	const [page, setPage] = React.useState(1)
+	const totalPages = Math.max(1, Math.ceil(rows.length / pageSize))
+	const safePage = Math.min(page, totalPages)
+
+	React.useEffect(() => {
+		if (page !== safePage) setPage(safePage)
+	}, [page, safePage])
+
+	const pagedRows = React.useMemo(
+		() => rows.slice((safePage - 1) * pageSize, safePage * pageSize),
+		[rows, pageSize, safePage]
+	)
+
+	return {
+		page: safePage,
+		pageSize,
+		pagedRows,
+		totalItems: rows.length,
+		totalPages,
+		setPage,
+	}
+}
+
+function SecretaryPagination({
+	page,
+	pageSize,
+	totalItems,
+	totalPages,
+	onPageChange,
+}: {
+	page: number
+	pageSize: number
+	totalItems: number
+	totalPages: number
+	onPageChange: (page: number) => void
+}) {
+	if (totalPages <= 1) return null
+
+	const from = totalItems === 0 ? 0 : (page - 1) * pageSize + 1
+	const to = Math.min(page * pageSize, totalItems)
+
+	return (
+		<div className="flex flex-col items-center gap-2 pt-4 sm:flex-row sm:justify-between">
+			<p className="text-muted-foreground text-xs tabular-nums">
+				Showing {from}-{to} of {totalItems}
+			</p>
+			<Pagination className="mx-0 w-auto">
+				<PaginationContent>
+					<PaginationItem>
+						<PaginationPrevious
+							href="#"
+							text="Previous"
+							className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
+							onClick={event => {
+								event.preventDefault()
+								if (page > 1) onPageChange(page - 1)
+							}}
+						/>
+					</PaginationItem>
+					<PaginationItem>
+						<span className="text-muted-foreground px-2 text-xs tabular-nums">
+							Page {page} of {totalPages}
+						</span>
+					</PaginationItem>
+					<PaginationItem>
+						<PaginationNext
+							href="#"
+							text="Next"
+							className={page >= totalPages ? "pointer-events-none opacity-50" : undefined}
+							onClick={event => {
+								event.preventDefault()
+								if (page < totalPages) onPageChange(page + 1)
+							}}
+						/>
+					</PaginationItem>
+				</PaginationContent>
+			</Pagination>
+			<div className="hidden sm:block sm:w-[120px]" aria-hidden />
+		</div>
 	)
 }
 
@@ -561,13 +659,25 @@ export function SecretaryRequestsContent() {
 					</TabsTrigger>
 				</TabsList>
 				<TabsContent value="appointments" className="mt-4">
-					<AppointmentsTable rows={appointments.data ?? []} loading={appointments.isPending} />
+					<AppointmentsTable
+						key={`appointments-${enpFilter}`}
+						rows={appointments.data ?? []}
+						loading={appointments.isPending}
+					/>
 				</TabsContent>
 				<TabsContent value="reviews" className="mt-4">
-					<DocumentReviewsTable rows={reviews.data ?? []} loading={reviews.isPending} />
+					<DocumentReviewsTable
+						key={`reviews-${enpFilter}`}
+						rows={reviews.data ?? []}
+						loading={reviews.isPending}
+					/>
 				</TabsContent>
 				<TabsContent value="quicksign" className="mt-4">
-					<QuicksignTable rows={quicksign.data ?? []} loading={quicksign.isPending} />
+					<QuicksignTable
+						key={`quicksign-${enpFilter}`}
+						rows={quicksign.data ?? []}
+						loading={quicksign.isPending}
+					/>
 				</TabsContent>
 			</Tabs>
 		</div>
@@ -581,6 +691,8 @@ function AppointmentsTable({
 	rows: SecretaryAppointmentRow[]
 	loading: boolean
 }) {
+	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
+
 	return (
 		<Card>
 			<CardHeader>
@@ -604,7 +716,7 @@ function AppointmentsTable({
 							<EmptyRow columns={6} label="No appointments." />
 						) : null}
 						{!loading &&
-							rows.map(row => (
+							pagination.pagedRows.map(row => (
 								<TableRow key={row.id}>
 									<TableCell className="font-medium">{row.title}</TableCell>
 									<TableCell>{row.enpName}</TableCell>
@@ -620,6 +732,15 @@ function AppointmentsTable({
 							))}
 					</TableBody>
 				</Table>
+				{!loading ? (
+					<SecretaryPagination
+						page={pagination.page}
+						pageSize={pagination.pageSize}
+						totalItems={pagination.totalItems}
+						totalPages={pagination.totalPages}
+						onPageChange={pagination.setPage}
+					/>
+				) : null}
 			</CardContent>
 		</Card>
 	)
@@ -636,6 +757,7 @@ function DocumentReviewsTable({
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
 
 	async function viewFile(fileObjectId: string) {
 		setFileBusy({ id: fileObjectId, action: "view" })
@@ -683,7 +805,7 @@ function DocumentReviewsTable({
 							<EmptyRow columns={7} label="No review requests." />
 						) : null}
 						{!loading &&
-							rows.map(row => (
+							pagination.pagedRows.map(row => (
 								<TableRow key={row.id}>
 									<TableCell className="font-medium">{row.title}</TableCell>
 									<TableCell>{row.enpName ?? "-"}</TableCell>
@@ -707,6 +829,15 @@ function DocumentReviewsTable({
 							))}
 					</TableBody>
 				</Table>
+				{!loading ? (
+					<SecretaryPagination
+						page={pagination.page}
+						pageSize={pagination.pageSize}
+						totalItems={pagination.totalItems}
+						totalPages={pagination.totalPages}
+						onPageChange={pagination.setPage}
+					/>
+				) : null}
 			</CardContent>
 		</Card>
 	)
@@ -780,6 +911,8 @@ function SecretaryReviewFiles({
 }
 
 function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; loading: boolean }) {
+	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
+
 	return (
 		<Card>
 			<CardHeader>
@@ -802,7 +935,7 @@ function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; load
 							<EmptyRow columns={5} label="No QuickSign projects." />
 						) : null}
 						{!loading &&
-							rows.map(row => (
+							pagination.pagedRows.map(row => (
 								<TableRow key={row.id}>
 									<TableCell className="font-medium">{row.title}</TableCell>
 									<TableCell>{row.enpName}</TableCell>
@@ -817,6 +950,15 @@ function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; load
 							))}
 					</TableBody>
 				</Table>
+				{!loading ? (
+					<SecretaryPagination
+						page={pagination.page}
+						pageSize={pagination.pageSize}
+						totalItems={pagination.totalItems}
+						totalPages={pagination.totalPages}
+						onPageChange={pagination.setPage}
+					/>
+				) : null}
 			</CardContent>
 		</Card>
 	)
@@ -858,9 +1000,11 @@ function SimpleRowsPage({
 	title: string
 	description: string
 	loading: boolean
-	rows: SecretaryEnbAccessRow[] | SecretaryRegistryActRow[]
+	rows: Array<SecretaryEnbAccessRow | SecretaryRegistryActRow>
 	kind: "enb" | "registry"
 }) {
+	const pagination = usePaginatedRows(rows, SECRETARY_TABLE_PAGE_SIZE)
+
 	return (
 		<div className="space-y-6">
 			<PageHeader title={title} description={description} />
@@ -879,34 +1023,48 @@ function SimpleRowsPage({
 							{loading ? <LoadingRows columns={4} /> : null}
 							{!loading && rows.length === 0 ? <EmptyRow columns={4} label="No records." /> : null}
 							{!loading &&
-								rows.map(row => (
+								pagination.pagedRows.map(row => (
 									<TableRow key={row.id}>
 										<TableCell className="font-medium">
-											{kind === "enb"
-												? (row as SecretaryEnbAccessRow).requesterName
-												: (row as SecretaryRegistryActRow).title}
+											{kind === "enb" && "requesterName" in row ? row.requesterName : null}
+											{kind === "registry" && "title" in row ? row.title : null}
 										</TableCell>
 										<TableCell>{row.enpName}</TableCell>
 										<TableCell>
 											<StatusBadge
 												value={
-													kind === "enb"
-														? (row as SecretaryEnbAccessRow).outcome
-														: (row as SecretaryRegistryActRow).scStatus
+													kind === "enb" && "outcome" in row
+														? row.outcome
+														: "scStatus" in row
+															? row.scStatus
+															: "unknown"
 												}
 											/>
 										</TableCell>
 										<TableCell>
 											{formatDate(
-												kind === "enb"
-													? (row as SecretaryEnbAccessRow).requestedAt
-													: (row as SecretaryRegistryActRow).executedAt
+												kind === "enb" && "requestedAt" in row
+													? row.requestedAt
+													: "executedAt" in row
+														? row.executedAt
+														: null
 											)}
 										</TableCell>
 									</TableRow>
 								))}
 						</TableBody>
 					</Table>
+					{!loading ? (
+						<div className="px-6 pb-4">
+							<SecretaryPagination
+								page={pagination.page}
+								pageSize={pagination.pageSize}
+								totalItems={pagination.totalItems}
+								totalPages={pagination.totalPages}
+								onPageChange={pagination.setPage}
+							/>
+						</div>
+					) : null}
 				</CardContent>
 			</Card>
 		</div>
@@ -916,6 +1074,9 @@ function SimpleRowsPage({
 export function SecretaryReportsContent() {
 	const report = useSecretaryReportsQuery()
 	const data = report.data
+	const volumeRows = data?.volumeByEnp ?? []
+	const volumePagination = usePaginatedRows(volumeRows, SECRETARY_REPORT_PAGE_SIZE)
+
 	return (
 		<div className="space-y-6">
 			<PageHeader
@@ -936,25 +1097,49 @@ export function SecretaryReportsContent() {
 								<TableHead>QuickSign</TableHead>
 								<TableHead>Registry</TableHead>
 								<TableHead>ENB</TableHead>
+								<TableHead className="text-right">Reports</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
-							{report.isPending ? <LoadingRows columns={6} /> : null}
+							{report.isPending ? <LoadingRows columns={7} /> : null}
 							{!report.isPending && !data?.volumeByEnp.length ? (
-								<EmptyRow columns={6} label="No report data." />
+								<EmptyRow columns={7} label="No report data." />
 							) : null}
-							{data?.volumeByEnp.map(row => (
-								<TableRow key={row.enpUserId}>
-									<TableCell className="font-medium">{row.enpName}</TableCell>
-									<TableCell>{row.appointments}</TableCell>
-									<TableCell>{row.documentReviews}</TableCell>
-									<TableCell>{row.quicksignProjects}</TableCell>
-									<TableCell>{row.registryActs}</TableCell>
-									<TableCell>{row.enbAccessRequests}</TableCell>
-								</TableRow>
-							))}
+							{!report.isPending &&
+								volumePagination.pagedRows.map(row => (
+									<TableRow key={row.enpUserId}>
+										<TableCell className="font-medium">{row.enpName}</TableCell>
+										<TableCell>{row.appointments}</TableCell>
+										<TableCell>{row.documentReviews}</TableCell>
+										<TableCell>{row.quicksignProjects}</TableCell>
+										<TableCell>{row.registryActs}</TableCell>
+										<TableCell>{row.enbAccessRequests}</TableCell>
+										<TableCell className="text-right">
+											<Link
+												href={`/secretary/reports/${row.enpUserId}` as Route}
+												className={cn(
+													buttonVariants({ variant: "outline", size: "icon-sm" }),
+													"inline-flex"
+												)}
+												aria-label={`Open ${row.enpName} reports`}
+												title="Open reports"
+											>
+												<HugeiconsIcon icon={Chart01Icon} className="size-3.5" strokeWidth={2} />
+											</Link>
+										</TableCell>
+									</TableRow>
+								))}
 						</TableBody>
 					</Table>
+					{!report.isPending ? (
+						<SecretaryPagination
+							page={volumePagination.page}
+							pageSize={volumePagination.pageSize}
+							totalItems={volumePagination.totalItems}
+							totalPages={volumePagination.totalPages}
+							onPageChange={volumePagination.setPage}
+						/>
+					) : null}
 				</CardContent>
 			</Card>
 			<Card>
@@ -973,6 +1158,108 @@ export function SecretaryReportsContent() {
 							</div>
 						))}
 					</div>
+				</CardContent>
+			</Card>
+		</div>
+	)
+}
+
+export function SecretaryEnpReportsContent({ enpUserId }: { enpUserId: string }) {
+	const report = useSecretaryReportsQuery({ enpUserId })
+	const volumeRow = report.data?.volumeByEnp[0]
+	const totalRequests = volumeRow
+		? volumeRow.appointments +
+			volumeRow.documentReviews +
+			volumeRow.quicksignProjects +
+			volumeRow.registryActs +
+			volumeRow.enbAccessRequests
+		: 0
+
+	return (
+		<div className="space-y-6">
+			<PageHeader
+				title={volumeRow?.enpName ? `${volumeRow.enpName} Reports` : "ENP Reports"}
+				description="Activity volume and status summaries for this assigned ENP."
+				actions={
+					<Link
+						href={"/secretary/reports" as Route}
+						className={buttonVariants({ variant: "outline", size: "sm" })}
+					>
+						Back to reports
+					</Link>
+				}
+			/>
+
+			<div className="grid auto-rows-fr gap-4 md:grid-cols-3">
+				<SecretaryMetricCard
+					label="Total activity"
+					value={report.isPending ? undefined : totalRequests}
+					subtitle={`${volumeRow?.appointments ?? 0} appointments, ${volumeRow?.documentReviews ?? 0} reviews, ${volumeRow?.quicksignProjects ?? 0} QuickSign`}
+					icon={Chart01Icon}
+				/>
+				<SecretaryMetricCard
+					label="Registry acts"
+					value={report.isPending ? undefined : (volumeRow?.registryActs ?? 0)}
+					subtitle="Notarial book entries recorded for this ENP."
+					icon={BookOpen01Icon}
+					tone={(volumeRow?.registryActs ?? 0) > 0 ? "success" : "neutral"}
+				/>
+				<SecretaryMetricCard
+					label="ENB access"
+					value={report.isPending ? undefined : (volumeRow?.enbAccessRequests ?? 0)}
+					subtitle="Inspect, copy, disposal, and certified true copy requests."
+					icon={File01Icon}
+					tone={(volumeRow?.enbAccessRequests ?? 0) > 0 ? "warning" : "neutral"}
+				/>
+			</div>
+
+			<div className="grid gap-4 xl:grid-cols-2">
+				<SecretaryChartCard
+					title="Request Volume"
+					description="Scoped request mix for this ENP."
+					icon={Chart01Icon}
+					loading={report.isPending}
+				>
+					<VolumeByEnpChart rows={report.data?.volumeByEnp ?? []} />
+				</SecretaryChartCard>
+				<SecretaryChartCard
+					title="Status Breakdown"
+					description="Current status distribution for this ENP."
+					icon={File01Icon}
+					loading={report.isPending}
+				>
+					<StatusBreakdownChart rows={report.data?.statusCounts ?? []} />
+				</SecretaryChartCard>
+			</div>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>Status Counts</CardTitle>
+				</CardHeader>
+				<CardContent>
+					{report.isPending ? (
+						<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+							{[0, 1, 2].map(item => (
+								<Skeleton key={item} className="h-24 rounded-md" />
+							))}
+						</div>
+					) : report.data?.statusCounts.length ? (
+						<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+							{report.data.statusCounts.map(row => (
+								<div key={`${row.group}:${row.status}`} className="rounded-md border p-3">
+									<p className="text-muted-foreground text-xs">{row.group}</p>
+									<p className="mt-1 text-sm font-medium capitalize">
+										{row.status.replaceAll("_", " ")}
+									</p>
+									<p className="mt-2 text-xl font-semibold">{row.count}</p>
+								</div>
+							))}
+						</div>
+					) : (
+						<p className="text-muted-foreground py-8 text-center text-sm">
+							No status activity for this ENP.
+						</p>
+					)}
 				</CardContent>
 			</Card>
 		</div>
