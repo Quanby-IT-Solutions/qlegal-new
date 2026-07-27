@@ -4,15 +4,16 @@ import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
-import { normalizeQuoteProposedSlots } from "./quote-proposed-slots"
-
 export type DocumentReviewQuoteFinalizeEmitter = (
 	clientUserId: string,
 	enpUserId: string | null,
 	payload: { reviewRequestId: string; status: "approved"; appointmentId?: string }
 ) => void
 
-/** REN only: after staging quote appointment confirms, mark the review approved. */
+/**
+ * REN only: after staging quote appointment confirms, mark the review approved.
+ * Instant booking — no timeslot lock required; meeting is ready as soon as payment succeeds.
+ */
 export async function tryFinalizeDocumentReviewAfterQuotePayment(
 	appointmentId: string,
 	emitUpdated: DocumentReviewQuoteFinalizeEmitter
@@ -37,19 +38,13 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 	if (!apt || apt.status !== "confirmed") return false
 	if (review.sessionMode !== "remote") return false
 
-	/** Multi-slot quotes need the client's chosen time locked (`quoteScheduledAt`) before auto-approve. */
-	const offered = normalizeQuoteProposedSlots(review.quoteProposedSlots)
-	if (offered.length > 1 && !review.quoteScheduledAt) {
-		return false
-	}
-
 	const now = new Date()
-	if (review.quoteScheduledAt) {
-		await db
-			.update(appointments)
-			.set({ scheduledAt: review.quoteScheduledAt, updatedAt: now })
-			.where(eq(appointments.id, appointmentId))
-	}
+	const scheduledAt = review.quoteScheduledAt ?? now
+
+	await db
+		.update(appointments)
+		.set({ scheduledAt, canStart: true, updatedAt: now })
+		.where(eq(appointments.id, appointmentId))
 
 	await db
 		.update(documentReviewRequests)
@@ -57,6 +52,7 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 			status: "approved",
 			approvedPath: "meeting",
 			approvedAppointmentId: appointmentId,
+			quoteScheduledAt: scheduledAt,
 			respondedAt: now,
 			updatedAt: now,
 		})

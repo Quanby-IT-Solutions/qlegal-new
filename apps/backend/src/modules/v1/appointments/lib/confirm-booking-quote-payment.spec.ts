@@ -1,18 +1,14 @@
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./confirm-booking-quote-payment"
 
-jest.mock("@/config/env.config", () => ({
-	env: {
-		APPOINTMENT_SESSION_LEAD_MINUTES: 15,
-	},
-}))
-
 jest.mock("@repo/db/schema", () => ({
 	appointments: { id: "id", status: "status" },
+	documentReviewRequests: { quoteAppointmentId: "quoteAppointmentId" },
 }))
 
 const selectLimit = jest.fn()
 const updateSet = jest.fn()
 const updateWhere = jest.fn()
+let updateCall = 0
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -26,6 +22,7 @@ jest.mock("@/common/database/database.client", () => ({
 		update: jest.fn(() => ({
 			set: (...args: unknown[]) => {
 				updateSet(...args)
+				updateCall += 1
 				return { where: updateWhere }
 			},
 		})),
@@ -49,6 +46,7 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		updateCall = 0
 		updateWhere.mockResolvedValue(undefined)
 	})
 
@@ -72,7 +70,7 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 		expect(emitUpdated).not.toHaveBeenCalled()
 	})
 
-	it("confirms quote_sent appointments and emits update", async () => {
+	it("confirms quote_sent appointments instantly and emits update", async () => {
 		selectLimit.mockResolvedValue([createQuoteSentRow()])
 
 		await expect(
@@ -84,7 +82,8 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 				status: "confirmed",
 				bookingPaymentMethod: "online",
 				confirmedAt: expect.any(Date),
-				canStart: expect.any(Boolean),
+				scheduledAt: expect.any(Date),
+				canStart: true,
 				updatedAt: expect.any(Date),
 			})
 		)
@@ -92,25 +91,7 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 		expect(emitUpdated).toHaveBeenCalledWith("client-1", "enp-1")
 	})
 
-	it("sets canStart true when now is within the lead window", async () => {
-		const now = new Date("2030-06-25T09:50:00.000Z")
-		jest.useFakeTimers()
-		jest.setSystemTime(now)
-
-		selectLimit.mockResolvedValue([
-			createQuoteSentRow({
-				scheduledAt: new Date("2030-06-25T10:00:00.000Z"),
-				durationMinutes: 60,
-			}),
-		])
-
-		await tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
-
-		expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ canStart: true }))
-		jest.useRealTimers()
-	})
-
-	it("sets canStart false when now is before the lead window", async () => {
+	it("always sets canStart true for instant booking", async () => {
 		const now = new Date("2030-06-25T09:00:00.000Z")
 		jest.useFakeTimers()
 		jest.setSystemTime(now)
@@ -124,25 +105,12 @@ describe("tryConfirmAppointmentAfterOnlineBookingPayment", () => {
 
 		await tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
 
-		expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ canStart: false }))
-		jest.useRealTimers()
-	})
-
-	it("sets canStart false when the session window has already ended", async () => {
-		const now = new Date("2030-06-25T11:30:00.000Z")
-		jest.useFakeTimers()
-		jest.setSystemTime(now)
-
-		selectLimit.mockResolvedValue([
-			createQuoteSentRow({
-				scheduledAt: new Date("2030-06-25T10:00:00.000Z"),
-				durationMinutes: 60,
-			}),
-		])
-
-		await tryConfirmAppointmentAfterOnlineBookingPayment("apt-1", emitUpdated)
-
-		expect(updateSet).toHaveBeenCalledWith(expect.objectContaining({ canStart: false }))
+		expect(updateSet).toHaveBeenCalledWith(
+			expect.objectContaining({
+				canStart: true,
+				scheduledAt: now,
+			})
+		)
 		jest.useRealTimers()
 	})
 })

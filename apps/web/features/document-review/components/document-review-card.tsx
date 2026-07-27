@@ -479,26 +479,17 @@ export function DocumentReviewCard({
 				{r.status === "quote_sent" && (
 					<ReviewCallout className="border-border bg-muted/30">
 						<p className="font-medium">
-							{isEnp ? "Awaiting client acceptance" : "Quote ready for your review"}
+							{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
 						</p>
-						{r.quoteProposedSlots.length > 0 ? (
-							<div className="text-muted-foreground mt-1 space-y-1 text-sm">
-								<p>
-									{r.sessionMode === "remote" ? "Proposed meeting times:" : "Proposed visit times:"}
-								</p>
-								<ul className="list-inside list-disc">
-									{r.quoteProposedSlots.map(slot => (
-										<li key={slot}>{formatSlotIso(slot)}</li>
-									))}
-								</ul>
-							</div>
-						) : (
-							<p className="text-muted-foreground mt-0.5">
-								{r.sessionMode === "remote"
-									? "Meeting time to be coordinated after acceptance"
-									: "Visit time to be coordinated after acceptance"}
-							</p>
-						)}
+						<p className="text-muted-foreground mt-0.5">
+							{r.sessionMode === "remote"
+								? isEnp
+									? "The encrypted meeting is created as soon as the client pays."
+									: "Pay to start your encrypted meeting immediately — no scheduling step."
+								: isEnp
+									? "The visit is confirmed as soon as the client pays."
+									: "Pay to confirm your visit immediately — no scheduling step."}
+						</p>
 						{r.quoteNotes ? (
 							<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">{r.quoteNotes}</p>
 						) : null}
@@ -511,12 +502,12 @@ export function DocumentReviewCard({
 					r.approvedAppointmentId && (
 						<ReviewCallout className="border-primary/20 bg-primary/5">
 							<p className="font-medium">
-								{isEnp ? "REN meeting scheduled" : "Your REN meeting is scheduled"}
+								{isEnp ? "REN meeting ready" : "Your REN meeting is ready"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{r.quoteScheduledAt
-									? formatSlotIso(r.quoteScheduledAt)
-									: "Check Appointments for the session time"}
+									? `Ready since ${formatSlotIso(r.quoteScheduledAt)}`
+									: "Check Appointments to join the session"}
 							</p>
 						</ReviewCallout>
 					)}

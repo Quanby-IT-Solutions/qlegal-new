@@ -126,8 +126,8 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 					<div>
 						<Label className="text-sm">Preferred time slots (optional)</Label>
 						<p className="text-muted-foreground text-xs">
-							Suggest up to {MAX_PROPOSED_SLOTS} times the notary can pick from. They may also
-							propose a different time when approving.
+							Suggest up to {MAX_PROPOSED_SLOTS} times as a note for your notary. The meeting or
+							visit starts as soon as you pay the quote — no separate scheduling step.
 						</p>
 					</div>
 					<Button
@@ -143,7 +143,7 @@ export function DetailsStep({ value, onChange }: DetailsStepProps) {
 
 				{value.slots.length === 0 ? (
 					<div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">
-						No preferred times — the notary will pick a time when approving.
+						No preferred times — your session starts when you pay the quote.
 					</div>
 				) : (
 					<div className="space-y-2">
