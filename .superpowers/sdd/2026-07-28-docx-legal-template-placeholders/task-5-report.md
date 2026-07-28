@@ -69,3 +69,29 @@ Completed.
 ## Concerns
 
 None. Deployment environments must provide LibreOffice (or configure `LIBREOFFICE_BIN` to its executable path) for PDF export; DOCX export does not require it.
+
+## Fix Round 1
+
+### Findings Addressed
+
+- The render controller previously parsed `{ formId, ...bodyRecord }`, allowing a request-body `formId` to replace the route parameter. The parse input is now `{ ...bodyRecord, formId }`, making the route parameter authoritative.
+- Added a controller regression test that sends different path and body form IDs and verifies the service receives the path form ID.
+- Reverted the Task 5 change to `packages/contracts/src/index.ts`. The backend now imports the already-built legal-template schema module directly from `@repo/contracts/dist/modules/v1/legal-templates/legal-templates.schema.js`, keeping the contracts package public entrypoint unchanged. The contracts package already must be built for the backend's existing `@repo/contracts` dependency, so this does not introduce an additional runtime build requirement.
+
+### Fix Verification
+
+- TDD red run:
+  - `pnpm --filter @repo/backend test -- legal-templates.controller`
+  - Failed as expected: a body form ID was passed to `prepareRenderedDocument` instead of the path form ID.
+- Final commands:
+  - `pnpm --filter @repo/backend test -- legal-templates document-conversion`
+    - Passed: 4 suites, 35 tests.
+  - `pnpm --filter @repo/backend typecheck`
+    - Passed.
+
+### Fix File Scope
+
+- Modified `apps/backend/src/modules/v1/legal-templates/legal-templates.controller.ts`.
+- Modified `apps/backend/src/modules/v1/legal-templates/legal-templates.controller.spec.ts`.
+- Appended this Task 5 report.
+- Restored `packages/contracts/src/index.ts` to its pre-Task 5 content; the resulting branch has no net source change in that file.

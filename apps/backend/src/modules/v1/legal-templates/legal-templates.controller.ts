@@ -4,7 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Response } from "express"
 
-import { LegalTemplateRenderRequestSchema } from "@repo/contracts"
+import { LegalTemplateRenderRequestSchema } from "@repo/contracts/dist/modules/v1/legal-templates/legal-templates.schema.js"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -47,7 +47,7 @@ export class LegalTemplatesController {
 		const bodyRecord = body && typeof body === "object" ? body : {}
 		let input: { formId: string; format: "docx" | "pdf"; values: Record<string, unknown> }
 		try {
-			input = LegalTemplateRenderRequestSchema.parse({ formId, ...bodyRecord })
+			input = LegalTemplateRenderRequestSchema.parse({ ...bodyRecord, formId })
 		} catch {
 			throw new BadRequestException("Invalid legal template render request")
 		}

@@ -25,7 +25,7 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 	Session: () => () => undefined,
 }))
 
-jest.mock("@repo/contracts", () => {
+jest.mock("@repo/contracts/dist/modules/v1/legal-templates/legal-templates.schema.js", () => {
 	const { z } = jest.requireActual<typeof import("zod")>("zod")
 	return {
 		LegalTemplateRenderRequestSchema: z.object({
@@ -299,6 +299,31 @@ describe("LegalTemplatesController", () => {
 			`attachment; filename="${rendered.fileName}"`
 		)
 		expect(response.send).toHaveBeenCalledWith(rendered.buffer)
+	})
+
+	it("uses the route form id when the request body includes a different form id", async () => {
+		const response = { send: jest.fn(), setHeader: jest.fn() }
+		service.prepareRenderedDocument.mockResolvedValue({
+			buffer: Buffer.from("rendered-docx"),
+			mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			fileName: "Affidavit_of_Loss-2026-07-28.docx",
+		})
+
+		await controller.renderForm(
+			"550e8400-e29b-41d4-a716-446655440001",
+			{
+				formId: "550e8400-e29b-41d4-a716-446655440002",
+				format: "docx",
+				values: { client_name: "Ada" },
+			},
+			session as never,
+			response as never
+		)
+
+		expect(service.prepareRenderedDocument).toHaveBeenCalledWith(
+			expect.objectContaining({ formId: "550e8400-e29b-41d4-a716-446655440001" }),
+			expect.anything()
+		)
 	})
 
 	it("rejects invalid render bodies before calling the service", async () => {
