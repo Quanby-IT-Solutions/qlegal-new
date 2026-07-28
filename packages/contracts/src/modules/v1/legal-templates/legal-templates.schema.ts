@@ -94,12 +94,10 @@ export const DeleteLegalTemplateUploadResultSchema = z.object({
 	formId: z.string().min(1),
 })
 
-export type DeleteLegalTemplateUploadResult = z.infer<
-	typeof DeleteLegalTemplateUploadResultSchema
->
+export type DeleteLegalTemplateUploadResult = z.infer<typeof DeleteLegalTemplateUploadResultSchema>
 
 export const GetLegalTemplateUploadAccessInputSchema = z.object({
-	formId: z.string().min(1),
+	uploadId: z.string().min(1),
 })
 
 export type GetLegalTemplateUploadAccessInput = z.infer<
@@ -107,6 +105,7 @@ export type GetLegalTemplateUploadAccessInput = z.infer<
 >
 
 export const LegalTemplateUploadAccessSchema = z.object({
+	uploadId: z.string().min(1),
 	formId: z.string().min(1),
 	fileObjectId: z.string().min(1),
 	accessUrl: z.url(),

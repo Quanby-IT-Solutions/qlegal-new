@@ -46,6 +46,7 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		transaction: jest.fn(),
 	},
 }))
 
@@ -135,9 +136,9 @@ describe("LegalTemplatesController", () => {
 		})
 	})
 
-	it("delegates delete and access by form id", async () => {
+	it("delegates delete by form id and access by upload id", async () => {
 		service.deleteUpload.mockResolvedValue({ success: true, formId: "form-id" })
-		service.getUploadAccess.mockResolvedValue({ formId: "form-id" })
+		service.getUploadAccess.mockResolvedValue({ uploadId: "upload-id", formId: "form-id" })
 
 		const deleteHandler = (await controller.deleteUpload(
 			session as never
@@ -150,7 +151,8 @@ describe("LegalTemplatesController", () => {
 			success: true,
 			formId: "form-id",
 		})
-		await expect(accessHandler({ input: { formId: "form-id" } })).resolves.toEqual({
+		await expect(accessHandler({ input: { uploadId: "upload-id" } })).resolves.toEqual({
+			uploadId: "upload-id",
 			formId: "form-id",
 		})
 		expect(service.deleteUpload).toHaveBeenCalledWith({
@@ -159,7 +161,7 @@ describe("LegalTemplatesController", () => {
 		})
 		expect(service.getUploadAccess).toHaveBeenCalledWith({
 			userId: "enp-user-id",
-			formId: "form-id",
+			uploadId: "upload-id",
 		})
 	})
 })

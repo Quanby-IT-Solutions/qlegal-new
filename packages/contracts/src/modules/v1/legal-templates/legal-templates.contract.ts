@@ -58,7 +58,7 @@ export const legalTemplatesContract = {
 	getUploadAccess: oc
 		.route({
 			method: "GET",
-			path: "/legal-templates/uploads/{formId}/access",
+			path: "/legal-templates/uploads/{uploadId}/access",
 			summary: "Get private file access for an uploaded legal template form",
 			tags: ["Legal Templates"],
 		})

@@ -52,7 +52,7 @@ export class LegalTemplatesController {
 		return implement(v1.legalTemplates.getUploadAccess).handler(async ({ input }) => {
 			const userId = session.user?.id
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.getUploadAccess({ userId, formId: input.formId })
+			return this.service.getUploadAccess({ userId, uploadId: input.uploadId })
 		})
 	}
 

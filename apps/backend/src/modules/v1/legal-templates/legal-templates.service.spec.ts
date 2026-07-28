@@ -26,6 +26,7 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		transaction: jest.fn(),
 	},
 }))
 
@@ -82,6 +83,7 @@ describe("LegalTemplatesService", () => {
 		select: jest.Mock
 		insert: jest.Mock
 		update: jest.Mock
+		transaction: jest.Mock
 	}
 	const filesService = {
 		getSignedDownloadUrlById: jest.fn(),
@@ -91,6 +93,9 @@ describe("LegalTemplatesService", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
+			callback(mockDb)
+		)
 		service = new LegalTemplatesService(filesService as unknown as FilesService)
 	})
 
@@ -239,6 +244,32 @@ describe("LegalTemplatesService", () => {
 		).rejects.toThrow(ForbiddenException)
 	})
 
+	it("creates custom forms and uploads in one transaction", async () => {
+		const form = makeForm({ builtInTemplateId: null, name: "Lease Addendum" })
+		const upload = makeUpload({ formId: "form-id", originalFileName: "lease-addendum.pdf" })
+		const file = makeFile()
+		enqueueSelectLimit([{ userId: "enp-a" }])
+		enqueueSelectLimit([file])
+		enqueueInsert(form)
+		enqueueInsert(upload)
+
+		const result = await service.createCustomForm({
+			userId: "enp-a",
+			name: "Lease Addendum",
+			fileObjectId: "file-id",
+			originalFileName: "lease-addendum.pdf",
+		})
+
+		expect(result).toMatchObject({
+			id: "form-id",
+			source: "custom",
+			fileObjectId: "file-id",
+			fileName: "lease-addendum.pdf",
+		})
+		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+		expect(mockDb.insert).toHaveBeenCalledTimes(2)
+	})
+
 	it("registers a built-in upload for the owning ENP file", async () => {
 		const form = makeForm()
 		const upload = makeUpload()
@@ -264,6 +295,7 @@ describe("LegalTemplatesService", () => {
 			fileObjectId: "file-id",
 			fileName: "custom-affidavit.pdf",
 		})
+		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
 		expect(mockDb.insert).toHaveBeenCalledTimes(2)
 		expect(mockDb.update).toHaveBeenCalledTimes(1)
 	})
@@ -276,6 +308,7 @@ describe("LegalTemplatesService", () => {
 		const result = await service.deleteUpload({ userId: "enp-a", formId: "form-id" })
 
 		expect(result).toEqual({ success: true, formId: "form-id" })
+		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
 		expect(mockDb.update).toHaveBeenCalledTimes(1)
 	})
 
@@ -291,10 +324,11 @@ describe("LegalTemplatesService", () => {
 				formId: "custom-form",
 			}
 		)
+		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
 		expect(mockDb.update).toHaveBeenCalledTimes(2)
 	})
 
-	it("returns private upload access only for an owned active form", async () => {
+	it("returns private upload access only for an owned active upload", async () => {
 		jest.useFakeTimers().setSystemTime(NOW)
 		filesService.getSignedDownloadUrlById.mockResolvedValue({
 			url: "https://files.example.test/template.pdf",
@@ -303,15 +337,17 @@ describe("LegalTemplatesService", () => {
 		enqueueSelectLimit([{ userId: "enp-a" }])
 		enqueueJoinedWhere([
 			{
+				uploadId: "upload-id",
 				formId: "form-id",
 				enpUserId: "enp-a",
 				fileObjectId: "file-id",
 			},
 		])
 
-		const access = await service.getUploadAccess({ userId: "enp-a", formId: "form-id" })
+		const access = await service.getUploadAccess({ userId: "enp-a", uploadId: "upload-id" })
 
 		expect(access).toEqual({
+			uploadId: "upload-id",
 			formId: "form-id",
 			fileObjectId: "file-id",
 			accessUrl: "https://files.example.test/template.pdf",
@@ -325,8 +361,8 @@ describe("LegalTemplatesService", () => {
 		enqueueSelectLimit([{ userId: "enp-b" }])
 		enqueueJoinedWhere([])
 
-		await expect(service.getUploadAccess({ userId: "enp-b", formId: "form-a" })).rejects.toThrow(
-			NotFoundException
-		)
+		await expect(
+			service.getUploadAccess({ userId: "enp-b", uploadId: "upload-a" })
+		).rejects.toThrow(NotFoundException)
 	})
 })

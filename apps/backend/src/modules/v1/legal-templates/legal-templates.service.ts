@@ -19,6 +19,7 @@ type BuiltInTemplateId = NonNullable<LegalTemplateForm["templateId"]>
 type ListFormsInput = V1Inputs["legalTemplates"]["listForms"]
 type CreateCustomFormInput = V1Inputs["legalTemplates"]["createCustomForm"]
 type RegisterUploadInput = V1Inputs["legalTemplates"]["registerUpload"]
+type LegalTemplatesDb = Pick<typeof db, "select" | "insert" | "update">
 
 const DEFAULT_FORM_DATE = "2026-07-28T00:00:00.000Z"
 const UPLOAD_ACCESS_EXPIRES_SECONDS = 10 * 60
@@ -281,30 +282,34 @@ export class LegalTemplatesService {
 		await this.assertEnp(userId)
 		const file = await this.assertOwnedLegalTemplateFile({ userId, fileObjectId })
 		const now = new Date()
-		const [form] = await db
-			.insert(legalTemplateForms)
-			.values({
-				enpUserId: userId,
-				name,
-				description: description ?? null,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!form) throw new Error("Failed to create legal template form")
+		const { form, upload } = await db.transaction(async tx => {
+			const [createdForm] = await tx
+				.insert(legalTemplateForms)
+				.values({
+					enpUserId: userId,
+					name,
+					description: description ?? null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!createdForm) throw new Error("Failed to create legal template form")
 
-		const [upload] = await db
-			.insert(legalTemplateUploads)
-			.values({
-				formId: form.id,
-				enpUserId: userId,
-				fileObjectId,
-				originalFileName,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!upload) throw new Error("Failed to register legal template upload")
+			const [createdUpload] = await tx
+				.insert(legalTemplateUploads)
+				.values({
+					formId: createdForm.id,
+					enpUserId: userId,
+					fileObjectId,
+					originalFileName,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!createdUpload) throw new Error("Failed to register legal template upload")
+
+			return { form: createdForm, upload: createdUpload }
+		})
 
 		return this.mapUploadForm({ form, upload, file, source: "custom" })
 	}
@@ -328,101 +333,108 @@ export class LegalTemplatesService {
 		const file = await this.assertOwnedLegalTemplateFile({ userId, fileObjectId })
 		const builtIn = BUILT_IN_FORMS.find(form => form.templateId === builtInTemplateId)
 		const now = new Date()
-		let [form] = await db
-			.select()
-			.from(legalTemplateForms)
-			.where(
-				and(
-					eq(legalTemplateForms.enpUserId, userId),
-					eq(legalTemplateForms.builtInTemplateId, builtInTemplateId),
-					isNull(legalTemplateForms.deletedAt)
+		const { form, upload } = await db.transaction(async tx => {
+			let [resolvedForm] = await tx
+				.select()
+				.from(legalTemplateForms)
+				.where(
+					and(
+						eq(legalTemplateForms.enpUserId, userId),
+						eq(legalTemplateForms.builtInTemplateId, builtInTemplateId),
+						isNull(legalTemplateForms.deletedAt)
+					)
 				)
-			)
-			.limit(1)
+				.limit(1)
 
-		if (!form) {
-			;[form] = await db
-				.insert(legalTemplateForms)
+			if (!resolvedForm) {
+				;[resolvedForm] = await tx
+					.insert(legalTemplateForms)
+					.values({
+						enpUserId: userId,
+						builtInTemplateId,
+						name: name ?? builtIn?.title ?? builtInTemplateId,
+						description: description ?? builtIn?.description ?? null,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
+			} else {
+				;[resolvedForm] = await tx
+					.update(legalTemplateForms)
+					.set({
+						name: name ?? resolvedForm.name,
+						description: description ?? resolvedForm.description,
+						status: "active",
+						updatedAt: now,
+					})
+					.where(eq(legalTemplateForms.id, resolvedForm.id))
+					.returning()
+			}
+			if (!resolvedForm) throw new Error("Failed to resolve legal template form")
+
+			await tx
+				.update(legalTemplateUploads)
+				.set({ isActive: false, deletedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(legalTemplateUploads.formId, resolvedForm.id),
+						eq(legalTemplateUploads.isActive, true),
+						isNull(legalTemplateUploads.deletedAt)
+					)
+				)
+
+			const [createdUpload] = await tx
+				.insert(legalTemplateUploads)
 				.values({
+					formId: resolvedForm.id,
 					enpUserId: userId,
-					builtInTemplateId,
-					name: name ?? builtIn?.title ?? builtInTemplateId,
-					description: description ?? builtIn?.description ?? null,
+					fileObjectId,
+					originalFileName,
 					createdAt: now,
 					updatedAt: now,
 				})
 				.returning()
-		} else {
-			;[form] = await db
-				.update(legalTemplateForms)
-				.set({
-					name: name ?? form.name,
-					description: description ?? form.description,
-					status: "active",
-					updatedAt: now,
-				})
-				.where(eq(legalTemplateForms.id, form.id))
-				.returning()
-		}
-		if (!form) throw new Error("Failed to resolve legal template form")
+			if (!createdUpload) throw new Error("Failed to register legal template upload")
 
-		await db
-			.update(legalTemplateUploads)
-			.set({ isActive: false, deletedAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(legalTemplateUploads.formId, form.id),
-					eq(legalTemplateUploads.isActive, true),
-					isNull(legalTemplateUploads.deletedAt)
-				)
-			)
-
-		const [upload] = await db
-			.insert(legalTemplateUploads)
-			.values({
-				formId: form.id,
-				enpUserId: userId,
-				fileObjectId,
-				originalFileName,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!upload) throw new Error("Failed to register legal template upload")
+			return { form: resolvedForm, upload: createdUpload }
+		})
 
 		return this.mapUploadForm({ form, upload, file, source: "enp_upload" })
 	}
 
 	async deleteUpload({ userId, formId }: { userId: string; formId: string }) {
 		await this.assertEnp(userId)
-		const form = await this.getOwnedForm({ userId, formId })
 		const now = new Date()
-		await db
-			.update(legalTemplateUploads)
-			.set({ isActive: false, deletedAt: now, updatedAt: now })
-			.where(
-				and(
-					eq(legalTemplateUploads.formId, formId),
-					eq(legalTemplateUploads.enpUserId, userId),
-					eq(legalTemplateUploads.isActive, true),
-					isNull(legalTemplateUploads.deletedAt)
+		await db.transaction(async tx => {
+			const form = await this.getOwnedForm({ userId, formId, executor: tx })
+			await tx
+				.update(legalTemplateUploads)
+				.set({ isActive: false, deletedAt: now, updatedAt: now })
+				.where(
+					and(
+						eq(legalTemplateUploads.formId, formId),
+						eq(legalTemplateUploads.enpUserId, userId),
+						eq(legalTemplateUploads.isActive, true),
+						isNull(legalTemplateUploads.deletedAt)
+					)
 				)
-			)
 
-		if (!form.builtInTemplateId) {
-			await db
-				.update(legalTemplateForms)
-				.set({ status: "archived", deletedAt: now, updatedAt: now })
-				.where(and(eq(legalTemplateForms.id, formId), eq(legalTemplateForms.enpUserId, userId)))
-		}
+			if (!form.builtInTemplateId) {
+				await tx
+					.update(legalTemplateForms)
+					.set({ status: "archived", deletedAt: now, updatedAt: now })
+					.where(and(eq(legalTemplateForms.id, formId), eq(legalTemplateForms.enpUserId, userId)))
+			}
+		})
 
 		return { success: true, formId }
 	}
 
-	async getUploadAccess({ userId, formId }: { userId: string; formId: string }) {
+	async getUploadAccess({ userId, uploadId }: { userId: string; uploadId: string }) {
 		await this.assertEnp(userId)
 		const [row] = await db
 			.select({
+				uploadId: legalTemplateUploads.id,
 				formId: legalTemplateForms.id,
 				enpUserId: legalTemplateForms.enpUserId,
 				fileObjectId: legalTemplateUploads.fileObjectId,
@@ -431,7 +443,7 @@ export class LegalTemplatesService {
 			.innerJoin(legalTemplateUploads, eq(legalTemplateUploads.formId, legalTemplateForms.id))
 			.where(
 				and(
-					eq(legalTemplateForms.id, formId),
+					eq(legalTemplateUploads.id, uploadId),
 					eq(legalTemplateForms.enpUserId, userId),
 					eq(legalTemplateUploads.enpUserId, userId),
 					eq(legalTemplateUploads.isActive, true),
@@ -448,6 +460,7 @@ export class LegalTemplatesService {
 			UPLOAD_ACCESS_EXPIRES_SECONDS
 		)
 		return {
+			uploadId: row.uploadId,
 			formId: row.formId,
 			fileObjectId: row.fileObjectId,
 			accessUrl: signed.url,
@@ -607,8 +620,16 @@ export class LegalTemplatesService {
 		return file
 	}
 
-	private async getOwnedForm({ userId, formId }: { userId: string; formId: string }) {
-		const [form] = await db
+	private async getOwnedForm({
+		userId,
+		formId,
+		executor = db,
+	}: {
+		userId: string
+		formId: string
+		executor?: LegalTemplatesDb
+	}) {
+		const [form] = await executor
 			.select()
 			.from(legalTemplateForms)
 			.where(

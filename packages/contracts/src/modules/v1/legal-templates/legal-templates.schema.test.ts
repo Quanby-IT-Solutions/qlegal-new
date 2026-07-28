@@ -84,9 +84,9 @@ describe("LegalTemplateFormSchema", () => {
 			},
 		]
 
-		const parsed = forms.map((form) => LegalTemplateFormSchema.parse(form))
+		const parsed = forms.map(form => LegalTemplateFormSchema.parse(form))
 
-		expect(parsed.map((form) => form.source)).toEqual(["default", "enp_upload", "custom"])
+		expect(parsed.map(form => form.source)).toEqual(["default", "enp_upload", "custom"])
 		expect(parsed[0]!.templateId).toBe("affidavit-of-loss")
 		expect(parsed[1]!.fileObjectId).toBe("file-enp-affidavit-of-loss")
 		expect(parsed[2]!.templateId).toBeUndefined()
@@ -96,6 +96,7 @@ describe("LegalTemplateFormSchema", () => {
 describe("LegalTemplateUploadAccessSchema", () => {
 	it("describes private file access for uploaded forms", () => {
 		const parsed = LegalTemplateUploadAccessSchema.parse({
+			uploadId: "upload-enp-affidavit-of-loss",
 			formId: "enp-upload-affidavit-of-loss",
 			fileObjectId: "file-enp-affidavit-of-loss",
 			accessUrl: "https://files.example.test/enp-upload-affidavit-of-loss.pdf",
