@@ -16,12 +16,17 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 }))
 
 vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
+	exportCustomLegalTemplate: vi.fn(),
 	uploadLegalTemplateFile: vi.fn(),
 	useCreateCustomLegalTemplateFormMutation: () => ({
 		isPending: false,
 		mutateAsync: createCustomFormMutateAsyncMock,
 	}),
+	useLegalTemplateFieldsQuery: vi.fn(),
+	useLegalTemplateFormDraftQuery: vi.fn(),
 	useLegalTemplateFormsQuery: () => useLegalTemplateFormsQueryMock(),
+	useUpsertLegalTemplateFieldsMutation: vi.fn(),
+	useUpsertLegalTemplateFormDraftMutation: vi.fn(),
 	useLegalTemplateUploadAccessMutation: () => ({
 		isPending: false,
 		mutateAsync: getUploadAccessMutateAsyncMock,
@@ -30,6 +35,7 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 		isPending: false,
 		mutateAsync: registerUploadMutateAsyncMock,
 	}),
+	useValidateLegalTemplateUploadMutation: vi.fn(),
 }))
 
 describe("LegalTemplatesHub ENP template manager", () => {
