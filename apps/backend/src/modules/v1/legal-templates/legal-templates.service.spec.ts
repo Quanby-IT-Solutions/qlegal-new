@@ -1,6 +1,9 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
 
+import { legalTemplateFields } from "@repo/db/schema"
+
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
 import { LegalTemplatesService } from "./legal-templates.service"
@@ -16,10 +19,17 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table,
 		fileObjects: table,
 		legalTemplateDrafts: table,
+		legalTemplateFields: table,
+		legalTemplateFormDrafts: table,
 		legalTemplateForms: table,
 		legalTemplateUploads: table,
 	}
 })
+
+jest.mock("./docx-template-utils", () => ({
+	extractDocxPlaceholderKeys: jest.fn(),
+	isDocxMimeType: jest.fn(),
+}))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -56,10 +66,24 @@ function makeUpload(overrides?: Record<string, unknown>) {
 		originalFileName: "custom-affidavit.pdf",
 		version: 1,
 		isActive: true,
+		templateFormat: "unknown",
+		detectedPlaceholderKeys: [],
+		validationStatus: "pending",
+		lastValidatedAt: null,
 		createdAt: NOW,
 		updatedAt: NOW,
 		deletedAt: null,
 		...overrides,
+	}
+}
+
+function createEnpContext(userId: string): QlegalSessionContext {
+	return {
+		userId,
+		sessionId: "session-id",
+		role: "enp",
+		subOrgIds: ["sub-org-id"],
+		complianceAuditAccess: false,
 	}
 }
 
@@ -87,7 +111,10 @@ describe("LegalTemplatesService", () => {
 	}
 	const filesService = {
 		getSignedDownloadUrlById: jest.fn(),
-	} as unknown as jest.Mocked<Pick<FilesService, "getSignedDownloadUrlById">>
+		readStoredFileBuffer: jest.fn(),
+	} as unknown as jest.Mocked<
+		Pick<FilesService, "getSignedDownloadUrlById" | "readStoredFileBuffer">
+	>
 
 	let service: LegalTemplatesService
 
@@ -132,9 +159,26 @@ describe("LegalTemplatesService", () => {
 		})
 	}
 
+	function enqueueJoinedLimit(rows: unknown[]) {
+		mockDb.select.mockReturnValueOnce({
+			from: jest.fn().mockReturnValue({
+				innerJoin: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockReturnValue({
+							limit: jest.fn().mockResolvedValue(rows),
+						}),
+					}),
+				}),
+			}),
+		})
+	}
+
 	function enqueueInsert(row: unknown) {
 		mockDb.insert.mockReturnValueOnce({
 			values: jest.fn().mockReturnValue({
+				onConflictDoUpdate: jest.fn().mockReturnValue({
+					returning: jest.fn().mockResolvedValue([row]),
+				}),
 				returning: jest.fn().mockResolvedValue([row]),
 			}),
 		})
@@ -370,5 +414,91 @@ describe("LegalTemplatesService", () => {
 		await expect(
 			service.getUploadAccess({ userId: "enp-b", uploadId: "upload-a" })
 		).rejects.toThrow(NotFoundException)
+	})
+
+	it("creates default field config from detected DOCX placeholders", async () => {
+		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+			"./docx-template-utils"
+		) as {
+			extractDocxPlaceholderKeys: jest.Mock
+			isDocxMimeType: jest.Mock
+		}
+		const upload = makeUpload({
+			id: "upload-1",
+			detectedPlaceholderKeys: [],
+			lastValidatedAt: null,
+		})
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload,
+				mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			},
+		])
+		enqueueSelectWhere([])
+		enqueueUpdate()
+		enqueueInsert({ id: "field-1" })
+		isDocxMimeType.mockReturnValue(true)
+		extractDocxPlaceholderKeys.mockReturnValue(["client_name", "document_date"])
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+
+		const result = await service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
+
+		expect(result.detectedPlaceholderKeys).toEqual(["client_name", "document_date"])
+		expect(mockDb.insert.mock.calls[0]?.[0]).toBe(legalTemplateFields)
+	})
+
+	it("rejects field keys not present in the active DOCX upload", async () => {
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectLimit([
+			makeUpload({
+				formId: "form-1",
+				enpUserId: "enp-1",
+				templateFormat: "docx",
+				detectedPlaceholderKeys: ["client_name"],
+				validationStatus: "valid",
+			}),
+		])
+
+		await expect(
+			service.upsertFields(
+				{
+					formId: "form-1",
+					fields: [
+						{
+							key: "unknown_key",
+							label: "Unknown",
+							type: "text",
+							required: false,
+							options: [],
+							defaultValue: null,
+							helpText: null,
+							sortOrder: 0,
+						},
+					],
+				},
+				createEnpContext("enp-1")
+			)
+		).rejects.toThrow("Field keys must exist in the active DOCX template")
+	})
+
+	it("saves a private custom form draft for the authenticated user", async () => {
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectWhere([{ key: "client_name" }])
+		enqueueInsert({
+			id: "draft-1",
+			formId: "form-1",
+			userId: "enp-1",
+			draftData: { client_name: "Ada" },
+			updatedAt: NOW,
+			createdAt: NOW,
+		})
+
+		const result = await service.upsertFormDraft(
+			{ formId: "form-1", draftData: { client_name: "Ada" } },
+			createEnpContext("enp-1")
+		)
+
+		expect(result.draftData).toEqual({ client_name: "Ada" })
 	})
 })

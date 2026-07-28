@@ -36,6 +36,8 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table,
 		fileObjects: table,
 		legalTemplateDrafts: table,
+		legalTemplateFields: table,
+		legalTemplateFormDrafts: table,
 		legalTemplateForms: table,
 		legalTemplateUploads: table,
 	}
@@ -58,6 +60,11 @@ jest.mock("@/config/api-versions.config", () => ({
 			registerUpload: {},
 			deleteUpload: {},
 			getUploadAccess: {},
+			validateUpload: {},
+			listFields: {},
+			upsertFields: {},
+			getFormDraft: {},
+			upsertFormDraft: {},
 			getDraft: {},
 			upsertDraft: {},
 		},
@@ -65,7 +72,7 @@ jest.mock("@/config/api-versions.config", () => ({
 }))
 
 describe("LegalTemplatesController", () => {
-	type MockHandler = (args: { input: unknown }) => Promise<unknown>
+	type MockHandler = (args: { input: unknown; context?: unknown }) => Promise<unknown>
 	let controller: LegalTemplatesController
 	const service = {
 		listForms: jest.fn(),
@@ -73,6 +80,11 @@ describe("LegalTemplatesController", () => {
 		registerUploadFromContract: jest.fn(),
 		deleteUpload: jest.fn(),
 		getUploadAccess: jest.fn(),
+		validateUpload: jest.fn(),
+		listFields: jest.fn(),
+		upsertFields: jest.fn(),
+		getFormDraft: jest.fn(),
+		upsertFormDraft: jest.fn(),
 		getDraft: jest.fn(),
 		upsertDraft: jest.fn(),
 	}
@@ -163,5 +175,58 @@ describe("LegalTemplatesController", () => {
 			userId: "enp-user-id",
 			uploadId: "upload-id",
 		})
+	})
+
+	it("delegates document field and draft endpoints with the authenticated context", async () => {
+		service.validateUpload.mockResolvedValue({ uploadId: "upload-id" })
+		service.listFields.mockResolvedValue([])
+		service.upsertFields.mockResolvedValue([])
+		service.getFormDraft.mockResolvedValue({ formId: "form-id", draftData: {}, updatedAt: null })
+		service.upsertFormDraft.mockResolvedValue({
+			formId: "form-id",
+			draftData: { client_name: "Ada" },
+			updatedAt: "2026-07-28T01:00:00.000Z",
+		})
+
+		const validateHandler = (await controller.validateUpload(
+			session as never
+		)) as unknown as MockHandler
+		const listFieldsHandler = (await controller.listFields(
+			session as never
+		)) as unknown as MockHandler
+		const upsertFieldsHandler = (await controller.upsertFields(
+			session as never
+		)) as unknown as MockHandler
+		const getDraftHandler = (await controller.getFormDraft(
+			session as never
+		)) as unknown as MockHandler
+		const upsertDraftHandler = (await controller.upsertFormDraft(
+			session as never
+		)) as unknown as MockHandler
+		const qlegal = {
+			userId: "enp-user-id",
+			sessionId: "session-id",
+			role: "enp",
+			subOrgIds: ["sub-org-id"],
+			complianceAuditAccess: false,
+		}
+
+		await validateHandler({ input: { uploadId: "upload-id" }, context: { qlegal } })
+		await listFieldsHandler({ input: { formId: "form-id" }, context: { qlegal } })
+		await upsertFieldsHandler({ input: { formId: "form-id", fields: [] }, context: { qlegal } })
+		await getDraftHandler({ input: { formId: "form-id" }, context: { qlegal } })
+		await upsertDraftHandler({
+			input: { formId: "form-id", draftData: { client_name: "Ada" } },
+			context: { qlegal },
+		})
+
+		expect(service.validateUpload).toHaveBeenCalledWith({ uploadId: "upload-id" }, qlegal)
+		expect(service.listFields).toHaveBeenCalledWith({ formId: "form-id" }, qlegal)
+		expect(service.upsertFields).toHaveBeenCalledWith({ formId: "form-id", fields: [] }, qlegal)
+		expect(service.getFormDraft).toHaveBeenCalledWith({ formId: "form-id" }, qlegal)
+		expect(service.upsertFormDraft).toHaveBeenCalledWith(
+			{ formId: "form-id", draftData: { client_name: "Ada" } },
+			qlegal
+		)
 	})
 })

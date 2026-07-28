@@ -3,9 +3,31 @@ import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
 
 import { LegalTemplatesService } from "./legal-templates.service"
+
+function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
+	const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal ?? null
+	const userId = session.user?.id
+	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+	if (qlegal?.userId) {
+		if (qlegal.userId !== userId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Session context does not match authenticated user",
+			})
+		}
+		return qlegal
+	}
+	return {
+		userId,
+		sessionId: "unknown",
+		role: "none",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+	}
+}
 
 @Controller()
 export class LegalTemplatesController {
@@ -53,6 +75,41 @@ export class LegalTemplatesController {
 			const userId = session.user?.id
 			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.getUploadAccess({ userId, uploadId: input.uploadId })
+		})
+	}
+
+	@Implement(v1.legalTemplates.validateUpload)
+	async validateUpload(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.validateUpload).handler(async ({ input, context }) => {
+			return this.service.validateUpload(input, resolveQlegalContext(context, session))
+		})
+	}
+
+	@Implement(v1.legalTemplates.listFields)
+	async listFields(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.listFields).handler(async ({ input, context }) => {
+			return this.service.listFields(input, resolveQlegalContext(context, session))
+		})
+	}
+
+	@Implement(v1.legalTemplates.upsertFields)
+	async upsertFields(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.upsertFields).handler(async ({ input, context }) => {
+			return this.service.upsertFields(input, resolveQlegalContext(context, session))
+		})
+	}
+
+	@Implement(v1.legalTemplates.getFormDraft)
+	async getFormDraft(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.getFormDraft).handler(async ({ input, context }) => {
+			return this.service.getFormDraft(input, resolveQlegalContext(context, session))
+		})
+	}
+
+	@Implement(v1.legalTemplates.upsertFormDraft)
+	async upsertFormDraft(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.upsertFormDraft).handler(async ({ input, context }) => {
+			return this.service.upsertFormDraft(input, resolveQlegalContext(context, session))
 		})
 	}
 

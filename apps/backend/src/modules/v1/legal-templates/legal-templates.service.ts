@@ -1,20 +1,31 @@
-import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
-import { and, eq, isNull, or } from "drizzle-orm"
+import {
+	BadRequestException,
+	ForbiddenException,
+	Injectable,
+	NotFoundException,
+} from "@nestjs/common"
+import { and, asc, eq, isNull, or } from "drizzle-orm"
 
 import {
 	enpProfiles,
 	fileObjects,
 	legalTemplateDrafts,
+	legalTemplateFields,
+	legalTemplateFormDrafts,
 	legalTemplateForms,
 	legalTemplateUploads,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { FilesService } from "@/modules/v1/files/files.service"
 
+import { extractDocxPlaceholderKeys, isDocxMimeType } from "./docx-template-utils"
+
 type LegalTemplateForm = V1Outputs["legalTemplates"]["listForms"][number]
 type LegalTemplateFormSource = LegalTemplateForm["source"]
+type LegalTemplateField = V1Outputs["legalTemplates"]["listFields"][number]
 type BuiltInTemplateId = NonNullable<LegalTemplateForm["templateId"]>
 type ListFormsInput = V1Inputs["legalTemplates"]["listForms"]
 type CreateCustomFormInput = V1Inputs["legalTemplates"]["createCustomForm"]
@@ -158,6 +169,11 @@ function defaultFileName(templateId: BuiltInTemplateId): string {
 	return `${templateId}.pdf`
 }
 
+function defaultFieldLabel(key: string): string {
+	const label = key.replaceAll("_", " ")
+	return `${label.charAt(0).toUpperCase()}${label.slice(1)}`
+}
+
 function builtInDefaultForm(input: {
 	templateId: BuiltInTemplateId
 	title: string
@@ -252,7 +268,12 @@ export class LegalTemplatesService {
 				fileName: form.originalFileName,
 				contentType: form.mime,
 				sizeBytes: form.sizeBytes,
-				upload: { id: form.uploadId },
+				upload: {
+					id: form.uploadId,
+					templateFormat: form.templateFormat,
+					validationStatus: form.validationStatus,
+					detectedPlaceholderKeys: form.detectedPlaceholderKeys,
+				},
 				uploadedByUserId: form.enpUserId,
 				createdAt: iso(form.formCreatedAt),
 				updatedAt: iso(form.uploadUpdatedAt),
@@ -584,6 +605,269 @@ export class LegalTemplatesService {
 		})
 	}
 
+	async validateUpload(
+		input: V1Inputs["legalTemplates"]["validateUpload"],
+		ctx: QlegalSessionContext
+	): Promise<V1Outputs["legalTemplates"]["validateUpload"]> {
+		const [row] = await db
+			.select({
+				formId: legalTemplateForms.id,
+				upload: legalTemplateUploads,
+				mime: fileObjects.mime,
+			})
+			.from(legalTemplateUploads)
+			.innerJoin(legalTemplateForms, eq(legalTemplateForms.id, legalTemplateUploads.formId))
+			.innerJoin(fileObjects, eq(fileObjects.id, legalTemplateUploads.fileObjectId))
+			.where(
+				and(
+					eq(legalTemplateUploads.id, input.uploadId),
+					eq(legalTemplateForms.enpUserId, ctx.userId),
+					eq(legalTemplateUploads.enpUserId, ctx.userId),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateForms.deletedAt),
+					isNull(legalTemplateUploads.deletedAt),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!row) throw new NotFoundException("Legal template upload not found")
+
+		const now = new Date()
+		if (!isDocxMimeType(row.mime)) {
+			await db
+				.update(legalTemplateUploads)
+				.set({
+					templateFormat: "unknown",
+					detectedPlaceholderKeys: [],
+					validationStatus: "invalid",
+					lastValidatedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(legalTemplateUploads.id, row.upload.id))
+			return {
+				uploadId: row.upload.id,
+				templateFormat: "unknown",
+				validationStatus: "invalid",
+				detectedPlaceholderKeys: [],
+				errors: ["Only DOCX templates can be validated as fillable templates"],
+			}
+		}
+
+		let detectedPlaceholderKeys: string[]
+		try {
+			detectedPlaceholderKeys = extractDocxPlaceholderKeys(
+				await this.filesService.readStoredFileBuffer(row.upload.fileObjectId)
+			)
+		} catch (error) {
+			const message = error instanceof Error ? error.message : "Unable to validate DOCX template"
+			await db
+				.update(legalTemplateUploads)
+				.set({
+					templateFormat: "docx",
+					detectedPlaceholderKeys: [],
+					validationStatus: "invalid",
+					lastValidatedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(legalTemplateUploads.id, row.upload.id))
+			return {
+				uploadId: row.upload.id,
+				templateFormat: "docx",
+				validationStatus: "invalid",
+				detectedPlaceholderKeys: [],
+				errors: [message],
+			}
+		}
+
+		const validationStatus = detectedPlaceholderKeys.length > 0 ? "valid" : "invalid"
+		await db
+			.update(legalTemplateUploads)
+			.set({
+				templateFormat: "docx",
+				detectedPlaceholderKeys,
+				validationStatus,
+				lastValidatedAt: now,
+				updatedAt: now,
+			})
+			.where(eq(legalTemplateUploads.id, row.upload.id))
+
+		if (row.upload.lastValidatedAt === null && detectedPlaceholderKeys.length > 0) {
+			const existingFields = await db
+				.select({ key: legalTemplateFields.key })
+				.from(legalTemplateFields)
+				.where(
+					and(
+						eq(legalTemplateFields.formId, row.formId),
+						eq(legalTemplateFields.enpUserId, ctx.userId),
+						isNull(legalTemplateFields.deletedAt)
+					)
+				)
+
+			if (existingFields.length === 0) {
+				await db.insert(legalTemplateFields).values(
+					detectedPlaceholderKeys.map((key, sortOrder) => ({
+						formId: row.formId,
+						enpUserId: ctx.userId,
+						key,
+						label: defaultFieldLabel(key),
+						type: "text" as const,
+						required: false,
+						options: [],
+						defaultValue: null,
+						helpText: null,
+						sortOrder,
+						createdAt: now,
+						updatedAt: now,
+					}))
+				)
+			}
+		}
+
+		return {
+			uploadId: row.upload.id,
+			templateFormat: "docx",
+			validationStatus,
+			detectedPlaceholderKeys,
+			errors:
+				detectedPlaceholderKeys.length > 0
+					? []
+					: ["No placeholders were found in the DOCX template"],
+		}
+	}
+
+	async listFields(
+		input: V1Inputs["legalTemplates"]["listFields"],
+		ctx: QlegalSessionContext
+	): Promise<V1Outputs["legalTemplates"]["listFields"]> {
+		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
+		const fields = await db
+			.select()
+			.from(legalTemplateFields)
+			.where(
+				and(
+					eq(legalTemplateFields.formId, input.formId),
+					eq(legalTemplateFields.enpUserId, ctx.userId),
+					isNull(legalTemplateFields.deletedAt)
+				)
+			)
+			.orderBy(asc(legalTemplateFields.sortOrder), asc(legalTemplateFields.createdAt))
+		return fields.map(field => this.mapTemplateField(field))
+	}
+
+	async upsertFields(
+		input: V1Inputs["legalTemplates"]["upsertFields"],
+		ctx: QlegalSessionContext
+	): Promise<V1Outputs["legalTemplates"]["upsertFields"]> {
+		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
+		const activeUpload = await this.getOwnedActiveUpload(ctx.userId, input.formId)
+		const detectedKeys = new Set(activeUpload.detectedPlaceholderKeys)
+
+		if (
+			activeUpload.templateFormat !== "docx" ||
+			input.fields.some(field => !detectedKeys.has(field.key))
+		) {
+			throw new BadRequestException("Field keys must exist in the active DOCX template")
+		}
+
+		for (const field of input.fields) {
+			if (field.type === "select" && field.options.length === 0) {
+				throw new BadRequestException("Select fields require at least one option")
+			}
+		}
+
+		const now = new Date()
+		const savedFields: LegalTemplateField[] = []
+		for (const field of input.fields) {
+			const [saved] = await db
+				.insert(legalTemplateFields)
+				.values({
+					formId: input.formId,
+					enpUserId: ctx.userId,
+					key: field.key,
+					label: field.label,
+					type: field.type,
+					required: field.required,
+					options: field.type === "select" ? field.options : [],
+					defaultValue: field.defaultValue,
+					helpText: field.helpText,
+					sortOrder: field.sortOrder,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: [legalTemplateFields.formId, legalTemplateFields.key],
+					set: {
+						enpUserId: ctx.userId,
+						label: field.label,
+						type: field.type,
+						required: field.required,
+						options: field.type === "select" ? field.options : [],
+						defaultValue: field.defaultValue,
+						helpText: field.helpText,
+						sortOrder: field.sortOrder,
+						deletedAt: null,
+						updatedAt: now,
+					},
+				})
+				.returning()
+			if (!saved) throw new Error("Failed to upsert legal template field")
+			savedFields.push(this.mapTemplateField(saved))
+		}
+
+		return savedFields
+	}
+
+	async getFormDraft(
+		input: V1Inputs["legalTemplates"]["getFormDraft"],
+		ctx: QlegalSessionContext
+	): Promise<V1Outputs["legalTemplates"]["getFormDraft"]> {
+		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
+		const [draft] = await db
+			.select()
+			.from(legalTemplateFormDrafts)
+			.where(
+				and(
+					eq(legalTemplateFormDrafts.formId, input.formId),
+					eq(legalTemplateFormDrafts.userId, ctx.userId)
+				)
+			)
+			.limit(1)
+
+		return {
+			formId: input.formId,
+			draftData: draft?.draftData ?? {},
+			updatedAt: draft ? iso(draft.updatedAt) : null,
+		}
+	}
+
+	async upsertFormDraft(
+		input: V1Inputs["legalTemplates"]["upsertFormDraft"],
+		ctx: QlegalSessionContext
+	): Promise<V1Outputs["legalTemplates"]["upsertFormDraft"]> {
+		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
+		const configuredFieldKeys = await this.getConfiguredFieldKeys(ctx.userId, input.formId)
+		if (Object.keys(input.draftData).some(key => !configuredFieldKeys.has(key))) {
+			throw new BadRequestException("Draft data keys must be configured fields")
+		}
+
+		const [draft] = await db
+			.insert(legalTemplateFormDrafts)
+			.values({ formId: input.formId, userId: ctx.userId, draftData: input.draftData })
+			.onConflictDoUpdate({
+				target: [legalTemplateFormDrafts.userId, legalTemplateFormDrafts.formId],
+				set: { draftData: input.draftData, updatedAt: new Date() },
+			})
+			.returning()
+		if (!draft) throw new Error("Failed to upsert legal template form draft")
+
+		return {
+			formId: draft.formId,
+			draftData: draft.draftData,
+			updatedAt: iso(draft.updatedAt),
+		}
+	}
+
 	private async isEnp(userId: string): Promise<boolean> {
 		const [enp] = await db
 			.select({ userId: enpProfiles.userId })
@@ -645,6 +929,37 @@ export class LegalTemplatesService {
 		return form
 	}
 
+	private async getOwnedActiveUpload(userId: string, formId: string) {
+		const [upload] = await db
+			.select()
+			.from(legalTemplateUploads)
+			.where(
+				and(
+					eq(legalTemplateUploads.formId, formId),
+					eq(legalTemplateUploads.enpUserId, userId),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateUploads.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!upload) throw new NotFoundException("Active legal template upload not found")
+		return upload
+	}
+
+	private async getConfiguredFieldKeys(userId: string, formId: string): Promise<Set<string>> {
+		const fields = await db
+			.select({ key: legalTemplateFields.key })
+			.from(legalTemplateFields)
+			.where(
+				and(
+					eq(legalTemplateFields.formId, formId),
+					eq(legalTemplateFields.enpUserId, userId),
+					isNull(legalTemplateFields.deletedAt)
+				)
+			)
+		return new Set(fields.map(field => field.key))
+	}
+
 	private async loadVisibleEnpForms(userId: string) {
 		return db
 			.select({
@@ -658,6 +973,9 @@ export class LegalTemplatesService {
 				uploadUpdatedAt: legalTemplateUploads.updatedAt,
 				fileObjectId: legalTemplateUploads.fileObjectId,
 				originalFileName: legalTemplateUploads.originalFileName,
+				templateFormat: legalTemplateUploads.templateFormat,
+				validationStatus: legalTemplateUploads.validationStatus,
+				detectedPlaceholderKeys: legalTemplateUploads.detectedPlaceholderKeys,
 				mime: fileObjects.mime,
 				sizeBytes: fileObjects.sizeBytes,
 			})
@@ -700,10 +1018,32 @@ export class LegalTemplatesService {
 			fileName: upload.originalFileName,
 			contentType: file.mime,
 			sizeBytes: file.sizeBytes,
-			upload: { id: upload.id },
+			upload: {
+				id: upload.id,
+				templateFormat: upload.templateFormat,
+				validationStatus: upload.validationStatus,
+				detectedPlaceholderKeys: upload.detectedPlaceholderKeys,
+			},
 			uploadedByUserId: upload.enpUserId,
 			createdAt: iso(form.createdAt),
 			updatedAt: iso(upload.updatedAt),
+		}
+	}
+
+	private mapTemplateField(field: typeof legalTemplateFields.$inferSelect): LegalTemplateField {
+		return {
+			id: field.id,
+			formId: field.formId,
+			key: field.key,
+			label: field.label,
+			type: field.type,
+			required: field.required,
+			options: field.options,
+			defaultValue: field.defaultValue,
+			helpText: field.helpText,
+			sortOrder: field.sortOrder,
+			createdAt: iso(field.createdAt),
+			updatedAt: iso(field.updatedAt),
 		}
 	}
 }
