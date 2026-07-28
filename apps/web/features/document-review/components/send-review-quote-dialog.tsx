@@ -138,6 +138,7 @@ export function SendReviewQuoteDialog({
 		sendQuote.mutate(
 			{
 				id: request.id,
+				quoteProposedSlots: [],
 				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
 				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
