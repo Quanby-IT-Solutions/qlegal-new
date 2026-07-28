@@ -1,12 +1,22 @@
 import { ForbiddenException, NotFoundException } from "@nestjs/common"
+import { eq, isNull } from "drizzle-orm"
 
-import { legalTemplateFields } from "@repo/db/schema"
+import { legalTemplateFields, legalTemplateForms, legalTemplateUploads } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
 import { LegalTemplatesService } from "./legal-templates.service"
+
+jest.mock("drizzle-orm", () => {
+	const actual = jest.requireActual<typeof import("drizzle-orm")>("drizzle-orm")
+	return {
+		...actual,
+		eq: jest.fn(actual.eq),
+		isNull: jest.fn(actual.isNull),
+	}
+})
 
 jest.mock("@repo/db/schema", () => {
 	const table = new Proxy(
@@ -174,14 +184,17 @@ describe("LegalTemplatesService", () => {
 	}
 
 	function enqueueInsert(row: unknown) {
-		mockDb.insert.mockReturnValueOnce({
-			values: jest.fn().mockReturnValue({
-				onConflictDoUpdate: jest.fn().mockReturnValue({
-					returning: jest.fn().mockResolvedValue([row]),
-				}),
+		const values = jest.fn().mockReturnValue({
+			onConflictDoNothing: jest.fn().mockResolvedValue(undefined),
+			onConflictDoUpdate: jest.fn().mockReturnValue({
 				returning: jest.fn().mockResolvedValue([row]),
 			}),
+			returning: jest.fn().mockResolvedValue([row]),
 		})
+		mockDb.insert.mockReturnValueOnce({
+			values,
+		})
+		return { values }
 	}
 
 	function enqueueUpdate(row?: unknown) {
@@ -425,6 +438,7 @@ describe("LegalTemplatesService", () => {
 		}
 		const upload = makeUpload({
 			id: "upload-1",
+			enpUserId: "enp-1",
 			detectedPlaceholderKeys: [],
 			lastValidatedAt: null,
 		})
@@ -437,7 +451,7 @@ describe("LegalTemplatesService", () => {
 		])
 		enqueueSelectWhere([])
 		enqueueUpdate()
-		enqueueInsert({ id: "field-1" })
+		const insert = enqueueInsert({ id: "field-1" })
 		isDocxMimeType.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(["client_name", "document_date"])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
@@ -445,7 +459,106 @@ describe("LegalTemplatesService", () => {
 		const result = await service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
 
 		expect(result.detectedPlaceholderKeys).toEqual(["client_name", "document_date"])
+		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+		expect(eq).toHaveBeenCalledWith(legalTemplateForms.enpUserId, "enp-1")
+		expect(eq).toHaveBeenCalledWith(legalTemplateUploads.enpUserId, "enp-1")
+		expect(eq).toHaveBeenCalledWith(legalTemplateUploads.isActive, true)
+		expect(isNull).toHaveBeenCalledWith(legalTemplateUploads.deletedAt)
+		expect(mockDb.update.mock.results[0]?.value.set).toHaveBeenCalledWith(
+			expect.objectContaining({
+				templateFormat: "docx",
+				validationStatus: "valid",
+				detectedPlaceholderKeys: ["client_name", "document_date"],
+			})
+		)
 		expect(mockDb.insert.mock.calls[0]?.[0]).toBe(legalTemplateFields)
+		expect(insert.values).toHaveBeenCalledWith([
+			expect.objectContaining({
+				formId: "form-1",
+				enpUserId: "enp-1",
+				key: "client_name",
+				label: "Client name",
+				type: "text",
+				sortOrder: 0,
+			}),
+			expect.objectContaining({
+				key: "document_date",
+				label: "Document date",
+				type: "text",
+				sortOrder: 1,
+			}),
+		])
+	})
+
+	it("repairs missing default fields when a DOCX upload is revalidated", async () => {
+		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+			"./docx-template-utils"
+		) as {
+			extractDocxPlaceholderKeys: jest.Mock
+			isDocxMimeType: jest.Mock
+		}
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload: makeUpload({
+					id: "upload-1",
+					enpUserId: "enp-1",
+					lastValidatedAt: NOW,
+				}),
+				mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			},
+		])
+		enqueueSelectWhere([])
+		enqueueUpdate()
+		enqueueInsert({ id: "field-1" })
+		isDocxMimeType.mockReturnValue(true)
+		extractDocxPlaceholderKeys.mockReturnValue(["client_name"])
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+
+		await service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
+
+		expect(mockDb.insert.mock.calls[0]?.[0]).toBe(legalTemplateFields)
+	})
+
+	it("rejects non-DOCX uploads using persisted file metadata", async () => {
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload: makeUpload({ id: "upload-1", enpUserId: "enp-1" }),
+				mime: "application/pdf",
+			},
+		])
+		enqueueUpdate()
+		const { isDocxMimeType } = jest.requireMock("./docx-template-utils") as {
+			isDocxMimeType: jest.Mock
+		}
+		isDocxMimeType.mockReturnValue(false)
+
+		await expect(
+			service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
+		).resolves.toMatchObject({
+			templateFormat: "unknown",
+			validationStatus: "invalid",
+			detectedPlaceholderKeys: [],
+		})
+		expect(filesService.readStoredFileBuffer).not.toHaveBeenCalled()
+		expect(mockDb.update.mock.results[0]?.value.set).toHaveBeenCalledWith(
+			expect.objectContaining({ validationStatus: "invalid", detectedPlaceholderKeys: [] })
+		)
+	})
+
+	it("rejects inactive or non-owned uploads before reading stored bytes", async () => {
+		enqueueJoinedLimit([])
+
+		await expect(
+			service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
+		).rejects.toThrow(NotFoundException)
+
+		expect(eq).toHaveBeenCalledWith(legalTemplateForms.enpUserId, "enp-1")
+		expect(eq).toHaveBeenCalledWith(legalTemplateUploads.enpUserId, "enp-1")
+		expect(eq).toHaveBeenCalledWith(legalTemplateUploads.isActive, true)
+		expect(filesService.readStoredFileBuffer).not.toHaveBeenCalled()
+		expect(mockDb.update).not.toHaveBeenCalled()
 	})
 
 	it("rejects field keys not present in the active DOCX upload", async () => {
@@ -482,6 +595,87 @@ describe("LegalTemplatesService", () => {
 		).rejects.toThrow("Field keys must exist in the active DOCX template")
 	})
 
+	it("rejects select fields without options", async () => {
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectLimit([
+			makeUpload({
+				formId: "form-1",
+				enpUserId: "enp-1",
+				templateFormat: "docx",
+				detectedPlaceholderKeys: ["status"],
+			}),
+		])
+
+		await expect(
+			service.upsertFields(
+				{
+					formId: "form-1",
+					fields: [
+						{
+							key: "status",
+							label: "Status",
+							type: "select",
+							required: false,
+							options: [],
+							defaultValue: null,
+							helpText: null,
+							sortOrder: 0,
+						},
+					],
+				},
+				createEnpContext("enp-1")
+			)
+		).rejects.toThrow("Select fields require at least one option")
+		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("strips options from non-select fields", async () => {
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectLimit([
+			makeUpload({
+				formId: "form-1",
+				enpUserId: "enp-1",
+				templateFormat: "docx",
+				detectedPlaceholderKeys: ["client_name"],
+			}),
+		])
+		const insert = enqueueInsert({
+			id: "field-1",
+			formId: "form-1",
+			key: "client_name",
+			label: "Client name",
+			type: "text",
+			required: false,
+			options: [],
+			defaultValue: null,
+			helpText: null,
+			sortOrder: 0,
+			createdAt: NOW,
+			updatedAt: NOW,
+		})
+
+		await service.upsertFields(
+			{
+				formId: "form-1",
+				fields: [
+					{
+						key: "client_name",
+						label: "Client name",
+						type: "text",
+						required: false,
+						options: ["must", "not", "persist"],
+						defaultValue: null,
+						helpText: null,
+						sortOrder: 0,
+					},
+				],
+			},
+			createEnpContext("enp-1")
+		)
+
+		expect(insert.values).toHaveBeenCalledWith(expect.objectContaining({ options: [] }))
+	})
+
 	it("saves a private custom form draft for the authenticated user", async () => {
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectWhere([{ key: "client_name" }])
@@ -500,5 +694,18 @@ describe("LegalTemplatesService", () => {
 		)
 
 		expect(result.draftData).toEqual({ client_name: "Ada" })
+	})
+
+	it("rejects draft keys that are not configured fields", async () => {
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectWhere([{ key: "client_name" }])
+
+		await expect(
+			service.upsertFormDraft(
+				{ formId: "form-1", draftData: { unknown_key: "Ada" } },
+				createEnpContext("enp-1")
+			)
+		).rejects.toThrow("Draft data keys must be configured fields")
+		expect(mockDb.insert).not.toHaveBeenCalled()
 	})
 })

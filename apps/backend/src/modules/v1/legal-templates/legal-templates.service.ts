@@ -681,19 +681,21 @@ export class LegalTemplatesService {
 		}
 
 		const validationStatus = detectedPlaceholderKeys.length > 0 ? "valid" : "invalid"
-		await db
-			.update(legalTemplateUploads)
-			.set({
-				templateFormat: "docx",
-				detectedPlaceholderKeys,
-				validationStatus,
-				lastValidatedAt: now,
-				updatedAt: now,
-			})
-			.where(eq(legalTemplateUploads.id, row.upload.id))
+		await db.transaction(async tx => {
+			await tx
+				.update(legalTemplateUploads)
+				.set({
+					templateFormat: "docx",
+					detectedPlaceholderKeys,
+					validationStatus,
+					lastValidatedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(legalTemplateUploads.id, row.upload.id))
 
-		if (row.upload.lastValidatedAt === null && detectedPlaceholderKeys.length > 0) {
-			const existingFields = await db
+			if (detectedPlaceholderKeys.length === 0) return
+
+			const existingFields = await tx
 				.select({ key: legalTemplateFields.key })
 				.from(legalTemplateFields)
 				.where(
@@ -704,8 +706,11 @@ export class LegalTemplatesService {
 					)
 				)
 
-			if (existingFields.length === 0) {
-				await db.insert(legalTemplateFields).values(
+			if (existingFields.length > 0) return
+
+			await tx
+				.insert(legalTemplateFields)
+				.values(
 					detectedPlaceholderKeys.map((key, sortOrder) => ({
 						formId: row.formId,
 						enpUserId: ctx.userId,
@@ -721,8 +726,8 @@ export class LegalTemplatesService {
 						updatedAt: now,
 					}))
 				)
-			}
-		}
+				.onConflictDoNothing()
+		})
 
 		return {
 			uploadId: row.upload.id,

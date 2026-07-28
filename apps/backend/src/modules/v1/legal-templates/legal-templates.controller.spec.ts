@@ -229,4 +229,24 @@ describe("LegalTemplatesController", () => {
 			qlegal
 		)
 	})
+
+	it("rejects a session/context user mismatch before calling the service", async () => {
+		const handler = (await controller.validateUpload(session as never)) as unknown as MockHandler
+
+		await expect(
+			handler({
+				input: { uploadId: "upload-id" },
+				context: {
+					qlegal: {
+						userId: "another-user-id",
+						sessionId: "session-id",
+						role: "enp",
+						subOrgIds: [],
+						complianceAuditAccess: false,
+					},
+				},
+			})
+		).rejects.toThrow("Session context does not match authenticated user")
+		expect(service.validateUpload).not.toHaveBeenCalled()
+	})
 })
