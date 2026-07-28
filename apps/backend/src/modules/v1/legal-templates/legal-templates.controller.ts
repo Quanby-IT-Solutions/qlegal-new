@@ -4,7 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Response } from "express"
 
-import { LegalTemplateRenderRequestSchema } from "@repo/contracts/dist/modules/v1/legal-templates/legal-templates.schema.js"
+import { LegalTemplateRenderRequestSchema } from "@repo/contracts"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"

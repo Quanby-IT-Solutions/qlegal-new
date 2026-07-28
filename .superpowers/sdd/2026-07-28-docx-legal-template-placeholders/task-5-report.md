@@ -95,3 +95,31 @@ None. Deployment environments must provide LibreOffice (or configure `LIBREOFFIC
 - Modified `apps/backend/src/modules/v1/legal-templates/legal-templates.controller.spec.ts`.
 - Appended this Task 5 report.
 - Restored `packages/contracts/src/index.ts` to its pre-Task 5 content; the resulting branch has no net source change in that file.
+
+## Fix Round 2
+
+### Finding Addressed
+
+- Removed the generated-path import of `@repo/contracts/dist/modules/v1/legal-templates/legal-templates.schema.js`. The `dist` directory is ignored and cannot be a reliable source dependency for clean checkouts or backend Jest.
+- Restored `LegalTemplateRenderRequestSchema` as a named export from `@repo/contracts`. The binary route now imports it from the stable package root, and the controller test mocks that same root import.
+- Kept the route-parameter-wins regression test unchanged.
+
+### Why the Package Export Is Necessary
+
+The Task 5 route is explicitly required to parse with the shared `LegalTemplateRenderRequestSchema`. That schema is defined in `packages/contracts`, and package-root exports are the stable runtime and type boundary for workspace consumers. Importing generated `dist` output is not safe because it is ignored; importing package source internals is not executable in the built backend. The one named root export is therefore the smallest reliable source change and follows the existing pattern of selectively exporting legal-template symbols from `packages/contracts/src/index.ts`.
+
+### Fix Verification
+
+- `pnpm --filter @repo/contracts typecheck && pnpm --filter @repo/contracts build`
+  - Passed; rebuilt declarations and runtime module from the restored source export.
+- `pnpm --filter @repo/backend test -- legal-templates document-conversion`
+  - Passed: 4 suites, 35 tests.
+- `pnpm --filter @repo/backend typecheck`
+  - Passed.
+
+### Fix File Scope
+
+- Modified `apps/backend/src/modules/v1/legal-templates/legal-templates.controller.ts`.
+- Modified `apps/backend/src/modules/v1/legal-templates/legal-templates.controller.spec.ts`.
+- Modified `packages/contracts/src/index.ts` for the required stable named schema export.
+- Appended this Task 5 report.

@@ -25,7 +25,7 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 	Session: () => () => undefined,
 }))
 
-jest.mock("@repo/contracts/dist/modules/v1/legal-templates/legal-templates.schema.js", () => {
+jest.mock("@repo/contracts", () => {
 	const { z } = jest.requireActual<typeof import("zod")>("zod")
 	return {
 		LegalTemplateRenderRequestSchema: z.object({
