@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common"
 import { unlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Express } from "express"
 
@@ -41,7 +42,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 function createTempFile(name: string, bytes: string): Promise<string> {
-	const path = join("/tmp", `${Date.now()}-${name}`)
+	const path = join(tmpdir(), `${Date.now()}-${name}`)
 	return writeFile(path, bytes).then(() => path)
 }
 
