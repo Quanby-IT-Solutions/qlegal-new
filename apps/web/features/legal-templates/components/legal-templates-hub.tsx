@@ -248,14 +248,15 @@ export function LegalTemplatesHub() {
 
 	return (
 		<div className="space-y-6">
-			{isEnp ? <EnpTemplateManager /> : null}
-
 			{/* Page header */}
-			<div>
-				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
-				<p className="text-muted-foreground mt-1 text-sm">
-					Select a template to fill in, preview, and export as PDF.
-				</p>
+			<div className="flex flex-wrap items-start justify-between gap-4">
+				<div>
+					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
+					<p className="text-muted-foreground mt-1 text-sm">
+						Select a template to fill in, preview, and export as PDF.
+					</p>
+				</div>
+				{isEnp ? <EnpTemplateManager /> : null}
 			</div>
 
 			{/* Affidavit templates folder */}

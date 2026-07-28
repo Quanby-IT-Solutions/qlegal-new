@@ -10,6 +10,8 @@ const useLegalTemplateFormsQueryMock = vi.fn()
 const getUploadAccessMutateAsyncMock = vi.fn()
 const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
+const validateUploadMutateAsyncMock = vi.fn()
+const upsertFieldsMutateAsyncMock = vi.fn()
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => useAuthProfileMeQueryMock(),
@@ -25,7 +27,10 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 	useLegalTemplateFieldsQuery: vi.fn(),
 	useLegalTemplateFormDraftQuery: vi.fn(),
 	useLegalTemplateFormsQuery: () => useLegalTemplateFormsQueryMock(),
-	useUpsertLegalTemplateFieldsMutation: vi.fn(),
+	useUpsertLegalTemplateFieldsMutation: () => ({
+		isPending: false,
+		mutateAsync: upsertFieldsMutateAsyncMock,
+	}),
 	useUpsertLegalTemplateFormDraftMutation: vi.fn(),
 	useLegalTemplateUploadAccessMutation: () => ({
 		isPending: false,
@@ -35,16 +40,21 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 		isPending: false,
 		mutateAsync: registerUploadMutateAsyncMock,
 	}),
-	useValidateLegalTemplateUploadMutation: vi.fn(),
+	useValidateLegalTemplateUploadMutation: () => ({
+		isPending: false,
+		mutateAsync: validateUploadMutateAsyncMock,
+	}),
 }))
 
-describe("LegalTemplatesHub ENP template manager", () => {
+describe("LegalTemplatesHub", () => {
 	beforeEach(() => {
 		useAuthProfileMeQueryMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReset()
 		getUploadAccessMutateAsyncMock.mockReset()
 		registerUploadMutateAsyncMock.mockReset()
 		createCustomFormMutateAsyncMock.mockReset()
+		validateUploadMutateAsyncMock.mockReset()
+		upsertFieldsMutateAsyncMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: undefined,
 			isPending: false,
@@ -73,18 +83,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		)
 	}
 
-	it("does not show the template manager to non-ENP users", () => {
-		useAuthProfileMeQueryMock.mockReturnValue({
-			data: { role: "client" },
-			isPending: false,
-		})
-
-		renderHub()
-
-		expect(screen.queryByRole("heading", { name: /template manager/i })).not.toBeInTheDocument()
-	})
-
-	it("shows the template manager to ENP users", () => {
+	it("shows create new legal form as a top-right action", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
 			isPending: false,
@@ -92,7 +91,31 @@ describe("LegalTemplatesHub ENP template manager", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("heading", { name: /template manager/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /create new legal form/i })).toBeInTheDocument()
+	})
+
+	it("does not render the ENP template manager as a large panel above template cards", () => {
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+
+		renderHub()
+
+		expect(screen.queryByText(/template overrides/i)).not.toBeInTheDocument()
+	})
+
+	it("opens field configuration after a DOCX custom form upload validates", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
+
+		expect(screen.getByRole("dialog")).toBeInTheDocument()
 	})
 
 	it("renders built-in legal templates with default badges while forms are unavailable", () => {
