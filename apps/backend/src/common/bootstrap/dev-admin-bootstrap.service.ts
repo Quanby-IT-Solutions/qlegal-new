@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
+import { hashPassword } from "better-auth/crypto"
 import { eq } from "drizzle-orm"
 
-import { AUTH_BASE_PATH } from "@repo/auth"
-import { users } from "@repo/db/schema"
+import { accounts, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -50,6 +50,9 @@ const DEV_OPERATOR_ACCOUNTS: DevOperatorAccount[] = [
 /**
  * Ensures dev operator accounts exist (email/password) with the correct platform_role.
  * Skipped in production.
+ *
+ * Inserts via DB (same as seed) so Nest does not depend on the web proxy or on HTTP
+ * being listen()-ready during `onModuleInit`.
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
@@ -57,9 +60,6 @@ export class DevAdminBootstrapService implements OnModuleInit {
 
 	async onModuleInit(): Promise<void> {
 		if (env.NODE_ENV === "production") return
-
-		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
-		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
 
 		for (const account of DEV_OPERATOR_ACCOUNTS) {
 			try {
@@ -70,32 +70,35 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					.limit(1)
 
 				if (!existing) {
-					const res = await fetch(signUpUrl, {
-						method: "POST",
-						headers: {
-							"Content-Type": "application/json",
-							"Origin": origin,
-						},
-						body: JSON.stringify({
-							email: account.email,
-							password: account.password,
-							name: account.name,
-						}),
+					const now = new Date()
+					const userId = crypto.randomUUID()
+					await db.insert(users).values({
+						id: userId,
+						name: account.name,
+						email: account.email,
+						emailVerified: true,
+						image: null,
+						platformRole: account.platformRole,
+						deletedAt: null,
+						createdAt: now,
+						updatedAt: now,
 					})
-					if (!res.ok) {
-						const body = await res.text().catch(() => "")
-						this.logger.warn(
-							`Dev operator sign-up failed for ${account.email} (${res.status}): ${body || "no body"}`
-						)
-					} else {
-						this.logger.log(`Dev operator account ready (${account.email})`)
-					}
+					await db.insert(accounts).values({
+						id: crypto.randomUUID(),
+						accountId: userId,
+						providerId: "credential",
+						userId,
+						password: await hashPassword(account.password),
+						createdAt: now,
+						updatedAt: now,
+					})
+					this.logger.log(`Dev operator account ready (${account.email})`)
+				} else {
+					await db
+						.update(users)
+						.set({ platformRole: account.platformRole, updatedAt: new Date() })
+						.where(eq(users.id, existing.id))
 				}
-
-				await db
-					.update(users)
-					.set({ platformRole: account.platformRole, updatedAt: new Date() })
-					.where(eq(users.email, account.email))
 			} catch (error: unknown) {
 				this.logger.warn(
 					`Dev operator bootstrap skipped for ${account.email}: ${(error as Error | undefined)?.message ?? String(error)}`
