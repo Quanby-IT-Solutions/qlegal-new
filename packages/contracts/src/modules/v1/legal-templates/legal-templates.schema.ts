@@ -122,6 +122,7 @@ export const RegisterLegalTemplateUploadInputSchema = z.object({
 	fileName: z.string().min(1),
 	contentType: z.string().min(1),
 	sizeBytes: z.number().int().nonnegative(),
+	activateAfterValidation: z.boolean().optional(),
 })
 
 export type RegisterLegalTemplateUploadInput = z.infer<

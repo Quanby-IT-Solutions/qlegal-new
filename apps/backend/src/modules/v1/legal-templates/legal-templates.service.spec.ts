@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common"
-import { eq, isNull } from "drizzle-orm"
+import { eq, isNull, or } from "drizzle-orm"
 
 import {
 	legalTemplateFields,
@@ -21,6 +21,7 @@ jest.mock("drizzle-orm", () => {
 		...actual,
 		eq: jest.fn(actual.eq),
 		isNull: jest.fn(actual.isNull),
+		or: jest.fn(actual.or),
 	}
 })
 
@@ -377,6 +378,36 @@ describe("LegalTemplatesService", () => {
 		expect(mockDb.update).toHaveBeenCalledTimes(1)
 	})
 
+	it("keeps the prior built-in upload active while a fillable replacement is pending validation", async () => {
+		const form = makeForm()
+		const upload = makeUpload({ id: "pending-upload", isActive: false })
+		const file = makeFile({ mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
+		const { isDocxMimeType } = jest.requireMock("./docx-template-utils") as {
+			isDocxMimeType: jest.Mock
+		}
+		enqueueSelectLimit([{ userId: "enp-a" }])
+		enqueueSelectLimit([file])
+		enqueueSelectLimit([form])
+		enqueueUpdate(form)
+		enqueueUpdate()
+		const insert = enqueueInsert(upload)
+		isDocxMimeType.mockReturnValue(true)
+
+		const result = await service.registerUpload({
+			userId: "enp-a",
+			builtInTemplateId: "affidavit-of-loss",
+			fileObjectId: "file-id",
+			originalFileName: "fillable-affidavit.docx",
+			activateAfterValidation: true,
+		})
+
+		expect(result.upload).toMatchObject({ id: "pending-upload", validationStatus: "pending" })
+		expect(mockDb.update).toHaveBeenCalledTimes(1)
+		expect(insert.values).toHaveBeenCalledWith(
+			expect.objectContaining({ isActive: false, validationStatus: "pending" })
+		)
+	})
+
 	it("deleting a built-in upload restores default fallback without archiving the form", async () => {
 		enqueueSelectLimit([{ userId: "enp-a" }])
 		enqueueSelectLimit([makeForm({ builtInTemplateId: "affidavit-of-loss" })])
@@ -558,6 +589,84 @@ describe("LegalTemplatesService", () => {
 		expect(filesService.readStoredFileBuffer).not.toHaveBeenCalled()
 		expect(mockDb.update.mock.results[0]?.value.set).toHaveBeenCalledWith(
 			expect.objectContaining({ validationStatus: "invalid", detectedPlaceholderKeys: [] })
+		)
+	})
+
+	it("keeps the prior built-in upload active when a pending replacement has no placeholders", async () => {
+		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+			"./docx-template-utils"
+		) as {
+			extractDocxPlaceholderKeys: jest.Mock
+			isDocxMimeType: jest.Mock
+		}
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload: makeUpload({
+					id: "pending-upload",
+					formId: "form-1",
+					enpUserId: "enp-1",
+					isActive: false,
+					validationStatus: "pending",
+				}),
+				mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			},
+		])
+		enqueueUpdate()
+		isDocxMimeType.mockReturnValue(true)
+		extractDocxPlaceholderKeys.mockReturnValue([])
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+
+		await expect(
+			service.validateUpload({ uploadId: "pending-upload" }, createEnpContext("enp-1"))
+		).resolves.toMatchObject({ validationStatus: "invalid", detectedPlaceholderKeys: [] })
+
+		expect(or).toHaveBeenCalled()
+		expect(mockDb.update).toHaveBeenCalledTimes(1)
+		expect(mockDb.update.mock.results[0]?.value.set).toHaveBeenCalledWith(
+			expect.not.objectContaining({ isActive: true })
+		)
+	})
+
+	it("activates a validated pending replacement only after retiring the prior upload", async () => {
+		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+			"./docx-template-utils"
+		) as {
+			extractDocxPlaceholderKeys: jest.Mock
+			isDocxMimeType: jest.Mock
+		}
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload: makeUpload({
+					id: "pending-upload",
+					formId: "form-1",
+					enpUserId: "enp-1",
+					isActive: false,
+					validationStatus: "pending",
+				}),
+				mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			},
+		])
+		enqueueUpdate()
+		enqueueUpdate()
+		enqueueUpdate()
+		enqueueSelectWhere([])
+		enqueueInsert({ id: "field-1" })
+		isDocxMimeType.mockReturnValue(true)
+		extractDocxPlaceholderKeys.mockReturnValue(["client_name"])
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+
+		await expect(
+			service.validateUpload({ uploadId: "pending-upload" }, createEnpContext("enp-1"))
+		).resolves.toMatchObject({ validationStatus: "valid", detectedPlaceholderKeys: ["client_name"] })
+
+		expect(mockDb.update).toHaveBeenCalledTimes(3)
+		expect(mockDb.update.mock.results[1]?.value.set).toHaveBeenCalledWith(
+			expect.objectContaining({ isActive: false, deletedAt: expect.any(Date) })
+		)
+		expect(mockDb.update.mock.results[2]?.value.set).toHaveBeenCalledWith(
+			expect.objectContaining({ isActive: true, deletedAt: null })
 		)
 	})
 

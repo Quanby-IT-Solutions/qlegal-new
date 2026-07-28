@@ -16,6 +16,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	uploadLegalTemplateFile,
 	useRegisterLegalTemplateUploadMutation,
@@ -38,7 +39,8 @@ type UploadValidation = {
 }
 
 function isDocxFile(file: File) {
-	return file.type === DOCX_CONTENT_TYPE || file.name.toLowerCase().endsWith(".docx")
+	if (file.type) return file.type === DOCX_CONTENT_TYPE
+	return file.name.toLowerCase().endsWith(".docx")
 }
 
 export function LegalTemplateReplaceButton({
@@ -66,6 +68,7 @@ export function LegalTemplateReplaceButton({
 			fileName: string
 			contentType: string
 			sizeBytes: number
+			activateAfterValidation: boolean
 		}) => Promise<RegisteredTemplateForm>
 	}
 	const validateUpload = useValidateLegalTemplateUploadMutation() as unknown as {
@@ -73,6 +76,8 @@ export function LegalTemplateReplaceButton({
 		mutateAsync: (input: { uploadId: string }) => Promise<UploadValidation>
 	}
 	const isSubmitting = isUploading || registerUpload.isPending || validateUpload.isPending
+	const profileQuery = useAuthProfileMeQuery()
+	const isEnp = profileQuery.data?.role === "enp"
 
 	function resetForm() {
 		setFile(null)
@@ -109,6 +114,7 @@ export function LegalTemplateReplaceButton({
 				fileName: file.name,
 				contentType: DOCX_CONTENT_TYPE,
 				sizeBytes: file.size,
+				activateAfterValidation: true,
 			})
 			const uploadId = form.upload?.id
 			if (!uploadId) throw new Error("Replacement template upload was not registered.")
@@ -136,6 +142,8 @@ export function LegalTemplateReplaceButton({
 			setIsUploading(false)
 		}
 	}
+
+	if (!isEnp) return null
 
 	return (
 		<>

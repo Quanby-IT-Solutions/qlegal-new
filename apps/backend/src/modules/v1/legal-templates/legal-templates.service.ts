@@ -4,7 +4,7 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, eq, isNull, or } from "drizzle-orm"
+import { and, asc, eq, isNull, ne, or } from "drizzle-orm"
 
 import {
 	enpProfiles,
@@ -370,6 +370,7 @@ export class LegalTemplatesService {
 		originalFileName,
 		name,
 		description,
+		activateAfterValidation = false,
 	}: {
 		userId: string
 		builtInTemplateId: BuiltInTemplateId
@@ -377,9 +378,13 @@ export class LegalTemplatesService {
 		originalFileName: string
 		name?: string
 		description?: string | null
+		activateAfterValidation?: boolean
 	}) {
 		await this.assertEnp(userId)
 		const file = await this.assertOwnedLegalTemplateFile({ userId, fileObjectId })
+		if (activateAfterValidation && !isDocxMimeType(file.mime)) {
+			throw new BadRequestException("Fillable replacement templates require a DOCX template file")
+		}
 		const builtIn = BUILT_IN_FORMS.find(form => form.templateId === builtInTemplateId)
 		const now = new Date()
 		const { form, upload } = await db.transaction(async tx => {
@@ -421,16 +426,18 @@ export class LegalTemplatesService {
 			}
 			if (!resolvedForm) throw new Error("Failed to resolve legal template form")
 
-			await tx
-				.update(legalTemplateUploads)
-				.set({ isActive: false, deletedAt: now, updatedAt: now })
-				.where(
-					and(
-						eq(legalTemplateUploads.formId, resolvedForm.id),
-						eq(legalTemplateUploads.isActive, true),
-						isNull(legalTemplateUploads.deletedAt)
+			if (!activateAfterValidation) {
+				await tx
+					.update(legalTemplateUploads)
+					.set({ isActive: false, deletedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(legalTemplateUploads.formId, resolvedForm.id),
+							eq(legalTemplateUploads.isActive, true),
+							isNull(legalTemplateUploads.deletedAt)
+						)
 					)
-				)
+			}
 
 			const [createdUpload] = await tx
 				.insert(legalTemplateUploads)
@@ -439,6 +446,8 @@ export class LegalTemplatesService {
 					enpUserId: userId,
 					fileObjectId,
 					originalFileName,
+					isActive: !activateAfterValidation,
+					validationStatus: "pending",
 					createdAt: now,
 					updatedAt: now,
 				})
@@ -629,6 +638,7 @@ export class LegalTemplatesService {
 			originalFileName: input.fileName,
 			name: input.title,
 			description: input.description,
+			activateAfterValidation: input.activateAfterValidation,
 		})
 	}
 
@@ -650,7 +660,13 @@ export class LegalTemplatesService {
 					eq(legalTemplateUploads.id, input.uploadId),
 					eq(legalTemplateForms.enpUserId, ctx.userId),
 					eq(legalTemplateUploads.enpUserId, ctx.userId),
-					eq(legalTemplateUploads.isActive, true),
+					or(
+						eq(legalTemplateUploads.isActive, true),
+						and(
+							eq(legalTemplateUploads.isActive, false),
+							eq(legalTemplateUploads.validationStatus, "pending")
+						)
+					),
 					isNull(legalTemplateForms.deletedAt),
 					isNull(legalTemplateUploads.deletedAt),
 					isNull(fileObjects.deletedAt)
@@ -661,6 +677,8 @@ export class LegalTemplatesService {
 		if (!row) throw new NotFoundException("Legal template upload not found")
 
 		const now = new Date()
+		const shouldActivateReplacement =
+			!row.upload.isActive && row.upload.validationStatus === "pending"
 		if (!isDocxMimeType(row.mime)) {
 			await db
 				.update(legalTemplateUploads)
@@ -721,6 +739,24 @@ export class LegalTemplatesService {
 				.where(eq(legalTemplateUploads.id, row.upload.id))
 
 			if (detectedPlaceholderKeys.length === 0) return
+
+			if (shouldActivateReplacement) {
+				await tx
+					.update(legalTemplateUploads)
+					.set({ isActive: false, deletedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(legalTemplateUploads.formId, row.formId),
+							eq(legalTemplateUploads.isActive, true),
+							ne(legalTemplateUploads.id, row.upload.id),
+							isNull(legalTemplateUploads.deletedAt)
+						)
+					)
+				await tx
+					.update(legalTemplateUploads)
+					.set({ isActive: true, deletedAt: null, updatedAt: now })
+					.where(eq(legalTemplateUploads.id, row.upload.id))
+			}
 
 			const existingFields = await tx
 				.select({ key: legalTemplateFields.key })

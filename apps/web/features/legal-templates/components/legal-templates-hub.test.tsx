@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -109,10 +109,10 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.queryByText(/template overrides/i)).not.toBeInTheDocument()
 	})
 
-	it("shows replace template beside save and export actions for built-in editors", async () => {
+	it("shows replace template beside save and export actions for ENP built-in editors", async () => {
 		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
-			data: { role: "user" },
+			data: { role: "enp" },
 			isPending: false,
 		})
 
@@ -122,6 +122,113 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.getByRole("button", { name: /save draft/i })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /replace template/i })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /export/i })).toBeInTheDocument()
+	})
+
+	it("hides replace template for non-ENP built-in editors", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "client" },
+			isPending: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByText(/affidavit of loss/i))
+
+		expect(screen.queryByRole("button", { name: /replace template/i })).not.toBeInTheDocument()
+	})
+
+	it("registers and configures a validated DOCX built-in replacement", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "affidavit-of-loss.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "replacement-file-object" })
+		registerUploadMutateAsyncMock.mockResolvedValue({
+			id: "replacement-form",
+			upload: { id: "replacement-upload" },
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "valid",
+			detectedPlaceholderKeys: ["client_name"],
+		})
+
+		renderHub()
+		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /replace template/i }))
+		const dialog = screen.getByRole("dialog")
+		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
+		await user.click(within(dialog).getByRole("button", { name: /^replace template$/i }))
+
+		expect(await screen.findByText("Configure Form Fields")).toBeInTheDocument()
+		expect(registerUploadMutateAsyncMock).toHaveBeenCalledWith({
+			templateId: "affidavit-of-loss",
+			title: "Affidavit of Loss",
+			fileObjectId: "replacement-file-object",
+			fileName: "affidavit-of-loss.docx",
+			contentType: DOCX_CONTENT_TYPE,
+			sizeBytes: templateFile.size,
+			activateAfterValidation: true,
+		})
+		expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "replacement-upload" })
+		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
+	})
+
+	it("rejects a DOCX-named replacement with an explicit non-DOCX MIME type", async () => {
+		const user = userEvent.setup({ applyAccept: false })
+		const templateFile = new File(["template"], "affidavit-of-loss.docx", {
+			type: "application/pdf",
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /replace template/i }))
+		const dialog = screen.getByRole("dialog")
+		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
+		await user.click(within(dialog).getByRole("button", { name: /^replace template$/i }))
+
+		expect(
+			await within(dialog).findByText(/fillable replacement templates require a DOCX template file/i)
+		).toBeInTheDocument()
+		expect(uploadLegalTemplateFileMock).not.toHaveBeenCalled()
+		expect(registerUploadMutateAsyncMock).not.toHaveBeenCalled()
+	})
+
+	it("keeps the replacement dialog open when validation rejects a DOCX", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "affidavit-of-loss.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "replacement-file-object" })
+		registerUploadMutateAsyncMock.mockResolvedValue({
+			id: "replacement-form",
+			upload: { id: "replacement-upload" },
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "invalid",
+			detectedPlaceholderKeys: [],
+		})
+
+		renderHub()
+		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /replace template/i }))
+		const dialog = screen.getByRole("dialog")
+		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
+		await user.click(within(dialog).getByRole("button", { name: /^replace template$/i }))
+
+		expect(await within(dialog).findByText(/No fillable placeholders found/i)).toBeInTheDocument()
+		expect(screen.queryByText("Configure Form Fields")).not.toBeInTheDocument()
 	})
 
 	it("uploads a private built-in template override from a compact dialog", async () => {
