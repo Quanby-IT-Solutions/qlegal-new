@@ -14,6 +14,7 @@ import { ContractOfServicesEditor } from "@/features/legal-templates/components/
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
 import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
+import { EnpTemplateManager } from "@/features/legal-templates/components/enp-template-manager"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
@@ -24,6 +25,7 @@ import { SwornAffidavitNameDiscrepancyEditor } from "@/features/legal-templates/
 import { SwornStatementAssetsLiabilitiesNetWorthEditor } from "@/features/legal-templates/components/sworn-statement-assets-liabilities-net-worth-editor"
 import { VerificationAndCertificationAgainstForumShoppingEditor } from "@/features/legal-templates/components/verification-and-certification-against-forum-shopping-editor"
 import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
 	"affidavit-of-loss",
@@ -114,12 +116,14 @@ function TemplateCard({
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
+	const profileQuery = useAuthProfileMeQuery()
 	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
 		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
 	const otherTemplates = LEGAL_TEMPLATES.filter(
 		template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
+	const isEnp = profileQuery.data?.role === "enp"
 
 	const handleBack = () => setActiveTemplate(null)
 
@@ -205,6 +209,8 @@ export function LegalTemplatesHub() {
 
 	return (
 		<div className="space-y-6">
+			{isEnp ? <EnpTemplateManager /> : null}
+
 			{/* Page header */}
 			<div>
 				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
