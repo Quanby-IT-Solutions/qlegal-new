@@ -8,7 +8,8 @@ import { CommissionHearingsModule } from "./commission-hearings/commission-heari
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
 import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
-import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
+// Contract Agent is temporarily disabled on the public branch.
+// import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
@@ -57,7 +58,8 @@ import { WalletModule } from "./wallet/wallet.module"
 		MessagesModule,
 		MaintenanceModule,
 		ContractAiModule,
-		ContractCopilotModule,
+		// Contract Agent is temporarily disabled on the public branch.
+		// ContractCopilotModule,
 		AdminModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
