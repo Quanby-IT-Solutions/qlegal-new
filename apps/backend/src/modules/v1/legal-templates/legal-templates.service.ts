@@ -1,12 +1,460 @@
-import { Injectable } from "@nestjs/common"
-import { and, eq } from "drizzle-orm"
+import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common"
+import { and, eq, isNull, or } from "drizzle-orm"
 
-import { legalTemplateDrafts } from "@repo/db/schema"
+import {
+	enpProfiles,
+	fileObjects,
+	legalTemplateDrafts,
+	legalTemplateForms,
+	legalTemplateUploads,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import { FilesService } from "@/modules/v1/files/files.service"
+
+type LegalTemplateForm = V1Outputs["legalTemplates"]["listForms"][number]
+type LegalTemplateFormSource = LegalTemplateForm["source"]
+type BuiltInTemplateId = NonNullable<LegalTemplateForm["templateId"]>
+type ListFormsInput = V1Inputs["legalTemplates"]["listForms"]
+type CreateCustomFormInput = V1Inputs["legalTemplates"]["createCustomForm"]
+type RegisterUploadInput = V1Inputs["legalTemplates"]["registerUpload"]
+
+const DEFAULT_FORM_DATE = "2026-07-28T00:00:00.000Z"
+const UPLOAD_ACCESS_EXPIRES_SECONDS = 10 * 60
+
+const BUILT_IN_FORMS: Array<{
+	templateId: BuiltInTemplateId
+	title: string
+	description: string
+}> = [
+	{
+		templateId: "affidavit-of-loss",
+		title: "Affidavit of Loss",
+		description:
+			"Used to declare the loss of an important document or item and to report it to the appropriate authority.",
+	},
+	{
+		templateId: "affidavit-of-discrepancy",
+		title: "Affidavit of Discrepancy",
+		description:
+			"Declares that two documents with discrepant information pertain to one and the same person.",
+	},
+	{
+		templateId: "sworn-affidavit-name-discrepancy",
+		title: "Affidavit of Name Discrepancy (Stocks)",
+		description:
+			"Attests that different name variations in records and stock documents refer to one and the same person.",
+	},
+	{
+		templateId: "judicial-affidavit",
+		title: "Judicial Affidavit (Affirmation or Oath)",
+		description:
+			"Judicial affidavit format with witness attestation, lawyer attestation, and oath section for court submission.",
+	},
+	{
+		templateId: "affidavit-of-undertaking",
+		title: "Affidavit of Undertaking (LUC Form No. 2)",
+		description:
+			"Template for land conversion undertaking with dynamic occupant lines and compensation schedule rows.",
+	},
+	{
+		templateId: "affidavit-of-undertaking-with-minor",
+		title: "Affidavit of Undertaking with Minor",
+		description: "Affidavit for a companion undertaking responsibility for a minor during travel.",
+	},
+	{
+		templateId: "affidavit-of-undertaking-psa-birth-marriage-certificate",
+		title: "Affidavit of Undertaking to Submit PSA Copy of Birth/Marriage Certificate",
+		description:
+			"Affidavit for bar examinees who need to explain PSA birth or marriage certificate deficiencies and commit to submit corrected documents.",
+	},
+	{
+		templateId: "omnibus-sworn-statement",
+		title: "Omnibus Sworn Statement",
+		description:
+			"Procurement omnibus sworn statement template with bidder declarations and authorized signatory section.",
+	},
+	{
+		templateId: "copy-certification",
+		title: "Copy Certification",
+		description:
+			"Standard copy certification template for notarial attestation of conformity with an original document.",
+	},
+	{
+		templateId: "verification-and-certification-against-forum-shopping",
+		title: "Verification and Certification Against Forum Shopping",
+		description:
+			"Verification and certification for administrative complaints confirming truthfulness and non-forum shopping.",
+	},
+	{
+		templateId: "petition-for-voluntary-confinement-treatment",
+		title: "Petition for Voluntary Confinement for Treatment",
+		description:
+			"Annex D petition for voluntary submission of a drug dependent to confinement, treatment, and rehabilitation with verification page.",
+	},
+	{
+		templateId: "gsis-board-of-trustees-petition",
+		title: "GSIS Board of Trustees Petition",
+		description:
+			"Petition template for GSIS Board of Trustees review with statement of facts, arguments, prayer, and verification/certification page.",
+	},
+	{
+		templateId: "sworn-statement-assets-liabilities-net-worth",
+		title: "Sworn Statement of Assets, Liabilities and Net Worth",
+		description:
+			"Required statement of assets, liabilities, net worth, business interests, and relatives in government service.",
+	},
+	{
+		templateId: "affidavit-of-desistance",
+		title: "Affidavit of Desistance",
+		description:
+			"Affidavit for voluntary withdrawal of a criminal complaint and request for dismissal.",
+	},
+	{
+		templateId: "deed-of-absolute-sale",
+		title: "Deed of Absolute Sale",
+		description:
+			"Deed for the absolute sale and transfer of real property with seller and buyer information, property details, and notarial acknowledgment.",
+	},
+	{
+		templateId: "special-power-of-attorney",
+		title: "Special Power of Attorney",
+		description:
+			"SPA document granting specific powers to an agent/attorney-in-fact to act on behalf of the principal for designated purposes.",
+	},
+	{
+		templateId: "deed-of-donation",
+		title: "Deed of Donation",
+		description:
+			"Deed for the donation of real property with donor and donee information, property details, love and affection consideration, and notarial acknowledgment.",
+	},
+	{
+		templateId: "contract-of-lease",
+		title: "Contract of Lease",
+		description:
+			"Lease agreement for residential property with lessor/lessee details, rental terms, conditions, and acknowledgment.",
+	},
+	{
+		templateId: "real-estate-mortgage",
+		title: "Real Estate Mortgage",
+		description:
+			"Mortgage agreement template covering mortgagor/mortgagee details, loan terms, collateral property description, and acknowledgment.",
+	},
+	{
+		templateId: "contract-of-services",
+		title: "Contract of Services",
+		description:
+			"Service contract template for client-provider engagements with scope, billing terms, compliance clauses, and acknowledgment.",
+	},
+]
+
+function iso(value: Date | string): string {
+	return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
+}
+
+function defaultFileName(templateId: BuiltInTemplateId): string {
+	return `${templateId}.pdf`
+}
+
+function builtInDefaultForm(input: {
+	templateId: BuiltInTemplateId
+	title: string
+	description: string | null
+	createdAt?: Date | string
+	updatedAt?: Date | string
+}): LegalTemplateForm {
+	return {
+		id: `built-in-${input.templateId}`,
+		templateId: input.templateId,
+		source: "default",
+		title: input.title,
+		description: input.description,
+		fileName: defaultFileName(input.templateId),
+		contentType: "application/pdf",
+		sizeBytes: 0,
+		uploadedByUserId: null,
+		createdAt: input.createdAt ? iso(input.createdAt) : DEFAULT_FORM_DATE,
+		updatedAt: input.updatedAt ? iso(input.updatedAt) : DEFAULT_FORM_DATE,
+	}
+}
+
+function filterForms(forms: LegalTemplateForm[], input?: ListFormsInput): LegalTemplateForm[] {
+	return forms.filter(form => {
+		if (input?.templateId && form.templateId !== input.templateId) return false
+		if (input?.source && form.source !== input.source) return false
+		return true
+	})
+}
 
 @Injectable()
 export class LegalTemplatesService {
+	constructor(private readonly filesService: FilesService) {}
+
+	async listForms({ userId, input }: { userId: string; input?: ListFormsInput }) {
+		const catalog = new Map<BuiltInTemplateId, LegalTemplateForm>(
+			BUILT_IN_FORMS.map(form => [
+				form.templateId,
+				builtInDefaultForm({
+					templateId: form.templateId,
+					title: form.title,
+					description: form.description,
+				}),
+			])
+		)
+
+		const globalForms = await db
+			.select()
+			.from(legalTemplateForms)
+			.where(
+				and(
+					isNull(legalTemplateForms.enpUserId),
+					eq(legalTemplateForms.status, "active"),
+					isNull(legalTemplateForms.deletedAt)
+				)
+			)
+
+		for (const form of globalForms) {
+			if (!form.builtInTemplateId || !catalog.has(form.builtInTemplateId as BuiltInTemplateId)) {
+				continue
+			}
+			catalog.set(
+				form.builtInTemplateId as BuiltInTemplateId,
+				builtInDefaultForm({
+					templateId: form.builtInTemplateId as BuiltInTemplateId,
+					title: form.name,
+					description: form.description,
+					createdAt: form.createdAt,
+					updatedAt: form.updatedAt,
+				})
+			)
+		}
+
+		if (!(await this.isEnp(userId))) {
+			return filterForms([...catalog.values()], input)
+		}
+
+		const enpForms = await this.loadVisibleEnpForms(userId)
+		const customForms: LegalTemplateForm[] = []
+		for (const form of enpForms) {
+			if (!form.fileObjectId) continue
+			const builtInTemplateId = form.builtInTemplateId as BuiltInTemplateId | null
+			if (builtInTemplateId && !catalog.has(builtInTemplateId)) continue
+			const source: LegalTemplateFormSource = builtInTemplateId ? "enp_upload" : "custom"
+			const mapped: LegalTemplateForm = {
+				id: form.formId,
+				templateId: builtInTemplateId ?? undefined,
+				source,
+				title: form.name,
+				description: form.description,
+				fileObjectId: form.fileObjectId,
+				fileName: form.originalFileName,
+				contentType: form.mime,
+				sizeBytes: form.sizeBytes,
+				uploadedByUserId: form.enpUserId,
+				createdAt: iso(form.formCreatedAt),
+				updatedAt: iso(form.uploadUpdatedAt),
+			}
+			if (builtInTemplateId) {
+				catalog.set(builtInTemplateId, mapped)
+			} else {
+				customForms.push(mapped)
+			}
+		}
+
+		return filterForms([...catalog.values(), ...customForms], input)
+	}
+
+	async createCustomForm({
+		userId,
+		name,
+		description,
+		fileObjectId,
+		originalFileName,
+	}: {
+		userId: string
+		name: string
+		description?: string | null
+		fileObjectId: string
+		originalFileName: string
+	}) {
+		await this.assertEnp(userId)
+		const file = await this.assertOwnedLegalTemplateFile({ userId, fileObjectId })
+		const now = new Date()
+		const [form] = await db
+			.insert(legalTemplateForms)
+			.values({
+				enpUserId: userId,
+				name,
+				description: description ?? null,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!form) throw new Error("Failed to create legal template form")
+
+		const [upload] = await db
+			.insert(legalTemplateUploads)
+			.values({
+				formId: form.id,
+				enpUserId: userId,
+				fileObjectId,
+				originalFileName,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!upload) throw new Error("Failed to register legal template upload")
+
+		return this.mapUploadForm({ form, upload, file, source: "custom" })
+	}
+
+	async registerUpload({
+		userId,
+		builtInTemplateId,
+		fileObjectId,
+		originalFileName,
+		name,
+		description,
+	}: {
+		userId: string
+		builtInTemplateId: BuiltInTemplateId
+		fileObjectId: string
+		originalFileName: string
+		name?: string
+		description?: string | null
+	}) {
+		await this.assertEnp(userId)
+		const file = await this.assertOwnedLegalTemplateFile({ userId, fileObjectId })
+		const builtIn = BUILT_IN_FORMS.find(form => form.templateId === builtInTemplateId)
+		const now = new Date()
+		let [form] = await db
+			.select()
+			.from(legalTemplateForms)
+			.where(
+				and(
+					eq(legalTemplateForms.enpUserId, userId),
+					eq(legalTemplateForms.builtInTemplateId, builtInTemplateId),
+					isNull(legalTemplateForms.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!form) {
+			;[form] = await db
+				.insert(legalTemplateForms)
+				.values({
+					enpUserId: userId,
+					builtInTemplateId,
+					name: name ?? builtIn?.title ?? builtInTemplateId,
+					description: description ?? builtIn?.description ?? null,
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+		} else {
+			;[form] = await db
+				.update(legalTemplateForms)
+				.set({
+					name: name ?? form.name,
+					description: description ?? form.description,
+					status: "active",
+					updatedAt: now,
+				})
+				.where(eq(legalTemplateForms.id, form.id))
+				.returning()
+		}
+		if (!form) throw new Error("Failed to resolve legal template form")
+
+		await db
+			.update(legalTemplateUploads)
+			.set({ isActive: false, deletedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(legalTemplateUploads.formId, form.id),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateUploads.deletedAt)
+				)
+			)
+
+		const [upload] = await db
+			.insert(legalTemplateUploads)
+			.values({
+				formId: form.id,
+				enpUserId: userId,
+				fileObjectId,
+				originalFileName,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!upload) throw new Error("Failed to register legal template upload")
+
+		return this.mapUploadForm({ form, upload, file, source: "enp_upload" })
+	}
+
+	async deleteUpload({ userId, formId }: { userId: string; formId: string }) {
+		await this.assertEnp(userId)
+		const form = await this.getOwnedForm({ userId, formId })
+		const now = new Date()
+		await db
+			.update(legalTemplateUploads)
+			.set({ isActive: false, deletedAt: now, updatedAt: now })
+			.where(
+				and(
+					eq(legalTemplateUploads.formId, formId),
+					eq(legalTemplateUploads.enpUserId, userId),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateUploads.deletedAt)
+				)
+			)
+
+		if (!form.builtInTemplateId) {
+			await db
+				.update(legalTemplateForms)
+				.set({ status: "archived", deletedAt: now, updatedAt: now })
+				.where(and(eq(legalTemplateForms.id, formId), eq(legalTemplateForms.enpUserId, userId)))
+		}
+
+		return { success: true, formId }
+	}
+
+	async getUploadAccess({ userId, formId }: { userId: string; formId: string }) {
+		await this.assertEnp(userId)
+		const [row] = await db
+			.select({
+				formId: legalTemplateForms.id,
+				enpUserId: legalTemplateForms.enpUserId,
+				fileObjectId: legalTemplateUploads.fileObjectId,
+			})
+			.from(legalTemplateForms)
+			.innerJoin(legalTemplateUploads, eq(legalTemplateUploads.formId, legalTemplateForms.id))
+			.where(
+				and(
+					eq(legalTemplateForms.id, formId),
+					eq(legalTemplateForms.enpUserId, userId),
+					eq(legalTemplateUploads.enpUserId, userId),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateForms.deletedAt),
+					isNull(legalTemplateUploads.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!row) throw new NotFoundException("Legal template upload not found")
+
+		const signed = await this.filesService.getSignedDownloadUrlById(
+			row.fileObjectId,
+			UPLOAD_ACCESS_EXPIRES_SECONDS
+		)
+		return {
+			formId: row.formId,
+			fileObjectId: row.fileObjectId,
+			accessUrl: signed.url,
+			expiresAt: new Date(Date.now() + signed.expiresInSeconds * 1000).toISOString(),
+		}
+	}
+
 	async getDraft({ userId, templateId }: { userId: string; templateId: string }) {
 		const [row] = await db
 			.select()
@@ -86,6 +534,152 @@ export class LegalTemplatesService {
 			data: row.data as Record<string, unknown>,
 			updatedAt: row.updatedAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	async createCustomFormFromContract({
+		userId,
+		input,
+	}: {
+		userId: string
+		input: CreateCustomFormInput
+	}) {
+		return this.createCustomForm({
+			userId,
+			name: input.title,
+			description: input.description,
+			fileObjectId: input.fileObjectId,
+			originalFileName: input.fileName,
+		})
+	}
+
+	async registerUploadFromContract({
+		userId,
+		input,
+	}: {
+		userId: string
+		input: RegisterUploadInput
+	}) {
+		return this.registerUpload({
+			userId,
+			builtInTemplateId: input.templateId,
+			fileObjectId: input.fileObjectId,
+			originalFileName: input.fileName,
+			name: input.title,
+			description: input.description,
+		})
+	}
+
+	private async isEnp(userId: string): Promise<boolean> {
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		return Boolean(enp)
+	}
+
+	private async assertEnp(userId: string): Promise<void> {
+		if (await this.isEnp(userId)) return
+		throw new ForbiddenException("Legal template uploads require an ENP profile")
+	}
+
+	private async assertOwnedLegalTemplateFile({
+		userId,
+		fileObjectId,
+	}: {
+		userId: string
+		fileObjectId: string
+	}) {
+		const [file] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, fileObjectId),
+					eq(fileObjects.ownerUserId, userId),
+					eq(fileObjects.purpose, "legal_template_upload"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) throw new NotFoundException("Legal template file not found")
+		return file
+	}
+
+	private async getOwnedForm({ userId, formId }: { userId: string; formId: string }) {
+		const [form] = await db
+			.select()
+			.from(legalTemplateForms)
+			.where(
+				and(
+					eq(legalTemplateForms.id, formId),
+					eq(legalTemplateForms.enpUserId, userId),
+					isNull(legalTemplateForms.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!form) throw new NotFoundException("Legal template form not found")
+		return form
+	}
+
+	private async loadVisibleEnpForms(userId: string) {
+		return db
+			.select({
+				formId: legalTemplateForms.id,
+				enpUserId: legalTemplateForms.enpUserId,
+				builtInTemplateId: legalTemplateForms.builtInTemplateId,
+				name: legalTemplateForms.name,
+				description: legalTemplateForms.description,
+				formCreatedAt: legalTemplateForms.createdAt,
+				uploadUpdatedAt: legalTemplateUploads.updatedAt,
+				fileObjectId: legalTemplateUploads.fileObjectId,
+				originalFileName: legalTemplateUploads.originalFileName,
+				mime: fileObjects.mime,
+				sizeBytes: fileObjects.sizeBytes,
+			})
+			.from(legalTemplateForms)
+			.innerJoin(legalTemplateUploads, eq(legalTemplateUploads.formId, legalTemplateForms.id))
+			.innerJoin(fileObjects, eq(fileObjects.id, legalTemplateUploads.fileObjectId))
+			.where(
+				and(
+					eq(legalTemplateForms.enpUserId, userId),
+					eq(legalTemplateForms.status, "active"),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateForms.deletedAt),
+					isNull(legalTemplateUploads.deletedAt),
+					isNull(fileObjects.deletedAt),
+					or(isNull(legalTemplateForms.builtInTemplateId), eq(legalTemplateForms.enpUserId, userId))
+				)
+			)
+	}
+
+	private mapUploadForm({
+		form,
+		upload,
+		file,
+		source,
+	}: {
+		form: typeof legalTemplateForms.$inferSelect
+		upload: typeof legalTemplateUploads.$inferSelect
+		file: typeof fileObjects.$inferSelect
+		source: Exclude<LegalTemplateFormSource, "default">
+	}): LegalTemplateForm {
+		return {
+			id: form.id,
+			templateId: form.builtInTemplateId
+				? (form.builtInTemplateId as BuiltInTemplateId)
+				: undefined,
+			source,
+			title: form.name,
+			description: form.description,
+			fileObjectId: upload.fileObjectId,
+			fileName: upload.originalFileName,
+			contentType: file.mime,
+			sizeBytes: file.sizeBytes,
+			uploadedByUserId: upload.enpUserId,
+			createdAt: iso(form.createdAt),
+			updatedAt: iso(upload.updatedAt),
 		}
 	}
 }
