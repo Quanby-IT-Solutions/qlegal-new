@@ -9,13 +9,14 @@ import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
 import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
+import "@/features/home/landing-brand.css"
 import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
-	title: "Electronic Notarization Platform",
+	title: "NotarioPH",
 	description:
-		"Quanby Legal provides secure electronic notarization, document review, signing, and notarial registry workflows.",
+		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 }
 
 export default async function Page() {
@@ -25,7 +26,7 @@ export default async function Page() {
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
-		<div className="relative">
+		<div className="landing-brand relative min-h-dvh">
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHref}

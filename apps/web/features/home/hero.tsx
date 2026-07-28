@@ -13,11 +13,11 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
-import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
@@ -34,31 +34,31 @@ const orbitItems = [
 		icon: Shield01Icon,
 		label: "Compliant",
 		angle: 0,
-		className: "text-violet-600",
+		className: "text-[var(--brand-royal-soft)]",
 	},
 	{
 		icon: SignatureIcon,
 		label: "E-sign",
 		angle: 72,
-		className: "text-pink-600",
+		className: "text-[var(--brand-royal)]",
 	},
 	{
 		icon: Certificate01Icon,
 		label: "Official workflows",
 		angle: 144,
-		className: "text-primary",
+		className: "text-[var(--brand-gold)]",
 	},
 	{
 		icon: File01Icon,
 		label: "Registry",
 		angle: 216,
-		className: "text-cyan-600",
+		className: "text-[var(--brand-royal-soft)]",
 	},
 	{
 		icon: UserGroupIcon,
 		label: "Sessions",
 		angle: 288,
-		className: "text-emerald-600",
+		className: "text-[var(--brand-red)]",
 	},
 ]
 
@@ -72,11 +72,19 @@ export function Hero({
 	homeHref?: LandingHomeHref
 }) {
 	return (
-		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
-			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
-			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
+		<section className="relative isolate flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-12">
+			{/* Atmosphere + grid — same stack in light and dark (only --grid-line / --background flip) */}
+			<div
+				className="pointer-events-none absolute inset-0 opacity-[0.55]"
+				style={{
+					backgroundImage:
+						"linear-gradient(to right, color-mix(in srgb, var(--grid-line) 14%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--grid-line) 14%, transparent) 1px, transparent 1px)",
+					backgroundSize: "24px 24px",
+				}}
+			/>
+			<div className="via-background pointer-events-none absolute inset-0 bg-linear-to-br from-[var(--brand-royal)]/15 to-[var(--brand-navy)]/10" />
 
-			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_0.8fr] lg:px-8">
+			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_0.8fr] lg:px-8">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
@@ -87,7 +95,7 @@ export function Hero({
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
 							<Avatar className="size-11 shrink-0">
 								{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-								<AvatarFallback className="from-primary to-accent bg-gradient-to-tr text-sm font-semibold text-white">
+								<AvatarFallback className="from-primary to-[var(--brand-navy)] bg-gradient-to-tr text-sm font-semibold text-white">
 									{getInitials(user.name)}
 								</AvatarFallback>
 							</Avatar>
@@ -101,20 +109,23 @@ export function Hero({
 					) : (
 						<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
 							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
-							Supreme Court-compliant electronic notarization platform
+							Supreme Court-compliant · DICT National PKI
 						</div>
 					)}
 
-					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-7xl">
-						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							Electronic Notarization
-						</span>{" "}
-						Platform
+					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-7xl">
+						<span className="bg-linear-to-r from-[var(--brand-navy)] to-[var(--brand-royal)] bg-clip-text text-transparent dark:from-[var(--brand-royal-soft)] dark:to-white">
+							Notario
+						</span>
+						<span className="text-[var(--brand-red)]">PH</span>
 					</h1>
+					<p className="text-foreground mt-4 text-xl font-medium tracking-tight sm:text-2xl lg:text-3xl">
+						Electronic notarization for the Philippines
+					</p>
 
-					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-xl">
-						A secure legal consultation and electronic notarization platform for online
-						appointments, document signing, notarial registers, and compliance workflows.
+					<p className="text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
+						Online appointments, document signing, notarial registers, and compliance workflows —
+						built for ENPs and the people they serve.
 					</p>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
@@ -153,7 +164,7 @@ export function Hero({
 								<HugeiconsIcon
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
-									className="size-4 text-emerald-600"
+									className="size-4 text-[var(--brand-gold)]"
 								/>
 								<span>{point}</span>
 							</div>
@@ -167,10 +178,21 @@ export function Hero({
 					transition={{ duration: 0.7, delay: 0.1 }}
 					className="relative mx-auto hidden aspect-square w-full max-w-[520px] items-center justify-center lg:flex"
 				>
-					<div className="border-primary/15 absolute inset-8 rounded-full border" />
-					<div className="border-primary/20 absolute inset-20 rounded-full border" />
-					<div className="bg-background/80 relative z-10 flex size-44 items-center justify-center rounded-full border shadow-2xl backdrop-blur">
-						<LogoIcon size="lg" className="scale-150" />
+					<div className="border-primary/20 absolute inset-8 rounded-full border" />
+					<div className="border-primary/30 absolute inset-20 rounded-full border" />
+					{/* subtle red/gold accent ring matching logo swoosh */}
+					<div
+						className="pointer-events-none absolute inset-[4.5rem] rounded-full opacity-40"
+						style={{
+							background:
+								"conic-gradient(from 200deg, transparent 0 55%, var(--brand-gold) 62%, transparent 70%, var(--brand-red) 82%, transparent 92%)",
+							maskImage: "radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px))",
+							WebkitMaskImage:
+								"radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px))",
+						}}
+					/>
+					<div className="relative z-10 flex size-56 items-center justify-center">
+						<NotarioPhLogo href={null} size="hero" priority />
 					</div>
 					<div className="absolute inset-0" aria-hidden>
 						{orbitItems.map(item => (

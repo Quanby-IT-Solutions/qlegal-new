@@ -4,11 +4,11 @@ import { useEffect, useState } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
-import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
@@ -42,7 +42,7 @@ export function Navbar({
 					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>
-				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+				<NotarioPhLogo href={"/" as Route} size="default" showWordmark priority />
 				<div className="ml-auto hidden items-center gap-1 md:flex">
 					{navItems.map(item => (
 						<a

@@ -3,7 +3,7 @@
 import type { Route } from "next"
 import Link from "next/link"
 
-import { Logo } from "@/core/components/logo"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 
 const footerGroups = [
 	{
@@ -39,13 +39,13 @@ export function Footer() {
 		<footer className="bg-muted/30 border-t px-4 py-16 sm:px-6 lg:px-8">
 			<div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.2fr_2fr]">
 				<div className="space-y-4">
-					<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+					<NotarioPhLogo href={"/" as Route} size="lg" />
 					<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-						Certified legal consultation and electronic notarization workflows for secure, compliant
-						online service.
+						NotarioPH — electronic notarization for the Philippines. Secure appointments, signing,
+						registers, and compliance workflows.
 					</p>
 					<p className="text-muted-foreground text-xs">
-						&copy; {new Date().getFullYear()} Quanby Legal. All rights reserved.
+						&copy; {new Date().getFullYear()} NotarioPH. All rights reserved.
 					</p>
 				</div>
 

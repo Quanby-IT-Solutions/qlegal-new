@@ -42,7 +42,7 @@ const complianceItems = [
 export function Compliance() {
 	return (
 		<section id="compliance" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(233,30,140)]/5 to-[rgb(91,26,128)]/5" />
+			<div className="via-background absolute inset-0 bg-linear-to-br from-[var(--brand-royal)]/8 to-transparent dark:from-[var(--brand-royal)]/10" />
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<div className="mx-auto mb-12 max-w-3xl text-center">
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">

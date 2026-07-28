@@ -205,7 +205,7 @@ export function FAQ() {
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-12 lg:py-16">
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
+			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-transparent dark:via-[var(--brand-royal)]/8" />
 			<div className="relative z-10 mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.65fr_1fr] lg:gap-12 lg:px-8">
 				<div className="lg:sticky lg:top-28 lg:self-start">
 					<p className="text-primary bg-primary/10 mb-3 inline-flex rounded-md px-3 py-1 text-xs font-bold tracking-wide uppercase">
