@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { CustomDocxTemplateEditor } from "@/features/legal-templates/components/custom-docx-template-editor"
 import { LegalTemplatesHub } from "@/features/legal-templates/components/legal-templates-hub"
 
 const useAuthProfileMeQueryMock = vi.fn()
@@ -12,7 +13,11 @@ const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
 const validateUploadMutateAsyncMock = vi.fn()
 const upsertFieldsMutateAsyncMock = vi.fn()
+const upsertFormDraftMutateAsyncMock = vi.fn()
 const uploadLegalTemplateFileMock = vi.fn()
+const exportCustomLegalTemplateMock = vi.fn()
+const useLegalTemplateFieldsQueryMock = vi.fn()
+const useLegalTemplateFormDraftQueryMock = vi.fn()
 
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -21,20 +26,24 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 }))
 
 vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
-	exportCustomLegalTemplate: vi.fn(),
+	exportCustomLegalTemplate: (...args: unknown[]) => exportCustomLegalTemplateMock(...args),
 	uploadLegalTemplateFile: (...args: unknown[]) => uploadLegalTemplateFileMock(...args),
 	useCreateCustomLegalTemplateFormMutation: () => ({
 		isPending: false,
 		mutateAsync: createCustomFormMutateAsyncMock,
 	}),
-	useLegalTemplateFieldsQuery: vi.fn(),
-	useLegalTemplateFormDraftQuery: vi.fn(),
+	useLegalTemplateFieldsQuery: (...args: unknown[]) => useLegalTemplateFieldsQueryMock(...args),
+	useLegalTemplateFormDraftQuery: (...args: unknown[]) =>
+		useLegalTemplateFormDraftQueryMock(...args),
 	useLegalTemplateFormsQuery: () => useLegalTemplateFormsQueryMock(),
 	useUpsertLegalTemplateFieldsMutation: () => ({
 		isPending: false,
 		mutateAsync: upsertFieldsMutateAsyncMock,
 	}),
-	useUpsertLegalTemplateFormDraftMutation: vi.fn(),
+	useUpsertLegalTemplateFormDraftMutation: () => ({
+		isPending: false,
+		mutateAsync: upsertFormDraftMutateAsyncMock,
+	}),
 	useLegalTemplateUploadAccessMutation: () => ({
 		isPending: false,
 		mutateAsync: getUploadAccessMutateAsyncMock,
@@ -58,7 +67,11 @@ describe("LegalTemplatesHub", () => {
 		createCustomFormMutateAsyncMock.mockReset()
 		validateUploadMutateAsyncMock.mockReset()
 		upsertFieldsMutateAsyncMock.mockReset()
+		upsertFormDraftMutateAsyncMock.mockReset()
 		uploadLegalTemplateFileMock.mockReset()
+		exportCustomLegalTemplateMock.mockReset()
+		useLegalTemplateFieldsQueryMock.mockReset()
+		useLegalTemplateFormDraftQueryMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: undefined,
 			isPending: false,
@@ -66,6 +79,12 @@ describe("LegalTemplatesHub", () => {
 		})
 		getUploadAccessMutateAsyncMock.mockResolvedValue({
 			accessUrl: "https://files.example.test/custom-template.pdf",
+		})
+		useLegalTemplateFieldsQueryMock.mockReturnValue({ data: [], isLoading: false })
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "form-1", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
 		})
 		vi.stubGlobal(
 			"open",
@@ -83,6 +102,20 @@ describe("LegalTemplatesHub", () => {
 		return render(
 			<QueryClientProvider client={queryClient}>
 				<LegalTemplatesHub />
+			</QueryClientProvider>
+		)
+	}
+
+	function renderEditor() {
+		const queryClient = new QueryClient({
+			defaultOptions: {
+				queries: { retry: false },
+			},
+		})
+
+		return render(
+			<QueryClientProvider client={queryClient}>
+				<CustomDocxTemplateEditor formId="form-1" formName="Custom Agreement" />
 			</QueryClientProvider>
 		)
 	}
@@ -195,7 +228,9 @@ describe("LegalTemplatesHub", () => {
 		await user.click(within(dialog).getByRole("button", { name: /^replace template$/i }))
 
 		expect(
-			await within(dialog).findByText(/fillable replacement templates require a DOCX template file/i)
+			await within(dialog).findByText(
+				/fillable replacement templates require a DOCX template file/i
+			)
 		).toBeInTheDocument()
 		expect(uploadLegalTemplateFileMock).not.toHaveBeenCalled()
 		expect(registerUploadMutateAsyncMock).not.toHaveBeenCalled()
@@ -428,7 +463,7 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.queryByText("Client Intake Affidavit")).not.toBeInTheDocument()
 	})
 
-	it("opens custom forms through the private upload access mutation", async () => {
+	it("opens non-DOCX custom uploads through private upload access", async () => {
 		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
@@ -437,14 +472,19 @@ describe("LegalTemplatesHub", () => {
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: [
 				{
-					id: "custom-form",
+					id: "custom-pdf-form",
 					source: "custom",
-					title: "Client Intake Affidavit",
+					title: "Client Intake PDF",
 					description: "Private intake template",
 					fileName: "client-intake.pdf",
 					contentType: "application/pdf",
 					sizeBytes: 2048,
-					upload: { id: "custom-upload" },
+					upload: {
+						id: "custom-pdf-upload",
+						templateFormat: "pdf",
+						validationStatus: "pending",
+						detectedPlaceholderKeys: [],
+					},
 					updatedAt: "2026-07-28T01:00:00.000Z",
 				},
 			],
@@ -455,11 +495,372 @@ describe("LegalTemplatesHub", () => {
 		renderHub()
 		await user.click(screen.getByRole("button", { name: /open uploaded file/i }))
 
-		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
+		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-pdf-upload" })
 		expect(window.open).toHaveBeenCalledWith(
 			"https://files.example.test/custom-template.pdf",
 			"_blank",
 			"noopener,noreferrer"
 		)
+	})
+
+	it("renders configured custom DOCX fields when opening a valid custom form", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "custom-form",
+					source: "custom",
+					title: "Custom Agreement",
+					description: "Private intake template",
+					fileName: "custom-agreement.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "custom-upload",
+						templateFormat: "docx",
+						validationStatus: "valid",
+						detectedPlaceholderKeys: ["client_name"],
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "field-1",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "custom-form", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /open custom agreement/i }))
+
+		expect(screen.getByLabelText(/client name/i)).toBeInTheDocument()
+	})
+
+	it("routes valid DOCX ENP overrides to the configured editor", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "enp-docx-override",
+					templateId: "affidavit-of-loss",
+					source: "enp_upload",
+					title: "ENP Affidavit of Loss",
+					fileName: "affidavit-of-loss.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "enp-docx-upload",
+						templateFormat: "docx",
+						validationStatus: "valid",
+						detectedPlaceholderKeys: ["client_name"],
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "field-1",
+					key: "client_name",
+					label: "Replacement client name",
+					type: "text",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "enp-docx-override", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /affidavit of loss/i }))
+
+		expect(screen.getByRole("heading", { name: "ENP Affidavit of Loss" })).toBeInTheDocument()
+		expect(screen.getByLabelText(/replacement client name/i)).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /replace template/i })).not.toBeInTheDocument()
+	})
+
+	it("renders every configured field control with hydrated draft values", async () => {
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "text",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+				{
+					id: "textarea",
+					key: "notes",
+					label: "Notes",
+					type: "textarea",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+				{
+					id: "date",
+					key: "signed_on",
+					label: "Signed on",
+					type: "date",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+				{
+					id: "number",
+					key: "amount",
+					label: "Amount",
+					type: "number",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+				{
+					id: "checkbox",
+					key: "confirmed",
+					label: "Confirmed",
+					type: "checkbox",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+				{
+					id: "select",
+					key: "status",
+					label: "Status",
+					type: "select",
+					required: false,
+					options: ["Single", "Married"],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: {
+				formId: "form-1",
+				draftData: {
+					client_name: "Ada",
+					notes: "Draft notes",
+					signed_on: "2026-07-28",
+					amount: 42,
+					confirmed: true,
+					status: "Married",
+				},
+				updatedAt: null,
+			},
+			isLoading: false,
+			isSuccess: true,
+		})
+
+		renderEditor()
+
+		expect(await screen.findByDisplayValue("Ada")).toHaveAttribute("type", "text")
+		expect(screen.getByDisplayValue("Draft notes")).toBeInstanceOf(HTMLTextAreaElement)
+		expect(screen.getByDisplayValue("2026-07-28")).toHaveAttribute("type", "date")
+		expect(screen.getByDisplayValue("42")).toHaveAttribute("type", "number")
+		expect(screen.getByRole("checkbox", { name: /confirmed/i })).toBeChecked()
+		expect(screen.getByRole("combobox", { name: /status/i })).toHaveTextContent("Married")
+	})
+
+	it("waits for fields and draft hydration before enabling save or export", async () => {
+		useLegalTemplateFieldsQueryMock.mockReturnValue({ data: [], isLoading: true, isSuccess: false })
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: undefined,
+			isLoading: true,
+			isSuccess: false,
+		})
+
+		const { rerender } = renderEditor()
+		expect(screen.getByRole("button", { name: /save draft/i })).toBeDisabled()
+		expect(screen.getByRole("button", { name: /^export$/i })).toBeDisabled()
+
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "text",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "form-1", draftData: { client_name: "Ada" }, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+		rerender(
+			<QueryClientProvider client={new QueryClient()}>
+				<CustomDocxTemplateEditor formId="form-1" formName="Custom Agreement" />
+			</QueryClientProvider>
+		)
+
+		expect(await screen.findByDisplayValue("Ada")).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /save draft/i })).toBeEnabled()
+		expect(screen.getByRole("button", { name: /^export$/i })).toBeEnabled()
+	})
+
+	it("saves hydrated values and prevents stale values when the next form draft fails", async () => {
+		const user = userEvent.setup()
+		useLegalTemplateFieldsQueryMock.mockImplementation(formId => ({
+			data: [
+				{
+					id: "text",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: false,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		}))
+		useLegalTemplateFormDraftQueryMock.mockImplementation(formId =>
+			formId === "form-1"
+				? {
+						data: { formId, draftData: { client_name: "Ada" }, updatedAt: null },
+						isLoading: false,
+						isSuccess: true,
+					}
+				: { data: undefined, isLoading: false, isSuccess: false, isError: true }
+		)
+
+		const { rerender } = renderEditor()
+		expect(await screen.findByDisplayValue("Ada")).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /save draft/i }))
+		expect(upsertFormDraftMutateAsyncMock).toHaveBeenCalledWith({
+			formId: "form-1",
+			draftData: { client_name: "Ada" },
+		})
+
+		rerender(
+			<QueryClientProvider client={new QueryClient()}>
+				<CustomDocxTemplateEditor formId="form-2" formName="Second Agreement" />
+			</QueryClientProvider>
+		)
+
+		await waitFor(() => expect(screen.getByRole("button", { name: /save draft/i })).toBeDisabled())
+		expect(screen.getByRole("button", { name: /^export$/i })).toBeDisabled()
+	})
+
+	it("validates required fields and forwards the selected export format", async () => {
+		const user = userEvent.setup()
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "text",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+				{
+					id: "checkbox",
+					key: "confirmed",
+					label: "Confirmed",
+					type: "checkbox",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		exportCustomLegalTemplateMock.mockResolvedValue(undefined)
+
+		renderEditor()
+		await user.click(screen.getByRole("button", { name: /^export$/i }))
+
+		expect(screen.getByRole("radio", { name: /docx/i })).toBeInTheDocument()
+		expect(screen.getByRole("radio", { name: /pdf/i })).toBeInTheDocument()
+		await user.click(screen.getByRole("button", { name: /^export$/i }))
+		expect(exportCustomLegalTemplateMock).not.toHaveBeenCalled()
+		await user.click(screen.getByRole("button", { name: /cancel/i }))
+
+		await user.type(screen.getByLabelText(/client name/i), "Ada")
+		await user.click(screen.getByRole("checkbox", { name: /confirmed/i }))
+		await user.click(screen.getByRole("button", { name: /^export$/i }))
+		await user.click(screen.getByRole("radio", { name: /pdf/i }))
+		await user.click(screen.getByRole("button", { name: /^export$/i }))
+
+		await waitFor(() =>
+			expect(exportCustomLegalTemplateMock).toHaveBeenCalledWith({
+				formId: "form-1",
+				format: "pdf",
+				values: { client_name: "Ada", confirmed: true },
+			})
+		)
+	})
+
+	it("keeps the export dialog open while export is in flight", async () => {
+		const user = userEvent.setup()
+		let resolveExport: (() => void) | undefined
+		useLegalTemplateFieldsQueryMock.mockReturnValue({ data: [], isLoading: false, isSuccess: true })
+		exportCustomLegalTemplateMock.mockReturnValue(
+			new Promise<void>(resolve => {
+				resolveExport = resolve
+			})
+		)
+
+		renderEditor()
+		await user.click(screen.getByRole("button", { name: /^export$/i }))
+		await user.click(screen.getByRole("button", { name: /^export$/i }))
+		await screen.findByRole("button", { name: /exporting/i })
+		await user.keyboard("{Escape}")
+
+		expect(screen.getByRole("dialog")).toBeInTheDocument()
+		resolveExport?.()
+		await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
 	})
 })

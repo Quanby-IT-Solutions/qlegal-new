@@ -14,6 +14,7 @@ import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-template
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
 import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
+import { CustomDocxTemplateEditor } from "@/features/legal-templates/components/custom-docx-template-editor"
 import { CustomTemplateCard } from "@/features/legal-templates/components/custom-template-card"
 import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
@@ -51,8 +52,14 @@ type LegalTemplateForm = {
 	sizeBytes: number
 	upload?: {
 		id: string
+		templateFormat: "docx" | "pdf" | "unknown"
+		validationStatus: "pending" | "valid" | "invalid"
 	}
 	updatedAt: string
+}
+
+function isFillableDocxTemplate(form: LegalTemplateForm) {
+	return form.upload?.templateFormat === "docx" && form.upload.validationStatus === "valid"
 }
 
 // ── SVG icon for document templates ──────────────────────────────────────────
@@ -138,6 +145,10 @@ function TemplateCard({
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
+	const [activeCustomTemplate, setActiveCustomTemplate] = React.useState<{
+		formId: string
+		formName: string
+	} | null>(null)
 	const profileQuery = useAuthProfileMeQuery()
 	const formsQuery = useLegalTemplateFormsQuery()
 	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
@@ -157,14 +168,49 @@ export function LegalTemplatesHub() {
 			),
 		[legalTemplateForms]
 	)
+	const enpDocxOverridesByTemplateId = React.useMemo(
+		() =>
+			new Map(
+				legalTemplateForms
+					.filter(
+						(form): form is LegalTemplateForm & { templateId: TemplateId } =>
+							form.source === "enp_upload" &&
+							Boolean(form.templateId) &&
+							isFillableDocxTemplate(form)
+					)
+					.map(form => [form.templateId, form])
+			),
+		[legalTemplateForms]
+	)
 	const customTemplates = React.useMemo(
 		() => legalTemplateForms.filter(form => form.source === "custom" && form.upload?.id),
 		[legalTemplateForms]
 	)
 
-	const handleBack = () => setActiveTemplate(null)
+	const handleBack = () => {
+		setActiveTemplate(null)
+		setActiveCustomTemplate(null)
+	}
 	const getBuiltInSourceLabel = (templateId: TemplateId) =>
 		enpUploadedTemplateIds.has(templateId) ? "My template" : "Default"
+	const handleBuiltInTemplateOpen = (templateId: TemplateId) => {
+		const enpDocxOverride = enpDocxOverridesByTemplateId.get(templateId)
+		if (enpDocxOverride) {
+			setActiveCustomTemplate({ formId: enpDocxOverride.id, formName: enpDocxOverride.title })
+			return
+		}
+		setActiveTemplate(templateId)
+	}
+
+	if (activeCustomTemplate) {
+		return (
+			<CustomDocxTemplateEditor
+				formId={activeCustomTemplate.formId}
+				formName={activeCustomTemplate.formName}
+				onBack={handleBack}
+			/>
+		)
+	}
 
 	if (activeTemplate === "affidavit-of-loss") {
 		return <AffidavitOfLossEditor onBack={handleBack} />
@@ -276,7 +322,7 @@ export function LegalTemplatesHub() {
 							title={template.title}
 							description={template.description}
 							sourceLabel={getBuiltInSourceLabel(template.id)}
-							onClick={() => setActiveTemplate(template.id)}
+							onClick={() => handleBuiltInTemplateOpen(template.id)}
 						/>
 					))}
 				</div>
@@ -299,7 +345,7 @@ export function LegalTemplatesHub() {
 							title={template.title}
 							description={template.description}
 							sourceLabel={getBuiltInSourceLabel(template.id)}
-							onClick={() => setActiveTemplate(template.id)}
+							onClick={() => handleBuiltInTemplateOpen(template.id)}
 						/>
 					))}
 				</div>
@@ -326,6 +372,12 @@ export function LegalTemplatesHub() {
 								contentType={template.contentType}
 								sizeBytes={template.sizeBytes}
 								updatedAt={template.updatedAt}
+								onOpenForm={
+									isFillableDocxTemplate(template)
+										? () =>
+												setActiveCustomTemplate({ formId: template.id, formName: template.title })
+										: undefined
+								}
 							/>
 						))}
 					</div>

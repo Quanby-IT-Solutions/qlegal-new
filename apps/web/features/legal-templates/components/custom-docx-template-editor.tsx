@@ -1,0 +1,247 @@
+"use client"
+
+import * as React from "react"
+import { ArrowLeft01Icon, FloppyDiskIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
+
+import { Button } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/core/components/ui/select"
+import { Textarea } from "@/core/components/ui/textarea"
+import {
+	exportCustomLegalTemplate,
+	useLegalTemplateFieldsQuery,
+	useLegalTemplateFormDraftQuery,
+	useUpsertLegalTemplateFormDraftMutation,
+} from "@/features/legal-templates/api/legal-templates.hooks"
+import { ExportTemplateDialog } from "@/features/legal-templates/components/export-template-dialog"
+
+type FormValues = Record<string, unknown>
+
+type LegalTemplateField = {
+	id: string
+	key: string
+	label: string
+	type: "text" | "textarea" | "date" | "number" | "checkbox" | "select"
+	required: boolean
+	options: string[]
+	helpText: string | null
+}
+
+type LegalTemplateFormDraft = {
+	formId: string
+	draftData: FormValues
+}
+
+function isMissingRequiredValue(field: LegalTemplateField, value: unknown) {
+	if (field.type === "checkbox") return value !== true
+	if (typeof value === "string") return !value.trim()
+	return value === null || value === undefined
+}
+
+function valueForInput(value: unknown) {
+	return typeof value === "string" || typeof value === "number" ? String(value) : ""
+}
+
+export function CustomDocxTemplateEditor({
+	formId,
+	formName,
+	onBack,
+}: {
+	formId: string
+	formName: string
+	onBack?: () => void
+}) {
+	const fieldsQuery = useLegalTemplateFieldsQuery(formId)
+	const draftQuery = useLegalTemplateFormDraftQuery(formId)
+	const saveDraftMutation = useUpsertLegalTemplateFormDraftMutation() as unknown as {
+		isPending: boolean
+		mutateAsync: (input: { formId: string; draftData: FormValues }) => Promise<unknown>
+	}
+	const [values, setValues] = React.useState<FormValues>({})
+	const [exportDialogOpen, setExportDialogOpen] = React.useState(false)
+	const [hydratedDraftFormId, setHydratedDraftFormId] = React.useState<string | null>(null)
+	const fields = (fieldsQuery.data ?? []) as LegalTemplateField[]
+	const draft = draftQuery.data as LegalTemplateFormDraft | undefined
+
+	React.useEffect(() => {
+		setValues({})
+		setExportDialogOpen(false)
+		setHydratedDraftFormId(null)
+	}, [formId])
+
+	React.useEffect(() => {
+		if (draftQuery.isSuccess && draft?.formId === formId && hydratedDraftFormId !== formId) {
+			setValues(draft.draftData)
+			setHydratedDraftFormId(formId)
+		}
+	}, [draft, draftQuery.isSuccess, formId, hydratedDraftFormId])
+
+	const isFormReady =
+		fieldsQuery.isSuccess && draftQuery.isSuccess && hydratedDraftFormId === formId
+
+	function setValue(key: string, value: unknown) {
+		setValues(current => ({ ...current, [key]: value }))
+	}
+
+	async function handleSaveDraft() {
+		try {
+			await saveDraftMutation.mutateAsync({ formId, draftData: values })
+			toast.success("Draft saved.")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Unable to save draft.")
+		}
+	}
+
+	async function handleExport(format: "docx" | "pdf") {
+		const missingField = fields.find(
+			field => field.required && isMissingRequiredValue(field, values[field.key])
+		)
+		if (missingField) {
+			toast.error(`Complete required field: ${missingField.label}`)
+			throw new Error("Required fields are incomplete")
+		}
+
+		try {
+			await exportCustomLegalTemplate({ formId, format, values })
+			toast.success("Template exported.")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Unable to export template.")
+			throw error
+		}
+	}
+
+	return (
+		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+			<div className="flex flex-wrap items-center gap-3 border-b pb-4">
+				{onBack ? (
+					<Button type="button" variant="outline" size="sm" onClick={onBack}>
+						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
+						Templates
+					</Button>
+				) : null}
+				<div className="min-w-0 flex-1">
+					<h1 className="truncate text-xl font-semibold">{formName}</h1>
+					<p className="text-muted-foreground mt-1 text-sm">
+						Complete the configured document fields.
+					</p>
+				</div>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					onClick={() => void handleSaveDraft()}
+					disabled={!isFormReady || saveDraftMutation.isPending}
+				>
+					<HugeiconsIcon icon={FloppyDiskIcon} className="size-4" />
+					{saveDraftMutation.isPending ? "Saving..." : "Save Draft"}
+				</Button>
+				<Button
+					type="button"
+					size="sm"
+					onClick={() => setExportDialogOpen(true)}
+					disabled={!isFormReady}
+				>
+					Export
+				</Button>
+			</div>
+
+			{!isFormReady ? (
+				<p className="text-muted-foreground text-sm">Loading form...</p>
+			) : fields.length === 0 ? (
+				<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+					No fields have been configured for this template.
+				</p>
+			) : (
+				<div className="grid gap-5 sm:grid-cols-2">
+					{fields.map(field => {
+						const id = `legal-template-${formId}-${field.key}`
+						const value = values[field.key]
+
+						if (field.type === "checkbox") {
+							return (
+								<div key={field.id} className="space-y-1.5 sm:col-span-2">
+									<div className="flex items-center gap-2">
+										<Checkbox
+											id={id}
+											aria-label={field.label}
+											checked={value === true}
+											onCheckedChange={checked => setValue(field.key, checked === true)}
+										/>
+										<Label htmlFor={id}>
+											{field.label}
+											{field.required ? " (required)" : ""}
+										</Label>
+									</div>
+									{field.helpText ? (
+										<p className="text-muted-foreground text-xs">{field.helpText}</p>
+									) : null}
+								</div>
+							)
+						}
+
+						return (
+							<div
+								key={field.id}
+								className={field.type === "textarea" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}
+							>
+								<Label htmlFor={id}>
+									{field.label}
+									{field.required ? " (required)" : ""}
+								</Label>
+								{field.type === "textarea" ? (
+									<Textarea
+										id={id}
+										value={valueForInput(value)}
+										onChange={event => setValue(field.key, event.target.value)}
+									/>
+								) : field.type === "select" ? (
+									<Select
+										value={valueForInput(value) || null}
+										onValueChange={nextValue => setValue(field.key, nextValue)}
+									>
+										<SelectTrigger id={id} aria-label={field.label} className="w-full">
+											<SelectValue>{valueForInput(value) || "Select an option"}</SelectValue>
+										</SelectTrigger>
+										<SelectContent>
+											{field.options.map(option => (
+												<SelectItem key={option} value={option}>
+													{option}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</Select>
+								) : (
+									<Input
+										id={id}
+										type={field.type === "date" || field.type === "number" ? field.type : "text"}
+										value={valueForInput(value)}
+										onChange={event => setValue(field.key, event.target.value)}
+									/>
+								)}
+								{field.helpText ? (
+									<p className="text-muted-foreground text-xs">{field.helpText}</p>
+								) : null}
+							</div>
+						)
+					})}
+				</div>
+			)}
+
+			<ExportTemplateDialog
+				open={exportDialogOpen}
+				onOpenChange={setExportDialogOpen}
+				onExport={handleExport}
+			/>
+		</div>
+	)
+}

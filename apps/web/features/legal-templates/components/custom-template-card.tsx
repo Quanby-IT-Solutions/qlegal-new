@@ -32,6 +32,7 @@ export function CustomTemplateCard({
 	contentType,
 	sizeBytes,
 	updatedAt,
+	onOpenForm,
 }: {
 	uploadId: string
 	title: string
@@ -40,11 +41,17 @@ export function CustomTemplateCard({
 	contentType: string
 	sizeBytes: number
 	updatedAt: string
+	onOpenForm?: () => void
 }) {
 	const accessMutation = useLegalTemplateUploadAccessMutation()
 	const updatedDate = formatUpdatedDate(updatedAt)
 
 	async function handleOpen() {
+		if (onOpenForm) {
+			onOpenForm()
+			return
+		}
+
 		try {
 			const access = await accessMutation.mutateAsync({ uploadId })
 			const opened = window.open(access.accessUrl, "_blank", "noopener,noreferrer")
@@ -90,11 +97,12 @@ export function CustomTemplateCard({
 			<Button
 				type="button"
 				variant="outline"
-				onClick={handleOpen}
-				disabled={accessMutation.isPending}
+				onClick={() => void handleOpen()}
+				disabled={!onOpenForm && accessMutation.isPending}
+				aria-label={onOpenForm ? `Open ${title}` : "Open uploaded file"}
 			>
-				<HugeiconsIcon icon={ViewFreeIcons} className="size-4" />
-				{accessMutation.isPending ? "Opening..." : "Open uploaded file"}
+				{onOpenForm ? "Open form" : <HugeiconsIcon icon={ViewFreeIcons} className="size-4" />}
+				{onOpenForm ? null : accessMutation.isPending ? "Opening..." : "Open uploaded file"}
 			</Button>
 		</div>
 	)
