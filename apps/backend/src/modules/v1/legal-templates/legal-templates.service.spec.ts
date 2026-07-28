@@ -487,6 +487,7 @@ describe("LegalTemplatesService", () => {
 			detectedPlaceholderKeys: [],
 			lastValidatedAt: null,
 		})
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
 			{
 				formId: "form-1",
@@ -496,7 +497,8 @@ describe("LegalTemplatesService", () => {
 		])
 		enqueueSelectWhere([])
 		enqueueUpdate()
-		const insert = enqueueInsert({ id: "field-1" })
+		const firstInsert = enqueueInsert({ id: "field-1" })
+		const secondInsert = enqueueInsert({ id: "field-2" })
 		isDocxMimeType.mockReturnValue(true)
 		extractDocxPlaceholderKeys.mockReturnValue(["client_name", "document_date"])
 		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
@@ -517,7 +519,7 @@ describe("LegalTemplatesService", () => {
 			})
 		)
 		expect(mockDb.insert.mock.calls[0]?.[0]).toBe(legalTemplateFields)
-		expect(insert.values).toHaveBeenCalledWith([
+		expect(firstInsert.values).toHaveBeenCalledWith(
 			expect.objectContaining({
 				formId: "form-1",
 				enpUserId: "enp-1",
@@ -525,14 +527,16 @@ describe("LegalTemplatesService", () => {
 				label: "Client name",
 				type: "text",
 				sortOrder: 0,
-			}),
+			})
+		)
+		expect(secondInsert.values).toHaveBeenCalledWith(
 			expect.objectContaining({
 				key: "document_date",
 				label: "Document date",
 				type: "text",
 				sortOrder: 1,
-			}),
-		])
+			})
+		)
 	})
 
 	it("repairs missing default fields when a DOCX upload is revalidated", async () => {
@@ -542,6 +546,7 @@ describe("LegalTemplatesService", () => {
 			extractDocxPlaceholderKeys: jest.Mock
 			isDocxMimeType: jest.Mock
 		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
 			{
 				formId: "form-1",
@@ -566,6 +571,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("rejects non-DOCX uploads using persisted file metadata", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
 			{
 				formId: "form-1",
@@ -599,6 +605,7 @@ describe("LegalTemplatesService", () => {
 			extractDocxPlaceholderKeys: jest.Mock
 			isDocxMimeType: jest.Mock
 		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
 			{
 				formId: "form-1",
@@ -635,6 +642,7 @@ describe("LegalTemplatesService", () => {
 			extractDocxPlaceholderKeys: jest.Mock
 			isDocxMimeType: jest.Mock
 		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([
 			{
 				formId: "form-1",
@@ -670,7 +678,82 @@ describe("LegalTemplatesService", () => {
 		)
 	})
 
+	it("reconciles replacement fields by preserving matches, adding new keys, and retiring removed keys", async () => {
+		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+			"./docx-template-utils"
+		) as {
+			extractDocxPlaceholderKeys: jest.Mock
+			isDocxMimeType: jest.Mock
+		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload: makeUpload({
+					id: "pending-upload",
+					formId: "form-1",
+					enpUserId: "enp-1",
+					isActive: false,
+					validationStatus: "pending",
+				}),
+				mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			},
+		])
+		enqueueUpdate()
+		enqueueUpdate()
+		enqueueUpdate()
+		enqueueSelectWhere([{ key: "client_name" }, { key: "removed_required_field" }])
+		enqueueUpdate()
+		const insert = enqueueInsert({ id: "field-2" })
+		isDocxMimeType.mockReturnValue(true)
+		extractDocxPlaceholderKeys.mockReturnValue(["client_name", "document_date"])
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+
+		await service.validateUpload({ uploadId: "pending-upload" }, createEnpContext("enp-1"))
+
+		expect(mockDb.insert).toHaveBeenCalledTimes(1)
+		expect(insert.values).toHaveBeenCalledWith(
+			expect.objectContaining({ key: "document_date", label: "Document date", sortOrder: 1 })
+		)
+		expect(mockDb.update.mock.results[3]?.value.set).toHaveBeenCalledWith(
+			expect.objectContaining({ deletedAt: expect.any(Date) })
+		)
+	})
+
+	it("rejects validation results above the supported field limit", async () => {
+		const { extractDocxPlaceholderKeys, isDocxMimeType } = jest.requireMock(
+			"./docx-template-utils"
+		) as {
+			extractDocxPlaceholderKeys: jest.Mock
+			isDocxMimeType: jest.Mock
+		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
+		enqueueJoinedLimit([
+			{
+				formId: "form-1",
+				upload: makeUpload({ id: "upload-1", enpUserId: "enp-1" }),
+				mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			},
+		])
+		enqueueUpdate()
+		isDocxMimeType.mockReturnValue(true)
+		extractDocxPlaceholderKeys.mockReturnValue(
+			Array.from({ length: 201 }, (_, index) => `field_${index}`)
+		)
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+
+		await expect(
+			service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))
+		).resolves.toMatchObject({
+			validationStatus: "invalid",
+			detectedPlaceholderKeys: [],
+			errors: [expect.stringContaining("200")],
+		})
+		expect(mockDb.transaction).not.toHaveBeenCalled()
+	})
+
 	it("rejects inactive or non-owned uploads before reading stored bytes", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueJoinedLimit([])
 
 		await expect(
@@ -685,6 +768,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("rejects field keys not present in the active DOCX upload", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectLimit([
 			makeUpload({
@@ -719,6 +803,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("rejects select fields without options", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectLimit([
 			makeUpload({
@@ -753,6 +838,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("strips options from non-select fields", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectLimit([
 			makeUpload({
@@ -800,6 +886,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("saves a private custom form draft for the authenticated user", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectWhere([{ key: "client_name" }])
 		enqueueInsert({
@@ -820,6 +907,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("rejects draft keys that are not configured fields", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectWhere([{ key: "client_name" }])
 
@@ -837,6 +925,7 @@ describe("LegalTemplatesService", () => {
 		const { renderDocxTemplate } = jest.requireMock("./docx-template-utils") as {
 			renderDocxTemplate: jest.Mock
 		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1", name: "Affidavit / Test" })])
 		enqueueSelectLimit([
 			makeUpload({
@@ -887,6 +976,7 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it("rejects missing required render values before reading the template", async () => {
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectLimit([
 			makeUpload({
@@ -912,6 +1002,7 @@ describe("LegalTemplatesService", () => {
 		const { renderDocxTemplate } = jest.requireMock("./docx-template-utils") as {
 			renderDocxTemplate: jest.Mock
 		}
+		enqueueSelectLimit([{ userId: "enp-1" }])
 		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
 		enqueueSelectLimit([
 			makeUpload({
@@ -945,5 +1036,32 @@ describe("LegalTemplatesService", () => {
 			fileName: "Affidavit_of_Loss-2026-07-28.pdf",
 		})
 		jest.useRealTimers()
+	})
+
+	it.each([
+		["validation", () => service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))],
+		["field listing", () => service.listFields({ formId: "form-1" }, createEnpContext("enp-1"))],
+		[
+			"field updates",
+			() => service.upsertFields({ formId: "form-1", fields: [] }, createEnpContext("enp-1")),
+		],
+		["draft reads", () => service.getFormDraft({ formId: "form-1" }, createEnpContext("enp-1"))],
+		[
+			"draft updates",
+			() => service.upsertFormDraft({ formId: "form-1", draftData: {} }, createEnpContext("enp-1")),
+		],
+		[
+			"document rendering",
+			() =>
+				service.prepareRenderedDocument(
+					{ formId: "form-1", format: "docx", values: {} },
+					createEnpContext("enp-1")
+				),
+		],
+	])("rejects revoked ENP profiles before %s", async (_operation, run) => {
+		enqueueSelectLimit([])
+
+		await expect(run()).rejects.toThrow(ForbiddenException)
+		expect(mockDb.select).toHaveBeenCalledTimes(1)
 	})
 })

@@ -9,6 +9,7 @@ import { LegalTemplatesHub } from "@/features/legal-templates/components/legal-t
 const useAuthProfileMeQueryMock = vi.fn()
 const useLegalTemplateFormsQueryMock = vi.fn()
 const getUploadAccessMutateAsyncMock = vi.fn()
+const deleteUploadMutateAsyncMock = vi.fn()
 const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
 const validateUploadMutateAsyncMock = vi.fn()
@@ -48,6 +49,10 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 		isPending: false,
 		mutateAsync: getUploadAccessMutateAsyncMock,
 	}),
+	useDeleteLegalTemplateUploadMutation: () => ({
+		isPending: false,
+		mutateAsync: deleteUploadMutateAsyncMock,
+	}),
 	useRegisterLegalTemplateUploadMutation: () => ({
 		isPending: false,
 		mutateAsync: registerUploadMutateAsyncMock,
@@ -63,6 +68,7 @@ describe("LegalTemplatesHub", () => {
 		useAuthProfileMeQueryMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReset()
 		getUploadAccessMutateAsyncMock.mockReset()
+		deleteUploadMutateAsyncMock.mockReset()
 		registerUploadMutateAsyncMock.mockReset()
 		createCustomFormMutateAsyncMock.mockReset()
 		validateUploadMutateAsyncMock.mockReset()
@@ -120,6 +126,43 @@ describe("LegalTemplatesHub", () => {
 		)
 	}
 
+	it("posts custom renders through the API base without duplicating the api path", async () => {
+		const { exportCustomLegalTemplate } = await vi.importActual<
+			typeof import("@/features/legal-templates/api/legal-templates.hooks")
+		>("@/features/legal-templates/api/legal-templates.hooks")
+		const fetchMock = vi.fn().mockResolvedValue({
+			ok: true,
+			blob: vi.fn().mockResolvedValue(new Blob(["document"])),
+			headers: new Headers(),
+		})
+		vi.stubGlobal("fetch", fetchMock)
+		vi.stubGlobal("URL", {
+			createObjectURL: vi.fn().mockReturnValue("blob:legal-template"),
+			revokeObjectURL: vi.fn(),
+		})
+		vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {})
+
+		try {
+			await exportCustomLegalTemplate({
+				formId: "form-123",
+				format: "pdf",
+				values: { client_name: "Ada" },
+			})
+
+			expect(fetchMock).toHaveBeenCalledWith(
+				"http://localhost:3001/api/v1/legal-templates/forms/form-123/render",
+				expect.objectContaining({
+					method: "POST",
+					credentials: "include",
+					body: JSON.stringify({ format: "pdf", values: { client_name: "Ada" } }),
+				})
+			)
+		} finally {
+			vi.restoreAllMocks()
+			vi.unstubAllGlobals()
+		}
+	})
+
 	it("shows create new legal form as a top-right action", () => {
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
@@ -150,7 +193,7 @@ describe("LegalTemplatesHub", () => {
 		})
 
 		renderHub()
-		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 
 		expect(screen.getByRole("button", { name: /save draft/i })).toBeInTheDocument()
 		expect(screen.getByRole("button", { name: /replace template/i })).toBeInTheDocument()
@@ -165,7 +208,7 @@ describe("LegalTemplatesHub", () => {
 		})
 
 		renderHub()
-		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 
 		expect(screen.queryByRole("button", { name: /replace template/i })).not.toBeInTheDocument()
 	})
@@ -190,7 +233,7 @@ describe("LegalTemplatesHub", () => {
 		})
 
 		renderHub()
-		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 		await user.click(screen.getByRole("button", { name: /replace template/i }))
 		const dialog = screen.getByRole("dialog")
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
@@ -221,7 +264,7 @@ describe("LegalTemplatesHub", () => {
 		})
 
 		renderHub()
-		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 		await user.click(screen.getByRole("button", { name: /replace template/i }))
 		const dialog = screen.getByRole("dialog")
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
@@ -256,7 +299,7 @@ describe("LegalTemplatesHub", () => {
 		})
 
 		renderHub()
-		await user.click(screen.getByText(/affidavit of loss/i))
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 		await user.click(screen.getByRole("button", { name: /replace template/i }))
 		const dialog = screen.getByRole("dialog")
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
@@ -402,7 +445,7 @@ describe("LegalTemplatesHub", () => {
 
 		renderHub()
 
-		expect(screen.getByRole("button", { name: /affidavit of loss/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /^open affidavit of loss$/i })).toBeInTheDocument()
 		expect(screen.getAllByText("Default").length).toBeGreaterThan(0)
 	})
 
@@ -432,6 +475,88 @@ describe("LegalTemplatesHub", () => {
 		renderHub()
 
 		expect(screen.getByText("My template")).toBeInTheDocument()
+	})
+
+	it("opens non-fillable built-in overrides through private upload access", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "enp-pdf-override",
+					templateId: "affidavit-of-loss",
+					source: "enp_upload",
+					title: "ENP Affidavit of Loss",
+					fileName: "affidavit-of-loss.pdf",
+					contentType: "application/pdf",
+					sizeBytes: 2048,
+					upload: {
+						id: "enp-pdf-upload",
+						templateFormat: "pdf",
+						validationStatus: "pending",
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
+
+		await waitFor(() =>
+			expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-pdf-upload" })
+		)
+		expect(window.open).toHaveBeenCalledWith(
+			"https://files.example.test/custom-template.pdf",
+			"_blank",
+			"noopener,noreferrer"
+		)
+		expect(screen.queryByRole("button", { name: /save draft/i })).not.toBeInTheDocument()
+	})
+
+	it("restores default built-in templates by deleting the active ENP override", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "enp-pdf-override",
+					templateId: "affidavit-of-loss",
+					source: "enp_upload",
+					title: "ENP Affidavit of Loss",
+					fileName: "affidavit-of-loss.pdf",
+					contentType: "application/pdf",
+					sizeBytes: 2048,
+					upload: {
+						id: "enp-pdf-upload",
+						templateFormat: "pdf",
+						validationStatus: "pending",
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		deleteUploadMutateAsyncMock.mockResolvedValue({})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /^restore default affidavit of loss$/i }))
+
+		expect(deleteUploadMutateAsyncMock).not.toHaveBeenCalled()
+		const dialog = screen.getByRole("alertdialog")
+		expect(within(dialog).getByText(/restore default template/i)).toBeInTheDocument()
+		await user.click(within(dialog).getByRole("button", { name: /^restore default$/i }))
+
+		expect(deleteUploadMutateAsyncMock).toHaveBeenCalledWith({ formId: "enp-pdf-override" })
 	})
 
 	it("shows custom forms only to ENP users", () => {
@@ -608,7 +733,7 @@ describe("LegalTemplatesHub", () => {
 		})
 
 		renderHub()
-		await user.click(screen.getByRole("button", { name: /affidavit of loss/i }))
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 
 		expect(screen.getByRole("heading", { name: "ENP Affidavit of Loss" })).toBeInTheDocument()
 		expect(screen.getByLabelText(/replacement client name/i)).toBeInTheDocument()

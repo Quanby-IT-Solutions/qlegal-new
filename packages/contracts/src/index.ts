@@ -53,6 +53,7 @@ export type {
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
 export {
+	LEGAL_TEMPLATE_FIELD_LIMIT,
 	LegalTemplateRenderRequestSchema,
 	TemplateIdSchema,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"

@@ -27,6 +27,27 @@ describe("docx-template-utils", () => {
 		expect(extractDocxPlaceholderKeys(docx)).toEqual(["client_name", "amount_1"])
 	})
 
+	it("extracts placeholders split across adjacent Word text runs", () => {
+		const docx = createDocxFixture(
+			"<w:p><w:r><w:t>{{client_</w:t></w:r><w:r><w:t>name}}</w:t></w:r></w:p>"
+		)
+
+		expect(extractDocxPlaceholderKeys(docx)).toEqual(["client_name"])
+	})
+
+	it("rejects templates with more placeholders than the supported field limit", () => {
+		const placeholders = Array.from({ length: 201 }, (_, index) => `{{field_${index}}}`).join("")
+		const docx = createDocxFixture(`<w:p><w:r><w:t>${placeholders}</w:t></w:r></w:p>`)
+
+		expect(() => extractDocxPlaceholderKeys(docx)).toThrow("too many placeholders")
+	})
+
+	it("rejects oversized Word XML parts before expanding them", () => {
+		const docx = createDocxFixture(`<w:p><w:r><w:t>${"x".repeat(2 * 1024 * 1024)}</w:t></w:r></w:p>`)
+
+		expect(() => extractDocxPlaceholderKeys(docx)).toThrow("too large")
+	})
+
 	it("renders placeholders into a valid docx buffer", () => {
 		const docx = createDocxFixture("<w:p><w:r><w:t>Hello {{client_name}}</w:t></w:r></w:p>")
 		const rendered = renderDocxTemplate({ template: docx, values: { client_name: "Ada" } })

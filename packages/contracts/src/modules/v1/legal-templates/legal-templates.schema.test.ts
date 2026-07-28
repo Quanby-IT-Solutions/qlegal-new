@@ -4,6 +4,7 @@ import {
 	BuiltInTemplateIdSchema,
 	LegalTemplateFieldSchema,
 	LegalTemplateFieldUpsertSchema,
+	LegalTemplateFieldsUpsertRequestSchema,
 	LegalTemplateFormSchema,
 	LegalTemplateFormDraftSchema,
 	LegalTemplateRenderRequestSchema,
@@ -157,6 +158,24 @@ describe("legal template placeholder schemas", () => {
 				defaultValue: null,
 				helpText: null,
 				sortOrder: 0,
+			})
+		).toThrow()
+	})
+
+	it("limits configured field definitions to the supported placeholder count", () => {
+		expect(() =>
+			LegalTemplateFieldsUpsertRequestSchema.parse({
+				formId: "550e8400-e29b-41d4-a716-446655440001",
+				fields: Array.from({ length: 201 }, (_, sortOrder) => ({
+					key: `field_${sortOrder}`,
+					label: `Field ${sortOrder}`,
+					type: "text",
+					required: false,
+					options: [],
+					defaultValue: null,
+					helpText: null,
+					sortOrder,
+				})),
 			})
 		).toThrow()
 	})

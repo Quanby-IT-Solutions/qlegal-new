@@ -45,6 +45,8 @@ export const LegalTemplateFieldTypeSchema = z.enum([
 	"select",
 ])
 
+export const LEGAL_TEMPLATE_FIELD_LIMIT = 200
+
 export type LegalTemplateFieldType = z.infer<typeof LegalTemplateFieldTypeSchema>
 
 export const LegalTemplateExportFormatSchema = z.enum(["docx", "pdf"])
@@ -192,7 +194,7 @@ export type LegalTemplateFieldUpsert = z.infer<typeof LegalTemplateFieldUpsertSc
 
 export const LegalTemplateFieldsUpsertRequestSchema = z.object({
 	formId: z.uuid(),
-	fields: z.array(LegalTemplateFieldUpsertSchema).max(200),
+	fields: z.array(LegalTemplateFieldUpsertSchema).max(LEGAL_TEMPLATE_FIELD_LIMIT),
 })
 
 export type LegalTemplateFieldsUpsertRequest = z.infer<typeof LegalTemplateFieldsUpsertRequestSchema>

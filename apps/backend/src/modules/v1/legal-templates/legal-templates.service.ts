@@ -4,7 +4,7 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common"
-import { and, asc, eq, isNull, ne, or } from "drizzle-orm"
+import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
 	enpProfiles,
@@ -46,6 +46,7 @@ type RenderLegalTemplateInput = {
 const DEFAULT_FORM_DATE = "2026-07-28T00:00:00.000Z"
 const UPLOAD_ACCESS_EXPIRES_SECONDS = 10 * 60
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const LEGAL_TEMPLATE_FIELD_LIMIT = 200
 
 const BUILT_IN_FORMS: Array<{
 	templateId: BuiltInTemplateId
@@ -646,6 +647,7 @@ export class LegalTemplatesService {
 		input: V1Inputs["legalTemplates"]["validateUpload"],
 		ctx: QlegalSessionContext
 	): Promise<V1Outputs["legalTemplates"]["validateUpload"]> {
+		await this.assertEnp(ctx.userId)
 		const [row] = await db
 			.select({
 				formId: legalTemplateForms.id,
@@ -724,6 +726,26 @@ export class LegalTemplatesService {
 				errors: [message],
 			}
 		}
+		if (detectedPlaceholderKeys.length > LEGAL_TEMPLATE_FIELD_LIMIT) {
+			const error = `DOCX template contains too many placeholders (maximum ${LEGAL_TEMPLATE_FIELD_LIMIT})`
+			await db
+				.update(legalTemplateUploads)
+				.set({
+					templateFormat: "docx",
+					detectedPlaceholderKeys: [],
+					validationStatus: "invalid",
+					lastValidatedAt: now,
+					updatedAt: now,
+				})
+				.where(eq(legalTemplateUploads.id, row.upload.id))
+			return {
+				uploadId: row.upload.id,
+				templateFormat: "docx",
+				validationStatus: "invalid",
+				detectedPlaceholderKeys: [],
+				errors: [error],
+			}
+		}
 
 		const validationStatus = detectedPlaceholderKeys.length > 0 ? "valid" : "invalid"
 		await db.transaction(async tx => {
@@ -769,12 +791,32 @@ export class LegalTemplatesService {
 					)
 				)
 
-			if (existingFields.length > 0) return
+			const detectedKeys = new Set(detectedPlaceholderKeys)
+			const fieldsToRetire = existingFields
+				.filter(field => !detectedKeys.has(field.key))
+				.map(field => field.key)
+			if (fieldsToRetire.length > 0) {
+				await tx
+					.update(legalTemplateFields)
+					.set({ deletedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(legalTemplateFields.formId, row.formId),
+							eq(legalTemplateFields.enpUserId, ctx.userId),
+							inArray(legalTemplateFields.key, fieldsToRetire),
+							isNull(legalTemplateFields.deletedAt)
+						)
+					)
+			}
 
-			await tx
-				.insert(legalTemplateFields)
-				.values(
-					detectedPlaceholderKeys.map((key, sortOrder) => ({
+			const existingKeys = new Set(existingFields.map(field => field.key))
+			const newKeys = detectedPlaceholderKeys.filter(key => !existingKeys.has(key))
+			if (newKeys.length === 0) return
+
+			for (const key of newKeys) {
+				await tx
+					.insert(legalTemplateFields)
+					.values({
 						formId: row.formId,
 						enpUserId: ctx.userId,
 						key,
@@ -784,12 +826,26 @@ export class LegalTemplatesService {
 						options: [],
 						defaultValue: null,
 						helpText: null,
-						sortOrder,
+						sortOrder: detectedPlaceholderKeys.indexOf(key),
 						createdAt: now,
 						updatedAt: now,
-					}))
-				)
-				.onConflictDoNothing()
+					})
+					.onConflictDoUpdate({
+						target: [legalTemplateFields.formId, legalTemplateFields.key],
+						set: {
+							enpUserId: ctx.userId,
+							label: defaultFieldLabel(key),
+							type: "text",
+							required: false,
+							options: [],
+							defaultValue: null,
+							helpText: null,
+							sortOrder: detectedPlaceholderKeys.indexOf(key),
+							deletedAt: null,
+							updatedAt: now,
+						},
+					})
+			}
 		})
 
 		return {
@@ -808,6 +864,7 @@ export class LegalTemplatesService {
 		input: V1Inputs["legalTemplates"]["listFields"],
 		ctx: QlegalSessionContext
 	): Promise<V1Outputs["legalTemplates"]["listFields"]> {
+		await this.assertEnp(ctx.userId)
 		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
 		const fields = await db
 			.select()
@@ -827,6 +884,7 @@ export class LegalTemplatesService {
 		input: V1Inputs["legalTemplates"]["upsertFields"],
 		ctx: QlegalSessionContext
 	): Promise<V1Outputs["legalTemplates"]["upsertFields"]> {
+		await this.assertEnp(ctx.userId)
 		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
 		const activeUpload = await this.getOwnedActiveUpload(ctx.userId, input.formId)
 		const detectedKeys = new Set(activeUpload.detectedPlaceholderKeys)
@@ -890,6 +948,7 @@ export class LegalTemplatesService {
 		input: V1Inputs["legalTemplates"]["getFormDraft"],
 		ctx: QlegalSessionContext
 	): Promise<V1Outputs["legalTemplates"]["getFormDraft"]> {
+		await this.assertEnp(ctx.userId)
 		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
 		const [draft] = await db
 			.select()
@@ -913,6 +972,7 @@ export class LegalTemplatesService {
 		input: V1Inputs["legalTemplates"]["upsertFormDraft"],
 		ctx: QlegalSessionContext
 	): Promise<V1Outputs["legalTemplates"]["upsertFormDraft"]> {
+		await this.assertEnp(ctx.userId)
 		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
 		const configuredFieldKeys = await this.getConfiguredFieldKeys(ctx.userId, input.formId)
 		if (Object.keys(input.draftData).some(key => !configuredFieldKeys.has(key))) {
@@ -940,6 +1000,7 @@ export class LegalTemplatesService {
 		input: RenderLegalTemplateInput,
 		ctx: QlegalSessionContext
 	): Promise<{ buffer: Buffer; mimeType: string; fileName: string }> {
+		await this.assertEnp(ctx.userId)
 		const form = await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
 		const upload = await this.getOwnedActiveUpload(ctx.userId, input.formId)
 		if (upload.templateFormat !== "docx" || upload.validationStatus !== "valid") {

@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type { TemplateId } from "@repo/contracts"
 
-import { env } from "@/env"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = orpc as any
@@ -181,15 +181,13 @@ export async function exportCustomLegalTemplate(input: {
 	format: "docx" | "pdf"
 	values: Record<string, unknown>
 }) {
-	const response = await fetch(
-		`${env.NEXT_PUBLIC_API_BASE_URL}/api/v1/legal-templates/forms/${input.formId}/render`,
-		{
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			credentials: "include",
-			body: JSON.stringify({ format: input.format, values: input.values }),
-		}
-	)
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const response = await fetch(`${base}/v1/legal-templates/forms/${input.formId}/render`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		credentials: "include",
+		body: JSON.stringify({ format: input.format, values: input.values }),
+	})
 
 	if (!response.ok) {
 		throw new Error(await response.text())
@@ -197,8 +195,7 @@ export async function exportCustomLegalTemplate(input: {
 
 	const blob = await response.blob()
 	const disposition = response.headers.get("Content-Disposition") ?? ""
-	const fileName =
-		disposition.match(/filename="([^"]+)"/)?.[1] ?? `legal-template.${input.format}`
+	const fileName = disposition.match(/filename="([^"]+)"/)?.[1] ?? `legal-template.${input.format}`
 	const url = URL.createObjectURL(blob)
 	const link = document.createElement("a")
 	link.href = url
