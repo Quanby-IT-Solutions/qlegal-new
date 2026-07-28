@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Image from "next/image"
 
 import type { Appointment, LobbyCheckResult, UserProfile } from "@repo/contracts"
 
@@ -16,6 +17,7 @@ import {
 	roleNeedsRenAttestation,
 } from "@/features/appointments/lib/ren-session-attestation"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
@@ -29,6 +31,39 @@ interface GuestMeetingPrejoinChecksProps {
 	errorMessage?: string | null
 	onGeoVerifiedChange: (verified: boolean) => void
 	onAllStepsReady: (ready: boolean) => void
+}
+
+function GuestMeetingBrandHeader() {
+	return (
+		<div className="flex items-center gap-2.5">
+			<span className="relative size-8 shrink-0">
+				<Image
+					src={LANDING_BRAND.logoSrc3dGold}
+					alt=""
+					width={32}
+					height={32}
+					className="size-8 object-contain dark:hidden"
+					aria-hidden
+				/>
+				<Image
+					src={LANDING_BRAND.logoSrc3dLight}
+					alt=""
+					width={32}
+					height={32}
+					className="hidden size-8 object-contain dark:block"
+					aria-hidden
+				/>
+			</span>
+			<div className="min-w-0 leading-tight">
+				<p className="landing-display text-foreground truncate text-sm font-semibold tracking-tight">
+					{LANDING_BRAND.name}
+				</p>
+				<p className="text-accent truncate text-[10px] font-semibold tracking-[0.14em] uppercase">
+					Encrypted meeting
+				</p>
+			</div>
+		</div>
+	)
 }
 
 function lobbyOk(result: LobbyCheckResult | undefined) {
@@ -96,7 +131,8 @@ export function GuestMeetingPrejoinChecks({
 	if (!witnessInvite && !kycComplete && profile) {
 		return (
 			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
-				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
+				<GuestMeetingBrandHeader />
+				<h1 className="landing-display text-lg font-semibold tracking-tight">Join live session</h1>
 				<ProfileKycRequiredCard
 					profile={profile}
 					context="lobby"
@@ -109,7 +145,8 @@ export function GuestMeetingPrejoinChecks({
 
 	return (
 		<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
-			<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
+			<GuestMeetingBrandHeader />
+			<h1 className="landing-display text-lg font-semibold tracking-tight">Join live session</h1>
 			<p className="text-muted-foreground text-sm">
 				{witnessInvite
 					? "Complete identity verification, acknowledgment, liveness, and location here — then you will enter the meeting automatically."

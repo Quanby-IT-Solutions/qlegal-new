@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
@@ -73,6 +74,7 @@ import {
 } from "@/features/appointments/lib/ren-session-attestation"
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
 
@@ -886,21 +888,45 @@ export function AppointmentMeetingContent({
 			<div className="flex flex-col gap-4 sm:gap-5">
 				<div className="flex flex-wrap items-center justify-between gap-3 border-b pt-0.5 pb-4">
 					<div className="flex min-w-0 flex-wrap items-center gap-3">
+						<span className="relative size-8 shrink-0">
+							<Image
+								src={LANDING_BRAND.logoSrc3dGold}
+								alt=""
+								width={32}
+								height={32}
+								className="size-8 object-contain dark:hidden"
+								aria-hidden
+							/>
+							<Image
+								src={LANDING_BRAND.logoSrc3dLight}
+								alt=""
+								width={32}
+								height={32}
+								className="hidden size-8 object-contain dark:block"
+								aria-hidden
+							/>
+						</span>
+						<div className="min-w-0 leading-tight">
+							<p className="landing-display truncate text-sm font-semibold tracking-tight">
+								{LANDING_BRAND.name}
+							</p>
+							<p className="text-accent truncate text-[10px] font-semibold tracking-[0.14em] uppercase">
+								Live session
+							</p>
+						</div>
 						<Link
 							href={appointmentsHomeHref}
 							className={cn(
 								buttonVariants({ variant: "ghost", size: "sm" }),
-								"-ms-2 inline-flex shrink-0"
+								"inline-flex shrink-0"
 							)}
 							title={isGuestParticipant ? "Return to dashboard" : "Return to appointments list"}
 						>
 							{isGuestParticipant ? "← Dashboard" : "← Appointments"}
 						</Link>
 						<div className="min-w-0">
-							<h1 className="truncate text-sm font-semibold">Live session</h1>
-							<p className="text-muted-foreground truncate text-xs">
-								{apt?.title ?? "Live session"}
-							</p>
+							<h1 className="truncate text-sm font-semibold">{apt?.title ?? "Live session"}</h1>
+							<p className="text-muted-foreground truncate text-xs">Encrypted meeting room</p>
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{payload.sessionRoomId ? (

@@ -144,7 +144,7 @@ export function QuicksignNotarizedPdfActions({
 
 			{canAccessNotarized ? (
 				<>
-					<DocumentPasswordCopy password={documentPassword} />
+					{!isPreSigned ? <DocumentPasswordCopy password={documentPassword} /> : null}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"

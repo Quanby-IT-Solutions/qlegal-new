@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowRight01Icon, Copy01Icon } from "@hugeicons/core-free-icons"
+import { ArrowRight01Icon, Copy01Icon, ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
@@ -43,15 +43,29 @@ const SC_VARIANT: Record<SCSyncStatus, "default" | "secondary" | "destructive" |
 }
 
 function RegistryPasswordCell({ password }: { password: string | null }) {
+	const [revealed, setRevealed] = React.useState(false)
 	if (!password) {
 		return <span className="text-muted-foreground text-xs">—</span>
 	}
 
 	return (
 		<div className="flex min-w-0 items-center gap-1" onClick={e => e.stopPropagation()}>
-			<span className="truncate font-mono text-xs" title={password}>
-				{password}
+			<span
+				className="truncate font-mono text-xs tracking-wider"
+				title={revealed ? password : "Hidden — reveal or copy to use"}
+			>
+				{revealed ? password : "•".repeat(Math.min(password.length, 12))}
 			</span>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon-sm"
+				className="text-muted-foreground size-6 shrink-0"
+				aria-label={revealed ? "Hide document password" : "Show document password"}
+				onClick={() => setRevealed(current => !current)}
+			>
+				<HugeiconsIcon icon={revealed ? ViewOffIcon : ViewIcon} className="size-3" />
+			</Button>
 			<Button
 				type="button"
 				variant="ghost"

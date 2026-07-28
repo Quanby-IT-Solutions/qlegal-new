@@ -7,6 +7,7 @@ import { BrandFontProvider } from "@/core/context/brand-font-provider"
 import { ThemeProvider } from "@/core/context/theme-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 
 import "@/core/styles/globals.css"
@@ -45,8 +46,8 @@ const ptSerif = PT_Serif({
 
 export const metadata: Metadata = {
 	title: {
-		default: "Quanby Legal",
-		template: "%s | Quanby Legal",
+		default: LANDING_BRAND.name,
+		template: `%s | ${LANDING_BRAND.name}`,
 	},
 	description: "Legal services platform — notarization, e-signatures, and document management.",
 }

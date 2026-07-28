@@ -2,9 +2,12 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { AppointmentMeetingRouteEntry } from "@/features/appointments/components/appointment-meeting-route-entry"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 export const metadata: Metadata = {
-	title: "Live session",
+	title: {
+		absolute: `Live session | ${LANDING_BRAND.name}`,
+	},
 }
 
 /**
@@ -19,7 +22,7 @@ export default async function AppointmentMeetingPage({
 	const { id } = await params
 
 	return (
-		<div className="flex min-h-dvh flex-col">
+		<div className="client-gorriceta font-inter bg-background text-foreground flex min-h-dvh flex-col">
 			<Suspense fallback={<p className="text-muted-foreground px-4 py-8 text-sm">Loading…</p>}>
 				<AppointmentMeetingRouteEntry appointmentId={id} />
 			</Suspense>

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
@@ -54,6 +55,7 @@ import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCommissionBlockedDialog } from "@/features/dashboard/components/enp-commission-blocked-dialog"
 import { isEnpCommissionBlocked } from "@/features/dashboard/lib/enp-commission-gate"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
@@ -588,14 +590,42 @@ export function AppointmentLobbyContent({
 
 	return (
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-			<header className="space-y-1">
+			<header className="space-y-3">
+				<div className="flex items-center gap-2.5">
+					<span className="relative size-8 shrink-0">
+						<Image
+							src={LANDING_BRAND.logoSrc3dGold}
+							alt=""
+							width={32}
+							height={32}
+							className="size-8 object-contain dark:hidden"
+							aria-hidden
+						/>
+						<Image
+							src={LANDING_BRAND.logoSrc3dLight}
+							alt=""
+							width={32}
+							height={32}
+							className="hidden size-8 object-contain dark:block"
+							aria-hidden
+						/>
+					</span>
+					<div className="min-w-0 leading-tight">
+						<p className="landing-display truncate text-sm font-semibold tracking-tight">
+							{LANDING_BRAND.name}
+						</p>
+						<p className="text-accent truncate text-[10px] font-semibold tracking-[0.14em] uppercase">
+							Session lobby
+						</p>
+					</div>
+				</div>
 				<Link
 					href={isGuestInvite ? ("/login" as Route) : lobbyBackHref}
 					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 inline-flex")}
 				>
 					{isGuestInvite ? "← Account" : lobbyBackLabel}
 				</Link>
-				<h1 className="text-xl font-semibold tracking-tight">Session lobby</h1>
+				<h1 className="landing-display text-xl font-semibold tracking-tight">Session lobby</h1>
 				<p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
 					{isGuestInvite
 						? "You were invited to join a live notarization. Complete the checks below, then enter the meeting."

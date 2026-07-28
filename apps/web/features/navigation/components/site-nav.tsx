@@ -331,8 +331,20 @@ export function SiteNav({
 	}
 
 	if (isMeetingSessionPath(pathname)) {
+		const brandFontClass = brandFont === "inter" ? "font-inter" : "font-pt-serif"
+		const shellClass = isEnpRole
+			? "enp-gorriceta"
+			: isClientRole
+				? "client-gorriceta"
+				: "client-gorriceta"
 		return (
-			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div
+				className={cn(
+					shellClass,
+					"bg-background text-foreground relative flex min-h-dvh flex-col",
+					brandFontClass
+				)}
+			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>

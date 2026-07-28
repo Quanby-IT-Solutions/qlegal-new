@@ -1,9 +1,12 @@
 import type { Metadata } from "next"
 
 import { AppointmentLobbyRouteEntry } from "@/features/appointments/components/appointment-lobby-route-entry"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 export const metadata: Metadata = {
-	title: "Session lobby",
+	title: {
+		absolute: `Session lobby | ${LANDING_BRAND.name}`,
+	},
 }
 
 /**
@@ -19,8 +22,10 @@ export default async function AppointmentLobbyPage({
 	const { id } = await params
 
 	return (
-		<div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-			<AppointmentLobbyRouteEntry appointmentId={id} />
+		<div className="client-gorriceta font-inter bg-background text-foreground min-h-dvh">
+			<div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+				<AppointmentLobbyRouteEntry appointmentId={id} />
+			</div>
 		</div>
 	)
 }

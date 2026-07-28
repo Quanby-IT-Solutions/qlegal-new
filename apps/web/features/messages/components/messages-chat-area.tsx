@@ -21,6 +21,7 @@ import { Separator } from "@/core/components/ui/separator"
 import { Spinner } from "@/core/components/ui/spinner"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn, getInitials } from "@/core/lib/utils"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	getPeerName,
@@ -477,14 +478,7 @@ function MessageBubble({
 									{passwordNotice.documentName}
 								</p>
 							) : null}
-							<div className="border-border/70 bg-background/70 rounded-lg border px-3 py-2">
-								<p className="text-muted-foreground text-[10px] font-medium tracking-wide uppercase">
-									Document password
-								</p>
-								<p className="text-foreground mt-0.5 font-mono text-sm font-semibold tracking-tight break-all select-all">
-									{passwordNotice.password}
-								</p>
-							</div>
+							<DocumentPasswordCopy password={passwordNotice.password} />
 							{passwordNotice.metaLines.length > 0 ? (
 								<div className="text-muted-foreground space-y-0.5 text-[11px]">
 									{passwordNotice.metaLines.map((line, index) => (

@@ -10,6 +10,7 @@ import { IEN_ATTESTATION_ROLE_LABELS, type EnbAccessRequest } from "@repo/contra
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import {
 	downloadNotarizedPdfFromApiUrl,
 	notarizedPdfOpenErrorMessage,
@@ -502,7 +503,10 @@ export function RegistryExpandPanel({
 					<IdRow label="Registry entry (NRN)" value={act.nrn} />
 					{act.projectUuid ? <IdRow label="Project UUID" value={act.projectUuid} /> : null}
 					{act.documentPassword ? (
-						<IdRow label="Document password" value={act.documentPassword} />
+						<div className="space-y-1.5">
+							<p className="text-muted-foreground text-xs font-medium">Document password</p>
+							<DocumentPasswordCopy password={act.documentPassword} />
+						</div>
 					) : null}
 				</div>
 			</div>
