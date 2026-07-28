@@ -1,0 +1,167 @@
+import { Test, type TestingModule } from "@nestjs/testing"
+
+import { LegalTemplatesController } from "./legal-templates.controller"
+import { LegalTemplatesService } from "./legal-templates.service"
+
+jest.mock("@orpc/nest", () => ({
+	Implement: () => () => undefined,
+}))
+
+jest.mock("@orpc/server", () => ({
+	ORPCError: class ORPCError extends Error {
+		constructor(
+			public readonly code: string,
+			options?: { message?: string }
+		) {
+			super(options?.message)
+		}
+	},
+	implement: jest.fn(() => ({
+		handler: jest.fn((fn: unknown) => fn),
+	})),
+}))
+
+jest.mock("@thallesp/nestjs-better-auth", () => ({
+	Session: () => () => undefined,
+}))
+
+jest.mock("@repo/db/schema", () => {
+	const table = new Proxy(
+		{},
+		{
+			get: (_target, property) => String(property),
+		}
+	)
+	return {
+		enpProfiles: table,
+		fileObjects: table,
+		legalTemplateDrafts: table,
+		legalTemplateForms: table,
+		legalTemplateUploads: table,
+	}
+})
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: jest.fn(),
+		insert: jest.fn(),
+		update: jest.fn(),
+		transaction: jest.fn(),
+	},
+}))
+
+jest.mock("@/config/api-versions.config", () => ({
+	v1: {
+		legalTemplates: {
+			listForms: {},
+			createCustomForm: {},
+			registerUpload: {},
+			deleteUpload: {},
+			getUploadAccess: {},
+			getDraft: {},
+			upsertDraft: {},
+		},
+	},
+}))
+
+describe("LegalTemplatesController", () => {
+	type MockHandler = (args: { input: unknown }) => Promise<unknown>
+	let controller: LegalTemplatesController
+	const service = {
+		listForms: jest.fn(),
+		createCustomFormFromContract: jest.fn(),
+		registerUploadFromContract: jest.fn(),
+		deleteUpload: jest.fn(),
+		getUploadAccess: jest.fn(),
+		getDraft: jest.fn(),
+		upsertDraft: jest.fn(),
+	}
+	const session = { user: { id: "enp-user-id" } }
+
+	beforeEach(async () => {
+		jest.clearAllMocks()
+		const module: TestingModule = await Test.createTestingModule({
+			controllers: [LegalTemplatesController],
+			providers: [{ provide: LegalTemplatesService, useValue: service }],
+		}).compile()
+		controller = module.get(LegalTemplatesController)
+	})
+
+	it("delegates list forms with the authenticated user id", async () => {
+		service.listForms.mockResolvedValue([])
+		const handler = (await controller.listForms(session as never)) as unknown as MockHandler
+
+		await expect(handler({ input: { source: "default" } })).resolves.toEqual([])
+		expect(service.listForms).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			input: { source: "default" },
+		})
+	})
+
+	it("delegates create custom form with contract input", async () => {
+		const created = { id: "custom-form" }
+		const input = {
+			title: "Custom",
+			fileObjectId: "file-id",
+			fileName: "custom.pdf",
+			contentType: "application/pdf",
+			sizeBytes: 10,
+		}
+		service.createCustomFormFromContract.mockResolvedValue(created)
+		const handler = (await controller.createCustomForm(session as never)) as unknown as MockHandler
+
+		await expect(handler({ input })).resolves.toBe(created)
+		expect(service.createCustomFormFromContract).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			input,
+		})
+	})
+
+	it("delegates register upload with contract input", async () => {
+		const registered = { id: "built-in-form" }
+		const input = {
+			templateId: "affidavit-of-loss",
+			fileObjectId: "file-id",
+			fileName: "override.pdf",
+			contentType: "application/pdf",
+			sizeBytes: 10,
+		}
+		service.registerUploadFromContract.mockResolvedValue(registered)
+		const handler = (await controller.registerUpload(session as never)) as unknown as MockHandler
+
+		await expect(handler({ input })).resolves.toBe(registered)
+		expect(service.registerUploadFromContract).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			input,
+		})
+	})
+
+	it("delegates delete by form id and access by upload id", async () => {
+		service.deleteUpload.mockResolvedValue({ success: true, formId: "form-id" })
+		service.getUploadAccess.mockResolvedValue({ uploadId: "upload-id", formId: "form-id" })
+
+		const deleteHandler = (await controller.deleteUpload(
+			session as never
+		)) as unknown as MockHandler
+		const accessHandler = (await controller.getUploadAccess(
+			session as never
+		)) as unknown as MockHandler
+
+		await expect(deleteHandler({ input: { formId: "form-id" } })).resolves.toEqual({
+			success: true,
+			formId: "form-id",
+		})
+		await expect(accessHandler({ input: { uploadId: "upload-id" } })).resolves.toEqual({
+			uploadId: "upload-id",
+			formId: "form-id",
+		})
+		expect(service.deleteUpload).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			formId: "form-id",
+		})
+		expect(service.getUploadAccess).toHaveBeenCalledWith({
+			userId: "enp-user-id",
+			uploadId: "upload-id",
+		})
+	})
+})

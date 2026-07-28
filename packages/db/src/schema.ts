@@ -237,6 +237,7 @@ export const fileObjects = createTable(
 				| "commission_opposition"
 				| "compliance_export"
 				| "dm_attachment"
+				| "legal_template_upload"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -2506,6 +2507,72 @@ export const legalTemplateDrafts = createTable(
 	]
 )
 
+export const legalTemplateForms = createTable(
+	"legal_template_forms",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "cascade" }),
+		builtInTemplateId: t.text("built_in_template_id"),
+		name: t.text("name").notNull(),
+		description: t.text("description"),
+		status: t.text("status").notNull().default("active").$type<"active" | "archived">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [
+		index("legal_template_forms_enp_user_id_idx").on(t.enpUserId),
+		index("legal_template_forms_built_in_template_id_idx").on(t.builtInTemplateId),
+		uniqueIndex("legal_template_forms_builtin_uidx")
+			.on(t.builtInTemplateId)
+			.where(sql`enp_user_id is null and deleted_at is null`),
+		uniqueIndex("legal_template_forms_enp_builtin_uidx")
+			.on(t.enpUserId, t.builtInTemplateId)
+			.where(sql`built_in_template_id is not null and deleted_at is null`),
+		uniqueIndex("legal_template_forms_enp_name_uidx")
+			.on(t.enpUserId, t.name)
+			.where(sql`built_in_template_id is null and deleted_at is null`),
+	]
+)
+
+export const legalTemplateUploads = createTable(
+	"legal_template_uploads",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		formId: t
+			.text("form_id")
+			.notNull()
+			.references(() => legalTemplateForms.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.references(() => fileObjects.id, { onDelete: "restrict" }),
+		originalFileName: t.text("original_file_name").notNull(),
+		version: t.integer("version").notNull().default(1),
+		isActive: t.boolean("is_active").notNull().default(true),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		deletedAt: t.timestamp("deleted_at"),
+	}),
+	t => [
+		index("legal_template_uploads_form_id_idx").on(t.formId),
+		index("legal_template_uploads_enp_user_id_idx").on(t.enpUserId),
+		uniqueIndex("legal_template_uploads_active_form_uidx")
+			.on(t.formId)
+			.where(sql`is_active = true and deleted_at is null`),
+	]
+)
+
 // ============================================================================
 // RELATIONS
 // ============================================================================
@@ -2575,6 +2642,8 @@ export const relations = defineRelations(
 		dmConversations,
 		dmMessages,
 		messageFilterTerms,
+		legalTemplateForms,
+		legalTemplateUploads,
 	},
 	r => ({
 		users: {
@@ -2630,6 +2699,14 @@ export const relations = defineRelations(
 				from: r.users.id,
 				to: r.enpCommissions.issuedByUserId,
 			}),
+			legalTemplateForms: r.many.legalTemplateForms({
+				from: r.users.id,
+				to: r.legalTemplateForms.enpUserId,
+			}),
+			legalTemplateUploads: r.many.legalTemplateUploads({
+				from: r.users.id,
+				to: r.legalTemplateUploads.enpUserId,
+			}),
 		},
 		sessions: {
 			user: r.one.users({
@@ -2684,6 +2761,10 @@ export const relations = defineRelations(
 			quicksignOriginalDocuments: r.many.quicksignProjects({
 				from: r.fileObjects.id,
 				to: r.quicksignProjects.documentFileObjectId,
+			}),
+			legalTemplateUploads: r.many.legalTemplateUploads({
+				from: r.fileObjects.id,
+				to: r.legalTemplateUploads.fileObjectId,
 			}),
 		},
 		hypervergeTransactions: {
@@ -3239,6 +3320,27 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
+		legalTemplateForms: {
+			enp: r.one.users({
+				from: r.legalTemplateForms.enpUserId,
+				to: r.users.id,
+			}),
+			uploads: r.many.legalTemplateUploads(),
+		},
+		legalTemplateUploads: {
+			form: r.one.legalTemplateForms({
+				from: r.legalTemplateUploads.formId,
+				to: r.legalTemplateForms.id,
+			}),
+			fileObject: r.one.fileObjects({
+				from: r.legalTemplateUploads.fileObjectId,
+				to: r.fileObjects.id,
+			}),
+			enp: r.one.users({
+				from: r.legalTemplateUploads.enpUserId,
+				to: r.users.id,
+			}),
+		},
 	})
 )
 
@@ -3312,6 +3414,8 @@ export const schema = Object.assign(
 		dmMessages,
 		messageFilterTerms,
 		legalTemplateDrafts,
+		legalTemplateForms,
+		legalTemplateUploads,
 	},
 	relations
 )

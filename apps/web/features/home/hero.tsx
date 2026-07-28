@@ -20,6 +20,8 @@ import { cn, getInitials } from "@/core/lib/utils"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
+type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
+
 const proofPoints = [
 	"DICT National PKI Verified",
 	"PropTech Consortium Endorsed",
@@ -67,7 +69,7 @@ export function Hero({
 }: {
 	isLoggedIn?: boolean
 	user?: LandingAccountUser | null
-	homeHref?: "/admin" | "/dashboard"
+	homeHref?: LandingHomeHref
 }) {
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
@@ -121,7 +123,11 @@ export function Hero({
 								href={homeHref as Route}
 								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
 							>
-								{homeHref === "/admin" ? "Go to admin" : "Go to dashboard"}
+								{homeHref === "/admin"
+									? "Go to admin"
+									: homeHref === "/secretary"
+										? "Go to secretary"
+										: "Go to dashboard"}
 							</Link>
 						) : (
 							<>

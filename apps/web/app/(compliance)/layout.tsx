@@ -36,7 +36,9 @@ export default async function ComplianceLayout({
 	}
 
 	const profile = await loadDashboardProfile()
-	const isPlatformOperator = profile?.role === "admin" || profile?.role === "super_admin"
+	const platformOperatorRole =
+		profile?.role === "admin" || profile?.role === "super_admin" ? profile.role : null
+	const isPlatformOperator = platformOperatorRole !== null
 	const allowed = isPlatformOperator || profile?.complianceAuditAccess === true
 	if (!allowed) return <ComplianceForbidden />
 
@@ -44,7 +46,7 @@ export default async function ComplianceLayout({
 
 	return (
 		<div className="flex min-h-screen">
-			{isPlatformOperator && <AdminSidebar desktopOnly role={profile.role} />}
+			{isPlatformOperator && <AdminSidebar desktopOnly role={platformOperatorRole} />}
 			<SiteRealtimeClient />
 			<div className="flex min-w-0 flex-1 flex-col">
 				<ComplianceHeader
