@@ -32,8 +32,46 @@ export const LegalTemplateFormSourceSchema = z.enum(["default", "enp_upload", "c
 
 export type LegalTemplateFormSource = z.infer<typeof LegalTemplateFormSourceSchema>
 
+export const DateLikeSchema = z.string().datetime()
+
+export type DateLike = z.infer<typeof DateLikeSchema>
+
+export const LegalTemplateFieldTypeSchema = z.enum([
+	"text",
+	"textarea",
+	"date",
+	"number",
+	"checkbox",
+	"select",
+])
+
+export type LegalTemplateFieldType = z.infer<typeof LegalTemplateFieldTypeSchema>
+
+export const LegalTemplateExportFormatSchema = z.enum(["docx", "pdf"])
+
+export type LegalTemplateExportFormat = z.infer<typeof LegalTemplateExportFormatSchema>
+
+export const LegalTemplateFormatSchema = z.enum(["docx", "pdf", "unknown"])
+
+export type LegalTemplateFormat = z.infer<typeof LegalTemplateFormatSchema>
+
+export const LegalTemplateValidationStatusSchema = z.enum(["pending", "valid", "invalid"])
+
+export type LegalTemplateValidationStatus = z.infer<typeof LegalTemplateValidationStatusSchema>
+
+export const LegalTemplatePlaceholderKeySchema = z
+	.string()
+	.min(1)
+	.max(80)
+	.regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, "Use letters, numbers, and underscores; start with a letter")
+
+export type LegalTemplatePlaceholderKey = z.infer<typeof LegalTemplatePlaceholderKeySchema>
+
 export const LegalTemplateFormUploadSchema = z.object({
 	id: z.string().min(1),
+	templateFormat: LegalTemplateFormatSchema,
+	validationStatus: LegalTemplateValidationStatusSchema,
+	detectedPlaceholderKeys: z.array(LegalTemplatePlaceholderKeySchema),
 })
 
 export type LegalTemplateFormUpload = z.infer<typeof LegalTemplateFormUploadSchema>
@@ -50,8 +88,8 @@ export const LegalTemplateFormSchema = z.object({
 	sizeBytes: z.number().int().nonnegative(),
 	upload: LegalTemplateFormUploadSchema.optional(),
 	uploadedByUserId: z.string().nullable(),
-	createdAt: z.string().datetime(),
-	updatedAt: z.string().datetime(),
+	createdAt: DateLikeSchema,
+	updatedAt: DateLikeSchema,
 })
 
 export type LegalTemplateForm = z.infer<typeof LegalTemplateFormSchema>
@@ -120,6 +158,86 @@ export const LegalTemplateUploadAccessSchema = z.object({
 })
 
 export type LegalTemplateUploadAccess = z.infer<typeof LegalTemplateUploadAccessSchema>
+
+export const LegalTemplateFieldSchema = z.object({
+	id: z.uuid(),
+	formId: z.uuid(),
+	key: LegalTemplatePlaceholderKeySchema,
+	label: z.string().min(1).max(120),
+	type: LegalTemplateFieldTypeSchema,
+	required: z.boolean(),
+	options: z.array(z.string().min(1).max(120)).max(50),
+	defaultValue: z.string().nullable(),
+	helpText: z.string().max(240).nullable(),
+	sortOrder: z.number().int().min(0),
+	createdAt: DateLikeSchema,
+	updatedAt: DateLikeSchema,
+})
+
+export type LegalTemplateField = z.infer<typeof LegalTemplateFieldSchema>
+
+export const LegalTemplateFieldUpsertSchema = LegalTemplateFieldSchema.pick({
+	key: true,
+	label: true,
+	type: true,
+	required: true,
+	options: true,
+	defaultValue: true,
+	helpText: true,
+	sortOrder: true,
+})
+
+export type LegalTemplateFieldUpsert = z.infer<typeof LegalTemplateFieldUpsertSchema>
+
+export const LegalTemplateFieldsUpsertRequestSchema = z.object({
+	formId: z.uuid(),
+	fields: z.array(LegalTemplateFieldUpsertSchema).max(200),
+})
+
+export type LegalTemplateFieldsUpsertRequest = z.infer<typeof LegalTemplateFieldsUpsertRequestSchema>
+
+export const LegalTemplateDraftByFormIdSchema = z.object({ formId: z.uuid() })
+
+export type LegalTemplateDraftByFormId = z.infer<typeof LegalTemplateDraftByFormIdSchema>
+
+export const LegalTemplateFormDraftSchema = z.object({
+	formId: z.uuid(),
+	draftData: z.record(z.string(), z.unknown()),
+	updatedAt: DateLikeSchema.nullable(),
+})
+
+export type LegalTemplateFormDraft = z.infer<typeof LegalTemplateFormDraftSchema>
+
+export const LegalTemplateUpsertFormDraftSchema = z.object({
+	formId: z.uuid(),
+	draftData: z.record(z.string(), z.unknown()),
+})
+
+export type LegalTemplateUpsertFormDraft = z.infer<typeof LegalTemplateUpsertFormDraftSchema>
+
+export const LegalTemplateRenderRequestSchema = z.object({
+	formId: z.uuid(),
+	format: LegalTemplateExportFormatSchema,
+	values: z.record(z.string(), z.unknown()),
+})
+
+export type LegalTemplateRenderRequest = z.infer<typeof LegalTemplateRenderRequestSchema>
+
+export const LegalTemplateValidateUploadRequestSchema = z.object({ uploadId: z.uuid() })
+
+export type LegalTemplateValidateUploadRequest = z.infer<typeof LegalTemplateValidateUploadRequestSchema>
+
+export const LegalTemplateValidateUploadResponseSchema = z.object({
+	uploadId: z.uuid(),
+	templateFormat: LegalTemplateFormatSchema,
+	validationStatus: LegalTemplateValidationStatusSchema,
+	detectedPlaceholderKeys: z.array(LegalTemplatePlaceholderKeySchema),
+	errors: z.array(z.string()),
+})
+
+export type LegalTemplateValidateUploadResponse = z.infer<
+	typeof LegalTemplateValidateUploadResponseSchema
+>
 
 export const LegalTemplateDraftSchema = z.object({
 	id: z.string(),
