@@ -233,6 +233,17 @@ export const LegalTemplateValidateUploadResponseSchema = z.object({
 	validationStatus: LegalTemplateValidationStatusSchema,
 	detectedPlaceholderKeys: z.array(LegalTemplatePlaceholderKeySchema),
 	errors: z.array(z.string()),
+}).superRefine((response, ctx) => {
+	if (
+		response.templateFormat !== "docx" &&
+		(response.validationStatus === "valid" || response.detectedPlaceholderKeys.length > 0)
+	) {
+		ctx.addIssue({
+			code: "custom",
+			message: "Only DOCX templates can be validated as fillable templates",
+			path: ["templateFormat"],
+		})
+	}
 })
 
 export type LegalTemplateValidateUploadResponse = z.infer<

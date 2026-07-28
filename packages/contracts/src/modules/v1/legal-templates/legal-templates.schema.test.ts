@@ -183,6 +183,18 @@ describe("legal template placeholder schemas", () => {
 		expect(result.templateFormat).toBe("docx")
 	})
 
+	it("rejects PDF validation results with fillable placeholders", () => {
+		expect(() =>
+			LegalTemplateValidateUploadResponseSchema.parse({
+				uploadId: "550e8400-e29b-41d4-a716-446655440002",
+				templateFormat: "pdf",
+				validationStatus: "valid",
+				detectedPlaceholderKeys: ["client_name"],
+				errors: [],
+			})
+		).toThrow()
+	})
+
 	it("accepts custom legal form draft data", () => {
 		const result = LegalTemplateFormDraftSchema.parse({
 			formId: "550e8400-e29b-41d4-a716-446655440001",
