@@ -13,6 +13,7 @@ import {
 	legalTemplateFields,
 	legalTemplateFormDrafts,
 	legalTemplateForms,
+	legalTemplateRenderJobs,
 	legalTemplateUploads,
 } from "@repo/db/schema"
 
@@ -21,7 +22,12 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { FilesService } from "@/modules/v1/files/files.service"
 
-import { extractDocxPlaceholderKeys, isDocxMimeType } from "./docx-template-utils"
+import { DocumentConversionService } from "./document-conversion.service"
+import {
+	extractDocxPlaceholderKeys,
+	isDocxMimeType,
+	renderDocxTemplate,
+} from "./docx-template-utils"
 
 type LegalTemplateForm = V1Outputs["legalTemplates"]["listForms"][number]
 type LegalTemplateFormSource = LegalTemplateForm["source"]
@@ -31,9 +37,15 @@ type ListFormsInput = V1Inputs["legalTemplates"]["listForms"]
 type CreateCustomFormInput = V1Inputs["legalTemplates"]["createCustomForm"]
 type RegisterUploadInput = V1Inputs["legalTemplates"]["registerUpload"]
 type LegalTemplatesDb = Pick<typeof db, "select" | "insert" | "update">
+type RenderLegalTemplateInput = {
+	formId: string
+	format: "docx" | "pdf"
+	values: Record<string, unknown>
+}
 
 const DEFAULT_FORM_DATE = "2026-07-28T00:00:00.000Z"
 const UPLOAD_ACCESS_EXPIRES_SECONDS = 10 * 60
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 const BUILT_IN_FORMS: Array<{
 	templateId: BuiltInTemplateId
@@ -174,6 +186,18 @@ function defaultFieldLabel(key: string): string {
 	return `${label.charAt(0).toUpperCase()}${label.slice(1)}`
 }
 
+function renderedFileName(formName: string, format: RenderLegalTemplateInput["format"]): string {
+	const safeName = formName
+		.replace(/[^\w.-]+/g, "_")
+		.replace(/^[._-]+|[._-]+$/g, "")
+		.slice(0, 120)
+	return `${safeName || "legal-template"}-${new Date().toISOString().slice(0, 10)}.${format}`
+}
+
+function isMissingRequiredValue(value: unknown): boolean {
+	return value === undefined || value === null || (typeof value === "string" && value.trim() === "")
+}
+
 function builtInDefaultForm(input: {
 	templateId: BuiltInTemplateId
 	title: string
@@ -206,7 +230,10 @@ function filterForms(forms: LegalTemplateForm[], input?: ListFormsInput): LegalT
 
 @Injectable()
 export class LegalTemplatesService {
-	constructor(private readonly filesService: FilesService) {}
+	constructor(
+		private readonly filesService: FilesService,
+		private readonly documentConversionService: DocumentConversionService
+	) {}
 
 	async listForms({ userId, input }: { userId: string; input?: ListFormsInput }) {
 		const catalog = new Map<BuiltInTemplateId, LegalTemplateForm>(
@@ -870,6 +897,59 @@ export class LegalTemplatesService {
 			formId: draft.formId,
 			draftData: draft.draftData,
 			updatedAt: iso(draft.updatedAt),
+		}
+	}
+
+	async prepareRenderedDocument(
+		input: RenderLegalTemplateInput,
+		ctx: QlegalSessionContext
+	): Promise<{ buffer: Buffer; mimeType: string; fileName: string }> {
+		const form = await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
+		const upload = await this.getOwnedActiveUpload(ctx.userId, input.formId)
+		if (upload.templateFormat !== "docx" || upload.validationStatus !== "valid") {
+			throw new BadRequestException("Legal template upload must be a validated DOCX template")
+		}
+
+		const fields = await db
+			.select({ key: legalTemplateFields.key, required: legalTemplateFields.required })
+			.from(legalTemplateFields)
+			.where(
+				and(
+					eq(legalTemplateFields.formId, input.formId),
+					eq(legalTemplateFields.enpUserId, ctx.userId),
+					isNull(legalTemplateFields.deletedAt)
+				)
+			)
+		const missingRequiredField = fields.find(
+			field => field.required && isMissingRequiredValue(input.values[field.key])
+		)
+		if (missingRequiredField) {
+			throw new BadRequestException(`Missing required value: ${missingRequiredField.key}`)
+		}
+
+		const configuredFieldKeys = new Set(fields.map(field => field.key))
+		const values = Object.fromEntries(
+			Object.entries(input.values).filter(([key]) => configuredFieldKeys.has(key))
+		)
+		const renderedDocx = renderDocxTemplate({
+			template: await this.filesService.readStoredFileBuffer(upload.fileObjectId),
+			values,
+		})
+		const rendered =
+			input.format === "docx"
+				? { buffer: renderedDocx, mimeType: DOCX_MIME_TYPE }
+				: await this.documentConversionService.convertDocxToPdf(renderedDocx)
+
+		await db.insert(legalTemplateRenderJobs).values({
+			formId: form.id,
+			uploadId: upload.id,
+			userId: ctx.userId,
+			exportFormat: input.format,
+		})
+
+		return {
+			...rendered,
+			fileName: renderedFileName(form.name, input.format),
 		}
 	}
 

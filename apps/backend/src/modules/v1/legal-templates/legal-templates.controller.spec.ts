@@ -25,6 +25,17 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 	Session: () => () => undefined,
 }))
 
+jest.mock("@repo/contracts", () => {
+	const { z } = jest.requireActual<typeof import("zod")>("zod")
+	return {
+		LegalTemplateRenderRequestSchema: z.object({
+			formId: z.uuid(),
+			format: z.enum(["docx", "pdf"]),
+			values: z.record(z.string(), z.unknown()),
+		}),
+	}
+})
+
 jest.mock("@repo/db/schema", () => {
 	const table = new Proxy(
 		{},
@@ -85,6 +96,7 @@ describe("LegalTemplatesController", () => {
 		upsertFields: jest.fn(),
 		getFormDraft: jest.fn(),
 		upsertFormDraft: jest.fn(),
+		prepareRenderedDocument: jest.fn(),
 		getDraft: jest.fn(),
 		upsertDraft: jest.fn(),
 	}
@@ -248,5 +260,56 @@ describe("LegalTemplatesController", () => {
 			})
 		).rejects.toThrow("Session context does not match authenticated user")
 		expect(service.validateUpload).not.toHaveBeenCalled()
+	})
+
+	it("parses and sends a rendered document using the authenticated session context", async () => {
+		const rendered = {
+			buffer: Buffer.from("rendered-docx"),
+			mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			fileName: "Affidavit_of_Loss-2026-07-28.docx",
+		}
+		const response = { send: jest.fn(), setHeader: jest.fn() }
+		service.prepareRenderedDocument.mockResolvedValue(rendered)
+
+		await controller.renderForm(
+			"550e8400-e29b-41d4-a716-446655440001",
+			{ format: "docx", values: { client_name: "Ada" } },
+			session as never,
+			response as never
+		)
+
+		expect(service.prepareRenderedDocument).toHaveBeenCalledWith(
+			{
+				formId: "550e8400-e29b-41d4-a716-446655440001",
+				format: "docx",
+				values: { client_name: "Ada" },
+			},
+			{
+				userId: "enp-user-id",
+				sessionId: "unknown",
+				role: "none",
+				subOrgIds: [],
+				complianceAuditAccess: false,
+			}
+		)
+		expect(response.setHeader).toHaveBeenNthCalledWith(1, "Content-Type", rendered.mimeType)
+		expect(response.setHeader).toHaveBeenNthCalledWith(
+			2,
+			"Content-Disposition",
+			`attachment; filename="${rendered.fileName}"`
+		)
+		expect(response.send).toHaveBeenCalledWith(rendered.buffer)
+	})
+
+	it("rejects invalid render bodies before calling the service", async () => {
+		await expect(
+			controller.renderForm(
+				"550e8400-e29b-41d4-a716-446655440001",
+				{ format: "txt", values: {} } as never,
+				session as never,
+				{ send: jest.fn(), setHeader: jest.fn() } as never
+			)
+		).rejects.toThrow()
+		expect(service.prepareRenderedDocument).not.toHaveBeenCalled()
 	})
 })

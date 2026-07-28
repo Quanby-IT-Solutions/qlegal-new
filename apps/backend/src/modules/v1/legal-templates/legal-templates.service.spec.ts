@@ -1,12 +1,18 @@
-import { ForbiddenException, NotFoundException } from "@nestjs/common"
+import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common"
 import { eq, isNull } from "drizzle-orm"
 
-import { legalTemplateFields, legalTemplateForms, legalTemplateUploads } from "@repo/db/schema"
+import {
+	legalTemplateFields,
+	legalTemplateForms,
+	legalTemplateRenderJobs,
+	legalTemplateUploads,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
+import { DocumentConversionService } from "./document-conversion.service"
 import { LegalTemplatesService } from "./legal-templates.service"
 
 jest.mock("drizzle-orm", () => {
@@ -32,6 +38,7 @@ jest.mock("@repo/db/schema", () => {
 		legalTemplateFields: table,
 		legalTemplateFormDrafts: table,
 		legalTemplateForms: table,
+		legalTemplateRenderJobs: table,
 		legalTemplateUploads: table,
 	}
 })
@@ -39,6 +46,7 @@ jest.mock("@repo/db/schema", () => {
 jest.mock("./docx-template-utils", () => ({
 	extractDocxPlaceholderKeys: jest.fn(),
 	isDocxMimeType: jest.fn(),
+	renderDocxTemplate: jest.fn(),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -125,6 +133,9 @@ describe("LegalTemplatesService", () => {
 	} as unknown as jest.Mocked<
 		Pick<FilesService, "getSignedDownloadUrlById" | "readStoredFileBuffer">
 	>
+	const documentConversionService = {
+		convertDocxToPdf: jest.fn(),
+	} as unknown as jest.Mocked<Pick<DocumentConversionService, "convertDocxToPdf">>
 
 	let service: LegalTemplatesService
 
@@ -133,7 +144,10 @@ describe("LegalTemplatesService", () => {
 		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
 			callback(mockDb)
 		)
-		service = new LegalTemplatesService(filesService as unknown as FilesService)
+		service = new LegalTemplatesService(
+			filesService as unknown as FilesService,
+			documentConversionService as unknown as DocumentConversionService
+		)
 	})
 
 	function enqueueSelectWhere(rows: unknown[]) {
@@ -707,5 +721,120 @@ describe("LegalTemplatesService", () => {
 			)
 		).rejects.toThrow("Draft data keys must be configured fields")
 		expect(mockDb.insert).not.toHaveBeenCalled()
+	})
+
+	it("prepares an owner-scoped DOCX render with configured values and an audit job", async () => {
+		jest.useFakeTimers().setSystemTime(NOW)
+		const { renderDocxTemplate } = jest.requireMock("./docx-template-utils") as {
+			renderDocxTemplate: jest.Mock
+		}
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1", name: "Affidavit / Test" })])
+		enqueueSelectLimit([
+			makeUpload({
+				id: "upload-1",
+				formId: "form-1",
+				enpUserId: "enp-1",
+				fileObjectId: "file-1",
+				templateFormat: "docx",
+				validationStatus: "valid",
+			}),
+		])
+		enqueueSelectWhere([
+			{ key: "client_name", required: true },
+			{ key: "document_date", required: false },
+		])
+		const insert = enqueueInsert({ id: "job-1" })
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("template"))
+		renderDocxTemplate.mockReturnValue(Buffer.from("rendered-docx"))
+
+		const result = await service.prepareRenderedDocument(
+			{
+				formId: "form-1",
+				format: "docx",
+				values: { client_name: "Ada", unknown: "discarded" },
+			},
+			createEnpContext("enp-1")
+		)
+
+		expect(result).toEqual({
+			buffer: Buffer.from("rendered-docx"),
+			mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			fileName: "Affidavit_Test-2026-07-28.docx",
+		})
+		expect(renderDocxTemplate).toHaveBeenCalledWith({
+			template: Buffer.from("template"),
+			values: { client_name: "Ada" },
+		})
+		expect(mockDb.insert.mock.calls[0]?.[0]).toBe(legalTemplateRenderJobs)
+		expect(insert.values).toHaveBeenCalledWith({
+			formId: "form-1",
+			uploadId: "upload-1",
+			userId: "enp-1",
+			exportFormat: "docx",
+		})
+		expect(eq).toHaveBeenCalledWith(legalTemplateForms.enpUserId, "enp-1")
+		expect(eq).toHaveBeenCalledWith(legalTemplateUploads.enpUserId, "enp-1")
+		jest.useRealTimers()
+	})
+
+	it("rejects missing required render values before reading the template", async () => {
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectLimit([
+			makeUpload({
+				formId: "form-1",
+				enpUserId: "enp-1",
+				templateFormat: "docx",
+				validationStatus: "valid",
+			}),
+		])
+		enqueueSelectWhere([{ key: "client_name", required: true }])
+
+		await expect(
+			service.prepareRenderedDocument(
+				{ formId: "form-1", format: "docx", values: {} },
+				createEnpContext("enp-1")
+			)
+		).rejects.toThrow(new BadRequestException("Missing required value: client_name"))
+		expect(filesService.readStoredFileBuffer).not.toHaveBeenCalled()
+	})
+
+	it("converts a validated rendered DOCX to PDF", async () => {
+		jest.useFakeTimers().setSystemTime(NOW)
+		const { renderDocxTemplate } = jest.requireMock("./docx-template-utils") as {
+			renderDocxTemplate: jest.Mock
+		}
+		enqueueSelectLimit([makeForm({ id: "form-1", enpUserId: "enp-1" })])
+		enqueueSelectLimit([
+			makeUpload({
+				id: "upload-1",
+				formId: "form-1",
+				enpUserId: "enp-1",
+				templateFormat: "docx",
+				validationStatus: "valid",
+			}),
+		])
+		enqueueSelectWhere([])
+		enqueueInsert({ id: "job-1" })
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("template"))
+		renderDocxTemplate.mockReturnValue(Buffer.from("rendered-docx"))
+		documentConversionService.convertDocxToPdf.mockResolvedValue({
+			buffer: Buffer.from("rendered-pdf"),
+			mimeType: "application/pdf",
+		})
+
+		const result = await service.prepareRenderedDocument(
+			{ formId: "form-1", format: "pdf", values: {} },
+			createEnpContext("enp-1")
+		)
+
+		expect(documentConversionService.convertDocxToPdf).toHaveBeenCalledWith(
+			Buffer.from("rendered-docx")
+		)
+		expect(result).toEqual({
+			buffer: Buffer.from("rendered-pdf"),
+			mimeType: "application/pdf",
+			fileName: "Affidavit_of_Loss-2026-07-28.pdf",
+		})
+		jest.useRealTimers()
 	})
 })

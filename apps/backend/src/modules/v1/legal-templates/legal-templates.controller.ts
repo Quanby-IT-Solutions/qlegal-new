@@ -1,7 +1,10 @@
-import { Controller } from "@nestjs/common"
+import { BadRequestException, Body, Controller, Param, Post, Res, Version } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Response } from "express"
+
+import { LegalTemplateRenderRequestSchema } from "@repo/contracts"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -9,7 +12,7 @@ import { v1 } from "@/config/api-versions.config"
 import { LegalTemplatesService } from "./legal-templates.service"
 
 function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
-	const qlegal = (context as { qlegal?: QlegalSessionContext | null }).qlegal ?? null
+	const qlegal = (context as { qlegal?: QlegalSessionContext | null } | undefined)?.qlegal ?? null
 	const userId = session.user?.id
 	if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 	if (qlegal?.userId) {
@@ -32,6 +35,28 @@ function resolveQlegalContext(context: unknown, session: UserSession): QlegalSes
 @Controller()
 export class LegalTemplatesController {
 	constructor(private readonly service: LegalTemplatesService) {}
+
+	@Version("1")
+	@Post("legal-templates/forms/:formId/render")
+	async renderForm(
+		@Param("formId") formId: string,
+		@Body() body: unknown,
+		@Session() session: UserSession,
+		@Res() res: Response
+	) {
+		const bodyRecord = body && typeof body === "object" ? body : {}
+		let input: { formId: string; format: "docx" | "pdf"; values: Record<string, unknown> }
+		try {
+			input = LegalTemplateRenderRequestSchema.parse({ formId, ...bodyRecord })
+		} catch {
+			throw new BadRequestException("Invalid legal template render request")
+		}
+
+		const rendered = await this.service.prepareRenderedDocument(input, this.createContext(session))
+		res.setHeader("Content-Type", rendered.mimeType)
+		res.setHeader("Content-Disposition", `attachment; filename="${rendered.fileName}"`)
+		return res.send(rendered.buffer)
+	}
 
 	@Implement(v1.legalTemplates.listForms)
 	async listForms(@Session() session: UserSession) {
@@ -133,5 +158,9 @@ export class LegalTemplatesController {
 				data: input.data,
 			})
 		})
+	}
+
+	private createContext(session: UserSession): QlegalSessionContext {
+		return resolveQlegalContext(undefined, session)
 	}
 }
