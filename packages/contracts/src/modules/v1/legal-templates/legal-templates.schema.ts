@@ -32,6 +32,12 @@ export const LegalTemplateFormSourceSchema = z.enum(["default", "enp_upload", "c
 
 export type LegalTemplateFormSource = z.infer<typeof LegalTemplateFormSourceSchema>
 
+export const LegalTemplateFormUploadSchema = z.object({
+	id: z.string().min(1),
+})
+
+export type LegalTemplateFormUpload = z.infer<typeof LegalTemplateFormUploadSchema>
+
 export const LegalTemplateFormSchema = z.object({
 	id: z.string().min(1),
 	templateId: BuiltInTemplateIdSchema.optional(),
@@ -42,6 +48,7 @@ export const LegalTemplateFormSchema = z.object({
 	fileName: z.string().min(1),
 	contentType: z.string().min(1),
 	sizeBytes: z.number().int().nonnegative(),
+	upload: LegalTemplateFormUploadSchema.optional(),
 	uploadedByUserId: z.string().nullable(),
 	createdAt: z.string().datetime(),
 	updatedAt: z.string().datetime(),

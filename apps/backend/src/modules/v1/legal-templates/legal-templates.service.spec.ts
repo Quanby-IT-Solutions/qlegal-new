@@ -158,6 +158,7 @@ describe("LegalTemplatesService", () => {
 		enqueueJoinedWhere([
 			{
 				formId: "form-a",
+				uploadId: "upload-a",
 				enpUserId: "enp-a",
 				builtInTemplateId: "affidavit-of-loss",
 				name: "Affidavit of Loss",
@@ -175,6 +176,7 @@ describe("LegalTemplatesService", () => {
 		expect(enpAForms.find(form => form.templateId === "affidavit-of-loss")).toMatchObject({
 			source: "enp_upload",
 			fileObjectId: "file-a",
+			upload: { id: "upload-a" },
 			uploadedByUserId: "enp-a",
 		})
 
@@ -198,6 +200,7 @@ describe("LegalTemplatesService", () => {
 		enqueueJoinedWhere([
 			{
 				formId: "custom-form",
+				uploadId: "custom-upload",
 				enpUserId: "enp-a",
 				builtInTemplateId: null,
 				name: "Lease Addendum",
@@ -217,6 +220,7 @@ describe("LegalTemplatesService", () => {
 				id: "custom-form",
 				source: "custom",
 				templateId: undefined,
+				upload: { id: "custom-upload" },
 				uploadedByUserId: "enp-a",
 			}),
 		])
@@ -265,6 +269,7 @@ describe("LegalTemplatesService", () => {
 			source: "custom",
 			fileObjectId: "file-id",
 			fileName: "lease-addendum.pdf",
+			upload: { id: "upload-id" },
 		})
 		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
 		expect(mockDb.insert).toHaveBeenCalledTimes(2)
@@ -294,6 +299,7 @@ describe("LegalTemplatesService", () => {
 			source: "enp_upload",
 			fileObjectId: "file-id",
 			fileName: "custom-affidavit.pdf",
+			upload: { id: "upload-id" },
 		})
 		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
 		expect(mockDb.insert).toHaveBeenCalledTimes(2)

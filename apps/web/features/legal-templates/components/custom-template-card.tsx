@@ -25,7 +25,7 @@ function formatUpdatedDate(value: string) {
 }
 
 export function CustomTemplateCard({
-	formId,
+	uploadId,
 	title,
 	description,
 	fileName,
@@ -33,7 +33,7 @@ export function CustomTemplateCard({
 	sizeBytes,
 	updatedAt,
 }: {
-	formId: string
+	uploadId: string
 	title: string
 	description?: string | null
 	fileName: string
@@ -46,7 +46,7 @@ export function CustomTemplateCard({
 
 	async function handleOpen() {
 		try {
-			const access = await accessMutation.mutateAsync({ uploadId: formId })
+			const access = await accessMutation.mutateAsync({ uploadId })
 			const opened = window.open(access.accessUrl, "_blank", "noopener,noreferrer")
 			if (!opened) toast.error("Pop-up blocked. Allow pop-ups for this site, then try again.")
 		} catch (error) {

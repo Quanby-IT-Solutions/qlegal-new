@@ -49,6 +49,9 @@ type LegalTemplateForm = {
 	fileName: string
 	contentType: string
 	sizeBytes: number
+	upload?: {
+		id: string
+	}
 	updatedAt: string
 }
 
@@ -155,7 +158,7 @@ export function LegalTemplatesHub() {
 		[legalTemplateForms]
 	)
 	const customTemplates = React.useMemo(
-		() => legalTemplateForms.filter(form => form.source === "custom"),
+		() => legalTemplateForms.filter(form => form.source === "custom" && form.upload?.id),
 		[legalTemplateForms]
 	)
 
@@ -315,7 +318,7 @@ export function LegalTemplatesHub() {
 						{customTemplates.map(template => (
 							<CustomTemplateCard
 								key={template.id}
-								formId={template.id}
+								uploadId={template.upload!.id}
 								title={template.title}
 								description={template.description}
 								fileName={template.fileName}

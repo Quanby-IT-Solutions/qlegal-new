@@ -65,6 +65,7 @@ describe("LegalTemplateFormSchema", () => {
 				fileName: "custom-affidavit-of-loss.pdf",
 				contentType: "application/pdf",
 				sizeBytes: 23456,
+				upload: { id: "upload-enp-affidavit-of-loss" },
 				uploadedByUserId: "user-enp-1",
 				createdAt: "2026-07-28T00:00:00.000Z",
 				updatedAt: "2026-07-28T00:00:00.000Z",
@@ -78,6 +79,7 @@ describe("LegalTemplateFormSchema", () => {
 				fileName: "lease-addendum.pdf",
 				contentType: "application/pdf",
 				sizeBytes: 34567,
+				upload: { id: "upload-custom-lease-addendum" },
 				uploadedByUserId: "user-enp-1",
 				createdAt: "2026-07-28T00:00:00.000Z",
 				updatedAt: "2026-07-28T00:00:00.000Z",
@@ -89,7 +91,9 @@ describe("LegalTemplateFormSchema", () => {
 		expect(parsed.map(form => form.source)).toEqual(["default", "enp_upload", "custom"])
 		expect(parsed[0]!.templateId).toBe("affidavit-of-loss")
 		expect(parsed[1]!.fileObjectId).toBe("file-enp-affidavit-of-loss")
+		expect(parsed[1]!.upload?.id).toBe("upload-enp-affidavit-of-loss")
 		expect(parsed[2]!.templateId).toBeUndefined()
+		expect(parsed[2]!.upload?.id).toBe("upload-custom-lease-addendum")
 	})
 })
 

@@ -149,6 +149,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 					fileName: "client-intake.pdf",
 					contentType: "application/pdf",
 					sizeBytes: 2048,
+					upload: { id: "custom-upload" },
 					updatedAt: "2026-07-28T01:00:00.000Z",
 				},
 			],
@@ -178,6 +179,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 					fileName: "client-intake.pdf",
 					contentType: "application/pdf",
 					sizeBytes: 2048,
+					upload: { id: "custom-upload" },
 					updatedAt: "2026-07-28T01:00:00.000Z",
 				},
 			],
@@ -188,7 +190,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		renderHub()
 		await user.click(screen.getByRole("button", { name: /open uploaded file/i }))
 
-		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-form" })
+		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
 		expect(window.open).toHaveBeenCalledWith(
 			"https://files.example.test/custom-template.pdf",
 			"_blank",

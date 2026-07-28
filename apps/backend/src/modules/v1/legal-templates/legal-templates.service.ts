@@ -252,6 +252,7 @@ export class LegalTemplatesService {
 				fileName: form.originalFileName,
 				contentType: form.mime,
 				sizeBytes: form.sizeBytes,
+				upload: { id: form.uploadId },
 				uploadedByUserId: form.enpUserId,
 				createdAt: iso(form.formCreatedAt),
 				updatedAt: iso(form.uploadUpdatedAt),
@@ -648,6 +649,7 @@ export class LegalTemplatesService {
 		return db
 			.select({
 				formId: legalTemplateForms.id,
+				uploadId: legalTemplateUploads.id,
 				enpUserId: legalTemplateForms.enpUserId,
 				builtInTemplateId: legalTemplateForms.builtInTemplateId,
 				name: legalTemplateForms.name,
@@ -698,6 +700,7 @@ export class LegalTemplatesService {
 			fileName: upload.originalFileName,
 			contentType: file.mime,
 			sizeBytes: file.sizeBytes,
+			upload: { id: upload.id },
 			uploadedByUserId: upload.enpUserId,
 			createdAt: iso(form.createdAt),
 			updatedAt: iso(upload.updatedAt),
