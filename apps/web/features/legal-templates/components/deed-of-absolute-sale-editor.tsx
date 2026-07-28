@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { Button } from "@/core/components/ui/button"
+import { LegalTemplateReplaceButton } from "@/features/legal-templates/components/legal-template-replace-button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
@@ -215,6 +216,10 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 				<Button variant="outline" size="sm" onClick={handleSave}>
 					{saved ? "Saved ✓" : "Save Draft"}
 				</Button>
+				<LegalTemplateReplaceButton
+					builtInTemplateId="deed-of-absolute-sale"
+					templateName="Deed of Absolute Sale"
+				/>
 				<Button size="sm" onClick={handleExport} disabled={exporting}>
 					{exporting ? "Generating PDF…" : "Export PDF"}
 				</Button>

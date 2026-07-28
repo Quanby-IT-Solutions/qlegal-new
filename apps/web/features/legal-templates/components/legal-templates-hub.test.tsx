@@ -109,6 +109,21 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.queryByText(/template overrides/i)).not.toBeInTheDocument()
 	})
 
+	it("shows replace template beside save and export actions for built-in editors", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "user" },
+			isPending: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByText(/affidavit of loss/i))
+
+		expect(screen.getByRole("button", { name: /save draft/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /replace template/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /export/i })).toBeInTheDocument()
+	})
+
 	it("uploads a private built-in template override from a compact dialog", async () => {
 		const user = userEvent.setup()
 		const templateFile = new File(["template"], "affidavit-of-loss.pdf", {
