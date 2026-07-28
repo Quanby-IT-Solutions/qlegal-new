@@ -52,6 +52,58 @@ function valueForInput(value: unknown) {
 	return typeof value === "string" || typeof value === "number" ? String(value) : ""
 }
 
+function previewValue(field: LegalTemplateField, value: unknown) {
+	if (field.type === "checkbox") return value === true ? "Yes" : "No"
+	const inputValue = valueForInput(value)
+	return inputValue.trim() || `{{${field.key}}}`
+}
+
+function DocumentPreview({
+	formName,
+	fields,
+	values,
+}: {
+	formName: string
+	fields: LegalTemplateField[]
+	values: FormValues
+}) {
+	return (
+		<div className="bg-muted/30 rounded-lg border p-4 lg:sticky lg:top-4">
+			<div className="mb-3">
+				<h2 className="text-sm font-semibold">Document preview</h2>
+				<p className="text-muted-foreground mt-1 text-xs">
+					Fill the fields beside this preview, then export the completed DOCX or PDF.
+				</p>
+			</div>
+			<div className="bg-background min-h-[32rem] rounded-md border p-6 shadow-sm">
+				<div className="border-b pb-4 text-center">
+					<div className="text-base font-semibold">{formName}</div>
+					<div className="text-muted-foreground mt-1 text-xs">Uploaded DOCX template</div>
+				</div>
+				{fields.length > 0 ? (
+					<div className="mt-5 space-y-4">
+						{fields.map(field => (
+							<div key={field.id} className="grid gap-1">
+								<div className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
+									{field.label}
+								</div>
+								<div className="border-b pb-1 text-sm break-words">
+									{previewValue(field, values[field.key])}
+								</div>
+							</div>
+						))}
+					</div>
+				) : (
+					<div className="text-muted-foreground mt-6 rounded-md border border-dashed p-4 text-sm">
+						No configured placeholders yet. Upload a DOCX with placeholders such as{" "}
+						<span className="font-mono">{"{{client_name}}"}</span>, then configure its fields.
+					</div>
+				)}
+			</div>
+		</div>
+	)
+}
+
 export function CustomDocxTemplateEditor({
 	formId,
 	formName,
@@ -121,7 +173,7 @@ export function CustomDocxTemplateEditor({
 	}
 
 	return (
-		<div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
 			<div className="flex flex-wrap items-center gap-3 border-b pb-4">
 				{onBack ? (
 					<Button type="button" variant="outline" size="sm" onClick={onBack}>
@@ -155,87 +207,97 @@ export function CustomDocxTemplateEditor({
 				</Button>
 			</div>
 
-			{!isFormReady ? (
-				<p className="text-muted-foreground text-sm">Loading form...</p>
-			) : fields.length === 0 ? (
-				<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-					No fields have been configured for this template.
-				</p>
-			) : (
-				<div className="grid gap-5 sm:grid-cols-2">
-					{fields.map(field => {
-						const id = `legal-template-${formId}-${field.key}`
-						const value = values[field.key]
+			<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
+				<div className="min-w-0">
+					{!isFormReady ? (
+						<p className="text-muted-foreground text-sm">Loading form...</p>
+					) : fields.length === 0 ? (
+						<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+							No fields have been configured for this template.
+						</p>
+					) : (
+						<div className="grid gap-5 sm:grid-cols-2">
+							{fields.map(field => {
+								const id = `legal-template-${formId}-${field.key}`
+								const value = values[field.key]
 
-						if (field.type === "checkbox") {
-							return (
-								<div key={field.id} className="space-y-1.5 sm:col-span-2">
-									<div className="flex items-center gap-2">
-										<Checkbox
-											id={id}
-											aria-label={field.label}
-											checked={value === true}
-											onCheckedChange={checked => setValue(field.key, checked === true)}
-										/>
+								if (field.type === "checkbox") {
+									return (
+										<div key={field.id} className="space-y-1.5 sm:col-span-2">
+											<div className="flex items-center gap-2">
+												<Checkbox
+													id={id}
+													aria-label={field.label}
+													checked={value === true}
+													onCheckedChange={checked => setValue(field.key, checked === true)}
+												/>
+												<Label htmlFor={id}>
+													{field.label}
+													{field.required ? " (required)" : ""}
+												</Label>
+											</div>
+											{field.helpText ? (
+												<p className="text-muted-foreground text-xs">{field.helpText}</p>
+											) : null}
+										</div>
+									)
+								}
+
+								return (
+									<div
+										key={field.id}
+										className={
+											field.type === "textarea" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"
+										}
+									>
 										<Label htmlFor={id}>
 											{field.label}
 											{field.required ? " (required)" : ""}
 										</Label>
+										{field.type === "textarea" ? (
+											<Textarea
+												id={id}
+												value={valueForInput(value)}
+												onChange={event => setValue(field.key, event.target.value)}
+											/>
+										) : field.type === "select" ? (
+											<Select
+												value={valueForInput(value) || null}
+												onValueChange={nextValue => setValue(field.key, nextValue)}
+											>
+												<SelectTrigger id={id} aria-label={field.label} className="w-full">
+													<SelectValue>{valueForInput(value) || "Select an option"}</SelectValue>
+												</SelectTrigger>
+												<SelectContent>
+													{field.options.map(option => (
+														<SelectItem key={option} value={option}>
+															{option}
+														</SelectItem>
+													))}
+												</SelectContent>
+											</Select>
+										) : (
+											<Input
+												id={id}
+												type={
+													field.type === "date" || field.type === "number" ? field.type : "text"
+												}
+												value={valueForInput(value)}
+												onChange={event => setValue(field.key, event.target.value)}
+											/>
+										)}
+										{field.helpText ? (
+											<p className="text-muted-foreground text-xs">{field.helpText}</p>
+										) : null}
 									</div>
-									{field.helpText ? (
-										<p className="text-muted-foreground text-xs">{field.helpText}</p>
-									) : null}
-								</div>
-							)
-						}
-
-						return (
-							<div
-								key={field.id}
-								className={field.type === "textarea" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}
-							>
-								<Label htmlFor={id}>
-									{field.label}
-									{field.required ? " (required)" : ""}
-								</Label>
-								{field.type === "textarea" ? (
-									<Textarea
-										id={id}
-										value={valueForInput(value)}
-										onChange={event => setValue(field.key, event.target.value)}
-									/>
-								) : field.type === "select" ? (
-									<Select
-										value={valueForInput(value) || null}
-										onValueChange={nextValue => setValue(field.key, nextValue)}
-									>
-										<SelectTrigger id={id} aria-label={field.label} className="w-full">
-											<SelectValue>{valueForInput(value) || "Select an option"}</SelectValue>
-										</SelectTrigger>
-										<SelectContent>
-											{field.options.map(option => (
-												<SelectItem key={option} value={option}>
-													{option}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								) : (
-									<Input
-										id={id}
-										type={field.type === "date" || field.type === "number" ? field.type : "text"}
-										value={valueForInput(value)}
-										onChange={event => setValue(field.key, event.target.value)}
-									/>
-								)}
-								{field.helpText ? (
-									<p className="text-muted-foreground text-xs">{field.helpText}</p>
-								) : null}
-							</div>
-						)
-					})}
+								)
+							})}
+						</div>
+					)}
 				</div>
-			)}
+
+				<DocumentPreview formName={formName} fields={isFormReady ? fields : []} values={values} />
+			</div>
 
 			<ExportTemplateDialog
 				open={exportDialogOpen}

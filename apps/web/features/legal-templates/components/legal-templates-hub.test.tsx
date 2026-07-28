@@ -519,6 +519,64 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.queryByRole("button", { name: /save draft/i })).not.toBeInTheDocument()
 	})
 
+	it("opens DOCX built-in overrides in the editor instead of downloading stale validation uploads", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "enp-docx-override",
+					templateId: "affidavit-of-loss",
+					source: "enp_upload",
+					title: "ENP Affidavit of Loss",
+					fileName: "affidavit-of-loss.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "enp-docx-upload",
+						templateFormat: "unknown",
+						validationStatus: "pending",
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "field-1",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "enp-docx-override", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
+
+		expect(screen.getByRole("heading", { name: "ENP Affidavit of Loss" })).toBeInTheDocument()
+		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getByLabelText(/client name/i)).toBeInTheDocument()
+		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
+		expect(window.open).not.toHaveBeenCalled()
+	})
+
 	it("restores default built-in templates by deleting the active ENP override", async () => {
 		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
@@ -683,6 +741,64 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.getByLabelText(/client name/i)).toBeInTheDocument()
 	})
 
+	it("opens DOCX custom forms in the preview editor even when validation metadata is pending", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "custom-form",
+					source: "custom",
+					title: "Custom Agreement",
+					description: "Private intake template",
+					fileName: "custom-agreement.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "custom-upload",
+						templateFormat: "unknown",
+						validationStatus: "pending",
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "field-1",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "custom-form", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /open custom agreement/i }))
+
+		expect(screen.getByRole("heading", { name: "Custom Agreement" })).toBeInTheDocument()
+		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
+		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
+		expect(window.open).not.toHaveBeenCalled()
+	})
+
 	it("routes valid DOCX ENP overrides to the configured editor", async () => {
 		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
@@ -826,6 +942,8 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.getByDisplayValue("42")).toHaveAttribute("type", "number")
 		expect(screen.getByRole("checkbox", { name: /confirmed/i })).toBeChecked()
 		expect(screen.getByRole("combobox", { name: /status/i })).toHaveTextContent("Married")
+		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getAllByText("Draft notes")).toHaveLength(2)
 	})
 
 	it("waits for fields and draft hydration before enabling save or export", async () => {

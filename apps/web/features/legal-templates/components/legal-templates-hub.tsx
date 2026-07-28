@@ -74,8 +74,13 @@ type LegalTemplateForm = {
 	updatedAt: string
 }
 
-function isFillableDocxTemplate(form: LegalTemplateForm) {
-	return form.upload?.templateFormat === "docx" && form.upload.validationStatus === "valid"
+function isDocxTemplateUpload(form: LegalTemplateForm) {
+	return (
+		form.upload?.templateFormat === "docx" ||
+		form.contentType ===
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+		form.fileName.toLowerCase().endsWith(".docx")
+	)
 }
 
 // ── SVG icon for document templates ──────────────────────────────────────────
@@ -218,9 +223,7 @@ export function LegalTemplatesHub() {
 				legalTemplateForms
 					.filter(
 						(form): form is LegalTemplateForm & { templateId: TemplateId } =>
-							form.source === "enp_upload" &&
-							Boolean(form.templateId) &&
-							isFillableDocxTemplate(form)
+							form.source === "enp_upload" && Boolean(form.templateId) && isDocxTemplateUpload(form)
 					)
 					.map(form => [form.templateId, form])
 			),
@@ -254,7 +257,10 @@ export function LegalTemplatesHub() {
 	const handleBuiltInTemplateOpen = async (templateId: TemplateId) => {
 		const enpDocxOverride = enpDocxOverridesByTemplateId.get(templateId)
 		if (enpDocxOverride) {
-			setActiveCustomTemplate({ formId: enpDocxOverride.id, formName: enpDocxOverride.title })
+			setActiveCustomTemplate({
+				formId: enpDocxOverride.id,
+				formName: enpDocxOverride.title,
+			})
 			return
 		}
 		const enpUploadedOverride = enpUploadedOverridesByTemplateId.get(templateId)
@@ -474,7 +480,7 @@ export function LegalTemplatesHub() {
 								sizeBytes={template.sizeBytes}
 								updatedAt={template.updatedAt}
 								onOpenForm={
-									isFillableDocxTemplate(template)
+									isDocxTemplateUpload(template)
 										? () =>
 												setActiveCustomTemplate({ formId: template.id, formName: template.title })
 										: undefined
