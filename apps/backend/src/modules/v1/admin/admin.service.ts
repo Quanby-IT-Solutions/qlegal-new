@@ -1607,7 +1607,7 @@ export class AdminService {
 	 * (`PUT …/organization/members/{id}/move` with parent `organization_id`).
 	 */
 	async moveDoconchainMemberToParent(
-		input: { subOrgId: string; memberId: string; role?: "Member" | "Admin" },
+		input: { subOrgId: string; memberId: string; role?: "Member" | "Admin" | "Owner" },
 		actorUserId: string
 	) {
 		const [org] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.subOrgId)).limit(1)
@@ -1635,6 +1635,11 @@ export class AdminService {
 		}
 
 		const role = input.role?.trim() || "Member"
+		if (!["Member", "Admin", "Owner"].includes(role)) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: 'Role must be "Member", "Admin", or "Owner".',
+			})
+		}
 
 		try {
 			const moved = await this.doconchain.moveOrganizationMember({

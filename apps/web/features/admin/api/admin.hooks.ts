@@ -433,14 +433,18 @@ export function useDoconchainSubOrgMembersQuery(subOrgId: string | null | undefi
 export function useMoveDoconchainMemberToParentMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input: { subOrgId: string; memberId: string; role?: "Member" | "Admin" }) =>
+		mutationFn: async (input: {
+			subOrgId: string
+			memberId: string
+			role?: "Member" | "Admin" | "Owner"
+		}) =>
 			(
 				orpcClient as {
 					admin: {
 						moveDoconchainMemberToParent: (input: {
 							subOrgId: string
 							memberId: string
-							role?: "Member" | "Admin"
+							role?: "Member" | "Admin" | "Owner"
 						}) => Promise<{
 							ok: true
 							subOrgId: string

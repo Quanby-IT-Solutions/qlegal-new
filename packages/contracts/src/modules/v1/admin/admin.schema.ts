@@ -328,7 +328,8 @@ export const AdminMoveDoconchainMemberToParentSchema = z.object({
 	subOrgId: z.string().min(1),
 	/** DocOnChain member id (from list members). */
 	memberId: z.string().min(1),
-	role: z.enum(["Member", "Admin"]).default("Member"),
+	/** Role on the parent after move. Preserve Owner when moving the parent org account. */
+	role: z.enum(["Member", "Admin", "Owner"]).default("Member"),
 })
 
 export const AdminMoveDoconchainMemberToParentResultSchema = z.object({

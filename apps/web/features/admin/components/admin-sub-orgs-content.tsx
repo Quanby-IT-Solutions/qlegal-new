@@ -443,20 +443,30 @@ export function AdminSubOrgsContent() {
 		}
 	}
 
-	async function onMoveMemberToParent(member: { id: string | null; name: string; email: string }) {
+	async function onMoveMemberToParent(member: {
+		id: string | null
+		name: string
+		email: string
+		role: string
+	}) {
 		if (!membersListTarget) return
 		if (!member.id?.trim()) {
 			toast.error("This member has no DocOnChain member id — cannot move.")
 			return
 		}
+		// Preserve Owner/Admin when moving back to parent (never demote parent Owner to Member).
+		const normalized = member.role.trim().toLowerCase()
+		const role: "Member" | "Admin" | "Owner" =
+			normalized === "owner" ? "Owner" : normalized === "admin" ? "Admin" : "Member"
 		try {
 			const result = await moveToParent.mutateAsync({
 				subOrgId: membersListTarget.id,
 				memberId: member.id.trim(),
-				role: "Member",
+				role,
 			})
 			toast.success(
-				result.message ?? `Moved ${member.email || member.name} back to the parent organization`
+				result.message ??
+					`Moved ${member.email || member.name} back to the parent organization as ${role}`
 			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not move member to parent")
