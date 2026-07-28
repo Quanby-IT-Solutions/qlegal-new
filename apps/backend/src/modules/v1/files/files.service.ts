@@ -114,6 +114,7 @@ export class FilesService {
 		rawBucket: unknown
 		rawPurpose: unknown
 		bodySubOrgId?: unknown
+		allowLegalTemplateUpload?: boolean
 	}): Promise<{ fileObjectId: string }> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
@@ -127,6 +128,11 @@ export class FilesService {
 		}
 
 		assertPurposeForBucket(bucket, purpose)
+		if (purpose === "legal_template_upload" && !args.allowLegalTemplateUpload) {
+			throw new BadRequestException(
+				"Legal template uploads must use the ENP legal-template upload endpoint"
+			)
+		}
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
 		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
@@ -285,6 +291,7 @@ export class FilesService {
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
 		})
 	}
 

@@ -112,6 +112,28 @@ describe("FilesService", () => {
 		)
 	})
 
+	it("rejects legal template uploads through the generic multipart path", async () => {
+		const tempPath = await createTempFile("generic-template.pdf", "pdf")
+		try {
+			await expect(
+				service.uploadMultipart({
+					subOrgId: "caller-selected-sub-org",
+					userId: "enp-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "generic-template.pdf",
+					} as Express.Multer.File,
+					rawBucket: "qlegal-documents",
+					rawPurpose: "legal_template_upload",
+				})
+			).rejects.toThrow(BadRequestException)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
+	})
+
 	it("rejects legal template uploads when the user has no ENP profile", async () => {
 		const tempPath = await createTempFile("template.pdf", "pdf")
 		mockDb.select.mockReturnValue({
