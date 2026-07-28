@@ -20,6 +20,7 @@ import {
 	useDeleteLegalTemplateUploadMutation,
 	useLegalTemplateFormsQuery,
 	useLegalTemplateUploadAccessMutation,
+	useValidateLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
@@ -70,8 +71,15 @@ type LegalTemplateForm = {
 		id: string
 		templateFormat: "docx" | "pdf" | "unknown"
 		validationStatus: "pending" | "valid" | "invalid"
+		detectedPlaceholderKeys?: string[]
 	}
 	updatedAt: string
+}
+
+type UploadValidation = {
+	validationStatus: "pending" | "valid" | "invalid"
+	detectedPlaceholderKeys: string[]
+	errors?: string[]
 }
 
 function isDocxTemplateUpload(form: LegalTemplateForm) {
@@ -200,6 +208,10 @@ export function LegalTemplatesHub() {
 	const formsQuery = useLegalTemplateFormsQuery()
 	const uploadAccessMutation = useLegalTemplateUploadAccessMutation()
 	const deleteUploadMutation = useDeleteLegalTemplateUploadMutation()
+	const validateUploadMutation = useValidateLegalTemplateUploadMutation() as unknown as {
+		isPending: boolean
+		mutateAsync: (input: { uploadId: string }) => Promise<UploadValidation>
+	}
 	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
 		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
@@ -254,13 +266,41 @@ export function LegalTemplatesHub() {
 	}
 	const getBuiltInSourceLabel = (templateId: TemplateId) =>
 		enpUploadedTemplateIds.has(templateId) ? "My template" : "Default"
+	const openDocxTemplateForm = async (form: LegalTemplateForm) => {
+		const upload = form.upload
+		if (!upload) {
+			toast.error("Could not open uploaded template.")
+			return
+		}
+		if (upload.validationStatus !== "valid") {
+			try {
+				const validation = await validateUploadMutation.mutateAsync({ uploadId: upload.id })
+				if (
+					validation.validationStatus !== "valid" ||
+					validation.detectedPlaceholderKeys.length === 0
+				) {
+					toast.error(
+						validation.errors?.[0] ??
+							"No fillable placeholders found. Add {{placeholder_key}} tags to the DOCX and try again."
+					)
+					return
+				}
+			} catch (error) {
+				toast.error(
+					error instanceof Error ? error.message : "Could not validate uploaded template."
+				)
+				return
+			}
+		}
+		setActiveCustomTemplate({
+			formId: form.id,
+			formName: form.title,
+		})
+	}
 	const handleBuiltInTemplateOpen = async (templateId: TemplateId) => {
 		const enpDocxOverride = enpDocxOverridesByTemplateId.get(templateId)
 		if (enpDocxOverride) {
-			setActiveCustomTemplate({
-				formId: enpDocxOverride.id,
-				formName: enpDocxOverride.title,
-			})
+			await openDocxTemplateForm(enpDocxOverride)
 			return
 		}
 		const enpUploadedOverride = enpUploadedOverridesByTemplateId.get(templateId)
@@ -480,10 +520,7 @@ export function LegalTemplatesHub() {
 								sizeBytes={template.sizeBytes}
 								updatedAt={template.updatedAt}
 								onOpenForm={
-									isDocxTemplateUpload(template)
-										? () =>
-												setActiveCustomTemplate({ formId: template.id, formName: template.title })
-										: undefined
+									isDocxTemplateUpload(template) ? () => openDocxTemplateForm(template) : undefined
 								}
 							/>
 						))}

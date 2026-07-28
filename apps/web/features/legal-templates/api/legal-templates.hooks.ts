@@ -150,8 +150,7 @@ export function useValidateLegalTemplateUploadMutation() {
 	const queryClient = useQueryClient()
 	return useMutation(
 		api.legalTemplates.validateUpload.mutationOptions({
-			onSuccess: () =>
-				queryClient.invalidateQueries({ queryKey: api.legalTemplates.listForms.key() }),
+			onSuccess: () => invalidateLegalTemplateQueries(queryClient),
 		})
 	)
 }

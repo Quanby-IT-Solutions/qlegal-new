@@ -566,13 +566,66 @@ describe("LegalTemplatesHub", () => {
 			isLoading: false,
 			isSuccess: true,
 		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "valid",
+			detectedPlaceholderKeys: ["client_name"],
+			errors: [],
+		})
 
 		renderHub()
 		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
 
+		await waitFor(() =>
+			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-docx-upload" })
+		)
 		expect(screen.getByRole("heading", { name: "ENP Affidavit of Loss" })).toBeInTheDocument()
 		expect(screen.getByText("Document preview")).toBeInTheDocument()
 		expect(screen.getByLabelText(/client name/i)).toBeInTheDocument()
+		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
+		expect(window.open).not.toHaveBeenCalled()
+	})
+
+	it("does not open a stale DOCX override editor when validation finds no placeholders", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "enp-docx-override",
+					templateId: "affidavit-of-loss",
+					source: "enp_upload",
+					title: "ENP Affidavit of Loss",
+					fileName: "affidavit-of-loss.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "enp-docx-upload",
+						templateFormat: "unknown",
+						validationStatus: "pending",
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "invalid",
+			detectedPlaceholderKeys: [],
+			errors: ["No placeholders were found in the DOCX template"],
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
+
+		await waitFor(() =>
+			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-docx-upload" })
+		)
+		expect(screen.queryByRole("heading", { name: "ENP Affidavit of Loss" })).not.toBeInTheDocument()
+		expect(screen.queryByText("Document preview")).not.toBeInTheDocument()
 		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
 		expect(window.open).not.toHaveBeenCalled()
 	})
@@ -788,10 +841,18 @@ describe("LegalTemplatesHub", () => {
 			isLoading: false,
 			isSuccess: true,
 		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "valid",
+			detectedPlaceholderKeys: ["client_name"],
+			errors: [],
+		})
 
 		renderHub()
 		await user.click(screen.getByRole("button", { name: /open custom agreement/i }))
 
+		await waitFor(() =>
+			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
+		)
 		expect(screen.getByRole("heading", { name: "Custom Agreement" })).toBeInTheDocument()
 		expect(screen.getByText("Document preview")).toBeInTheDocument()
 		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
