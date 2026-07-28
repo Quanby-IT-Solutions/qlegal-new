@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -12,6 +12,9 @@ const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
 const validateUploadMutateAsyncMock = vi.fn()
 const upsertFieldsMutateAsyncMock = vi.fn()
+const uploadLegalTemplateFileMock = vi.fn()
+
+const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => useAuthProfileMeQueryMock(),
@@ -19,7 +22,7 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 
 vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 	exportCustomLegalTemplate: vi.fn(),
-	uploadLegalTemplateFile: vi.fn(),
+	uploadLegalTemplateFile: (...args: unknown[]) => uploadLegalTemplateFileMock(...args),
 	useCreateCustomLegalTemplateFormMutation: () => ({
 		isPending: false,
 		mutateAsync: createCustomFormMutateAsyncMock,
@@ -55,6 +58,7 @@ describe("LegalTemplatesHub", () => {
 		createCustomFormMutateAsyncMock.mockReset()
 		validateUploadMutateAsyncMock.mockReset()
 		upsertFieldsMutateAsyncMock.mockReset()
+		uploadLegalTemplateFileMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: undefined,
 			isPending: false,
@@ -105,17 +109,127 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.queryByText(/template overrides/i)).not.toBeInTheDocument()
 	})
 
-	it("opens field configuration after a DOCX custom form upload validates", async () => {
+	it("uploads a private built-in template override from a compact dialog", async () => {
 		const user = userEvent.setup()
+		const templateFile = new File(["template"], "affidavit-of-loss.pdf", {
+			type: "application/pdf",
+		})
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
 			isPending: false,
 		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "override-file-object" })
+		registerUploadMutateAsyncMock.mockResolvedValue({ id: "override-form" })
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /upload template override/i }))
+		await user.upload(screen.getByLabelText(/template file/i), templateFile)
+		await user.click(screen.getByRole("button", { name: /^upload template$/i }))
+
+		await waitFor(() =>
+			expect(registerUploadMutateAsyncMock).toHaveBeenCalledWith(
+				expect.objectContaining({
+					templateId: "affidavit-of-loss",
+					title: "Affidavit of Loss",
+					fileObjectId: "override-file-object",
+					fileName: "affidavit-of-loss.pdf",
+					contentType: "application/pdf",
+					sizeBytes: templateFile.size,
+				})
+			)
+		)
+	})
+
+	it("opens field configuration with detected fields after a DOCX custom form upload validates", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "client-intake.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "custom-file-object" })
+		createCustomFormMutateAsyncMock.mockResolvedValue({
+			id: "custom-form",
+			upload: { id: "custom-upload" },
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "valid",
+			detectedPlaceholderKeys: ["client_name", "marital_status"],
+		})
 
 		renderHub()
 		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
+		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
+		await user.upload(screen.getByLabelText(/docx template/i), templateFile)
+		await user.click(screen.getByRole("button", { name: /create and configure/i }))
 
-		expect(screen.getByRole("dialog")).toBeInTheDocument()
+		expect(await screen.findByText("Configure Form Fields")).toBeInTheDocument()
+		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
+		expect(screen.getByText("{{marital_status}}")).toBeInTheDocument()
+		expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
+	})
+
+	it("keeps the create dialog open when DOCX validation rejects the uploaded template", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "client-intake.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "custom-file-object" })
+		createCustomFormMutateAsyncMock.mockResolvedValue({
+			id: "custom-form",
+			upload: { id: "custom-upload" },
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "invalid",
+			detectedPlaceholderKeys: [],
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
+		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
+		await user.upload(screen.getByLabelText(/docx template/i), templateFile)
+		await user.click(screen.getByRole("button", { name: /create and configure/i }))
+
+		expect(await screen.findByRole("alert")).toHaveTextContent(/No fillable placeholders found/i)
+		expect(screen.queryByText("Configure Form Fields")).not.toBeInTheDocument()
+	})
+
+	it("disables saving a select field without options", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "client-intake.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "custom-file-object" })
+		createCustomFormMutateAsyncMock.mockResolvedValue({
+			id: "custom-form",
+			upload: { id: "custom-upload" },
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "valid",
+			detectedPlaceholderKeys: ["marital_status"],
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
+		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
+		await user.upload(screen.getByLabelText(/docx template/i), templateFile)
+		await user.click(screen.getByRole("button", { name: /create and configure/i }))
+		await screen.findByText("Configure Form Fields")
+		await user.click(screen.getByLabelText(/type/i))
+		await user.click(screen.getByText("Select"))
+
+		expect(screen.getByRole("button", { name: /save fields/i })).toBeDisabled()
+		expect(screen.getByText(/enter at least one option/i)).toBeInTheDocument()
 	})
 
 	it("renders built-in legal templates with default badges while forms are unavailable", () => {
