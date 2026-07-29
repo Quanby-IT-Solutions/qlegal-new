@@ -14,10 +14,8 @@ import {
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
-import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 
@@ -91,11 +89,11 @@ export function AuthSignInCard({
 			type="button"
 			variant="outline"
 			data-testid="continue-with-google"
-			className="h-9 w-full gap-2"
+			className="h-11 w-full gap-2.5 text-sm font-medium"
 			disabled={isPending}
 			onClick={handleGoogleButtonClick}
 		>
-			<span className="size-4 shrink-0">
+			<span className="size-4.5 shrink-0">
 				<GoogleIcon />
 			</span>
 			{isPending ? "Redirecting…" : "Continue with Google"}
@@ -106,7 +104,7 @@ export function AuthSignInCard({
 		<div className="flex items-center gap-3">
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
 			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-				{isRegister ? "or use email" : "or"}
+				or
 			</span>
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
 		</div>
@@ -149,12 +147,10 @@ export function AuthSignInCard({
 		: { duration: 0.22, ease: "easeOut" as const }
 
 	return (
-		<Card className="border-primary/15 bg-card/95 shadow-primary/5 relative w-full overflow-hidden shadow-md backdrop-blur-sm">
-			<CardContent
-				className={cn("flex flex-col px-4 py-4 sm:px-5 sm:py-5", isRegister ? "gap-4" : "gap-3.5")}
+		<div className="w-full">
+			<div
+				className={cn("flex flex-col", isRegister ? "gap-4" : "gap-3.5")}
 			>
-				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} />
-
 				<div className="overflow-hidden">
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div
@@ -215,7 +211,7 @@ export function AuthSignInCard({
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
-			</CardContent>
-		</Card>
+			</div>
+		</div>
 	)
 }

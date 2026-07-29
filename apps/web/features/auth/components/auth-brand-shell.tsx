@@ -4,21 +4,37 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import {
+	Certificate01Icon,
+	CheckmarkCircle02Icon,
+	Shield01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
-import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
 
 const AUTH_HOME_HREF = "/" as Route
+const NOTARIOPH_DARK = "/notarioph-logo.png?v=2"
 
 const TRUST_POINTS = [
-	"Court-compliant electronic notarization",
-	"Data Privacy Act aligned processing",
-	"Verified identity workflows",
-	"Secure document archiving",
+	{
+		icon: Shield01Icon,
+		text: "Supreme Court-compliant e-notarization",
+	},
+	{
+		icon: Certificate01Icon,
+		text: "DICT National PKI verified",
+	},
+	{
+		icon: CheckmarkCircle02Icon,
+		text: "Data Privacy Act aligned",
+	},
+	{
+		icon: CheckmarkCircle02Icon,
+		text: "Secure registry & archiving",
+	},
 ] as const
 
 interface AuthBrandShellProps {
@@ -27,257 +43,274 @@ interface AuthBrandShellProps {
 	desktopAlign?: "start" | "center"
 }
 
-const fadeUpItem = {
-	hidden: { opacity: 0, y: 14 },
+const fadeUp = {
+	hidden: { opacity: 0, y: 18 },
 	visible: {
 		opacity: 1,
 		y: 0,
-		transition: { duration: 0.32, ease: "easeOut" as const },
+		transition: { duration: 0.4, ease: "easeOut" as const },
 	},
 }
 
-const fadeLeftItem = {
-	hidden: { opacity: 0, x: -18 },
+const fadeRight = {
+	hidden: { opacity: 0, x: 24 },
 	visible: {
 		opacity: 1,
 		x: 0,
-		transition: { duration: 0.38, ease: "easeOut" as const },
+		transition: { duration: 0.45, ease: "easeOut" as const },
 	},
 }
 
-const staggerContainer = {
+const stagger = {
 	hidden: {},
-	visible: {
-		transition: { staggerChildren: 0.07, delayChildren: 0.04 },
-	},
+	visible: { transition: { staggerChildren: 0.08, delayChildren: 0.06 } },
 }
 
-const formStaggerContainer = {
-	hidden: {},
-	visible: {
-		transition: { staggerChildren: 0.09, delayChildren: 0.08 },
-	},
-}
-
-const FORM_FLOATING_ORBS = [
-	{
-		className: "top-[6%] right-[8%] size-52 bg-primary/22",
-		duration: 16,
-		drift: { y: 22, x: 14 },
-	},
-	{
-		className: "top-[38%] -left-16 size-64 bg-fuchsia-500/14",
-		duration: 20,
-		drift: { y: -18, x: 16 },
-	},
-	{
-		className: "right-[18%] bottom-[12%] size-44 bg-violet-400/16",
-		duration: 18,
-		drift: { y: 16, x: -12 },
-	},
-	{
-		className: "bottom-[38%] left-[28%] size-36 bg-primary/12",
-		duration: 22,
-		drift: { y: -14, x: -10 },
-	},
-] as const
-
-function AuthFormFloatingOrbs({ paused }: { paused: boolean }) {
+function BrandBackdrop() {
 	return (
 		<>
-			{FORM_FLOATING_ORBS.map((orb, index) => (
-				<motion.div
-					key={index}
-					className={cn("absolute rounded-full blur-3xl", orb.className)}
-					animate={
-						paused
-							? undefined
-							: {
-									y: [0, orb.drift.y, 0],
-									x: [0, orb.drift.x, 0],
-									scale: [1, 1.06, 1],
-								}
-					}
-					transition={
-						paused
-							? undefined
-							: {
-									duration: orb.duration,
-									repeat: Infinity,
-									ease: "easeInOut",
-								}
-					}
-				/>
-			))}
+			<div
+				className="pointer-events-none absolute inset-0"
+				style={{
+					background:
+						"linear-gradient(135deg, #021a4a 0%, #032d7a 42%, #0346b4 72%, #5b8dff 100%)",
+				}}
+			/>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-0 opacity-[0.12]"
+				style={{
+					backgroundImage:
+						"linear-gradient(to right, rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.35) 1px, transparent 1px)",
+					backgroundSize: "32px 32px",
+				}}
+			/>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-0 opacity-[0.18] mix-blend-overlay"
+				style={{
+					backgroundImage:
+						"url(\"data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+				}}
+			/>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute -top-32 left-[20%] size-[28rem] rounded-full bg-[#f3b11c]/12 blur-[120px]"
+			/>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute right-[10%] -bottom-40 size-[32rem] rounded-full bg-[#5b8dff]/25 blur-[140px]"
+			/>
 		</>
 	)
 }
 
-export function AuthBrandShell({ children, footer, desktopAlign = "start" }: AuthBrandShellProps) {
+function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
+	const motionProps = reduceMotion
+		? { initial: false as const, animate: undefined }
+		: { initial: "hidden" as const, animate: "visible" as const }
+
+	return (
+		<motion.aside
+			className="relative z-10 hidden max-h-full w-[min(100%,20rem)] shrink-0 flex-col justify-center overflow-hidden xl:w-[22rem] lg:flex"
+			variants={reduceMotion ? undefined : stagger}
+			{...motionProps}
+		>
+			{/* Single stacked brand unit — logo leads straight into the pitch */}
+			<motion.div
+				variants={reduceMotion ? undefined : fadeRight}
+				className="flex flex-col gap-3"
+			>
+				<Link
+					href={AUTH_HOME_HREF}
+					aria-label="NotarioPH home"
+					className="inline-block w-fit transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
+				>
+					<Image
+						src={NOTARIOPH_DARK}
+						alt="NotarioPH — Digital. Secure. Official."
+						width={200}
+						height={200}
+						priority
+						unoptimized
+						className="h-auto w-[9.5rem] object-contain drop-shadow-lg xl:w-[10.5rem]"
+					/>
+				</Link>
+
+				<div className="space-y-2">
+					<h2 className="text-2xl leading-tight font-bold tracking-tight text-white xl:text-[1.75rem]">
+						Electronic notarization for the Philippines
+					</h2>
+					<p className="text-sm leading-relaxed text-white/70">
+						Court-compliant workflows for attorneys, ENPs, and clients.
+					</p>
+				</div>
+			</motion.div>
+
+			<motion.ul
+				variants={reduceMotion ? undefined : fadeRight}
+				className="mt-5 flex flex-col gap-2.5"
+			>
+				{TRUST_POINTS.map(point => (
+					<li key={point.text} className="flex items-center gap-2.5 text-sm text-white/90">
+						<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm">
+							<HugeiconsIcon
+								icon={point.icon}
+								strokeWidth={2}
+								className="size-3.5 text-[#f3b11c]"
+							/>
+						</span>
+						<span className="leading-snug">{point.text}</span>
+					</li>
+				))}
+			</motion.ul>
+
+			<motion.div
+				variants={reduceMotion ? undefined : fadeRight}
+				className="mt-6 flex items-center gap-2.5 border-t border-white/15 pt-4"
+			>
+				<span className="text-[10px] tracking-[0.14em] text-white/45 uppercase">Powered by</span>
+				<Image
+					src="/LOGO.png"
+					alt="Quanby Legal"
+					width={20}
+					height={20}
+					className="size-5 object-contain"
+				/>
+				<span className="text-sm font-medium text-white/75">Quanby Legal</span>
+			</motion.div>
+		</motion.aside>
+	)
+}
+
+export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
 
 	return (
-		<div className="bg-background relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
-			{/* Brand panel — desktop left */}
-			<aside className="bg-foreground text-background relative hidden w-full flex-col justify-between overflow-hidden border-r px-8 py-10 lg:flex lg:min-h-dvh lg:w-[44%] lg:max-w-[34rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[42%]">
-				<div
-					className="pointer-events-none absolute inset-0 opacity-90"
-					style={{
-						background:
-							"linear-gradient(160deg, rgb(91 26 128 / 0.92) 0%, rgb(45 12 68 / 0.96) 45%, rgb(20 8 32) 100%)",
-					}}
-				/>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute inset-0 opacity-[0.14]"
-					style={{
-						backgroundImage:
-							"radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.35) 1px, transparent 0)",
-						backgroundSize: "28px 28px",
-					}}
-				/>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute -top-20 -right-16 size-72 rounded-full bg-fuchsia-400/20 blur-3xl"
-				/>
-				<div
-					aria-hidden="true"
-					className="pointer-events-none absolute -bottom-24 left-8 size-64 rounded-full bg-violet-300/10 blur-3xl"
-				/>
-				<motion.div
-					className="relative z-10 flex flex-col gap-10"
-					variants={shouldReduceMotion ? undefined : staggerContainer}
-					{...motionProps}
-				>
-					<motion.div variants={shouldReduceMotion ? undefined : fadeLeftItem}>
-						<Link
-							href={AUTH_HOME_HREF}
-							aria-label="Go to QLegal home"
-							className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
-						>
-							<Image
-								src="/qlegal_long.png"
-								alt="Quanby Legal"
-								width={280}
-								height={72}
-								priority
-								className="h-12 w-auto object-contain brightness-0 invert md:h-14"
-							/>
-						</Link>
-					</motion.div>
+		<div className="fixed inset-0 z-0 overflow-hidden">
+			<BrandBackdrop />
 
-					<motion.div
-						className="space-y-4"
-						variants={shouldReduceMotion ? undefined : fadeLeftItem}
-					>
-						<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
-							Digital notarization made secure, simple, and trusted.
-						</h1>
-						<p className="max-w-md text-sm leading-relaxed text-white/80 md:text-base">
-							One platform for remote and in-person electronic notarization — appointments, signing,
-							registry, and compliance in a single workspace.
-						</p>
-					</motion.div>
-
-					<motion.ul
-						className="grid max-w-md gap-2 sm:grid-cols-2 sm:gap-2.5"
-						variants={shouldReduceMotion ? undefined : fadeLeftItem}
-					>
-						{TRUST_POINTS.map(point => (
-							<li
-								key={point}
-								className="flex items-start gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white/90 backdrop-blur-sm"
-							>
-								<HugeiconsIcon
-									icon={CheckmarkCircle02Icon}
-									strokeWidth={2}
-									className="mt-0.5 size-4 shrink-0 text-emerald-300"
-								/>
-								<span className="leading-snug">{point}</span>
-							</li>
-						))}
-					</motion.ul>
-				</motion.div>
-
-				<motion.p
-					className="relative z-10 text-xs text-white/50"
-					initial={shouldReduceMotion ? false : { opacity: 0 }}
-					animate={{ opacity: 1 }}
-					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.4, delay: 0.35 }}
-				>
-					&copy; {new Date().getFullYear()} Quanby Legal
-				</motion.p>
-			</aside>
-
-			{/* Form column */}
-			<div className="relative flex w-full flex-1 flex-col overflow-hidden">
-				<div aria-hidden="true" className="pointer-events-none absolute inset-0">
-					<AuthFormFloatingOrbs paused={shouldReduceMotion === true} />
-					<div
-						className="absolute inset-0 opacity-[0.22] dark:opacity-[0.14]"
-						style={{
-							backgroundImage:
-								"radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--primary) 18%, transparent) 1px, transparent 0)",
-							backgroundSize: "32px 32px",
-						}}
-					/>
-				</div>
-				<motion.div
-					className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6"
-					initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.28, delay: 0.1 }}
-				>
+			<div className="absolute top-3 right-3 z-30 sm:top-5 sm:right-5">
+				<div className="rounded-lg border border-white/15 bg-white/10 p-0.5 shadow-lg backdrop-blur-md">
 					<ThemeSwitcher />
-				</motion.div>
+				</div>
+			</div>
 
-				<motion.div
-					className="border-primary/10 from-primary/5 relative z-10 border-b bg-linear-to-r to-transparent px-4 py-4 sm:px-6 lg:hidden"
-					initial={shouldReduceMotion ? false : { opacity: 0, y: -10 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, ease: "easeOut" }}
-				>
-					<Logo href={AUTH_HOME_HREF} text="Quanby Legal" size="sm" />
-				</motion.div>
-
-				<div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-14">
+			{/* Single scroll container — mobile only when content overflows */}
+			<div className="relative z-10 flex h-full w-full items-center justify-center overflow-y-auto overscroll-none px-4 py-5 sm:px-6 lg:overflow-hidden lg:px-8 lg:py-6">
+				<div className="mx-auto flex w-full max-w-5xl items-center justify-center gap-6 py-2 xl:max-w-6xl xl:gap-12">
+					{/* Slanted form card */}
 					<motion.div
 						className={cn(
-							"mx-auto flex w-full max-w-[28rem] flex-1 flex-col gap-4 sm:max-w-[26rem]",
-							desktopAlign === "center" ? "justify-center" : "justify-start lg:pt-4"
+							"w-full max-w-[24rem] shrink-0 sm:max-w-[26rem]",
+							!shouldReduceMotion && "lg:origin-center lg:-rotate-[4deg]"
 						)}
-						variants={shouldReduceMotion ? undefined : formStaggerContainer}
+						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
 					>
-						{React.Children.map(children, (child, index) => (
-							<motion.div
-								key={index}
-								variants={shouldReduceMotion ? undefined : fadeUpItem}
-								className="w-full"
-							>
-								{child}
-							</motion.div>
-						))}
+						<motion.div
+							variants={shouldReduceMotion ? undefined : fadeUp}
+							className={cn(
+								"relative rounded-2xl border border-white/25 bg-white shadow-[0_30px_90px_-24px_rgba(2,26,74,0.6)]",
+								"dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_30px_90px_-24px_rgba(0,0,0,0.7)]"
+							)}
+						>
+							<div className="flex flex-col gap-4 p-5 sm:gap-5 sm:p-7">
+								<div className="flex items-center gap-2.5">
+									<Image
+										src="/LOGO.png"
+										alt=""
+										width={32}
+										height={32}
+										priority
+										className="size-8 object-contain"
+									/>
+									<div className="leading-tight">
+										<p className="text-sm font-semibold tracking-tight text-[#021a4a] dark:text-white">
+											Quanby Legal
+										</p>
+										<p className="text-[11px] text-[#0346b4]/80 dark:text-[#5b8dff]">
+											Notario<span className="text-[#ba1318]">PH</span>
+										</p>
+									</div>
+								</div>
+
+								<div className="flex justify-center border-b border-[#021a4a]/8 pb-3 lg:hidden dark:border-white/10">
+									<Link href={AUTH_HOME_HREF} aria-label="NotarioPH home">
+										<Image
+											src={NOTARIOPH_DARK}
+											alt="NotarioPH"
+											width={120}
+											height={120}
+											priority
+											unoptimized
+											className="h-auto w-24 object-contain"
+										/>
+									</Link>
+								</div>
+
+								{React.Children.map(children, (child, index) => (
+									<div key={index} className="w-full">
+										{child}
+									</div>
+								))}
+
+								{footer ? <div className="w-full pt-1">{footer}</div> : null}
+							</div>
+						</motion.div>
+
+						{/* Mobile trust + powered-by under card */}
+						<div className="mt-6 space-y-4 px-1 lg:hidden">
+							<ul className="flex flex-col gap-2">
+								{TRUST_POINTS.map(point => (
+									<li
+										key={point.text}
+										className="flex items-center gap-2.5 text-sm text-white/90"
+									>
+										<HugeiconsIcon
+											icon={point.icon}
+											strokeWidth={2}
+											className="size-4 shrink-0 text-[#f3b11c]"
+										/>
+										<span>{point.text}</span>
+									</li>
+								))}
+							</ul>
+							<div className="flex items-center gap-2 border-t border-white/15 pt-3">
+								<span className="text-[10px] tracking-[0.14em] text-white/45 uppercase">
+									Powered by
+								</span>
+								<Image
+									src="/LOGO.png"
+									alt="Quanby Legal"
+									width={18}
+									height={18}
+									className="size-4.5 object-contain"
+								/>
+								<span className="text-xs font-medium text-white/70">Quanby Legal</span>
+							</div>
+							<p className="text-center text-xs text-white/45">
+								<Link href={AUTH_HOME_HREF} className="transition-colors hover:text-white/80">
+									&larr; Back to NotarioPH
+								</Link>
+							</p>
+						</div>
 					</motion.div>
 
-					{footer ? (
-						<motion.div
-							className="mx-auto w-full max-w-[26rem] shrink-0 pt-4"
-							initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-							animate={{ opacity: 1, y: 0 }}
-							transition={
-								shouldReduceMotion
-									? { duration: 0 }
-									: { duration: 0.3, delay: 0.28, ease: "easeOut" }
-							}
-						>
-							{footer}
-						</motion.div>
-					) : null}
+					<BrandAside reduceMotion={shouldReduceMotion} />
 				</div>
+			</div>
+
+			<div className="absolute bottom-3 left-1/2 z-20 hidden -translate-x-1/2 lg:block">
+				<Link
+					href={AUTH_HOME_HREF}
+					className="text-xs text-white/50 transition-colors hover:text-white/85"
+				>
+					&larr; Back to NotarioPH
+				</Link>
 			</div>
 		</div>
 	)
