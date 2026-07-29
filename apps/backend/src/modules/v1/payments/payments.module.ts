@@ -5,6 +5,7 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
 import { EventsModule } from "../events/events.module"
+import { FirmCreditsModule } from "../firm-credits/firm-credits.module"
 import { PaymentHitpayWebhookController } from "./payment-hitpay-webhook.controller"
 import { PaymentHitpayWebhookService } from "./payment-hitpay-webhook.service"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
@@ -19,7 +20,7 @@ import { PaymentsController } from "./payments.controller"
 import { PaymentsService } from "./payments.service"
 
 @Module({
-	imports: [HitpayModule, TlpeModule, VisaSrcModule, EventsModule],
+	imports: [HitpayModule, TlpeModule, VisaSrcModule, EventsModule, FirmCreditsModule],
 	controllers: [
 		PaymentsController,
 		PaymentWebhookController,

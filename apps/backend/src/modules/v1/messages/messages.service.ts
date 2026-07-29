@@ -249,6 +249,123 @@ export class MessagesService {
 		})
 	}
 
+	/** Notify Quanby superadmins that a firm requested platform credit top-up. */
+	async notifySuperAdminsFirmCreditTopUpRequested(args: {
+		subOrgName: string
+		requestedCredits: number
+		requesterName: string | null
+		requesterEmail: string | null
+		adminPath?: string
+	}): Promise<number> {
+		const superAdmins = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(eq(users.platformRole, "super_admin"), isNull(users.deletedAt)))
+		if (superAdmins.length === 0) return 0
+
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		const who =
+			args.requesterName?.trim() ||
+			args.requesterEmail?.trim() ||
+			"A firm admin"
+		const path = args.adminPath?.trim() || "/admin/firm-credits"
+		const content = [
+			"Firm platform credit top-up requested",
+			"",
+			`${who} requested ${args.requestedCredits.toLocaleString()} credits for ${args.subOrgName}.`,
+			"Set the PHP price in Platform credits so the firm can pay.",
+			"",
+			`Open: ${path}`,
+		].join("\n")
+
+		let sent = 0
+		for (const admin of superAdmins) {
+			if (!admin.id || admin.id === systemUserId) continue
+			const ok = await this.postQuanbyLegalSystemDm({
+				systemUserId,
+				recipientUserId: admin.id,
+				content,
+			})
+			if (ok) sent += 1
+		}
+		return sent
+	}
+
+	/** Notify Quanby superadmins that a firm submitted payment for a priced top-up. */
+	async notifySuperAdminsFirmCreditTopUpPaymentSubmitted(args: {
+		subOrgName: string
+		credits: number
+		amountPhp: number
+		paymentReference: string
+		requesterName: string | null
+		requesterEmail: string | null
+		adminPath?: string
+	}): Promise<number> {
+		const superAdmins = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(eq(users.platformRole, "super_admin"), isNull(users.deletedAt)))
+		if (superAdmins.length === 0) return 0
+
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		const who =
+			args.requesterName?.trim() ||
+			args.requesterEmail?.trim() ||
+			"A firm admin"
+		const path = args.adminPath?.trim() || "/admin/firm-credits"
+		const content = [
+			"Firm platform credit payment submitted",
+			"",
+			`${who} reported payment for ${args.credits.toLocaleString()} credits (${args.subOrgName}) — ₱${args.amountPhp.toLocaleString()}.`,
+			`Reference: ${args.paymentReference}`,
+			"Confirm payment in Platform credits to apply the credits.",
+			"",
+			`Open: ${path}`,
+		].join("\n")
+
+		let sent = 0
+		for (const admin of superAdmins) {
+			if (!admin.id || admin.id === systemUserId) continue
+			const ok = await this.postQuanbyLegalSystemDm({
+				systemUserId,
+				recipientUserId: admin.id,
+				content,
+			})
+			if (ok) sent += 1
+		}
+		return sent
+	}
+
+	/** Notify the firm requester that Quanby set a top-up price. */
+	async notifyFirmCreditTopUpQuoted(args: {
+		recipientUserId: string
+		subOrgName: string
+		credits: number
+		amountPhp: number
+		adminPath?: string
+	}): Promise<boolean> {
+		const recipientUserId = args.recipientUserId.trim()
+		if (!recipientUserId) return false
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		if (recipientUserId === systemUserId) return false
+
+		const path = args.adminPath?.trim() || "/admin/firm-credits"
+		const content = [
+			"Firm platform credit top-up priced",
+			"",
+			`Quanby set the price for ${args.credits.toLocaleString()} credits (${args.subOrgName}): ₱${args.amountPhp.toLocaleString()}.`,
+			"Pay from Platform credits to have the credits applied to your wallet.",
+			"",
+			`Open: ${path}`,
+		].join("\n")
+
+		return this.postQuanbyLegalSystemDm({
+			systemUserId,
+			recipientUserId,
+			content,
+		})
+	}
+
 	/**
 	 * Sends a normal (non-system) DM from one user to another, creating the
 	 * conversation if needed. Used when an ENP should message a principal from

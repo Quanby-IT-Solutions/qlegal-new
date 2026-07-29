@@ -30,3 +30,9 @@ export function tlpeSignedCtcPaymentCallbackUrl(requestId: string): string {
 	const params = new URLSearchParams({ payment: "return", requestId })
 	return appUrlWithPath(`/signed?${params.toString()}`)
 }
+
+/** AltPayNet redirect after firm platform credit top-up checkout. */
+export function tlpeFirmCreditTopUpPaymentCallbackUrl(requestId: string): string {
+	const params = new URLSearchParams({ payment: "return", requestId })
+	return appUrlWithPath(`/admin/firm-credits?${params.toString()}`)
+}

@@ -405,6 +405,56 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.listFirmCreditTopUpRequests)
+	@Roles("super_admin")
+	async listFirmCreditTopUpRequests(@Req() req: Request) {
+		return implement(v1.admin.listFirmCreditTopUpRequests).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return { items: [] }
+			applyCommonScenario(scenario, "Firm credit top-up requests")
+			return this.firmCredits.listTopUpRequests({
+				status: input.status,
+				limit: input.limit,
+			})
+		})
+	}
+
+	@Implement(v1.admin.quoteFirmCreditTopUpRequest)
+	@Roles("super_admin")
+	async quoteFirmCreditTopUpRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.quoteFirmCreditTopUpRequest).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Quote firm credit top-up")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.firmCredits.quoteTopUpRequest(actorId, input)
+		})
+	}
+
+	@Implement(v1.admin.confirmFirmCreditTopUpPayment)
+	@Roles("super_admin")
+	async confirmFirmCreditTopUpPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.confirmFirmCreditTopUpPayment).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Confirm firm credit top-up payment")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.firmCredits.confirmTopUpPayment(actorId, input)
+		})
+	}
+
+	@Implement(v1.admin.rejectFirmCreditTopUpRequest)
+	@Roles("super_admin")
+	async rejectFirmCreditTopUpRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.admin.rejectFirmCreditTopUpRequest).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Reject firm credit top-up")
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.firmCredits.rejectTopUpRequest(actorId, input)
+		})
+	}
+
 	@Implement(v1.admin.getDoconchainOrgCredits)
 	@Roles("super_admin")
 	async getDoconchainOrgCredits(@Req() req: Request) {

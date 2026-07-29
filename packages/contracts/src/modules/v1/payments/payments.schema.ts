@@ -58,6 +58,7 @@ export const PaymentIntentPurposeEnum = z.enum([
 	"ctc_request",
 	"enb_access_request",
 	"cancellation_fee",
+	"firm_credit_top_up",
 	"other",
 ])
 

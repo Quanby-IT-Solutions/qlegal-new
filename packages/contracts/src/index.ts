@@ -427,7 +427,18 @@ export type {
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
+export type {
+	FirmCreditTopUpPaymentStatus,
+	FirmCreditTopUpRequest,
+	FirmCreditTopUpRequestStatus,
+	FirmCreditsMine,
+	FirmWallet,
+	FirmWalletLedgerEntry,
+} from "./modules/v1/firm-credits/firm-credits.schema.js"
 export {
+	FirmCreditTopUpPaymentStatusSchema,
+	FirmCreditTopUpRequestSchema,
+	FirmCreditTopUpRequestStatusSchema,
 	FirmCreditsEnsureSchema,
 	FirmCreditsListLedgerResultSchema,
 	FirmCreditsMineSchema,
@@ -435,9 +446,4 @@ export {
 	FirmCreditsTopUpSchema,
 	FirmWalletLedgerEntrySchema,
 	FirmWalletSchema,
-} from "./modules/v1/firm-credits/firm-credits.schema.js"
-export type {
-	FirmCreditsMine,
-	FirmWallet,
-	FirmWalletLedgerEntry,
 } from "./modules/v1/firm-credits/firm-credits.schema.js"

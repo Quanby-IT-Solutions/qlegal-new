@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { FirmWalletLedgerEntry, SubOrg } from "@repo/contracts"
+import type { FirmCreditTopUpRequest, FirmWalletLedgerEntry, SubOrg } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -37,19 +37,52 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAdminSubOrgsQuery } from "@/features/admin/api/admin.hooks"
 import {
+	useAdminFirmCreditTopUpRequestsQuery,
 	useAdminFirmCreditsLedgerQuery,
 	useAdminFirmCreditsQuery,
+	useCancelFirmCreditsTopUpRequestMutation,
+	useConfirmFirmCreditTopUpPaymentMutation,
 	useEnsureFirmCreditsMutation,
+	useFirmCreditTopUpPaymentReturnFromAltPayNet,
 	useFirmCreditsMineQuery,
 	useFirmCreditsMyLedgerQuery,
+	useFirmCreditsMyTopUpRequestsQuery,
+	useQuoteFirmCreditTopUpMutation,
+	useRejectFirmCreditTopUpMutation,
 	useRequestFirmCreditsTopUpMutation,
+	useSubmitFirmCreditsTopUpPaymentMutation,
 	useTopUpFirmCreditsMutation,
 } from "@/features/admin/api/firm-credits.hooks"
+import { FirmCreditTopUpPaymentPanel } from "@/features/admin/components/firm-credit-top-up-payment-panel"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 function formatWhen(value: string | null | undefined): string {
 	if (!value) return "—"
 	return new Date(value).toLocaleString()
+}
+
+function formatPhp(amount: number | null | undefined): string {
+	if (amount == null) return "—"
+	return `₱${amount.toLocaleString()}`
+}
+
+function statusLabel(status: FirmCreditTopUpRequest["status"]): string {
+	switch (status) {
+		case "pending_quote":
+			return "Awaiting price"
+		case "awaiting_payment":
+			return "Awaiting payment"
+		case "payment_submitted":
+			return "Payment submitted"
+		case "completed":
+			return "Completed"
+		case "rejected":
+			return "Rejected"
+		case "cancelled":
+			return "Cancelled"
+		default:
+			return status
+	}
 }
 
 function entryLabel(entry: FirmWalletLedgerEntry): string {
@@ -145,15 +178,29 @@ function LedgerTable({ items, loading }: { items: FirmWalletLedgerEntry[]; loadi
 function FirmSelfServeCredits() {
 	const mineQ = useFirmCreditsMineQuery()
 	const ledgerQ = useFirmCreditsMyLedgerQuery(50)
+	const requestsQ = useFirmCreditsMyTopUpRequestsQuery(50)
 	const requestTopUp = useRequestFirmCreditsTopUpMutation()
+	const submitPayment = useSubmitFirmCreditsTopUpPaymentMutation()
+	const cancelRequest = useCancelFirmCreditsTopUpRequestMutation()
 
 	const [open, setOpen] = React.useState(false)
 	const [credits, setCredits] = React.useState("100")
 	const [note, setNote] = React.useState("")
+	const [payOpen, setPayOpen] = React.useState(false)
+	const [payRequest, setPayRequest] = React.useState<FirmCreditTopUpRequest | null>(null)
+	const [paymentReference, setPaymentReference] = React.useState("")
+	const [checkoutOpen, setCheckoutOpen] = React.useState(false)
+	const [checkoutRequestId, setCheckoutRequestId] = React.useState<string | null>(null)
+
+	useFirmCreditTopUpPaymentReturnFromAltPayNet(requestId => {
+		setCheckoutRequestId(requestId)
+		setCheckoutOpen(true)
+	})
 
 	const mine = mineQ.data
 	const wallet = mine?.wallet ?? null
 	const items = ledgerQ.data?.items ?? []
+	const requests = requestsQ.data?.items ?? []
 
 	async function submitRequest() {
 		const amount = Math.floor(Number(credits))
@@ -166,13 +213,32 @@ function FirmSelfServeCredits() {
 				credits: amount,
 				note: note.trim() || undefined,
 			})
-			toast.success(
-				"Top-up request sent. Quanby will credit your wallet after payment is confirmed."
-			)
+			toast.success("Request sent to Quanby. They will set the price next.")
 			setOpen(false)
 			setNote("")
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not submit top-up request")
+		}
+	}
+
+	async function onSubmitPaymentRef() {
+		if (!payRequest) return
+		const ref = paymentReference.trim()
+		if (!ref) {
+			toast.error("Enter a payment reference")
+			return
+		}
+		try {
+			await submitPayment.mutateAsync({
+				requestId: payRequest.id,
+				paymentReference: ref,
+			})
+			toast.success("Payment submitted. Quanby will confirm and apply credits.")
+			setPayOpen(false)
+			setPayRequest(null)
+			setPaymentReference("")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not submit payment")
 		}
 	}
 
@@ -211,6 +277,98 @@ function FirmSelfServeCredits() {
 
 			<Card>
 				<CardHeader>
+					<CardTitle className="text-base">Top-up requests</CardTitle>
+					<CardDescription>
+						Quanby sets the PHP price, then you pay online (AltPayNet) or with a payment reference.
+						Credits appear after payment is confirmed.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					{requestsQ.isLoading ? (
+						<Skeleton className="h-24 w-full" />
+					) : requests.length === 0 ? (
+						<p className="text-muted-foreground text-sm">No top-up requests yet.</p>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>When</TableHead>
+									<TableHead>Credits</TableHead>
+									<TableHead>Price</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{requests.map(row => (
+									<TableRow key={row.id}>
+										<TableCell className="text-sm whitespace-nowrap">
+											{formatWhen(row.createdAt)}
+										</TableCell>
+										<TableCell className="tabular-nums">
+											{(row.quotedCredits ?? row.requestedCredits).toLocaleString()}
+										</TableCell>
+										<TableCell className="tabular-nums">{formatPhp(row.amountPhp)}</TableCell>
+										<TableCell>
+											<Badge variant="secondary">{statusLabel(row.status)}</Badge>
+										</TableCell>
+										<TableCell className="space-x-2 text-right">
+											{row.status === "awaiting_payment" || row.status === "payment_submitted" ? (
+												<>
+													<Button
+														type="button"
+														size="sm"
+														onClick={() => {
+															setCheckoutRequestId(row.id)
+															setCheckoutOpen(true)
+														}}
+													>
+														Pay online
+													</Button>
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														onClick={() => {
+															setPayRequest(row)
+															setPaymentReference(row.paymentReference ?? "")
+															setPayOpen(true)
+														}}
+													>
+														Submit reference
+													</Button>
+												</>
+											) : null}
+											{row.status === "pending_quote" || row.status === "awaiting_payment" ? (
+												<Button
+													type="button"
+													size="sm"
+													variant="ghost"
+													onClick={() =>
+														void cancelRequest.mutateAsync(row.id).then(
+															() => toast.success("Request cancelled"),
+															e =>
+																toast.error(
+																	getOrpcMutationErrorMessage(e) ?? "Could not cancel"
+																)
+														)
+													}
+													disabled={cancelRequest.isPending}
+												>
+													Cancel
+												</Button>
+											) : null}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
+				</CardContent>
+			</Card>
+
+			<Card>
+				<CardHeader>
 					<CardTitle className="text-base">Usage ledger</CardTitle>
 					<CardDescription>Top-ups and per-appointment platform credit debits.</CardDescription>
 				</CardHeader>
@@ -224,8 +382,8 @@ function FirmSelfServeCredits() {
 					<DialogHeader>
 						<DialogTitle>Request credit top-up</DialogTitle>
 						<DialogDescription>
-							Arrange payment with Quanby, then submit how many credits you need. Credits are
-							applied after payment is confirmed.
+							Quanby superadmin will set the PHP price. After you pay, credits are applied to this
+							wallet.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-2">
@@ -245,7 +403,7 @@ function FirmSelfServeCredits() {
 								id="firm-topup-note"
 								value={note}
 								onChange={e => setNote(e.target.value)}
-								placeholder="Invoice reference, PO number, etc."
+								placeholder="PO number, billing contact, etc."
 								rows={3}
 							/>
 						</div>
@@ -260,6 +418,68 @@ function FirmSelfServeCredits() {
 							disabled={requestTopUp.isPending}
 						>
 							{requestTopUp.isPending ? "Sending…" : "Submit request"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={checkoutOpen}
+				onOpenChange={openState => {
+					setCheckoutOpen(openState)
+					if (!openState) setCheckoutRequestId(null)
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Pay for platform credits</DialogTitle>
+						<DialogDescription>
+							Choose an AltPayNet payment method. Status updates automatically after checkout.
+						</DialogDescription>
+					</DialogHeader>
+					{checkoutRequestId ? (
+						<FirmCreditTopUpPaymentPanel
+							requestId={checkoutRequestId}
+							onPaid={() => {
+								toast.success("Payment complete. Credits applied.")
+								void requestsQ.refetch()
+								void mineQ.refetch()
+								void ledgerQ.refetch()
+							}}
+						/>
+					) : null}
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={payOpen} onOpenChange={setPayOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Submit payment reference</DialogTitle>
+						<DialogDescription>
+							{payRequest
+								? `Pay ${formatPhp(payRequest.amountPhp)} for ${(payRequest.quotedCredits ?? payRequest.requestedCredits).toLocaleString()} credits, then enter your bank/transfer reference.`
+								: "Enter your payment reference."}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-1.5 py-2">
+						<Label htmlFor="firm-pay-ref">Payment reference</Label>
+						<Input
+							id="firm-pay-ref"
+							value={paymentReference}
+							onChange={e => setPaymentReference(e.target.value)}
+							placeholder="Bank ref / deposit slip no."
+						/>
+					</div>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={() => setPayOpen(false)}>
+							Cancel
+						</Button>
+						<Button
+							type="button"
+							onClick={() => void onSubmitPaymentRef()}
+							disabled={submitPayment.isPending}
+						>
+							{submitPayment.isPending ? "Sending…" : "Submit"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>
@@ -280,18 +500,33 @@ function PlatformAdminFirmCredits() {
 
 	const walletQ = useAdminFirmCreditsQuery(selectedId)
 	const ledgerQ = useAdminFirmCreditsLedgerQuery(selectedId, 50)
+	const requestsQ = useAdminFirmCreditTopUpRequestsQuery("open")
 	const ensure = useEnsureFirmCreditsMutation()
 	const topUp = useTopUpFirmCreditsMutation()
+	const quote = useQuoteFirmCreditTopUpMutation()
+	const confirmPay = useConfirmFirmCreditTopUpPaymentMutation()
+	const reject = useRejectFirmCreditTopUpMutation()
 
 	const [topUpOpen, setTopUpOpen] = React.useState(false)
 	const [credits, setCredits] = React.useState("100")
 	const [note, setNote] = React.useState("")
+
+	const [quoteOpen, setQuoteOpen] = React.useState(false)
+	const [quoteRequest, setQuoteRequest] = React.useState<FirmCreditTopUpRequest | null>(null)
+	const [amountPhp, setAmountPhp] = React.useState("")
+	const [quotedCredits, setQuotedCredits] = React.useState("")
+	const [quoteNote, setQuoteNote] = React.useState("")
+
+	const [rejectOpen, setRejectOpen] = React.useState(false)
+	const [rejectRequest, setRejectRequest] = React.useState<FirmCreditTopUpRequest | null>(null)
+	const [rejectReason, setRejectReason] = React.useState("")
 
 	const wallet = walletQ.data
 	const selectedOrg = orgs.find(o => o.id === selectedId)
 	const per = wallet?.creditsPerAppointment ?? 1
 	const available = wallet?.availableCredits ?? 0
 	const remaining = wallet ? Math.max(0, Math.floor(available / per)) : 0
+	const openRequests = requestsQ.data?.items ?? []
 
 	async function onEnsure() {
 		if (!selectedId) return
@@ -324,8 +559,163 @@ function PlatformAdminFirmCredits() {
 		}
 	}
 
+	function openQuote(row: FirmCreditTopUpRequest) {
+		setQuoteRequest(row)
+		setAmountPhp(row.amountPhp != null ? String(row.amountPhp) : "")
+		setQuotedCredits(String(row.quotedCredits ?? row.requestedCredits))
+		setQuoteNote(row.note ?? "")
+		setQuoteOpen(true)
+	}
+
+	async function onQuote() {
+		if (!quoteRequest) return
+		const php = Math.floor(Number(amountPhp))
+		const creditAmt = Math.floor(Number(quotedCredits))
+		if (!Number.isFinite(php) || php <= 0) {
+			toast.error("Enter a positive PHP price")
+			return
+		}
+		if (!Number.isFinite(creditAmt) || creditAmt <= 0) {
+			toast.error("Enter a positive credit amount")
+			return
+		}
+		try {
+			await quote.mutateAsync({
+				requestId: quoteRequest.id,
+				amountPhp: php,
+				quotedCredits: creditAmt,
+				note: quoteNote.trim() || undefined,
+			})
+			toast.success("Price set. Firm can pay now.")
+			setQuoteOpen(false)
+			setQuoteRequest(null)
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not set price")
+		}
+	}
+
+	async function onConfirm(row: FirmCreditTopUpRequest) {
+		try {
+			await confirmPay.mutateAsync(row.id)
+			toast.success("Payment confirmed. Credits applied.")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not confirm payment")
+		}
+	}
+
+	async function onReject() {
+		if (!rejectRequest) return
+		const reason = rejectReason.trim()
+		if (!reason) {
+			toast.error("Enter a rejection reason")
+			return
+		}
+		try {
+			await reject.mutateAsync({ requestId: rejectRequest.id, reason })
+			toast.success("Request rejected")
+			setRejectOpen(false)
+			setRejectRequest(null)
+			setRejectReason("")
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not reject")
+		}
+	}
+
 	return (
 		<div className="space-y-6">
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base">Top-up requests</CardTitle>
+					<CardDescription>
+						Set the PHP price for firm requests. After the firm pays (online or with a payment
+						reference), confirm to apply credits.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					{requestsQ.isLoading ? (
+						<Skeleton className="h-24 w-full" />
+					) : requestsQ.isError ? (
+						<p className="text-destructive text-sm">
+							Could not load top-up requests.{" "}
+							{getOrpcMutationErrorMessage(requestsQ.error) ?? "Refresh and try again."}
+						</p>
+					) : openRequests.length === 0 ? (
+						<p className="text-muted-foreground text-sm">No open top-up requests.</p>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>When</TableHead>
+									<TableHead>Firm</TableHead>
+									<TableHead>Requester</TableHead>
+									<TableHead>Credits</TableHead>
+									<TableHead>Price</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead className="text-right">Actions</TableHead>
+								</TableRow>
+							</TableHeader>
+							<TableBody>
+								{openRequests.map(row => (
+									<TableRow key={row.id}>
+										<TableCell className="text-sm whitespace-nowrap">
+											{formatWhen(row.createdAt)}
+										</TableCell>
+										<TableCell className="text-sm">{row.subOrgName ?? row.subOrgId}</TableCell>
+										<TableCell className="text-sm">
+											{row.requestedByName ?? row.requestedByEmail ?? "—"}
+										</TableCell>
+										<TableCell className="tabular-nums">
+											{(row.quotedCredits ?? row.requestedCredits).toLocaleString()}
+										</TableCell>
+										<TableCell className="text-sm">
+											<div className="tabular-nums">{formatPhp(row.amountPhp)}</div>
+											{row.paymentReference ? (
+												<div className="text-muted-foreground text-xs">
+													Ref: {row.paymentReference}
+												</div>
+											) : null}
+										</TableCell>
+										<TableCell>
+											<Badge variant="secondary">{statusLabel(row.status)}</Badge>
+										</TableCell>
+										<TableCell className="space-x-2 text-right">
+											{row.status === "pending_quote" || row.status === "awaiting_payment" ? (
+												<Button type="button" size="sm" onClick={() => openQuote(row)}>
+													{row.status === "pending_quote" ? "Set price" : "Edit price"}
+												</Button>
+											) : null}
+											{row.status === "awaiting_payment" ||
+											row.status === "payment_submitted" ? (
+												<Button
+													type="button"
+													size="sm"
+													onClick={() => void onConfirm(row)}
+													disabled={confirmPay.isPending}
+												>
+													Confirm paid
+												</Button>
+											) : null}
+											<Button
+												type="button"
+												size="sm"
+												variant="ghost"
+												onClick={() => {
+													setRejectRequest(row)
+													setRejectReason("")
+													setRejectOpen(true)
+												}}
+											>
+												Reject
+											</Button>
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
+				</CardContent>
+			</Card>
+
 			<Card>
 				<CardHeader>
 					<CardTitle className="text-base">Firm organization</CardTitle>
@@ -359,8 +749,8 @@ function PlatformAdminFirmCredits() {
 						</Button>
 					) : null}
 					{selectedId && wallet ? (
-						<Button type="button" onClick={() => setTopUpOpen(true)}>
-							Top up credits
+						<Button type="button" variant="outline" onClick={() => setTopUpOpen(true)}>
+							Manual top-up
 						</Button>
 					) : null}
 				</CardContent>
@@ -395,9 +785,10 @@ function PlatformAdminFirmCredits() {
 			<Dialog open={topUpOpen} onOpenChange={setTopUpOpen}>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Top up firm credits</DialogTitle>
+						<DialogTitle>Manual top-up</DialogTitle>
 						<DialogDescription>
-							Apply after Gorriceta&apos;s commercial payment is confirmed.
+							Bypass the request flow only when credits should be applied immediately (e.g.
+							already settled offline outside this queue).
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-2">
@@ -427,6 +818,84 @@ function PlatformAdminFirmCredits() {
 						</Button>
 						<Button type="button" onClick={() => void onTopUp()} disabled={topUp.isPending}>
 							{topUp.isPending ? "Saving…" : "Apply top-up"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={quoteOpen} onOpenChange={setQuoteOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Set top-up price</DialogTitle>
+						<DialogDescription>
+							{quoteRequest
+								? `${quoteRequest.subOrgName ?? "Firm"} requested ${quoteRequest.requestedCredits.toLocaleString()} credits.`
+								: "Set the commercial PHP price."}
+						</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-3 py-2">
+						<div className="space-y-1.5">
+							<Label htmlFor="quote-amount">Price (PHP)</Label>
+							<Input
+								id="quote-amount"
+								type="number"
+								min={1}
+								value={amountPhp}
+								onChange={e => setAmountPhp(e.target.value)}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="quote-credits">Credits after payment</Label>
+							<Input
+								id="quote-credits"
+								type="number"
+								min={1}
+								value={quotedCredits}
+								onChange={e => setQuotedCredits(e.target.value)}
+							/>
+						</div>
+						<div className="space-y-1.5">
+							<Label htmlFor="quote-note">Note (optional)</Label>
+							<Textarea
+								id="quote-note"
+								value={quoteNote}
+								onChange={e => setQuoteNote(e.target.value)}
+								rows={2}
+							/>
+						</div>
+					</div>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={() => setQuoteOpen(false)}>
+							Cancel
+						</Button>
+						<Button type="button" onClick={() => void onQuote()} disabled={quote.isPending}>
+							{quote.isPending ? "Saving…" : "Send price to firm"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>Reject top-up request</DialogTitle>
+						<DialogDescription>The firm will see this request as rejected.</DialogDescription>
+					</DialogHeader>
+					<div className="space-y-1.5 py-2">
+						<Label htmlFor="reject-reason">Reason</Label>
+						<Textarea
+							id="reject-reason"
+							value={rejectReason}
+							onChange={e => setRejectReason(e.target.value)}
+							rows={3}
+						/>
+					</div>
+					<DialogFooter>
+						<Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>
+							Cancel
+						</Button>
+						<Button type="button" onClick={() => void onReject()} disabled={reject.isPending}>
+							{reject.isPending ? "Rejecting…" : "Reject"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>

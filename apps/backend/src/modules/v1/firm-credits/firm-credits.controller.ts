@@ -73,4 +73,52 @@ export class FirmCreditsController {
 			return runOrpcHandler(() => this.service.requestTopUp(ctx, input))
 		})
 	}
+
+	@Implement(v1.firmCredits.listMyTopUpRequests)
+	async listMyTopUpRequests(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmCredits.listMyTopUpRequests).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.listMyTopUpRequests(ctx, input))
+		})
+	}
+
+	@Implement(v1.firmCredits.getTopUpPaymentStatus)
+	async getTopUpPaymentStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmCredits.getTopUpPaymentStatus).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.getTopUpPaymentStatus(ctx, input))
+		})
+	}
+
+	@Implement(v1.firmCredits.listTopUpPaymentBrands)
+	async listTopUpPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmCredits.listTopUpPaymentBrands).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.listTopUpPaymentBrands(ctx, input))
+		})
+	}
+
+	@Implement(v1.firmCredits.startTopUpCheckout)
+	async startTopUpCheckout(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmCredits.startTopUpCheckout).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.startTopUpCheckout(ctx, input))
+		})
+	}
+
+	@Implement(v1.firmCredits.submitTopUpPayment)
+	async submitTopUpPayment(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmCredits.submitTopUpPayment).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.submitTopUpPayment(ctx, input))
+		})
+	}
+
+	@Implement(v1.firmCredits.cancelTopUpRequest)
+	async cancelTopUpRequest(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmCredits.cancelTopUpRequest).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.cancelTopUpRequest(ctx, input))
+		})
+	}
 }

@@ -2,10 +2,16 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
+	FirmCreditTopUpRequestSchema,
 	FirmCreditsEnsureSchema,
 	FirmCreditsListLedgerInputSchema,
 	FirmCreditsListLedgerResultSchema,
+	FirmCreditsListTopUpRequestsInputSchema,
+	FirmCreditsListTopUpRequestsResultSchema,
+	FirmCreditsQuoteTopUpRequestSchema,
+	FirmCreditsRejectTopUpRequestSchema,
 	FirmCreditsSubOrgParamSchema,
+	FirmCreditsTopUpRequestIdSchema,
 	FirmCreditsTopUpSchema,
 	FirmWalletSchema,
 } from "../firm-credits/firm-credits.schema.js"
@@ -425,6 +431,46 @@ export const adminContract = {
 		})
 		.input(FirmCreditsListLedgerInputSchema)
 		.output(FirmCreditsListLedgerResultSchema),
+
+	listFirmCreditTopUpRequests: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-credit-top-up-requests",
+			summary: "List firm credit top-up requests for Quanby ops",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsListTopUpRequestsInputSchema)
+		.output(FirmCreditsListTopUpRequestsResultSchema),
+
+	quoteFirmCreditTopUpRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/firm-credit-top-up-requests/{requestId}/quote",
+			summary: "Set PHP price for a firm credit top-up request",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsQuoteTopUpRequestSchema)
+		.output(FirmCreditTopUpRequestSchema),
+
+	confirmFirmCreditTopUpPayment: oc
+		.route({
+			method: "POST",
+			path: "/admin/firm-credit-top-up-requests/{requestId}/confirm-payment",
+			summary: "Confirm offline payment and apply firm credits",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsTopUpRequestIdSchema)
+		.output(FirmCreditTopUpRequestSchema),
+
+	rejectFirmCreditTopUpRequest: oc
+		.route({
+			method: "POST",
+			path: "/admin/firm-credit-top-up-requests/{requestId}/reject",
+			summary: "Reject a firm credit top-up request",
+			tags: ["Admin", "FirmCredits"],
+		})
+		.input(FirmCreditsRejectTopUpRequestSchema)
+		.output(FirmCreditTopUpRequestSchema),
 
 	getDoconchainOrgCredits: oc
 		.route({

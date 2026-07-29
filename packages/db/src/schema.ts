@@ -672,6 +672,7 @@ export const paymentIntents = createTable(
 				| "ctc_request"
 				| "enb_access_request"
 				| "cancellation_fee"
+				| "firm_credit_top_up"
 				| "other"
 			>(),
 		provider: t
@@ -830,6 +831,14 @@ export const firmWallets = createTable("firm_wallets", t => ({
 
 export type FirmWalletLedgerEntryType = "top_up" | "appointment_debit" | "adjustment"
 
+export type FirmCreditTopUpRequestStatus =
+	| "pending_quote"
+	| "awaiting_payment"
+	| "payment_submitted"
+	| "completed"
+	| "rejected"
+	| "cancelled"
+
 /** Append-only ledger for enterprise firm credit movements. */
 export const firmWalletLedger = createTable(
 	"firm_wallet_ledger",
@@ -857,6 +866,65 @@ export const firmWalletLedger = createTable(
 		index("firm_wallet_ledger_sub_org_id_idx").on(t.subOrgId),
 		index("firm_wallet_ledger_entry_type_idx").on(t.entryType),
 		index("firm_wallet_ledger_appointment_idx").on(t.appointmentId),
+	]
+)
+
+/**
+ * Gorriceta (firm) requests credits → Quanby superadmin sets PHP price →
+ * firm pays → credits applied on confirmed payment.
+ */
+export const firmCreditTopUpRequests = createTable(
+	"firm_credit_top_up_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		requestedCredits: t.integer("requested_credits").notNull(),
+		/** Credits to apply after payment (may differ from requested if ops adjusts). */
+		quotedCredits: t.integer("quoted_credits"),
+		note: t.text("note"),
+		/** Commercial price set by superadmin (PHP whole pesos). */
+		amountPhp: t.integer("amount_php"),
+		currency: t.text("currency").notNull().default("PHP"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending_quote")
+			.$type<FirmCreditTopUpRequestStatus>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		paymentReference: t.text("payment_reference"),
+		quotedByUserId: t
+			.text("quoted_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		quotedAt: t.timestamp("quoted_at"),
+		reviewedByUserId: t
+			.text("reviewed_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		reviewedAt: t.timestamp("reviewed_at"),
+		rejectionReason: t.text("rejection_reason"),
+		fulfilledLedgerId: t
+			.text("fulfilled_ledger_id")
+			.references(() => firmWalletLedger.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("firm_credit_top_up_requests_sub_org_idx").on(t.subOrgId),
+		index("firm_credit_top_up_requests_status_idx").on(t.status),
+		index("firm_credit_top_up_requests_requested_by_idx").on(t.requestedByUserId),
+		index("firm_credit_top_up_requests_created_at_idx").on(t.createdAt),
 	]
 )
 
@@ -2547,6 +2615,7 @@ export const relations = defineRelations(
 		clientWalletLedger,
 		firmWallets,
 		firmWalletLedger,
+		firmCreditTopUpRequests,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -2862,6 +2931,24 @@ export const relations = defineRelations(
 			actor: r.one.users({
 				from: r.firmWalletLedger.actorUserId,
 				to: r.users.id,
+			}),
+		},
+		firmCreditTopUpRequests: {
+			subOrg: r.one.subOrgs({
+				from: r.firmCreditTopUpRequests.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			requestedBy: r.one.users({
+				from: r.firmCreditTopUpRequests.requestedByUserId,
+				to: r.users.id,
+			}),
+			paymentIntent: r.one.paymentIntents({
+				from: r.firmCreditTopUpRequests.paymentIntentId,
+				to: r.paymentIntents.id,
+			}),
+			fulfilledLedger: r.one.firmWalletLedger({
+				from: r.firmCreditTopUpRequests.fulfilledLedgerId,
+				to: r.firmWalletLedger.id,
 			}),
 		},
 		examVersions: {
@@ -3287,6 +3374,7 @@ export const schema = Object.assign(
 		clientWalletLedger,
 		firmWallets,
 		firmWalletLedger,
+		firmCreditTopUpRequests,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,

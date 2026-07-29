@@ -34,6 +34,11 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
 	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void
+	"firm-credits:top-up-updated": (payload: {
+		paymentIntentId: string
+		requestId?: string
+		status: string
+	}) => void
 	"commission-hearing:payment-updated": (payload: {
 		hearingRoomId: string
 		status: string

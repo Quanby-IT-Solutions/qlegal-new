@@ -12,7 +12,7 @@ export default function AdminFirmCreditsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Platform credits"
-				description="1 credit per finished REN/IEN appointment (any document count). Gorriceta covers the platform fee; clients pay the notarial fee. Link ENPs to Gorriceta under Sub-organizations → DC members."
+				description="1 credit per finished REN/IEN appointment. Request a top-up → Quanby sets the price → pay → credits apply. Gorriceta covers the platform fee; clients pay the notarial fee."
 			/>
 			<AdminFirmCreditsContent />
 		</div>

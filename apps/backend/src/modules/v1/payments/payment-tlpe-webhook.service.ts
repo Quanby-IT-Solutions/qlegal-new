@@ -12,6 +12,7 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/documen
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 
 import { EventsService } from "../events/events.service"
+import { FirmCreditsService } from "../firm-credits/firm-credits.service"
 
 @Injectable()
 export class PaymentTlpeWebhookService {
@@ -19,7 +20,8 @@ export class PaymentTlpeWebhookService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		private readonly firmCredits: FirmCreditsService
 	) {}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
@@ -130,6 +132,29 @@ export class PaymentTlpeWebhookService {
 			if (request.enpUserId !== request.requesterUserId) {
 				this.events.emitToUser(request.enpUserId, eventType, payload)
 			}
+			return
+		}
+
+		if (intent.purpose === "firm_credit_top_up") {
+			const meta = (intent.metadata ?? null) as Record<string, unknown> | null
+			const requestId =
+				typeof meta?.firmCreditTopUpRequestId === "string"
+					? meta.firmCreditTopUpRequestId
+					: undefined
+			try {
+				await this.firmCredits.fulfillTopUpFromPaymentIntent(intent.id)
+			} catch (e) {
+				this.log.warn(
+					`Firm credit top-up fulfill failed for intent ${intent.id}: ${
+						e instanceof Error ? e.message : String(e)
+					}`
+				)
+			}
+			this.events.emitToUser(intent.userId, "firm-credits:top-up-updated", {
+				paymentIntentId: intent.id,
+				requestId,
+				status: "succeeded" as const,
+			})
 			return
 		}
 

@@ -1,16 +1,25 @@
 import { oc } from "@orpc/contract"
 
 import {
+	FirmCreditTopUpPaymentStatusSchema,
+	FirmCreditTopUpRequestSchema,
 	FirmCreditsListLedgerResultSchema,
 	FirmCreditsListMyLedgerInputSchema,
+	FirmCreditsListMyTopUpRequestsInputSchema,
+	FirmCreditsListTopUpRequestsResultSchema,
 	FirmCreditsMineSchema,
 	FirmCreditsRequestTopUpResultSchema,
 	FirmCreditsRequestTopUpSchema,
+	FirmCreditsStartTopUpCheckoutInputSchema,
+	FirmCreditsStartTopUpCheckoutResultSchema,
+	FirmCreditsSubmitTopUpPaymentSchema,
+	FirmCreditsTopUpPaymentBrandsSchema,
+	FirmCreditsTopUpRequestIdSchema,
 } from "./firm-credits.schema.js"
 
 /**
  * Firm-facing enterprise credit APIs (Gorriceta sub-org admins + platform admins).
- * Top-up / ensure stay on admin.firmCredits* routes.
+ * Quote / confirm / reject stay on admin.firmCredits* routes.
  */
 export const firmCreditsContract = {
 	getMine: oc
@@ -36,9 +45,69 @@ export const firmCreditsContract = {
 		.route({
 			method: "POST",
 			path: "/firm-credits/me/request-top-up",
-			summary: "Request a firm credit top-up after commercial payment arrangement",
+			summary: "Request a firm credit top-up; Quanby superadmin sets the price next",
 			tags: ["FirmCredits"],
 		})
 		.input(FirmCreditsRequestTopUpSchema)
 		.output(FirmCreditsRequestTopUpResultSchema),
+
+	listMyTopUpRequests: oc
+		.route({
+			method: "GET",
+			path: "/firm-credits/me/top-up-requests",
+			summary: "List top-up requests for the caller's firm billing org",
+			tags: ["FirmCredits"],
+		})
+		.input(FirmCreditsListMyTopUpRequestsInputSchema)
+		.output(FirmCreditsListTopUpRequestsResultSchema),
+
+	getTopUpPaymentStatus: oc
+		.route({
+			method: "GET",
+			path: "/firm-credits/me/top-up-requests/{requestId}/payment",
+			summary: "Get AltPayNet payment status for a firm credit top-up",
+			tags: ["FirmCredits"],
+		})
+		.input(FirmCreditsTopUpRequestIdSchema)
+		.output(FirmCreditTopUpPaymentStatusSchema),
+
+	listTopUpPaymentBrands: oc
+		.route({
+			method: "GET",
+			path: "/firm-credits/me/top-up-requests/{requestId}/payment-brands",
+			summary: "List AltPayNet payment brands for a firm credit top-up",
+			tags: ["FirmCredits"],
+		})
+		.input(FirmCreditsTopUpRequestIdSchema)
+		.output(FirmCreditsTopUpPaymentBrandsSchema),
+
+	startTopUpCheckout: oc
+		.route({
+			method: "POST",
+			path: "/firm-credits/me/top-up-requests/{requestId}/checkout",
+			summary: "Start online payment for a quoted firm credit top-up",
+			tags: ["FirmCredits"],
+		})
+		.input(FirmCreditsStartTopUpCheckoutInputSchema)
+		.output(FirmCreditsStartTopUpCheckoutResultSchema),
+
+	submitTopUpPayment: oc
+		.route({
+			method: "POST",
+			path: "/firm-credits/me/top-up-requests/{requestId}/submit-payment",
+			summary: "Submit offline payment reference for a quoted firm credit top-up",
+			tags: ["FirmCredits"],
+		})
+		.input(FirmCreditsSubmitTopUpPaymentSchema)
+		.output(FirmCreditTopUpRequestSchema),
+
+	cancelTopUpRequest: oc
+		.route({
+			method: "POST",
+			path: "/firm-credits/me/top-up-requests/{requestId}/cancel",
+			summary: "Cancel an open firm credit top-up request",
+			tags: ["FirmCredits"],
+		})
+		.input(FirmCreditsTopUpRequestIdSchema)
+		.output(FirmCreditTopUpRequestSchema),
 }
