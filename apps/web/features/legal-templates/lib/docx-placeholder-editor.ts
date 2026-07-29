@@ -48,32 +48,41 @@ function detectDocxPlaceholderKeys(documentXml: string) {
 	return detectPlaceholderKeys(wordText(documentXml))
 }
 
+function documentTextToParagraphs(text: string) {
+	return text
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.map(line => `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`)
+		.join("")
+}
+
+function replaceDocumentBodyText(documentXml: string, text: string) {
+	const bodyOpenMatch = documentXml.match(/<w:body\b[^>]*>/)
+	const bodyCloseIndex = documentXml.lastIndexOf("</w:body>")
+	if (bodyOpenMatch?.index === undefined || bodyCloseIndex < 0) {
+		throw new Error("DOCX source is missing w:body")
+	}
+
+	const bodyOpenEnd = bodyOpenMatch.index + bodyOpenMatch[0].length
+	const bodyContent = documentXml.slice(bodyOpenEnd, bodyCloseIndex)
+	const sectionPropertiesStart = bodyContent.lastIndexOf("<w:sectPr")
+	const sectionProperties =
+		sectionPropertiesStart >= 0 ? bodyContent.slice(sectionPropertiesStart) : ""
+
+	return (
+		documentXml.slice(0, bodyOpenEnd) +
+		documentTextToParagraphs(text) +
+		sectionProperties +
+		documentXml.slice(bodyCloseIndex)
+	)
+}
+
 function appendPlaceholderParagraphs(documentXml: string, text: string) {
 	const sourceKeys = new Set(detectDocxPlaceholderKeys(documentXml))
 	const newKeys = detectPlaceholderKeys(text).filter(key => !sourceKeys.has(key))
 	if (newKeys.length === 0) return documentXml
 
-	const paragraphs = newKeys
-		.map(
-			key =>
-				`<w:p><w:r><w:t xml:space="preserve">${escapeXml(placeholderToken(key))}</w:t></w:r></w:p>`
-		)
-		.join("")
-	const sectionPropertiesStart = documentXml.lastIndexOf("<w:sectPr")
-	if (sectionPropertiesStart >= 0) {
-		return (
-			documentXml.slice(0, sectionPropertiesStart) +
-			paragraphs +
-			documentXml.slice(sectionPropertiesStart)
-		)
-	}
-
-	const bodyEnd = documentXml.lastIndexOf("</w:body>")
-	if (bodyEnd >= 0) {
-		return documentXml.slice(0, bodyEnd) + paragraphs + documentXml.slice(bodyEnd)
-	}
-
-	throw new Error("DOCX source is missing w:body")
+	return replaceDocumentBodyText(documentXml, text)
 }
 
 export async function createPreparedDocxFile({

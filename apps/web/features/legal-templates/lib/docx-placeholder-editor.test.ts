@@ -71,9 +71,32 @@ describe("docx-placeholder-editor", () => {
 		const preparedZip = new PizZip(await prepared.arrayBuffer())
 		expect(preparedZip.file("word/styles.xml")?.asText()).toBe("custom-style")
 		const preparedDocument = preparedZip.file("word/document.xml")?.asText() ?? ""
-		expect(preparedDocument).toContain("Original clause")
+		expect(preparedDocument).toContain("Hello {{client_name}}")
+		expect(preparedDocument).toContain("Second paragraph")
 		expect(preparedDocument).toContain('<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>')
-		expect(preparedDocument).toContain("{{client_name}}")
+	})
+
+	it("writes edited document text back into the DOCX body so new placeholders stay inline", async () => {
+		const sourceZip = new PizZip()
+		sourceZip.file(
+			"word/document.xml",
+			'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Client name</w:t></w:r></w:p><w:p><w:r><w:t>Closing clause</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
+		)
+		const sourceFile = new File([sourceZip.generate({ type: "blob" })], "inline.docx", {
+			type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		})
+
+		const prepared = await createPreparedDocxFile({
+			sourceFile,
+			text: "Client {{client_name}} name\nClosing clause",
+		})
+
+		const preparedDocument =
+			new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText() ?? ""
+		expect(preparedDocument).toContain("Client {{client_name}} name")
+		expect(preparedDocument).not.toContain(
+			'<w:p><w:r><w:t xml:space="preserve">{{client_name}}</w:t></w:r></w:p>'
+		)
 	})
 
 	it("leaves the source document XML unchanged when there are no new placeholders", async () => {
