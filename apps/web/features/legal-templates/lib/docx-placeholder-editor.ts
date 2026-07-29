@@ -1,5 +1,4 @@
-const DOCX_CONTENT_TYPE =
-	"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 export const PLACEHOLDER_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/
 
@@ -38,9 +37,7 @@ const WORD_PARAGRAPH_PATTERN = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g
 const WORD_TEXT_PATTERN = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g
 
 function wordText(xml: string) {
-	return [...xml.matchAll(WORD_TEXT_PATTERN)]
-		.map(match => match[1] ?? "")
-		.join("")
+	return [...xml.matchAll(WORD_TEXT_PATTERN)].map(match => match[1] ?? "").join("")
 }
 
 function detectDocxPlaceholderKeys(documentXml: string) {

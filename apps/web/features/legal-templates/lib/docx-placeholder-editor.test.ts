@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest"
 import PizZip from "pizzip"
+import { describe, expect, it, vi } from "vitest"
 
 import {
 	createPreparedDocxFile,
@@ -26,12 +26,12 @@ describe("docx-placeholder-editor", () => {
 	})
 
 	it("detects unique placeholder keys in document text", () => {
-		expect(
-			detectPlaceholderKeys("{{client_name}} and {{ amount_1 }} and {{client_name}}")
-		).toEqual(["client_name", "amount_1"])
+		expect(detectPlaceholderKeys("{{client_name}} and {{ amount_1 }} and {{client_name}}")).toEqual(
+			["client_name", "amount_1"]
+		)
 		expect(detectPlaceholderKeys(`{{client_${"x".repeat(80)}}}`)).toEqual([
-		`client_${"x".repeat(80)}`,
-	])
+			`client_${"x".repeat(80)}`,
+		])
 	})
 
 	it("formats placeholder tokens", () => {
@@ -54,13 +54,9 @@ describe("docx-placeholder-editor", () => {
 			'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Original clause</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>'
 		)
 		sourceZip.file("word/styles.xml", "custom-style")
-		const sourceFile = new File(
-			[sourceZip.generate({ type: "blob" })],
-			"Client Intake.docx",
-			{
+		const sourceFile = new File([sourceZip.generate({ type: "blob" })], "Client Intake.docx", {
 			type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-			}
-		)
+		})
 
 		const prepared = await createPreparedDocxFile({
 			sourceFile,
