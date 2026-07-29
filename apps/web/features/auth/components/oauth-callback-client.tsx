@@ -55,12 +55,21 @@ export function OAuthCallbackClient() {
 	}, [sessionPending, session?.user?.id, router])
 
 	return (
-		<div className="bg-background relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden">
-			{/* Ambient background decoration */}
+		<div className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden bg-[#f4f7fc] dark:bg-[#010d28]">
 			<div
-				className="pointer-events-none absolute inset-0 opacity-[0.1]"
+				className="pointer-events-none absolute inset-0 opacity-[0.35] dark:opacity-[0.45]"
 				style={{
-					background: "radial-gradient(circle at center, var(--primary) 0%, transparent 50%)",
+					background:
+						"radial-gradient(circle at center, rgba(3,70,180,0.28) 0%, transparent 55%)",
+				}}
+			/>
+			<div
+				aria-hidden="true"
+				className="pointer-events-none absolute inset-0 opacity-[0.08] dark:opacity-[0.12]"
+				style={{
+					backgroundImage:
+						"linear-gradient(to right, rgba(2,26,74,0.35) 1px, transparent 1px), linear-gradient(to bottom, rgba(2,26,74,0.35) 1px, transparent 1px)",
+					backgroundSize: "28px 28px",
 				}}
 			/>
 
@@ -70,10 +79,9 @@ export function OAuthCallbackClient() {
 				animate={{ opacity: 1, scale: 1 }}
 				transition={{ duration: 0.5, ease: "easeOut" }}
 			>
-				<div className="border-border bg-card relative flex size-20 items-center justify-center rounded-2xl border shadow-(--primary)/10 shadow-2xl">
-					{/* Custom brand-colored spinner */}
+				<div className="relative flex size-20 items-center justify-center rounded-2xl border border-[#0346b4]/20 bg-white shadow-[0_20px_50px_-20px_rgba(2,26,74,0.35)] dark:border-white/10 dark:bg-[#0a1a3d]">
 					<motion.svg
-						className="text-primary size-8"
+						className="size-8 text-[#0346b4] dark:text-[#5b8dff]"
 						animate={{ rotate: 360 }}
 						transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
 						fill="none"
@@ -94,7 +102,7 @@ export function OAuthCallbackClient() {
 						/>
 					</motion.svg>
 				</div>
-				<p className="font-montserrat text-muted-foreground text-sm font-medium tracking-wide">
+				<p className="text-sm font-medium tracking-wide text-[#021a4a]/70 dark:text-white/65">
 					Authenticating securely…
 				</p>
 			</motion.div>

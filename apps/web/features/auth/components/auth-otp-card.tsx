@@ -75,7 +75,7 @@ export function AuthOtpCard({
 					className="absolute inset-x-0 top-0 h-[3px]"
 					style={{
 						background:
-							"linear-gradient(90deg, var(--primary) 0%, var(--accent) 33%, var(--secondary) 66%, var(--chart-4) 100%, var(--primary) 200%)",
+							"linear-gradient(90deg, #021a4a 0%, #0346b4 40%, #5b8dff 70%, #f3b11c 100%, #021a4a 200%)",
 						backgroundSize: "200% 100%",
 					}}
 					animate={{
@@ -88,7 +88,7 @@ export function AuthOtpCard({
 					}}
 				/>
 
-				<CardContent className="flex flex-col gap-4 px-4 py-5 sm:gap-5 sm:px-5 sm:py-6 lg:gap-6 lg:px-6 lg:py-7">
+				<CardContent className="flex flex-col gap-3 px-3 py-4 sm:gap-4 sm:px-5 sm:py-5 lg:gap-5 lg:px-5 lg:py-6">
 					<div className="space-y-1.5">
 						<p className="font-montserrat text-sm leading-relaxed text-[var(--muted-foreground)]">
 							{!hasActiveCode && noActiveCodeMessage ? (
@@ -133,7 +133,7 @@ export function AuthOtpCard({
 									<InputOTPSlot
 										key={i}
 										index={i}
-										className="size-10 rounded-md border-l text-base font-semibold tabular-nums shadow-sm sm:size-11 sm:text-lg"
+										className="size-9 rounded-md border-l text-sm font-semibold tabular-nums shadow-sm data-[active=true]:border-[#0346b4] data-[active=true]:ring-[#0346b4]/35 sm:size-10 sm:text-base md:size-11 md:text-lg dark:data-[active=true]:border-[#5b8dff] dark:data-[active=true]:ring-[#5b8dff]/35"
 									/>
 								))}
 							</InputOTPGroup>
@@ -189,17 +189,11 @@ export function AuthOtpCard({
 								type="button"
 								onClick={onVerify}
 								disabled={verifyDisabled}
-								className="font-montserrat relative flex h-10 w-full cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg border-0 text-sm font-semibold text-white shadow-md sm:h-11 lg:h-12"
-								style={{
-									background:
-										"linear-gradient(135deg, var(--primary) 0%, var(--accent) 40%, var(--secondary) 75%, var(--chart-4) 100%)",
-									backgroundSize: "150% 150%",
-								}}
+								className="font-montserrat relative flex h-10 w-full cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-lg border-0 bg-[#0346b4] text-sm font-semibold text-white shadow-md hover:bg-[#032d7a] sm:h-11 lg:h-12 dark:hover:bg-[#5b8dff]"
 							>
 								<span className="z-10 font-bold tracking-wide">
 									{verifyLoading ? verifyingLabel : verifyLabel}
 								</span>
-								<span className="pointer-events-none absolute inset-0 bg-white/0 transition-colors duration-200 hover:bg-white/10" />
 							</Button>
 						</div>
 

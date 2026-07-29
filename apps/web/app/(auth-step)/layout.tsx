@@ -21,11 +21,11 @@ export default async function AuthStepLayout({
 
 	if (auth.kind === "recoverable") {
 		return (
-			<div className="min-h-dvh">
+			<div className="h-dvh overflow-hidden">
 				<SessionRecoveryShell>{children}</SessionRecoveryShell>
 			</div>
 		)
 	}
 
-	return <div className="min-h-dvh">{children}</div>
+	return <div className="h-dvh overflow-hidden">{children}</div>
 }
