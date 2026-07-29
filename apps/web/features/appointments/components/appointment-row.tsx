@@ -24,6 +24,8 @@ interface AppointmentRowProps {
 	onSendQuote: (appointment: AppointmentRowModel) => void
 	onCancel: (id: string) => void
 	onJoinLobby: (id: string) => void
+	/** In-person IEN sessions open QuickSign instead of the meeting lobby. */
+	onOpenIenSession: (id: string) => void
 	kycVerified: boolean
 	commissionBlocked: boolean
 }
@@ -62,11 +64,13 @@ export function AppointmentRow({
 	onSendQuote,
 	onCancel,
 	onJoinLobby,
+	onOpenIenSession,
 	kycVerified,
 	commissionBlocked,
 }: AppointmentRowProps) {
 	const needsQuote = a.status === "pending" && a.documentsCount > 0
 	const isCalendar = variant === "calendar"
+	const isInPerson = a.mode === "in-person"
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
 	const timeLabel = displayTime(a)
 	const note = a.purpose?.trim() && a.purpose.trim() !== a.title.trim() ? a.purpose.trim() : null
@@ -181,14 +185,22 @@ export function AppointmentRow({
 							<Button
 								size={isCalendar ? "default" : "sm"}
 								type="button"
-								onClick={() => onJoinLobby(a.id)}
+								onClick={() =>
+									isInPerson ? onOpenIenSession(a.id) : onJoinLobby(a.id)
+								}
 								title={
 									commissionBlocked
-										? "Your notarial commission must be active to start or join this session."
+										? isInPerson
+											? "Your notarial commission must be active to open this IEN session."
+											: "Your notarial commission must be active to start or join this session."
 										: undefined
 								}
 							>
-								{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
+								{isInPerson
+									? "Open IEN session"
+									: a.status === "confirmed"
+										? "Start meeting"
+										: "Join meeting"}
 							</Button>
 						) : null}
 						{canAccessMeetingLobby(a as Appointment) && !kycVerified ? (
@@ -196,7 +208,9 @@ export function AppointmentRow({
 								className={cn("text-muted-foreground", isCalendar ? "text-sm" : "text-xs")}
 								title="Complete identity verification on your Profile first."
 							>
-								Verify identity on Profile to join
+								{isInPerson
+									? "Verify identity on Profile to open IEN"
+									: "Verify identity on Profile to join"}
 							</span>
 						) : null}
 					</div>
