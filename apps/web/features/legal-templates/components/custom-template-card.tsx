@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import { File01Icon, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -32,6 +33,7 @@ export function CustomTemplateCard({
 	contentType,
 	sizeBytes,
 	updatedAt,
+	onOpenForm,
 }: {
 	uploadId: string
 	title: string
@@ -40,11 +42,23 @@ export function CustomTemplateCard({
 	contentType: string
 	sizeBytes: number
 	updatedAt: string
+	onOpenForm?: () => void | Promise<void>
 }) {
 	const accessMutation = useLegalTemplateUploadAccessMutation()
+	const [isOpeningForm, setIsOpeningForm] = useState(false)
 	const updatedDate = formatUpdatedDate(updatedAt)
 
 	async function handleOpen() {
+		if (onOpenForm) {
+			setIsOpeningForm(true)
+			try {
+				await onOpenForm()
+			} finally {
+				setIsOpeningForm(false)
+			}
+			return
+		}
+
 		try {
 			const access = await accessMutation.mutateAsync({ uploadId })
 			const opened = window.open(access.accessUrl, "_blank", "noopener,noreferrer")
@@ -90,11 +104,20 @@ export function CustomTemplateCard({
 			<Button
 				type="button"
 				variant="outline"
-				onClick={handleOpen}
-				disabled={accessMutation.isPending}
+				onClick={() => void handleOpen()}
+				disabled={onOpenForm ? isOpeningForm : accessMutation.isPending}
+				aria-label={onOpenForm ? `Open ${title}` : "Open uploaded file"}
 			>
-				<HugeiconsIcon icon={ViewFreeIcons} className="size-4" />
-				{accessMutation.isPending ? "Opening..." : "Open uploaded file"}
+				{onOpenForm ? (
+					isOpeningForm ? (
+						"Opening..."
+					) : (
+						"Open form"
+					)
+				) : (
+					<HugeiconsIcon icon={ViewFreeIcons} className="size-4" />
+				)}
+				{onOpenForm ? null : accessMutation.isPending ? "Opening..." : "Open uploaded file"}
 			</Button>
 		</div>
 	)

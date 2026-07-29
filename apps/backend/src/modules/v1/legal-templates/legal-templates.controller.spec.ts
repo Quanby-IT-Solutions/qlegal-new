@@ -25,6 +25,17 @@ jest.mock("@thallesp/nestjs-better-auth", () => ({
 	Session: () => () => undefined,
 }))
 
+jest.mock("@repo/contracts", () => {
+	const { z } = jest.requireActual<typeof import("zod")>("zod")
+	return {
+		LegalTemplateRenderRequestSchema: z.object({
+			formId: z.uuid(),
+			format: z.enum(["docx", "pdf"]),
+			values: z.record(z.string(), z.unknown()),
+		}),
+	}
+})
+
 jest.mock("@repo/db/schema", () => {
 	const table = new Proxy(
 		{},
@@ -36,6 +47,8 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table,
 		fileObjects: table,
 		legalTemplateDrafts: table,
+		legalTemplateFields: table,
+		legalTemplateFormDrafts: table,
 		legalTemplateForms: table,
 		legalTemplateUploads: table,
 	}
@@ -58,6 +71,11 @@ jest.mock("@/config/api-versions.config", () => ({
 			registerUpload: {},
 			deleteUpload: {},
 			getUploadAccess: {},
+			validateUpload: {},
+			listFields: {},
+			upsertFields: {},
+			getFormDraft: {},
+			upsertFormDraft: {},
 			getDraft: {},
 			upsertDraft: {},
 		},
@@ -65,7 +83,7 @@ jest.mock("@/config/api-versions.config", () => ({
 }))
 
 describe("LegalTemplatesController", () => {
-	type MockHandler = (args: { input: unknown }) => Promise<unknown>
+	type MockHandler = (args: { input: unknown; context?: unknown }) => Promise<unknown>
 	let controller: LegalTemplatesController
 	const service = {
 		listForms: jest.fn(),
@@ -73,6 +91,12 @@ describe("LegalTemplatesController", () => {
 		registerUploadFromContract: jest.fn(),
 		deleteUpload: jest.fn(),
 		getUploadAccess: jest.fn(),
+		validateUpload: jest.fn(),
+		listFields: jest.fn(),
+		upsertFields: jest.fn(),
+		getFormDraft: jest.fn(),
+		upsertFormDraft: jest.fn(),
+		prepareRenderedDocument: jest.fn(),
 		getDraft: jest.fn(),
 		upsertDraft: jest.fn(),
 	}
@@ -163,5 +187,154 @@ describe("LegalTemplatesController", () => {
 			userId: "enp-user-id",
 			uploadId: "upload-id",
 		})
+	})
+
+	it("delegates document field and draft endpoints with the authenticated context", async () => {
+		service.validateUpload.mockResolvedValue({ uploadId: "upload-id" })
+		service.listFields.mockResolvedValue([])
+		service.upsertFields.mockResolvedValue([])
+		service.getFormDraft.mockResolvedValue({ formId: "form-id", draftData: {}, updatedAt: null })
+		service.upsertFormDraft.mockResolvedValue({
+			formId: "form-id",
+			draftData: { client_name: "Ada" },
+			updatedAt: "2026-07-28T01:00:00.000Z",
+		})
+
+		const validateHandler = (await controller.validateUpload(
+			session as never
+		)) as unknown as MockHandler
+		const listFieldsHandler = (await controller.listFields(
+			session as never
+		)) as unknown as MockHandler
+		const upsertFieldsHandler = (await controller.upsertFields(
+			session as never
+		)) as unknown as MockHandler
+		const getDraftHandler = (await controller.getFormDraft(
+			session as never
+		)) as unknown as MockHandler
+		const upsertDraftHandler = (await controller.upsertFormDraft(
+			session as never
+		)) as unknown as MockHandler
+		const qlegal = {
+			userId: "enp-user-id",
+			sessionId: "session-id",
+			role: "enp",
+			subOrgIds: ["sub-org-id"],
+			complianceAuditAccess: false,
+		}
+
+		await validateHandler({ input: { uploadId: "upload-id" }, context: { qlegal } })
+		await listFieldsHandler({ input: { formId: "form-id" }, context: { qlegal } })
+		await upsertFieldsHandler({ input: { formId: "form-id", fields: [] }, context: { qlegal } })
+		await getDraftHandler({ input: { formId: "form-id" }, context: { qlegal } })
+		await upsertDraftHandler({
+			input: { formId: "form-id", draftData: { client_name: "Ada" } },
+			context: { qlegal },
+		})
+
+		expect(service.validateUpload).toHaveBeenCalledWith({ uploadId: "upload-id" }, qlegal)
+		expect(service.listFields).toHaveBeenCalledWith({ formId: "form-id" }, qlegal)
+		expect(service.upsertFields).toHaveBeenCalledWith({ formId: "form-id", fields: [] }, qlegal)
+		expect(service.getFormDraft).toHaveBeenCalledWith({ formId: "form-id" }, qlegal)
+		expect(service.upsertFormDraft).toHaveBeenCalledWith(
+			{ formId: "form-id", draftData: { client_name: "Ada" } },
+			qlegal
+		)
+	})
+
+	it("rejects a session/context user mismatch before calling the service", async () => {
+		const handler = (await controller.validateUpload(session as never)) as unknown as MockHandler
+
+		await expect(
+			handler({
+				input: { uploadId: "upload-id" },
+				context: {
+					qlegal: {
+						userId: "another-user-id",
+						sessionId: "session-id",
+						role: "enp",
+						subOrgIds: [],
+						complianceAuditAccess: false,
+					},
+				},
+			})
+		).rejects.toThrow("Session context does not match authenticated user")
+		expect(service.validateUpload).not.toHaveBeenCalled()
+	})
+
+	it("parses and sends a rendered document using the authenticated session context", async () => {
+		const rendered = {
+			buffer: Buffer.from("rendered-docx"),
+			mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			fileName: "Affidavit_of_Loss-2026-07-28.docx",
+		}
+		const response = { send: jest.fn(), setHeader: jest.fn() }
+		service.prepareRenderedDocument.mockResolvedValue(rendered)
+
+		await controller.renderForm(
+			"550e8400-e29b-41d4-a716-446655440001",
+			{ format: "docx", values: { client_name: "Ada" } },
+			session as never,
+			response as never
+		)
+
+		expect(service.prepareRenderedDocument).toHaveBeenCalledWith(
+			{
+				formId: "550e8400-e29b-41d4-a716-446655440001",
+				format: "docx",
+				values: { client_name: "Ada" },
+			},
+			{
+				userId: "enp-user-id",
+				sessionId: "unknown",
+				role: "none",
+				subOrgIds: [],
+				complianceAuditAccess: false,
+			}
+		)
+		expect(response.setHeader).toHaveBeenNthCalledWith(1, "Content-Type", rendered.mimeType)
+		expect(response.setHeader).toHaveBeenNthCalledWith(
+			2,
+			"Content-Disposition",
+			`attachment; filename="${rendered.fileName}"`
+		)
+		expect(response.send).toHaveBeenCalledWith(rendered.buffer)
+	})
+
+	it("uses the route form id when the request body includes a different form id", async () => {
+		const response = { send: jest.fn(), setHeader: jest.fn() }
+		service.prepareRenderedDocument.mockResolvedValue({
+			buffer: Buffer.from("rendered-docx"),
+			mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+			fileName: "Affidavit_of_Loss-2026-07-28.docx",
+		})
+
+		await controller.renderForm(
+			"550e8400-e29b-41d4-a716-446655440001",
+			{
+				formId: "550e8400-e29b-41d4-a716-446655440002",
+				format: "docx",
+				values: { client_name: "Ada" },
+			},
+			session as never,
+			response as never
+		)
+
+		expect(service.prepareRenderedDocument).toHaveBeenCalledWith(
+			expect.objectContaining({ formId: "550e8400-e29b-41d4-a716-446655440001" }),
+			expect.anything()
+		)
+	})
+
+	it("rejects invalid render bodies before calling the service", async () => {
+		await expect(
+			controller.renderForm(
+				"550e8400-e29b-41d4-a716-446655440001",
+				{ format: "txt", values: {} } as never,
+				session as never,
+				{ send: jest.fn(), setHeader: jest.fn() } as never
+			)
+		).rejects.toThrow()
+		expect(service.prepareRenderedDocument).not.toHaveBeenCalled()
 	})
 })
