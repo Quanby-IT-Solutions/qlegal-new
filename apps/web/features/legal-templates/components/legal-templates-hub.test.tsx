@@ -413,6 +413,40 @@ describe("LegalTemplatesHub", () => {
 		)
 	})
 
+	it("prepares a DOCX before uploading a compact built-in template override", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "affidavit-of-loss.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		uploadLegalTemplateFileMock.mockResolvedValue({ fileObjectId: "override-file-object" })
+		registerUploadMutateAsyncMock.mockResolvedValue({ id: "override-form" })
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /upload template override/i }))
+		await user.upload(screen.getByLabelText(/template file/i), templateFile)
+		expect(
+			await screen.findByRole("dialog", { name: /prepare docx placeholders/i })
+		).toBeInTheDocument()
+		await prepareDocx(user)
+		await user.click(screen.getByRole("button", { name: /^upload template$/i }))
+
+		await waitFor(() =>
+			expect(uploadLegalTemplateFileMock).toHaveBeenCalledWith(
+				expect.objectContaining({ name: "affidavit-of-loss-prepared.docx" })
+			)
+		)
+		expect(registerUploadMutateAsyncMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				fileName: "affidavit-of-loss-prepared.docx",
+				contentType: DOCX_CONTENT_TYPE,
+			})
+		)
+	})
+
 	it("uploads the prepared DOCX after a custom form upload validates", async () => {
 		const user = userEvent.setup()
 		const templateFile = new File(["template"], "client-intake.docx", {
@@ -688,7 +722,7 @@ describe("LegalTemplatesHub", () => {
 		expect(window.open).not.toHaveBeenCalled()
 	})
 
-	it("does not open a stale DOCX override editor when validation finds no placeholders", async () => {
+	it("opens a stale DOCX override as an uploaded file when validation finds no placeholders", async () => {
 		const user = userEvent.setup()
 		useAuthProfileMeQueryMock.mockReturnValue({
 			data: { role: "enp" },
@@ -729,8 +763,12 @@ describe("LegalTemplatesHub", () => {
 		)
 		expect(screen.queryByRole("heading", { name: "ENP Affidavit of Loss" })).not.toBeInTheDocument()
 		expect(screen.queryByText("Document preview")).not.toBeInTheDocument()
-		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
-		expect(window.open).not.toHaveBeenCalled()
+		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-docx-upload" })
+		expect(window.open).toHaveBeenCalledWith(
+			"https://files.example.test/custom-template.pdf",
+			"_blank",
+			"noopener,noreferrer"
+		)
 	})
 
 	it("restores default built-in templates by deleting the active ENP override", async () => {
@@ -961,6 +999,54 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
 		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
 		expect(window.open).not.toHaveBeenCalled()
+	})
+
+	it("opens a custom DOCX upload as a file when validation finds no placeholders", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "custom-form",
+					source: "custom",
+					title: "Custom Agreement",
+					description: "Private intake template",
+					fileName: "custom-agreement.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "custom-upload",
+						templateFormat: "unknown",
+						validationStatus: "pending",
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		validateUploadMutateAsyncMock.mockResolvedValue({
+			validationStatus: "invalid",
+			detectedPlaceholderKeys: [],
+			errors: ["No placeholders were found in the DOCX template"],
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /open custom agreement/i }))
+
+		await waitFor(() =>
+			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
+		)
+		expect(screen.queryByRole("heading", { name: "Custom Agreement" })).not.toBeInTheDocument()
+		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
+		expect(window.open).toHaveBeenCalledWith(
+			"https://files.example.test/custom-template.pdf",
+			"_blank",
+			"noopener,noreferrer"
+		)
 	})
 
 	it("routes valid DOCX ENP overrides to the configured editor", async () => {

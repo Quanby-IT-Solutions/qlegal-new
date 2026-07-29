@@ -266,6 +266,15 @@ export function LegalTemplatesHub() {
 	}
 	const getBuiltInSourceLabel = (templateId: TemplateId) =>
 		enpUploadedTemplateIds.has(templateId) ? "My template" : "Default"
+	const openUploadedTemplateFile = async (uploadId: string) => {
+		try {
+			const access = await uploadAccessMutation.mutateAsync({ uploadId })
+			const opened = window.open(access.accessUrl, "_blank", "noopener,noreferrer")
+			if (!opened) toast.error("Pop-up blocked. Allow pop-ups for this site, then try again.")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not open uploaded template.")
+		}
+	}
 	const openDocxTemplateForm = async (form: LegalTemplateForm) => {
 		const upload = form.upload
 		if (!upload) {
@@ -279,16 +288,11 @@ export function LegalTemplatesHub() {
 					validation.validationStatus !== "valid" ||
 					validation.detectedPlaceholderKeys.length === 0
 				) {
-					toast.error(
-						validation.errors?.[0] ??
-							"No fillable placeholders found. Add {{placeholder_key}} tags to the DOCX and try again."
-					)
+					await openUploadedTemplateFile(upload.id)
 					return
 				}
 			} catch (error) {
-				toast.error(
-					error instanceof Error ? error.message : "Could not validate uploaded template."
-				)
+				await openUploadedTemplateFile(upload.id)
 				return
 			}
 		}
@@ -305,15 +309,7 @@ export function LegalTemplatesHub() {
 		}
 		const enpUploadedOverride = enpUploadedOverridesByTemplateId.get(templateId)
 		if (enpUploadedOverride) {
-			try {
-				const access = await uploadAccessMutation.mutateAsync({
-					uploadId: enpUploadedOverride.upload.id,
-				})
-				const opened = window.open(access.accessUrl, "_blank", "noopener,noreferrer")
-				if (!opened) toast.error("Pop-up blocked. Allow pop-ups for this site, then try again.")
-			} catch (error) {
-				toast.error(error instanceof Error ? error.message : "Could not open uploaded template.")
-			}
+			await openUploadedTemplateFile(enpUploadedOverride.upload.id)
 			return
 		}
 		setActiveTemplate(templateId)

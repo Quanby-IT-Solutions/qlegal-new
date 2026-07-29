@@ -28,6 +28,7 @@ import {
 	uploadLegalTemplateFile,
 	useRegisterLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
+import { DocxPlaceholderPrepDialog } from "@/features/legal-templates/components/docx-placeholder-prep-dialog"
 import { LegalFormCreateDialog } from "@/features/legal-templates/components/legal-form-create-dialog"
 import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 
@@ -51,12 +52,18 @@ function inferContentType(file: File): string {
 	return file.name.toLowerCase().endsWith(".docx") ? DOCX_CONTENT_TYPE : "application/pdf"
 }
 
+function isDocxFile(file: File) {
+	return inferContentType(file) === DOCX_CONTENT_TYPE
+}
+
 export function EnpTemplateManager() {
 	const [overrideOpen, setOverrideOpen] = React.useState(false)
 	const [selectedTemplateId, setSelectedTemplateId] = React.useState<TemplateId>(
 		FIRST_LEGAL_TEMPLATE.id
 	)
 	const [file, setFile] = React.useState<File | null>(null)
+	const [preparedFile, setPreparedFile] = React.useState<File | null>(null)
+	const [prepOpen, setPrepOpen] = React.useState(false)
 	const [isUploading, setIsUploading] = React.useState(false)
 	const fileInputRef = React.useRef<HTMLInputElement | null>(null)
 	const registerUpload = useRegisterLegalTemplateUploadMutation() as unknown as {
@@ -70,6 +77,8 @@ export function EnpTemplateManager() {
 	function resetOverrideForm() {
 		setSelectedTemplateId(FIRST_LEGAL_TEMPLATE.id)
 		setFile(null)
+		setPreparedFile(null)
+		setPrepOpen(false)
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
@@ -84,18 +93,23 @@ export function EnpTemplateManager() {
 			toast.error("Choose a PDF or DOCX template file.")
 			return
 		}
+		const uploadFile = isDocxFile(file) ? preparedFile : file
+		if (!uploadFile) {
+			toast.error("Prepare the DOCX placeholders before uploading.")
+			return
+		}
 
 		setIsUploading(true)
 		try {
-			const { fileObjectId } = await uploadLegalTemplateFile(file)
+			const { fileObjectId } = await uploadLegalTemplateFile(uploadFile)
 			await registerUpload.mutateAsync({
 				templateId: selectedTemplateId,
 				title: selectedTemplate.title,
 				description: selectedTemplate.description,
 				fileObjectId,
-				fileName: file.name,
-				contentType: inferContentType(file),
-				sizeBytes: file.size,
+				fileName: uploadFile.name,
+				contentType: inferContentType(uploadFile),
+				sizeBytes: uploadFile.size,
 			})
 			toast.success(`Uploaded template for ${selectedTemplate.title}.`)
 			handleOverrideOpenChange(false)
@@ -167,10 +181,15 @@ export function EnpTemplateManager() {
 									type="file"
 									accept={LEGAL_TEMPLATE_ACCEPT}
 									disabled={isPending}
-									onChange={event => setFile(event.target.files?.[0] ?? null)}
+									onChange={event => {
+										const selectedFile = event.target.files?.[0] ?? null
+										setFile(selectedFile)
+										setPreparedFile(null)
+										setPrepOpen(Boolean(selectedFile && isDocxFile(selectedFile)))
+									}}
 								/>
 								<p className="text-muted-foreground text-xs">
-									{file ? file.name : "No file selected"}
+									{preparedFile?.name ?? file?.name ?? "No file selected"}
 								</p>
 							</div>
 						</div>
@@ -184,7 +203,10 @@ export function EnpTemplateManager() {
 							>
 								Cancel
 							</Button>
-							<Button type="submit" disabled={isPending || !file}>
+							<Button
+								type="submit"
+								disabled={isPending || !file || (isDocxFile(file) && !preparedFile)}
+							>
 								<HugeiconsIcon icon={Upload04Icon} className="size-4" />
 								{isPending ? "Uploading..." : "Upload template"}
 							</Button>
@@ -192,6 +214,16 @@ export function EnpTemplateManager() {
 					</form>
 				</DialogContent>
 			</Dialog>
+
+			<DocxPlaceholderPrepDialog
+				open={prepOpen}
+				file={file}
+				onPrepared={nextFile => {
+					setPreparedFile(nextFile)
+					setPrepOpen(false)
+				}}
+				onCancel={() => setPrepOpen(false)}
+			/>
 		</>
 	)
 }
