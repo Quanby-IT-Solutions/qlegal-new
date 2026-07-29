@@ -99,6 +99,25 @@ describe("docx-placeholder-editor", () => {
 		)
 	})
 
+	it("deduplicates placeholders split across Word text runs", async () => {
+		const sourceDocument =
+			'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{{client</w:t></w:r><w:r><w:t>_name}}</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
+		const sourceZip = new PizZip()
+		sourceZip.file("word/document.xml", sourceDocument)
+		const sourceFile = new File([sourceZip.generate({ type: "blob" })], "split.docx", {
+			type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		})
+
+		const prepared = await createPreparedDocxFile({
+			sourceFile,
+			text: "{{client_name}}",
+		})
+
+		expect(new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText()).toBe(
+			sourceDocument
+		)
+	})
+
 	it("throws when the source DOCX has no document part", async () => {
 		const sourceZip = new PizZip()
 		sourceZip.file("word/styles.xml", "custom-style")

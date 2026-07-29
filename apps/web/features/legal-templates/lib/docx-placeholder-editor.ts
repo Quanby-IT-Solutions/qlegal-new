@@ -34,8 +34,25 @@ function escapeXml(value: string) {
 		.replaceAll("'", "&apos;")
 }
 
+const WORD_PARAGRAPH_PATTERN = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g
+const WORD_TEXT_PATTERN = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g
+
+function wordText(xml: string) {
+	return [...xml.matchAll(WORD_TEXT_PATTERN)]
+		.map(match => match[1] ?? "")
+		.join("")
+}
+
+function detectDocxPlaceholderKeys(documentXml: string) {
+	const paragraphs = [...documentXml.matchAll(WORD_PARAGRAPH_PATTERN)]
+	if (paragraphs.length > 0) {
+		return paragraphs.flatMap(paragraph => detectPlaceholderKeys(wordText(paragraph[1] ?? "")))
+	}
+	return detectPlaceholderKeys(wordText(documentXml))
+}
+
 function appendPlaceholderParagraphs(documentXml: string, text: string) {
-	const sourceKeys = new Set(detectPlaceholderKeys(documentXml))
+	const sourceKeys = new Set(detectDocxPlaceholderKeys(documentXml))
 	const newKeys = detectPlaceholderKeys(text).filter(key => !sourceKeys.has(key))
 	if (newKeys.length === 0) return documentXml
 
