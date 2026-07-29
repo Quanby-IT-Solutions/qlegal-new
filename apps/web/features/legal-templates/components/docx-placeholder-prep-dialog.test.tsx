@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -45,7 +45,9 @@ describe("DocxPlaceholderPrepDialog", () => {
 			/>
 		)
 
-		const textarea = await screen.findByRole("textbox", { name: /document text/i })
+		const textarea = (await screen.findByRole("textbox", {
+			name: /document text/i,
+		})) as HTMLTextAreaElement
 		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
 
 		await user.type(keyInput, "client_name")
@@ -61,6 +63,27 @@ describe("DocxPlaceholderPrepDialog", () => {
 			sourceFile,
 			text: "Client:\n{{client_name}}",
 		})
+	})
+
+	it("inserts at the last textarea selection after focus moves to the key input", async () => {
+		const user = userEvent.setup()
+
+		render(
+			<DocxPlaceholderPrepDialog open file={sourceFile} onPrepared={vi.fn()} onCancel={vi.fn()} />
+		)
+
+		const textarea = (await screen.findByRole("textbox", {
+			name: /document text/i,
+		})) as HTMLTextAreaElement
+		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
+
+		textarea.focus()
+		textarea.setSelectionRange(0, 3)
+		fireEvent.select(textarea)
+		await user.type(keyInput, "client_name")
+		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+
+		expect(textarea).toHaveValue("{{client_name}}ent:")
 	})
 
 	it("alerts and does not prepare when no placeholder has been detected", async () => {

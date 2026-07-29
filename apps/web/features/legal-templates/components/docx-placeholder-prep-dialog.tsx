@@ -39,6 +39,14 @@ export function DocxPlaceholderPrepDialog({
 	const [isPreparing, setIsPreparing] = React.useState(false)
 	const [isTextLoaded, setIsTextLoaded] = React.useState(false)
 	const textareaRef = React.useRef<HTMLTextAreaElement>(null)
+	const textareaSelectionRef = React.useRef<{ start: number; end: number } | null>(null)
+
+	function rememberTextareaSelection(textarea: HTMLTextAreaElement) {
+		textareaSelectionRef.current = {
+			start: textarea.selectionStart,
+			end: textarea.selectionEnd,
+		}
+	}
 
 	React.useEffect(() => {
 		let cancelled = false
@@ -47,6 +55,7 @@ export function DocxPlaceholderPrepDialog({
 		setPlaceholderKey("")
 		setError(null)
 		setIsTextLoaded(false)
+		textareaSelectionRef.current = null
 
 		if (!open || !file) return
 
@@ -78,10 +87,15 @@ export function DocxPlaceholderPrepDialog({
 
 		const token = placeholderToken(key)
 		const textarea = textareaRef.current
-		if (textarea && document.activeElement === textarea) {
-			const start = textarea.selectionStart
-			const end = textarea.selectionEnd
+		const selection = textareaSelectionRef.current
+		if (textarea && selection) {
+			const start = selection.start
+			const end = selection.end
 			setText(current => `${current.slice(0, start)}${token}${current.slice(end)}`)
+			textareaSelectionRef.current = {
+				start: start + token.length,
+				end: start + token.length,
+			}
 			setPlaceholderKey("")
 			setError(null)
 			return
@@ -141,7 +155,13 @@ export function DocxPlaceholderPrepDialog({
 							id="docx-placeholder-text"
 							aria-label="Document text"
 							value={text}
-							onChange={event => setText(event.target.value)}
+							onChange={event => {
+								setText(event.target.value)
+								rememberTextareaSelection(event.currentTarget)
+							}}
+							onFocus={event => rememberTextareaSelection(event.currentTarget)}
+							onSelect={event => rememberTextareaSelection(event.currentTarget)}
+							onBlur={event => rememberTextareaSelection(event.currentTarget)}
 							disabled={!isTextLoaded || isPreparing}
 							className="min-h-56 font-mono text-xs"
 							placeholder="Loading document text..."
