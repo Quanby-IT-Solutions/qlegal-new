@@ -48,8 +48,8 @@ export const enpNavItems: NavItem[] = [
 
 /**
  * Admin portal nav.
- * - `super_admin` (Quanby): full platform ops
- * - `admin` (Gorriceta): firm overview, ENPs, secretaries, credits
+ * - `super_admin` (Quanby): full platform ops including Sub-organizations lifecycle
+ * - `admin` (Gorriceta): firm overview, ENPs, secretaries, credits, Firm members (no create sub-org)
  * - `sub_org_admin` (firm): overview + credits only
  */
 export const adminNavItems: NavItem[] = [
@@ -104,6 +104,12 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "Sub-orgs",
 		href: "/admin/sub-orgs" as Route,
 		roles: ["super_admin"],
+	},
+	{
+		label: "Firm members",
+		shortLabel: "Members",
+		href: "/admin/sub-orgs" as Route,
+		roles: ["admin"],
 	},
 	{
 		label: "Compliance",

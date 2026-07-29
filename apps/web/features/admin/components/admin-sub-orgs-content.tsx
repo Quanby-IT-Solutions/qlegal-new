@@ -76,6 +76,7 @@ import {
 	useTransferDoconchainCreditsMutation,
 	useUpdateAdminSubOrgMutation,
 } from "@/features/admin/api/admin.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 const KIND_LABELS: Record<SubOrg["kind"], string> = {
 	personal: "Personal",
@@ -89,7 +90,7 @@ function formatCreatedAt(value: SubOrg["createdAt"]): string {
 }
 
 function DoconchainParentCreditsCard() {
-	const creditsQ = useDoconchainOrgCreditsQuery()
+	const creditsQ = useDoconchainOrgCreditsQuery({ enabled: true })
 	const data = creditsQ.data as
 		| {
 				totalCredits: number
@@ -177,8 +178,8 @@ function DoconchainParentCreditsCard() {
 	)
 }
 
-function useDoconchainSubOrgCreditsByUuid() {
-	const creditsQ = useDoconchainOrgCreditsQuery()
+function useDoconchainSubOrgCreditsByUuid(enabled: boolean) {
+	const creditsQ = useDoconchainOrgCreditsQuery({ enabled })
 	return React.useMemo(() => {
 		const map = new Map<string, { remainingCredits: number; totalCredits: number }>()
 		const data = creditsQ.data as
@@ -207,10 +208,16 @@ function useDoconchainSubOrgCreditsByUuid() {
 }
 
 export function AdminSubOrgsContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const canManageSubOrgLifecycle = profileQ.data?.role === "super_admin"
+	const canManageDoconchainCredentials =
+		profileQ.data?.role === "super_admin" || profileQ.data?.role === "admin"
+	const isGorricetaAdmin = profileQ.data?.role === "admin"
+
 	const { data: allOrgs = [], isPending, isError, error, refetch } = useAdminSubOrgsQuery()
 	/** Personal workspaces belong under Users & Roles — this page is firm tenancy only. */
 	const orgs = allOrgs.filter(o => o.kind === "firm")
-	const usersQ = useAdminUsersQuery()
+	const usersQ = useAdminUsersQuery({ enabled: canManageSubOrgLifecycle })
 	const createOrg = useCreateAdminSubOrgMutation()
 	const updateOrg = useUpdateAdminSubOrgMutation()
 	const transferCredits = useTransferDoconchainCreditsMutation()
@@ -221,8 +228,7 @@ export function AdminSubOrgsContent() {
 		map: dcCreditsByUuid,
 		isLoading: dcCreditsLoading,
 		isError: dcCreditsError,
-	} = useDoconchainSubOrgCreditsByUuid()
-
+	} = useDoconchainSubOrgCreditsByUuid(canManageSubOrgLifecycle)
 	const [createOpen, setCreateOpen] = React.useState(false)
 	const [transferOpen, setTransferOpen] = React.useState(false)
 	const [transferTarget, setTransferTarget] = React.useState<SubOrg | null>(null)
@@ -465,21 +471,23 @@ export function AdminSubOrgsContent() {
 
 	return (
 		<div className="space-y-6">
-			<DoconchainParentCreditsCard />
+			{canManageSubOrgLifecycle ? <DoconchainParentCreditsCard /> : null}
 
 			<Card>
 				<CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0">
 					<div>
-						<CardTitle>Sub-Organizations</CardTitle>
+						<CardTitle>{isGorricetaAdmin ? "Firm members" : "Sub-Organizations"}</CardTitle>
 						<CardDescription>
-							Law firm tenancy only (e.g. Gorriceta). Add ENPs here as DocOnChain members so
-							finished appointments debit this firm’s platform credits. Do not delete/recreate the
-							billing firm casually. Personal workspaces stay under Users &amp; Roles.
+							{isGorricetaAdmin
+								? "Add ENPs as DocOnChain members and manage firm DocOnChain API credentials. Firm create, credit transfers, and delete remain Super Admin only."
+								: "Law firm tenancy only (e.g. Gorriceta). Add ENPs here as DocOnChain members so finished appointments debit this firm’s platform credits. Do not delete/recreate the billing firm casually. Personal workspaces stay under Users & Roles."}
 						</CardDescription>
 					</div>
-					<Button type="button" onClick={() => setCreateOpen(true)}>
-						Create sub-org
-					</Button>
+					{canManageSubOrgLifecycle ? (
+						<Button type="button" onClick={() => setCreateOpen(true)}>
+							Create sub-org
+						</Button>
+					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{isError && (
@@ -500,7 +508,9 @@ export function AdminSubOrgsContent() {
 								<TableHead>Type</TableHead>
 								<TableHead>Owner</TableHead>
 								<TableHead>DocOnChain</TableHead>
-								<TableHead className="text-right">DC credits</TableHead>
+								{canManageSubOrgLifecycle ? (
+									<TableHead className="text-right">DC credits</TableHead>
+								) : null}
 								<TableHead>DC members</TableHead>
 								<TableHead>Created</TableHead>
 								<TableHead>Status</TableHead>
@@ -510,15 +520,23 @@ export function AdminSubOrgsContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={9} className="text-muted-foreground text-center">
+									<TableCell
+										colSpan={canManageSubOrgLifecycle ? 9 : 8}
+										className="text-muted-foreground text-center"
+									>
 										Loading sub-organizations…
 									</TableCell>
 								</TableRow>
 							)}
 							{!isPending && orgs.length === 0 ? (
 								<TableRow>
-									<TableCell colSpan={9} className="text-muted-foreground text-center">
-										No sub-organizations yet. Create a Law firm for Gorriceta.
+									<TableCell
+										colSpan={canManageSubOrgLifecycle ? 9 : 8}
+										className="text-muted-foreground text-center"
+									>
+										{isGorricetaAdmin
+											? "No law firms yet. Ask Super Admin to create the firm sub-organization."
+											: "No sub-organizations yet. Create a Law firm for Gorriceta."}
 									</TableCell>
 								</TableRow>
 							) : null}
@@ -540,26 +558,28 @@ export function AdminSubOrgsContent() {
 													<span className="text-muted-foreground">—</span>
 												)}
 											</TableCell>
-											<TableCell className="text-right text-sm tabular-nums">
-												{!dcUuid ? (
-													<span className="text-muted-foreground">—</span>
-												) : dcCreditsLoading && !dcBalance ? (
-													<span className="text-muted-foreground">…</span>
-												) : dcBalance ? (
-													<span title={`Total ${dcBalance.totalCredits.toLocaleString()}`}>
-														{dcBalance.remainingCredits.toLocaleString()}
-													</span>
-												) : dcCreditsError ? (
-													<span
-														className="text-muted-foreground"
-														title="Could not load DocOnChain credits"
-													>
-														—
-													</span>
-												) : (
-													<span className="text-muted-foreground">0</span>
-												)}
-											</TableCell>
+											{canManageSubOrgLifecycle ? (
+												<TableCell className="text-right text-sm tabular-nums">
+													{!dcUuid ? (
+														<span className="text-muted-foreground">—</span>
+													) : dcCreditsLoading && !dcBalance ? (
+														<span className="text-muted-foreground">…</span>
+													) : dcBalance ? (
+														<span title={`Total ${dcBalance.totalCredits.toLocaleString()}`}>
+															{dcBalance.remainingCredits.toLocaleString()}
+														</span>
+													) : dcCreditsError ? (
+														<span
+															className="text-muted-foreground"
+															title="Could not load DocOnChain credits"
+														>
+															—
+														</span>
+													) : (
+														<span className="text-muted-foreground">0</span>
+													)}
+												</TableCell>
+											) : null}
 											<TableCell className="text-sm tabular-nums">
 												{org.doconchainSubOrgUuid ? (
 													<span title="DocOnChain sub-organization members">{org.memberCount}</span>
@@ -627,81 +647,89 @@ export function AdminSubOrgsContent() {
 																</TooltipTrigger>
 																<TooltipContent>Add member</TooltipContent>
 															</Tooltip>
-															<Tooltip>
-																<TooltipTrigger
-																	render={
-																		<Button
-																			type="button"
-																			variant="ghost"
-																			size="icon-sm"
-																			aria-label={`DocOnChain API credentials for ${org.name}`}
-																			onClick={() => openCredsDialog(org)}
+															{canManageDoconchainCredentials ? (
+																<Tooltip>
+																	<TooltipTrigger
+																		render={
+																			<Button
+																				type="button"
+																				variant="ghost"
+																				size="icon-sm"
+																				aria-label={`DocOnChain API credentials for ${org.name}`}
+																				onClick={() => openCredsDialog(org)}
+																			/>
+																		}
+																	>
+																		<HugeiconsIcon
+																			icon={Key01Icon}
+																			className={cn(
+																				"size-4",
+																				org.hasDoconchainApiCredentials
+																					? "text-foreground"
+																					: "text-muted-foreground"
+																			)}
+																			strokeWidth={2}
 																		/>
-																	}
-																>
-																	<HugeiconsIcon
-																		icon={Key01Icon}
-																		className={cn(
-																			"size-4",
-																			org.hasDoconchainApiCredentials
-																				? "text-foreground"
-																				: "text-muted-foreground"
-																		)}
-																		strokeWidth={2}
-																	/>
-																</TooltipTrigger>
-																<TooltipContent>
-																	{org.hasDoconchainApiCredentials
-																		? "View / edit DC API credentials"
-																		: "Paste DC API credentials"}
-																</TooltipContent>
-															</Tooltip>
-															<Tooltip>
-																<TooltipTrigger
-																	render={
-																		<Button
-																			type="button"
-																			variant="ghost"
-																			size="icon-sm"
-																			aria-label={`Transfer DocOnChain credits to ${org.name}`}
-																			onClick={() => {
-																				setTransferTarget(org)
-																				setTransferOpen(true)
-																			}}
-																		/>
-																	}
-																>
-																	<HugeiconsIcon
-																		icon={CreditCardIcon}
-																		className="size-4"
-																		strokeWidth={2}
-																	/>
-																</TooltipTrigger>
-																<TooltipContent>Transfer DC credits</TooltipContent>
-															</Tooltip>
+																	</TooltipTrigger>
+																	<TooltipContent>
+																		{org.hasDoconchainApiCredentials
+																			? "View / edit DC API credentials"
+																			: "Paste DC API credentials"}
+																	</TooltipContent>
+																</Tooltip>
+															) : null}
+															{canManageSubOrgLifecycle ? (
+																<>
+																	<Tooltip>
+																		<TooltipTrigger
+																			render={
+																				<Button
+																					type="button"
+																					variant="ghost"
+																					size="icon-sm"
+																					aria-label={`Transfer DocOnChain credits to ${org.name}`}
+																					onClick={() => {
+																						setTransferTarget(org)
+																						setTransferOpen(true)
+																					}}
+																				/>
+																			}
+																		>
+																			<HugeiconsIcon
+																				icon={CreditCardIcon}
+																				className="size-4"
+																				strokeWidth={2}
+																			/>
+																		</TooltipTrigger>
+																		<TooltipContent>Transfer DC credits</TooltipContent>
+																	</Tooltip>
+																</>
+															) : null}
 														</>
 													) : null}
-													<Tooltip>
-														<TooltipTrigger
-															render={
-																<Button
-																	type="button"
-																	variant="ghost"
-																	size="icon-sm"
-																	className="text-muted-foreground hover:text-destructive"
-																	aria-label={`Delete ${org.name}`}
-																	onClick={() => setDeleteTarget(org)}
+													{canManageSubOrgLifecycle ? (
+														<Tooltip>
+															<TooltipTrigger
+																render={
+																	<Button
+																		type="button"
+																		variant="ghost"
+																		size="icon-sm"
+																		className="text-muted-foreground hover:text-destructive"
+																		aria-label={`Delete ${org.name}`}
+																		onClick={() => setDeleteTarget(org)}
+																	/>
+																}
+															>
+																<HugeiconsIcon
+																	icon={Delete02Icon}
+																	className="size-4"
+																	strokeWidth={2}
 																/>
-															}
-														>
-															<HugeiconsIcon
-																icon={Delete02Icon}
-																className="size-4"
-																strokeWidth={2}
-															/>
-														</TooltipTrigger>
-														<TooltipContent>Delete</TooltipContent>
-													</Tooltip>
+															</TooltipTrigger>
+															<TooltipContent>Delete</TooltipContent>
+														</Tooltip>
+													) : null}
 												</div>
 											</TableCell>
 										</TableRow>
@@ -712,13 +740,15 @@ export function AdminSubOrgsContent() {
 				</CardContent>
 			</Card>
 
-			<Dialog
-				open={createOpen}
-				onOpenChange={open => {
-					setCreateOpen(open)
-					if (!open) clearPhotoSelection()
-				}}
-			>
+			{canManageSubOrgLifecycle ? (
+				<>
+					<Dialog
+						open={createOpen}
+						onOpenChange={open => {
+							setCreateOpen(open)
+							if (!open) clearPhotoSelection()
+						}}
+					>
 				<DialogContent className="flex max-h-[min(90dvh,40rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
 					<DialogHeader className="shrink-0 space-y-1.5 border-b px-6 py-4 pr-12 text-left">
 						<DialogTitle>Create sub-organization</DialogTitle>
@@ -944,6 +974,8 @@ export function AdminSubOrgsContent() {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+				</>
+			) : null}
 
 			<Dialog
 				open={memberOpen}
@@ -1133,102 +1165,106 @@ export function AdminSubOrgsContent() {
 				</DialogContent>
 			</Dialog>
 
-			<Dialog
-				open={credsOpen}
-				onOpenChange={open => {
-					setCredsOpen(open)
-					if (!open) {
-						setCredsTarget(null)
-						setRevealCreds(false)
-					}
-				}}
-			>
-				<DialogContent className="sm:max-w-lg">
-					<DialogHeader>
-						<DialogTitle>DocOnChain API credentials</DialogTitle>
-						<DialogDescription>
-							From DocOnChain create-sub-org response (<code>data.client_key</code> /{" "}
-							<code>data.client_secret</code>). Used to mint ENP Bearers for{" "}
-							<strong>{credsTarget?.name}</strong>. Parent org credentials stay in backend env.
-						</DialogDescription>
-					</DialogHeader>
-					<div className="grid gap-3 py-1">
-						<div className="grid gap-1.5">
-							<Label htmlFor="dc-client-key">Client key</Label>
-							<Input
-								id="dc-client-key"
-								type={revealCreds ? "text" : "password"}
-								autoComplete="off"
-								value={credsKey}
-								onChange={e => setCredsKey(e.target.value)}
-								placeholder="U2FsdGVkX1+…"
-								className="font-mono text-xs"
-							/>
+			{canManageDoconchainCredentials ? (
+				<Dialog
+					open={credsOpen}
+					onOpenChange={open => {
+						setCredsOpen(open)
+						if (!open) {
+							setCredsTarget(null)
+							setRevealCreds(false)
+						}
+					}}
+				>
+					<DialogContent className="sm:max-w-lg">
+						<DialogHeader>
+							<DialogTitle>DocOnChain API credentials</DialogTitle>
+							<DialogDescription>
+								From DocOnChain create-sub-org response (<code>data.client_key</code> /{" "}
+								<code>data.client_secret</code>). Used to mint ENP Bearers for{" "}
+								<strong>{credsTarget?.name}</strong>. Parent org credentials stay in backend env.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="grid gap-3 py-1">
+							<div className="grid gap-1.5">
+								<Label htmlFor="dc-client-key">Client key</Label>
+								<Input
+									id="dc-client-key"
+									type={revealCreds ? "text" : "password"}
+									autoComplete="off"
+									value={credsKey}
+									onChange={e => setCredsKey(e.target.value)}
+									placeholder="U2FsdGVkX1+…"
+									className="font-mono text-xs"
+								/>
+							</div>
+							<div className="grid gap-1.5">
+								<Label htmlFor="dc-client-secret">Client secret</Label>
+								<Input
+									id="dc-client-secret"
+									type={revealCreds ? "text" : "password"}
+									autoComplete="off"
+									value={credsSecret}
+									onChange={e => setCredsSecret(e.target.value)}
+									placeholder="••••••••"
+									className="font-mono text-xs"
+								/>
+							</div>
+							<label className="flex items-center gap-2 text-sm">
+								<input
+									type="checkbox"
+									checked={revealCreds}
+									onChange={e => setRevealCreds(e.target.checked)}
+								/>
+								Reveal values
+							</label>
 						</div>
-						<div className="grid gap-1.5">
-							<Label htmlFor="dc-client-secret">Client secret</Label>
-							<Input
-								id="dc-client-secret"
-								type={revealCreds ? "text" : "password"}
-								autoComplete="off"
-								value={credsSecret}
-								onChange={e => setCredsSecret(e.target.value)}
-								placeholder="••••••••"
-								className="font-mono text-xs"
-							/>
-						</div>
-						<label className="flex items-center gap-2 text-sm">
-							<input
-								type="checkbox"
-								checked={revealCreds}
-								onChange={e => setRevealCreds(e.target.checked)}
-							/>
-							Reveal values
-						</label>
-					</div>
-					<DialogFooter>
-						<Button type="button" variant="outline" onClick={() => setCredsOpen(false)}>
-							Cancel
-						</Button>
-						<Button type="button" onClick={() => void onSaveCreds()} disabled={updateOrg.isPending}>
-							{updateOrg.isPending ? "Saving…" : "Save credentials"}
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
+						<DialogFooter>
+							<Button type="button" variant="outline" onClick={() => setCredsOpen(false)}>
+								Cancel
+							</Button>
+							<Button type="button" onClick={() => void onSaveCreds()} disabled={updateOrg.isPending}>
+								{updateOrg.isPending ? "Saving…" : "Save credentials"}
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
+			) : null}
 
-			<AlertDialog
-				open={Boolean(deleteTarget)}
-				onOpenChange={open => {
-					if (!open) setDeleteTarget(null)
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This removes the local sub-organization
-							{deleteTarget?.doconchainSubOrgUuid
-								? " and deletes the linked DocOnChain sub-org (only if it has no members)."
-								: "."}{" "}
-							This cannot be undone.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={softDeleteOrg.isPending}>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							disabled={softDeleteOrg.isPending}
-							onClick={e => {
-								e.preventDefault()
-								void onDelete()
-							}}
-						>
-							{softDeleteOrg.isPending ? "Deleting…" : "Delete"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+			{canManageSubOrgLifecycle ? (
+				<AlertDialog
+					open={Boolean(deleteTarget)}
+					onOpenChange={open => {
+						if (!open) setDeleteTarget(null)
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
+							<AlertDialogDescription>
+								This removes the local sub-organization
+								{deleteTarget?.doconchainSubOrgUuid
+									? " and deletes the linked DocOnChain sub-org (only if it has no members)."
+									: "."}{" "}
+								This cannot be undone.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogCancel disabled={softDeleteOrg.isPending}>Cancel</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={softDeleteOrg.isPending}
+								onClick={e => {
+									e.preventDefault()
+									void onDelete()
+								}}
+							>
+								{softDeleteOrg.isPending ? "Deleting…" : "Delete"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
 		</div>
 	)
 }

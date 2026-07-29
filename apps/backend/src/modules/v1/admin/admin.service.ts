@@ -1414,10 +1414,28 @@ export class AdminService {
 			doconchainClientKey?: string | null
 			doconchainClientSecret?: string | null
 		},
-		actorUserId: string
+		actorUserId: string,
+		actorRole?: string | null
 	) {
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.id)).limit(1)
 		if (!existing || existing.deletedAt) throw new NotFoundException("Sub-organization not found")
+
+		/** Gorriceta admin may only paste/update DocOnChain API credentials. */
+		if (actorRole === "admin") {
+			const touchingLifecycle =
+				input.name !== undefined || input.doconchainSubOrgUuid !== undefined
+			if (touchingLifecycle) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only Super Admin can rename or relink firm sub-organizations",
+				})
+			}
+			if (input.doconchainClientKey === undefined && input.doconchainClientSecret === undefined) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Provide DocOnChain client key and/or secret to update",
+				})
+			}
+		}
+
 		const now = new Date()
 		const patch: Partial<typeof subOrgs.$inferInsert> = { updatedAt: now }
 		if (input.name !== undefined) patch.name = input.name

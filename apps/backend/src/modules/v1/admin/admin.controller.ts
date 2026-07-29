@@ -294,6 +294,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.listSubOrgs)
+	@Roles("admin", "super_admin")
 	async listSubOrgs(@Req() req: Request) {
 		return implement(v1.admin.listSubOrgs).handler(async () => {
 			const scenario = getMockScenario(req)
@@ -304,6 +305,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.createSubOrg)
+	@Roles("super_admin")
 	async createSubOrg(@Session() session: UserSession) {
 		return implement(v1.admin.createSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
@@ -313,15 +315,17 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.updateSubOrg)
-	async updateSubOrg(@Session() session: UserSession) {
+	@Roles("admin", "super_admin")
+	async updateSubOrg(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateSubOrg(input, actorId)
+			return this.service.updateSubOrg(input, actorId, req.qlegalSessionContext?.role)
 		})
 	}
 
 	@Implement(v1.admin.softDeleteSubOrg)
+	@Roles("super_admin")
 	async softDeleteSubOrg(@Session() session: UserSession) {
 		return implement(v1.admin.softDeleteSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
@@ -402,6 +406,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.getDoconchainOrgCredits)
+	@Roles("super_admin")
 	async getDoconchainOrgCredits(@Req() req: Request) {
 		return implement(v1.admin.getDoconchainOrgCredits).handler(async () => {
 			const scenario = getMockScenario(req)
@@ -411,6 +416,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.transferDoconchainCredits)
+	@Roles("super_admin")
 	async transferDoconchainCredits(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.transferDoconchainCredits).handler(async ({ input }) => {
 			const scenario = getMockScenario(req)
@@ -422,6 +428,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.addDoconchainMember)
+	@Roles("admin", "super_admin")
 	async addDoconchainMember(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.addDoconchainMember).handler(async ({ input }) => {
 			const scenario = getMockScenario(req)
@@ -433,6 +440,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.listDoconchainSubOrgMembers)
+	@Roles("admin", "super_admin")
 	async listDoconchainSubOrgMembers(@Req() req: Request) {
 		return implement(v1.admin.listDoconchainSubOrgMembers).handler(async ({ input }) => {
 			const scenario = getMockScenario(req)
@@ -449,6 +457,7 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.moveDoconchainMemberToParent)
+	@Roles("admin", "super_admin")
 	async moveDoconchainMemberToParent(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.moveDoconchainMemberToParent).handler(async ({ input }) => {
 			const scenario = getMockScenario(req)

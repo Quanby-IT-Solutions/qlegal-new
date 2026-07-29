@@ -42,11 +42,12 @@ type SecretaryAdminClient = {
 
 const secretaryAdminClient = orpcClient as unknown as SecretaryAdminClient
 
-export function useAdminUsersQuery() {
+export function useAdminUsersQuery(options?: { enabled?: boolean }) {
 	return useQuery<AdminUser[]>({
 		...api.admin.listUsers.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+		enabled: options?.enabled !== false,
 	})
 }
 
@@ -345,11 +346,12 @@ export function useSoftDeleteAdminSubOrgMutation() {
 	})
 }
 
-export function useDoconchainOrgCreditsQuery() {
+export function useDoconchainOrgCreditsQuery(options?: { enabled?: boolean }) {
 	return useQuery({
 		...api.admin.getDoconchainOrgCredits.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+		enabled: options?.enabled !== false,
 		retry: 1,
 		refetchOnWindowFocus: false,
 	})
