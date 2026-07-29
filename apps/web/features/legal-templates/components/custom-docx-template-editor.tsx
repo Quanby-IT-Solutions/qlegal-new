@@ -100,48 +100,39 @@ function DocumentPreview({
 	const previewLines = renderedText?.split(/\r?\n/) ?? []
 
 	return (
-		<div className="bg-muted/30 rounded-lg border p-4 lg:sticky lg:top-4">
-			<div className="mb-3">
-				<h2 className="text-sm font-semibold">Document preview</h2>
-				<p className="text-muted-foreground mt-1 text-xs">
-					Fill the fields beside this preview, then export the completed DOCX or PDF.
-				</p>
-			</div>
-			<div className="bg-background min-h-[32rem] rounded-md border p-6 shadow-sm">
-				<div className="border-b pb-4 text-center">
-					<div className="text-base font-semibold">{formName}</div>
-					<div className="text-muted-foreground mt-1 text-xs">Uploaded DOCX template</div>
+		<div
+			id="legal-template-print-area"
+			className="min-h-264 w-204 shrink-0 bg-white px-20 py-20 font-serif text-[10pt] leading-relaxed text-black shadow-lg"
+			style={{ fontFamily: "Times New Roman, Times, serif" }}
+		>
+			{isPreviewLoading ? (
+				<p className="text-gray-500">Loading document preview...</p>
+			) : renderedText ? (
+				<div className="space-y-3 whitespace-pre-wrap">
+					{previewLines.map((line, index) => (
+						<p key={index} className="min-h-5 text-justify break-words">
+							{line || "\u00a0"}
+						</p>
+					))}
 				</div>
-				{isPreviewLoading ? (
-					<p className="text-muted-foreground mt-6 text-sm">Loading document preview...</p>
-				) : renderedText ? (
-					<div className="mt-6 space-y-3 text-sm leading-7 whitespace-pre-wrap">
-						{previewLines.map((line, index) => (
-							<p key={index} className="min-h-5 break-words">
-								{line || "\u00a0"}
+			) : fields.length > 0 ? (
+				<div>
+					<div className="mb-6 text-center text-[12pt] font-bold underline">{formName}</div>
+					<div className="space-y-4">
+						{fields.map(field => (
+							<p key={field.id} className="text-justify">
+								<span className="font-bold">{field.label}: </span>
+								<span className="underline">{previewValue(field, values[field.key])}</span>
 							</p>
 						))}
 					</div>
-				) : fields.length > 0 ? (
-					<div className="mt-5 space-y-4">
-						{fields.map(field => (
-							<div key={field.id} className="grid gap-1">
-								<div className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase">
-									{field.label}
-								</div>
-								<div className="border-b pb-1 text-sm break-words">
-									{previewValue(field, values[field.key])}
-								</div>
-							</div>
-						))}
-					</div>
-				) : (
-					<div className="text-muted-foreground mt-6 rounded-md border border-dashed p-4 text-sm">
-						No configured placeholders yet. Upload a DOCX with placeholders such as{" "}
-						<span className="font-mono">{"{{client_name}}"}</span>, then configure its fields.
-					</div>
-				)}
-			</div>
+				</div>
+			) : (
+				<p className="text-gray-500">
+					No configured placeholders yet. Upload a DOCX with placeholders such as{" "}
+					<span className="font-mono">{"{{client_name}}"}</span>, then configure its fields.
+				</p>
+			)}
 		</div>
 	)
 }
@@ -217,8 +208,8 @@ export function CustomDocxTemplateEditor({
 	}
 
 	return (
-		<div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-			<div className="flex flex-wrap items-center gap-3 border-b pb-4">
+		<div className="flex flex-col gap-4">
+			<div className="flex flex-wrap items-center gap-3">
 				{onBack ? (
 					<Button type="button" variant="outline" size="sm" onClick={onBack}>
 						<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
@@ -226,10 +217,7 @@ export function CustomDocxTemplateEditor({
 					</Button>
 				) : null}
 				<div className="min-w-0 flex-1">
-					<h1 className="truncate text-xl font-semibold">{formName}</h1>
-					<p className="text-muted-foreground mt-1 text-sm">
-						Complete the configured document fields.
-					</p>
+					<h1 className="truncate text-sm font-medium">{formName}</h1>
 				</div>
 				<Button
 					type="button"
@@ -251,8 +239,8 @@ export function CustomDocxTemplateEditor({
 				</Button>
 			</div>
 
-			<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
-				<div className="min-w-0">
+			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
+				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
 					{!isFormReady ? (
 						<p className="text-muted-foreground text-sm">Loading form...</p>
 					) : fields.length === 0 ? (
@@ -260,93 +248,113 @@ export function CustomDocxTemplateEditor({
 							No fields have been configured for this template.
 						</p>
 					) : (
-						<div className="grid gap-5 sm:grid-cols-2">
-							{fields.map(field => {
-								const id = `legal-template-${formId}-${field.key}`
-								const value = values[field.key]
+						<div>
+							<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
+								Template Fields
+							</p>
+							<div className="space-y-3">
+								{fields.map(field => {
+									const id = `legal-template-${formId}-${field.key}`
+									const value = values[field.key]
 
-								if (field.type === "checkbox") {
-									return (
-										<div key={field.id} className="space-y-1.5 sm:col-span-2">
-											<div className="flex items-center gap-2">
-												<Checkbox
-													id={id}
-													aria-label={field.label}
-													checked={value === true}
-													onCheckedChange={checked => setValue(field.key, checked === true)}
-												/>
-												<Label htmlFor={id}>
-													{field.label}
-													{field.required ? " (required)" : ""}
-												</Label>
+									if (field.type === "checkbox") {
+										return (
+											<div key={field.id} className="space-y-1.5">
+												<div className="flex items-center gap-2">
+													<Checkbox
+														id={id}
+														aria-label={field.label}
+														checked={value === true}
+														onCheckedChange={checked => setValue(field.key, checked === true)}
+													/>
+													<Label htmlFor={id}>
+														{field.label}
+														{field.required ? " (required)" : ""}
+													</Label>
+												</div>
+												{field.helpText ? (
+													<p className="text-muted-foreground text-xs">{field.helpText}</p>
+												) : null}
 											</div>
+										)
+									}
+
+									return (
+										<div key={field.id} className="space-y-1.5">
+											<Label htmlFor={id}>
+												{field.label}
+												{field.required ? " (required)" : ""}
+											</Label>
+											{field.type === "textarea" ? (
+												<Textarea
+													id={id}
+													value={valueForInput(value)}
+													onChange={event => setValue(field.key, event.target.value)}
+													className="min-h-18 text-sm"
+												/>
+											) : field.type === "select" ? (
+												<Select
+													value={valueForInput(value) || null}
+													onValueChange={nextValue => setValue(field.key, nextValue)}
+												>
+													<SelectTrigger id={id} aria-label={field.label} className="w-full">
+														<SelectValue>{valueForInput(value) || "Select an option"}</SelectValue>
+													</SelectTrigger>
+													<SelectContent>
+														{field.options.map(option => (
+															<SelectItem key={option} value={option}>
+																{option}
+															</SelectItem>
+														))}
+													</SelectContent>
+												</Select>
+											) : (
+												<Input
+													id={id}
+													type={
+														field.type === "date" || field.type === "number" ? field.type : "text"
+													}
+													value={valueForInput(value)}
+													onChange={event => setValue(field.key, event.target.value)}
+													className="h-8 text-sm"
+												/>
+											)}
 											{field.helpText ? (
 												<p className="text-muted-foreground text-xs">{field.helpText}</p>
 											) : null}
 										</div>
 									)
-								}
-
-								return (
-									<div
-										key={field.id}
-										className={
-											field.type === "textarea" ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"
-										}
-									>
-										<Label htmlFor={id}>
-											{field.label}
-											{field.required ? " (required)" : ""}
-										</Label>
-										{field.type === "textarea" ? (
-											<Textarea
-												id={id}
-												value={valueForInput(value)}
-												onChange={event => setValue(field.key, event.target.value)}
-											/>
-										) : field.type === "select" ? (
-											<Select
-												value={valueForInput(value) || null}
-												onValueChange={nextValue => setValue(field.key, nextValue)}
-											>
-												<SelectTrigger id={id} aria-label={field.label} className="w-full">
-													<SelectValue>{valueForInput(value) || "Select an option"}</SelectValue>
-												</SelectTrigger>
-												<SelectContent>
-													{field.options.map(option => (
-														<SelectItem key={option} value={option}>
-															{option}
-														</SelectItem>
-													))}
-												</SelectContent>
-											</Select>
-										) : (
-											<Input
-												id={id}
-												type={
-													field.type === "date" || field.type === "number" ? field.type : "text"
-												}
-												value={valueForInput(value)}
-												onChange={event => setValue(field.key, event.target.value)}
-											/>
-										)}
-										{field.helpText ? (
-											<p className="text-muted-foreground text-xs">{field.helpText}</p>
-										) : null}
-									</div>
-								)
-							})}
+								})}
+							</div>
 						</div>
 					)}
 				</div>
 
-				<DocumentPreview
-					formName={formName}
-					fields={isFormReady ? fields : []}
-					values={values}
-					templateText={preview?.templateText}
-					isPreviewLoading={previewQuery.isLoading}
-				/>
+				<div className="flex-1 overflow-auto">
+					<div className="mb-3 flex items-center gap-2">
+						<span className="text-muted-foreground text-xs">Document Preview</span>
+						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
+					</div>
+					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.75)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-25%",
+							}}
+						>
+							<DocumentPreview
+								formName={formName}
+								fields={isFormReady ? fields : []}
+								values={values}
+								templateText={preview?.templateText}
+								isPreviewLoading={previewQuery.isLoading}
+							/>
+						</div>
+					</div>
+				</div>
 			</div>
 
 			<ExportTemplateDialog

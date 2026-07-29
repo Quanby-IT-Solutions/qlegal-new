@@ -725,7 +725,7 @@ describe("LegalTemplatesHub", () => {
 			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-docx-upload" })
 		)
 		expect(screen.getByRole("heading", { name: "ENP Affidavit of Loss" })).toBeInTheDocument()
-		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getByText("Document Preview")).toBeInTheDocument()
 		expect(screen.getByLabelText(/client name/i)).toBeInTheDocument()
 		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
 		expect(window.open).not.toHaveBeenCalled()
@@ -771,7 +771,7 @@ describe("LegalTemplatesHub", () => {
 			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-docx-upload" })
 		)
 		expect(screen.queryByRole("heading", { name: "ENP Affidavit of Loss" })).not.toBeInTheDocument()
-		expect(screen.queryByText("Document preview")).not.toBeInTheDocument()
+		expect(screen.queryByText(/document preview/i)).not.toBeInTheDocument()
 		expect(getUploadAccessMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "enp-docx-upload" })
 		expect(window.open).toHaveBeenCalledWith(
 			"https://files.example.test/custom-template.pdf",
@@ -1004,7 +1004,7 @@ describe("LegalTemplatesHub", () => {
 			expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
 		)
 		expect(screen.getByRole("heading", { name: "Custom Agreement" })).toBeInTheDocument()
-		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getByText("Document Preview")).toBeInTheDocument()
 		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
 		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
 		expect(window.open).not.toHaveBeenCalled()
@@ -1072,6 +1072,9 @@ describe("LegalTemplatesHub", () => {
 
 		expect(screen.getByText("AFFIDAVIT OF DISCREPANCY")).toBeInTheDocument()
 		expect(screen.getByText(/I, {{client_name}}, after sworn\./)).toBeInTheDocument()
+		expect(screen.getByText("Document Preview")).toBeInTheDocument()
+		expect(screen.getByText("Live")).toBeInTheDocument()
+		expect(document.querySelector("#legal-template-print-area")).toBeInTheDocument()
 
 		await user.type(screen.getByLabelText(/client name/i), "Juan Dela Cruz")
 
@@ -1269,7 +1272,7 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.getByDisplayValue("42")).toHaveAttribute("type", "number")
 		expect(screen.getByRole("checkbox", { name: /confirmed/i })).toBeChecked()
 		expect(screen.getByRole("combobox", { name: /status/i })).toHaveTextContent("Married")
-		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getByText("Document Preview")).toBeInTheDocument()
 		expect(screen.getAllByText("Draft notes")).toHaveLength(2)
 	})
 
