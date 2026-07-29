@@ -25,6 +25,8 @@ import {
 	useUpsertLegalTemplateFormDraftMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
 import { ExportTemplateDialog } from "@/features/legal-templates/components/export-template-dialog"
+import { LegalTemplateReplaceButton } from "@/features/legal-templates/components/legal-template-replace-button"
+import type { TemplateId } from "@/features/legal-templates/types"
 
 type FormValues = Record<string, unknown>
 
@@ -140,10 +142,12 @@ function DocumentPreview({
 export function CustomDocxTemplateEditor({
 	formId,
 	formName,
+	builtInTemplateId,
 	onBack,
 }: {
 	formId: string
 	formName: string
+	builtInTemplateId?: TemplateId
 	onBack?: () => void
 }) {
 	const fieldsQuery = useLegalTemplateFieldsQuery(formId)
@@ -229,6 +233,12 @@ export function CustomDocxTemplateEditor({
 					<HugeiconsIcon icon={FloppyDiskIcon} className="size-4" />
 					{saveDraftMutation.isPending ? "Saving..." : "Save Draft"}
 				</Button>
+				{builtInTemplateId ? (
+					<LegalTemplateReplaceButton
+						builtInTemplateId={builtInTemplateId}
+						templateName={formName}
+					/>
+				) : null}
 				<Button
 					type="button"
 					size="sm"

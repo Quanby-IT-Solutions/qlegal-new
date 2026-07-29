@@ -1183,7 +1183,7 @@ describe("LegalTemplatesHub", () => {
 
 		expect(screen.getByRole("heading", { name: "ENP Affidavit of Loss" })).toBeInTheDocument()
 		expect(screen.getByLabelText(/replacement client name/i)).toBeInTheDocument()
-		expect(screen.queryByRole("button", { name: /replace template/i })).not.toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /replace template/i })).toBeInTheDocument()
 	})
 
 	it("renders every configured field control with hydrated draft values", async () => {

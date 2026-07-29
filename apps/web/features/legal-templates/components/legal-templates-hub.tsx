@@ -199,6 +199,7 @@ export function LegalTemplatesHub() {
 	const [activeCustomTemplate, setActiveCustomTemplate] = React.useState<{
 		formId: string
 		formName: string
+		builtInTemplateId?: TemplateId
 	} | null>(null)
 	const [restoreCandidate, setRestoreCandidate] = React.useState<{
 		formId: string
@@ -299,6 +300,7 @@ export function LegalTemplatesHub() {
 		setActiveCustomTemplate({
 			formId: form.id,
 			formName: form.title,
+			builtInTemplateId: form.templateId,
 		})
 	}
 	const handleBuiltInTemplateOpen = async (templateId: TemplateId) => {
@@ -330,6 +332,7 @@ export function LegalTemplatesHub() {
 			<CustomDocxTemplateEditor
 				formId={activeCustomTemplate.formId}
 				formName={activeCustomTemplate.formName}
+				builtInTemplateId={activeCustomTemplate.builtInTemplateId}
 				onBack={handleBack}
 			/>
 		)
