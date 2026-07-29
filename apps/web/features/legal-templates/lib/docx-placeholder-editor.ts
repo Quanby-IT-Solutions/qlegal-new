@@ -34,14 +34,32 @@ function escapeXml(value: string) {
 		.replaceAll("'", "&apos;")
 }
 
-function createDocumentXml(text: string) {
-	const paragraphs = text
-		.split(/\r?\n/)
-		.map(line => line.trim())
-		.filter(Boolean)
-		.map(line => `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`)
+function appendPlaceholderParagraphs(documentXml: string, text: string) {
+	const sourceKeys = new Set(detectPlaceholderKeys(documentXml))
+	const newKeys = detectPlaceholderKeys(text).filter(key => !sourceKeys.has(key))
+	if (newKeys.length === 0) return documentXml
+
+	const paragraphs = newKeys
+		.map(
+			key =>
+				`<w:p><w:r><w:t xml:space="preserve">${escapeXml(placeholderToken(key))}</w:t></w:r></w:p>`
+		)
 		.join("")
-	return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`
+	const sectionPropertiesStart = documentXml.lastIndexOf("<w:sectPr")
+	if (sectionPropertiesStart >= 0) {
+		return (
+			documentXml.slice(0, sectionPropertiesStart) +
+			paragraphs +
+			documentXml.slice(sectionPropertiesStart)
+		)
+	}
+
+	const bodyEnd = documentXml.lastIndexOf("</w:body>")
+	if (bodyEnd >= 0) {
+		return documentXml.slice(0, bodyEnd) + paragraphs + documentXml.slice(bodyEnd)
+	}
+
+	throw new Error("DOCX source is missing w:body")
 }
 
 export async function createPreparedDocxFile({
@@ -56,7 +74,11 @@ export async function createPreparedDocxFile({
 	if (!zip.file("word/document.xml")) {
 		throw new Error("DOCX source is missing word/document.xml")
 	}
-	zip.file("word/document.xml", createDocumentXml(text))
+	const documentXml = zip.file("word/document.xml")?.asText()
+	if (documentXml === undefined) {
+		throw new Error("DOCX source is missing word/document.xml")
+	}
+	zip.file("word/document.xml", appendPlaceholderParagraphs(documentXml, text))
 	const blob = zip.generate({ type: "blob", mimeType: DOCX_CONTENT_TYPE })
 	const baseName = sourceFile.name.replace(/\.docx$/i, "")
 	return new File([blob], `${baseName}-prepared.docx`, { type: DOCX_CONTENT_TYPE })

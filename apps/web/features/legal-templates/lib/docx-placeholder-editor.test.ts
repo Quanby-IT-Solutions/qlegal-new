@@ -49,7 +49,10 @@ describe("docx-placeholder-editor", () => {
 	it("creates a prepared DOCX file that preserves the source package", async () => {
 		const sourceZip = new PizZip()
 		sourceZip.file("[Content_Types].xml", "content types")
-		sourceZip.file("word/document.xml", "original document")
+		sourceZip.file(
+			"word/document.xml",
+			'<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Original clause</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>'
+		)
 		sourceZip.file("word/styles.xml", "custom-style")
 		const sourceFile = new File(
 			[sourceZip.generate({ type: "blob" })],
@@ -71,8 +74,28 @@ describe("docx-placeholder-editor", () => {
 
 		const preparedZip = new PizZip(await prepared.arrayBuffer())
 		expect(preparedZip.file("word/styles.xml")?.asText()).toBe("custom-style")
-		expect(preparedZip.file("word/document.xml")?.asText()).toContain(
-			"{{client_name}}"
+		const preparedDocument = preparedZip.file("word/document.xml")?.asText() ?? ""
+		expect(preparedDocument).toContain("Original clause")
+		expect(preparedDocument).toContain('<w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>')
+		expect(preparedDocument).toContain("{{client_name}}")
+	})
+
+	it("leaves the source document XML unchanged when there are no new placeholders", async () => {
+		const sourceDocument =
+			'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Original {{client_name}}</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
+		const sourceZip = new PizZip()
+		sourceZip.file("word/document.xml", sourceDocument)
+		const sourceFile = new File([sourceZip.generate({ type: "blob" })], "unchanged.docx", {
+			type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		})
+
+		const prepared = await createPreparedDocxFile({
+			sourceFile,
+			text: "{{client_name}}",
+		})
+
+		expect(new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText()).toBe(
+			sourceDocument
 		)
 	})
 
