@@ -6,11 +6,11 @@ import { useRouter } from "next/navigation"
 import { motion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
-import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
-import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
+import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 interface OAuthCallbackMfaClient {
 	emailMfa: {
@@ -88,14 +88,14 @@ export function OAuthCallbackClient() {
 				animate={{ opacity: 1, scale: 1 }}
 				transition={{ duration: 0.5, ease: "easeOut" }}
 			>
-				<div className="border-border bg-card relative flex size-20 items-center justify-center rounded-2xl border shadow-2xl shadow-[var(--landing-gold)]/10">
+				<div className="border-border bg-card relative flex size-20 items-center justify-center rounded-2xl border shadow-[var(--landing-gold)]/10 shadow-2xl">
 					<Image
 						src={LANDING_BRAND.logoSrc3dLight}
 						alt=""
 						width={40}
 						height={40}
 						priority
-						className="pointer-events-none absolute size-10 opacity-[0.18] light:hidden"
+						className="light:hidden pointer-events-none absolute size-10 opacity-[0.18]"
 						aria-hidden
 					/>
 					<Image
@@ -104,7 +104,7 @@ export function OAuthCallbackClient() {
 						width={40}
 						height={40}
 						priority
-						className="pointer-events-none absolute hidden size-10 opacity-[0.22] light:block"
+						className="light:block pointer-events-none absolute hidden size-10 opacity-[0.22]"
 						aria-hidden
 					/>
 					<motion.svg
