@@ -65,6 +65,31 @@ describe("DocxPlaceholderPrepDialog", () => {
 		})
 	})
 
+	it("shows a side-by-side live preview with highlighted placeholders", async () => {
+		const user = userEvent.setup()
+
+		render(
+			<DocxPlaceholderPrepDialog open file={sourceFile} onPrepared={vi.fn()} onCancel={vi.fn()} />
+		)
+
+		const textarea = (await screen.findByRole("textbox", {
+			name: /document text/i,
+		})) as HTMLTextAreaElement
+		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
+
+		expect(screen.getByRole("heading", { name: /live preview/i })).toBeInTheDocument()
+		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
+
+		await user.type(keyInput, "client_name")
+		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+
+		expect(textarea).toHaveValue("Client:\n{{client_name}}")
+		expect(
+			screen.getByText("{{client_name}}", { selector: "[data-placeholder-token]" })
+		).toBeInTheDocument()
+		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
+	})
+
 	it("inserts at the last textarea selection after focus moves to the key input", async () => {
 		const user = userEvent.setup()
 
