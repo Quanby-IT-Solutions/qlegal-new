@@ -178,23 +178,13 @@ export function Hero({
 					transition={{ duration: 0.7, delay: 0.1 }}
 					className="relative mx-auto hidden aspect-square w-full max-w-[520px] items-center justify-center lg:flex"
 				>
-					<div className="border-primary/20 absolute inset-8 rounded-full border" />
-					<div className="border-primary/30 absolute inset-20 rounded-full border" />
-					{/* subtle red/gold accent ring matching logo swoosh */}
-					<div
-						className="pointer-events-none absolute inset-[4.5rem] rounded-full opacity-40"
-						style={{
-							background:
-								"conic-gradient(from 200deg, transparent 0 55%, var(--brand-gold) 62%, transparent 70%, var(--brand-red) 82%, transparent 92%)",
-							maskImage: "radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px))",
-							WebkitMaskImage:
-								"radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px))",
-						}}
-					/>
+					{/* Continuous orbit rings (solid borders — no gapped conic arcs) */}
+					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />
+					<div className="border-primary/35 absolute inset-20 rounded-full border dark:border-[var(--brand-gold)]/60" />
 					<div className="relative z-10 flex size-56 items-center justify-center">
 						<NotarioPhLogo href={null} size="hero" priority />
 					</div>
-					<div className="absolute inset-0" aria-hidden>
+					<div className="absolute inset-0 z-20" aria-hidden>
 						{orbitItems.map(item => (
 							<motion.div
 								key={item.label}

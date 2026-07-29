@@ -3,6 +3,8 @@
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
+import { useTheme } from "next-themes"
+import { useEffect, useState } from "react"
 
 import { cn } from "@/core/lib/utils"
 
@@ -13,10 +15,15 @@ const sizeMap = {
 	hero: { width: 300, height: 300 },
 } as const
 
+/** Dark-mode lockup (white stroke). Do not use in light mode. */
+const DARK_LOGO = "/notarioph-logo.png?v=2"
+/** Light-mode lockup (correctone, black canvas → transparent). */
+const LIGHT_LOGO = "/notarioph-logo-light.png?v=6"
+
 /**
- * NotarioPH mark for the landing page.
- * Source PNG already includes the navy plate + wordmark on a transparent canvas —
- * do not wrap it in another brand plate (that reads as white-label sticker).
+ * NotarioPH lockup (icon + wordmark + tagline).
+ * Light → `notarioph-logo-light.png` (transparent PNG — black canvas removed)
+ * Dark → `notarioph-logo.png` (outlined variant)
  */
 export function NotarioPhLogo({
 	href = "/" as Route,
@@ -33,13 +40,24 @@ export function NotarioPhLogo({
 	showWordmark?: boolean
 }) {
 	const dims = sizeMap[size]
+	const { resolvedTheme } = useTheme()
+	const [mounted, setMounted] = useState(false)
+
+	useEffect(() => {
+		setMounted(true)
+	}, [])
+
+	const isDark = mounted && resolvedTheme === "dark"
+	const src = isDark ? DARK_LOGO : LIGHT_LOGO
+
 	const image = (
 		<Image
-			src="/notarioph-logo.png"
+			src={src}
 			alt={showWordmark ? "" : "NotarioPH"}
 			width={dims.width}
 			height={dims.height}
 			priority={priority}
+			unoptimized
 			className="object-contain"
 		/>
 	)
