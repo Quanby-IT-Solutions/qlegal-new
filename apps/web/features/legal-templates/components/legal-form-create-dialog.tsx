@@ -155,7 +155,11 @@ export function LegalFormCreateDialog() {
 
 			<Dialog open={open} onOpenChange={handleOpenChange}>
 				<DialogContent className="sm:max-w-lg" showCloseButton={!isSubmitting}>
-					<form onSubmit={handleSubmit} className="grid gap-5">
+					<form
+						aria-label="Create legal form upload"
+						onSubmit={handleSubmit}
+						className="grid gap-5"
+					>
 						<DialogHeader>
 							<DialogTitle>Create New Legal Form</DialogTitle>
 							<DialogDescription>

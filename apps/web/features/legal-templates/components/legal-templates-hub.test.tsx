@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -313,11 +313,11 @@ describe("LegalTemplatesHub", () => {
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
 		const prepDialog = await screen.findByRole("dialog", { name: /prepare docx placeholders/i })
 		await user.click(within(prepDialog).getByRole("button", { name: /cancel/i }))
-		const submitButton = within(
-			screen.getByRole("dialog", { name: /replace template/i })
-		).getByRole("button", { name: /^replace template$/i })
-		expect(submitButton).toBeDisabled()
-		await user.click(submitButton)
+		const form = within(screen.getByRole("dialog", { name: /replace template/i })).getByRole(
+			"form",
+			{ name: /replace template upload/i }
+		)
+		fireEvent.submit(form)
 
 		expect(uploadLegalTemplateFileMock).not.toHaveBeenCalled()
 	})
@@ -463,11 +463,11 @@ describe("LegalTemplatesHub", () => {
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
 		const prepDialog = await screen.findByRole("dialog", { name: /prepare docx placeholders/i })
 		await user.click(within(prepDialog).getByRole("button", { name: /cancel/i }))
-		const submitButton = within(
-			screen.getByRole("dialog", { name: /create new legal form/i })
-		).getByRole("button", { name: /create and configure/i })
-		expect(submitButton).toBeDisabled()
-		await user.click(submitButton)
+		const form = within(screen.getByRole("dialog", { name: /create new legal form/i })).getByRole(
+			"form",
+			{ name: /create legal form upload/i }
+		)
+		fireEvent.submit(form)
 
 		expect(uploadLegalTemplateFileMock).not.toHaveBeenCalled()
 	})

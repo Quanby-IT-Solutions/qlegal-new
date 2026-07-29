@@ -163,7 +163,7 @@ export function LegalTemplateReplaceButton({
 
 			<Dialog open={open} onOpenChange={handleOpenChange}>
 				<DialogContent className="sm:max-w-lg" showCloseButton={!isSubmitting}>
-					<form onSubmit={handleSubmit} className="grid gap-5">
+					<form aria-label="Replace template upload" onSubmit={handleSubmit} className="grid gap-5">
 						<DialogHeader>
 							<DialogTitle>Replace Template</DialogTitle>
 							<DialogDescription>
