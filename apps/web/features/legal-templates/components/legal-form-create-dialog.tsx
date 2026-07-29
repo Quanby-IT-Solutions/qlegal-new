@@ -22,6 +22,7 @@ import {
 	useCreateCustomLegalTemplateFormMutation,
 	useValidateLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
+import { DocxPlaceholderPrepDialog } from "@/features/legal-templates/components/docx-placeholder-prep-dialog"
 import { LegalTemplateFieldConfigDialog } from "@/features/legal-templates/components/legal-template-field-config-dialog"
 
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -45,7 +46,9 @@ export function LegalFormCreateDialog() {
 	const [open, setOpen] = React.useState(false)
 	const [title, setTitle] = React.useState("")
 	const [description, setDescription] = React.useState("")
-	const [file, setFile] = React.useState<File | null>(null)
+	const [sourceFile, setSourceFile] = React.useState<File | null>(null)
+	const [preparedFile, setPreparedFile] = React.useState<File | null>(null)
+	const [prepOpen, setPrepOpen] = React.useState(false)
 	const [validationError, setValidationError] = React.useState<string | null>(null)
 	const [fieldConfig, setFieldConfig] = React.useState<{
 		formId: string
@@ -72,7 +75,9 @@ export function LegalFormCreateDialog() {
 	function resetForm() {
 		setTitle("")
 		setDescription("")
-		setFile(null)
+		setSourceFile(null)
+		setPreparedFile(null)
+		setPrepOpen(false)
 		setValidationError(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
@@ -90,27 +95,31 @@ export function LegalFormCreateDialog() {
 			toast.error("Enter a legal form name.")
 			return
 		}
-		if (!file) {
+		if (!sourceFile) {
 			toast.error("Choose a DOCX template file.")
 			return
 		}
-		if (!isDocxFile(file)) {
+		if (!isDocxFile(sourceFile)) {
 			const message = "Fillable custom forms require a DOCX template file."
 			setValidationError(message)
 			toast.error(message)
 			return
 		}
+		if (!preparedFile) {
+			toast.error("Prepare the DOCX placeholders before uploading.")
+			return
+		}
 
 		setValidationError(null)
 		try {
-			const { fileObjectId } = await uploadLegalTemplateFile(file)
+			const { fileObjectId } = await uploadLegalTemplateFile(preparedFile)
 			const form = await createCustomForm.mutateAsync({
 				title: trimmedTitle,
 				description: trimmedDescription || null,
 				fileObjectId,
-				fileName: file.name,
-				contentType: DOCX_CONTENT_TYPE,
-				sizeBytes: file.size,
+				fileName: preparedFile.name,
+				contentType: preparedFile.type,
+				sizeBytes: preparedFile.size,
 			})
 			const uploadId = form.upload?.id
 			if (!uploadId) throw new Error("Custom form upload was not registered.")
@@ -188,7 +197,9 @@ export function LegalFormCreateDialog() {
 									disabled={isSubmitting}
 									onChange={event => {
 										const selectedFile = event.target.files?.[0] ?? null
-										setFile(selectedFile)
+										setSourceFile(selectedFile)
+										setPreparedFile(null)
+										setPrepOpen(Boolean(selectedFile && isDocxFile(selectedFile)))
 										setValidationError(
 											selectedFile && !isDocxFile(selectedFile)
 												? "Fillable custom forms require a DOCX template file."
@@ -197,7 +208,7 @@ export function LegalFormCreateDialog() {
 									}}
 								/>
 								<p className="text-muted-foreground text-xs">
-									{file ? file.name : "No DOCX file selected"}
+									{preparedFile?.name ?? sourceFile?.name ?? "No DOCX file selected"}
 								</p>
 							</div>
 						</div>
@@ -217,7 +228,7 @@ export function LegalFormCreateDialog() {
 							>
 								Cancel
 							</Button>
-							<Button type="submit" disabled={isSubmitting || !title.trim() || !file}>
+							<Button type="submit" disabled={isSubmitting || !title.trim() || !preparedFile}>
 								<HugeiconsIcon icon={Upload04Icon} className="size-4" />
 								{isSubmitting ? "Validating..." : "Create and Configure"}
 							</Button>
@@ -225,6 +236,16 @@ export function LegalFormCreateDialog() {
 					</form>
 				</DialogContent>
 			</Dialog>
+
+			<DocxPlaceholderPrepDialog
+				open={prepOpen}
+				file={sourceFile}
+				onPrepared={file => {
+					setPreparedFile(file)
+					setPrepOpen(false)
+				}}
+				onCancel={() => setPrepOpen(false)}
+			/>
 
 			<LegalTemplateFieldConfigDialog
 				open={fieldConfig !== null}

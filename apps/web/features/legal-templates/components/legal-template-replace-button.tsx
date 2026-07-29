@@ -22,6 +22,7 @@ import {
 	useRegisterLegalTemplateUploadMutation,
 	useValidateLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
+import { DocxPlaceholderPrepDialog } from "@/features/legal-templates/components/docx-placeholder-prep-dialog"
 import { LegalTemplateFieldConfigDialog } from "@/features/legal-templates/components/legal-template-field-config-dialog"
 import type { TemplateId } from "@/features/legal-templates/types"
 
@@ -51,7 +52,9 @@ export function LegalTemplateReplaceButton({
 	templateName: string
 }) {
 	const [open, setOpen] = React.useState(false)
-	const [file, setFile] = React.useState<File | null>(null)
+	const [sourceFile, setSourceFile] = React.useState<File | null>(null)
+	const [preparedFile, setPreparedFile] = React.useState<File | null>(null)
+	const [prepOpen, setPrepOpen] = React.useState(false)
 	const [validationError, setValidationError] = React.useState<string | null>(null)
 	const [isUploading, setIsUploading] = React.useState(false)
 	const [fieldConfig, setFieldConfig] = React.useState<{
@@ -80,7 +83,9 @@ export function LegalTemplateReplaceButton({
 	const isEnp = profileQuery.data?.role === "enp"
 
 	function resetForm() {
-		setFile(null)
+		setSourceFile(null)
+		setPreparedFile(null)
+		setPrepOpen(false)
 		setValidationError(null)
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
@@ -92,28 +97,32 @@ export function LegalTemplateReplaceButton({
 
 	async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
-		if (!file) {
+		if (!sourceFile) {
 			toast.error("Choose a DOCX template file.")
 			return
 		}
-		if (!isDocxFile(file)) {
+		if (!isDocxFile(sourceFile)) {
 			const message = "Fillable replacement templates require a DOCX template file."
 			setValidationError(message)
 			toast.error(message)
+			return
+		}
+		if (!preparedFile) {
+			toast.error("Prepare the DOCX placeholders before uploading.")
 			return
 		}
 
 		setValidationError(null)
 		setIsUploading(true)
 		try {
-			const { fileObjectId } = await uploadLegalTemplateFile(file)
+			const { fileObjectId } = await uploadLegalTemplateFile(preparedFile)
 			const form = await registerUpload.mutateAsync({
 				templateId: builtInTemplateId,
 				title: templateName,
 				fileObjectId,
-				fileName: file.name,
-				contentType: DOCX_CONTENT_TYPE,
-				sizeBytes: file.size,
+				fileName: preparedFile.name,
+				contentType: preparedFile.type,
+				sizeBytes: preparedFile.size,
 				activateAfterValidation: true,
 			})
 			const uploadId = form.upload?.id
@@ -172,12 +181,24 @@ export function LegalTemplateReplaceButton({
 								type="file"
 								accept={DOCX_ACCEPT}
 								disabled={isSubmitting}
-								onChange={event => setFile(event.target.files?.[0] ?? null)}
+								onChange={event => {
+									const selectedFile = event.target.files?.[0] ?? null
+									setSourceFile(selectedFile)
+									setPreparedFile(null)
+									setPrepOpen(Boolean(selectedFile && isDocxFile(selectedFile)))
+									setValidationError(
+										selectedFile && !isDocxFile(selectedFile)
+											? "Fillable replacement templates require a DOCX template file."
+											: null
+									)
+								}}
 							/>
 							<p className="text-muted-foreground text-xs">
-								{file ? file.name : "No file selected"}
+								{preparedFile?.name ?? sourceFile?.name ?? "No file selected"}
 							</p>
-							{validationError ? <p className="text-destructive text-xs">{validationError}</p> : null}
+							{validationError ? (
+								<p className="text-destructive text-xs">{validationError}</p>
+							) : null}
 						</div>
 
 						<DialogFooter>
@@ -189,7 +210,7 @@ export function LegalTemplateReplaceButton({
 							>
 								Cancel
 							</Button>
-							<Button type="submit" disabled={isSubmitting || !file}>
+							<Button type="submit" disabled={isSubmitting || !preparedFile}>
 								<HugeiconsIcon icon={Upload04Icon} className="size-4" />
 								{isSubmitting ? "Uploading..." : "Replace template"}
 							</Button>
@@ -197,6 +218,16 @@ export function LegalTemplateReplaceButton({
 					</form>
 				</DialogContent>
 			</Dialog>
+
+			<DocxPlaceholderPrepDialog
+				open={prepOpen}
+				file={sourceFile}
+				onPrepared={file => {
+					setPreparedFile(file)
+					setPrepOpen(false)
+				}}
+				onCancel={() => setPrepOpen(false)}
+			/>
 
 			<LegalTemplateFieldConfigDialog
 				open={fieldConfig !== null}

@@ -19,6 +19,8 @@ const uploadLegalTemplateFileMock = vi.fn()
 const exportCustomLegalTemplateMock = vi.fn()
 const useLegalTemplateFieldsQueryMock = vi.fn()
 const useLegalTemplateFormDraftQueryMock = vi.fn()
+const extractDocxTextMock = vi.fn()
+const createPreparedDocxFileMock = vi.fn()
 
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -63,6 +65,17 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/legal-templates/lib/docx-placeholder-editor", () => ({
+	createPreparedDocxFile: (...args: unknown[]) => createPreparedDocxFileMock(...args),
+	detectPlaceholderKeys: (text: string) => {
+		const keys = [...text.matchAll(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g)].map(match => match[1])
+		return [...new Set(keys.filter((key): key is string => Boolean(key)))]
+	},
+	extractDocxText: (...args: unknown[]) => extractDocxTextMock(...args),
+	isValidPlaceholderKey: (key: string) => /^[a-zA-Z][a-zA-Z0-9_]*$/.test(key.trim()),
+	placeholderToken: (key: string) => `{{${key.trim()}}}`,
+}))
+
 describe("LegalTemplatesHub", () => {
 	beforeEach(() => {
 		useAuthProfileMeQueryMock.mockReset()
@@ -78,6 +91,8 @@ describe("LegalTemplatesHub", () => {
 		exportCustomLegalTemplateMock.mockReset()
 		useLegalTemplateFieldsQueryMock.mockReset()
 		useLegalTemplateFormDraftQueryMock.mockReset()
+		extractDocxTextMock.mockReset()
+		createPreparedDocxFileMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: undefined,
 			isPending: false,
@@ -92,6 +107,14 @@ describe("LegalTemplatesHub", () => {
 			isLoading: false,
 			isSuccess: true,
 		})
+		extractDocxTextMock.mockResolvedValue("Client:")
+		createPreparedDocxFileMock.mockImplementation(({ sourceFile }: { sourceFile: File }) =>
+			Promise.resolve(
+				new File(["prepared"], sourceFile.name.replace(/\.docx$/i, "-prepared.docx"), {
+					type: DOCX_CONTENT_TYPE,
+				})
+			)
+		)
 		vi.stubGlobal(
 			"open",
 			vi.fn(() => ({}))
@@ -123,6 +146,18 @@ describe("LegalTemplatesHub", () => {
 			<QueryClientProvider client={queryClient}>
 				<CustomDocxTemplateEditor formId="form-1" formName="Custom Agreement" />
 			</QueryClientProvider>
+		)
+	}
+
+	async function prepareDocx(user: ReturnType<typeof userEvent.setup>) {
+		const prepDialog = await screen.findByRole("dialog", { name: /prepare docx placeholders/i })
+		await user.type(within(prepDialog).getByLabelText(/placeholder key/i), "client_name")
+		await user.click(within(prepDialog).getByRole("button", { name: /insert placeholder/i }))
+		await user.click(within(prepDialog).getByRole("button", { name: /use prepared docx/i }))
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("dialog", { name: /prepare docx placeholders/i })
+			).not.toBeInTheDocument()
 		)
 	}
 
@@ -213,7 +248,7 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.queryByRole("button", { name: /replace template/i })).not.toBeInTheDocument()
 	})
 
-	it("registers and configures a validated DOCX built-in replacement", async () => {
+	it("uploads the prepared DOCX for a validated built-in replacement", async () => {
 		const user = userEvent.setup()
 		const templateFile = new File(["template"], "affidavit-of-loss.docx", {
 			type: DOCX_CONTENT_TYPE,
@@ -237,20 +272,54 @@ describe("LegalTemplatesHub", () => {
 		await user.click(screen.getByRole("button", { name: /replace template/i }))
 		const dialog = screen.getByRole("dialog")
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
-		await user.click(within(dialog).getByRole("button", { name: /^replace template$/i }))
+		await prepareDocx(user)
+		await user.click(
+			within(screen.getByRole("dialog", { name: /replace template/i })).getByRole("button", {
+				name: /^replace template$/i,
+			})
+		)
 
 		expect(await screen.findByText("Configure Form Fields")).toBeInTheDocument()
+		expect(uploadLegalTemplateFileMock).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "affidavit-of-loss-prepared.docx" })
+		)
 		expect(registerUploadMutateAsyncMock).toHaveBeenCalledWith({
 			templateId: "affidavit-of-loss",
 			title: "Affidavit of Loss",
 			fileObjectId: "replacement-file-object",
-			fileName: "affidavit-of-loss.docx",
+			fileName: "affidavit-of-loss-prepared.docx",
 			contentType: DOCX_CONTENT_TYPE,
 			sizeBytes: templateFile.size,
 			activateAfterValidation: true,
 		})
 		expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "replacement-upload" })
 		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
+	})
+
+	it("does not upload a replacement DOCX before it is prepared", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "affidavit-of-loss.docx", {
+			type: DOCX_CONTENT_TYPE,
+		})
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /^open affidavit of loss$/i }))
+		await user.click(screen.getByRole("button", { name: /replace template/i }))
+		const dialog = screen.getByRole("dialog", { name: /replace template/i })
+		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
+		const prepDialog = await screen.findByRole("dialog", { name: /prepare docx placeholders/i })
+		await user.click(within(prepDialog).getByRole("button", { name: /cancel/i }))
+		const submitButton = within(
+			screen.getByRole("dialog", { name: /replace template/i })
+		).getByRole("button", { name: /^replace template$/i })
+		expect(submitButton).toBeDisabled()
+		await user.click(submitButton)
+
+		expect(uploadLegalTemplateFileMock).not.toHaveBeenCalled()
 	})
 
 	it("rejects a DOCX-named replacement with an explicit non-DOCX MIME type", async () => {
@@ -303,9 +372,13 @@ describe("LegalTemplatesHub", () => {
 		await user.click(screen.getByRole("button", { name: /replace template/i }))
 		const dialog = screen.getByRole("dialog")
 		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
-		await user.click(within(dialog).getByRole("button", { name: /^replace template$/i }))
+		await prepareDocx(user)
+		const replacementDialog = screen.getByRole("dialog", { name: /replace template/i })
+		await user.click(within(replacementDialog).getByRole("button", { name: /^replace template$/i }))
 
-		expect(await within(dialog).findByText(/No fillable placeholders found/i)).toBeInTheDocument()
+		expect(
+			await within(replacementDialog).findByText(/No fillable placeholders found/i)
+		).toBeInTheDocument()
 		expect(screen.queryByText("Configure Form Fields")).not.toBeInTheDocument()
 	})
 
@@ -340,7 +413,7 @@ describe("LegalTemplatesHub", () => {
 		)
 	})
 
-	it("opens field configuration with detected fields after a DOCX custom form upload validates", async () => {
+	it("uploads the prepared DOCX after a custom form upload validates", async () => {
 		const user = userEvent.setup()
 		const templateFile = new File(["template"], "client-intake.docx", {
 			type: DOCX_CONTENT_TYPE,
@@ -363,12 +436,40 @@ describe("LegalTemplatesHub", () => {
 		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
 		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
 		await user.upload(screen.getByLabelText(/docx template/i), templateFile)
+		await prepareDocx(user)
 		await user.click(screen.getByRole("button", { name: /create and configure/i }))
 
 		expect(await screen.findByText("Configure Form Fields")).toBeInTheDocument()
+		expect(uploadLegalTemplateFileMock).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "client-intake-prepared.docx" })
+		)
 		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
 		expect(screen.getByText("{{marital_status}}")).toBeInTheDocument()
 		expect(validateUploadMutateAsyncMock).toHaveBeenCalledWith({ uploadId: "custom-upload" })
+	})
+
+	it("does not upload a custom form DOCX before it is prepared", async () => {
+		const user = userEvent.setup()
+		const templateFile = new File(["template"], "client-intake.docx", { type: DOCX_CONTENT_TYPE })
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
+		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
+		const dialog = screen.getByRole("dialog", { name: /create new legal form/i })
+		await user.upload(within(dialog).getByLabelText(/docx template/i), templateFile)
+		const prepDialog = await screen.findByRole("dialog", { name: /prepare docx placeholders/i })
+		await user.click(within(prepDialog).getByRole("button", { name: /cancel/i }))
+		const submitButton = within(
+			screen.getByRole("dialog", { name: /create new legal form/i })
+		).getByRole("button", { name: /create and configure/i })
+		expect(submitButton).toBeDisabled()
+		await user.click(submitButton)
+
+		expect(uploadLegalTemplateFileMock).not.toHaveBeenCalled()
 	})
 
 	it("keeps the create dialog open when DOCX validation rejects the uploaded template", async () => {
@@ -394,6 +495,7 @@ describe("LegalTemplatesHub", () => {
 		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
 		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
 		await user.upload(screen.getByLabelText(/docx template/i), templateFile)
+		await prepareDocx(user)
 		await user.click(screen.getByRole("button", { name: /create and configure/i }))
 
 		expect(await screen.findByRole("alert")).toHaveTextContent(/No fillable placeholders found/i)
@@ -423,6 +525,7 @@ describe("LegalTemplatesHub", () => {
 		await user.click(screen.getByRole("button", { name: /create new legal form/i }))
 		await user.type(screen.getByLabelText(/form name/i), "Client Intake Affidavit")
 		await user.upload(screen.getByLabelText(/docx template/i), templateFile)
+		await prepareDocx(user)
 		await user.click(screen.getByRole("button", { name: /create and configure/i }))
 		await screen.findByText("Configure Form Fields")
 		await user.click(screen.getByLabelText(/type/i))
