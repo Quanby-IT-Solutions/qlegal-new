@@ -1,8 +1,8 @@
 /**
  * Gorriceta white-label theme tokens.
- * Kept in a dedicated file and imported into `@layer base` so Turbopack/Tailwind
- * cannot drop these selectors (they were missing from the compiled CSS bundle,
- * leaving only the default Quanby purple tokens).
+ * Imported from `globals.css` without `layer(base)` — Turbopack/Tailwind drops
+ * `@import "./gorriceta-theme.css" layer(base)` from the compiled bundle, which
+ * leaves only the default Quanby purple tokens on the landing page.
  */
 
 .admin-quanby {
