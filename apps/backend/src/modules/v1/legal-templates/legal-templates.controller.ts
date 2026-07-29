@@ -131,6 +131,13 @@ export class LegalTemplatesController {
 		})
 	}
 
+	@Implement(v1.legalTemplates.getFormPreview)
+	async getFormPreview(@Session() session: UserSession) {
+		return implement(v1.legalTemplates.getFormPreview).handler(async ({ input, context }) => {
+			return this.service.getFormPreview(input, resolveQlegalContext(context, session))
+		})
+	}
+
 	@Implement(v1.legalTemplates.upsertFormDraft)
 	async upsertFormDraft(@Session() session: UserSession) {
 		return implement(v1.legalTemplates.upsertFormDraft).handler(async ({ input, context }) => {

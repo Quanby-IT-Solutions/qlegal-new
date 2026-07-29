@@ -162,6 +162,13 @@ export function useLegalTemplateFormDraftQuery(formId: string | null) {
 	})
 }
 
+export function useLegalTemplateFormPreviewQuery(formId: string | null) {
+	return useQuery({
+		...api.legalTemplates.getFormPreview.queryOptions({ input: { formId: formId ?? "" } }),
+		enabled: Boolean(formId),
+	})
+}
+
 export function useUpsertLegalTemplateFormDraftMutation() {
 	const queryClient = useQueryClient()
 	return useMutation(

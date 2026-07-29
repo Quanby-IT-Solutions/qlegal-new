@@ -7,12 +7,13 @@ import {
 	DeleteLegalTemplateUploadResultSchema,
 	GetDraftInputSchema,
 	GetLegalTemplateUploadAccessInputSchema,
-	LegalTemplateDraftSchema,
 	LegalTemplateDraftByFormIdSchema,
+	LegalTemplateDraftSchema,
 	LegalTemplateFieldSchema,
 	LegalTemplateFieldsUpsertRequestSchema,
-	LegalTemplateFormSchema,
 	LegalTemplateFormDraftSchema,
+	LegalTemplateFormPreviewSchema,
+	LegalTemplateFormSchema,
 	LegalTemplateUploadAccessSchema,
 	LegalTemplateUpsertFormDraftSchema,
 	LegalTemplateValidateUploadRequestSchema,
@@ -112,6 +113,16 @@ export const legalTemplatesContract = {
 		})
 		.input(LegalTemplateDraftByFormIdSchema)
 		.output(LegalTemplateFormDraftSchema),
+
+	getFormPreview: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/forms/{formId}/preview",
+			summary: "Get custom legal form preview text",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateDraftByFormIdSchema)
+		.output(LegalTemplateFormPreviewSchema),
 
 	upsertFormDraft: oc
 		.route({

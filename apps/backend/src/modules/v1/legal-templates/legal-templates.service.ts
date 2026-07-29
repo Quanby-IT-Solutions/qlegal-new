@@ -25,6 +25,7 @@ import { FilesService } from "@/modules/v1/files/files.service"
 import { DocumentConversionService } from "./document-conversion.service"
 import {
 	extractDocxPlaceholderKeys,
+	extractDocxPreviewText,
 	isDocxMimeType,
 	renderDocxTemplate,
 } from "./docx-template-utils"
@@ -965,6 +966,25 @@ export class LegalTemplatesService {
 			formId: input.formId,
 			draftData: draft?.draftData ?? {},
 			updatedAt: draft ? iso(draft.updatedAt) : null,
+		}
+	}
+
+	async getFormPreview(
+		input: V1Inputs["legalTemplates"]["getFormPreview"],
+		ctx: QlegalSessionContext
+	): Promise<V1Outputs["legalTemplates"]["getFormPreview"]> {
+		await this.assertEnp(ctx.userId)
+		await this.getOwnedForm({ userId: ctx.userId, formId: input.formId })
+		const upload = await this.getOwnedActiveUpload(ctx.userId, input.formId)
+		if (upload.templateFormat !== "docx") {
+			throw new BadRequestException("Legal template preview requires a DOCX template")
+		}
+
+		return {
+			formId: input.formId,
+			templateText: extractDocxPreviewText(
+				await this.filesService.readStoredFileBuffer(upload.fileObjectId)
+			),
 		}
 	}
 

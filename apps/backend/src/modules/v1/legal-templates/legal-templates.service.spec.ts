@@ -46,6 +46,7 @@ jest.mock("@repo/db/schema", () => {
 
 jest.mock("./docx-template-utils", () => ({
 	extractDocxPlaceholderKeys: jest.fn(),
+	extractDocxPreviewText: jest.fn(),
 	isDocxMimeType: jest.fn(),
 	renderDocxTemplate: jest.fn(),
 }))
@@ -381,7 +382,9 @@ describe("LegalTemplatesService", () => {
 	it("keeps the prior built-in upload active while a fillable replacement is pending validation", async () => {
 		const form = makeForm()
 		const upload = makeUpload({ id: "pending-upload", isActive: false })
-		const file = makeFile({ mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" })
+		const file = makeFile({
+			mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		})
 		const { isDocxMimeType } = jest.requireMock("./docx-template-utils") as {
 			isDocxMimeType: jest.Mock
 		}
@@ -463,6 +466,30 @@ describe("LegalTemplatesService", () => {
 		})
 		expect(filesService.getSignedDownloadUrlById).toHaveBeenCalledWith("file-id", 600)
 		jest.useRealTimers()
+	})
+
+	it("returns extracted DOCX preview text for an owned active template form", async () => {
+		const { extractDocxPreviewText } = jest.requireMock("./docx-template-utils") as {
+			extractDocxPreviewText: jest.Mock
+		}
+		enqueueSelectLimit([{ userId: "enp-a" }])
+		enqueueSelectLimit([makeForm()])
+		enqueueSelectLimit([
+			makeUpload({
+				templateFormat: "docx",
+				validationStatus: "valid",
+			}),
+		])
+		filesService.readStoredFileBuffer.mockResolvedValue(Buffer.from("docx"))
+		extractDocxPreviewText.mockReturnValue("AFFIDAVIT OF DISCREPANCY\nI, {{client_name}}")
+
+		await expect(
+			service.getFormPreview({ formId: "form-id" }, createEnpContext("enp-a"))
+		).resolves.toEqual({
+			formId: "form-id",
+			templateText: "AFFIDAVIT OF DISCREPANCY\nI, {{client_name}}",
+		})
+		expect(filesService.readStoredFileBuffer).toHaveBeenCalledWith("file-id")
 	})
 
 	it("rejects upload access for a non-owned form", async () => {
@@ -667,7 +694,10 @@ describe("LegalTemplatesService", () => {
 
 		await expect(
 			service.validateUpload({ uploadId: "pending-upload" }, createEnpContext("enp-1"))
-		).resolves.toMatchObject({ validationStatus: "valid", detectedPlaceholderKeys: ["client_name"] })
+		).resolves.toMatchObject({
+			validationStatus: "valid",
+			detectedPlaceholderKeys: ["client_name"],
+		})
 
 		expect(mockDb.update).toHaveBeenCalledTimes(3)
 		expect(mockDb.update.mock.results[1]?.value.set).toHaveBeenCalledWith(
@@ -1039,7 +1069,10 @@ describe("LegalTemplatesService", () => {
 	})
 
 	it.each([
-		["validation", () => service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1"))],
+		[
+			"validation",
+			() => service.validateUpload({ uploadId: "upload-1" }, createEnpContext("enp-1")),
+		],
 		["field listing", () => service.listFields({ formId: "form-1" }, createEnpContext("enp-1"))],
 		[
 			"field updates",

@@ -34,8 +34,17 @@ function collectPlaceholderKeys(text: string, keys: Set<string>): void {
 	}
 }
 
+function decodeXmlText(text: string): string {
+	return text
+		.replaceAll("&lt;", "<")
+		.replaceAll("&gt;", ">")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&apos;", "'")
+		.replaceAll("&amp;", "&")
+}
+
 function extractWordText(xml: string): string {
-	return [...xml.matchAll(WORD_TEXT_PATTERN)].map(match => match[1] ?? "").join("")
+	return [...xml.matchAll(WORD_TEXT_PATTERN)].map(match => decodeXmlText(match[1] ?? "")).join("")
 }
 
 function extractPlaceholdersFromWordXml(xml: string, keys: Set<string>): void {
@@ -87,6 +96,30 @@ export function extractDocxPlaceholderKeys(buffer: Buffer): string[] {
 		}
 
 		return [...keys]
+	} catch (error) {
+		if (error instanceof Error && error.message.startsWith("DOCX template")) throw error
+		throw new Error("Invalid DOCX template")
+	}
+}
+
+export function extractDocxPreviewText(buffer: Buffer): string {
+	try {
+		if (buffer.length > MAX_DOCX_ARCHIVE_BYTES) {
+			throw new Error("DOCX template archive is too large")
+		}
+		const zip = new PizZip(buffer)
+		const fileNames = Object.keys(zip.files)
+		if (fileNames.length > MAX_DOCX_ARCHIVE_ENTRIES) {
+			throw new Error("DOCX template contains too many archive entries")
+		}
+		const documentFile = zip.file("word/document.xml") as PizZipFileWithSize | null
+		if (!documentFile) throw new Error("DOCX template document body is missing")
+		assertWordXmlPartSize(documentFile, 0)
+
+		const paragraphs = [...documentFile.asText().matchAll(WORD_PARAGRAPH_PATTERN)]
+			.map(paragraph => extractWordText(paragraph[1] ?? "").trim())
+			.filter(Boolean)
+		return paragraphs.join("\n")
 	} catch (error) {
 		if (error instanceof Error && error.message.startsWith("DOCX template")) throw error
 		throw new Error("Invalid DOCX template")

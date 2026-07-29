@@ -19,6 +19,7 @@ const uploadLegalTemplateFileMock = vi.fn()
 const exportCustomLegalTemplateMock = vi.fn()
 const useLegalTemplateFieldsQueryMock = vi.fn()
 const useLegalTemplateFormDraftQueryMock = vi.fn()
+const useLegalTemplateFormPreviewQueryMock = vi.fn()
 const extractDocxTextMock = vi.fn()
 const createPreparedDocxFileMock = vi.fn()
 
@@ -38,6 +39,8 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 	useLegalTemplateFieldsQuery: (...args: unknown[]) => useLegalTemplateFieldsQueryMock(...args),
 	useLegalTemplateFormDraftQuery: (...args: unknown[]) =>
 		useLegalTemplateFormDraftQueryMock(...args),
+	useLegalTemplateFormPreviewQuery: (...args: unknown[]) =>
+		useLegalTemplateFormPreviewQueryMock(...args),
 	useLegalTemplateFormsQuery: () => useLegalTemplateFormsQueryMock(),
 	useUpsertLegalTemplateFieldsMutation: () => ({
 		isPending: false,
@@ -91,6 +94,7 @@ describe("LegalTemplatesHub", () => {
 		exportCustomLegalTemplateMock.mockReset()
 		useLegalTemplateFieldsQueryMock.mockReset()
 		useLegalTemplateFormDraftQueryMock.mockReset()
+		useLegalTemplateFormPreviewQueryMock.mockReset()
 		extractDocxTextMock.mockReset()
 		createPreparedDocxFileMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReturnValue({
@@ -104,6 +108,11 @@ describe("LegalTemplatesHub", () => {
 		useLegalTemplateFieldsQueryMock.mockReturnValue({ data: [], isLoading: false })
 		useLegalTemplateFormDraftQueryMock.mockReturnValue({
 			data: { formId: "form-1", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormPreviewQueryMock.mockReturnValue({
+			data: null,
 			isLoading: false,
 			isSuccess: true,
 		})
@@ -597,7 +606,7 @@ describe("LegalTemplatesHub", () => {
 					id: "form-affidavit-of-loss",
 					templateId: "affidavit-of-loss",
 					source: "enp_upload",
-					title: "Affidavit of Loss",
+					title: "Custom Affidavit",
 					description: "My private version",
 					fileName: "affidavit-of-loss.pdf",
 					contentType: "application/pdf",
@@ -999,6 +1008,74 @@ describe("LegalTemplatesHub", () => {
 		expect(screen.getByText("{{client_name}}")).toBeInTheDocument()
 		expect(getUploadAccessMutateAsyncMock).not.toHaveBeenCalled()
 		expect(window.open).not.toHaveBeenCalled()
+	})
+
+	it("renders the uploaded DOCX body in the custom form live preview", async () => {
+		const user = userEvent.setup()
+		useAuthProfileMeQueryMock.mockReturnValue({
+			data: { role: "enp" },
+			isPending: false,
+		})
+		useLegalTemplateFormsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "custom-form",
+					source: "custom",
+					title: "Custom Affidavit",
+					description: "Private intake template",
+					fileName: "affidavit.docx",
+					contentType: DOCX_CONTENT_TYPE,
+					sizeBytes: 2048,
+					upload: {
+						id: "custom-upload",
+						templateFormat: "docx",
+						validationStatus: "valid",
+						detectedPlaceholderKeys: ["client_name"],
+					},
+					updatedAt: "2026-07-28T01:00:00.000Z",
+				},
+			],
+			isPending: false,
+			isError: false,
+		})
+		useLegalTemplateFieldsQueryMock.mockReturnValue({
+			data: [
+				{
+					id: "field-1",
+					key: "client_name",
+					label: "Client name",
+					type: "text",
+					required: true,
+					options: [],
+					helpText: null,
+				},
+			],
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormDraftQueryMock.mockReturnValue({
+			data: { formId: "custom-form", draftData: {}, updatedAt: null },
+			isLoading: false,
+			isSuccess: true,
+		})
+		useLegalTemplateFormPreviewQueryMock.mockReturnValue({
+			data: {
+				formId: "custom-form",
+				templateText: "AFFIDAVIT OF DISCREPANCY\nI, {{client_name}}, after sworn.",
+			},
+			isLoading: false,
+			isSuccess: true,
+		})
+
+		renderHub()
+		await user.click(screen.getByRole("button", { name: /open custom affidavit/i }))
+
+		expect(screen.getByText("AFFIDAVIT OF DISCREPANCY")).toBeInTheDocument()
+		expect(screen.getByText(/I, {{client_name}}, after sworn\./)).toBeInTheDocument()
+
+		await user.type(screen.getByLabelText(/client name/i), "Juan Dela Cruz")
+
+		expect(screen.getByText(/I, Juan Dela Cruz, after sworn\./)).toBeInTheDocument()
 	})
 
 	it("opens a custom DOCX upload as a file when validation finds no placeholders", async () => {

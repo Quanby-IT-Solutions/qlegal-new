@@ -21,6 +21,7 @@ import {
 	exportCustomLegalTemplate,
 	useLegalTemplateFieldsQuery,
 	useLegalTemplateFormDraftQuery,
+	useLegalTemplateFormPreviewQuery,
 	useUpsertLegalTemplateFormDraftMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
 import { ExportTemplateDialog } from "@/features/legal-templates/components/export-template-dialog"
@@ -42,6 +43,11 @@ type LegalTemplateFormDraft = {
 	draftData: FormValues
 }
 
+type LegalTemplateFormPreview = {
+	formId: string
+	templateText: string
+}
+
 function isMissingRequiredValue(field: LegalTemplateField, value: unknown) {
 	if (field.type === "checkbox") return value !== true
 	if (typeof value === "string") return !value.trim()
@@ -58,15 +64,41 @@ function previewValue(field: LegalTemplateField, value: unknown) {
 	return inputValue.trim() || `{{${field.key}}}`
 }
 
+function renderPreviewText({
+	templateText,
+	fields,
+	values,
+}: {
+	templateText: string
+	fields: LegalTemplateField[]
+	values: FormValues
+}) {
+	const fieldsByKey = new Map(fields.map(field => [field.key, field]))
+	return templateText.replaceAll(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g, (match, key: string) => {
+		const field = fieldsByKey.get(key)
+		if (!field) return match
+		return previewValue(field, values[key])
+	})
+}
+
 function DocumentPreview({
 	formName,
 	fields,
 	values,
+	templateText,
+	isPreviewLoading,
 }: {
 	formName: string
 	fields: LegalTemplateField[]
 	values: FormValues
+	templateText?: string
+	isPreviewLoading: boolean
 }) {
+	const renderedText = templateText?.trim()
+		? renderPreviewText({ templateText, fields, values })
+		: null
+	const previewLines = renderedText?.split(/\r?\n/) ?? []
+
 	return (
 		<div className="bg-muted/30 rounded-lg border p-4 lg:sticky lg:top-4">
 			<div className="mb-3">
@@ -80,7 +112,17 @@ function DocumentPreview({
 					<div className="text-base font-semibold">{formName}</div>
 					<div className="text-muted-foreground mt-1 text-xs">Uploaded DOCX template</div>
 				</div>
-				{fields.length > 0 ? (
+				{isPreviewLoading ? (
+					<p className="text-muted-foreground mt-6 text-sm">Loading document preview...</p>
+				) : renderedText ? (
+					<div className="mt-6 space-y-3 text-sm leading-7 whitespace-pre-wrap">
+						{previewLines.map((line, index) => (
+							<p key={index} className="min-h-5 break-words">
+								{line || "\u00a0"}
+							</p>
+						))}
+					</div>
+				) : fields.length > 0 ? (
 					<div className="mt-5 space-y-4">
 						{fields.map(field => (
 							<div key={field.id} className="grid gap-1">
@@ -115,6 +157,7 @@ export function CustomDocxTemplateEditor({
 }) {
 	const fieldsQuery = useLegalTemplateFieldsQuery(formId)
 	const draftQuery = useLegalTemplateFormDraftQuery(formId)
+	const previewQuery = useLegalTemplateFormPreviewQuery(formId)
 	const saveDraftMutation = useUpsertLegalTemplateFormDraftMutation() as unknown as {
 		isPending: boolean
 		mutateAsync: (input: { formId: string; draftData: FormValues }) => Promise<unknown>
@@ -124,6 +167,7 @@ export function CustomDocxTemplateEditor({
 	const [hydratedDraftFormId, setHydratedDraftFormId] = React.useState<string | null>(null)
 	const fields = (fieldsQuery.data ?? []) as LegalTemplateField[]
 	const draft = draftQuery.data as LegalTemplateFormDraft | undefined
+	const preview = previewQuery.data as LegalTemplateFormPreview | undefined
 
 	React.useEffect(() => {
 		setValues({})
@@ -296,7 +340,13 @@ export function CustomDocxTemplateEditor({
 					)}
 				</div>
 
-				<DocumentPreview formName={formName} fields={isFormReady ? fields : []} values={values} />
+				<DocumentPreview
+					formName={formName}
+					fields={isFormReady ? fields : []}
+					values={values}
+					templateText={preview?.templateText}
+					isPreviewLoading={previewQuery.isLoading}
+				/>
 			</div>
 
 			<ExportTemplateDialog

@@ -197,7 +197,9 @@ export const LegalTemplateFieldsUpsertRequestSchema = z.object({
 	fields: z.array(LegalTemplateFieldUpsertSchema).max(LEGAL_TEMPLATE_FIELD_LIMIT),
 })
 
-export type LegalTemplateFieldsUpsertRequest = z.infer<typeof LegalTemplateFieldsUpsertRequestSchema>
+export type LegalTemplateFieldsUpsertRequest = z.infer<
+	typeof LegalTemplateFieldsUpsertRequestSchema
+>
 
 export const LegalTemplateDraftByFormIdSchema = z.object({ formId: z.uuid() })
 
@@ -210,6 +212,13 @@ export const LegalTemplateFormDraftSchema = z.object({
 })
 
 export type LegalTemplateFormDraft = z.infer<typeof LegalTemplateFormDraftSchema>
+
+export const LegalTemplateFormPreviewSchema = z.object({
+	formId: z.uuid(),
+	templateText: z.string(),
+})
+
+export type LegalTemplateFormPreview = z.infer<typeof LegalTemplateFormPreviewSchema>
 
 export const LegalTemplateUpsertFormDraftSchema = z.object({
 	formId: z.uuid(),
@@ -228,26 +237,30 @@ export type LegalTemplateRenderRequest = z.infer<typeof LegalTemplateRenderReque
 
 export const LegalTemplateValidateUploadRequestSchema = z.object({ uploadId: z.uuid() })
 
-export type LegalTemplateValidateUploadRequest = z.infer<typeof LegalTemplateValidateUploadRequestSchema>
+export type LegalTemplateValidateUploadRequest = z.infer<
+	typeof LegalTemplateValidateUploadRequestSchema
+>
 
-export const LegalTemplateValidateUploadResponseSchema = z.object({
-	uploadId: z.uuid(),
-	templateFormat: LegalTemplateFormatSchema,
-	validationStatus: LegalTemplateValidationStatusSchema,
-	detectedPlaceholderKeys: z.array(LegalTemplatePlaceholderKeySchema),
-	errors: z.array(z.string()),
-}).superRefine((response, ctx) => {
-	if (
-		response.templateFormat !== "docx" &&
-		(response.validationStatus === "valid" || response.detectedPlaceholderKeys.length > 0)
-	) {
-		ctx.addIssue({
-			code: "custom",
-			message: "Only DOCX templates can be validated as fillable templates",
-			path: ["templateFormat"],
-		})
-	}
-})
+export const LegalTemplateValidateUploadResponseSchema = z
+	.object({
+		uploadId: z.uuid(),
+		templateFormat: LegalTemplateFormatSchema,
+		validationStatus: LegalTemplateValidationStatusSchema,
+		detectedPlaceholderKeys: z.array(LegalTemplatePlaceholderKeySchema),
+		errors: z.array(z.string()),
+	})
+	.superRefine((response, ctx) => {
+		if (
+			response.templateFormat !== "docx" &&
+			(response.validationStatus === "valid" || response.detectedPlaceholderKeys.length > 0)
+		) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Only DOCX templates can be validated as fillable templates",
+				path: ["templateFormat"],
+			})
+		}
+	})
 
 export type LegalTemplateValidateUploadResponse = z.infer<
 	typeof LegalTemplateValidateUploadResponseSchema
