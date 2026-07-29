@@ -1,7 +1,7 @@
 const DOCX_CONTENT_TYPE =
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
-export const PLACEHOLDER_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,79}$/
+export const PLACEHOLDER_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/
 
 export function isValidPlaceholderKey(key: string) {
 	return PLACEHOLDER_KEY_PATTERN.test(key.trim())
@@ -13,7 +13,7 @@ export function placeholderToken(key: string) {
 
 export function detectPlaceholderKeys(text: string) {
 	const keys = new Set<string>()
-	for (const match of text.matchAll(/\{\{\s*([a-zA-Z][a-zA-Z0-9_]{0,79})\s*\}\}/g)) {
+	for (const match of text.matchAll(/{{\s*([a-zA-Z][a-zA-Z0-9_]*)\s*}}/g)) {
 		if (match[1]) keys.add(match[1])
 	}
 	return [...keys]
@@ -52,16 +52,11 @@ export async function createPreparedDocxFile({
 	text: string
 }) {
 	const { default: PizZip } = await import("pizzip")
-	const zip = new PizZip()
-	zip.file(
-		"[Content_Types].xml",
-		`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`
-	)
-	zip.folder("_rels")?.file(
-		".rels",
-		`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`
-	)
-	zip.folder("word")?.file("document.xml", createDocumentXml(text))
+	const zip = new PizZip(await sourceFile.arrayBuffer())
+	if (!zip.file("word/document.xml")) {
+		throw new Error("DOCX source is missing word/document.xml")
+	}
+	zip.file("word/document.xml", createDocumentXml(text))
 	const blob = zip.generate({ type: "blob", mimeType: DOCX_CONTENT_TYPE })
 	const baseName = sourceFile.name.replace(/\.docx$/i, "")
 	return new File([blob], `${baseName}-prepared.docx`, { type: DOCX_CONTENT_TYPE })
