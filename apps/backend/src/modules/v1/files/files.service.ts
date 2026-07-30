@@ -32,6 +32,7 @@ import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-s
 import {
 	assertFileSizeForBucket,
 	assertMimeAllowedForBucket,
+	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
 	DM_ATTACHMENT_MAX_BYTES,
 	type QlegalFileBucket,
@@ -81,6 +82,7 @@ const PURPOSES = [
 	"commission_opposition",
 	"compliance_export",
 	"dm_attachment",
+	"legal_template_upload",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -112,6 +114,7 @@ export class FilesService {
 		rawBucket: unknown
 		rawPurpose: unknown
 		bodySubOrgId?: unknown
+		allowLegalTemplateUpload?: boolean
 	}): Promise<{ fileObjectId: string }> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
@@ -125,7 +128,13 @@ export class FilesService {
 		}
 
 		assertPurposeForBucket(bucket, purpose)
+		if (purpose === "legal_template_upload" && !args.allowLegalTemplateUpload) {
+			throw new BadRequestException(
+				"Legal template uploads must use the ENP legal-template upload endpoint"
+			)
+		}
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
+		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
 
 		const sha256 = await sha256File(args.file.path)
@@ -259,6 +268,30 @@ export class FilesService {
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "dm_attachment",
+		})
+	}
+
+	async uploadLegalTemplateForEnp(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Legal template uploads require an ENP profile")
+		}
+
+		return this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
 		})
 	}
 

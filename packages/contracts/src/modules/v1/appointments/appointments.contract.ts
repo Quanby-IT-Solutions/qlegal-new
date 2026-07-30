@@ -433,6 +433,17 @@ export const appointmentsContract = {
 		.input(CancelAppointmentSchema)
 		.output(AppointmentSchema),
 
+	applyClientNoShow: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/client-no-show",
+			summary:
+				"ENP cancels an in-session meeting as client no-show after grace (₱75 from held payment)",
+			tags: ["Appointments"],
+		})
+		.input(AppointmentIdSchema)
+		.output(AppointmentSchema),
+
 	getClientCancelPreview: oc
 		.route({
 			method: "GET",

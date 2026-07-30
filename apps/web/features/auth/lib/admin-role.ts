@@ -2,6 +2,9 @@ export function isAdminRole(role: string | null | undefined): boolean {
 	return role === "admin" || role === "super_admin" || role === "sub_org_admin"
 }
 
-export function homeHrefForRole(role: string | null | undefined): "/admin" | "/dashboard" {
+export function homeHrefForRole(
+	role: string | null | undefined
+): "/admin" | "/dashboard" | "/secretary" {
+	if (role === "secretary") return "/secretary"
 	return isAdminRole(role) ? "/admin" : "/dashboard"
 }

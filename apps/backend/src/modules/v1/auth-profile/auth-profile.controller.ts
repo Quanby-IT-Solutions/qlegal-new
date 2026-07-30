@@ -39,7 +39,8 @@ export class AuthProfileController {
 			const scenario = getMockScenario(req)
 			applyCommonScenario(scenario, "Profile")
 			await applyDelay(scenario)
-			return this.service.ensureClientProfile(userId)
+			await this.service.ensureClientProfile(userId)
+			return { ok: true as const }
 		})
 	}
 

@@ -236,8 +236,7 @@ function displayCertificateId(profile: UserProfile): string {
 		return profile.certificateId
 	}
 	try {
-		const created =
-			profile.createdAt instanceof Date ? profile.createdAt : new Date(profile.createdAt)
+		const created = new Date(profile.createdAt)
 		const d = format(created, "yyyyMMdd")
 		const tail = profile.id.replace(/-/g, "").slice(0, 12).toUpperCase()
 		return `QL-ENP-${d}-${tail}`

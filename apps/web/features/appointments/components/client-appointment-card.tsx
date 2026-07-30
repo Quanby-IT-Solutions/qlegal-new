@@ -47,14 +47,14 @@ export function ClientAppointmentCard({
 }) {
 	const isGrid = layout === "grid"
 	const isCalendar = layout === "calendar"
+	const isInPerson = a.sessionMode === "in_person"
 	const meetingStarted = a.status === "in_session" && a.canRejoin
 	const meetingConfirmed = a.status === "confirmed"
-	const showJoinSlot = (meetingStarted || meetingConfirmed) && kycVerified
-	const showKycHint = canAccessMeetingLobby(a) && !kycVerified
-	const modeLabel =
-		a.sessionMode === "in_person"
-			? SESSION_MODE_LABELS.in_person
-			: SESSION_MODE_LABELS[a.sessionMode]
+	const showJoinSlot = !isInPerson && (meetingStarted || meetingConfirmed) && kycVerified
+	const showKycHint = !isInPerson && canAccessMeetingLobby(a) && !kycVerified
+	const modeLabel = isInPerson
+		? SESSION_MODE_LABELS.in_person
+		: SESSION_MODE_LABELS[a.sessionMode]
 	const isConsultation = (a.appointmentPurpose ?? "notarization") === "consultation"
 	const titleModeLine = isConsultation
 		? `${a.title} · Consultation · ${modeLabel}`
@@ -62,8 +62,12 @@ export function ClientAppointmentCard({
 
 	let statusHint: string | null = null
 	if (a.status === "pending") {
+		statusHint = isInPerson
+			? "Your notary will review your documents and send a quote. After you accept, meet them in person at the scheduled time."
+			: "Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+	} else if (isInPerson && (meetingConfirmed || meetingStarted)) {
 		statusHint =
-			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
+			"This is an in-person notarization. Meet your notary at the scheduled time — they will open the IEN session when you arrive."
 	} else if (meetingConfirmed && kycVerified) {
 		statusHint = "Join will be enabled once the notary starts this meeting."
 	}

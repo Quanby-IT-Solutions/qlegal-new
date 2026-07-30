@@ -29,16 +29,7 @@ import {
 	type DocumentReviewRequest as ReviewRequest,
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
-import {
-	buildDefaultWeekdayQuoteSlots,
-	emptyQuoteTimeSlots,
-	quoteSlotsToIsos,
-	slotsFromClientProposals,
-	validateQuoteSlotsForSubmit,
-	type QuoteTimeSlotDraft,
-} from "../lib/quote-time-slots"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
-import { QuoteTimeSlotsPicker } from "./quote-time-slots-picker"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -67,7 +58,6 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
-	const [quoteSlots, setQuoteSlots] = React.useState<QuoteTimeSlotDraft[]>(emptyQuoteTimeSlots())
 	const [duration, setDuration] = React.useState("")
 	const [primaryAct, setPrimaryAct] = React.useState<NotarizationType | "">("")
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
@@ -97,11 +87,6 @@ export function SendReviewQuoteDialog({
 		setNotes("")
 		setDuration("")
 		setPrimaryAct(request.notarizationType ?? "")
-		if (request.proposedSlots.length > 0) {
-			setQuoteSlots(slotsFromClientProposals(request.proposedSlots))
-		} else {
-			setQuoteSlots(buildDefaultWeekdayQuoteSlots())
-		}
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
@@ -134,12 +119,6 @@ export function SendReviewQuoteDialog({
 		e.preventDefault()
 		if (!request || sendQuote.isPending) return
 
-		const slotError = validateQuoteSlotsForSubmit(quoteSlots)
-		if (slotError) {
-			toast.error(slotError)
-			return
-		}
-
 		const lineItems = []
 		for (const line of lines) {
 			const fee = Number.parseInt(line.feePhp, 10)
@@ -159,7 +138,7 @@ export function SendReviewQuoteDialog({
 		sendQuote.mutate(
 			{
 				id: request.id,
-				quoteProposedSlots: quoteSlotsToIsos(quoteSlots),
+				quoteProposedSlots: [],
 				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
 				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
@@ -184,7 +163,6 @@ export function SendReviewQuoteDialog({
 	}, 0)
 
 	const isRen = request?.sessionMode === "remote"
-	const scheduleLabel = isRen ? "meeting" : "visit"
 
 	const bookedTypes = docTypesQ.data ?? []
 
@@ -195,20 +173,13 @@ export function SendReviewQuoteDialog({
 					<DialogHeader className="space-y-2 pb-1 text-left">
 						<DialogTitle className="text-lg">Send review quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
-							Validate the document and set per-document fees. Propose five {scheduleLabel} times —
-							your client picks one when they accept.
+							Validate the document and set per-document fees. When the client pays, the{" "}
+							{isRen ? "meeting" : "visit"} is created immediately — no timeslot selection.
 						</DialogDescription>
 					</DialogHeader>
 
 					{request && (
 						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-							<QuoteTimeSlotsPicker
-								value={quoteSlots}
-								onChange={setQuoteSlots}
-								clientProposedIsos={request.proposedSlots}
-								scheduleLabel={scheduleLabel}
-							/>
-
 							<section className="space-y-3">
 								<h3 className="text-sm font-medium">Session details</h3>
 								<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">

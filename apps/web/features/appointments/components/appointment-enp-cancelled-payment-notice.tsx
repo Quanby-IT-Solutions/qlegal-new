@@ -34,8 +34,7 @@ export function AppointmentEnpCancelledPaymentNotice({
 
 	const credit = appointment.releasedPaymentCredit
 	const hadOnlinePayment =
-		appointment.bookingPaymentMethod === "online" ||
-		(credit !== undefined && credit !== null)
+		appointment.bookingPaymentMethod === "online" || (credit !== undefined && credit !== null)
 
 	if (!hadOnlinePayment) return null
 

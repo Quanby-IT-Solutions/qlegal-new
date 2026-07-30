@@ -46,11 +46,7 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
-import {
-	calendarYmdFromDate,
-	dateToIsoOrNull,
-	ensureSerializableDate,
-} from "@/utils/safe-timestamp"
+import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
 type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][number]
@@ -372,7 +368,7 @@ export class AuthProfileService {
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		// Google OAuth users should be treated as verified.
-		let emailVerified = userRow.emailVerified
+		let emailVerified = Boolean(userRow.emailVerified)
 		if (!emailVerified) {
 			const [google] = await db
 				.select({ id: accounts.accountId })
@@ -448,7 +444,11 @@ export class AuthProfileService {
 		}
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
-		const validityDays = env.KYC_VERIFICATION_VALIDITY_DAYS
+		// When `createEnv({ skipValidation })` is on (CI), Zod defaults/coercion are skipped —
+		// `process.env` values stay strings (or missing). Always normalize here.
+		const parsedValidity = Number(env.KYC_VERIFICATION_VALIDITY_DAYS)
+		const validityDays =
+			Number.isFinite(parsedValidity) && parsedValidity > 0 ? Math.trunc(parsedValidity) : 14
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const lmsCertificationEnabled = isLmsCertificationPath()
@@ -491,9 +491,9 @@ export class AuthProfileService {
 				commissionValidation: mapCommissionValidation(enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
-				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
-				createdAt: ensureSerializableDate(userRow.createdAt),
-				updatedAt: ensureSerializableDate(userRow.updatedAt),
+				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
+				createdAt: dateToIsoOrEpoch(userRow.createdAt),
+				updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 			}
 		}
 
@@ -550,9 +550,9 @@ export class AuthProfileService {
 				commissionValidation: enpInProgress && enpRow ? mapCommissionValidation(enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
-				termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
-				createdAt: ensureSerializableDate(userRow.createdAt),
-				updatedAt: ensureSerializableDate(userRow.updatedAt),
+				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
+				createdAt: dateToIsoOrEpoch(userRow.createdAt),
+				updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 			}
 		}
 
@@ -596,9 +596,9 @@ export class AuthProfileService {
 			commissionValidation: null,
 			governmentIdExpiry: null,
 			governmentIdValidation: null,
-			termsAcceptedAt: userRow.termsAcceptedAt?.toISOString() ?? null,
-			createdAt: ensureSerializableDate(userRow.createdAt),
-			updatedAt: ensureSerializableDate(userRow.updatedAt),
+			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
+			createdAt: dateToIsoOrEpoch(userRow.createdAt),
+			updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 		}
 	}
 

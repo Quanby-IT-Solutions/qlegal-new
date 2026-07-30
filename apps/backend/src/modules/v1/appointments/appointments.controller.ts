@@ -456,6 +456,15 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.applyClientNoShow)
+	async applyClientNoShow(@Session() session: UserSession) {
+		return implement(v1.appointment.applyClientNoShow).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.applyClientNoShow(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.appointment.getClientCancelPreview)
 	async getClientCancelPreview(@Session() session: UserSession) {
 		return implement(v1.appointment.getClientCancelPreview).handler(async ({ input, context }) => {

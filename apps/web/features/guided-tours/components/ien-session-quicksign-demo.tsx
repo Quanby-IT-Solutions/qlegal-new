@@ -184,7 +184,7 @@ function DemoEnbSection() {
 
 				<div className="flex items-center justify-between gap-2 border-t pt-4">
 					<Button type="button" variant="outline" size="sm" tabIndex={-1}>
-						Exit
+						Back
 					</Button>
 					<Button type="button" size="sm" tabIndex={-1}>
 						Done
@@ -508,7 +508,7 @@ export function IenSessionQuicksignDemo() {
 
 						<div className="flex items-center justify-between gap-2 border-t pt-4">
 							<Button type="button" variant="outline" size="sm" tabIndex={-1}>
-								Exit
+								Back
 							</Button>
 							{showDocumentsPanel ? (
 								<Button type="button" size="sm" disabled={!linksSent} tabIndex={-1}>

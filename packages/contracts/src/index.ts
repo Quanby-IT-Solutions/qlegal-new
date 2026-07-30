@@ -52,7 +52,11 @@ export type {
 	LegalTemplateDraft,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
-export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export {
+	LEGAL_TEMPLATE_FIELD_LIMIT,
+	LegalTemplateRenderRequestSchema,
+	TemplateIdSchema,
+} from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
@@ -60,6 +64,7 @@ export type {
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
 	AppointmentListResponse,
+	ClientPendingCancellationFee,
 	ClientSavedPaymentCredit,
 	AppointmentStatusCounts,
 	MeetingRecording,
@@ -244,6 +249,7 @@ export type {
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
+	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
 	labelForCancelReasonCode,
@@ -386,6 +392,8 @@ export type {
 export {
 	CLIENT_CANCELLATION_FEE_PHP,
 	ClientCancelPreviewSchema,
+	EnpWalletSchema,
+	WALLET_REFUND_MIN_PHP,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerResultSchema,
@@ -397,10 +405,13 @@ export {
 } from "./modules/v1/wallet/wallet.schema.js"
 export type {
 	ClientCancelPreview,
+	EnpWallet,
+	EnpWalletLedgerEntry,
 	Wallet,
 	WalletApplyToQuoteInput,
 	WalletApplyToQuoteResult,
 	WalletLedgerEntry,
+	WalletListLedgerResult,
 	WalletRemoveFromQuoteInput,
 	WalletRemoveFromQuoteResult,
 	WalletRequestRefundInput,

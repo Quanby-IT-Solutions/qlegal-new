@@ -179,12 +179,16 @@ export function IenPresenceGate({
 		recordPresenceCapture()
 	}, [lobbyLocationVerified, recordPresenceCapture])
 
+	const showAttestation = Boolean(attestation)
+
 	const roleHint =
 		role === "enp"
-			? "Acknowledge the notarial certification, then complete identity and location before signing as notary (ENP)."
-			: "Acknowledge the statement, then complete identity and location before opening the document."
-
-	const showAttestation = Boolean(attestation)
+			? showAttestation
+				? "Acknowledge the notarial certification, then complete identity and location before signing as notary (ENP)."
+				: "Complete identity and location before signing as notary (ENP)."
+			: showAttestation
+				? "Acknowledge the statement, then complete identity and location before opening the document."
+				: "Complete identity and location before opening the document."
 
 	return (
 		<div className="mx-auto w-full max-w-2xl px-3 py-5 sm:px-4">

@@ -12,6 +12,7 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
+		LIBREOFFICE_BIN: z.string().default("soffice"),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 
@@ -166,6 +167,17 @@ export const env = createEnv({
 			.min(0)
 			.max(24 * 60)
 			.default(15),
+
+		/**
+		 * Minutes after ENP starts a meeting (`session_rooms.started_at`) before the ENP
+		 * may cancel as client no-show (fee from held session payment).
+		 */
+		CLIENT_NO_SHOW_GRACE_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(24 * 60)
+			.default(10),
 
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),

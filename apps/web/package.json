@@ -50,6 +50,7 @@
 		"nextstepjs": "^2.2.0",
 		"pdf-lib": "^1.17.1",
 		"pdfjs-dist": "^6.1.200",
+		"pizzip": "^3.2.0",
 		"qrcode": "^1.5.4",
 		"react": "catalog:",
 		"react-day-picker": "^9.14.0",

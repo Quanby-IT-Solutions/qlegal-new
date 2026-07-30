@@ -5,6 +5,7 @@ import type { TlpeCustomerInput } from "./tlpe-customer-mapper"
 import { resolveTlpeSigningAlgorithm, signTlpeJwt } from "./tlpe-jwt"
 import { resolveTlpePaymentOption } from "./tlpe-options"
 import { buildTlpeCheckoutJwtPayload, buildTlpeTransactionPayload } from "./tlpe-payload"
+import { extractTlpeTransactionIdFromCheckoutUrl } from "./tlpe-sync-transaction-ids"
 import { tlpeApiBaseUrl, tlpeRequest, tlpeSecret } from "./tlpe.client"
 
 export interface CreateTlpeCheckoutInput {
@@ -83,11 +84,15 @@ export async function createTlpeCheckout(
 	}
 
 	const tlpeTransactionId =
-		typeof data.data?.transaction_id === "string" ? data.data.transaction_id.trim() : null
+		typeof data.data?.transaction_id === "string"
+			? data.data.transaction_id.trim()
+			: typeof (data as { transaction_id?: unknown }).transaction_id === "string"
+				? (data as { transaction_id: string }).transaction_id.trim()
+				: null
 
 	return {
 		link,
 		transactionId: input.transactionId,
-		tlpeTransactionId,
+		tlpeTransactionId: tlpeTransactionId || extractTlpeTransactionIdFromCheckoutUrl(link),
 	}
 }

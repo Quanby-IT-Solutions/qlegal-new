@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm"
 
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
+import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
 import {
 	doconchainDevMockOnFailure,
@@ -14,7 +15,6 @@ import {
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import {
 	buildDoconchainStampJsonFromEnpRow,
 	type AppointmentSessionMode,

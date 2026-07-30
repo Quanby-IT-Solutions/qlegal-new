@@ -1,6 +1,7 @@
 import { test } from "@playwright/test"
 
 import {
+	authModeTab,
 	expectLoginPageReady,
 	expectProtectedRouteRedirectsHome,
 	expectRegisterPageReady,
@@ -17,15 +18,15 @@ test.describe("protected route guards", () => {
 })
 
 test.describe("auth page cross-links", () => {
-	test("login page Create an account link navigates to /register", async ({ page }) => {
+	test("login page Sign up tab navigates to /register", async ({ page }) => {
 		await page.goto("/login")
-		await page.getByRole("link", { name: /^create an account$/i }).click()
+		await authModeTab(page, "register").click()
 		await expectRegisterPageReady(page)
 	})
 
-	test("register page Sign in link navigates to /login", async ({ page }) => {
+	test("register page Sign in tab navigates to /login", async ({ page }) => {
 		await page.goto("/register")
-		await page.getByRole("link", { name: /^sign in$/i }).click()
+		await authModeTab(page, "login").click()
 		await expectLoginPageReady(page)
 	})
 })

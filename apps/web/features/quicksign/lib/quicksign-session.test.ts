@@ -458,3 +458,19 @@ describe("pickResumableProject", () => {
 		expect(pickResumableProject([stubProject()], null)?.id).toBe(stubProject().id)
 	})
 })
+
+describe("buildQuickSignStateFromProject IEN resume", () => {
+	it("keeps IEN branding when persisted sessionMode is in_person", () => {
+		const state = buildQuickSignStateFromProject(
+			stubProject(),
+			{
+				projectId: stubProject().id,
+				sessionMode: "in_person",
+				ienFromReview: true,
+			},
+			"none"
+		)
+		expect(state.ienFromReview).toBe(true)
+		expect(state.sessionMode).toBe("in_person")
+	})
+})

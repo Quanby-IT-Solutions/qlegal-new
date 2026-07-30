@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test"
 
 import {
+	authModeTab,
 	continueWithGoogleButton,
 	expectLoginPageReady,
 	expectRegisterPageReady,
@@ -21,14 +22,14 @@ test.describe("login page", () => {
 		await expect(continueWithGoogleButton(page)).toBeVisible()
 	})
 
-	test("has a link to the register page", async ({ page }) => {
-		const link = page.getByRole("link", { name: /^create an account$/i })
-		await expect(link).toBeVisible()
-		await expect(link).toHaveAttribute("href", "/register")
+	test("has a Sign up tab to switch to register", async ({ page }) => {
+		const tab = authModeTab(page, "register")
+		await expect(tab).toBeVisible()
+		await expect(tab).toHaveAttribute("aria-selected", "false")
 	})
 
-	test("navigates to register when Create an account is clicked", async ({ page }) => {
-		await page.getByRole("link", { name: /^create an account$/i }).click()
+	test("navigates to register when Sign up is selected", async ({ page }) => {
+		await authModeTab(page, "register").click()
 		await expectRegisterPageReady(page)
 	})
 })
@@ -46,14 +47,14 @@ test.describe("register page", () => {
 		await expect(continueWithGoogleButton(page)).toBeVisible()
 	})
 
-	test("has a link back to the login page", async ({ page }) => {
-		const link = page.getByRole("link", { name: /^sign in$/i })
-		await expect(link).toBeVisible()
-		await expect(link).toHaveAttribute("href", "/login")
+	test("has a Sign in tab to switch to login", async ({ page }) => {
+		const tab = authModeTab(page, "login")
+		await expect(tab).toBeVisible()
+		await expect(tab).toHaveAttribute("aria-selected", "false")
 	})
 
-	test("navigates to login when Sign in is clicked", async ({ page }) => {
-		await page.getByRole("link", { name: /^sign in$/i }).click()
+	test("navigates to login when Sign in is selected", async ({ page }) => {
+		await authModeTab(page, "login").click()
 		await expectLoginPageReady(page)
 	})
 })
