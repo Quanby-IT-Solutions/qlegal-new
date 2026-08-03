@@ -21,8 +21,8 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
-import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass"
+import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { calculateDistanceKm } from "./lib/location-verification"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
 

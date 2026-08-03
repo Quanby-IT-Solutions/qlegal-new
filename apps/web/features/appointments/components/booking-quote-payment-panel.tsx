@@ -327,7 +327,9 @@ export function BookingQuotePaymentPanel({
 			{showAppliedWallet ? (
 				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">NotarioPH Wallet applied</AlertTitle>
+					<AlertTitle className="text-sky-900 dark:text-sky-100">
+						NotarioPH Wallet applied
+					</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
 							₱{walletAppliedPhp.toLocaleString("en-PH")} from your NotarioPH Wallet is applied. Pay

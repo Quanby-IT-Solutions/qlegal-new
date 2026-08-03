@@ -33,10 +33,7 @@ export function ContactUs() {
 					</p>
 					<a
 						href={`mailto:${CONTACT_EMAIL}`}
-						className={cn(
-							buttonVariants({ size: "lg" }),
-							"mt-8 inline-flex gap-2 font-semibold"
-						)}
+						className={cn(buttonVariants({ size: "lg" }), "mt-8 inline-flex gap-2 font-semibold")}
 					>
 						<HugeiconsIcon icon={Mail01Icon} className="size-5" strokeWidth={2} />
 						{CONTACT_EMAIL}

@@ -64,7 +64,7 @@ function BookNotarizationScreen() {
 						<div className="min-w-0 space-y-1">
 							<div className="flex items-center gap-2">
 								<p className="text-base font-semibold">{REN.title}</p>
-								<Badge className="border-transparent bg-primary text-primary-foreground hover:bg-primary/90">
+								<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent">
 									Scheduled
 								</Badge>
 							</div>
@@ -118,7 +118,7 @@ function AppointmentsScreen() {
 						<p className="text-muted-foreground text-xs">{REN.scheduledLabel}</p>
 					</div>
 					<div className="flex items-center gap-2">
-						<Badge className="border-transparent bg-primary text-primary-foreground hover:bg-primary/90">
+						<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent">
 							In Session
 						</Badge>
 						<Button id={tourAnchors.renPrincipalJoinBtn} tabIndex={-1}>
@@ -335,7 +335,7 @@ function DemoDocSigner({
 					Signed
 				</Badge>
 			) : status === "current" ? (
-				<Badge className="border-transparent bg-primary text-[10px] text-primary-foreground hover:bg-primary/90">
+				<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[10px]">
 					Current
 				</Badge>
 			) : (
@@ -456,7 +456,7 @@ function MeetingScreen({ step }: { step: number }) {
 						<p className="text-sm font-semibold">Live session</p>
 						<p className="text-muted-foreground text-[11px]">{REN.title}</p>
 					</div>
-					<Badge className="border-transparent bg-primary text-[10px] text-primary-foreground hover:bg-primary/90">
+					<Badge className="bg-primary text-primary-foreground hover:bg-primary/90 border-transparent text-[10px]">
 						Principal
 					</Badge>
 					<span className="text-muted-foreground text-xs">{REN.clientName}</span>

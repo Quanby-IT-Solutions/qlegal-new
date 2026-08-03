@@ -254,7 +254,8 @@ export class AdminController {
 			try {
 				return await this.service.createDoconchainSubOrg(input, actorId)
 			} catch (e) {
-				const message = e instanceof Error ? e.message : "Failed to create DocOnChain sub-organization"
+				const message =
+					e instanceof Error ? e.message : "Failed to create DocOnChain sub-organization"
 				throw new ORPCError("BAD_REQUEST", { message })
 			}
 		})

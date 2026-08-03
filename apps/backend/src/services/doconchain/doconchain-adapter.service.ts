@@ -4308,9 +4308,7 @@ export class DoconchainAdapterService {
 			const orgErrors: string[] = []
 			if (orgsResult.status === "rejected") {
 				orgErrors.push(
-					orgsResult.reason instanceof Error
-						? orgsResult.reason.message
-						: String(orgsResult.reason)
+					orgsResult.reason instanceof Error ? orgsResult.reason.message : String(orgsResult.reason)
 				)
 			}
 			if (creditsResult.status === "rejected") {
@@ -4329,7 +4327,9 @@ export class DoconchainAdapterService {
 						(configuredId !== null && (id === configuredId || uuid === configuredId)) ||
 						(configuredUuid !== null && (uuid === configuredUuid || id === configuredUuid))
 					)
-				}) ?? orgs[0] ?? null
+				}) ??
+				orgs[0] ??
+				null
 
 			const organization =
 				this.toParentOrganizationDto(creditsPayload?.organization ?? null) ??
@@ -4351,11 +4351,13 @@ export class DoconchainAdapterService {
 					creditsResult.reason instanceof Error
 						? creditsResult.reason.message
 						: String(creditsResult.reason)
-			} else if (!organization && orgsResult.status === "rejected" && !creditsPayload?.organization) {
+			} else if (
+				!organization &&
+				orgsResult.status === "rejected" &&
+				!creditsPayload?.organization
+			) {
 				error =
-					orgsResult.reason instanceof Error
-						? orgsResult.reason.message
-						: String(orgsResult.reason)
+					orgsResult.reason instanceof Error ? orgsResult.reason.message : String(orgsResult.reason)
 			}
 
 			return {
@@ -4397,11 +4399,11 @@ export class DoconchainAdapterService {
 		)
 	}
 
-	private decodeBase64Photo(photo: {
+	private decodeBase64Photo(photo: { filename: string; contentType: string; base64: string }): {
 		filename: string
 		contentType: string
-		base64: string
-	}): { filename: string; contentType: string; data: Buffer } {
+		data: Buffer
+	} {
 		const raw = photo.base64.includes(",") ? photo.base64.split(",").pop()! : photo.base64
 		const data = Buffer.from(raw, "base64")
 		if (data.length === 0) {
@@ -4450,9 +4452,7 @@ export class DoconchainAdapterService {
 			sub_organization_type_name: input.subOrganizationTypeName.trim(),
 			organization_uuid: organizationUuid,
 		}
-		const files = input.photo
-			? { photo: this.decodeBase64Photo(input.photo) }
-			: undefined
+		const files = input.photo ? { photo: this.decodeBase64Photo(input.photo) } : undefined
 		const body = buildMultipartBody(boundary, fields, files)
 		const url = `${apiV2}/organizations/sub?user_type=ENTERPRISE_API`
 		this.log.log(
@@ -4461,8 +4461,8 @@ export class DoconchainAdapterService {
 		const res = await fetch(url, {
 			method: "POST",
 			headers: {
-				Authorization: `Bearer ${token}`,
-				Accept: "application/json",
+				"Authorization": `Bearer ${token}`,
+				"Accept": "application/json",
 				"Content-Type": `multipart/form-data; boundary=${boundary}`,
 			},
 			body,
@@ -4506,7 +4506,11 @@ export class DoconchainAdapterService {
 			throw new Error("DC create sub-organization response missing sub-org data")
 		}
 		const typeById = new Map<string, string>()
-		const typeId = this.readStringField(subData, "sub_organization_type_id", "subOrganizationTypeId")
+		const typeId = this.readStringField(
+			subData,
+			"sub_organization_type_id",
+			"subOrganizationTypeId"
+		)
 		if (typeId) typeById.set(typeId, input.subOrganizationTypeName.trim())
 		const mapped = this.mapDoconchainSubOrg(subData, typeById, new Map())
 		return {
@@ -4594,7 +4598,8 @@ export class DoconchainAdapterService {
 			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 		})
 		const raw = await res.text()
-		if (!res.ok) throw new Error(`DC sub-organization types HTTP ${res.status}: ${raw.slice(0, 200)}`)
+		if (!res.ok)
+			throw new Error(`DC sub-organization types HTTP ${res.status}: ${raw.slice(0, 200)}`)
 		return this.parseSubOrganizationTypes(raw ? JSON.parse(raw) : null)
 	}
 

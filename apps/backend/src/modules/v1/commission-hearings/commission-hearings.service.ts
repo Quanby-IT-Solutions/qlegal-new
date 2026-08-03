@@ -33,8 +33,8 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
-import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
+import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
 import { assertHearingPaymentSettled } from "./lib/commission-hearing-payment-gate"

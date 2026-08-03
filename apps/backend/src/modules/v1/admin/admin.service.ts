@@ -20,6 +20,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -28,7 +29,6 @@ import {
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 
 import {
 	PaymentRefundService,
@@ -830,11 +830,17 @@ export class AdminService {
 		actorUserId: string
 	) {
 		const created = await this.dc.createSubOrganization(input)
-		await this.insertAudit(actorUserId, "admin_doconchain_sub_org_created", "doconchain_sub_orgs", created.id, {
-			uuid: created.uuid,
-			name: created.name,
-			type: created.type,
-		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_created",
+			"doconchain_sub_orgs",
+			created.id,
+			{
+				uuid: created.uuid,
+				name: created.name,
+				type: created.type,
+			}
+		)
 		return created
 	}
 

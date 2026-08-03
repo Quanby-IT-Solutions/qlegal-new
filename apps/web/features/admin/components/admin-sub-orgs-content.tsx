@@ -35,8 +35,8 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAdminDoconchainParentOrgQuery,
-	useAdminDoconchainSubOrgTypesQuery,
 	useAdminDoconchainSubOrgsQuery,
+	useAdminDoconchainSubOrgTypesQuery,
 	useCreateAdminDoconchainSubOrgMutation,
 } from "@/features/admin/api/admin.hooks"
 

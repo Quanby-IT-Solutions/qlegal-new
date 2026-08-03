@@ -289,9 +289,7 @@ export class SessionLivenessService {
 
 		if (await isDevSessionLivenessBypass(userId)) {
 			const transactionId = generateLivenessTransactionId(userId)
-			this.logger.log(
-				`Dev liveness bypass (start) userId=${userId} appointmentId=${appointmentId}`
-			)
+			this.logger.log(`Dev liveness bypass (start) userId=${userId} appointmentId=${appointmentId}`)
 			return {
 				redirectUrl: null,
 				transactionId,

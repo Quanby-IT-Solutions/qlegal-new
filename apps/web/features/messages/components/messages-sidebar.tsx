@@ -16,7 +16,10 @@ import {
 } from "@/features/messages/api/messages.hooks"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
-import { isQuanbyLegalConversation, systemSenderDisplayName } from "@/features/messages/lib/quanby-legal-messages"
+import {
+	isQuanbyLegalConversation,
+	systemSenderDisplayName,
+} from "@/features/messages/lib/quanby-legal-messages"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
