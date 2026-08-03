@@ -62,9 +62,7 @@ export function GuestMeetingPrejoinChecks({
 	const [livenessOk, setLivenessOk] = React.useState(false)
 
 	const partyRole =
-		ok?.participantRole === "enp" || ok?.participantRole === "client"
-			? ok.participantRole
-			: null
+		ok?.participantRole === "enp" || ok?.participantRole === "client" ? ok.participantRole : null
 
 	const intendedRole = ok?.guestIntendedRole
 	// Guest invites often omit/default intended role; treat unknown as witness so the
@@ -112,9 +110,9 @@ export function GuestMeetingPrejoinChecks({
 			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
 				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
 				<p className="text-sm leading-relaxed">
-					This guest invite link is only for outside witnesses and other non-party participants.
-					You are already the {partyRole === "enp" ? "notary" : "client"} on this appointment —
-					join from your session lobby instead.
+					This guest invite link is only for outside witnesses and other non-party participants. You
+					are already the {partyRole === "enp" ? "notary" : "client"} on this appointment — join
+					from your session lobby instead.
 				</p>
 				<Link href={lobbyHref} className={buttonVariants()}>
 					Open session lobby
