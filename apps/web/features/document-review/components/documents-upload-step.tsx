@@ -171,14 +171,27 @@ export function DocumentsUploadStep({
 					await handleFiles(e.dataTransfer.files)
 				}}
 				className={cn(
-					"flex flex-col items-center justify-center rounded-lg border-2 border-dashed text-center transition-colors",
-					hasAttachments ? "p-5" : "p-10",
-					isDraggingOver ? "border-primary bg-primary/5" : "border-border hover:bg-muted/20"
+					"relative flex flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed text-center transition-colors",
+					hasAttachments ? "p-5" : "px-6 py-10",
+					isDraggingOver
+						? "border-primary bg-primary/5"
+						: "border-border/80 from-muted/30 to-background hover:border-primary/40 hover:bg-muted/20 bg-linear-to-b"
 				)}
 			>
-				<p className="text-muted-foreground mb-1 text-sm">
-					{hasAttachments ? "Add more PDFs" : "Drag and drop your document(s) here, or"}
+				<div
+					className={cn(
+						"mb-3 flex size-12 items-center justify-center rounded-2xl border shadow-sm",
+						isDraggingOver
+							? "border-primary/40 bg-primary text-primary-foreground"
+							: "border-primary/20 bg-primary/10 text-primary"
+					)}
+				>
+					<PdfFileIcon className="size-5" />
+				</div>
+				<p className="text-foreground mb-1 text-sm font-medium">
+					{hasAttachments ? "Add more PDFs" : "Drag and drop your document(s) here"}
 				</p>
+				<p className="text-muted-foreground mb-3 text-xs">or browse from your device</p>
 				<Button
 					type="button"
 					variant="outline"
@@ -188,7 +201,7 @@ export function DocumentsUploadStep({
 				>
 					Select files
 				</Button>
-				<p className="text-muted-foreground mt-2 text-xs">
+				<p className="text-muted-foreground mt-3 text-xs">
 					PDF only, up to 20 MB each — max {MAX_DOCUMENT_FILES} files
 					{hasAttachments ? ` (${uploaded.length}/${MAX_DOCUMENT_FILES} attached)` : ""}.
 				</p>

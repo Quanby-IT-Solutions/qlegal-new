@@ -1,11 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 /*
- * Import WITHOUT `layer(base)` — Turbopack drops `@import … layer(base)` of this
- * file from the compiled bundle, which left only Quanby purple tokens.
- * Unlayered import also beats `@layer base` purple defaults on html:has(…).
+ * Gorriceta tokens live in `gorriceta-theme.css`, imported from `app/layout.tsx`
+ * as a separate CSS entry. Do NOT `@import` it here — Turbopack intermittently
+ * omits that import from the served globals chunk after branch switches, which
+ * leaves only the Quanby purple tokens below.
  */
-@import "./gorriceta-theme.css";
 
 @custom-variant dark (&:is(.dark *));
 @custom-variant light (&:is(.light *));

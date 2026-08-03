@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { Upload04Icon } from "@hugeicons/core-free-icons"
+import {
+	FileValidationIcon,
+	SecurityCheckIcon,
+	Upload04Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -21,21 +25,60 @@ interface UploadDocumentDialogProps {
 	onOpenChange: (open: boolean) => void
 }
 
+const TRUST_POINTS = [
+	{ icon: Upload04Icon, label: "PDF upload" },
+	{ icon: SecurityCheckIcon, label: "No notary pick needed" },
+	{ icon: FileValidationIcon, label: "Lawyer review" },
+] as const
+
 export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialogProps) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-				<DialogHeader>
-					<DialogTitle>Upload a Document</DialogTitle>
-					<DialogDescription>
-						Upload your document for notarization. You do not need to choose a notary — certified
-						lawyers on QLegal can review your upload and contact you when they are available.
-					</DialogDescription>
-				</DialogHeader>
-				<PrincipalUploadDocumentForm
-					onCancel={() => onOpenChange(false)}
-					onSubmitted={() => onOpenChange(false)}
-				/>
+			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+				<div className="border-border/70 from-primary/[0.08] via-background to-background relative shrink-0 overflow-hidden border-b bg-linear-to-br px-5 pt-5 pb-4 sm:px-6">
+					<div
+						aria-hidden
+						className="bg-primary/15 pointer-events-none absolute -top-16 -right-10 size-40 rounded-full blur-3xl"
+					/>
+					<div
+						aria-hidden
+						className="bg-primary/10 pointer-events-none absolute -bottom-20 -left-8 size-36 rounded-full blur-3xl"
+					/>
+					<DialogHeader className="relative gap-3 text-left">
+						<div className="flex items-start gap-3 pr-8">
+							<div className="border-primary/25 bg-primary/10 text-primary flex size-11 shrink-0 items-center justify-center rounded-xl border shadow-sm">
+								<HugeiconsIcon icon={Upload04Icon} strokeWidth={1.75} className="size-5" />
+							</div>
+							<div className="min-w-0 space-y-1">
+								<DialogTitle className="text-lg tracking-tight sm:text-xl">
+									Upload a Document
+								</DialogTitle>
+								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
+									Send your PDF for review. You do not need to choose a notary — certified lawyers
+									on QLegal can claim the upload and contact you when ready.
+								</DialogDescription>
+							</div>
+						</div>
+						<ul className="flex flex-wrap gap-2">
+							{TRUST_POINTS.map(point => (
+								<li
+									key={point.label}
+									className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"
+								>
+									<HugeiconsIcon icon={point.icon} strokeWidth={2} className="text-primary size-3.5" />
+									{point.label}
+								</li>
+							))}
+						</ul>
+					</DialogHeader>
+				</div>
+
+				<div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+					<PrincipalUploadDocumentForm
+						onCancel={() => onOpenChange(false)}
+						onSubmitted={() => onOpenChange(false)}
+					/>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

@@ -11,6 +11,8 @@ import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 
 import "@/core/styles/globals.css"
+/** Separate entry — Turbopack often drops `@import` of this file from the globals CSS chunk after branch switches / cache rebuilds, leaving Quanby purple on Gorriceta pages. */
+import "@/core/styles/gorriceta-theme.css"
 import "@livekit/components-styles"
 import "@/services/orpc/orpc-server"
 
