@@ -213,7 +213,7 @@ function DemoDocSigner({
 					Signed
 				</Badge>
 			) : status === "current" ? (
-				<Badge className="border-transparent bg-fuchsia-600 text-[10px] text-white hover:bg-fuchsia-600">
+				<Badge className="border-transparent bg-primary text-[10px] text-primary-foreground hover:bg-primary/90">
 					Current
 				</Badge>
 			) : (

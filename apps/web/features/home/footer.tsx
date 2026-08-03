@@ -32,6 +32,10 @@ const footerGroups = [
 			{ title: "DOCONCHAIN", href: "https://doconchain.com" },
 		],
 	},
+	{
+		label: "Contact",
+		items: [{ title: "hr@quanbyit.com", href: "mailto:hr@quanbyit.com" }],
+	},
 ]
 
 export function Footer() {
@@ -49,22 +53,23 @@ export function Footer() {
 					</p>
 				</div>
 
-				<div className="grid gap-8 sm:grid-cols-3">
+				<div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
 					{footerGroups.map(group => (
 						<div key={group.label}>
 							<h3 className="mb-4 text-sm font-semibold">{group.label}</h3>
 							<ul className="space-y-3">
 								{group.items.map(item => {
 									const external = item.href.startsWith("http")
+									const mail = item.href.startsWith("mailto:")
 									const className =
 										"text-muted-foreground hover:text-foreground text-sm transition-colors"
 									return (
 										<li key={item.href}>
-											{external ? (
+											{external || mail ? (
 												<a
 													href={item.href}
-													target="_blank"
-													rel="noopener noreferrer"
+													target={external ? "_blank" : undefined}
+													rel={external ? "noopener noreferrer" : undefined}
 													className={className}
 												>
 													{item.title}

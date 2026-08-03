@@ -102,7 +102,7 @@ export function CancelAppointmentDialog({
 							{creditToWalletPhp > 0 ? (
 								<p>
 									Your online payment of ₱{creditToWalletPhp.toLocaleString("en-PH")} will be
-									credited to your <strong>QLegal Wallet</strong>. You can use it on your next quote
+									credited to your <strong>NotarioPH Wallet</strong>. You can use it on your next quote
 									or request a refund.
 								</p>
 							) : null}

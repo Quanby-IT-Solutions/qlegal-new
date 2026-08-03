@@ -288,9 +288,14 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 							)}
 						>
-							<LogoIcon size="sm" className="shrink-0" />
+							<LogoIcon
+								size="sm"
+								src="/notarioph-logo.png?v=2"
+								alt="NotarioPH"
+								className="shrink-0"
+							/>
 							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-								<span className="truncate text-sm font-semibold tracking-tight">Quanby Legal</span>
+								<span className="truncate text-sm font-semibold tracking-tight">NotarioPH</span>
 								<span className="text-primary truncate text-[11px] font-medium">Admin Portal</span>
 							</div>
 						</Link>
@@ -310,7 +315,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<span className="font-poppins text-sm font-semibold md:hidden">NotarioPH</span>
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />

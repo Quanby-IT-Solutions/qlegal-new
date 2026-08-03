@@ -26,7 +26,7 @@ export function DemoModal({ open, onClose }: DemoModalProps) {
 					Request a walkthrough
 				</h2>
 				<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-					Create an account to explore QLegal workflows or sign in if your organization already has
+					Create an account to explore NotarioPH workflows or sign in if your organization already has
 					access.
 				</p>
 				<div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">

@@ -850,7 +850,7 @@ export function IenReviewDocumentCard({
 							<Button
 								type="button"
 								size="sm"
-								variant="secondary"
+								variant="default"
 								className="sm:flex-1"
 								onClick={openPresignedEnpSign}
 							>
@@ -860,7 +860,7 @@ export function IenReviewDocumentCard({
 							<Button
 								type="button"
 								size="sm"
-								variant="secondary"
+								variant="default"
 								className="sm:flex-1"
 								disabled={!plotDone || sendLoading || witnessesDirty}
 								onClick={() => void handleSendSignLink()}
@@ -873,7 +873,7 @@ export function IenReviewDocumentCard({
 						<Button
 							type="button"
 							size="sm"
-							variant="secondary"
+							variant="default"
 							className="sm:flex-1"
 							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
 							onClick={() => void handleSendSignLink()}

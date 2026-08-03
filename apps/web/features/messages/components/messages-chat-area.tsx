@@ -36,6 +36,7 @@ import {
 	parseCommissionHearingNotice,
 	parseDocumentPasswordNotice,
 	QUANBY_LEGAL_SENDER_NAME,
+	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
@@ -203,7 +204,9 @@ export function MessagesChatArea() {
 		)
 	}
 
-	const peerName = peerProfile?.name ?? getPeerName(selectedConversation, userId)
+	const peerName = systemSenderDisplayName(
+		peerProfile?.name ?? getPeerName(selectedConversation, userId)
+	)
 	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
 	const peerImage = peerProfile?.image ?? null
 	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
@@ -224,9 +227,9 @@ export function MessagesChatArea() {
 				<Avatar size="sm">
 					<AvatarImage src={peerImage ?? undefined} />
 					<AvatarFallback
-						className={cn(isQuanbyLegalChat && "bg-violet-600 font-semibold text-white")}
+						className={cn(isQuanbyLegalChat && "bg-[#0346b4] font-semibold text-white")}
 					>
-						{isQuanbyLegalChat ? "QL" : getInitials(peerName)}
+						{isQuanbyLegalChat ? "NP" : getInitials(peerName)}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1">
@@ -244,7 +247,7 @@ export function MessagesChatArea() {
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
 						{isQuanbyLegalChat
-							? "Automated notices from Quanby Legal"
+							? "Automated notices from NotarioPH"
 							: isPeerTyping
 								? `${typingParticipantName ?? peerName} is typing…`
 								: "Direct message"}
@@ -467,8 +470,8 @@ function MessageBubble({
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
 				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
-					<p className="text-center text-xs font-semibold text-violet-600 dark:text-violet-300">
-						{message.senderName}
+					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
+						{systemSenderDisplayName(message.senderName)}
 					</p>
 					{passwordNotice ? (
 						<div className="mt-2 space-y-2 text-left">

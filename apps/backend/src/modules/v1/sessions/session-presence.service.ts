@@ -22,6 +22,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { env } from "@/config/env.config"
 
 import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
+import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass"
 import { calculateDistanceKm } from "./lib/location-verification"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
 
@@ -109,6 +110,8 @@ async function assertPresenceAccess(
  * per-appointment lifecycle; only the GPS capture freshness governs proximity.
  */
 async function hasLivenessPass(userId: string, appointmentId: string): Promise<boolean> {
+	if (await isDevSessionLivenessBypass(userId)) return true
+
 	const [row] = await db
 		.select({ id: livenessValidations.id })
 		.from(livenessValidations)

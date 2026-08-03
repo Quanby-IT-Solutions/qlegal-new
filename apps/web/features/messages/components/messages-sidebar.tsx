@@ -16,7 +16,7 @@ import {
 } from "@/features/messages/api/messages.hooks"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
-import { isQuanbyLegalConversation } from "@/features/messages/lib/quanby-legal-messages"
+import { isQuanbyLegalConversation, systemSenderDisplayName } from "@/features/messages/lib/quanby-legal-messages"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -114,7 +114,9 @@ function ConversationRow({
 	isActive: boolean
 	onClick: () => void
 }) {
-	const peer = currentUserId ? getPeerName(conversation, currentUserId) : "…"
+	const peer = currentUserId
+		? systemSenderDisplayName(getPeerName(conversation, currentUserId))
+		: "…"
 	const peerVerified = currentUserId ? getPeerVerified(conversation, currentUserId) : false
 	const isQuanbyLegal =
 		Boolean(currentUserId) && isQuanbyLegalConversation(conversation, currentUserId)
@@ -129,8 +131,8 @@ function ConversationRow({
 			)}
 		>
 			<Avatar size="sm">
-				<AvatarFallback className={cn(isQuanbyLegal && "bg-violet-600 font-semibold text-white")}>
-					{isQuanbyLegal ? "QL" : getInitials(peer)}
+				<AvatarFallback className={cn(isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}>
+					{isQuanbyLegal ? "NP" : getInitials(peer)}
 				</AvatarFallback>
 			</Avatar>
 			<div className="min-w-0 flex-1">

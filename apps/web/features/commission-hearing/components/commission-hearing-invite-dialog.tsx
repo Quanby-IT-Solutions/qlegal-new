@@ -94,7 +94,7 @@ export function CommissionHearingInviteDialog({
 				<DialogHeader>
 					<DialogTitle>Invite applicant</DialogTitle>
 					<DialogDescription>
-						Email the applicant and post the hearing lobby link to their Quanby Legal Messages
+						Email the applicant and post the hearing lobby link to their NotarioPH Messages
 						inbox. You can also copy the link manually.
 					</DialogDescription>
 				</DialogHeader>

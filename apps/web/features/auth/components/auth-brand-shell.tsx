@@ -197,12 +197,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 				>
 					{/* Form card */}
 					<motion.div
-						className={cn(
-							"mx-auto w-full min-w-0 shrink-0 md:mx-0",
-							"max-w-[min(100%,26rem)]",
-							!shouldReduceMotion &&
-								"[@media(min-width:1024px)_and_(min-height:740px)]:origin-center [@media(min-width:1024px)_and_(min-height:740px)]:-rotate-[3.5deg]"
-						)}
+						className={cn("mx-auto w-full min-w-0 shrink-0 md:mx-0", "max-w-[min(100%,26rem)]")}
 						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
 					>

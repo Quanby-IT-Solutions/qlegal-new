@@ -29,7 +29,7 @@ export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialo
 					<DialogTitle>Upload a Document</DialogTitle>
 					<DialogDescription>
 						Upload your document for notarization. You do not need to choose a notary — certified
-						lawyers on QLegal can review your upload and contact you when they are available.
+						lawyers on NotarioPH can review your upload and contact you when they are available.
 					</DialogDescription>
 				</DialogHeader>
 				<PrincipalUploadDocumentForm
