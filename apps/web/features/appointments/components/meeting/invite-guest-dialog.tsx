@@ -86,12 +86,17 @@ export function InviteGuestDialog({
 				<DialogHeader>
 					<DialogTitle>Invite guest</DialogTitle>
 					<DialogDescription>
-						Send a meeting link so they can sign in and join this live session. Assign their signer
-						role on a document in Select Signers.
+						Invite witnesses (or other guests) into this live session first. After they join, open{" "}
+						<span className="font-medium">Add Signers</span> on the document so they appear in the
+						list and can be assigned as a witness or principal.
 					</DialogDescription>
 				</DialogHeader>
 
 				<div className="space-y-4 py-1">
+					<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-50">
+						Order matters: invite witnesses first, wait until they join the meeting, then add them
+						as signers. Guests who have not joined yet will not show up in Select Signers.
+					</p>
 					<div className="space-y-2">
 						<Label htmlFor="invite-guest-email">Email</Label>
 						<Input

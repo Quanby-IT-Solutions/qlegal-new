@@ -332,7 +332,8 @@ export class SessionsService {
 		}
 		if (lobby.participantRole !== "guest_signer") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Guest invite token is only for non-party participants",
+				message:
+					"Guest invite links are only for outside witnesses. You are already a party on this appointment — open the session lobby to join instead of this invite link.",
 			})
 		}
 

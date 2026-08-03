@@ -2510,6 +2510,40 @@ export class QuicksignService {
 	}
 
 	/**
+	 * Atomically claim an invite-sent flag so concurrent sync/poll paths cannot double-send.
+	 * Returns the claim timestamp, or null when another caller already claimed (or previously sent).
+	 */
+	private async claimInviteSentFlag(
+		projectId: string,
+		flag: "witnessSigningInvitesSentAt" | "enpSigningInviteSentAt"
+	): Promise<Date | null> {
+		const now = new Date()
+		const claimed =
+			flag === "witnessSigningInvitesSentAt"
+				? await db
+						.update(quicksignProjects)
+						.set({ witnessSigningInvitesSentAt: now, updatedAt: now })
+						.where(
+							and(
+								eq(quicksignProjects.id, projectId),
+								isNull(quicksignProjects.witnessSigningInvitesSentAt)
+							)
+						)
+						.returning({ id: quicksignProjects.id })
+				: await db
+						.update(quicksignProjects)
+						.set({ enpSigningInviteSentAt: now, updatedAt: now })
+						.where(
+							and(
+								eq(quicksignProjects.id, projectId),
+								isNull(quicksignProjects.enpSigningInviteSentAt)
+							)
+						)
+						.returning({ id: quicksignProjects.id })
+		return claimed.length > 0 ? now : null
+	}
+
+	/**
 	 * IEN live QuickSign: email signing links in order — principal (on finalize), then witnesses,
 	 * then ENP — after each prior party has signed.
 	 */
@@ -2571,6 +2605,9 @@ export class QuicksignService {
 
 			const notary = reqRows.find(r => r.signerRole === "notary")
 			if (notary?.status !== "signed" && !row.enpSigningInviteSentAt) {
+				const claimedAt = await this.claimInviteSentFlag(row.id, "enpSigningInviteSentAt")
+				if (!claimedAt) return
+				row.enpSigningInviteSentAt = claimedAt
 				const enpRow = await this.loadEnpRow(row.enpUserId)
 				const enpName = enpRow ? formatEnpName(enpRow) : "ENP"
 				const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
@@ -2592,11 +2629,6 @@ export class QuicksignService {
 					signDocumentUrl,
 				})
 				await this.email.sendQuicksignSessionInvite(enpEmail, invite)
-				const now = new Date()
-				await db
-					.update(quicksignProjects)
-					.set({ enpSigningInviteSentAt: now, updatedAt: now })
-					.where(eq(quicksignProjects.id, row.id))
 			}
 			return
 		}
@@ -2665,59 +2697,53 @@ export class QuicksignService {
 		const notarizationTypeLabel = this.formatNotarizationLabel(apt.notarizationType)
 		const appBase = publicAppUrl()
 		const lobbyUrl = `${appBase}/appointments/${appointmentId}/lobby`
-		const now = new Date()
 
 		if (witnessInviteTargets.length > 0 && !row.witnessSigningInvitesSentAt) {
-			const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
-				appointmentId,
-				row.documentFileObjectId,
-				"witness"
-			)
-			for (const witness of witnessInviteTargets) {
-				const recipientName = `${witness.firstName} ${witness.lastName}`.trim() || witness.email
-				const invite = buildIenSigningTurnInviteEmail({
-					recipientName,
-					enpName,
-					documentTitle: row.title,
-					notarizationTypeLabel,
-					role: "witness",
-					joinSessionUrl: lobbyUrl,
-					signDocumentUrl,
-				})
-				await this.email.sendQuicksignSessionInvite(witness.email, invite)
+			const claimedAt = await this.claimInviteSentFlag(row.id, "witnessSigningInvitesSentAt")
+			if (claimedAt) {
+				row.witnessSigningInvitesSentAt = claimedAt
+				const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
+					appointmentId,
+					row.documentFileObjectId,
+					"witness"
+				)
 				const ordinal = await this.resolveAppointmentDocumentOrdinal({
 					appointmentId,
 					projectId: row.id,
 				})
-				await this.sendIenSigningLinkDm({
-					enpUserId: row.enpUserId,
-					recipientUserId: witness.userId,
-					signDocumentUrl,
-					documentTitle: row.title,
-					role: "witness",
-					recipientLabel: `witness ${witness.email}`,
-					documentIndex: ordinal?.documentIndex,
-					documentCount: ordinal?.documentCount,
-				})
-				this.log.log(
-					`IEN witness document signing invite sent to ${witness.email} project=…${row.id.slice(-8)}`
-				)
-			}
-			try {
-				await db
-					.update(quicksignProjects)
-					.set({ witnessSigningInvitesSentAt: now, updatedAt: now })
-					.where(eq(quicksignProjects.id, row.id))
-				row.witnessSigningInvitesSentAt = now
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(
-					`Could not persist witnessSigningInvitesSentAt for project ${row.id}: ${msg.slice(0, 200)}`
-				)
+				for (const witness of witnessInviteTargets) {
+					const recipientName = `${witness.firstName} ${witness.lastName}`.trim() || witness.email
+					const invite = buildIenSigningTurnInviteEmail({
+						recipientName,
+						enpName,
+						documentTitle: row.title,
+						notarizationTypeLabel,
+						role: "witness",
+						joinSessionUrl: lobbyUrl,
+						signDocumentUrl,
+					})
+					await this.email.sendQuicksignSessionInvite(witness.email, invite)
+					await this.sendIenSigningLinkDm({
+						enpUserId: row.enpUserId,
+						recipientUserId: witness.userId,
+						signDocumentUrl,
+						documentTitle: row.title,
+						role: "witness",
+						recipientLabel: `witness ${witness.email}`,
+						documentIndex: ordinal?.documentIndex,
+						documentCount: ordinal?.documentCount,
+					})
+					this.log.log(
+						`IEN witness document signing invite sent to ${witness.email} project=…${row.id.slice(-8)}`
+					)
+				}
 			}
 		}
 
 		if (nonNotaryComplete && notary?.status !== "signed" && !row.enpSigningInviteSentAt) {
+			const claimedAt = await this.claimInviteSentFlag(row.id, "enpSigningInviteSentAt")
+			if (!claimedAt) return
+			row.enpSigningInviteSentAt = claimedAt
 			const signDocumentUrl = this.ienAttestation.buildIenSignPageUrl(
 				appointmentId,
 				row.documentFileObjectId,
@@ -2734,10 +2760,6 @@ export class QuicksignService {
 				signDocumentUrl,
 			})
 			await this.email.sendQuicksignSessionInvite(enpEmail, invite)
-			await db
-				.update(quicksignProjects)
-				.set({ enpSigningInviteSentAt: now, updatedAt: now })
-				.where(eq(quicksignProjects.id, row.id))
 		}
 	}
 
