@@ -19,13 +19,13 @@ import {
 	EnbSignaturePad,
 	type EnbSignaturePadHandle,
 } from "@/features/appointments/components/meeting/enb-signature-pad"
-import { EnbComplianceRequestFields } from "@/features/enb-access/components/enb-compliance-request-fields"
+import { EnbComplianceRequestFields } from "@/features/enb-compliance/components/enb-compliance-request-fields"
 import {
 	createCtcCompliancePrefill,
 	toEnbCompliancePayload,
 	validateEnbComplianceFormState,
 	type EnbComplianceFormState,
-} from "@/features/enb-access/lib/enb-compliance-form"
+} from "@/features/enb-compliance/lib/enb-compliance-form"
 
 export function RequestCtcModal({
 	open,

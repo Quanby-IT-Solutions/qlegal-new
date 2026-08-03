@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -11,9 +11,11 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/core/components/ui/table"
+import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EnbAccessRequestsPanel } from "@/features/enb-compliance/components/enb-access-requests-panel"
 
 import {
 	useEnbAccessRequestsQuery,
@@ -60,13 +62,33 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 	const profile = (profileQ.data as UserProfile | undefined) ?? initialProfile ?? undefined
 	const role = profile?.role
 	const isEnp = role === "enp"
+	const searchParams = useSearchParams()
+	const router = useRouter()
+
+	const decideFromUrl = searchParams.get("decide")
+	const [openDecideRequestId, setOpenDecideRequestId] = React.useState<string | null>(decideFromUrl)
+	const requestsPanelRef = React.useRef<HTMLDivElement | null>(null)
+
+	React.useEffect(() => {
+		if (decideFromUrl) {
+			setOpenDecideRequestId(decideFromUrl)
+			requestsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+		}
+	}, [decideFromUrl])
+
+	const clearDecideParam = React.useCallback(() => {
+		if (!searchParams.has("decide")) return
+		const next = new URLSearchParams(searchParams.toString())
+		next.delete("decide")
+		const qs = next.toString()
+		router.replace(qs ? `/registry?${qs}` : "/registry", { scroll: false })
+	}, [router, searchParams])
 
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for
 	// ENPs without waiting on the client profile request.
 	const listQ = useRegistryActsQuery(isEnp)
 	const enbRequestsQ = useEnbAccessRequestsQuery(isEnp)
 	const queryClient = useQueryClient()
-	const router = useRouter()
 	const bulkMutation = useRegistryBulkScSyncMutation()
 	const submitMonthlyMutation = useSubmitMonthlyNotarialBookMutation()
 	const [submitMonthlyOpen, setSubmitMonthlyOpen] = React.useState(false)
@@ -113,6 +135,10 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 	const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
 	const safePage = Math.min(page, totalPages)
 	const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+
+	const refetchEnbRequests = React.useCallback(() => {
+		void enbRequestsQ.refetch()
+	}, [enbRequestsQ])
 
 	React.useEffect(() => {
 		if (!isEnp) return
@@ -174,13 +200,22 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 	const pendingCtcCount = enbRequests.filter(
 		r => r.certifiedTrueCopy && r.outcome === "pending"
 	).length
+	const pendingAccessCount = enbRequests.filter(
+		r => !r.certifiedTrueCopy && r.outcome === "pending"
+	).length
 
-	const reviewEnbRequest = React.useCallback(
-		(request: EnbAccessRequest) => {
-			router.push(`/enb-access?decide=${request.id}`)
-		},
-		[router]
+	const hasUnpaidOnlineRequest = enbRequests.some(
+		row =>
+			row.requesterPaymentMethod === "online" &&
+			row.outcome === "pending" &&
+			row.ctcPaymentStatus !== "succeeded"
 	)
+	useRefetchOnPaymentReturn(refetchEnbRequests, Boolean(isEnp) && hasUnpaidOnlineRequest)
+
+	const reviewEnbRequest = React.useCallback((request: EnbAccessRequest) => {
+		setOpenDecideRequestId(request.id)
+		requestsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+	}, [])
 
 	const pendingIds = React.useMemo(
 		() => acts.filter(a => a.scSync === "pending" || a.scSync === "not_started").map(a => a.id),
@@ -246,6 +281,8 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 			? "No registry entries yet. Acts are added when you end a meeting, after DocOnChain marks each document as completed."
 			: "No registry acts match your search or filters."
 
+	const pendingReviewCount = pendingCtcCount + pendingAccessCount
+
 	return (
 		<div className="w-full min-w-0 space-y-4">
 			{loadFailed ? (
@@ -271,13 +308,23 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 				pendingSync={kpis.pendingSync}
 			/>
 
-			{pendingCtcCount > 0 ? (
+			{pendingReviewCount > 0 ? (
 				<div className="bg-primary/10 border-primary/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm">
 					<p>
-						<strong className="font-medium">{pendingCtcCount}</strong> principal certified true copy
-						request{pendingCtcCount === 1 ? "" : "s"} need your review.
+						<strong className="font-medium">{pendingReviewCount}</strong> access request
+						{pendingReviewCount === 1 ? "" : "s"} need your review
+						{pendingCtcCount > 0
+							? ` (${pendingCtcCount} certified true copy)`
+							: ""}
+						.
 					</p>
-					<Button size="sm" variant="secondary" onClick={() => router.push("/enb-access")}>
+					<Button
+						size="sm"
+						variant="secondary"
+						onClick={() =>
+							requestsPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+						}
+					>
 						Review requests
 					</Button>
 				</div>
@@ -330,6 +377,20 @@ export function RegistryContent({ initialProfile }: { initialProfile?: UserProfi
 					setPage(1)
 				}}
 			/>
+
+			<div ref={requestsPanelRef} className="scroll-mt-24 rounded-lg border p-4">
+				<EnbAccessRequestsPanel
+					requests={enbRequests}
+					isLoading={enbRequestsQ.isLoading}
+					isError={enbRequestsQ.isError}
+					onRetry={() => void enbRequestsQ.refetch()}
+					openDecideRequestId={openDecideRequestId}
+					onOpenDecideRequestIdChange={id => {
+						setOpenDecideRequestId(id)
+						if (id === null) clearDecideParam()
+					}}
+				/>
+			</div>
 
 			<BulkSyncDialog
 				open={bulkOpen}

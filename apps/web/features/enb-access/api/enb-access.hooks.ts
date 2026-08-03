@@ -1,21 +1,15 @@
 import * as React from "react"
-import { useSearchParams } from "next/navigation"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
-	CreateCtcPaymentResult,
-	CtcPaymentStatus,
 	EnbAccessRequest,
 	EnbEntryLookupResult,
 	GrantedEnbScopedEntry,
 	LookupEnbEntryForAccess,
-	MeetingPaymentBrands,
 	SubmitVirtualEnbAccessRequest,
 	ViewGrantedEnbResult,
 } from "@repo/contracts"
 
-import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
-import { TLPE_UNPAID_LIST_POLL_MS, unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
 import { orpc, orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -29,42 +23,7 @@ export function useEnbAccessMyRequestsQuery(enabled = true) {
 			refetchOnMount: "always",
 		}),
 		enabled,
-		refetchInterval: query => {
-			const rows = query.state.data as EnbAccessRequest[] | undefined
-			const hasUnpaidOnline = rows?.some(
-				row =>
-					row.requesterPaymentMethod === "online" &&
-					row.outcome === "pending" &&
-					row.ctcPaymentStatus !== "succeeded"
-			)
-			if (!hasUnpaidOnline) return false
-			return TLPE_UNPAID_LIST_POLL_MS
-		},
 	})
-}
-
-/** After AltPayNet redirects back to /enb-access?payment=return&requestId=… */
-export function useEnbAccessPaymentReturnFromAltPayNet(onSynced?: (requestId: string) => void) {
-	const queryClient = useQueryClient()
-	const searchParams = useSearchParams()
-	const onSyncedRef = React.useRef(onSynced)
-
-	React.useEffect(() => {
-		onSyncedRef.current = onSynced
-	}, [onSynced])
-
-	const returnRequestId =
-		searchParams.get("payment") === "return" ? (searchParams.get("requestId")?.trim() ?? "") : ""
-
-	const refetchList = React.useCallback(async () => {
-		await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
-		const requestId = new URLSearchParams(window.location.search).get("requestId")?.trim()
-		if (requestId) onSyncedRef.current?.(requestId)
-	}, [queryClient])
-
-	useTlpePaymentReturnRefetch(refetchList, "/enb-access")
-
-	return { returnRequestId }
 }
 
 export function useLookupEnbEntryMutation() {
@@ -88,69 +47,6 @@ export function useSubmitVirtualEnbAccessMutation() {
 			await queryClient.invalidateQueries({
 				queryKey: api.registry.listEnbAccessRequests.key(),
 			})
-		},
-	})
-}
-
-export function useEnbAccessPaymentStatusQuery(
-	requestId: string | undefined,
-	options?: { enabled?: boolean }
-) {
-	return useQuery({
-		...api.enbAccess.getPaymentStatus.queryOptions({
-			input: { requestId: requestId ?? "__skip__" },
-		}),
-		enabled: Boolean(requestId) && (options?.enabled ?? true),
-		staleTime: 0,
-		refetchOnWindowFocus: true,
-		cancelRefetch: false,
-		refetchInterval: query => {
-			if (query.state.fetchStatus === "fetching") return false
-			return unpaidTlpePaymentPollMs(query.state.data as CtcPaymentStatus | undefined)
-		},
-	})
-}
-
-export function useEnbAccessPaymentBrandsQuery(
-	requestId: string | undefined,
-	options?: { enabled?: boolean }
-) {
-	return useQuery<MeetingPaymentBrands>({
-		...api.enbAccess.listPaymentBrands.queryOptions({
-			input: { requestId: requestId ?? "__skip__" },
-		}),
-		enabled: Boolean(requestId) && (options?.enabled ?? true),
-		staleTime: 60 * 1000,
-	})
-}
-
-export function useCreateEnbAccessPaymentMutation(requestId: string) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: (input?: { paymentOptionCode?: string }) =>
-			(orpcClient as any).enbAccess.createPayment({
-				requestId,
-				paymentOptionCode: input?.paymentOptionCode,
-			}) as Promise<CreateCtcPaymentResult>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
-		},
-	})
-}
-
-export function useSimulateEnbAccessPaymentMutation(requestId: string) {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: () =>
-			(orpcClient as any).enbAccess.simulatePayment({ requestId }) as Promise<CtcPaymentStatus>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.enbAccess.getPaymentStatus.key({ input: { requestId } }),
-			})
-			await queryClient.invalidateQueries({ queryKey: api.enbAccess.listMyRequests.key() })
 		},
 	})
 }

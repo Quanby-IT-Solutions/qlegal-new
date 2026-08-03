@@ -2,8 +2,6 @@ import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 
 import type {
-	CreateCtcPaymentResult,
-	CtcPaymentStatus,
 	EnbAccessRequest,
 	EnbEntryLookupResult,
 	GrantedEnbScopedEntry,
@@ -16,25 +14,27 @@ import type {
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
 
-import { EnbAccessPaymentService } from "./enb-access-payment.service"
+function isEnaRequesterRole(role: QlegalSessionContext["role"]): boolean {
+	return role === "admin" || role === "super_admin"
+}
 
 @Injectable()
 export class EnbAccessService {
-	constructor(
-		private readonly registry: RegistryService,
-		private readonly payments: EnbAccessPaymentService
-	) {}
+	constructor(private readonly registry: RegistryService) {}
 
-	private assertAuthenticated(ctx: QlegalSessionContext | null): string {
+	private assertEna(ctx: QlegalSessionContext | null): QlegalSessionContext {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		return ctx.userId
+		if (!isEnaRequesterRole(ctx.role)) {
+			throw new ORPCError("FORBIDDEN", { message: "ENA access required" })
+		}
+		return ctx
 	}
 
 	async lookupEntry(
 		ctx: QlegalSessionContext | null,
 		input: LookupEnbEntryForAccess
 	): Promise<EnbEntryLookupResult> {
-		this.assertAuthenticated(ctx)
+		this.assertEna(ctx)
 		return this.registry.lookupEnbEntryForVirtualAccess(input)
 	}
 
@@ -42,59 +42,37 @@ export class EnbAccessService {
 		ctx: QlegalSessionContext | null,
 		input: SubmitVirtualEnbAccessRequest
 	): Promise<EnbAccessRequest> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.registry.createVirtualEnbAccessRequest(requesterUserId, input)
+		const ena = this.assertEna(ctx)
+		/** Administrative ENA requests are cash / fee-waived — ENP can grant without AltPayNet. */
+		const cashInput: SubmitVirtualEnbAccessRequest = {
+			...input,
+			enbCompliance: {
+				...input.enbCompliance,
+				paymentMethod: "cash",
+			},
+		}
+		return this.registry.createVirtualEnbAccessRequest(ena.userId, cashInput)
 	}
 
 	async listMyRequests(ctx: QlegalSessionContext | null): Promise<EnbAccessRequest[]> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		await this.payments.syncPendingOnlinePaymentsForRequester(requesterUserId)
-		return this.registry.listEnbAccessRequestsForRequester(requesterUserId)
+		const ena = this.assertEna(ctx)
+		const rows = await this.registry.listEnbAccessRequestsForRequester(ena.userId)
+		return rows.filter(row => !row.certifiedTrueCopy)
 	}
 
 	async viewGrantedEntry(
 		ctx: QlegalSessionContext | null,
 		requestId: string
 	): Promise<GrantedEnbScopedEntry> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.registry.getGrantedScopedEntryForRequester(requesterUserId, requestId)
+		const ena = this.assertEna(ctx)
+		return this.registry.getGrantedScopedEntryForRequester(ena.userId, requestId)
 	}
 
 	async viewGrantedEnb(
 		ctx: QlegalSessionContext | null,
 		input: ViewGrantedEnbInput
 	): Promise<ViewGrantedEnbResult> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.registry.viewGrantedEnbForRequester(requesterUserId, input)
-	}
-
-	async getPaymentStatus(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<CtcPaymentStatus> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.payments.getPaymentStatus({ userId: requesterUserId }, requestId)
-	}
-
-	async listPaymentBrands(ctx: QlegalSessionContext | null, requestId: string) {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.payments.listPaymentBrands({ userId: requesterUserId }, requestId)
-	}
-
-	async createPayment(
-		ctx: QlegalSessionContext | null,
-		requestId: string,
-		paymentOptionCode?: string
-	): Promise<CreateCtcPaymentResult> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.payments.createPayment({ userId: requesterUserId }, requestId, paymentOptionCode)
-	}
-
-	async simulatePayment(
-		ctx: QlegalSessionContext | null,
-		requestId: string
-	): Promise<CtcPaymentStatus> {
-		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.payments.simulatePayment({ userId: requesterUserId }, requestId)
+		const ena = this.assertEna(ctx)
+		return this.registry.viewGrantedEnbForRequester(ena.userId, input)
 	}
 }

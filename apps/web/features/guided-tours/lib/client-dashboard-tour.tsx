@@ -54,14 +54,6 @@ export const clientDashboardTour: Tour = {
 		},
 		{
 			...navStepOptions,
-			icon: tourIcon.shield,
-			title: "ENB Access",
-			content:
-				"Request and manage access to your Electronic Notarial Book entries — the official record of each notarization performed for you.",
-			selector: `#${tourAnchors.sidebarEnbAccess}`,
-		},
-		{
-			...navStepOptions,
 			icon: tourIcon.chat,
 			title: "Messages",
 			content:

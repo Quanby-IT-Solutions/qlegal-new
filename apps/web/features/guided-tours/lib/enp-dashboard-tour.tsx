@@ -42,16 +42,8 @@ export const enpDashboardTour: Tour = {
 			icon: tourIcon.book,
 			title: "Notarial Book",
 			content:
-				"Your Electronic Notarial Book (ENB) — the official register of every notarial act you perform, with entries and signatures kept for the record.",
+				"Your Electronic Notarial Book (ENB) — the official register of every notarial act you perform. Review ENA inspect/copy requests and certified true copy requests here, then grant or refuse them.",
 			selector: `#${tourAnchors.enpSidebarNotarialBook}`,
-		},
-		{
-			...navStepOptions,
-			icon: tourIcon.key,
-			title: "ENB Access",
-			content:
-				"Review and respond to client requests to access their notarial book entries. Grant or deny access and keep an audit trail of every request.",
-			selector: `#${tourAnchors.enpSidebarEnbAccess}`,
 		},
 		{
 			...navStepOptions,

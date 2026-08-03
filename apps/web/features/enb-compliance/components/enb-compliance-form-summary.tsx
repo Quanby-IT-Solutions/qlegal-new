@@ -7,7 +7,7 @@ import type { CtcComplianceForm, EnbAccessRequest } from "@repo/contracts"
 import { Badge } from "@/core/components/ui/badge"
 import { EnbSignaturePreview } from "@/features/registry/components/enb-signature-preview"
 
-import { resolveRequesterComplianceForm } from "../lib/resolve-requester-compliance"
+import { resolveRequesterComplianceForm } from "@/features/enb-compliance/lib/resolve-requester-compliance"
 
 function SummaryRow({ label, value }: { label: string; value: ReactNode }) {
 	if (value === null || value === undefined || value === "") return null

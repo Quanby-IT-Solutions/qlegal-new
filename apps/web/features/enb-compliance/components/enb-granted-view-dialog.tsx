@@ -13,8 +13,11 @@ import {
 } from "@/core/components/ui/dialog"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 
-import { useViewGrantedEnbQuery } from "../api/enb-access.hooks"
-import { EnbBookSummary, EnbEntriesReadonlyPanel } from "./enb-entries-readonly-panel"
+import { useViewGrantedEnbQuery } from "@/features/enb-access/api/enb-access.hooks"
+import {
+	EnbBookSummary,
+	EnbEntriesReadonlyPanel,
+} from "@/features/enb-compliance/components/enb-entries-readonly-panel"
 
 const PAGE_SIZE = 10
 

@@ -28,18 +28,18 @@ import {
 	EnbSignaturePad,
 	type EnbSignaturePadHandle,
 } from "@/features/appointments/components/meeting/enb-signature-pad"
-
-import { useSubmitVirtualEnbAccessMutation } from "../api/enb-access.hooks"
+import { EnbComplianceRequestFields } from "@/features/enb-compliance/components/enb-compliance-request-fields"
 import {
 	createDefaultEnbComplianceFormState,
 	toEnbCompliancePayload,
 	validateEnbComplianceFormState,
 	type EnbComplianceFormState,
-} from "../lib/enb-compliance-form"
-import { EnbComplianceRequestFields } from "./enb-compliance-request-fields"
+} from "@/features/enb-compliance/lib/enb-compliance-form"
+
+import { useSubmitVirtualEnbAccessMutation } from "../api/enb-access.hooks"
 
 function defaultRequesterName(profile: UserProfile | undefined): string {
-	return profile?.name?.trim() ?? ""
+	return profile?.name?.trim() ?? "Electronic Notary Administrator"
 }
 
 function parseEntryRequested(raw: string): { bookNo: string; entryNumber?: string } | null {
@@ -67,17 +67,10 @@ interface EnbAccessRequestDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	profile: UserProfile | undefined
-	kycVerified: boolean
-	isClient: boolean
 }
 
-export function EnbAccessRequestDialog({
-	open,
-	onOpenChange,
-	profile,
-	kycVerified,
-	isClient,
-}: EnbAccessRequestDialogProps) {
+/** ENA-only dialog: request ENB inspect/copy from an ENP (cash / fee-waived). */
+export function EnbAccessRequestDialog({ open, onOpenChange, profile }: EnbAccessRequestDialogProps) {
 	const directoryQ = useNotaryDirectoryQuery({})
 	const submitMutation = useSubmitVirtualEnbAccessMutation()
 	const padRef = React.useRef<EnbSignaturePadHandle | null>(null)
@@ -97,22 +90,19 @@ export function EnbAccessRequestDialog({
 		return `${match.firstName} ${match.lastName}${cityPart}`.trim()
 	}, [notaries, enpUserId])
 
-	const formDisabled = submitMutation.isPending || (isClient && !kycVerified)
+	const formDisabled = submitMutation.isPending
 
 	React.useEffect(() => {
 		if (!open) return
 		setRequestMode("virtual")
 		setEnpUserId("")
-		setCompliance(createDefaultEnbComplianceFormState(defaultRequesterName(profile)))
+		setCompliance({
+			...createDefaultEnbComplianceFormState(defaultRequesterName(profile)),
+			paymentMethod: "cash",
+		})
 		setFormError(null)
 		padRef.current?.clear()
 	}, [open, profile])
-
-	React.useEffect(() => {
-		if (requestMode === "physical") {
-			setCompliance(prev => ({ ...prev, paymentMethod: "cash" }))
-		}
-	}, [requestMode])
 
 	async function handleSubmit() {
 		setFormError(null)
@@ -147,12 +137,15 @@ export function EnbAccessRequestDialog({
 				requesterName: compliance.requesterName.trim(),
 				requesterAddress: "—",
 				lawfulPurpose: compliance.purposeOfRequest.trim(),
-				enbCompliance: toEnbCompliancePayload(compliance),
+				enbCompliance: {
+					...toEnbCompliancePayload(compliance),
+					paymentMethod: "cash",
+				},
 				signatureImageData,
 			})
 			toast.success(
 				requestMode === "virtual"
-					? "Virtual ENB access request sent to the notary."
+					? "ENB inspect request sent to the notary."
 					: "Physical ENB access request sent to the notary."
 			)
 			onOpenChange(false)
@@ -172,11 +165,10 @@ export function EnbAccessRequestDialog({
 				showCloseButton={!submitMutation.isPending}
 			>
 				<DialogHeader className="shrink-0 text-left">
-					<DialogTitle className="text-base">Submit ENB inspect request</DialogTitle>
+					<DialogTitle className="text-base">Request ENB inspection</DialogTitle>
 					<DialogDescription className="text-xs">
-						{requestMode === "virtual"
-							? "Virtually request inspection of an ENB entry through the ENF. Your notary reviews and grants or refuses the request."
-							: "Submit before or when you appear in person to inspect an ENB entry. Your notary will review and record the outcome."}
+						As Electronic Notary Administrator, submit an inspect request to an ENP. The notary
+						grants or refuses. Administrative requests are recorded without online payment.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -192,8 +184,8 @@ export function EnbAccessRequestDialog({
 									<SelectValue />
 								</SelectTrigger>
 								<SelectContent>
-									<SelectItem value="virtual">Virtually inspect or request</SelectItem>
-									<SelectItem value="physical">Physically inspect or request</SelectItem>
+									<SelectItem value="virtual">Virtual inspect</SelectItem>
+									<SelectItem value="physical">Physical inspect</SelectItem>
 								</SelectContent>
 							</Select>
 						</div>
@@ -220,9 +212,15 @@ export function EnbAccessRequestDialog({
 					<EnbComplianceRequestFields
 						idPrefix="enb"
 						values={compliance}
-						onChange={patch => setCompliance(prev => ({ ...prev, ...patch }))}
+						onChange={patch =>
+							setCompliance(prev => ({
+								...prev,
+								...patch,
+								paymentMethod: "cash",
+							}))
+						}
 						disabled={formDisabled}
-						lockPaymentToCash={requestMode === "physical"}
+						lockPaymentToCash
 					/>
 
 					<EnbSignaturePad ref={padRef} disabled={formDisabled} layoutKey={open} />
@@ -250,11 +248,7 @@ export function EnbAccessRequestDialog({
 						disabled={formDisabled}
 						onClick={() => void handleSubmit()}
 					>
-						{submitMutation.isPending
-							? "Submitting…"
-							: requestMode === "virtual"
-								? "Submit virtual request"
-								: "Submit physical request"}
+						{submitMutation.isPending ? "Submitting…" : "Submit request to ENP"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

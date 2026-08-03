@@ -7,7 +7,7 @@ jest.mock("@/config/env.config", () => ({
 describe("tlpe callback URLs", () => {
 	it("builds ENB access return URL with request id", () => {
 		expect(tlpeEnbAccessPaymentCallbackUrl("req-1")).toBe(
-			"http://localhost:3001/enb-access?payment=return&requestId=req-1"
+			"http://localhost:3001/registry?payment=return&requestId=req-1"
 		)
 	})
 

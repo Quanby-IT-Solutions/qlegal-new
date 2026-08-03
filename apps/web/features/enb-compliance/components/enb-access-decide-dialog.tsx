@@ -20,7 +20,7 @@ import {
 	type EnbSignaturePadHandle,
 } from "@/features/appointments/components/meeting/enb-signature-pad"
 
-import { EnbComplianceFormSummary } from "./enb-compliance-form-summary"
+import { EnbComplianceFormSummary } from "@/features/enb-compliance/components/enb-compliance-form-summary"
 
 interface EnbAccessDecideDialogProps {
 	open: boolean

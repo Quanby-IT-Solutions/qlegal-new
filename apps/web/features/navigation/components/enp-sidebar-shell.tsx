@@ -5,7 +5,6 @@ import type { Route } from "next"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-	AccessIcon,
 	BookOpen01Icon,
 	Calendar03FreeIcons,
 	CameraVideoFreeIcons,
@@ -84,7 +83,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/registry": BookOpen01Icon,
-	"/enb-access": AccessIcon,
 	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
 	// Contract Agent is temporarily disabled on the public branch.
@@ -95,7 +93,7 @@ const enpNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Work",
-		hrefs: ["/appointments", "/recordings", "/registry", "/enb-access", "/legal-templates"],
+		hrefs: ["/appointments", "/recordings", "/registry", "/legal-templates"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
 	{ label: "Tools", hrefs: ["/messages"] },
@@ -109,7 +107,6 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 	"/appointments": tourAnchors.enpAppointmentsNav,
 	"/recordings": tourAnchors.enpSidebarRecordings,
 	"/registry": tourAnchors.enpSidebarNotarialBook,
-	"/enb-access": tourAnchors.enpSidebarEnbAccess,
 	"/legal-templates": tourAnchors.enpSidebarLegalTemplates,
 	"/messages": tourAnchors.enpSidebarMessages,
 	// Contract Agent is temporarily disabled on the public branch.

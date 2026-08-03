@@ -5,10 +5,10 @@ function appUrlWithPath(pathWithQuery: string): string {
 	return `${tlpePaymentReturnBaseUrl()}${path}`
 }
 
-/** AltPayNet redirect after ENB inspect/copy access fee checkout. */
+/** AltPayNet redirect after legacy ENB inspect/copy fee checkout (CTC uses signed callback). */
 export function tlpeEnbAccessPaymentCallbackUrl(requestId: string): string {
 	const params = new URLSearchParams({ payment: "return", requestId })
-	return appUrlWithPath(`/enb-access?${params.toString()}`)
+	return appUrlWithPath(`/registry?${params.toString()}`)
 }
 
 /** AltPayNet redirect after meeting session fee checkout. */

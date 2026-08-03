@@ -3991,8 +3991,6 @@ export class RegistryService {
 	): Promise<EnbAccessRequest> {
 		await this.assertFileObjectsExist([input.identityEvidenceFileObjectId])
 
-		await this.assertRequesterIdentityForVirtualEnbAccess(requesterUserId)
-
 		const enpUserId = input.enpUserId.trim()
 		if (!(await this.userHasEnpProfile(enpUserId))) {
 			throw new NotFoundException("Notary not found")
@@ -4027,14 +4025,14 @@ export class RegistryService {
 			throw new BadRequestException("Provide a registry entry or book number for this request")
 		}
 
-		if (
-			input.enbCompliance.paymentMethod !== "cash" &&
-			(input.requestMode ?? "virtual") === "physical"
-		) {
-			throw new BadRequestException("Physical ENB access requests must be recorded as cash payment")
+		/** ENA administrative inspect/copy is always cash / fee-waived (no AltPayNet gate). */
+		const compliance = {
+			...input.enbCompliance,
+			paymentMethod: "cash" as const,
+			witnessNames: input.enbCompliance.witnessNames ?? undefined,
+			lawEnforcementNotes: input.enbCompliance.lawEnforcementNotes ?? undefined,
 		}
-
-		this.assertEnbComplianceForm(input.enbCompliance)
+		this.assertEnbComplianceForm(compliance)
 
 		const pendingConditions = [
 			eq(enbAccessRequests.requesterUserId, requesterUserId),
@@ -4081,11 +4079,11 @@ export class RegistryService {
 				requesterSignatureFileObjectId: null,
 				identityEvidenceFileObjectId: input.identityEvidenceFileObjectId?.trim() || null,
 				enbComplianceForm: {
-					...input.enbCompliance,
-					witnessNames: input.enbCompliance.witnessNames ?? null,
-					lawEnforcementNotes: input.enbCompliance.lawEnforcementNotes ?? null,
+					...compliance,
+					witnessNames: compliance.witnessNames ?? null,
+					lawEnforcementNotes: compliance.lawEnforcementNotes ?? null,
 				},
-				requesterPaymentMethod: input.enbCompliance.paymentMethod,
+				requesterPaymentMethod: "cash",
 				outcome: "pending",
 				refusalReason: null,
 				requestedAt: now,
@@ -4589,19 +4587,5 @@ export class RegistryService {
 			.where(eq(enpProfiles.userId, enpUserId))
 			.limit(1)
 		return prof ? formatEnpPartyName(prof) : "Notary"
-	}
-
-	private async assertRequesterIdentityForVirtualEnbAccess(requesterUserId: string): Promise<void> {
-		const [client] = await db
-			.select({ identityStatus: clientProfiles.identityStatus })
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, requesterUserId))
-			.limit(1)
-		if (!client) return
-		if (client.identityStatus !== "verified") {
-			throw new BadRequestException(
-				"Complete identity verification on your Profile before submitting a virtual ENB access request"
-			)
-		}
 	}
 }

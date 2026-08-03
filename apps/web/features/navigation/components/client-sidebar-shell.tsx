@@ -86,7 +86,6 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/signed": SignatureFreeIcons,
-	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
@@ -96,7 +95,7 @@ const clientNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Notarization",
-		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
+		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
 	{ label: "Tools", hrefs: ["/messages"] },
@@ -111,7 +110,6 @@ const clientNavTourAnchorByHref: Record<string, string> = {
 	"/book-appointments": tourAnchors.bookNotarizationNav,
 	"/recordings": tourAnchors.sidebarRecordings,
 	"/signed": tourAnchors.sidebarSigned,
-	"/enb-access": tourAnchors.sidebarEnbAccess,
 	"/messages": tourAnchors.sidebarMessages,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": tourAnchors.sidebarContractCopilot,

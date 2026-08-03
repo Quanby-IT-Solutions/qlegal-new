@@ -10,7 +10,7 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import type { EnbComplianceFormState } from "@/features/enb-access/lib/enb-compliance-form"
+import type { EnbComplianceFormState } from "@/features/enb-compliance/lib/enb-compliance-form"
 
 interface EnbComplianceRequestFieldsProps {
 	idPrefix: string

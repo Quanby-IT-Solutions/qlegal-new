@@ -29,7 +29,6 @@ export const clientNavItems: NavItem[] = [
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Signed", href: "/signed" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -40,7 +39,6 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
@@ -79,6 +77,12 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/compliance" as Route,
 		roles: ["admin", "super_admin"],
 	},
+	{
+		label: "ENB Access",
+		shortLabel: "ENB",
+		href: "/admin/enb-access" as Route,
+		roles: ["admin", "super_admin"],
+	},
 	{ label: "Reports", href: "/admin/payments" as Route },
 	{
 		label: "Cancellation Analysis",
@@ -91,7 +95,6 @@ export const adminNavItems: NavItem[] = [
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
 	{ label: "Sessions", href: "/appointments" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 ]
 

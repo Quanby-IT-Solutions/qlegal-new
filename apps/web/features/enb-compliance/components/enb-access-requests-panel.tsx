@@ -18,7 +18,7 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useDecideEnbAccessRequestMutation } from "@/features/registry/api/registry.hooks"
 
-import { EnbAccessDecideDialog } from "./enb-access-decide-dialog"
+import { EnbAccessDecideDialog } from "@/features/enb-compliance/components/enb-access-decide-dialog"
 
 interface EnbAccessRequestsPanelProps {
 	requests: EnbAccessRequest[]
@@ -169,9 +169,9 @@ export function EnbAccessRequestsPanel({
 				<p className="text-muted-foreground text-sm">Loading access requests…</p>
 			) : rows.length === 0 ? (
 				<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
-					No inspect or copy requests yet. Principals can submit virtual requests from{" "}
-					<strong className="text-foreground font-medium">ENB Access</strong>, certified true copy
-					requests from <strong className="text-foreground font-medium">Signed</strong>.
+					No inspect or copy requests yet. The Electronic Notary Administrator submits ENB
+					inspect/copy requests; principals request certified true copies from{" "}
+					<strong className="text-foreground font-medium">Signed</strong>.
 				</p>
 			) : (
 				<Table>
