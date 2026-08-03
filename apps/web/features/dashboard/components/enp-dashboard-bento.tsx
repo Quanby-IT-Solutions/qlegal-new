@@ -14,19 +14,19 @@ import { mapDocumentTypeOverviewChartData } from "@/features/dashboard/lib/docum
 
 import { DocumentTypeOverviewPieChart, MonthlyEarningsBarChart } from "./enp-activity-charts"
 
-const DOCUMENT_TYPE_COLORS = ["#8b5cf6", "#10b981", "#f59e0b", "#38bdf8", "#f472b6"] as const
+const DOCUMENT_TYPE_COLORS = ["#0346b4", "#ba1318", "#f3b11c", "#5b8dff", "#d43a3e"] as const
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
 type StatTone = "success" | "warning" | "neutral"
 
 function toneDot(tone: StatTone) {
 	if (tone === "success") {
-		return (
-			<span className="inline-flex size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden />
-		)
+		return <span className="bg-primary inline-flex size-1.5 shrink-0 rounded-full" aria-hidden />
 	}
 	if (tone === "warning") {
-		return <span className="inline-flex size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+		return (
+			<span className="inline-flex size-1.5 shrink-0 rounded-full bg-[var(--brand-red,#ba1318)]" aria-hidden />
+		)
 	}
 	return null
 }

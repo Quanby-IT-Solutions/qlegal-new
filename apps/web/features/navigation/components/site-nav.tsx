@@ -57,17 +57,31 @@ import {
 } from "@/features/navigation/nav-config"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 // Premium Inline SVGs for Visual Identity
 const LogoIcon = () => (
-	<Image
-		src="/LOGO.png"
-		alt="Q Legal Logo"
-		width={36}
-		height={36}
-		className="pointer-events-none size-9 object-contain select-none"
-		priority
-	/>
+	<>
+		<Image
+			src={LANDING_BRAND.logoSrcDark}
+			alt={LANDING_BRAND.logoAlt}
+			width={36}
+			height={36}
+			className="pointer-events-none size-9 object-contain select-none dark:hidden"
+			priority
+			unoptimized
+		/>
+		<Image
+			src={LANDING_BRAND.logoSrc}
+			alt=""
+			aria-hidden
+			width={36}
+			height={36}
+			className="pointer-events-none hidden size-9 object-contain select-none dark:block"
+			priority
+			unoptimized
+		/>
+	</>
 )
 
 const PlusIcon = ({ className }: { className?: string }) => (
@@ -328,8 +342,14 @@ export function SiteNav({
 	}
 
 	if (isMeetingSessionPath(pathname)) {
+		const shellClass = isEnpRole ? "enp-notarioph" : isClientRole ? "client-notarioph" : undefined
 		return (
-			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div
+				className={cn(
+					shellClass,
+					"bg-background text-foreground relative flex min-h-dvh flex-col"
+				)}
+			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -423,8 +443,12 @@ export function SiteNav({
 	]
 
 	return wrapClientGuidedTours(
-		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
-			<SiteRealtimeClient />
+		<div
+			className={cn(
+				isEnpRole ? "enp-notarioph" : isClientRole ? "client-notarioph" : undefined,
+				"bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300"
+			)}
+		>			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}
 			<header className="border-border bg-background/85 sticky top-0 z-50 w-full border-b backdrop-blur-md">
 				<div className="mx-auto flex h-14 max-w-7xl items-stretch justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -441,7 +465,7 @@ export function SiteNav({
 							<LogoIcon />
 						</motion.div>
 						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
-							Quanby Legal
+							{LANDING_BRAND.name}
 						</span>
 					</Link>
 
@@ -744,7 +768,9 @@ export function SiteNav({
 								onClick={() => setMobileMenuOpen(false)}
 							>
 								<LogoIcon />
-								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+								<span className="font-poppins text-lg font-bold tracking-tight">
+									{LANDING_BRAND.name}
+								</span>
 							</Link>
 							<button
 								onClick={() => setMobileMenuOpen(false)}

@@ -8,7 +8,11 @@ import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
 import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
 import "@/core/styles/globals.css"
+/** Separate entry — Turbopack can drop `@import` of theme CSS from globals after rebuilds. */
+import "@/core/styles/notarioph-theme.css"
 import "@livekit/components-styles"
 import "@/services/orpc/orpc-server"
 
@@ -38,10 +42,11 @@ const montserrat = Montserrat({
 
 export const metadata: Metadata = {
 	title: {
-		default: "Quanby Legal",
-		template: "%s | Quanby Legal",
+		default: LANDING_BRAND.name,
+		template: `%s | ${LANDING_BRAND.name}`,
 	},
-	description: "Legal services platform — notarization, e-signatures, and document management.",
+	description:
+		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines.",
 }
 
 export default function RootLayout({

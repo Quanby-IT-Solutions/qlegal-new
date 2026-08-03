@@ -10,6 +10,8 @@ import { cn } from "@/core/lib/utils"
 export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 	size?: "sm" | "default" | "lg"
 	className?: string
+	src?: string
+	alt?: string
 }
 
 const sizeMap = {
@@ -18,21 +20,30 @@ const sizeMap = {
 	lg: 40,
 }
 
-export const LogoIcon = React.memo(({ size = "default", className, ...props }: LogoIconProps) => {
-	const width = sizeMap[size]
-	return (
-		<div className={cn("flex items-center justify-center", className)} {...props}>
-			<Image
-				src="/LOGO.png"
-				alt="Quanby Legal Logo"
-				width={width}
-				height={width}
-				priority
-				className="object-contain"
-			/>
-		</div>
-	)
-})
+export const LogoIcon = React.memo(
+	({
+		size = "default",
+		className,
+		src = "/LOGO.png",
+		alt = "Logo",
+		...props
+	}: LogoIconProps) => {
+		const width = sizeMap[size]
+		return (
+			<div className={cn("flex items-center justify-center", className)} {...props}>
+				<Image
+					src={src}
+					alt={alt}
+					width={width}
+					height={width}
+					priority
+					unoptimized={src.includes("notarioph")}
+					className="object-contain"
+				/>
+			</div>
+		)
+	}
+)
 LogoIcon.displayName = "LogoIcon"
 
 export interface LogoProps {
@@ -44,7 +55,7 @@ export interface LogoProps {
 }
 
 export function Logo({
-	text = "Quanby Legal",
+	text = "NotarioPH",
 	href,
 	size = "lg",
 	showIcon = true,
@@ -52,7 +63,23 @@ export function Logo({
 }: LogoProps) {
 	const content = (
 		<div className="flex items-center gap-2">
-			{showIcon && <LogoIcon size={size} />}
+			{showIcon ? (
+				<span className="relative inline-flex shrink-0">
+					<LogoIcon
+						size={size}
+						src="/notarioph-logo-light.png?v=6"
+						alt="NotarioPH"
+						className="dark:hidden"
+					/>
+					<LogoIcon
+						size={size}
+						src="/notarioph-logo.png?v=2"
+						alt=""
+						aria-hidden
+						className="hidden dark:block"
+					/>
+				</span>
+			) : null}
 			{text && <span className="font-semibold">{text}</span>}
 		</div>
 	)
