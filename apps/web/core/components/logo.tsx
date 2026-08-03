@@ -21,13 +21,7 @@ const sizeMap = {
 }
 
 export const LogoIcon = React.memo(
-	({
-		size = "default",
-		className,
-		src = "/LOGO.png",
-		alt = "Logo",
-		...props
-	}: LogoIconProps) => {
+	({ size = "default", className, src = "/LOGO.png", alt = "Logo", ...props }: LogoIconProps) => {
 		const width = sizeMap[size]
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>

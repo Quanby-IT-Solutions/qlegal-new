@@ -95,7 +95,7 @@ export function Hero({
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
 							<Avatar className="size-11 shrink-0">
 								{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-								<AvatarFallback className="from-primary to-[var(--brand-navy)] bg-gradient-to-tr text-sm font-semibold text-white">
+								<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
 									{getInitials(user.name)}
 								</AvatarFallback>
 							</Avatar>

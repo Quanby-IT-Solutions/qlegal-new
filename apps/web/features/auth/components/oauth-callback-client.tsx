@@ -59,8 +59,7 @@ export function OAuthCallbackClient() {
 			<div
 				className="pointer-events-none absolute inset-0 opacity-[0.35] dark:opacity-[0.45]"
 				style={{
-					background:
-						"radial-gradient(circle at center, rgba(3,70,180,0.28) 0%, transparent 55%)",
+					background: "radial-gradient(circle at center, rgba(3,70,180,0.28) 0%, transparent 55%)",
 				}}
 			/>
 			<div

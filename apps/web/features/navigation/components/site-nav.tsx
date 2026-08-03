@@ -36,6 +36,7 @@ import { EnpDashboardTourLauncher } from "@/features/guided-tours/components/enp
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
 import { NotarialBookTourLauncher } from "@/features/guided-tours/components/notarial-book-tour-launcher"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
@@ -57,7 +58,6 @@ import {
 } from "@/features/navigation/nav-config"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 // Premium Inline SVGs for Visual Identity
 const LogoIcon = () => (
@@ -345,10 +345,7 @@ export function SiteNav({
 		const shellClass = isEnpRole ? "enp-notarioph" : isClientRole ? "client-notarioph" : undefined
 		return (
 			<div
-				className={cn(
-					shellClass,
-					"bg-background text-foreground relative flex min-h-dvh flex-col"
-				)}
+				className={cn(shellClass, "bg-background text-foreground relative flex min-h-dvh flex-col")}
 			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
@@ -448,7 +445,9 @@ export function SiteNav({
 				isEnpRole ? "enp-notarioph" : isClientRole ? "client-notarioph" : undefined,
 				"bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300"
 			)}
-		>			<SiteRealtimeClient />
+		>
+			{" "}
+			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}
 			<header className="border-border bg-background/85 sticky top-0 z-50 w-full border-b backdrop-blur-md">
 				<div className="mx-auto flex h-14 max-w-7xl items-stretch justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -750,7 +749,6 @@ export function SiteNav({
 					</div>
 				</div>
 			</header>
-
 			{/* Full Screen Mobile Overlay Menu */}
 			<AnimatePresence>
 				{mobileMenuOpen && (
@@ -859,7 +857,6 @@ export function SiteNav({
 					</motion.div>
 				)}
 			</AnimatePresence>
-
 			{/* Faint ambient decorative layers to honor Philippine SC ENF Gravitas */}
 			<div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
 				{/* Drifting Q monogram SVG at 3-5% opacity */}
@@ -895,7 +892,6 @@ export function SiteNav({
 					}}
 				/>
 			</div>
-
 			{/* Main Content Area — avoid AnimatePresence mode="wait" (blocks Next.js route transitions) */}
 			<main className={cn("flex flex-1 flex-col", fullBleedContent && "min-h-0 overflow-hidden")}>
 				<div

@@ -9,7 +9,9 @@ import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
 import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
+
 import "@/features/home/landing-brand.css"
+
 import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 

@@ -6,9 +6,8 @@ import { Toaster } from "@/core/components/ui/sonner"
 import { ThemeProvider } from "@/core/context/theme-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
-import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
-
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
 
 import "@/core/styles/globals.css"
 /** Separate entry — Turbopack can drop `@import` of theme CSS from globals after rebuilds. */
@@ -45,8 +44,7 @@ export const metadata: Metadata = {
 		default: LANDING_BRAND.name,
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
-	description:
-		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines.",
+	description: "NotarioPH — Supreme Court-compliant electronic notarization for the Philippines.",
 }
 
 export default function RootLayout({

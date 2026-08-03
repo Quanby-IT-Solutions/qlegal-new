@@ -4,11 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import {
-	Certificate01Icon,
-	CheckmarkCircle02Icon,
-	Shield01Icon,
-} from "@hugeicons/core-free-icons"
+import { Certificate01Icon, CheckmarkCircle02Icon, Shield01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
@@ -72,8 +68,7 @@ function BrandBackdrop() {
 			<div
 				className="pointer-events-none absolute inset-0"
 				style={{
-					background:
-						"linear-gradient(135deg, #021a4a 0%, #032d7a 42%, #0346b4 72%, #5b8dff 100%)",
+					background: "linear-gradient(135deg, #021a4a 0%, #032d7a 42%, #0346b4 72%, #5b8dff 100%)",
 				}}
 			/>
 			<div
@@ -136,12 +131,12 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 						height={180}
 						priority
 						unoptimized
-						className="h-auto w-[6.5rem] object-contain drop-shadow-lg [@media(min-height:740px)]:w-[8.5rem] xl:w-[9.5rem]"
+						className="h-auto w-[6.5rem] object-contain drop-shadow-lg xl:w-[9.5rem] [@media(min-height:740px)]:w-[8.5rem]"
 					/>
 				</Link>
 
 				<div className="space-y-1">
-					<h2 className="text-lg leading-tight font-bold tracking-tight text-white [@media(min-height:740px)]:text-xl xl:text-2xl">
+					<h2 className="text-lg leading-tight font-bold tracking-tight text-white xl:text-2xl [@media(min-height:740px)]:text-xl">
 						Electronic notarization for the Philippines
 					</h2>
 					<p className="text-xs leading-relaxed text-white/70 [@media(min-height:740px)]:text-sm">
@@ -206,7 +201,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 				{/* Always centered — never pinned left */}
 				<div
 					className={cn(
-						"mx-auto flex w-full min-h-full max-w-6xl items-center justify-center",
+						"mx-auto flex min-h-full w-full max-w-6xl items-center justify-center",
 						"flex-col gap-4 px-3 py-4",
 						"sm:gap-5 sm:px-5 sm:py-5",
 						/* Side-by-side from md up; stays centered as a group */
@@ -221,7 +216,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 							"mx-auto w-full min-w-0 shrink-0 md:mx-0",
 							"max-w-[min(100%,26rem)]",
 							!shouldReduceMotion &&
-								"[@media(min-width:1024px)_and_(min-height:740px)]:-rotate-[3.5deg] [@media(min-width:1024px)_and_(min-height:740px)]:origin-center"
+								"[@media(min-width:1024px)_and_(min-height:740px)]:origin-center [@media(min-width:1024px)_and_(min-height:740px)]:-rotate-[3.5deg]"
 						)}
 						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
@@ -289,10 +284,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 						<div className="mt-4 space-y-3 px-0.5 md:hidden">
 							<ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
 								{TRUST_POINTS.map(point => (
-									<li
-										key={point.text}
-										className="flex items-center gap-2 text-xs text-white/90"
-									>
+									<li key={point.text} className="flex items-center gap-2 text-xs text-white/90">
 										<HugeiconsIcon
 											icon={point.icon}
 											strokeWidth={2}
