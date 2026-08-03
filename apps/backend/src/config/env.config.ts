@@ -201,6 +201,7 @@ export const env = createEnv({
 
 		/**
 		 * When `true` and NODE_ENV is `development`, skip ENP/client identity gates before joining LiveKit (local only).
+		 * Also treats session liveness as verified in lobby UI / presence / join for every appointment.
 		 * Does not bypass auth; never enable in staging/production traffic.
 		 */
 		SESSION_DEV_RELAX_IDENTITY: z.enum(["true", "false"]).optional(),
@@ -211,6 +212,13 @@ export const env = createEnv({
 		 * Only intended for local testing.
 		 */
 		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: z.enum(["true", "false"]).optional(),
+
+		/**
+		 * Comma-separated emails that skip session liveness in development (lobby UI, presence, join)
+		 * without requiring per-appointment `liveness_validations` rows. Ignored unless NODE_ENV=development.
+		 * Prefer SESSION_DEV_RELAX_IDENTITY=true for a global local bypass.
+		 */
+		SESSION_DEV_LIVENESS_BYPASS_EMAILS: z.string().optional(),
 
 		/**
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.

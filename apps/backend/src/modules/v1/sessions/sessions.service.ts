@@ -36,6 +36,7 @@ import { ContentFilterService } from "@/common/content-filter/content-filter.ser
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -821,7 +822,7 @@ export class SessionsService {
 		userId: string,
 		appointmentId: string
 	): Promise<{ ok: true } | { ok: false; detail: string }> {
-		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
+		if (await isDevSessionLivenessBypass(userId)) {
 			return { ok: true }
 		}
 		const [passed] = await db
