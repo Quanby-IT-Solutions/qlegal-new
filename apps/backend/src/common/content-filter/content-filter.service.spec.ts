@@ -115,4 +115,18 @@ describe("ContentFilterService", () => {
 		expect(service.scan("newterm").blocked).toEqual([{ term: "newterm", category: "competitor" }])
 		expect(service.scan("tiwala").blocked).toEqual([])
 	})
+
+	it("does not throw when the database is unavailable during module init", async () => {
+		const module: TestingModule = await Test.createTestingModule({
+			providers: [ContentFilterService],
+		}).compile()
+		const fresh = module.get(ContentFilterService)
+
+		mockDb.select.mockImplementation(() => {
+			throw new Error("connect ECONNREFUSED")
+		})
+
+		await expect(fresh.onModuleInit()).resolves.toBeUndefined()
+		expect(fresh.scan("anything").blocked).toEqual([])
+	})
 })

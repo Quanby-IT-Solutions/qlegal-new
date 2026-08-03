@@ -6,6 +6,9 @@ export default defineConfig({
 		environment: "node",
 		globals: true,
 		passWithNoTests: true,
+		// Run source tests only — compiled copies under dist/ can go stale when
+		// schemas change or a src test is deleted (pre-push was failing on that).
+		exclude: ["**/node_modules/**", "**/dist/**"],
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "json", "json-summary", "html"],
