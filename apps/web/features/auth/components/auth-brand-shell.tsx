@@ -195,10 +195,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 				>
 					{/* Form card — right-aligned in left column so the pair sits centered */}
 					<motion.div
-						className={cn(
-							"mx-auto w-full min-w-0 max-w-md",
-							"md:mx-0 md:justify-self-end"
-						)}
+						className={cn("mx-auto w-full max-w-md min-w-0", "md:mx-0 md:justify-self-end")}
 						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
 					>
