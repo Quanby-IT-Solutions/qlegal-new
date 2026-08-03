@@ -26,7 +26,8 @@ export default async function ProfilePage({
 	if (profile && usesAdminProfileShell(profile.role)) {
 		redirect(
 			profilePath(profile.role, {
-				focus: focus === "kyc" || focus === "notarial" ? focus : undefined,
+				focus:
+					focus === "kyc" || focus === "notarial" || focus === "tokens" ? focus : undefined,
 			})
 		)
 	}

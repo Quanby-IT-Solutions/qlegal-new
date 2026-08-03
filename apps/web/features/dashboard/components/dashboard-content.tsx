@@ -84,6 +84,7 @@ import {
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 import { env } from "@/env"
 
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
@@ -777,6 +778,8 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
+
+			<ClientTokenBalanceBanner />
 
 			<ClientActivityBento
 				profile={profile}

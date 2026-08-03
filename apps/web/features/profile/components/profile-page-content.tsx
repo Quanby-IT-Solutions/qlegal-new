@@ -30,6 +30,7 @@ import {
 	getNotarialFormFieldErrors,
 	NOTARIAL_FIELD_DOM_IDS,
 } from "@/features/profile/lib/validate-notarial-credentials"
+import { TokensContent } from "@/features/tokens/components/tokens-content"
 
 import { EditableCard } from "./editable-card"
 import { EnpDocumentTypesCard } from "./enp-document-types-card"
@@ -236,8 +237,13 @@ export function ProfilePageContent({
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial") return
-		const targetId = focus === "kyc" ? "profile-kyc-verification" : "profile-notarial-credentials"
+		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens") return
+		const targetId =
+			focus === "kyc"
+				? "profile-kyc-verification"
+				: focus === "notarial"
+					? "profile-notarial-credentials"
+					: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -375,6 +381,8 @@ export function ProfilePageContent({
 					) : null}
 				</>
 			)}
+
+			{isClient ? <TokensContent /> : null}
 
 			{/* Personal information */}
 			<div id={tourAnchors.profilePersonal} className="scroll-mt-24">
