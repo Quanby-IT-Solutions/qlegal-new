@@ -8,6 +8,10 @@ import {
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminDashboardStatsSchema,
+	AdminDoconchainParentOrgSchema,
+	AdminDoconchainSubOrgCreateSchema,
+	AdminDoconchainSubOrgSchema,
+	AdminDoconchainSubOrgTypeSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
@@ -233,6 +237,43 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(SubOrgSchema)),
+
+	doconchainParentOrg: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/parent-org",
+			summary: "Get DocOnChain parent organization and credit balance (admin)",
+			tags: ["Admin"],
+		})
+		.output(AdminDoconchainParentOrgSchema),
+
+	listDoconchainSubOrgs: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/doconchain",
+			summary: "List DocOnChain sub-organizations under the parent org (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminDoconchainSubOrgSchema)),
+
+	listDoconchainSubOrgTypes: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/doconchain/types",
+			summary: "List DocOnChain sub-organization types (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminDoconchainSubOrgTypeSchema)),
+
+	createDoconchainSubOrg: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain",
+			summary: "Create a DocOnChain sub-organization under the parent org (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgCreateSchema)
+		.output(AdminDoconchainSubOrgSchema),
 
 	createSubOrg: oc
 		.route({

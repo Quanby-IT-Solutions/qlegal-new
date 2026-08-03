@@ -162,21 +162,6 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 					</li>
 				))}
 			</motion.ul>
-
-			<motion.div
-				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-3 flex items-center gap-2 border-t border-white/15 pt-2.5 [@media(min-height:740px)]:mt-4 [@media(min-height:740px)]:pt-3"
-			>
-				<span className="text-[10px] tracking-[0.14em] text-white/45 uppercase">Powered by</span>
-				<Image
-					src="/LOGO.png"
-					alt="Quanby Legal"
-					width={16}
-					height={16}
-					className="size-4 object-contain"
-				/>
-				<span className="text-xs font-medium text-white/75">Quanby Legal</span>
-			</motion.div>
 		</motion.aside>
 	)
 }
@@ -230,41 +215,30 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 						>
 							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(min-height:740px)]:sm:p-6">
 								<div className="flex items-center gap-2.5">
-									<Image
-										src="/LOGO.png"
-										alt=""
-										width={28}
-										height={28}
-										priority
-										className="size-7 object-contain sm:size-8"
-									/>
-									<div className="min-w-0 leading-tight">
-										<p className="truncate text-sm font-semibold tracking-tight text-[#021a4a] dark:text-white">
-											Quanby Legal
-										</p>
-										<p className="text-[11px] text-[#0346b4]/80 dark:text-[#5b8dff]">
-											Notario<span className="text-[#ba1318]">PH</span>
-										</p>
-									</div>
-								</div>
-
-								{/* Phone-only compact brand (md+ has the side panel) */}
-								<div className="flex items-center gap-2 border-b border-[#021a4a]/8 pb-3 md:hidden dark:border-white/10">
 									<Link
 										href={AUTH_HOME_HREF}
 										aria-label="NotarioPH home"
-										className="inline-flex items-center gap-2"
+										className="inline-flex items-center gap-2.5"
 									>
+										<Image
+											src="/notarioph-logo-light.png?v=6"
+											alt=""
+											width={28}
+											height={28}
+											priority
+											unoptimized
+											className="size-7 object-contain sm:size-8 dark:hidden"
+										/>
 										<Image
 											src={NOTARIOPH_DARK}
 											alt=""
-											width={36}
-											height={36}
+											width={28}
+											height={28}
 											priority
 											unoptimized
-											className="size-9 object-contain"
+											className="hidden size-7 object-contain sm:size-8 dark:block"
 										/>
-										<span className="text-sm font-semibold text-[#021a4a] dark:text-white">
+										<span className="text-sm font-semibold tracking-tight text-[#021a4a] dark:text-white">
 											Notario<span className="text-[#ba1318]">PH</span>
 										</span>
 									</Link>
@@ -294,25 +268,12 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 									</li>
 								))}
 							</ul>
-							<div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3">
-								<div className="flex items-center gap-2">
-									<span className="text-[10px] tracking-[0.14em] text-white/45 uppercase">
-										Powered by
-									</span>
-									<Image
-										src="/LOGO.png"
-										alt="Quanby Legal"
-										width={16}
-										height={16}
-										className="size-4 object-contain"
-									/>
-									<span className="text-xs font-medium text-white/70">Quanby Legal</span>
-								</div>
+							<div className="flex justify-end border-t border-white/15 pt-3">
 								<Link
 									href={AUTH_HOME_HREF}
 									className="text-xs text-white/45 transition-colors hover:text-white/80"
 								>
-									&larr; Back
+									&larr; Back to NotarioPH
 								</Link>
 							</div>
 						</div>

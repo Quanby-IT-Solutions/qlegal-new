@@ -51,7 +51,7 @@ export default async function AuthLayout({
 				</header>
 				<main className="flex flex-1 flex-col items-center justify-center py-10">{children}</main>
 				<footer className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 pt-6 text-xs">
-					<span>© {year} Quanby Legal. All rights reserved.</span>
+					<span>© {year} NotarioPH. All rights reserved.</span>
 					<Link
 						href="/session"
 						className="underline-offset-4 opacity-50 hover:underline hover:opacity-100"

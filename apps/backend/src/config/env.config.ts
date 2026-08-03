@@ -239,6 +239,11 @@ export const env = createEnv({
 		DOCONCHAIN_EMAIL: z.string().email().optional(),
 		/** Organization ID used for automatic member join after registration. */
 		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/** DocOnChain parent organization UUID (used when matching GET /organizations). */
+		DOCONCHAIN_ORGANIZATION_UUID: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.string().min(6).optional()
+		),
 		/** Role to assign when auto-joining users into the Doconchain organization. */
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */

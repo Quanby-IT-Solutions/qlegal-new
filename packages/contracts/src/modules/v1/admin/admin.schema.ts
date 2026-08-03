@@ -161,6 +161,60 @@ export const AdminSubOrgUpdateSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
 })
 
+export const AdminDoconchainParentOrgSchema = z.object({
+	organization: z
+		.object({
+			id: z.string(),
+			name: z.string(),
+			type: z.string().nullable(),
+			createdAt: z.string().nullable(),
+			updatedAt: z.string().nullable(),
+		})
+		.nullable(),
+	credits: z
+		.object({
+			total: z.number(),
+			used: z.number(),
+			remaining: z.number(),
+		})
+		.nullable(),
+	error: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgSchema = z.object({
+	id: z.string(),
+	uuid: z.string(),
+	name: z.string(),
+	address: z.string().nullable(),
+	type: z.string().nullable(),
+	status: z.string().nullable(),
+	photoUrl: z.string().nullable(),
+	totalCredits: z.number().nullable(),
+	remainingCredits: z.number().nullable(),
+	createdAt: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgTypeSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	description: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgCreateSchema = z.object({
+	name: z.string().min(1).max(255),
+	address: z.string().min(1).max(500),
+	subOrganizationTypeName: z.string().min(1).max(100),
+	/** Optional branding image for DocOnChain (`photo` multipart field). */
+	photo: z
+		.object({
+			filename: z.string().min(1).max(255),
+			contentType: z.string().min(1).max(100),
+			base64: z.string().min(1),
+		})
+		.optional(),
+})
+
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
 
 export const AdminRegistryOversightEntrySchema = z.object({
@@ -229,3 +283,6 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
+export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
+export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
+export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>

@@ -28,6 +28,7 @@ import {
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { softDeleteUserById } from "@/utils/user-soft-delete"
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 
 import {
 	PaymentRefundService,
@@ -104,7 +105,8 @@ export class AdminService {
 	constructor(
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
-		private readonly wallet: WalletService
+		private readonly wallet: WalletService,
+		private readonly dc: DoconchainAdapterService
 	) {}
 
 	private async insertAudit(
@@ -804,6 +806,36 @@ export class AdminService {
 			.where(isNull(subOrgs.deletedAt))
 			.orderBy(subOrgs.name)
 		return Promise.all(rows.map(r => this.toSubOrgDto(r)))
+	}
+
+	async getDoconchainParentOrg() {
+		return this.dc.fetchParentOrganizationOverview()
+	}
+
+	async listDoconchainSubOrgs() {
+		return this.dc.fetchSubOrganizations()
+	}
+
+	async listDoconchainSubOrgTypes() {
+		return this.dc.fetchSubOrganizationTypes()
+	}
+
+	async createDoconchainSubOrg(
+		input: {
+			name: string
+			address: string
+			subOrganizationTypeName: string
+			photo?: { filename: string; contentType: string; base64: string }
+		},
+		actorUserId: string
+	) {
+		const created = await this.dc.createSubOrganization(input)
+		await this.insertAudit(actorUserId, "admin_doconchain_sub_org_created", "doconchain_sub_orgs", created.id, {
+			uuid: created.uuid,
+			name: created.name,
+			type: created.type,
+		})
+		return created
 	}
 
 	async createSubOrg(
