@@ -76,7 +76,16 @@ describe("OnboardingService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockDb = require("@/common/database/database.client").db
-		service = new OnboardingService(hypervergeClient as never, integration as never, {} as never)
+		const tokens = {
+			assertMinimumAvailableTokens: jest.fn(async () => undefined),
+			chargeKycToken: jest.fn(async () => ({ charged: true, availableTokens: 0, tokenDebt: 0 })),
+		}
+		service = new OnboardingService(
+			hypervergeClient as never,
+			integration as never,
+			{} as never,
+			tokens as never
+		)
 	})
 
 	describe("submitStep", () => {
@@ -131,7 +140,9 @@ describe("OnboardingService", () => {
 				sdkVersion: "1.2.3",
 			})
 
-			const valuesFn = jest.fn(() => ({}))
+			const valuesFn = jest.fn(() => ({
+				returning: async () => [{ id: "hv-row-1" }],
+			}))
 			mockDb.insert.mockReturnValueOnce({ values: valuesFn })
 
 			const out = await service.startHypervergeAttempt("u1", "onboarding")
@@ -145,6 +156,10 @@ describe("OnboardingService", () => {
 					status: "started",
 				})
 			)
+			expect((service as any).tokens.chargeKycToken).toHaveBeenCalledWith({
+				userId: "u1",
+				hypervergeTransactionId: "hv-row-1",
+			})
 			expect(out).toEqual({
 				transactionId: "tid-1",
 				sdkToken: "sdk-token",

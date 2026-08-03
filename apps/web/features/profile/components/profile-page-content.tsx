@@ -382,7 +382,7 @@ export function ProfilePageContent({
 				</>
 			)}
 
-			{isClient ? <TokensContent /> : null}
+			{isClient || isEnp ? <TokensContent /> : null}
 
 			{/* Personal information */}
 			<div id={tourAnchors.profilePersonal} className="scroll-mt-24">

@@ -376,7 +376,8 @@ function createService() {
 		notarizedArchive as never,
 		ienAttestation as never,
 		enpDocumentTypes as never,
-		messages as never
+		messages as never,
+		{ assertNoTokenDebt: jest.fn().mockResolvedValue(undefined) } as never
 	)
 
 	jest.spyOn(service as any, "assertEnp").mockResolvedValue(ctx)

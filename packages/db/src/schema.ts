@@ -905,20 +905,22 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-client token balance (purchased via AltPayNet; ₱1 = 1 token). */
+/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱30 = 1 token). */
 export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	userId: t
 		.text("user_id")
 		.primaryKey()
 		.references(() => users.id, { onDelete: "cascade" }),
 	availableTokens: t.integer("available_tokens").notNull().default(0),
+	/** Outstanding unpaid session token charges. */
+	tokenDebt: t.integer("token_debt").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
-export type ClientTokenLedgerEntryType = "purchase"
+export type ClientTokenLedgerEntryType = "purchase" | "kyc" | "session_fee" | "debt_repay"
 
-/** Append-only ledger for client token movements. */
+/** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
 	"client_token_ledger",
 	t => ({
@@ -937,6 +939,12 @@ export const clientTokenLedger = createTable(
 		paymentIntentId: t
 			.text("payment_intent_id")
 			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
+		hypervergeTransactionId: t
+			.text("hyperverge_transaction_id")
+			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
@@ -944,6 +952,8 @@ export const clientTokenLedger = createTable(
 		index("client_token_ledger_user_id_idx").on(t.userId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
+		uniqueIndex("client_token_ledger_appointment_uidx").on(t.appointmentId),
+		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
 	]
 )
 
@@ -2994,6 +3004,14 @@ export const relations = defineRelations(
 			paymentIntent: r.one.paymentIntents({
 				from: r.clientTokenLedger.paymentIntentId,
 				to: r.paymentIntents.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.clientTokenLedger.appointmentId,
+				to: r.appointments.id,
+			}),
+			hypervergeTransaction: r.one.hypervergeTransactions({
+				from: r.clientTokenLedger.hypervergeTransactionId,
+				to: r.hypervergeTransactions.id,
 			}),
 		},
 		examVersions: {

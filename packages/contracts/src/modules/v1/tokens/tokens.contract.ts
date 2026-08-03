@@ -3,7 +3,9 @@ import { oc } from "@orpc/contract"
 import {
 	CreateTokenPurchaseInputSchema,
 	CreateTokenPurchaseResultSchema,
+	GetSessionTokenChargePreviewInputSchema,
 	GetTokenPurchaseStatusInputSchema,
+	SessionTokenChargePreviewSchema,
 	TokenBalanceSchema,
 	TokenListLedgerInputSchema,
 	TokenListLedgerResultSchema,
@@ -16,7 +18,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens",
-			summary: "Get client token balance and recent ledger",
+			summary: "Get token balance and recent ledger (client or ENP)",
 			tags: ["Tokens"],
 		})
 		.output(TokenBalanceSchema),
@@ -25,7 +27,7 @@ export const tokensContract = {
 		.route({
 			method: "GET",
 			path: "/tokens/ledger",
-			summary: "List client token ledger entries",
+			summary: "List token ledger entries",
 			tags: ["Tokens"],
 		})
 		.input(TokenListLedgerInputSchema)
@@ -44,7 +46,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/purchase",
-			summary: "Create AltPayNet checkout to buy tokens (₱1 = 1 token)",
+			summary: "Create AltPayNet checkout to buy tokens (₱30 = 1 token)",
 			tags: ["Tokens"],
 		})
 		.input(CreateTokenPurchaseInputSchema)
@@ -59,4 +61,14 @@ export const tokensContract = {
 		})
 		.input(GetTokenPurchaseStatusInputSchema)
 		.output(TokenPurchaseStatusSchema),
+
+	getSessionChargePreview: oc
+		.route({
+			method: "GET",
+			path: "/tokens/session-charge/{appointmentId}",
+			summary: "Preview ENP session token charge (liveness + documents)",
+			tags: ["Tokens"],
+		})
+		.input(GetSessionTokenChargePreviewInputSchema)
+		.output(SessionTokenChargePreviewSchema),
 }

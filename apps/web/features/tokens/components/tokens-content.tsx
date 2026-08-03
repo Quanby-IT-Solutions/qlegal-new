@@ -7,6 +7,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "next/navigation"
 
 import {
+	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
 	type TokenLedgerEntry,
@@ -27,13 +28,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
-import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	clearStoredTlpeCheckoutTransactionId,
+	readStoredTlpeCheckoutTransactionId,
 	storeTlpeCheckoutTransactionId,
 } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
@@ -68,7 +69,47 @@ function formatPhp(n: number): string {
 
 function ledgerLabel(entry: TokenLedgerEntry): string {
 	if (entry.entryType === "purchase") return "Token purchase"
+	if (entry.entryType === "kyc") return "Identity verification (KYC)"
+	if (entry.entryType === "debt_repay") return "Debt repayment"
+	if (entry.entryType === "session_fee") {
+		const meta = entry.metadata
+		const liveness =
+			meta && typeof meta.livenessTokens === "number" ? meta.livenessTokens : null
+		const docs =
+			meta && typeof meta.documentTokens === "number" ? meta.documentTokens : null
+		if (liveness !== null && docs !== null) {
+			return `Session fee · ${liveness} liveness + ${docs} document${docs === 1 ? "" : "s"}`
+		}
+		return "Session fee"
+	}
 	return entry.entryType
+}
+
+function tokensFromPhp(amountPhp: number): number {
+	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
+}
+
+/** Fixed whole-PHP packs (₱30 = 1 token). No free-form / decimal amounts. */
+const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
+	30, 60, 90, 150, 300, 600, 1_500, 3_000, 6_000, 15_000,
+]
+
+const DEFAULT_PURCHASE_PHP = 300
+
+function purchasePresetOptions(selectedPhp: number | null): number[] {
+	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(
+		n => n >= TOKEN_PURCHASE_MIN_PHP && n <= TOKEN_PURCHASE_MAX_PHP && n % TOKEN_PHP_PER_TOKEN === 0
+	)
+	if (
+		selectedPhp !== null &&
+		selectedPhp >= TOKEN_PURCHASE_MIN_PHP &&
+		selectedPhp <= TOKEN_PURCHASE_MAX_PHP &&
+		selectedPhp % TOKEN_PHP_PER_TOKEN === 0 &&
+		!base.includes(selectedPhp)
+	) {
+		return [...base, selectedPhp].toSorted((a, b) => a - b)
+	}
+	return base
 }
 
 /** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. */
@@ -84,7 +125,7 @@ export function TokensContent() {
 
 	const balanceQ = useTokenBalanceQuery()
 	const [buyOpen, setBuyOpen] = React.useState(false)
-	const [amountInput, setAmountInput] = React.useState("100")
+	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(null)
 	/** True after AltPayNet redirects back — poll until paid; do not create a new checkout. */
@@ -94,18 +135,14 @@ export function TokensContent() {
 	const amountHydratedFromStatusRef = React.useRef(false)
 	const paidHandledRef = React.useRef(false)
 
-	const amountPhp = React.useMemo(() => {
-		const n = Number.parseInt(amountInput.replace(/,/g, "").trim(), 10)
-		return Number.isFinite(n) ? n : null
-	}, [amountInput])
-
 	const amountValid =
-		amountPhp !== null &&
 		amountPhp >= TOKEN_PURCHASE_MIN_PHP &&
-		amountPhp <= TOKEN_PURCHASE_MAX_PHP
+		amountPhp <= TOKEN_PURCHASE_MAX_PHP &&
+		amountPhp % TOKEN_PHP_PER_TOKEN === 0
 
 	const lockedAmountKey = amountValid ? String(amountPhp) : ""
 	const createPayment = useCreateTokenPurchaseMutation(amountValid ? amountPhp : null)
+	const presetOptions = purchasePresetOptions(amountPhp)
 
 	const trackIntentId = React.useCallback(
 		(paymentIntentId: string, opts?: { confirming?: boolean }) => {
@@ -125,7 +162,7 @@ export function TokensContent() {
 		onIntent: id => trackIntentId(id, { confirming: true }),
 		onPaid: status => {
 			if (typeof status.availableTokens === "number") {
-				patchTokenBalanceCache(queryClient, status.availableTokens)
+				patchTokenBalanceCache(queryClient, status.availableTokens, status.tokenDebt)
 			}
 			setConfirmingReturn(false)
 			void balanceQ.refetch()
@@ -189,7 +226,8 @@ export function TokensContent() {
 		if (!status?.amountPhp || amountHydratedFromStatusRef.current) return
 		if (!confirmingReturn) return
 		amountHydratedFromStatusRef.current = true
-		setAmountInput(String(status.amountPhp))
+		const n = Math.floor(status.amountPhp)
+		if (Number.isFinite(n) && n > 0) setAmountPhp(n)
 	}, [confirmingReturn, status?.amountPhp])
 
 	const syncedCheckoutBrandRef = React.useRef(false)
@@ -247,12 +285,23 @@ export function TokensContent() {
 
 	const storageKey = activeIntentId || `token-amount-${lockedAmountKey}`
 	React.useEffect(() => {
-		if (!buyOpen || paid || !amountValid) return
+		/** Never overwrite the AltPayNet return gateway id with a checkout-URL extract. */
+		if (!buyOpen || paid || !amountValid || confirmingReturn) return
+		if (activeIntentId && readStoredTlpeCheckoutTransactionId(activeIntentId)) return
 		storeTlpeCheckoutTransactionId(
 			storageKey,
 			paymentUrl || paymentStatusForLink?.checkoutUrl || null
 		)
-	}, [amountValid, buyOpen, paid, paymentUrl, paymentStatusForLink?.checkoutUrl, storageKey])
+	}, [
+		activeIntentId,
+		amountValid,
+		buyOpen,
+		confirmingReturn,
+		paid,
+		paymentUrl,
+		paymentStatusForLink?.checkoutUrl,
+		storageKey,
+	])
 
 	React.useEffect(() => {
 		if (!paid || !activeIntentId) return
@@ -269,7 +318,7 @@ export function TokensContent() {
 	React.useEffect(() => {
 		return subscribeQlegalEvent("tokens:balance-updated", payload => {
 			if (typeof payload.availableTokens === "number") {
-				patchTokenBalanceCache(queryClient, payload.availableTokens)
+				patchTokenBalanceCache(queryClient, payload.availableTokens, payload.tokenDebt)
 			}
 			if (payload.paymentIntentId) {
 				void queryClient.invalidateQueries({
@@ -291,7 +340,7 @@ export function TokensContent() {
 		paidHandledRef.current = true
 		setConfirmingReturn(false)
 		if (typeof status?.availableTokens === "number") {
-			patchTokenBalanceCache(queryClient, status.availableTokens)
+			patchTokenBalanceCache(queryClient, status.availableTokens, status.tokenDebt)
 		}
 		void queryClient.invalidateQueries({ queryKey: ["tokens"] })
 		if (activeIntentId) {
@@ -310,8 +359,8 @@ export function TokensContent() {
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
-		setAmountInput("100")
-		prevLockedAmountRef.current = "100"
+		setAmountPhp(DEFAULT_PURCHASE_PHP)
+		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
 	}
 
 	function openBuyDialog() {
@@ -327,6 +376,7 @@ export function TokensContent() {
 	}
 
 	const availableTokens = balanceQ.data?.availableTokens ?? 0
+	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
 	const recentLedger = balanceQ.data?.recentLedger ?? []
 	const brandsErrorMessage = brandsQ.isError
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
@@ -350,8 +400,15 @@ export function TokensContent() {
 							{balanceQ.isLoading ? "…" : formatTokens(availableTokens)}
 						</p>
 						<p className="text-muted-foreground mt-1 text-sm">
-							Separate from QLegal Wallet (cancel credits). ₱1 = 1 token.
+							Use tokens for identity verification and ENP session charges. ₱
+							{TOKEN_PHP_PER_TOKEN} = 1 token.
 						</p>
+						{tokenDebt > 0 ? (
+							<p className="mt-2 text-sm font-medium text-amber-800 dark:text-amber-200">
+								Outstanding debt: {formatTokens(tokenDebt)} token
+								{tokenDebt === 1 ? "" : "s"} (purchases repay debt first).
+							</p>
+						) : null}
 					</div>
 					<Button type="button" onClick={openBuyDialog}>
 						Buy Tokens
@@ -417,30 +474,50 @@ export function TokensContent() {
 					<DialogHeader>
 						<DialogTitle>Buy Tokens</DialogTitle>
 						<DialogDescription>
-							Pay with AltPayNet like a booking quote. Minimum {formatPhp(TOKEN_PURCHASE_MIN_PHP)},
-							maximum {formatPhp(TOKEN_PURCHASE_MAX_PHP)}. ₱1 = 1 token.
+							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token. Amounts are whole pesos only (no
+							decimals).
 						</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4">
 						<div className="space-y-2">
-							<Label htmlFor="token-amount">Amount (PHP)</Label>
-							<Input
-								id="token-amount"
-								inputMode="numeric"
-								value={amountInput}
-								onChange={e => setAmountInput(e.target.value)}
-								placeholder="100"
-								disabled={confirmingReturn || paid}
-								aria-invalid={amountInput.trim() !== "" && !amountValid}
-							/>
-							{amountValid && amountPhp !== null ? (
+							<Label id="token-amount-label">Amount</Label>
+							<div
+								role="group"
+								aria-labelledby="token-amount-label"
+								className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+							>
+								{presetOptions.map(preset => {
+									const selected = amountPhp === preset
+									const tokens = tokensFromPhp(preset)
+									return (
+										<button
+											key={preset}
+											type="button"
+											disabled={confirmingReturn || paid}
+											aria-pressed={selected}
+											onClick={() => setAmountPhp(preset)}
+											className={cn(
+												"rounded-lg border px-3 py-2.5 text-left transition-colors",
+												"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
+												"disabled:pointer-events-none disabled:opacity-50",
+												selected
+													? "border-emerald-600 bg-emerald-50 dark:border-emerald-500 dark:bg-emerald-950/40"
+													: "hover:bg-muted/50"
+											)}
+										>
+											<p className="text-sm font-semibold tabular-nums">{formatPhp(preset)}</p>
+											<p className="text-muted-foreground text-xs tabular-nums">
+												{formatTokens(tokens)} token{tokens === 1 ? "" : "s"}
+											</p>
+										</button>
+									)
+								})}
+							</div>
+							{amountValid ? (
 								<p className="text-sm font-medium">
-									Total due: {formatPhp(amountPhp)} · You get {formatTokens(amountPhp)} tokens
-								</p>
-							) : amountInput.trim() ? (
-								<p className="text-destructive text-sm">
-									Enter {formatPhp(TOKEN_PURCHASE_MIN_PHP)}–{formatPhp(TOKEN_PURCHASE_MAX_PHP)}
+									Total due: {formatPhp(amountPhp)} · You get {formatTokens(tokensFromPhp(amountPhp))}{" "}
+									tokens
 								</p>
 							) : null}
 						</div>
@@ -459,7 +536,10 @@ export function TokensContent() {
 									</AlertTitle>
 									<AlertDescription>
 										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatTokens(status?.tokensToCredit ?? amountPhp ?? 0)} tokens credited
+											{formatTokens(
+												status?.tokensToCredit ?? tokensFromPhp(amountPhp)
+											)}{" "}
+											tokens credited
 											{status?.availableTokens !== undefined
 												? ` · balance ${formatTokens(status.availableTokens)}`
 												: ` · balance ${formatTokens(availableTokens)}`}

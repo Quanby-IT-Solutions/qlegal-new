@@ -38,7 +38,6 @@ import {
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
@@ -273,7 +272,6 @@ export function AppointmentsContent() {
 					</p>
 				)}
 				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
-				<ClientTokenBalanceBanner enabled={isClientView} />
 				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
 				{listQuery.isLoading || !layoutReady ? (
 					<ClientAppointmentsSkeleton layout={layout === "calendar" ? "list" : layout} />

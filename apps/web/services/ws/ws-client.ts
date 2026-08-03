@@ -34,7 +34,8 @@ export type QlegalServerToClientEvents = {
 	}) => void
 	"tokens:balance-updated": (payload: {
 		availableTokens: number
-		paymentIntentId: string
+		tokenDebt?: number
+		paymentIntentId?: string
 	}) => void
 	"signed:ctc-payment-updated": (payload: { requestId: string; status: string }) => void
 	"enb-access:payment-updated": (payload: { requestId: string; status: string }) => void

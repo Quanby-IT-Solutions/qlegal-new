@@ -507,6 +507,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
+			<ClientTokenBalanceBanner role={profile.role} />
+
 			{latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
@@ -779,7 +781,7 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
-			<ClientTokenBalanceBanner />
+			<ClientTokenBalanceBanner role={profile.role} />
 
 			<ClientActivityBento
 				profile={profile}

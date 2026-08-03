@@ -82,7 +82,20 @@ export class TokensController {
 		return implement(v1.tokens.getPurchaseStatus).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return runOrpcHandler(() =>
-				this.service.getPurchaseStatus(ctx, input.paymentIntentId, input.syncFromRemote)
+				this.service.getPurchaseStatus(ctx, input.paymentIntentId, {
+					syncFromRemote: input.syncFromRemote,
+					tlpeTransactionId: input.tlpeTransactionId,
+				})
+			)
+		})
+	}
+
+	@Implement(v1.tokens.getSessionChargePreview)
+	async getSessionChargePreview(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.getSessionChargePreview).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() =>
+				this.service.getSessionChargePreview(ctx, input.appointmentId)
 			)
 		})
 	}

@@ -3,11 +3,18 @@ import { z } from "zod"
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
 
-/** ₱1 = 1 token. Client chooses a custom purchase amount within these bounds. */
-export const TOKEN_PURCHASE_MIN_PHP = 10 as const
-export const TOKEN_PURCHASE_MAX_PHP = 50_000 as const
+/** ₱30 = 1 token. Purchase amount must be a multiple of this value. */
+export const TOKEN_PHP_PER_TOKEN = 30 as const
+export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
+/** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
+export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
 
-export const TokenLedgerEntryTypeEnum = z.enum(["purchase"])
+export const TokenLedgerEntryTypeEnum = z.enum([
+	"purchase",
+	"kyc",
+	"session_fee",
+	"debt_repay",
+])
 
 export const TokenLedgerEntrySchema = z.object({
 	id: z.string(),
@@ -15,11 +22,15 @@ export const TokenLedgerEntrySchema = z.object({
 	balanceAfterTokens: z.number().int(),
 	entryType: TokenLedgerEntryTypeEnum,
 	paymentIntentId: z.string().nullable(),
+	appointmentId: z.string().nullable().optional(),
+	hypervergeTransactionId: z.string().nullable().optional(),
+	metadata: z.record(z.string(), z.unknown()).nullable().optional(),
 	createdAt: z.string(),
 })
 
 export const TokenBalanceSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative().default(0),
 	recentLedger: z.array(TokenLedgerEntrySchema),
 	updatedAt: z.string().optional(),
 })
@@ -37,7 +48,10 @@ export const CreateTokenPurchaseInputSchema = z.object({
 		.number()
 		.int()
 		.min(TOKEN_PURCHASE_MIN_PHP)
-		.max(TOKEN_PURCHASE_MAX_PHP),
+		.max(TOKEN_PURCHASE_MAX_PHP)
+		.refine(n => n % TOKEN_PHP_PER_TOKEN === 0, {
+			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
+		}),
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
@@ -55,6 +69,8 @@ export const CreateTokenPurchaseResultSchema = z.object({
 export const GetTokenPurchaseStatusInputSchema = z.object({
 	paymentIntentId: z.string().min(1),
 	syncFromRemote: z.coerce.boolean().optional(),
+	/** AltPayNet gateway id from redirect (?transaction_id=) — required for reliable /sync. */
+	tlpeTransactionId: z.string().min(1).optional(),
 })
 
 export const TokenPurchaseStatusSchema = z.object({
@@ -67,9 +83,27 @@ export const TokenPurchaseStatusSchema = z.object({
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
 	availableTokens: z.number().int().nonnegative().optional(),
+	tokenDebt: z.number().int().nonnegative().optional(),
 })
 
 export const TokenPaymentBrandsSchema = MeetingPaymentBrandsSchema
+
+export const GetSessionTokenChargePreviewInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+/** Live estimate of ENP session token debit (liveness + documents). */
+export const SessionTokenChargePreviewSchema = z.object({
+	appointmentId: z.string(),
+	livenessTokens: z.number().int().nonnegative(),
+	documentTokens: z.number().int().nonnegative(),
+	totalTokens: z.number().int().nonnegative(),
+	participantCount: z.number().int().nonnegative(),
+	documentCount: z.number().int().nonnegative(),
+	alreadyCharged: z.boolean(),
+	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative(),
+})
 
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>
 export type TokenLedgerEntry = z.infer<typeof TokenLedgerEntrySchema>
@@ -77,3 +111,4 @@ export type TokenListLedgerResult = z.infer<typeof TokenListLedgerResultSchema>
 export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSchema>
 export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
 export type TokenPurchaseStatus = z.infer<typeof TokenPurchaseStatusSchema>
+export type SessionTokenChargePreview = z.infer<typeof SessionTokenChargePreviewSchema>

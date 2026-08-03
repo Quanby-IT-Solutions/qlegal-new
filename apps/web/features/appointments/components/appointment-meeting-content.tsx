@@ -86,6 +86,7 @@ import {
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
+import { sessionTokenChargePreviewQueryKey } from "@/features/tokens/api/tokens.hooks"
 import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
@@ -98,6 +99,7 @@ import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
+import { EnpSessionTokenBreakdown } from "./meeting/enp-session-token-breakdown"
 import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
 import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
@@ -375,6 +377,9 @@ export function AppointmentMeetingContent({
 			void enbSigningQ.refetch()
 			void aptQ.refetch()
 			void attachmentsQ.refetch()
+			void queryClient.invalidateQueries({
+				queryKey: sessionTokenChargePreviewQueryKey(appointmentId),
+			})
 			if (event.documentFileObjectId) {
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
@@ -1245,7 +1250,13 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isGuestParticipant ? "grid-cols-4" : isClient ? "grid-cols-5" : "grid-cols-4"
+											isGuestParticipant
+												? "grid-cols-4"
+												: isClient
+													? "grid-cols-5"
+													: isEnp
+														? "grid-cols-5"
+														: "grid-cols-4"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">
@@ -1278,6 +1289,11 @@ export function AppointmentMeetingContent({
 										{showClientPaymentTab ? (
 											<TabsTrigger value="payment" className="text-xs">
 												Payment
+											</TabsTrigger>
+										) : null}
+										{isEnp ? (
+											<TabsTrigger value="tokens" className="text-xs">
+												Tokens
 											</TabsTrigger>
 										) : null}
 										<TabsTrigger value="recordings" className="text-xs">
@@ -1329,6 +1345,19 @@ export function AppointmentMeetingContent({
 													isClient={isClient}
 													isEnp={isEnp}
 												/>
+											</div>
+										</TabsContent>
+									) : null}
+									{isEnp ? (
+										<TabsContent
+											value="tokens"
+											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
+										>
+											<div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-y-contain px-1">
+												<div>
+													<p className="text-sm font-semibold">Tokens</p>
+												</div>
+												<EnpSessionTokenBreakdown appointmentId={appointmentId} />
 											</div>
 										</TabsContent>
 									) : null}
@@ -1487,6 +1516,9 @@ export function AppointmentMeetingContent({
 										<span className="text-foreground font-medium">Cancel appointment</span> after
 										choosing Keep waiting.
 									</p>
+									<div className="pt-1">
+										<EnpSessionTokenBreakdown appointmentId={appointmentId} compact />
+									</div>
 								</div>
 							</AlertDialogDescription>
 						</AlertDialogHeader>

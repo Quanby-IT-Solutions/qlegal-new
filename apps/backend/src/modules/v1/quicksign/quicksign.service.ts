@@ -79,6 +79,7 @@ import { MessagesService } from "../messages/messages.service"
 import { RegistryService } from "../registry/registry.service"
 import { MeetingSignersService } from "../sessions/meeting-signers.service"
 import { SessionsService } from "../sessions/sessions.service"
+import { TokensService } from "../tokens/tokens.service"
 import { completePreSignedDocumentSigning } from "./lib/complete-pre-signed-document-signing"
 import {
 	ensureReviewFileQuicksignLink,
@@ -158,7 +159,8 @@ export class QuicksignService {
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly ienAttestation: IenAttestationService,
 		private readonly enpDocumentTypes: EnpDocumentTypesService,
-		private readonly messages: MessagesService
+		private readonly messages: MessagesService,
+		private readonly tokens: TokensService
 	) {}
 
 	private async resolveSubOrgIds(ctx: QlegalSessionContext): Promise<string[]> {
@@ -3365,6 +3367,7 @@ export class QuicksignService {
 		}
 
 		if (apt.kind === "standard" && apt.status === "confirmed") {
+			await this.tokens.assertNoTokenDebt(ctx.userId)
 			const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : apt.scheduledAt
 			if (input.scheduledAt && Number.isNaN(scheduledAt.getTime())) {
 				throw new ORPCError("BAD_REQUEST", { message: "scheduledAt must be a valid ISO datetime" })
@@ -3760,6 +3763,8 @@ export class QuicksignService {
 			const description =
 				[row.description, input.notes?.trim()].filter(Boolean).join("\n\n") || null
 			const projectUuid = row.doconchainProjectUuid.trim()
+
+			await this.tokens.assertNoTokenDebt(ctx.userId)
 
 			const [apt] = await db
 				.insert(appointments)

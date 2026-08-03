@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	CreateTokenPurchaseResult,
 	MeetingPaymentBrands,
+	SessionTokenChargePreview,
 	TokenBalance,
 	TokenListLedgerResult,
 	TokenPurchaseStatus,
@@ -13,6 +14,12 @@ import type {
 
 import { useTlpePaymentReturnRefetch } from "@/core/hooks/use-tlpe-payment-return"
 import { unpaidTlpePaymentPollMs } from "@/core/lib/tlpe-payment-poll"
+import {
+	readStoredTlpeCheckoutTransactionId,
+	readTlpeTransactionIdFromReturnUrl,
+	storeTlpeCheckoutTransactionId,
+	storeTlpeGatewayTransactionId,
+} from "@/core/lib/tlpe-transaction-id"
 import { orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -22,6 +29,29 @@ export const LAST_TOKEN_PURCHASE_INTENT_KEY = "qlegal:token-purchase:last-intent
 
 export function tokenPurchaseStatusQueryKey(paymentIntentId: string): unknown[] {
 	return ["tokens", "purchase", paymentIntentId]
+}
+
+/** Gateway id from AltPayNet return URL or sessionStorage (checkout link). */
+export function resolveTlpeTransactionIdForTokenPurchase(
+	paymentIntentId: string,
+	search = typeof window !== "undefined" ? window.location.search : ""
+): string | undefined {
+	const id = paymentIntentId.trim()
+	if (!id) return undefined
+	return (
+		readTlpeTransactionIdFromReturnUrl(search) ||
+		readStoredTlpeCheckoutTransactionId(id) ||
+		undefined
+	)
+}
+
+function tokenPurchaseStatusRequest(paymentIntentId: string) {
+	const tlpeTransactionId = resolveTlpeTransactionIdForTokenPurchase(paymentIntentId)
+	return {
+		paymentIntentId,
+		syncFromRemote: true as const,
+		...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+	}
 }
 
 export function readStoredLastTokenPurchaseIntentId(): string | null {
@@ -41,13 +71,19 @@ export function clearStoredLastTokenPurchaseIntentId(): void {
 
 export function patchTokenBalanceCache(
 	queryClient: ReturnType<typeof useQueryClient>,
-	availableTokens: number
+	availableTokens: number,
+	tokenDebt?: number
 ) {
 	queryClient.setQueryData(["tokens"], (prev: TokenBalance | undefined) =>
 		prev
-			? { ...prev, availableTokens }
+			? {
+					...prev,
+					availableTokens,
+					...(typeof tokenDebt === "number" ? { tokenDebt } : {}),
+				}
 			: {
 					availableTokens,
+					tokenDebt: typeof tokenDebt === "number" ? tokenDebt : 0,
 					recentLedger: [],
 				}
 	)
@@ -68,6 +104,7 @@ export function patchTokenPurchaseStatusCache(
 		qrCode: data.qrCode,
 		selectedPaymentBrand: data.selectedPaymentBrand,
 		availableTokens: "availableTokens" in data ? data.availableTokens : undefined,
+		tokenDebt: "tokenDebt" in data ? data.tokenDebt : undefined,
 	}
 	queryClient.setQueryData(tokenPurchaseStatusQueryKey(paymentIntentId), status)
 }
@@ -112,13 +149,16 @@ export function useTokenPurchaseStatusQuery(
 		refetchOnWindowFocus: true,
 		refetchInterval: query => {
 			if (query.state.fetchStatus === "fetching") return false
-			return unpaidTlpePaymentPollMs(query.state.data as TokenPurchaseStatus | undefined)
+			const data = query.state.data as TokenPurchaseStatus | undefined
+			if (!data || data.paid) return false
+			/** After AltPayNet return, poll faster until credited. */
+			if (resolveTlpeTransactionIdForTokenPurchase(id)) return 2_000
+			return unpaidTlpePaymentPollMs(data)
 		},
 		queryFn: async () =>
-			tokensApi().getPurchaseStatus({
-				paymentIntentId: id,
-				syncFromRemote: true,
-			}) as Promise<TokenPurchaseStatus>,
+			tokensApi().getPurchaseStatus(
+				tokenPurchaseStatusRequest(id)
+			) as Promise<TokenPurchaseStatus>,
 	})
 }
 
@@ -151,17 +191,28 @@ export function useTokenPurchaseReturnFromAltPayNet(handlers?: {
 		storeLastTokenPurchaseIntentId(intentId)
 		handlersRef.current?.onIntent?.(intentId)
 
+		const returnGatewayId = readTlpeTransactionIdFromReturnUrl(window.location.search)
+		if (returnGatewayId) {
+			/** Persist before return params are stripped so polling still has a sync hint. */
+			storeTlpeGatewayTransactionId(intentId, returnGatewayId)
+		}
+
 		try {
-			const data = (await tokensApi().getPurchaseStatus({
-				paymentIntentId: intentId,
-				syncFromRemote: true,
-			})) as TokenPurchaseStatus
-			patchTokenPurchaseStatusCache(queryClient, intentId, data)
-			if (typeof data.availableTokens === "number") {
-				patchTokenBalanceCache(queryClient, data.availableTokens)
-			}
-			if (data.paid) {
-				handlersRef.current?.onPaid?.(data)
+			/** Burst sync on return — TLPE /sync can lag a few seconds behind the success page. */
+			let data: TokenPurchaseStatus | null = null
+			for (let attempt = 0; attempt < 4; attempt++) {
+				data = (await tokensApi().getPurchaseStatus(
+					tokenPurchaseStatusRequest(intentId)
+				)) as TokenPurchaseStatus
+				patchTokenPurchaseStatusCache(queryClient, intentId, data)
+				if (typeof data.availableTokens === "number") {
+					patchTokenBalanceCache(queryClient, data.availableTokens, data.tokenDebt)
+				}
+				if (data.paid) {
+					handlersRef.current?.onPaid?.(data)
+					break
+				}
+				if (attempt < 3) await new Promise(r => setTimeout(r, 1_500))
 			}
 		} catch {
 			/** Keep polling via status query after return. */
@@ -190,10 +241,34 @@ export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
 		},
 		onSuccess: async result => {
 			storeLastTokenPurchaseIntentId(result.paymentIntentId)
+			storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
 			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
 			await queryClient.invalidateQueries({
 				queryKey: tokenPurchaseStatusQueryKey(result.paymentIntentId),
 			})
 		},
+	})
+}
+
+export function sessionTokenChargePreviewQueryKey(appointmentId: string): unknown[] {
+	return ["tokens", "session-charge", appointmentId]
+}
+
+/** ENP live estimate: liveness (per unique person) + documents. */
+export function useSessionTokenChargePreviewQuery(
+	appointmentId: string | null | undefined,
+	opts?: { enabled?: boolean; refetchIntervalMs?: number | false }
+) {
+	const id = appointmentId?.trim() || ""
+	return useQuery({
+		queryKey: sessionTokenChargePreviewQueryKey(id),
+		enabled: Boolean(id) && (opts?.enabled ?? true),
+		staleTime: 5_000,
+		refetchOnWindowFocus: true,
+		refetchInterval: opts?.refetchIntervalMs ?? 15_000,
+		queryFn: async () =>
+			tokensApi().getSessionChargePreview({
+				appointmentId: id,
+			}) as Promise<SessionTokenChargePreview>,
 	})
 }
