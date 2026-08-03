@@ -107,17 +107,13 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 	return (
 		<motion.aside
-			className={cn(
-				"relative z-10 hidden min-w-0 shrink flex-col justify-center",
-				/* Side-by-side from tablet landscape up — including short hubs like Nest Hub */
-				"md:flex md:w-[min(100%,16rem)] lg:w-[min(100%,18rem)] xl:w-[20rem]"
-			)}
+			className="relative z-10 flex w-full max-w-md min-w-0 flex-col justify-center"
 			variants={reduceMotion ? undefined : stagger}
 			{...motionProps}
 		>
 			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="flex flex-col gap-2 [@media(min-height:740px)]:gap-3"
+				className="flex flex-col gap-3 [@media(min-height:740px)]:gap-4"
 			>
 				<Link
 					href={AUTH_HOME_HREF}
@@ -131,15 +127,15 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 						height={180}
 						priority
 						unoptimized
-						className="h-auto w-[6.5rem] object-contain drop-shadow-lg xl:w-[9.5rem] [@media(min-height:740px)]:w-[8.5rem]"
+						className="h-auto w-[8rem] object-contain drop-shadow-lg xl:w-[11rem] [@media(min-height:740px)]:w-[10rem]"
 					/>
 				</Link>
 
-				<div className="space-y-1">
-					<h2 className="text-lg leading-tight font-bold tracking-tight text-white xl:text-2xl [@media(min-height:740px)]:text-xl">
+				<div className="space-y-2">
+					<h2 className="text-2xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl">
 						Electronic notarization for the Philippines
 					</h2>
-					<p className="text-xs leading-relaxed text-white/70 [@media(min-height:740px)]:text-sm">
+					<p className="text-sm leading-relaxed text-white/75 lg:text-base xl:text-lg">
 						Court-compliant workflows for attorneys, ENPs, and clients.
 					</p>
 				</div>
@@ -147,15 +143,18 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 			<motion.ul
 				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-3 flex flex-col gap-1.5 [@media(min-height:740px)]:mt-4 [@media(min-height:740px)]:gap-2"
+				className="mt-5 flex flex-col gap-3 [@media(min-height:740px)]:mt-6 [@media(min-height:740px)]:gap-3.5"
 			>
 				{TRUST_POINTS.map(point => (
-					<li key={point.text} className="flex items-center gap-2 text-xs text-white/90 sm:text-sm">
-						<span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm sm:size-6">
+					<li
+						key={point.text}
+						className="flex items-center gap-3 text-sm text-white/90 lg:text-base"
+					>
+						<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm lg:size-9">
 							<HugeiconsIcon
 								icon={point.icon}
 								strokeWidth={2}
-								className="size-3 text-[#f3b11c] sm:size-3.5"
+								className="size-4 text-[#f3b11c] lg:size-5"
 							/>
 						</span>
 						<span className="leading-snug">{point.text}</span>
@@ -183,21 +182,23 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 			</div>
 
 			<div className="relative z-10 flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-				{/* Always centered — never pinned left */}
+				{/* Equal two-column grid — same outer margins left/right */}
 				<div
 					className={cn(
-						"mx-auto flex min-h-full w-full max-w-6xl items-center justify-center",
-						"flex-col gap-4 px-3 py-4",
-						"sm:gap-5 sm:px-5 sm:py-5",
-						/* Side-by-side from md up; stays centered as a group */
-						"md:flex-row md:items-center md:justify-center md:gap-6 md:px-5",
-						"lg:gap-8 lg:px-6",
-						"xl:gap-10 xl:px-8"
+						"mx-auto flex min-h-full w-full max-w-5xl items-center justify-center",
+						"flex-col gap-4 px-4 py-4",
+						"sm:gap-5 sm:px-6 sm:py-5",
+						"md:grid md:grid-cols-2 md:items-center md:gap-10 md:px-8",
+						"lg:gap-12 lg:px-10",
+						"xl:max-w-6xl xl:gap-14"
 					)}
 				>
-					{/* Form card */}
+					{/* Form card — right-aligned in left column so the pair sits centered */}
 					<motion.div
-						className={cn("mx-auto w-full min-w-0 shrink-0 md:mx-0", "max-w-[min(100%,26rem)]")}
+						className={cn(
+							"mx-auto w-full min-w-0 max-w-md",
+							"md:mx-0 md:justify-self-end"
+						)}
 						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
 					>
@@ -274,7 +275,10 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 						</div>
 					</motion.div>
 
-					<BrandAside reduceMotion={shouldReduceMotion} />
+					{/* Brand — left-aligned in right column */}
+					<div className="hidden md:block md:justify-self-start">
+						<BrandAside reduceMotion={shouldReduceMotion} />
+					</div>
 				</div>
 			</div>
 
