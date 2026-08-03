@@ -336,25 +336,80 @@ export function TokensContent() {
 		<div id="profile-tokens" className="scroll-mt-24 space-y-6">
 			<section
 				className={cn(
-					"flex flex-col gap-4 rounded-2xl border p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6",
+					"overflow-hidden rounded-2xl border",
 					"bg-linear-to-br from-emerald-50 via-background to-teal-50/60",
 					"dark:from-emerald-950/40 dark:via-background dark:to-teal-950/30"
 				)}
 			>
-				<div>
-					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-						Tokens
-					</p>
-					<p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
-						{balanceQ.isLoading ? "…" : formatTokens(availableTokens)}
-					</p>
-					<p className="text-muted-foreground mt-1 text-sm">
-						Separate from QLegal Wallet (cancel credits). ₱1 = 1 token.
-					</p>
+				<div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+					<div>
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							Tokens
+						</p>
+						<p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
+							{balanceQ.isLoading ? "…" : formatTokens(availableTokens)}
+						</p>
+						<p className="text-muted-foreground mt-1 text-sm">
+							Separate from QLegal Wallet (cancel credits). ₱1 = 1 token.
+						</p>
+					</div>
+					<Button type="button" onClick={openBuyDialog}>
+						Buy Tokens
+					</Button>
 				</div>
-				<Button type="button" onClick={openBuyDialog}>
-					Buy Tokens
-				</Button>
+
+				<Collapsible className="border-t">
+					<CollapsibleTrigger
+						className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors sm:px-6"
+						aria-label="Toggle recent token activity"
+					>
+						<div className="min-w-0">
+							<p className="text-sm font-semibold">Recent activity</p>
+							<p className="text-muted-foreground text-xs">
+								{recentLedger.length === 0
+									? "No token purchases yet"
+									: `${recentLedger.length} recent ${recentLedger.length === 1 ? "entry" : "entries"}`}
+							</p>
+						</div>
+						<HugeiconsIcon
+							icon={ArrowDown01Icon}
+							strokeWidth={2}
+							className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
+						/>
+					</CollapsibleTrigger>
+					<CollapsibleContent>
+						{recentLedger.length === 0 ? (
+							<p className="text-muted-foreground border-t px-4 py-3 text-sm sm:px-6">
+								No token purchases yet.
+							</p>
+						) : (
+							<ul className="max-h-56 divide-y overflow-y-auto border-t sm:max-h-64">
+								{recentLedger.map(entry => (
+									<li
+										key={entry.id}
+										className="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6"
+									>
+										<div className="min-w-0">
+											<p className="font-medium">{ledgerLabel(entry)}</p>
+											<p className="text-muted-foreground text-xs">
+												{new Date(entry.createdAt).toLocaleString()}
+											</p>
+										</div>
+										<p
+											className={cn(
+												"shrink-0 font-medium tabular-nums",
+												entry.amountTokens > 0 ? "text-emerald-700 dark:text-emerald-400" : ""
+											)}
+										>
+											{entry.amountTokens > 0 ? "+" : ""}
+											{formatTokens(entry.amountTokens)}
+										</p>
+									</li>
+								))}
+							</ul>
+						)}
+					</CollapsibleContent>
+				</Collapsible>
 			</section>
 
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
@@ -478,59 +533,6 @@ export function TokensContent() {
 					</div>
 				</DialogContent>
 			</Dialog>
-
-			<Collapsible className="overflow-hidden rounded-xl border">
-				<CollapsibleTrigger
-					className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors"
-					aria-label="Toggle recent token activity"
-				>
-					<div className="min-w-0">
-						<p className="text-sm font-semibold">Recent activity</p>
-						<p className="text-muted-foreground text-xs">
-							{recentLedger.length === 0
-								? "No token purchases yet"
-								: `${recentLedger.length} recent ${recentLedger.length === 1 ? "entry" : "entries"}`}
-						</p>
-					</div>
-					<HugeiconsIcon
-						icon={ArrowDown01Icon}
-						strokeWidth={2}
-						className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
-					/>
-				</CollapsibleTrigger>
-				<CollapsibleContent>
-					{recentLedger.length === 0 ? (
-						<p className="text-muted-foreground border-t px-4 py-3 text-sm">
-							No token purchases yet.
-						</p>
-					) : (
-						<ul className="divide-y border-t">
-							{recentLedger.map(entry => (
-								<li
-									key={entry.id}
-									className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-								>
-									<div className="min-w-0">
-										<p className="font-medium">{ledgerLabel(entry)}</p>
-										<p className="text-muted-foreground text-xs">
-											{new Date(entry.createdAt).toLocaleString()}
-										</p>
-									</div>
-									<p
-										className={cn(
-											"shrink-0 font-medium tabular-nums",
-											entry.amountTokens > 0 ? "text-emerald-700 dark:text-emerald-400" : ""
-										)}
-									>
-										{entry.amountTokens > 0 ? "+" : ""}
-										{formatTokens(entry.amountTokens)}
-									</p>
-								</li>
-							))}
-						</ul>
-					)}
-				</CollapsibleContent>
-			</Collapsible>
 		</div>
 	)
 }

@@ -32,14 +32,14 @@ export function ClientTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 					<span className="text-muted-foreground text-sm font-normal">available</span>
 				</p>
 				<p className="text-muted-foreground text-xs">
-					Preview only — open Buy Tokens on Profile to purchase.
+					Preview only — manage tokens on Profile.
 				</p>
 			</div>
 			<Link
 				href={profilePath("client", { focus: "tokens" }) as Route}
 				className={cn(buttonVariants({ size: "sm" }))}
 			>
-				Buy Tokens
+				Manage
 			</Link>
 		</section>
 	)
