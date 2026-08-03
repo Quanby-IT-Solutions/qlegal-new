@@ -3,11 +3,11 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import {
+	Building02Icon,
 	File01Icon,
 	NoteIcon,
 	SignatureIcon,
 	Video01Icon,
-	Building02Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -285,13 +285,13 @@ export function PrincipalUploadDocumentForm({
 			{!isConsultation ? (
 				<section
 					id={tourAnchors.preSignedCheckbox}
-					className="border-amber-500/35 from-amber-500/10 via-background to-background space-y-3 rounded-xl border-2 bg-linear-to-br p-4"
+					className="via-background to-background space-y-3 rounded-xl border-2 border-amber-500/35 bg-linear-to-br from-amber-500/10 p-4"
 				>
-					<p className="bg-amber-500/15 text-amber-950 dark:text-amber-100 inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-bold tracking-wide uppercase">
+					<p className="inline-flex items-center rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-950 uppercase dark:text-amber-100">
 						For pre-signed documents only
 					</p>
 					<div className="flex items-start gap-3">
-						<div className="border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-200 flex size-8 shrink-0 items-center justify-center rounded-lg border">
+						<div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-200">
 							<HugeiconsIcon icon={SignatureIcon} strokeWidth={1.75} className="size-4" />
 						</div>
 						<div className="min-w-0 space-y-2">
@@ -309,8 +309,8 @@ export function PrincipalUploadDocumentForm({
 								</Label>
 							</div>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								Only check this if the PDF already has your wet-ink or scanned signature. Do not
-								use this for documents you still need to sign live.{" "}
+								Only check this if the PDF already has your wet-ink or scanned signature. Do not use
+								this for documents you still need to sign live.{" "}
 								{isInPersonUpload
 									? "During the in-person session, your notary will confirm the signature already affixed instead of signing on screen."
 									: "During the remote video session, your notary will confirm the signature already affixed instead of signing on screen."}{" "}

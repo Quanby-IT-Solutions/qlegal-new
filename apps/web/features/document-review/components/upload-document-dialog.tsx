@@ -1,11 +1,7 @@
 "use client"
 
 import * as React from "react"
-import {
-	FileValidationIcon,
-	SecurityCheckIcon,
-	Upload04Icon,
-} from "@hugeicons/core-free-icons"
+import { FileValidationIcon, SecurityCheckIcon, Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Button } from "@/core/components/ui/button"
@@ -65,7 +61,11 @@ export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialo
 									key={point.label}
 									className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"
 								>
-									<HugeiconsIcon icon={point.icon} strokeWidth={2} className="text-primary size-3.5" />
+									<HugeiconsIcon
+										icon={point.icon}
+										strokeWidth={2}
+										className="text-primary size-3.5"
+									/>
 									{point.label}
 								</li>
 							))}
