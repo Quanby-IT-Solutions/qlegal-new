@@ -61,6 +61,22 @@ export class WalletController {
 		})
 	}
 
+	@Implement(v1.wallet.getEnpEarnings)
+	async getEnpEarnings(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.wallet.getEnpEarnings).handler(async ({ context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.getEnpEarnings(ctx))
+		})
+	}
+
+	@Implement(v1.wallet.listEnpEarningsLedger)
+	async listEnpEarningsLedger(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.wallet.listEnpEarningsLedger).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.listEnpEarningsLedger(ctx, input))
+		})
+	}
+
 	@Implement(v1.wallet.applyToQuote)
 	async applyToQuote(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.wallet.applyToQuote).handler(async ({ input, context }) => {

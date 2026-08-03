@@ -1,24 +1,6 @@
-export type TemplateId =
-	| "affidavit-of-loss"
-	| "affidavit-of-discrepancy"
-	| "sworn-affidavit-name-discrepancy"
-	| "judicial-affidavit"
-	| "affidavit-of-undertaking"
-	| "affidavit-of-undertaking-with-minor"
-	| "affidavit-of-undertaking-psa-birth-marriage-certificate"
-	| "omnibus-sworn-statement"
-	| "copy-certification"
-	| "verification-and-certification-against-forum-shopping"
-	| "petition-for-voluntary-confinement-treatment"
-	| "gsis-board-of-trustees-petition"
-	| "sworn-statement-assets-liabilities-net-worth"
-	| "affidavit-of-desistance"
-	| "deed-of-absolute-sale"
-	| "special-power-of-attorney"
-	| "deed-of-donation"
-	| "contract-of-lease"
-	| "real-estate-mortgage"
-	| "contract-of-services"
+import type { TemplateId } from "@repo/contracts"
+
+export type { TemplateId } from "@repo/contracts"
 
 export interface TemplateInfo {
 	id: TemplateId

@@ -150,6 +150,12 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	totalAmountPhp: z.number().int().nonnegative(),
 })
 
+/** Deferred ₱75 cancel / no-show fees still owed by the client (billed on next paid quote). */
+export const ClientPendingCancellationFeeSchema = z.object({
+	amountPhp: z.number().int().positive(),
+	count: z.number().int().positive(),
+})
+
 /** ENP dashboard: notarized instruments grouped by document type (dropdown / booked type). */
 export const EnpDocumentTypeOverviewItemSchema = z.object({
 	key: z.string(),
@@ -168,6 +174,8 @@ export const AppointmentListResponseSchema = z.object({
 	statusCounts: AppointmentStatusCountsSchema,
 	/** Present for client sessions when the user has reusable payment credit. */
 	savedPaymentCredit: ClientSavedPaymentCreditSchema.nullable().optional(),
+	/** Present for client sessions when deferred cancel/no-show fees are still unpaid. */
+	pendingCancellationFee: ClientPendingCancellationFeeSchema.nullable().optional(),
 	/** ENP dashboard: notarized instruments grouped by principal document type. */
 	documentTypeOverview: EnpDocumentTypeOverviewSchema.optional(),
 })
@@ -334,6 +342,13 @@ export const MeetingPaymentStatusSchema = z.object({
 	walletAppliedPhp: z.number().int().nonnegative().nullable().optional(),
 	/** Remaining online amount due after wallet apply (equals totalFeePhp when no wallet applied). */
 	amountDuePhp: z.number().int().nonnegative().optional(),
+	/**
+	 * Deferred client cancellation / no-show fees billed on this quote (flat add-on, no MDR/VAT).
+	 * Included in totalFeePhp / amountDuePhp for charging.
+	 */
+	outstandingCancellationFeePhp: z.number().int().nonnegative().optional(),
+	/** Number of pending cancellation-fee debts included in outstandingCancellationFeePhp. */
+	outstandingCancellationFeeCount: z.number().int().nonnegative().optional(),
 	/** Set when fees were committed as cash at quote acceptance. */
 	bookingPaymentMethod: z.enum(["cash", "online"]).nullable().optional(),
 	/** True while TLPE /sync runs in the background (status response is not blocked). */
@@ -596,6 +611,7 @@ export type MeetingRecording = z.infer<typeof MeetingRecordingSchema>
 export type MeetingDocumentTypePreset = z.infer<typeof MeetingDocumentTypePresetEnum>
 export type Appointment = z.infer<typeof AppointmentSchema>
 export type ClientSavedPaymentCredit = z.infer<typeof ClientSavedPaymentCreditSchema>
+export type ClientPendingCancellationFee = z.infer<typeof ClientPendingCancellationFeeSchema>
 export type AppointmentListResponse = z.infer<typeof AppointmentListResponseSchema>
 export type AppointmentStatusCounts = z.infer<typeof AppointmentStatusCountsSchema>
 export type CreateAppointment = z.infer<typeof CreateAppointmentSchema>

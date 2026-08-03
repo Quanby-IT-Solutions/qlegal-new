@@ -58,18 +58,9 @@ export const ienLiveEnpTour: Tour = {
 			icon: tourIcon.chat,
 			title: "Send quote",
 			content:
-				"The Approve button is now Send quote. Click it next to open the quote dialog with visit times and fees.",
+				"The Approve button is now Send quote. Click it next to open the quote dialog with fees.",
 			selector: `#${tourAnchors.enpTourSendQuoteBtn}`,
 			side: "left",
-		},
-		{
-			...dialogStepOptions,
-			icon: tourIcon.calendar,
-			title: "Set up proposed visit times",
-			content:
-				"Offer five in-person visit options. Your client picks one when they accept the quote.",
-			selector: `#${tourAnchors.enpSendQuoteVisitTimes}`,
-			side: "right",
 		},
 		{
 			...dialogStepOptions,

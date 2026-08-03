@@ -31,12 +31,27 @@ async function runTlpeIntentSync(
 		metadata: input.metadata,
 		transactionIdHint: input.transactionIdHint,
 	})
-	if (!transactionIds.length) return null
+	if (!transactionIds.length) {
+		input.log.warn(
+			`${input.logLabel} for intent ${input.intentId}: no TLPE gateway transaction id to sync`
+		)
+		return null
+	}
 
 	for (const transactionId of transactionIds) {
 		try {
-			const remote = await syncTlpePayment(transactionId)
+			const remote = await syncTlpePayment(transactionId, {
+				/** Report catches paid cards when /sync still returns OK.01.00 (waiting). */
+				useReportFallback: true,
+			})
 			if (!remote.paid) {
+				/** OK.01.00 = still at checkout — expected until the customer finishes paying. */
+				const waiting = remote.statusCode === "OK.01.00" || remote.statusCode === "OK.00.10"
+				if (!waiting) {
+					input.log.warn(
+						`${input.logLabel} for intent ${input.intentId} (${transactionId}): unpaid status=${remote.statusCode || "empty"} ${remote.statusMessage || ""}`.trim()
+					)
+				}
 				// Keep polling while checkout is in-flight; only backoff on transport/API errors.
 				return null
 			}

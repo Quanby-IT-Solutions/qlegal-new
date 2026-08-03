@@ -7,7 +7,6 @@ import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
 import { assertDisposableDatabaseUrl } from "../scripts/assert-disposable-database.js"
-
 import {
 	accounts,
 	clientProfiles,

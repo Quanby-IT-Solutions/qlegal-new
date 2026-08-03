@@ -248,7 +248,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		const getEditDraftProjectLink = jest
 			.fn()
 			.mockResolvedValue(
-				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer"
+				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&user_type=ENTERPRISE_API&rm=true&api=true"
 			)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
@@ -268,6 +268,39 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			projectUuid: "project-uuid",
 		})
 		expect(dc.getSignLink).not.toHaveBeenCalled()
+	})
+
+	it("falls back to sign link when edit-draft returns already-sent after plotting", async () => {
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest
+			.fn()
+			.mockRejectedValue(
+				new Error('DC plot link 400: {"message":{"message":"Project has already been sent."}}')
+			)
+		const getSignLink = jest
+			.fn()
+			.mockResolvedValue(
+				"https://stg-app.doconchain.com/abc?token=abc&email=enp%40example.com&signer_role=Signer"
+			)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+			getSignLink,
+		}
+
+		const link = await mintPresignedDoconchainAccessLink(dc as never, {
+			projectUuid: "project-uuid",
+			enpEmail: "enp@example.com",
+		})
+
+		expect(getSignLink).toHaveBeenCalledWith({
+			token: "enp-token",
+			projectUuid: "project-uuid",
+			email: "enp@example.com",
+		})
+		expect(link).toContain("stg-app.doconchain.com")
+		expect(new URL(link).searchParams.get("user_type")).toBeNull()
 	})
 
 	it("falls back to sign link when edit-draft returns 401 after plotting", async () => {
@@ -302,7 +335,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		expect(link).toContain("stg-app.doconchain.com")
 	})
 
-	it("prefers sign link first when afterPlotComplete is true", async () => {
+	it("mints sign link only when afterPlotComplete is true (never edit-draft)", async () => {
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest.fn()
 		const getSignLink = jest
@@ -330,5 +363,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 		})
 		expect(getEditDraftProjectLink).not.toHaveBeenCalled()
 		expect(link).toContain("stg-app.doconchain.com")
+		expect(new URL(link).searchParams.get("api")).toBe("true")
+		expect(new URL(link).searchParams.get("user_type")).toBeNull()
 	})
 })

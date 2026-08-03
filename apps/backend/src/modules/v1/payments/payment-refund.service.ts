@@ -194,10 +194,7 @@ export class PaymentRefundService {
 		}
 
 		const alreadyRefunded = await this.sumSucceededRefundAttemptPhp(input.intent.id)
-		const openReserved = await this.sumOpenRefundRequestPhp(
-			input.intent.id,
-			input.refundRequestId
-		)
+		const openReserved = await this.sumOpenRefundRequestPhp(input.intent.id, input.refundRequestId)
 		const remaining = Math.max(0, input.intent.amount - alreadyRefunded - openReserved)
 		if (requested > remaining) {
 			throw new ORPCError("BAD_REQUEST", {

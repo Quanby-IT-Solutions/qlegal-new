@@ -1,5 +1,5 @@
 import { isTlpePaymentSucceeded, TLPE_STATUS_SUCCEEDED } from "./tlpe-status"
-import { syncTlpePayment } from "./tlpe-sync"
+import { parseTlpeSyncResponse, syncTlpePayment } from "./tlpe-sync"
 
 const tlpeRequest = jest.fn()
 
@@ -38,9 +38,73 @@ describe("syncTlpePayment", () => {
 			status_message: "Payment pending",
 		})
 
-		const result = await syncTlpePayment("TRX-200")
+		const result = await syncTlpePayment("TRX-200", { useReportFallback: false })
 		expect(result.paid).toBe(false)
 		expect(result.statusCode).toBe("OK.00.10")
+	})
+
+	it("falls back to GET /report when sync is unpaid (default)", async () => {
+		tlpeRequest
+			.mockResolvedValueOnce({
+				data: { status_code: "OK.00.10", status_description: "Payment pending" },
+			})
+			.mockResolvedValueOnce({
+				transaction_id: "TRX-300",
+				result: { status_code: TLPE_STATUS_SUCCEEDED, message: "Payment successful" },
+			})
+
+		const result = await syncTlpePayment("TRX-300")
+		expect(tlpeRequest).toHaveBeenNthCalledWith(2, "/report/TRX-300", { method: "GET" })
+		expect(result.paid).toBe(true)
+		expect(result.statusCode).toBe(TLPE_STATUS_SUCCEEDED)
+	})
+
+	it("falls back to GET /report when sync is unpaid and fallback is enabled", async () => {
+		tlpeRequest
+			.mockResolvedValueOnce({
+				data: { status_code: "OK.00.10", status_description: "Payment pending" },
+			})
+			.mockResolvedValueOnce({
+				transaction_id: "TRX-300",
+				result: { status_code: TLPE_STATUS_SUCCEEDED, message: "Payment successful" },
+			})
+
+		const result = await syncTlpePayment("TRX-300", { useReportFallback: true })
+		expect(tlpeRequest).toHaveBeenNthCalledWith(2, "/report/TRX-300", { method: "GET" })
+		expect(result.paid).toBe(true)
+		expect(result.statusCode).toBe(TLPE_STATUS_SUCCEEDED)
+	})
+})
+
+describe("parseTlpeSyncResponse", () => {
+	it("reads camelCase result.statusCode used by some notify-shaped payloads", () => {
+		const parsed = parseTlpeSyncResponse(
+			{
+				data: {
+					transaction_id: "TRX-1",
+					result: { statusCode: TLPE_STATUS_SUCCEEDED, message: "Payment successful" },
+				},
+			},
+			"fallback"
+		)
+		expect(parsed.paid).toBe(true)
+		expect(parsed.transactionId).toBe("TRX-1")
+		expect(parsed.statusMessage).toBe("Payment successful")
+	})
+
+	it("parses stringified data blobs", () => {
+		const parsed = parseTlpeSyncResponse(
+			{
+				data: JSON.stringify({
+					transaction_id: "TRX-2",
+					status_code: TLPE_STATUS_SUCCEEDED,
+					status_description: "Payment successful",
+				}),
+			},
+			"fallback"
+		)
+		expect(parsed.paid).toBe(true)
+		expect(parsed.transactionId).toBe("TRX-2")
 	})
 })
 

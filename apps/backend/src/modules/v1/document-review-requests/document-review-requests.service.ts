@@ -37,10 +37,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
-import {
-	bookingQuoteCashAllowed,
-	bookingQuoteRequiresOnlinePayment,
-} from "../appointments/lib/booking-quote-payment"
+import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -547,13 +544,53 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("FORBIDDEN", { message: "Only the client can accept a review quote" })
 		}
 		if (row.status === "approved") {
-			await this.applyAcceptedQuoteSlotToAppointment(row, input.selectedSlot)
+			await this.ensureInstantScheduleOnApprovedQuote(row)
 			const [refreshed] = await db
 				.select()
 				.from(documentReviewRequests)
 				.where(eq(documentReviewRequests.id, reviewId))
 				.limit(1)
-			return this.buildAcceptQuoteResponseForApproved(refreshed ?? row)
+			const current = refreshed ?? row
+			if (
+				current.sessionMode === "remote" &&
+				current.approvedPath === "meeting" &&
+				current.approvedAppointmentId &&
+				!current.activeQuicksignProjectId &&
+				(current.appointmentPurpose ?? "notarization") !== "consultation"
+			) {
+				const fileLinks = await this.loadOrderedReviewFiles(current.id)
+				const primaryNotarizationType =
+					current.notarizationType ??
+					fileLinks.find(f => f.notarizationType)?.notarizationType ??
+					"acknowledgment"
+				const enpUserId = requireAssignedEnpUserId(current)
+				await this.ensureConsultationDocumentsLinkedToAppointment(
+					current,
+					current.approvedAppointmentId
+				)
+				const enpCtx = await this.buildEnpSessionContext(enpUserId)
+				const activeQuicksignProjectId = await this.bootstrapRenMeetingQuicksignForAppointment(
+					enpCtx,
+					current,
+					current.approvedAppointmentId,
+					primaryNotarizationType
+				)
+				if (activeQuicksignProjectId) {
+					await pruneOrphanAppointmentDocumentLinks(current.approvedAppointmentId)
+					const now = new Date()
+					await db
+						.update(documentReviewRequests)
+						.set({ activeQuicksignProjectId, updatedAt: now })
+						.where(eq(documentReviewRequests.id, reviewId))
+				}
+				const [withQs] = await db
+					.select()
+					.from(documentReviewRequests)
+					.where(eq(documentReviewRequests.id, reviewId))
+					.limit(1)
+				return this.buildAcceptQuoteResponseForApproved(withQs ?? current)
+			}
+			return this.buildAcceptQuoteResponseForApproved(current)
 		}
 		if (row.status !== "quote_sent") {
 			throw new ORPCError("BAD_REQUEST", {
@@ -599,6 +636,8 @@ export class DocumentReviewRequestsService {
 							status: "confirmed",
 							bookingPaymentMethod: "cash",
 							confirmedAt: now,
+							scheduledAt,
+							canStart: true,
 							updatedAt: now,
 						})
 						.where(eq(appointments.id, quoteAppointmentId))
@@ -639,6 +678,7 @@ export class DocumentReviewRequestsService {
 					.update(appointments)
 					.set({
 						scheduledAt,
+						canStart: true,
 						updatedAt: now,
 					})
 					.where(eq(appointments.id, quoteAppointmentId))
@@ -740,6 +780,7 @@ export class DocumentReviewRequestsService {
 				.update(appointments)
 				.set({
 					scheduledAt,
+					canStart: true,
 					appointmentPurpose: "consultation",
 					updatedAt: now,
 				})
@@ -787,6 +828,7 @@ export class DocumentReviewRequestsService {
 				.update(appointments)
 				.set({
 					scheduledAt,
+					canStart: true,
 					updatedAt: now,
 				})
 				.where(eq(appointments.id, paidQuoteAppointmentId))
@@ -1172,6 +1214,7 @@ export class DocumentReviewRequestsService {
 				sessionMode: "remote",
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				confirmedAt: now,
+				canStart: true,
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -2111,10 +2154,7 @@ export class DocumentReviewRequestsService {
 					updatedAt: now,
 				})
 				.where(
-					and(
-						eq(appointments.id, row.quoteAppointmentId),
-						eq(appointments.status, "quote_sent")
-					)
+					and(eq(appointments.id, row.quoteAppointmentId), eq(appointments.status, "quote_sent"))
 				)
 		}
 
@@ -2278,26 +2318,34 @@ export class DocumentReviewRequestsService {
 		}
 	}
 
-	/** Applies the client's chosen quote time after payment when the review was already auto-approved. */
-	private async applyAcceptedQuoteSlotToAppointment(
-		row: DocumentReviewRequestRow,
-		selectedSlot?: string | null
+	/**
+	 * After payment auto-approves a remote quote, lock the meeting to "now" so the
+	 * session is immediately startable (instant booking — no timeslot selection).
+	 */
+	private async ensureInstantScheduleOnApprovedQuote(
+		row: DocumentReviewRequestRow
 	): Promise<void> {
-		if (!selectedSlot?.trim()) return
-
-		const scheduledAt = resolveAcceptedQuoteSlot(row, selectedSlot)
 		const appointmentId = row.approvedAppointmentId ?? row.quoteAppointmentId
 		if (!appointmentId) return
 
+		const scheduledAt = resolveAcceptedQuoteSlot(row)
 		const now = new Date()
 		await db
 			.update(appointments)
-			.set({ scheduledAt, updatedAt: now })
+			.set({ scheduledAt, canStart: true, updatedAt: now })
 			.where(eq(appointments.id, appointmentId))
 		await db
 			.update(documentReviewRequests)
 			.set({ quoteScheduledAt: scheduledAt, updatedAt: now })
 			.where(eq(documentReviewRequests.id, row.id))
+	}
+
+	/** @deprecated Prefer ensureInstantScheduleOnApprovedQuote — timeslots were removed. */
+	private async applyAcceptedQuoteSlotToAppointment(
+		row: DocumentReviewRequestRow,
+		_selectedSlot?: string | null
+	): Promise<void> {
+		await this.ensureInstantScheduleOnApprovedQuote(row)
 	}
 
 	private async buildAcceptQuoteResponseForApproved(
@@ -2440,9 +2488,7 @@ export class DocumentReviewRequestsService {
 				}
 
 				/** Live IEN: ENP seal (project completed) finishes notarization — do not wait on ENB. */
-				const requiresEnb = projectIds.some(
-					id => projectById.get(id)?.signingMode === "pre_signed"
-				)
+				const requiresEnb = projectIds.some(id => projectById.get(id)?.signingMode === "pre_signed")
 				if (!requiresEnb) {
 					result.set(row.id, true)
 					continue
@@ -2591,8 +2637,8 @@ export class DocumentReviewRequestsService {
 				notarizationComplete: notarizationCompleteById.get(row.id) ?? false,
 				respondedAt: dateToIsoOrNull(row.respondedAt),
 				files: filesByRequest.get(row.id) ?? [],
-				createdAt: row.createdAt,
-				updatedAt: row.updatedAt,
+				createdAt: dateToIsoOrEpoch(row.createdAt),
+				updatedAt: dateToIsoOrEpoch(row.updatedAt),
 			})
 		}
 		return shaped

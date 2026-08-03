@@ -24,9 +24,7 @@ export class DocusignAuthService {
 		const clientId = env.DOCUSIGN_INTEGRATION_KEY?.trim() ?? ""
 		const oauthHost = env.DOCUSIGN_OAUTH_BASE_PATH.replace(/^https?:\/\//, "").replace(/\/$/, "")
 		const scopes = encodeURIComponent("signature impersonation")
-		const redirectUri = encodeURIComponent(
-			"https://developers.docusign.com/platform/auth/consent"
-		)
+		const redirectUri = encodeURIComponent("https://developers.docusign.com/platform/auth/consent")
 		return `https://${oauthHost}/oauth/auth?response_type=code&scope=${scopes}&client_id=${clientId}&redirect_uri=${redirectUri}`
 	}
 
@@ -69,8 +67,7 @@ export class DocusignAuthService {
 		} catch (e) {
 			const body =
 				(e as { response?: { body?: { error?: string }; data?: { error?: string } } })?.response
-					?.body ??
-				(e as { response?: { data?: { error?: string } } })?.response?.data
+					?.body ?? (e as { response?: { data?: { error?: string } } })?.response?.data
 			if (body?.error === "consent_required") {
 				const url = this.consentUrl()
 				this.log.error(`DocuSign JWT consent required. Open once: ${url}`)
@@ -91,9 +88,7 @@ export class DocusignAuthService {
 		}>
 		const configuredAccountId = env.DOCUSIGN_ACCOUNT_ID?.trim()
 		const account =
-			(configuredAccountId
-				? accounts.find(a => a.accountId === configuredAccountId)
-				: undefined) ??
+			(configuredAccountId ? accounts.find(a => a.accountId === configuredAccountId) : undefined) ??
 			accounts.find(a => a.isDefault === "true") ??
 			accounts[0]
 

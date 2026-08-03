@@ -21,6 +21,9 @@ export default async function DashboardPage() {
 	if (isAdminRole(initialProfile?.role)) {
 		redirect("/admin")
 	}
+	if (initialProfile?.role === "secretary") {
+		redirect("/secretary")
+	}
 
 	const devBypassOnboardingGuard =
 		env.NODE_ENV !== "production" && env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST === "true"

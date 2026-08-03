@@ -12,6 +12,7 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
+		LIBREOFFICE_BIN: z.string().default("soffice"),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 
@@ -167,6 +168,17 @@ export const env = createEnv({
 			.max(24 * 60)
 			.default(15),
 
+		/**
+		 * Minutes after ENP starts a meeting (`session_rooms.started_at`) before the ENP
+		 * may cancel as client no-show (fee from held session payment).
+		 */
+		CLIENT_NO_SHOW_GRACE_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(24 * 60)
+			.default(10),
+
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
 		LIVEKIT_API_KEY: z.string().optional(),
@@ -189,6 +201,7 @@ export const env = createEnv({
 
 		/**
 		 * When `true` and NODE_ENV is `development`, skip ENP/client identity gates before joining LiveKit (local only).
+		 * Also treats session liveness as verified in lobby UI / presence / join for every appointment.
 		 * Does not bypass auth; never enable in staging/production traffic.
 		 */
 		SESSION_DEV_RELAX_IDENTITY: z.enum(["true", "false"]).optional(),
@@ -199,6 +212,13 @@ export const env = createEnv({
 		 * Only intended for local testing.
 		 */
 		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: z.enum(["true", "false"]).optional(),
+
+		/**
+		 * Comma-separated emails that skip session liveness in development (lobby UI, presence, join)
+		 * without requiring per-appointment `liveness_validations` rows. Ignored unless NODE_ENV=development.
+		 * Prefer SESSION_DEV_RELAX_IDENTITY=true for a global local bypass.
+		 */
+		SESSION_DEV_LIVENESS_BYPASS_EMAILS: z.string().optional(),
 
 		/**
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.

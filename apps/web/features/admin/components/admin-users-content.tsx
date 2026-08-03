@@ -55,6 +55,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
 	enp: "ENP",
 	client: "Client",
 	sub_org_admin: "Sub-org admin",
+	secretary: "Secretary",
 }
 
 function hasBuiltInComplianceAccess(role: UserRole): boolean {

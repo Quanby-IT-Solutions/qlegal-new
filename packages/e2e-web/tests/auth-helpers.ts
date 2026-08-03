@@ -6,7 +6,9 @@ import { expect, type Page } from "@playwright/test"
  * are omitted from the accessibility name in Chromium.
  */
 export function loginHeading(page: Page) {
-	return page.getByTestId("auth-heading").or(page.locator("h1").filter({ hasText: /welcome back/i }))
+	return page
+		.getByTestId("auth-heading")
+		.or(page.locator("h1").filter({ hasText: /sign in to/i }))
 }
 
 export function registerHeading(page: Page) {
@@ -19,6 +21,11 @@ export function continueWithGoogleButton(page: Page) {
 	return page
 		.getByTestId("continue-with-google")
 		.or(page.getByRole("button", { name: /continue with google/i }))
+}
+
+/** Login ↔ register switcher on the full-page auth layout (`AuthModeSegment`). */
+export function authModeTab(page: Page, mode: "login" | "register") {
+	return page.getByRole("tab", { name: mode === "login" ? /^sign in$/i : /^sign up$/i })
 }
 
 export async function expectLoginPageReady(page: Page) {

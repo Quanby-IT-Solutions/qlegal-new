@@ -26,6 +26,7 @@ import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
@@ -273,10 +274,14 @@ export function MeetingPaymentPanel({
 		})
 	}, [brands])
 
-	useRefetchOnPaymentReturn(
-		() => void statusQ.refetch(),
-		Boolean(appointmentId) && required && !paid
-	)
+	const refetchStatus = React.useCallback(async () => {
+		await statusQ.refetch()
+		void queryClient.invalidateQueries({
+			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+		})
+	}, [appointmentId, queryClient, statusQ])
+
+	useRefetchOnPaymentReturn(() => void refetchStatus(), Boolean(appointmentId) && required && !paid)
 
 	React.useEffect(() => {
 		if (!paid || !required) return
@@ -292,6 +297,10 @@ export function MeetingPaymentPanel({
 		createPayment,
 	})
 
+	React.useEffect(() => {
+		if (!isClient || paid) return
+		storeTlpeCheckoutTransactionId(appointmentId, paymentUrl || status?.checkoutUrl || null)
+	}, [appointmentId, isClient, paid, paymentUrl, status?.checkoutUrl])
 	if (statusQ.isLoading && !status) {
 		return <p className="text-muted-foreground text-xs">Loading payment status…</p>
 	}
@@ -359,6 +368,15 @@ export function MeetingPaymentPanel({
 							) : null}
 						</div>
 						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								+ {formatFeePhp(status.outstandingCancellationFeePhp!)} prior cancellation
+								{(status.outstandingCancellationFeeCount ?? 0) > 1
+									? ` fees (${status.outstandingCancellationFeeCount})`
+									: " fee"}{" "}
+								— billed with this payment (no MDR/VAT on this line).
+							</p>
+						) : null}
 					</div>
 				) : (
 					<p className="text-center text-xl font-semibold tabular-nums">

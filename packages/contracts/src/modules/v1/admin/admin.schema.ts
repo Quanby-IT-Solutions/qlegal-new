@@ -10,6 +10,14 @@ import {
 	UserRoleEnum,
 } from "../shared/enums.js"
 
+const AdminAssignableUserRoleEnum = z.enum([
+	"enp",
+	"client",
+	"admin",
+	"super_admin",
+	"sub_org_admin",
+])
+
 export const AdminUserSchema = z.object({
 	id: z.string(),
 	email: z.string(),
@@ -68,7 +76,7 @@ export const AdminScSyncStatusSchema = z.object({
 
 export const AdminUpdateUserRoleSchema = z.object({
 	userId: z.string(),
-	role: UserRoleEnum,
+	role: AdminAssignableUserRoleEnum,
 })
 
 export const AdminSetComplianceAccessSchema = z.object({

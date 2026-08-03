@@ -8,6 +8,6 @@ describe("DocumentReviewRequestsService source contract", () => {
 		const guardedPruneCalls = source.match(
 			/if \(\s*activeQuicksignProjectId\s*\) \{\s*await pruneOrphanAppointmentDocumentLinks/g
 		)
-		expect(guardedPruneCalls).toHaveLength(2)
+		expect(guardedPruneCalls).toHaveLength(3)
 	})
 })

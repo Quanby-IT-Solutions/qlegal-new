@@ -29,6 +29,7 @@ import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflo
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 
 type StartDto = V1Outputs["session"]["startHostedLiveness"]
 type StatusDto = V1Outputs["session"]["getSessionLivenessStatus"]
@@ -286,6 +287,19 @@ export class SessionLivenessService {
 	): Promise<StartDto> {
 		const apt = await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
 
+		if (await isDevSessionLivenessBypass(userId)) {
+			const transactionId = generateLivenessTransactionId(userId)
+			this.logger.log(
+				`Dev liveness bypass (start) userId=${userId} appointmentId=${appointmentId}`
+			)
+			return {
+				redirectUrl: null,
+				transactionId,
+				workflowId: "dev_liveness_bypass",
+				alreadyVerified: true,
+			}
+		}
+
 		const transactionId = generateLivenessTransactionId(userId)
 		const trimmedGuest = guestInviteToken?.trim()
 		const returnParams = new URLSearchParams()
@@ -461,6 +475,14 @@ export class SessionLivenessService {
 		guestInviteToken?: string
 	): Promise<StatusDto> {
 		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
+
+		if (await isDevSessionLivenessBypass(userId)) {
+			return {
+				isVerified: true,
+				verifiedAt: new Date().toISOString(),
+				transactionId: "DEV_LIVENESS_BYPASS",
+			}
+		}
 
 		const [row] = await db
 			.select()

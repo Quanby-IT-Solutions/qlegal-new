@@ -10,6 +10,8 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 
+type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
+
 const navItems = [
 	{ label: "Features", href: "#features" },
 	{ label: "Compliance", href: "#compliance" },
@@ -21,7 +23,7 @@ export function Navbar({
 	homeHref = "/dashboard",
 }: {
 	user?: LandingAccountUser | null
-	homeHref?: "/admin" | "/dashboard"
+	homeHref?: LandingHomeHref
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
 

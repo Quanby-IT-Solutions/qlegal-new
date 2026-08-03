@@ -22,7 +22,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			icon: tourIcon.rocket,
 			title: "Open IEN session",
 			content:
-				"After the principal pays, open the approved upload from Document reviews to start the in-person signing session.",
+				"After the principal pays, open the approved upload from Sessions to start the in-person signing session.",
 			selector: `#${tourAnchors.ienOpenSessionBtn}`,
 			side: "left",
 		},

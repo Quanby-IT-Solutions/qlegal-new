@@ -45,7 +45,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		commissionNumber: null,
 		commissionValidation: null,
 		complianceAuditAccess: false,
-		createdAt: new Date("2026-01-01T00:00:00.000Z"),
+		createdAt: "2026-01-01T00:00:00.000Z",
 		directorySpecializations: [],
 		email: "maya@example.com",
 		emailVerified: true,
@@ -79,7 +79,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		rollNumber: null,
 		subOrgId: null,
 		termsAcceptedAt: null,
-		updatedAt: new Date("2026-01-01T00:00:00.000Z"),
+		updatedAt: "2026-01-01T00:00:00.000Z",
 		...overrides,
 	}
 }

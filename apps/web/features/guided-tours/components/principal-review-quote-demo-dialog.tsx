@@ -9,7 +9,6 @@ import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { cn } from "@/core/lib/utils"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
-import { formatSlotIso } from "@/features/document-review/lib/constants"
 import {
 	getIenLiveDemoSnapshot,
 	isPrincipalDemoActive,
@@ -40,9 +39,6 @@ export function PrincipalReviewQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowPrincipalReviewQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
-	const [selectedSlot, setSelectedSlot] = React.useState<string>(
-		ienLiveDemo.quote.visitSlotIsos[0] ?? ""
-	)
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -50,7 +46,6 @@ export function PrincipalReviewQuoteDemoDialog() {
 
 	if (!isPrincipalDemoActive() || !mounted || !open) return null
 
-	const offeredSlots = ienLiveDemo.quote.visitSlotIsos
 	const quoteTotalPhp = ienLiveDemo.quote.feePhp
 
 	return createPortal(
@@ -69,44 +64,17 @@ export function PrincipalReviewQuoteDemoDialog() {
 							Review notary quote
 						</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							Your notary reviewed your document and proposed fees plus {offeredSlots.length} visit
-							times.
+							Your notary reviewed your document and proposed fees. Pay to confirm your visit
+							immediately.
 						</p>
 					</div>
 
 					<div className="mt-6 space-y-4">
-						<div id={tourAnchors.principalQuoteSlots} className="space-y-2">
-							<p className="text-muted-foreground text-xs font-medium">
-								Choose your preferred visit time
+						<div className="bg-muted/50 rounded-lg p-3 text-sm">
+							<p className="text-muted-foreground mb-1 text-xs font-medium">Visit</p>
+							<p>
+								Your notary visit is confirmed as soon as payment succeeds — no scheduling step.
 							</p>
-							<div className="space-y-2">
-								{offeredSlots.map((slot, index) => {
-									const active = selectedSlot === slot
-									return (
-										<button
-											key={slot}
-											type="button"
-											onClick={() => setSelectedSlot(slot)}
-											className={cn(
-												"hover:bg-muted/60 flex w-full items-center gap-3 rounded-lg border p-3 text-left text-sm transition-colors",
-												active && "border-primary bg-primary/5 ring-primary/30 ring-1"
-											)}
-										>
-											<span
-												className={cn(
-													"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-													active
-														? "border-primary bg-primary text-primary-foreground"
-														: "bg-background text-muted-foreground"
-												)}
-											>
-												{index + 1}
-											</span>
-											<span className="font-medium">{formatSlotIso(slot)}</span>
-										</button>
-									)
-								})}
-							</div>
 						</div>
 
 						<ul className="space-y-2">

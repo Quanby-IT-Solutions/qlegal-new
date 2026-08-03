@@ -139,6 +139,10 @@ export const JoinTokenPayloadSchema = z.object({
 	displayName: z.string(),
 	/** When set, all participants share the same REN session time limit. */
 	meetingEndsAt: z.string().datetime().nullable().optional(),
+	/** When the ENP started the LiveKit session (`session_rooms.started_at`). */
+	sessionStartedAt: z.string().datetime().nullable().optional(),
+	/** Minutes after session start before ENP may cancel as client no-show. */
+	clientNoShowGraceMinutes: z.number().int().positive().optional(),
 })
 
 export const IssueGuestJoinTokenInputSchema = z.object({
