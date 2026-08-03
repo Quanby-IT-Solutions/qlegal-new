@@ -10,8 +10,8 @@
 	"types": "./dist/index.d.ts",
 	"scripts": {
 		"prebuild": "node -e \"try{const f=require('fs');if(!f.existsSync('dist/index.js'))f.unlinkSync('.cache/tsbuildinfo.json')}catch(e){}\"",
-		"build": "tsc",
-		"dev": "tsc --watch",
+		"build": "tsc -p tsconfig.build.json",
+		"dev": "tsc -p tsconfig.build.json --watch",
 		"format": "prettier --write \"src/**/*.ts\"",
 		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",
 		"test": "vitest run",

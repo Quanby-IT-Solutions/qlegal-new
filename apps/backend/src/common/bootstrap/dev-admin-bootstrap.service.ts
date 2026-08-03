@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
-import { AUTH_BASE_PATH } from "@repo/auth"
+import { getAuth } from "@repo/auth"
 import { users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -41,6 +41,9 @@ const DEV_OPERATOR_ACCOUNTS: DevOperatorAccount[] = [
 /**
  * Ensures dev operator accounts exist (email/password) with the correct platform_role.
  * Skipped in production.
+ *
+ * Uses Better Auth's in-process API (not an HTTP fetch through Next) so Nest boot
+ * cannot deadlock waiting on the web proxy while the API is not yet listening.
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
@@ -49,8 +52,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 	async onModuleInit(): Promise<void> {
 		if (env.NODE_ENV === "production") return
 
-		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
-		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
+		const auth = getAuth()
 
 		for (const account of DEV_OPERATOR_ACCOUNTS) {
 			try {
@@ -61,26 +63,14 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					.limit(1)
 
 				if (!existing) {
-					const res = await fetch(signUpUrl, {
-						method: "POST",
-						headers: {
-							"Content-Type": "application/json",
-							"Origin": origin,
-						},
-						body: JSON.stringify({
+					await auth.api.signUpEmail({
+						body: {
 							email: account.email,
 							password: account.password,
 							name: account.name,
-						}),
+						},
 					})
-					if (!res.ok) {
-						const body = await res.text().catch(() => "")
-						this.logger.warn(
-							`Dev operator sign-up failed for ${account.email} (${res.status}): ${body || "no body"}`
-						)
-					} else {
-						this.logger.log(`Dev operator account ready (${account.email})`)
-					}
+					this.logger.log(`Dev operator account ready (${account.email})`)
 				}
 
 				await db

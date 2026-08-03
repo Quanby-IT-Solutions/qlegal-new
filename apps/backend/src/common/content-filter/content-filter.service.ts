@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from "@nestjs/common"
+import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { eq } from "drizzle-orm"
 
 import { messageFilterTerms } from "@repo/db/schema"
@@ -32,10 +32,20 @@ function hasWordBoundary(text: string, start: number, end: number): boolean {
 
 @Injectable()
 export class ContentFilterService implements OnModuleInit {
+	private readonly logger = new Logger(ContentFilterService.name)
 	private readonly terms = new Map<string, CachedFilterTerm>()
 
 	async onModuleInit(): Promise<void> {
-		await this.refresh()
+		try {
+			await this.refresh()
+		} catch (error) {
+			// Fail open so a down DB during boot does not take the whole API offline.
+			this.logger.warn(
+				`Content filter terms unavailable at startup; continuing with empty cache. ${
+					error instanceof Error ? error.message : String(error)
+				}`
+			)
+		}
 	}
 
 	async refresh(): Promise<void> {
