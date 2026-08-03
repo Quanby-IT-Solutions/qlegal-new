@@ -45,6 +45,13 @@ export const metadata: Metadata = {
 		template: `%s | ${LANDING_BRAND.name}`,
 	},
 	description: "NotarioPH — Supreme Court-compliant electronic notarization for the Philippines.",
+	icons: {
+		icon: [
+			{ url: "/favicon.ico", sizes: "any" },
+			{ url: "/notarioph-icon.png", type: "image/png", sizes: "512x512" },
+		],
+		apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+	},
 }
 
 export default function RootLayout({

@@ -6,6 +6,7 @@ import Image from "next/image"
 import Link from "next/link"
 
 import { cn } from "@/core/lib/utils"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 	size?: "sm" | "default" | "lg"
@@ -21,7 +22,13 @@ const sizeMap = {
 }
 
 export const LogoIcon = React.memo(
-	({ size = "default", className, src = "/LOGO.png", alt = "Logo", ...props }: LogoIconProps) => {
+	({
+		size = "default",
+		className,
+		src = LANDING_BRAND.logoSrcDark,
+		alt = LANDING_BRAND.name,
+		...props
+	}: LogoIconProps) => {
 		const width = sizeMap[size]
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>
