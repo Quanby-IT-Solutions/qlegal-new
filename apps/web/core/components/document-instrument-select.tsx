@@ -48,14 +48,15 @@ export function DocumentInstrumentSelect({
 	return (
 		<div className="space-y-1.5">
 			<Label htmlFor={id}>{label}</Label>
-			<Popover open={open} onOpenChange={setOpen}>
+			{/* modal={false}: searchable list must work inside Upload Document dialog */}
+			<Popover open={open} onOpenChange={setOpen} modal={false}>
 				<PopoverTrigger
 					id={id}
 					role="combobox"
 					aria-expanded={open}
 					aria-controls={`${id}-listbox`}
 					className={cn(
-						"border-input focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50 flex min-h-8 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm transition-colors outline-none select-none focus-visible:ring-3",
+						"border-input focus-visible:border-ring focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50 flex min-h-9 w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-2.5 py-2 text-sm transition-colors outline-none select-none focus-visible:ring-3",
 						!selectedLabel && "text-muted-foreground"
 					)}
 				>
@@ -71,9 +72,9 @@ export function DocumentInstrumentSelect({
 				<PopoverContent
 					align="start"
 					sideOffset={4}
-					className="w-(--anchor-width) gap-0 overflow-hidden p-0"
+					className="z-[100] w-(--anchor-width) min-w-[min(100%,20rem)] gap-0 overflow-hidden p-0 shadow-lg"
 				>
-					<Command>
+					<Command className="rounded-lg">
 						<CommandInput placeholder="Search document types…" />
 						<CommandList id={`${id}-listbox`} className="max-h-64">
 							<CommandEmpty>No document type found.</CommandEmpty>
@@ -85,9 +86,12 @@ export function DocumentInstrumentSelect({
 										data-checked={selected === option.value || undefined}
 										onSelect={() => {
 											onSelectedChange(option.value)
+											if (option.value !== DOCUMENT_INSTRUMENT_OTHER_VALUE) {
+												onCustomTitleChange("")
+											}
 											setOpen(false)
 										}}
-										className="items-start py-2 whitespace-normal"
+										className="items-start py-2.5 whitespace-normal"
 									>
 										<span className="min-w-0 flex-1 leading-snug">{option.label}</span>
 									</CommandItem>

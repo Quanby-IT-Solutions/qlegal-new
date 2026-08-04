@@ -30,3 +30,9 @@ export function tlpeSignedCtcPaymentCallbackUrl(requestId: string): string {
 	const params = new URLSearchParams({ payment: "return", requestId })
 	return appUrlWithPath(`/signed?${params.toString()}`)
 }
+
+/** AltPayNet redirect after client token purchase checkout. */
+export function tlpeTokenPurchaseCallbackUrl(paymentIntentId: string): string {
+	const params = new URLSearchParams({ payment: "return", paymentIntentId, focus: "tokens" })
+	return appUrlWithPath(`/profile?${params.toString()}`)
+}

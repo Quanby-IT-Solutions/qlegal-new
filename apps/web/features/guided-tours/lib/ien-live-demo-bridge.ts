@@ -25,7 +25,6 @@ export type SessionDemoPhase =
 
 type SessionDemoHandlers = {
 	switchToReviewsTab?: () => void
-	switchToSessionsTab?: () => void
 	switchToApprovedTab?: () => void
 	navigateToQuicksign?: () => void
 	navigateToAppointments?: () => void
@@ -192,10 +191,6 @@ export function ensureSessionReviewsTabForDemo() {
 	sessionHandlers?.switchToReviewsTab?.()
 }
 
-export function ensureSessionSessionsTabForDemo() {
-	sessionHandlers?.switchToSessionsTab?.()
-}
-
 export function ensureSessionApprovedTabForDemo() {
 	sessionHandlers?.switchToApprovedTab?.()
 }
@@ -269,7 +264,8 @@ export function syncSessionDemoTourStep(stepIndex: number) {
 	sessionDemoOnQuicksign = stepIndex >= 1
 
 	if (stepIndex === 0) {
-		ensureSessionSessionsTabForDemo()
+		ensureSessionReviewsTabForDemo()
+		window.setTimeout(() => ensureSessionApprovedTabForDemo(), 0)
 	} else {
 		ensureSessionQuicksignForDemo()
 	}

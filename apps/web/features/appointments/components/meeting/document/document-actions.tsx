@@ -279,16 +279,24 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{showAddSigners ? (
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					className="h-9 w-full text-xs"
-					onClick={() => setIsSignerModalOpen(true)}
-				>
-					<HugeiconsIcon icon={UserMultiple02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
-					Add Signers
-				</Button>
+				<div className="space-y-1.5">
+					{isEnp ? (
+						<p className="text-muted-foreground text-[11px] leading-snug">
+							Invite witnesses first (they must join the session) before adding signers, or they
+							won&apos;t appear in the list.
+						</p>
+					) : null}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="h-9 w-full text-xs"
+						onClick={() => setIsSignerModalOpen(true)}
+					>
+						<HugeiconsIcon icon={UserMultiple02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
+						Add Signers
+					</Button>
+				</div>
 			) : null}
 
 			{showAssignedList ? (

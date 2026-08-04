@@ -9,7 +9,6 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import {
-	ensureSessionSessionsTabForDemo,
 	getIenLiveDemoSnapshot,
 	isSessionDemoActive,
 	openSessionQuicksignForDemo,
@@ -32,13 +31,7 @@ function ReviewCallout({ children, className }: { children: React.ReactNode; cla
 	)
 }
 
-type EnpIenSessionApprovedCardCta = "go-to-appointments" | "open-session"
-
-export function EnpIenSessionApprovedCard({
-	cta = "open-session",
-}: {
-	cta?: EnpIenSessionApprovedCardCta
-}) {
+export function EnpIenSessionApprovedCard() {
 	useIenLiveDemo()
 
 	if (!isSessionDemoActive()) return null
@@ -70,20 +63,14 @@ export function EnpIenSessionApprovedCard({
 						</div>
 
 						<div className="flex shrink-0 flex-wrap items-center gap-2">
-							{cta === "go-to-appointments" ? (
-								<Button type="button" size="sm" onClick={ensureSessionSessionsTabForDemo}>
-									Go to Appointments
-								</Button>
-							) : (
-								<Button
-									type="button"
-									id={tourAnchors.ienOpenSessionBtn}
-									size="sm"
-									onClick={openSessionQuicksignForDemo}
-								>
-									Open IEN session
-								</Button>
-							)}
+							<Button
+								type="button"
+								id={tourAnchors.ienOpenSessionBtn}
+								size="sm"
+								onClick={openSessionQuicksignForDemo}
+							>
+								Open IEN session
+							</Button>
 						</div>
 					</div>
 

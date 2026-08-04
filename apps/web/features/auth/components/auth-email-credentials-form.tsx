@@ -239,7 +239,12 @@ export function AuthEmailCredentialsForm({
 				<Button
 					type="submit"
 					disabled={isPending || (isRegister && !hasConsented)}
-					className={cn("h-9 w-full", isRegister && "mt-1")}
+					className={cn(
+						"h-11 w-full font-medium",
+						"bg-[#0346b4] text-white hover:bg-[#032d7a]",
+						"dark:bg-[#0346b4] dark:hover:bg-[#5b8dff]",
+						isRegister && "mt-1"
+					)}
 				>
 					{isPending
 						? isRegister

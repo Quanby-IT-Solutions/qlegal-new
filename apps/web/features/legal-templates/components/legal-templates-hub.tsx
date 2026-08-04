@@ -1,27 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { toast } from "sonner"
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/core/components/ui/alert-dialog"
-import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import {
-	useDeleteLegalTemplateUploadMutation,
-	useLegalTemplateFormsQuery,
-	useLegalTemplateUploadAccessMutation,
-	useValidateLegalTemplateUploadMutation,
-} from "@/features/legal-templates/api/legal-templates.hooks"
+import { useLegalTemplateFormsQuery } from "@/features/legal-templates/api/legal-templates.hooks"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
 import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
@@ -31,7 +14,6 @@ import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-template
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
 import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
-import { CustomDocxTemplateEditor } from "@/features/legal-templates/components/custom-docx-template-editor"
 import { CustomTemplateCard } from "@/features/legal-templates/components/custom-template-card"
 import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
@@ -69,26 +51,8 @@ type LegalTemplateForm = {
 	sizeBytes: number
 	upload?: {
 		id: string
-		templateFormat: "docx" | "pdf" | "unknown"
-		validationStatus: "pending" | "valid" | "invalid"
-		detectedPlaceholderKeys?: string[]
 	}
 	updatedAt: string
-}
-
-type UploadValidation = {
-	validationStatus: "pending" | "valid" | "invalid"
-	detectedPlaceholderKeys: string[]
-	errors?: string[]
-}
-
-function isDocxTemplateUpload(form: LegalTemplateForm) {
-	return (
-		form.upload?.templateFormat === "docx" ||
-		form.contentType ===
-			"application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-		form.fileName.toLowerCase().endsWith(".docx")
-	)
 }
 
 // ── SVG icon for document templates ──────────────────────────────────────────
@@ -116,22 +80,20 @@ function TemplateCard({
 	description,
 	sourceLabel,
 	onClick,
-	onRestore,
-	isRestoring,
 }: {
 	title: string
 	description: string
 	sourceLabel: "Default" | "My template"
 	onClick: () => void
-	onRestore?: () => void
-	isRestoring?: boolean
 }) {
 	return (
-		<div
+		<button
+			type="button"
+			onClick={onClick}
 			className={cn(
 				"group relative flex flex-col gap-4 rounded-xl border p-6 text-left transition-all duration-200",
 				"bg-card hover:bg-accent/5 hover:border-primary/40 hover:shadow-primary/5 hover:shadow-md",
-				"focus-within:ring-primary focus-within:ring-2"
+				"focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none"
 			)}
 		>
 			<div className="flex items-start justify-between gap-3">
@@ -153,66 +115,31 @@ function TemplateCard({
 				<div className="mb-1.5 text-sm leading-snug font-semibold">{title}</div>
 				<p className="text-muted-foreground text-xs leading-relaxed">{description}</p>
 			</div>
-			<div className="mt-auto flex flex-wrap gap-2">
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					onClick={onClick}
-					aria-label={`Open ${title}`}
+			<div className="text-primary flex items-center gap-1 text-xs font-medium opacity-0 transition-opacity group-hover:opacity-100">
+				Open template
+				<svg
+					className="size-3.5"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					strokeWidth={2.5}
 				>
-					Open template
-					<svg
-						className="size-3.5"
-						fill="none"
-						viewBox="0 0 24 24"
-						stroke="currentColor"
-						strokeWidth={2.5}
-					>
-						<path
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
-						/>
-					</svg>
-				</Button>
-				{onRestore ? (
-					<Button
-						type="button"
-						variant="ghost"
-						size="sm"
-						onClick={onRestore}
-						disabled={isRestoring}
-						aria-label={`Restore default ${title}`}
-					>
-						{isRestoring ? "Restoring..." : "Restore default"}
-					</Button>
-				) : null}
+					<path
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
+					/>
+				</svg>
 			</div>
-		</div>
+		</button>
 	)
 }
 
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
-	const [activeCustomTemplate, setActiveCustomTemplate] = React.useState<{
-		formId: string
-		formName: string
-		builtInTemplateId?: TemplateId
-	} | null>(null)
-	const [restoreCandidate, setRestoreCandidate] = React.useState<{
-		formId: string
-		title: string
-	} | null>(null)
 	const profileQuery = useAuthProfileMeQuery()
 	const formsQuery = useLegalTemplateFormsQuery()
-	const uploadAccessMutation = useLegalTemplateUploadAccessMutation()
-	const deleteUploadMutation = useDeleteLegalTemplateUploadMutation()
-	const validateUploadMutation = useValidateLegalTemplateUploadMutation() as unknown as {
-		isPending: boolean
-		mutateAsync: (input: { uploadId: string }) => Promise<UploadValidation>
-	}
 	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
 		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
@@ -230,113 +157,14 @@ export function LegalTemplatesHub() {
 			),
 		[legalTemplateForms]
 	)
-	const enpDocxOverridesByTemplateId = React.useMemo(
-		() =>
-			new Map(
-				legalTemplateForms
-					.filter(
-						(form): form is LegalTemplateForm & { templateId: TemplateId } =>
-							form.source === "enp_upload" && Boolean(form.templateId) && isDocxTemplateUpload(form)
-					)
-					.map(form => [form.templateId, form])
-			),
-		[legalTemplateForms]
-	)
-	const enpUploadedOverridesByTemplateId = React.useMemo(
-		() =>
-			new Map(
-				legalTemplateForms
-					.filter(
-						(
-							form
-						): form is LegalTemplateForm & { templateId: TemplateId; upload: { id: string } } =>
-							form.source === "enp_upload" && Boolean(form.templateId) && Boolean(form.upload?.id)
-					)
-					.map(form => [form.templateId, form])
-			),
-		[legalTemplateForms]
-	)
 	const customTemplates = React.useMemo(
 		() => legalTemplateForms.filter(form => form.source === "custom" && form.upload?.id),
 		[legalTemplateForms]
 	)
 
-	const handleBack = () => {
-		setActiveTemplate(null)
-		setActiveCustomTemplate(null)
-	}
+	const handleBack = () => setActiveTemplate(null)
 	const getBuiltInSourceLabel = (templateId: TemplateId) =>
 		enpUploadedTemplateIds.has(templateId) ? "My template" : "Default"
-	const openUploadedTemplateFile = async (uploadId: string) => {
-		try {
-			const access = await uploadAccessMutation.mutateAsync({ uploadId })
-			const opened = window.open(access.accessUrl, "_blank", "noopener,noreferrer")
-			if (!opened) toast.error("Pop-up blocked. Allow pop-ups for this site, then try again.")
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not open uploaded template.")
-		}
-	}
-	const openDocxTemplateForm = async (form: LegalTemplateForm) => {
-		const upload = form.upload
-		if (!upload) {
-			toast.error("Could not open uploaded template.")
-			return
-		}
-		if (upload.validationStatus !== "valid") {
-			try {
-				const validation = await validateUploadMutation.mutateAsync({ uploadId: upload.id })
-				if (
-					validation.validationStatus !== "valid" ||
-					validation.detectedPlaceholderKeys.length === 0
-				) {
-					await openUploadedTemplateFile(upload.id)
-					return
-				}
-			} catch (error) {
-				await openUploadedTemplateFile(upload.id)
-				return
-			}
-		}
-		setActiveCustomTemplate({
-			formId: form.id,
-			formName: form.title,
-			builtInTemplateId: form.templateId,
-		})
-	}
-	const handleBuiltInTemplateOpen = async (templateId: TemplateId) => {
-		const enpDocxOverride = enpDocxOverridesByTemplateId.get(templateId)
-		if (enpDocxOverride) {
-			await openDocxTemplateForm(enpDocxOverride)
-			return
-		}
-		const enpUploadedOverride = enpUploadedOverridesByTemplateId.get(templateId)
-		if (enpUploadedOverride) {
-			await openUploadedTemplateFile(enpUploadedOverride.upload.id)
-			return
-		}
-		setActiveTemplate(templateId)
-	}
-	const handleConfirmRestoreBuiltInTemplate = async () => {
-		if (!restoreCandidate) return
-		try {
-			await deleteUploadMutation.mutateAsync({ formId: restoreCandidate.formId })
-			setRestoreCandidate(null)
-			toast.success("Default template restored.")
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Could not restore default template.")
-		}
-	}
-
-	if (activeCustomTemplate) {
-		return (
-			<CustomDocxTemplateEditor
-				formId={activeCustomTemplate.formId}
-				formName={activeCustomTemplate.formName}
-				builtInTemplateId={activeCustomTemplate.builtInTemplateId}
-				onBack={handleBack}
-			/>
-		)
-	}
 
 	if (activeTemplate === "affidavit-of-loss") {
 		return <AffidavitOfLossEditor onBack={handleBack} />
@@ -420,15 +248,14 @@ export function LegalTemplatesHub() {
 
 	return (
 		<div className="space-y-6">
+			{isEnp ? <EnpTemplateManager /> : null}
+
 			{/* Page header */}
-			<div className="flex flex-wrap items-start justify-between gap-4">
-				<div>
-					<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
-					<p className="text-muted-foreground mt-1 text-sm">
-						Select a template to fill in, preview, and export as PDF.
-					</p>
-				</div>
-				{isEnp ? <EnpTemplateManager /> : null}
+			<div>
+				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
+				<p className="text-muted-foreground mt-1 text-sm">
+					Select a template to fill in, preview, and export as PDF.
+				</p>
 			</div>
 
 			{/* Affidavit templates folder */}
@@ -448,17 +275,7 @@ export function LegalTemplatesHub() {
 							title={template.title}
 							description={template.description}
 							sourceLabel={getBuiltInSourceLabel(template.id)}
-							onClick={() => handleBuiltInTemplateOpen(template.id)}
-							onRestore={
-								enpUploadedOverridesByTemplateId.has(template.id)
-									? () =>
-											setRestoreCandidate({
-												formId: enpUploadedOverridesByTemplateId.get(template.id)!.id,
-												title: template.title,
-											})
-									: undefined
-							}
-							isRestoring={deleteUploadMutation.isPending}
+							onClick={() => setActiveTemplate(template.id)}
 						/>
 					))}
 				</div>
@@ -481,17 +298,7 @@ export function LegalTemplatesHub() {
 							title={template.title}
 							description={template.description}
 							sourceLabel={getBuiltInSourceLabel(template.id)}
-							onClick={() => handleBuiltInTemplateOpen(template.id)}
-							onRestore={
-								enpUploadedOverridesByTemplateId.has(template.id)
-									? () =>
-											setRestoreCandidate({
-												formId: enpUploadedOverridesByTemplateId.get(template.id)!.id,
-												title: template.title,
-											})
-									: undefined
-							}
-							isRestoring={deleteUploadMutation.isPending}
+							onClick={() => setActiveTemplate(template.id)}
 						/>
 					))}
 				</div>
@@ -518,9 +325,6 @@ export function LegalTemplatesHub() {
 								contentType={template.contentType}
 								sizeBytes={template.sizeBytes}
 								updatedAt={template.updatedAt}
-								onOpenForm={
-									isDocxTemplateUpload(template) ? () => openDocxTemplateForm(template) : undefined
-								}
 							/>
 						))}
 					</div>
@@ -532,34 +336,6 @@ export function LegalTemplatesHub() {
 				<strong>Tip:</strong> Your draft is saved locally in your browser. Fill in the blanks, then
 				click <strong>Export PDF</strong> to download a printable document.
 			</div>
-
-			<AlertDialog
-				open={Boolean(restoreCandidate)}
-				onOpenChange={open => {
-					if (!open && !deleteUploadMutation.isPending) setRestoreCandidate(null)
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Restore default template?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This removes your uploaded override for {restoreCandidate?.title ?? "this template"}{" "}
-							and uses the default built-in template again.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel disabled={deleteUploadMutation.isPending}>
-							Keep override
-						</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => void handleConfirmRestoreBuiltInTemplate()}
-							disabled={deleteUploadMutation.isPending}
-						>
-							{deleteUploadMutation.isPending ? "Restoring..." : "Restore default"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
 		</div>
 	)
 }

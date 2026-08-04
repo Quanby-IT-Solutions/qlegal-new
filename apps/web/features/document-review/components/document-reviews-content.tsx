@@ -226,7 +226,7 @@ export function DocumentReviewsContent({
 				<>
 					<EnpIenLiveDemoPanel />
 					<EnpSendQuoteDemoDialog />
-					<EnpIenSessionApprovedCard cta="go-to-appointments" />
+					<EnpIenSessionApprovedCard />
 				</>
 			) : null}
 			{showBookNotarizationActions && !isEnp ? (

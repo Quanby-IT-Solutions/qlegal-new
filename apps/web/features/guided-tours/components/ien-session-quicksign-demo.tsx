@@ -184,7 +184,7 @@ function DemoEnbSection() {
 
 				<div className="flex items-center justify-between gap-2 border-t pt-4">
 					<Button type="button" variant="outline" size="sm" tabIndex={-1}>
-						Back
+						Exit
 					</Button>
 					<Button type="button" size="sm" tabIndex={-1}>
 						Done
@@ -211,7 +211,6 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 	const linksSent = isPrimary && phaseAtLeast(phase, "signing_links")
 	const showEnpSign = isPrimary && phaseAtLeast(phase, "enp_sign")
 	const showNotarized = isPrimary && phaseAtLeast(phase, "notarized")
-	const sendLinksReady = isPrimary && phaseAtLeast(phase, "send_links") && !linksSent
 
 	return (
 		<div
@@ -310,11 +309,8 @@ function DemoDocumentCard({ documentIndex, fileName, phase, isPrimary }: DemoDoc
 					type="button"
 					id={isPrimary ? tourAnchors.ienSendSignLinks : undefined}
 					size="sm"
-					variant="secondary"
-					className={cn(
-						"sm:flex-1",
-						sendLinksReady && "bg-fuchsia-600 text-white hover:bg-fuchsia-600/90"
-					)}
+					variant="default"
+					className="sm:flex-1"
 					disabled={isPrimary ? !plotDone || linksSent : true}
 					tabIndex={-1}
 				>
@@ -508,7 +504,7 @@ export function IenSessionQuicksignDemo() {
 
 						<div className="flex items-center justify-between gap-2 border-t pt-4">
 							<Button type="button" variant="outline" size="sm" tabIndex={-1}>
-								Back
+								Exit
 							</Button>
 							{showDocumentsPanel ? (
 								<Button type="button" size="sm" disabled={!linksSent} tabIndex={-1}>

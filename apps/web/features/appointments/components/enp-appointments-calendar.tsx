@@ -99,7 +99,6 @@ export function EnpAppointmentsCalendar({
 	onSendQuote,
 	onCancel,
 	onJoinLobby,
-	onOpenIenSession,
 	kycVerified,
 	commissionBlocked,
 }: {
@@ -110,7 +109,6 @@ export function EnpAppointmentsCalendar({
 	onSendQuote: (appointment: AppointmentRowModel) => void
 	onCancel: (id: string) => void
 	onJoinLobby: (id: string) => void
-	onOpenIenSession: (id: string) => void
 	kycVerified: boolean
 	commissionBlocked: boolean
 }) {
@@ -439,7 +437,6 @@ export function EnpAppointmentsCalendar({
 									onSendQuote={onSendQuote}
 									onCancel={onCancel}
 									onJoinLobby={onJoinLobby}
-									onOpenIenSession={onOpenIenSession}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
 								/>

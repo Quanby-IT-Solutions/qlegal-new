@@ -3,6 +3,7 @@ import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.
 
 import type { UserProfile } from "@repo/contracts"
 
+import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 
 import { isAdminRole } from "./admin-role"
@@ -40,6 +41,22 @@ function safeAppPath(path: string | null): string | null {
  */
 export async function navigateToMfa(router: AppRouterInstance): Promise<void> {
 	router.replace("/mfa")
+}
+
+/**
+ * Returns true when the browser is still a guest (safe to sign in / sign up).
+ * If a session already exists, navigates away and returns false so a second
+ * login (e.g. another tab) cannot replace the active session.
+ */
+export async function ensureGuestAuthOrNavigate(
+	router: AppRouterInstance,
+	postAuthRedirectPath?: string | null,
+	options?: NavigateAfterAuthOptions
+): Promise<boolean> {
+	const existing = await authClient.getSession()
+	if (!existing.data?.user) return true
+	await navigateAfterAuth(router, postAuthRedirectPath, options)
+	return false
 }
 
 /**

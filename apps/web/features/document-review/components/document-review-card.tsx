@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
@@ -28,6 +29,7 @@ import {
 	sessionModeLabel,
 } from "../lib/constants"
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
+import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 
 interface DocumentReviewCardProps {
@@ -181,10 +183,12 @@ export function DocumentReviewCard({
 	onReject,
 	onMessageClient,
 }: DocumentReviewCardProps) {
+	const router = useRouter()
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
 	const isApprovedIenQuicksign =
 		!isNotarizationComplete &&
@@ -224,6 +228,19 @@ export function DocumentReviewCard({
 			toast.error(e instanceof Error ? e.message : "Could not download document")
 		} finally {
 			setFileBusy(null)
+		}
+	}
+
+	async function handleOpenQuicksign() {
+		if (!isApprovedIenQuicksign || quicksignLaunchBusy) return
+		setQuicksignLaunchBusy(true)
+		try {
+			await prepareReviewQuicksignSession(r)
+			router.push("/quicksign")
+		} catch (e) {
+			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
+		} finally {
+			setQuicksignLaunchBusy(false)
 		}
 	}
 
@@ -275,14 +292,18 @@ export function DocumentReviewCard({
 					</Button>
 				</>
 			)}
-			{((!isNotarizationComplete &&
+			{!isNotarizationComplete &&
 				r.status === "approved" &&
 				r.approvedPath === "meeting" &&
-				r.approvedAppointmentId) ||
-				(isEnp && isApprovedIenQuicksign)) && (
-				<Link href="/appointments?tab=sessions" className={buttonVariants({ size: "sm" })}>
-					Go to Appointments
-				</Link>
+				r.approvedAppointmentId && (
+					<Link href="/appointments?tab=sessions" className={buttonVariants({ size: "sm" })}>
+						Go to Appointments
+					</Link>
+				)}
+			{isEnp && isApprovedIenQuicksign && (
+				<Button size="sm" onClick={() => void handleOpenQuicksign()} disabled={quicksignLaunchBusy}>
+					{quicksignLaunchBusy ? "Opening…" : "Open IEN session"}
+				</Button>
 			)}
 		</>
 	)

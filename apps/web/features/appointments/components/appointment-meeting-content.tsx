@@ -597,6 +597,7 @@ export function AppointmentMeetingContent({
 				} catch (e) {
 					guestPreparedRef.current = false
 					if (cancelled) return
+					setGuestPrejoinReady(false)
 					setError(
 						getOrpcMutationErrorMessage(
 							e,
@@ -1051,7 +1052,7 @@ export function AppointmentMeetingContent({
 								variant="secondary"
 								size="sm"
 								onClick={() => setInviteOpen(true)}
-								title="Invite a principal or witness by email or link"
+								title="Invite witnesses first so they can join, then add them as signers"
 							>
 								Invite guest
 							</Button>
@@ -1245,7 +1246,13 @@ export function AppointmentMeetingContent({
 									<TabsList
 										className={cn(
 											"grid h-auto w-full shrink-0 gap-1 p-1",
-											isGuestParticipant ? "grid-cols-4" : isClient ? "grid-cols-5" : "grid-cols-4"
+											isGuestParticipant
+												? "grid-cols-4"
+												: isClient
+													? "grid-cols-5"
+													: isEnp
+														? "grid-cols-5"
+														: "grid-cols-4"
 										)}
 									>
 										<TabsTrigger value="participants" className="text-xs">

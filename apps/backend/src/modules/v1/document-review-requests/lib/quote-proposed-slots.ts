@@ -15,9 +15,7 @@ export function parseQuoteProposedSlotsForSend(_raw?: string[]): string[] {
 }
 
 /** Instant booking: meeting is ready as soon as the client pays / accepts. */
-export function resolveInstantQuoteScheduledAt(row?: {
-	quoteScheduledAt: Date | null
-}): Date {
+export function resolveInstantQuoteScheduledAt(row?: { quoteScheduledAt: Date | null }): Date {
 	if (row?.quoteScheduledAt) return row.quoteScheduledAt
 	return new Date()
 }

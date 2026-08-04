@@ -47,9 +47,9 @@ export function MessagesDetailsPanel() {
 				<Avatar className="size-20">
 					<AvatarImage src={profile?.image ?? undefined} />
 					<AvatarFallback
-						className={cn("text-base", isQuanbyLegal && "bg-violet-600 font-semibold text-white")}
+						className={cn("text-base", isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}
 					>
-						{isQuanbyLegal ? "QL" : getInitials(profile?.name ?? "")}
+						{isQuanbyLegal ? "NP" : getInitials(profile?.name ?? "")}
 					</AvatarFallback>
 				</Avatar>
 				<p className="mt-3 text-sm font-semibold">{profile?.name ?? "…"}</p>

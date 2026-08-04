@@ -3,7 +3,6 @@
 import * as React from "react"
 
 import { Button } from "@/core/components/ui/button"
-import { LegalTemplateReplaceButton } from "@/features/legal-templates/components/legal-template-replace-button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -240,10 +239,6 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 				<Button variant="outline" size="sm" onClick={handleSave}>
 					{saved ? "Saved ✓" : "Save Draft"}
 				</Button>
-				<LegalTemplateReplaceButton
-					builtInTemplateId="affidavit-of-undertaking-with-minor"
-					templateName="Affidavit of Undertaking with Minor"
-				/>
 				<Button size="sm" onClick={handleExport} disabled={exporting}>
 					{exporting ? "Generating PDF…" : "Export PDF"}
 				</Button>

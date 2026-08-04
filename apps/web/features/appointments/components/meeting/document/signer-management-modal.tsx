@@ -12,6 +12,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import {
@@ -204,39 +205,49 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				</DialogHeader>
 
 				{step === "select" ? (
-					<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
-						{participants.map(p => {
-							const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
-							const checked = isEnpParticipant || selectedUserIds.includes(p.userId)
-							return (
-								<label
-									key={p.userId}
-									className={cn(
-										"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
-										checked && "bg-muted/60",
-										isEnpParticipant && "cursor-default"
-									)}
-								>
-									<Checkbox
-										checked={checked}
-										disabled={isEnpParticipant}
-										onCheckedChange={v => toggleUser(p.userId, v === true)}
-									/>
-									<HugeiconsIcon
-										icon={UserIcon}
-										className="text-muted-foreground size-5 shrink-0"
-										strokeWidth={2}
-									/>
-									<div className="min-w-0 flex-1">
-										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
-										<p className="text-muted-foreground truncate text-xs">{p.email}</p>
-									</div>
-									{isEnpParticipant ? (
-										<span className="text-muted-foreground text-xs">ENP · signs last</span>
-									) : null}
-								</label>
-							)
-						})}
+					<div className="space-y-3">
+						<Alert className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-50">
+							<AlertTitle className="text-sm">Invite witnesses before selecting signers</AlertTitle>
+							<AlertDescription className="text-xs leading-relaxed text-amber-950/90 dark:text-amber-50/90">
+								Use <span className="font-medium">Invite guest</span> first so witnesses join this
+								session. Only people already in the meeting appear here — invite them before you add
+								signers if you need them on this document.
+							</AlertDescription>
+						</Alert>
+						<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
+							{participants.map(p => {
+								const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
+								const checked = isEnpParticipant || selectedUserIds.includes(p.userId)
+								return (
+									<label
+										key={p.userId}
+										className={cn(
+											"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
+											checked && "bg-muted/60",
+											isEnpParticipant && "cursor-default"
+										)}
+									>
+										<Checkbox
+											checked={checked}
+											disabled={isEnpParticipant}
+											onCheckedChange={v => toggleUser(p.userId, v === true)}
+										/>
+										<HugeiconsIcon
+											icon={UserIcon}
+											className="text-muted-foreground size-5 shrink-0"
+											strokeWidth={2}
+										/>
+										<div className="min-w-0 flex-1">
+											<p className="truncate text-sm font-medium">{getFullName(p)}</p>
+											<p className="text-muted-foreground truncate text-xs">{p.email}</p>
+										</div>
+										{isEnpParticipant ? (
+											<span className="text-muted-foreground text-xs">ENP · signs last</span>
+										) : null}
+									</label>
+								)
+							})}
+						</div>
 					</div>
 				) : null}
 
