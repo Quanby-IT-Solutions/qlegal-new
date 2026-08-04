@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { useSearchParams } from "next/navigation"
 
 import {
 	TOKEN_PHP_PER_TOKEN,
@@ -364,8 +364,8 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 			<section
 				className={cn(
 					"overflow-hidden rounded-2xl border",
-					"bg-linear-to-br from-emerald-50 via-background to-teal-50/60",
-					"dark:from-emerald-950/40 dark:via-background dark:to-teal-950/30"
+					"via-background bg-linear-to-br from-emerald-50 to-teal-50/60",
+					"dark:via-background dark:from-emerald-950/40 dark:to-teal-950/30"
 				)}
 			>
 				<div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -373,7 +373,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Tokens
 						</p>
-						<p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
+						<p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
 							{balanceQ.isLoading ? "…" : formatTokens(availableTokens)}
 						</p>
 						<ul className="text-muted-foreground mt-3 list-disc space-y-1.5 pl-4 text-sm leading-relaxed">
@@ -531,8 +531,8 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 							</div>
 							{amountValid ? (
 								<p className="text-sm font-medium">
-									Total due: {formatPhp(amountPhp)} · You get {formatTokens(tokensFromPhp(amountPhp))}{" "}
-									tokens
+									Total due: {formatPhp(amountPhp)} · You get{" "}
+									{formatTokens(tokensFromPhp(amountPhp))} tokens
 								</p>
 							) : null}
 						</div>
@@ -551,10 +551,8 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 									</AlertTitle>
 									<AlertDescription>
 										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatTokens(
-												status?.tokensToCredit ?? tokensFromPhp(amountPhp)
-											)}{" "}
-											tokens credited
+											{formatTokens(status?.tokensToCredit ?? tokensFromPhp(amountPhp))} tokens
+											credited
 											{status?.availableTokens !== undefined
 												? ` · balance ${formatTokens(status.availableTokens)}`
 												: ` · balance ${formatTokens(availableTokens)}`}
@@ -618,9 +616,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 								{!visaClickToPaySelected && linkReady && paymentUrl ? (
 									<MeetingPaymentLinkDisplay
 										paymentUrl={paymentUrl}
-										brandLabel={
-											paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel
-										}
+										brandLabel={paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel}
 									/>
 								) : null}
 							</div>

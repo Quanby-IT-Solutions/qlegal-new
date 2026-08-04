@@ -103,8 +103,7 @@ function paymentMetadata(row: PaymentIntentRow): {
 		typeof row.metadata === "object" && row.metadata
 			? (row.metadata as Record<string, unknown>)
 			: {}
-	const checkoutUrl =
-		typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
+	const checkoutUrl = typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
 	const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
 	const paymentBrandLabel =
 		typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
@@ -339,8 +338,7 @@ export class TokensService {
 		const meta = paymentMetadata(row)
 		const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
-		const balance =
-			row.status === "succeeded" ? await this.loadBalance(ctx.userId) : null
+		const balance = row.status === "succeeded" ? await this.loadBalance(ctx.userId) : null
 
 		return {
 			paymentIntentId: row.id,
@@ -901,15 +899,14 @@ export class TokensService {
 				: {}
 		const already =
 			meta.tlpeTransactionId === gatewayId &&
-			(intent.externalId === gatewayId || Boolean(intent.externalId && intent.externalId !== intent.id))
+			(intent.externalId === gatewayId ||
+				Boolean(intent.externalId && intent.externalId !== intent.id))
 		if (already) return intent
 
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
-				...( !intent.externalId || intent.externalId === intent.id
-					? { externalId: gatewayId }
-					: {}),
+				...(!intent.externalId || intent.externalId === intent.id ? { externalId: gatewayId } : {}),
 				metadata: {
 					...meta,
 					tlpeTransactionId: gatewayId,

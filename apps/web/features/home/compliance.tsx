@@ -11,9 +11,9 @@ import { HugeiconsIcon } from "@hugeicons/react"
 const complianceItems = [
 	{
 		icon: LegalDocument01Icon,
-		title: "Supreme Court-Compliant",
+		title: "Supreme Court Accredited ENF",
 		description:
-			"Designed around Philippine electronic notarization workflows, not generic document signing.",
+			"NotarioPH is a Supreme Court accredited Electronic Notary Facility, built for Philippine e-notarization workflows—not generic document signing.",
 		link: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
 	},
 	{

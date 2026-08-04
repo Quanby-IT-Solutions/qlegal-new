@@ -113,7 +113,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 		>
 			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="flex flex-col gap-2.5 [@media(min-height:740px)]:gap-4 [@media(max-height:700px)]:gap-2"
+				className="flex flex-col gap-2.5 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:gap-4"
 			>
 				<Link
 					href={AUTH_HOME_HREF}
@@ -127,7 +127,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 						height={180}
 						priority
 						unoptimized
-						className="h-auto w-[7rem] object-contain drop-shadow-lg lg:w-[8rem] xl:w-[11rem] [@media(min-height:740px)]:lg:w-[10rem] [@media(max-height:700px)]:w-[6rem]"
+						className="h-auto w-[7rem] object-contain drop-shadow-lg lg:w-[8rem] xl:w-[11rem] [@media(max-height:700px)]:w-[6rem] [@media(min-height:740px)]:lg:w-[10rem]"
 					/>
 				</Link>
 
@@ -143,7 +143,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 			<motion.ul
 				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-4 flex flex-col gap-2.5 [@media(min-height:740px)]:mt-6 [@media(min-height:740px)]:gap-3.5 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-2"
+				className="mt-4 flex flex-col gap-2.5 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:mt-6 [@media(min-height:740px)]:gap-3.5"
 			>
 				{TRUST_POINTS.map(point => (
 					<li
@@ -210,7 +210,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 								"dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
 							)}
 						>
-							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(min-height:740px)]:sm:p-6 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5">
+							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5 [@media(min-height:740px)]:sm:p-6">
 								<div className="flex items-center gap-2.5">
 									<Link
 										href={AUTH_HOME_HREF}

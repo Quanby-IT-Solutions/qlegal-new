@@ -6,9 +6,14 @@ import { cn } from "@/core/lib/utils"
 
 const partners = [
 	{
+		name: "Supreme Court Accredited ENF",
+		url: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
+		logo: "/partners/sc-ens-seal.png",
+	},
+	{
 		name: "Supreme Court of the Philippines",
 		url: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
-		logo: "/partners/sc-logo.png",
+		logo: "/partners/sc-seal.png",
 	},
 	{
 		name: "DICT National PKI",
@@ -45,7 +50,7 @@ function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
 		>
 			<span className="relative flex h-20 w-full items-center justify-center overflow-hidden rounded-lg bg-white">
 				<Image
-					src={`${partner.logo}?v=2`}
+					src={`${partner.logo}?v=4`}
 					alt={`${partner.name} logo`}
 					width={220}
 					height={80}
