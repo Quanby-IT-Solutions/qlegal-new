@@ -32,13 +32,13 @@ const faqs: {
 }[] = [
 	{
 		category: "General",
-		question: "What is QLegal used for?",
+		question: "What is NotarioPH used for?",
 		answer:
-			"QLegal supports electronic notarization workflows from client intake and document review to appointments, signing sessions, notarial registers, recordings, and final document access.",
+			"NotarioPH supports electronic notarization workflows from client intake and document review to appointments, signing sessions, notarial registers, recordings, and final document access.",
 	},
 	{
 		category: "General",
-		question: "Who can use QLegal?",
+		question: "Who can use NotarioPH?",
 		answer:
 			"The platform is built for clients, principals, witnesses, Electronic Notaries Public, compliance reviewers, and administrators who need a structured notarization workspace.",
 	},
@@ -68,7 +68,7 @@ const faqs: {
 	},
 	{
 		category: "ENP",
-		question: "What can an Electronic Notary Public manage in QLegal?",
+		question: "What can an Electronic Notary Public manage in NotarioPH?",
 		answer:
 			"ENPs can review documents, manage appointments, run in-person or remote electronic notarization sessions, assign signers, record required evidence, and maintain notarial register entries.",
 	},
@@ -76,7 +76,7 @@ const faqs: {
 		category: "ENP",
 		question: "Can ENPs handle both IEN and REN sessions?",
 		answer:
-			"Yes. QLegal supports in-person and remote electronic notarization paths with role-aware meeting, review, signing, and record workflows.",
+			"Yes. NotarioPH supports in-person and remote electronic notarization paths with role-aware meeting, review, signing, and record workflows.",
 	},
 	{
 		category: "ENP",
@@ -146,9 +146,9 @@ const faqs: {
 	},
 	{
 		category: "Supreme Court",
-		question: "Does QLegal replace legal judgment?",
+		question: "Does NotarioPH replace legal judgment?",
 		answer:
-			"No. QLegal organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
+			"No. NotarioPH organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
 	},
 	{
 		category: "Supreme Court",
@@ -158,7 +158,7 @@ const faqs: {
 	},
 	{
 		category: "Security",
-		question: "How does QLegal protect notarization evidence?",
+		question: "How does NotarioPH protect notarization evidence?",
 		answer:
 			"The system centralizes authenticated access, role-aware workspaces, document-level signing, recordings, registry records, and audit history so notarization activity can be reviewed consistently.",
 	},
@@ -178,7 +178,7 @@ const faqs: {
 		category: "Tools",
 		question: "Which tools are available inside the platform?",
 		answer:
-			"QLegal includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, verification pages, messaging, recordings, and compliance dashboards.",
+			"NotarioPH includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, verification pages, messaging, recordings, and compliance dashboards.",
 	},
 	{
 		category: "Tools",
@@ -216,7 +216,7 @@ export function FAQ() {
 					</h2>
 					<p className="text-muted-foreground mt-4 max-w-lg text-base leading-relaxed">
 						Filter by role or workflow area to quickly find the answers that match how you use
-						QLegal.
+						NotarioPH.
 					</p>
 
 					<div className="mt-5 flex flex-wrap gap-2" aria-label="FAQ categories">

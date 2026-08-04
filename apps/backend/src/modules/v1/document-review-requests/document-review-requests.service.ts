@@ -2322,9 +2322,7 @@ export class DocumentReviewRequestsService {
 	 * After payment auto-approves a remote quote, lock the meeting to "now" so the
 	 * session is immediately startable (instant booking — no timeslot selection).
 	 */
-	private async ensureInstantScheduleOnApprovedQuote(
-		row: DocumentReviewRequestRow
-	): Promise<void> {
+	private async ensureInstantScheduleOnApprovedQuote(row: DocumentReviewRequestRow): Promise<void> {
 		const appointmentId = row.approvedAppointmentId ?? row.quoteAppointmentId
 		if (!appointmentId) return
 

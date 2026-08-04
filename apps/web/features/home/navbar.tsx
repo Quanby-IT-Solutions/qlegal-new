@@ -15,7 +15,8 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 const navItems = [
 	{ label: "Features", href: "#features" },
 	{ label: "Compliance", href: "#compliance" },
-	{ label: "Get started", href: "#contact-us" },
+	{ label: "Get started", href: "#get-started" },
+	{ label: "Contact", href: "#contact" },
 ]
 
 export function Navbar({
@@ -43,18 +44,21 @@ export function Navbar({
 				)}
 			>
 				<NotarioPhLogo href={"/" as Route} size="default" showWordmark priority />
-				<div className="ml-auto hidden items-center gap-1 md:flex">
+				<div className="ml-auto hidden items-center gap-0.5 md:flex">
 					{navItems.map(item => (
 						<a
 							key={item.href}
 							href={item.href}
-							className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "font-medium")}
+							className={cn(
+								buttonVariants({ variant: "ghost", size: "sm" }),
+								"px-2 font-medium lg:px-3"
+							)}
 						>
 							{item.label}
 						</a>
 					))}
 				</div>
-				<div className="ml-auto flex items-center gap-2 md:ml-2">
+				<div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 md:ml-2">
 					<ThemeSwitcher />
 					{user ? (
 						<LandingAccountMenu user={user} homeHref={homeHref} />

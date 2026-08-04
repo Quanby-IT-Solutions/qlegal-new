@@ -36,6 +36,7 @@ import { EnpDashboardTourLauncher } from "@/features/guided-tours/components/enp
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
 import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
 import { NotarialBookTourLauncher } from "@/features/guided-tours/components/notarial-book-tour-launcher"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
@@ -60,14 +61,27 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 
 // Premium Inline SVGs for Visual Identity
 const LogoIcon = () => (
-	<Image
-		src="/LOGO.png"
-		alt="Q Legal Logo"
-		width={36}
-		height={36}
-		className="pointer-events-none size-9 object-contain select-none"
-		priority
-	/>
+	<>
+		<Image
+			src={LANDING_BRAND.logoSrcDark}
+			alt={LANDING_BRAND.logoAlt}
+			width={36}
+			height={36}
+			className="pointer-events-none size-9 object-contain select-none dark:hidden"
+			priority
+			unoptimized
+		/>
+		<Image
+			src={LANDING_BRAND.logoSrc}
+			alt=""
+			aria-hidden
+			width={36}
+			height={36}
+			className="pointer-events-none hidden size-9 object-contain select-none dark:block"
+			priority
+			unoptimized
+		/>
+	</>
 )
 
 const PlusIcon = ({ className }: { className?: string }) => (
@@ -328,8 +342,11 @@ export function SiteNav({
 	}
 
 	if (isMeetingSessionPath(pathname)) {
+		const shellClass = isEnpRole ? "enp-notarioph" : isClientRole ? "client-notarioph" : undefined
 		return (
-			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div
+				className={cn(shellClass, "bg-background text-foreground relative flex min-h-dvh flex-col")}
+			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -375,9 +392,9 @@ export function SiteNav({
 				return "from-pink-500 to-rose-400 shadow-pink-500/10 text-white font-medium"
 			case "enp":
 			case "attorney_enp":
-				return "from-primary to-accent shadow-purple-500/10 text-white font-medium"
+				return "from-primary to-accent shadow-[#021a4a]/10 text-primary-foreground font-medium"
 			case "admin":
-				return "bg-primary shadow-purple-950/20 text-white font-medium"
+				return "bg-primary shadow-[#021a4a]/20 text-primary-foreground font-medium"
 			default:
 				return "from-pink-500 to-rose-400 text-white"
 		}
@@ -423,7 +440,13 @@ export function SiteNav({
 	]
 
 	return wrapClientGuidedTours(
-		<div className="bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300">
+		<div
+			className={cn(
+				isEnpRole ? "enp-notarioph" : isClientRole ? "client-notarioph" : undefined,
+				"bg-background text-foreground relative flex min-h-screen flex-col transition-colors duration-300"
+			)}
+		>
+			{" "}
 			<SiteRealtimeClient />
 			{/* Fixed Premium Header */}
 			<header className="border-border bg-background/85 sticky top-0 z-50 w-full border-b backdrop-blur-md">
@@ -441,7 +464,7 @@ export function SiteNav({
 							<LogoIcon />
 						</motion.div>
 						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
-							Quanby Legal
+							{LANDING_BRAND.name}
 						</span>
 					</Link>
 
@@ -541,7 +564,7 @@ export function SiteNav({
 											animate={{ opacity: 1, y: 0, scale: 1 }}
 											exit={{ opacity: 0, y: 10, scale: 0.95 }}
 											transition={{ duration: 0.15 }}
-											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-purple-950/20"
+											className="border-border bg-card absolute right-0 mt-2 w-52 rounded-xl border p-2.5 shadow-xl shadow-[#021a4a]/15"
 										>
 											<div className="text-muted-foreground px-2.5 pb-2 text-[10px] font-bold tracking-wider uppercase">
 												Quick Actions
@@ -726,7 +749,6 @@ export function SiteNav({
 					</div>
 				</div>
 			</header>
-
 			{/* Full Screen Mobile Overlay Menu */}
 			<AnimatePresence>
 				{mobileMenuOpen && (
@@ -744,7 +766,9 @@ export function SiteNav({
 								onClick={() => setMobileMenuOpen(false)}
 							>
 								<LogoIcon />
-								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+								<span className="font-poppins text-lg font-bold tracking-tight">
+									{LANDING_BRAND.name}
+								</span>
 							</Link>
 							<button
 								onClick={() => setMobileMenuOpen(false)}
@@ -833,7 +857,6 @@ export function SiteNav({
 					</motion.div>
 				)}
 			</AnimatePresence>
-
 			{/* Faint ambient decorative layers to honor Philippine SC ENF Gravitas */}
 			<div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
 				{/* Drifting Q monogram SVG at 3-5% opacity */}
@@ -869,7 +892,6 @@ export function SiteNav({
 					}}
 				/>
 			</div>
-
 			{/* Main Content Area — avoid AnimatePresence mode="wait" (blocks Next.js route transitions) */}
 			<main className={cn("flex flex-1 flex-col", fullBleedContent && "min-h-0 overflow-hidden")}>
 				<div

@@ -103,9 +103,7 @@ export function AuthSignInCard({
 	const divider = (
 		<div className="flex items-center gap-3">
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
-			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-				or
-			</span>
+			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">or</span>
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
 		</div>
 	)
@@ -148,9 +146,7 @@ export function AuthSignInCard({
 
 	return (
 		<div className="w-full">
-			<div
-				className={cn("flex flex-col", isRegister ? "gap-4" : "gap-3.5")}
-			>
+			<div className={cn("flex flex-col", isRegister ? "gap-4" : "gap-3.5")}>
 				<div className="overflow-hidden">
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div

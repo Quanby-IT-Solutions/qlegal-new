@@ -1,5 +1,6 @@
 "use client"
 
+import { useTheme } from "next-themes"
 import {
 	Area,
 	AreaChart,
@@ -28,40 +29,55 @@ import {
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
 
-/** Explicit colors — avoids broken `hsl(var(--primary))` in Recharts fills on dark theme. */
+/** Explicit NotarioPH brand colors for Recharts (gold / red / white / navy / royal). */
 const C = {
-	violet: "#8b5cf6",
-	violetGlow: "#a78bfa",
-	emerald: "#10b981",
-	emeraldSoft: "#34d399",
-	amber: "#f59e0b",
-	sky: "#38bdf8",
+	gold: "#f3b11c",
+	goldSoft: "#f7c84a",
+	red: "#ba1318",
+	redSoft: "#d43a3e",
+	royal: "#0346b4",
+	royalSoft: "#5b8dff",
+	navy: "#021a4a",
+	white: "#ffffff",
 	slate: "#94a3b8",
-	mutedTrack: "rgba(148, 163, 184, 0.18)",
+	mutedTrack: "rgba(243, 177, 28, 0.14)",
+	mutedTrackLight: "rgba(3, 70, 180, 0.12)",
 } as const
 
+/** Light → royal blue accents; dark → gold accents. */
+function useBrandAccent() {
+	const { resolvedTheme } = useTheme()
+	const isLight = resolvedTheme === "light"
+	return {
+		isLight,
+		accent: isLight ? C.royal : C.gold,
+		accentSoft: isLight ? C.royalSoft : C.goldSoft,
+		mutedTrack: isLight ? C.mutedTrackLight : C.mutedTrack,
+	}
+}
+
 const actsChartConfig = {
-	count: { label: "Acts", color: C.violetGlow },
+	count: { label: "Acts", color: C.gold },
 } satisfies ChartConfig
 
 const scSyncChartConfig = {
-	synced: { label: "Synced", color: C.emerald },
-	pending: { label: "Pending", color: C.amber },
+	synced: { label: "Synced", color: C.gold },
+	pending: { label: "Pending", color: C.red },
 } satisfies ChartConfig
 
 const appointmentChartConfig = {
-	awaiting: { label: "Awaiting", color: C.amber },
-	active: { label: "Active", color: C.emerald },
-	completed: { label: "Completed", color: C.violetGlow },
+	awaiting: { label: "Awaiting", color: C.goldSoft },
+	active: { label: "Active", color: C.gold },
+	completed: { label: "Completed", color: C.red },
 	closed: { label: "Closed", color: C.slate },
 } satisfies ChartConfig
 
 const notarizationChartConfig = {
-	value: { label: "Appointments", color: C.violet },
+	value: { label: "Appointments", color: C.gold },
 } satisfies ChartConfig
 
 const earningsChartConfig = {
-	amount: { label: "Quoted earnings", color: C.emerald },
+	amount: { label: "Quoted earnings", color: C.gold },
 } satisfies ChartConfig
 
 function formatCount(n: number) {
@@ -200,6 +216,7 @@ export function MonthlyEarningsBarChart({
 	data: { month: string; amount: number }[]
 	className?: string
 }) {
+	const { accent } = useBrandAccent()
 	const hasData = data.some(point => point.amount > 0)
 	if (!hasData) {
 		return <ChartEmptyState message="No quoted earnings yet" />
@@ -244,7 +261,7 @@ export function MonthlyEarningsBarChart({
 							/>
 						}
 					/>
-					<Bar dataKey="amount" fill={C.emerald} radius={[4, 4, 0, 0]} maxBarSize={34}>
+					<Bar dataKey="amount" fill={accent} radius={[4, 4, 0, 0]} maxBarSize={34}>
 						<LabelList
 							dataKey="amount"
 							position="top"
@@ -270,6 +287,7 @@ export function NotarialActsTrendChart({
 	total: number
 	className?: string
 }) {
+	const { accent, accentSoft } = useBrandAccent()
 	const hasData = data.some(point => point.count > 0)
 	const maxCount = Math.max(...data.map(point => point.count), 0)
 	const yAxisWidth = Math.max(32, String(maxCount).length * 9 + 8)
@@ -291,8 +309,8 @@ export function NotarialActsTrendChart({
 					<AreaChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 4 }}>
 						<defs>
 							<linearGradient id="actsFill" x1="0" y1="0" x2="0" y2="1">
-								<stop offset="0%" stopColor={C.violetGlow} stopOpacity={0.45} />
-								<stop offset="100%" stopColor={C.violetGlow} stopOpacity={0.02} />
+								<stop offset="0%" stopColor={accent} stopOpacity={0.45} />
+								<stop offset="100%" stopColor={accent} stopOpacity={0.02} />
 							</linearGradient>
 						</defs>
 						<CartesianGrid vertical={false} strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
@@ -309,11 +327,11 @@ export function NotarialActsTrendChart({
 						<Area
 							type="monotone"
 							dataKey="count"
-							stroke={C.violetGlow}
+							stroke={accent}
 							strokeWidth={2}
 							fill="url(#actsFill)"
-							dot={{ r: 3, fill: C.violetGlow, strokeWidth: 0 }}
-							activeDot={{ r: 5, fill: C.violet, strokeWidth: 0 }}
+							dot={{ r: 3, fill: accent, strokeWidth: 0 }}
+							activeDot={{ r: 5, fill: accentSoft, strokeWidth: 0 }}
 						/>
 					</AreaChart>
 				</ChartContainer>
@@ -330,14 +348,15 @@ export function ScSyncDonutChart({
 	breakdown: EnpScSyncBreakdown
 	className?: string
 }) {
+	const { accent } = useBrandAccent()
 	const total = breakdown.synced + breakdown.pending
 	if (total === 0) {
 		return <ChartEmptyState message="No registry acts yet" />
 	}
 
 	const slices = [
-		{ key: "synced", name: "Synced", value: breakdown.synced, fill: C.emerald },
-		{ key: "pending", name: "Pending", value: breakdown.pending, fill: C.amber },
+		{ key: "synced", name: "Synced", value: breakdown.synced, fill: accent },
+		{ key: "pending", name: "Pending", value: breakdown.pending, fill: C.red },
 	].filter(s => s.value > 0)
 
 	return (
@@ -369,8 +388,8 @@ export function ScSyncDonutChart({
 			</div>
 			<LegendRow
 				items={[
-					{ label: "Synced", value: breakdown.synced, color: C.emerald },
-					{ label: "Pending", value: breakdown.pending, color: C.amber },
+					{ label: "Synced", value: breakdown.synced, color: accent },
+					{ label: "Pending", value: breakdown.pending, color: C.red },
 				]}
 			/>
 		</div>
@@ -444,6 +463,7 @@ export function AppointmentPipelineChart({
 	statusCounts: AppointmentStatusCounts | undefined
 	className?: string
 }) {
+	const { accent, accentSoft } = useBrandAccent()
 	if (!statusCounts || statusCounts.all === 0) {
 		return <ChartEmptyState message="No appointments yet" />
 	}
@@ -464,9 +484,9 @@ export function AppointmentPipelineChart({
 	}
 
 	const legend = [
-		{ label: "Awaiting", value: pipeline.awaiting, color: C.amber },
-		{ label: "Active", value: pipeline.active, color: C.emerald },
-		{ label: "Completed", value: pipeline.completed, color: C.violetGlow },
+		{ label: "Awaiting", value: pipeline.awaiting, color: accentSoft },
+		{ label: "Active", value: pipeline.active, color: accent },
+		{ label: "Completed", value: pipeline.completed, color: C.red },
 		{ label: "Closed", value: pipeline.closed, color: C.slate },
 	].filter(item => item.value > 0)
 
@@ -491,7 +511,7 @@ export function AppointmentPipelineChart({
 				>
 					<XAxis type="number" hide domain={[0, total]} />
 					<YAxis type="category" dataKey="name" hide width={0} />
-					<Bar dataKey="awaiting" stackId="pipeline" fill={C.amber} radius={[6, 0, 0, 6]}>
+					<Bar dataKey="awaiting" stackId="pipeline" fill={accentSoft} radius={[6, 0, 0, 6]}>
 						<LabelList
 							dataKey="awaiting"
 							position="center"
@@ -501,7 +521,7 @@ export function AppointmentPipelineChart({
 							}
 						/>
 					</Bar>
-					<Bar dataKey="active" stackId="pipeline" fill={C.emerald}>
+					<Bar dataKey="active" stackId="pipeline" fill={accent}>
 						<LabelList
 							dataKey="active"
 							position="center"
@@ -511,7 +531,7 @@ export function AppointmentPipelineChart({
 							}
 						/>
 					</Bar>
-					<Bar dataKey="completed" stackId="pipeline" fill={C.violetGlow}>
+					<Bar dataKey="completed" stackId="pipeline" fill={C.red}>
 						<LabelList
 							dataKey="completed"
 							position="center"
@@ -546,15 +566,16 @@ export function AppointmentStatusBarChart({
 	statusCounts: AppointmentStatusCounts | undefined
 	className?: string
 }) {
+	const { accent, accentSoft } = useBrandAccent()
 	if (!statusCounts || statusCounts.all === 0) {
 		return <ChartEmptyState message="No appointments yet" />
 	}
 
 	const pipeline = buildAppointmentPipeline(statusCounts)
 	const data = [
-		{ status: "Awaiting", key: "awaiting" as const, count: pipeline.awaiting, fill: C.amber },
-		{ status: "Active", key: "active" as const, count: pipeline.active, fill: C.emerald },
-		{ status: "Done", key: "completed" as const, count: pipeline.completed, fill: C.violetGlow },
+		{ status: "Awaiting", key: "awaiting" as const, count: pipeline.awaiting, fill: accentSoft },
+		{ status: "Active", key: "active" as const, count: pipeline.active, fill: accent },
+		{ status: "Done", key: "completed" as const, count: pipeline.completed, fill: C.red },
 		{ status: "Closed", key: "closed" as const, count: pipeline.closed, fill: C.slate },
 	]
 

@@ -1,7 +1,7 @@
 import { LegalTemplatesHub } from "@/features/legal-templates/components/legal-templates-hub"
 
 export const metadata = {
-	title: "Legal Document Templates | Quanby Legal",
+	title: "Legal Document Templates",
 	description: "Create, fill, and export legal affidavit templates as PDF.",
 }
 

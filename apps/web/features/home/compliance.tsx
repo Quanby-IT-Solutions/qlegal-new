@@ -49,7 +49,7 @@ export function Compliance() {
 						Legally compliant and audit-ready
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						QLegal brings legal operations, identity, signatures, and registry evidence into a
+						NotarioPH brings legal operations, identity, signatures, and registry evidence into a
 						single electronic notarization workflow.
 					</p>
 				</div>

@@ -602,6 +602,7 @@ export function AppointmentMeetingContent({
 				} catch (e) {
 					guestPreparedRef.current = false
 					if (cancelled) return
+					setGuestPrejoinReady(false)
 					setError(
 						getOrpcMutationErrorMessage(
 							e,
@@ -1056,7 +1057,7 @@ export function AppointmentMeetingContent({
 								variant="secondary"
 								size="sm"
 								onClick={() => setInviteOpen(true)}
-								title="Invite a principal or witness by email or link"
+								title="Invite witnesses first so they can join, then add them as signers"
 							>
 								Invite guest
 							</Button>

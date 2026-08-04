@@ -270,7 +270,7 @@ export function ClientActivityBento({
 									<div
 										className={cn(
 											"relative overflow-hidden rounded-xl p-3 text-white",
-											"bg-[linear-gradient(145deg,#3a015c_0%,#4a0173_45%,#8b30ec_100%)]"
+											"bg-[linear-gradient(145deg,#021a4a_0%,#0346b4_50%,#5b8dff_100%)]"
 										)}
 									>
 										<div
@@ -278,7 +278,7 @@ export function ClientActivityBento({
 											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
 										/>
 										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
-											QLegal Wallet
+											NotarioPH Wallet
 										</p>
 										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
 											{formatPhp(savedPaymentCredit.amountPhp)}

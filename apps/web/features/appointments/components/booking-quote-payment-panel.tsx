@@ -248,16 +248,16 @@ export function BookingQuotePaymentPanel({
 		applyWallet.mutate(appointmentId, {
 			onSuccess: result => {
 				if (result?.fullyCovered || result?.remainingDuePhp === 0) {
-					toast.success("QLegal Wallet applied — your booking is confirmed")
+					toast.success("NotarioPH Wallet applied — your booking is confirmed")
 					onPaid?.()
 				} else {
 					toast.success(
-						`Applied ₱${Number(result?.appliedPhp ?? 0).toLocaleString("en-PH")} from QLegal Wallet — pay the remaining difference`
+						`Applied ₱${Number(result?.appliedPhp ?? 0).toLocaleString("en-PH")} from NotarioPH Wallet — pay the remaining difference`
 					)
 				}
 			},
 			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not apply QLegal Wallet balance"))
+				toast.error(getOrpcMutationErrorMessage(err, "Could not apply NotarioPH Wallet balance"))
 			},
 		})
 	}
@@ -271,7 +271,7 @@ export function BookingQuotePaymentPanel({
 				)
 			},
 			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not remove QLegal Wallet balance"))
+				toast.error(getOrpcMutationErrorMessage(err, "Could not remove NotarioPH Wallet balance"))
 			},
 		})
 	}
@@ -327,10 +327,12 @@ export function BookingQuotePaymentPanel({
 			{showAppliedWallet ? (
 				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet applied</AlertTitle>
+					<AlertTitle className="text-sky-900 dark:text-sky-100">
+						NotarioPH Wallet applied
+					</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							₱{walletAppliedPhp.toLocaleString("en-PH")} from your QLegal Wallet is applied. Pay
+							₱{walletAppliedPhp.toLocaleString("en-PH")} from your NotarioPH Wallet is applied. Pay
 							the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
 						</p>
 						<Button
@@ -348,10 +350,10 @@ export function BookingQuotePaymentPanel({
 			) : showWalletOffer ? (
 				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet</AlertTitle>
+					<AlertTitle className="text-sky-900 dark:text-sky-100">NotarioPH Wallet</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} in your QLegal Wallet.
+							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} in your NotarioPH Wallet.
 							{creditCoversQuote
 								? " Apply it to cover this quote with no new checkout."
 								: creditPartial

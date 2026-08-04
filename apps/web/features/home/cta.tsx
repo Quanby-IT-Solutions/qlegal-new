@@ -36,7 +36,7 @@ const actions = [
 
 export function CTA() {
 	return (
-		<section id="contact-us" className="relative overflow-hidden py-20 lg:py-28">
+		<section id="get-started" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="from-primary/10 via-background absolute inset-0 bg-linear-to-br to-transparent dark:from-[var(--brand-royal)]/12" />
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect

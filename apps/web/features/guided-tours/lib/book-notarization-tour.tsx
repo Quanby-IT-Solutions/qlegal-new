@@ -30,7 +30,7 @@ export const bookNotarizationTour: Tour = {
 			icon: tourIcon.document,
 			title: "Upload a document",
 			content:
-				"Click here to start a new upload. A certified notary can review your file and contact you through QLegal.",
+				"Click here to start a new upload. A certified notary can review your file and contact you through NotarioPH.",
 			selector: `#${tourAnchors.uploadDocument}`,
 			side: "bottom",
 		},

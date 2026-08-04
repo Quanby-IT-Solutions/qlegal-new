@@ -46,7 +46,7 @@ export function TourCard({
 		<Card
 			data-tour-card
 			size="sm"
-			className="border-primary/20 bg-popover/98 w-[min(16rem,calc(100vw-2.5rem))] max-w-[calc(100vw-2.5rem)] shadow-xl backdrop-blur-sm"
+			className="client-notarioph border-primary/20 bg-popover/98 w-[min(16rem,calc(100vw-2.5rem))] max-w-[calc(100vw-2.5rem)] shadow-xl backdrop-blur-sm"
 		>
 			<CardHeader className="gap-1 pb-1">
 				<p className="text-muted-foreground text-[10px] font-semibold tracking-widest uppercase">

@@ -27,7 +27,7 @@ const proofPoints = [
 	"PropTech Consortium Endorsed",
 	"Secured by DOCONCHAIN",
 	"Hyperledger Fabric Audit",
-]
+] as const
 
 const orbitItems = [
 	{
@@ -60,7 +60,11 @@ const orbitItems = [
 		angle: 288,
 		className: "text-[var(--brand-red)]",
 	},
-]
+] as const
+
+function orbitTransform(angle: number) {
+	return `translate(-50%, -50%) rotate(${angle}deg) translateX(var(--orbit-r)) rotate(${-angle}deg)`
+}
 
 export function Hero({
 	isLoggedIn = false,
@@ -72,7 +76,15 @@ export function Hero({
 	homeHref?: LandingHomeHref
 }) {
 	return (
-		<section className="relative isolate flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-12">
+		<section
+			className={cn(
+				"relative isolate flex flex-col justify-center overflow-hidden pt-20 pb-12",
+				"min-h-dvh",
+				/* Tablet landscape: don’t force full viewport height when chrome eats space */
+				"md:landscape:min-h-0 md:landscape:py-16",
+				"lg:min-h-dvh lg:py-0 lg:pt-20 lg:pb-12"
+			)}
+		>
 			{/* Atmosphere + grid — same stack in light and dark (only --grid-line / --background flip) */}
 			<div
 				className="pointer-events-none absolute inset-0 opacity-[0.55]"
@@ -84,18 +96,32 @@ export function Hero({
 			/>
 			<div className="via-background pointer-events-none absolute inset-0 bg-linear-to-br from-[var(--brand-royal)]/15 to-[var(--brand-navy)]/10" />
 
-			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_0.8fr] lg:px-8">
+			<div
+				className={cn(
+					"relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6",
+					/* Portrait tablet: stacked, readable column */
+					"max-lg:portrait:max-w-3xl max-lg:portrait:gap-8",
+					/* Landscape tablet: side-by-side without waiting for lg */
+					"md:landscape:grid-cols-[1fr_0.9fr] md:landscape:gap-8 md:landscape:px-8",
+					/* Desktop */
+					"lg:grid-cols-[1fr_0.8fr] lg:gap-12 lg:px-8"
+				)}
+			>
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="max-w-3xl text-center lg:text-left"
+					className={cn(
+						"max-w-3xl text-center",
+						"md:landscape:text-left",
+						"lg:text-left"
+					)}
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
 							<Avatar className="size-11 shrink-0">
 								{user.image ? <AvatarImage src={user.image} alt={user.name} /> : null}
-								<AvatarFallback className="from-primary to-[var(--brand-navy)] bg-gradient-to-tr text-sm font-semibold text-white">
+								<AvatarFallback className="from-primary bg-gradient-to-tr to-[var(--brand-navy)] text-sm font-semibold text-white">
 									{getInitials(user.name)}
 								</AvatarFallback>
 							</Avatar>
@@ -113,22 +139,34 @@ export function Hero({
 						</div>
 					)}
 
-					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-7xl">
+					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl md:landscape:text-5xl lg:text-7xl">
 						<span className="bg-linear-to-r from-[var(--brand-navy)] to-[var(--brand-royal)] bg-clip-text text-transparent dark:from-[var(--brand-royal-soft)] dark:to-white">
 							Notario
 						</span>
 						<span className="text-[var(--brand-red)]">PH</span>
 					</h1>
-					<p className="text-foreground mt-4 text-xl font-medium tracking-tight sm:text-2xl lg:text-3xl">
+					<p className="text-foreground mt-4 text-xl font-medium tracking-tight sm:text-2xl md:landscape:text-xl lg:text-3xl">
 						Electronic notarization for the Philippines
 					</p>
 
-					<p className="text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
+					<p
+						className={cn(
+							"text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg",
+							"md:landscape:mx-0",
+							"lg:mx-0"
+						)}
+					>
 						Online appointments, document signing, notarial registers, and compliance workflows —
 						built for ENPs and the people they serve.
 					</p>
 
-					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
+					<div
+						className={cn(
+							"mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center",
+							"md:landscape:justify-start",
+							"lg:justify-start"
+						)}
+					>
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}
@@ -158,13 +196,21 @@ export function Hero({
 						)}
 					</div>
 
-					<div className="text-muted-foreground mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm lg:justify-start">
+					{/* 2×2 grid avoids the orphan wrap at tablet widths */}
+					<div
+						className={cn(
+							"text-muted-foreground mt-8 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2",
+							"max-lg:portrait:mx-auto max-lg:portrait:max-w-md",
+							"md:landscape:mx-0 md:landscape:max-w-xl",
+							"lg:mx-0 lg:max-w-xl"
+						)}
+					>
 						{proofPoints.map(point => (
-							<div key={point} className="flex items-center gap-2">
+							<div key={point} className="flex items-center gap-2 text-left">
 								<HugeiconsIcon
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
-									className="size-4 text-[var(--brand-gold)]"
+									className="size-4 shrink-0 text-[var(--brand-gold)]"
 								/>
 								<span>{point}</span>
 							</div>
@@ -172,39 +218,48 @@ export function Hero({
 					</div>
 				</MotionEffect>
 
+				{/* Orbit: visible on tablet+ (portrait below copy, landscape beside it) */}
 				<motion.div
 					initial={{ opacity: 0, scale: 0.94 }}
 					animate={{ opacity: 1, scale: 1 }}
 					transition={{ duration: 0.7, delay: 0.1 }}
-					className="relative mx-auto hidden aspect-square w-full max-w-[520px] items-center justify-center lg:flex"
+					className={cn(
+						"relative mx-auto flex aspect-square w-full items-center justify-center",
+						/* Phones: copy-only. Tablet+: show orbit (under copy in portrait, beside in landscape). */
+						"hidden md:flex",
+						"[--orbit-r:10rem] max-w-[340px]",
+						"md:landscape:[--orbit-r:10.5rem] md:landscape:max-w-[360px]",
+						"lg:[--orbit-r:13rem] lg:max-w-[520px]",
+						"max-lg:portrait:mt-2"
+					)}
 				>
-					{/* Continuous orbit rings (solid borders — no gapped conic arcs) */}
-					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />
-					<div className="border-primary/35 absolute inset-20 rounded-full border dark:border-[var(--brand-gold)]/60" />
-					<div className="relative z-10 flex size-56 items-center justify-center">
-						<NotarioPhLogo href={null} size="hero" priority />
+					<div className="border-primary/25 absolute inset-[12%] rounded-full border sm:inset-8 dark:border-[var(--brand-gold)]/45" />
+					<div className="border-primary/35 absolute inset-[22%] rounded-full border sm:inset-20 dark:border-[var(--brand-gold)]/60" />
+					<div className="relative z-10 flex size-36 items-center justify-center overflow-hidden sm:size-40 md:size-44 lg:size-56">
+						<NotarioPhLogo
+							href={null}
+							size="hero"
+							priority
+							className="[&_img]:h-auto [&_img]:w-full [&_img]:max-w-full"
+						/>
 					</div>
 					<div className="absolute inset-0 z-20" aria-hidden>
 						{orbitItems.map(item => (
 							<motion.div
 								key={item.label}
 								className={cn(
-									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-lg backdrop-blur",
+									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium shadow-lg backdrop-blur sm:gap-2 sm:px-3 sm:py-1.5 sm:text-sm lg:px-4 lg:py-2",
 									item.className
 								)}
-								initial={{
-									transform: `translate(-50%, -50%) rotate(${item.angle}deg) translateX(13rem) rotate(-${item.angle}deg)`,
-								}}
-								animate={{
-									transform: `translate(-50%, -50%) rotate(${item.angle + 360}deg) translateX(13rem) rotate(-${item.angle + 360}deg)`,
-								}}
+								initial={{ transform: orbitTransform(item.angle) }}
+								animate={{ transform: orbitTransform(item.angle + 360) }}
 								transition={{
 									duration: 28,
 									repeat: Number.POSITIVE_INFINITY,
 									ease: "linear",
 								}}
 							>
-								<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-5" />
+								<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-4 lg:size-5" />
 								{item.label}
 							</motion.div>
 						))}

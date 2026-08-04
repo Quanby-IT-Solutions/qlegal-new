@@ -94,3 +94,26 @@ html.light .landing-brand {
 	--sidebar-ring: var(--brand-royal);
 	--grid-line: var(--brand-navy);
 }
+
+@keyframes partner-marquee {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-50%);
+	}
+}
+
+.landing-brand .partner-marquee-track {
+	animation: partner-marquee 32s linear infinite;
+}
+
+.landing-brand .partner-marquee-track:hover {
+	animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.landing-brand .partner-marquee-track {
+		animation: none;
+	}
+}
