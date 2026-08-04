@@ -19,6 +19,7 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
@@ -149,7 +150,7 @@ export function Hero({
 
 					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">
 						<span className="bg-linear-to-r from-[var(--brand-navy)] to-[var(--brand-royal)] bg-clip-text text-transparent dark:from-[var(--brand-royal-soft)] dark:to-white">
-							Notario
+							Notarial
 						</span>
 						<span className="text-[var(--brand-red)]">PH</span>
 					</h1>
@@ -161,6 +162,10 @@ export function Hero({
 						Online appointments, document signing, notarial registers, and compliance workflows —
 						built for ENPs and the people they serve.
 					</p>
+
+					<div className="mt-5 flex justify-center lg:justify-start">
+						<PoweredByQuanby />
+					</div>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
 						{isLoggedIn ? (

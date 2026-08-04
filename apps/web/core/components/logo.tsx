@@ -56,32 +56,40 @@ export interface LogoProps {
 }
 
 export function Logo({
-	text = "NotarioPH",
+	text = "NotarialPH",
 	href,
 	size = "lg",
 	showIcon = true,
 	className,
 }: LogoProps) {
+	const showBrandWordmark = Boolean(text) && text === "NotarialPH"
 	const content = (
 		<div className="flex items-center gap-2">
 			{showIcon ? (
 				<span className="relative inline-flex shrink-0">
 					<LogoIcon
 						size={size}
-						src="/notarioph-logo-light.png?v=6"
-						alt="NotarioPH"
+						src="/notarioph-logo-light.png?v=7"
+						alt={showBrandWordmark ? "" : "NotarialPH"}
 						className="dark:hidden"
 					/>
 					<LogoIcon
 						size={size}
-						src="/notarioph-logo.png?v=2"
+						src="/notarioph-logo.png?v=7"
 						alt=""
 						aria-hidden
 						className="hidden dark:block"
 					/>
 				</span>
 			) : null}
-			{text && <span className="font-semibold">{text}</span>}
+			{showBrandWordmark ? (
+				<span className="text-foreground text-sm font-semibold tracking-tight">
+					Notarial
+					<span className="text-[var(--brand-red,#ba1318)]">PH</span>
+				</span>
+			) : text && text !== "NotarialPH" ? (
+				<span className="font-semibold">{text}</span>
+			) : null}
 		</div>
 	)
 

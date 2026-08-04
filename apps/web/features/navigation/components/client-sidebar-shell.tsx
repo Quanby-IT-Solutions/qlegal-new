@@ -155,7 +155,7 @@ function ClientBrandLink() {
 			{collapsed ? null : (
 				<div className="grid min-w-0 flex-1 text-left leading-tight">
 					<span className="truncate text-sm font-semibold tracking-tight">
-						Notario
+						Notarial
 						<span className="text-[var(--brand-red,#ba1318)]">PH</span>
 					</span>
 					<span className="text-primary truncate text-[11px] font-medium">

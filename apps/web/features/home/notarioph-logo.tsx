@@ -10,20 +10,18 @@ import { cn } from "@/core/lib/utils"
 
 const sizeMap = {
 	sm: { width: 36, height: 36 },
-	default: { width: 44, height: 44 },
-	lg: { width: 88, height: 88 },
+	default: { width: 48, height: 48 },
+	lg: { width: 96, height: 96 },
 	hero: { width: 300, height: 300 },
 } as const
 
-/** Dark-mode lockup (white stroke). Do not use in light mode. */
-const DARK_LOGO = "/notarioph-logo.png?v=2"
-/** Light-mode lockup (correctone, black canvas → transparent). */
-const LIGHT_LOGO = "/notarioph-logo-light.png?v=6"
+/** Full NotarialPH lockup (icon + wordmark + tagline). */
+const LOGO = "/notarioph-logo.png?v=7"
+const LIGHT_LOGO = "/notarioph-logo-light.png?v=7"
 
 /**
- * NotarioPH lockup (icon + wordmark + tagline).
- * Light → `notarioph-logo-light.png` (transparent PNG — black canvas removed)
- * Dark → `notarioph-logo.png` (outlined variant)
+ * NotarialPH mark. Pass `showWordmark` in nav/headers so “NotarialPH” stays
+ * readable at small sizes (the PNG lockup compresses poorly under ~48px).
  */
 export function NotarioPhLogo({
 	href = "/" as Route,
@@ -36,7 +34,7 @@ export function NotarioPhLogo({
 	size?: keyof typeof sizeMap
 	className?: string
 	priority?: boolean
-	/** Nav/footer: mark + “NotarioPH” text for brand clarity at small sizes */
+	/** Nav/footer: mark + “NotarialPH” text for brand clarity at small sizes */
 	showWordmark?: boolean
 }) {
 	const dims = sizeMap[size]
@@ -48,12 +46,12 @@ export function NotarioPhLogo({
 	}, [])
 
 	const isDark = mounted && resolvedTheme === "dark"
-	const src = isDark ? DARK_LOGO : LIGHT_LOGO
+	const src = isDark ? LOGO : LIGHT_LOGO
 
 	const image = (
 		<Image
 			src={src}
-			alt={showWordmark ? "" : "NotarioPH"}
+			alt={showWordmark ? "" : "NotarialPH"}
 			width={dims.width}
 			height={dims.height}
 			priority={priority}
@@ -66,7 +64,7 @@ export function NotarioPhLogo({
 		<span className="inline-flex items-center gap-2.5">
 			{image}
 			<span className="text-foreground text-base font-semibold tracking-tight">
-				Notario
+				Notarial
 				<span className="text-[var(--brand-red)]">PH</span>
 			</span>
 		</span>
@@ -85,7 +83,7 @@ export function NotarioPhLogo({
 				"inline-flex items-center rounded-md transition-opacity hover:opacity-90",
 				className
 			)}
-			aria-label="NotarioPH home"
+			aria-label="NotarialPH home"
 		>
 			{content}
 		</Link>
