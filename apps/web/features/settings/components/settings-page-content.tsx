@@ -297,7 +297,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Account</CardTitle>
 							<CardDescription>
-								Update how your name and contact details appear across NotarioPH.
+								Update how your name and contact details appear across Quanby Legal.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
@@ -559,7 +559,7 @@ export function SettingsPageContent() {
 						<CardHeader>
 							<CardTitle>Appearance</CardTitle>
 							<CardDescription>
-								Choose how NotarioPH looks on this device. Your preference is saved locally.
+								Choose how Quanby Legal looks on this device. Your preference is saved locally.
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">

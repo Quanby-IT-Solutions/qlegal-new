@@ -59,9 +59,8 @@ const config: NextConfig = {
 
 	reactCompiler: true,
 
-	devIndicators: {
-		position: "bottom-right",
-	},
+	// Hide the Next.js "N" badge — easy to mistake for NotarioPH branding during demos.
+	devIndicators: false,
 }
 
 export default config

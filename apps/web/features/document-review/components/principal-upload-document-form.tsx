@@ -187,8 +187,8 @@ export function PrincipalUploadDocumentForm({
 			})
 			toast.success(
 				appointmentPurpose === "consultation"
-					? "Document uploaded. A certified lawyer will review it and contact you through NotarioPH."
-					: "Document uploaded. A certified notary will review it and contact you through NotarioPH."
+					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+					: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
 			if (onSubmitted) {
 				onSubmitted()

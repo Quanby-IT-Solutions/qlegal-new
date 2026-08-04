@@ -23,6 +23,11 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import {
+	isQuanbyLegalConversation,
+	QUANBY_LEGAL_SENDER_INITIALS,
+	systemSenderDisplayName,
+} from "@/features/messages/lib/quanby-legal-messages"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -124,10 +129,16 @@ export function MessagesContent() {
 				<div className="flex flex-1 flex-col">
 					<div className="flex items-center gap-3 border-b px-4 py-3">
 						<Avatar size="sm">
-							<AvatarFallback>{getInitials(getPeerName(selected, userId))}</AvatarFallback>
+							<AvatarFallback>
+								{isQuanbyLegalConversation(selected, userId)
+									? QUANBY_LEGAL_SENDER_INITIALS
+									: getInitials(systemSenderDisplayName(getPeerName(selected, userId)))}
+							</AvatarFallback>
 						</Avatar>
 						<div className="flex-1">
-							<p className="text-sm font-medium">{getPeerName(selected, userId)}</p>
+							<p className="text-sm font-medium">
+								{systemSenderDisplayName(getPeerName(selected, userId))}
+							</p>
 							<p className="text-muted-foreground text-xs">Direct message</p>
 						</div>
 					</div>
@@ -187,7 +198,11 @@ function ConversationRow({
 	isActive: boolean
 	onClick: () => void
 }) {
-	const peer = currentUserId ? getPeerName(conversation, currentUserId) : "…"
+	const peer = currentUserId
+		? systemSenderDisplayName(getPeerName(conversation, currentUserId))
+		: "…"
+	const isQuanbyLegal =
+		Boolean(currentUserId) && isQuanbyLegalConversation(conversation, currentUserId)
 	return (
 		<button
 			type="button"
@@ -198,7 +213,9 @@ function ConversationRow({
 			)}
 		>
 			<Avatar size="sm">
-				<AvatarFallback>{getInitials(peer)}</AvatarFallback>
+				<AvatarFallback className={cn(isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}>
+					{isQuanbyLegal ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peer)}
+				</AvatarFallback>
 			</Avatar>
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center justify-between">

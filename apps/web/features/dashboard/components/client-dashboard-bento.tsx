@@ -278,7 +278,7 @@ export function ClientActivityBento({
 											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
 										/>
 										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
-											NotarioPH Wallet
+											Quanby Legal Wallet
 										</p>
 										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
 											{formatPhp(savedPaymentCredit.amountPhp)}

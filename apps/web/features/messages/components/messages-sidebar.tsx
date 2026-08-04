@@ -18,6 +18,7 @@ import { MessagesNewChatDialog } from "@/features/messages/components/messages-n
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
+	QUANBY_LEGAL_SENDER_INITIALS,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
 
@@ -135,7 +136,7 @@ function ConversationRow({
 		>
 			<Avatar size="sm">
 				<AvatarFallback className={cn(isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}>
-					{isQuanbyLegal ? "NP" : getInitials(peer)}
+					{isQuanbyLegal ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peer)}
 				</AvatarFallback>
 			</Avatar>
 			<div className="min-w-0 flex-1">

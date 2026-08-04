@@ -95,7 +95,7 @@ export function VerifyDocumentContent() {
 			<div className="space-y-2 text-center">
 				<h1 className="text-2xl font-semibold tracking-tight">Verify Notarized Document</h1>
 				<p className="text-muted-foreground text-sm">
-					Confirm that a notarized PDF from NotarioPH is authentic and untampered using DocOnChain
+					Confirm that a notarized PDF from Quanby Legal is authentic and untampered using DocOnChain
 					DOC Verify.
 				</p>
 				<p className="text-muted-foreground text-xs">

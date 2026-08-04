@@ -340,7 +340,12 @@ export class MessagesService {
 			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
 			.where(inArray(users.id, userIds))
 
-		const namesByUserId = new Map(rows.map(row => [row.id, row.name]))
+		const namesByUserId = new Map(
+			rows.map(row => [
+				row.id,
+				isQuanbyLegalSystemUserId(row.id) ? QUANBY_LEGAL_SYSTEM_SENDER : row.name,
+			])
+		)
 		const verifiedByUserId = new Map(
 			rows.map(row => [
 				row.id,
@@ -367,6 +372,9 @@ export class MessagesService {
 		for (const r of rows) {
 			userIds.add(r.lowUserId)
 			userIds.add(r.highUserId)
+		}
+		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
+			await getOrCreateQuanbyLegalSystemUserId()
 		}
 		const { namesByUserId, verifiedByUserId } = await this.getUsersMeta([...userIds])
 
@@ -437,7 +445,12 @@ export class MessagesService {
 						.select({ id: users.id, name: users.name })
 						.from(users)
 						.where(inArray(users.id, senderIds))
-		const senderNames = new Map(senders.map(s => [s.id, s.name]))
+		const senderNames = new Map(
+			senders.map(s => [
+				s.id,
+				isQuanbyLegalSystemUserId(s.id) ? QUANBY_LEGAL_SYSTEM_SENDER : s.name,
+			])
+		)
 
 		const myReadThrough =
 			(viewerUserId === conv.lowUserId ? conv.lowUserLastReadAt : conv.highUserLastReadAt) ??

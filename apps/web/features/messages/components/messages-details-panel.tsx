@@ -11,7 +11,9 @@ import { useDmPeerProfileQuery, type DmPeerProfile } from "@/features/messages/a
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
+	QUANBY_LEGAL_SENDER_INITIALS,
 	QUANBY_LEGAL_SENDER_NAME,
+	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
 
 export function MessagesDetailsPanel() {
@@ -49,10 +51,14 @@ export function MessagesDetailsPanel() {
 					<AvatarFallback
 						className={cn("text-base", isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}
 					>
-						{isQuanbyLegal ? "NP" : getInitials(profile?.name ?? "")}
+						{isQuanbyLegal
+							? QUANBY_LEGAL_SENDER_INITIALS
+							: getInitials(profile?.name ?? "")}
 					</AvatarFallback>
 				</Avatar>
-				<p className="mt-3 text-sm font-semibold">{profile?.name ?? "…"}</p>
+				<p className="mt-3 text-sm font-semibold">
+					{systemSenderDisplayName(profile?.name ?? "…")}
+				</p>
 				<div className="mt-1 flex items-center gap-1">
 					<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 						{isQuanbyLegal ? "System" : (profile?.role ?? "User")}

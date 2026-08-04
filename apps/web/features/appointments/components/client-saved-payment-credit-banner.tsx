@@ -171,7 +171,7 @@ export function ClientSavedPaymentCreditBanner({
 						<div className="flex items-start justify-between gap-3">
 							<div>
 								<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
-									NotarioPH
+									Quanby Legal
 								</p>
 								<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
 							</div>
@@ -200,7 +200,7 @@ export function ClientSavedPaymentCreditBanner({
 				<div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
 					<div className="space-y-1.5">
 						<h2 className="font-poppins text-foreground text-base font-semibold tracking-tight">
-							Your NotarioPH Wallet
+							Your Quanby Legal Wallet
 						</h2>
 						<p className="text-muted-foreground text-sm leading-relaxed">
 							Use this balance on your next notarization quote, or request a refund to your original

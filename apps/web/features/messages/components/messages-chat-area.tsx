@@ -35,6 +35,7 @@ import {
 	isQuanbyLegalConversation,
 	parseCommissionHearingNotice,
 	parseDocumentPasswordNotice,
+	QUANBY_LEGAL_SENDER_INITIALS,
 	QUANBY_LEGAL_SENDER_NAME,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
@@ -229,7 +230,7 @@ export function MessagesChatArea() {
 					<AvatarFallback
 						className={cn(isQuanbyLegalChat && "bg-[#0346b4] font-semibold text-white")}
 					>
-						{isQuanbyLegalChat ? "NP" : getInitials(peerName)}
+						{isQuanbyLegalChat ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(peerName)}
 					</AvatarFallback>
 				</Avatar>
 				<div className="min-w-0 flex-1">
@@ -247,7 +248,7 @@ export function MessagesChatArea() {
 					</div>
 					<p className="text-muted-foreground truncate text-xs">
 						{isQuanbyLegalChat
-							? "Automated notices from NotarioPH"
+							? "Automated notices from Quanby Legal"
 							: isPeerTyping
 								? `${typingParticipantName ?? peerName} is typing…`
 								: "Direct message"}
@@ -543,7 +544,11 @@ function MessageBubble({
 
 	const isMe = message.senderId === currentUserId
 	const variant = isMe ? "sent" : "received"
-	const avatarFallback = getInitials(message.senderName ?? "")
+	const displaySenderName = systemSenderDisplayName(message.senderName ?? "")
+	const avatarFallback =
+		displaySenderName === QUANBY_LEGAL_SENDER_NAME
+			? QUANBY_LEGAL_SENDER_INITIALS
+			: getInitials(displaySenderName)
 	const content = message.content?.trim() ?? ""
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)

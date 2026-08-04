@@ -51,7 +51,7 @@ export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialo
 								</DialogTitle>
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
 									Send your PDF for review. You do not need to choose a notary — certified lawyers
-									on NotarioPH can claim the upload and contact you when ready.
+									on Quanby Legal can claim the upload and contact you when ready.
 								</DialogDescription>
 							</div>
 						</div>
