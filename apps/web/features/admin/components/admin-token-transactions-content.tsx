@@ -129,7 +129,7 @@ export function AdminTokenTransactionsContent() {
 							liveness, LiveKit, and document rows per user.
 						</p>
 					</div>
-					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:max-w-xl">
+					<div className="grid grid-cols-1 gap-3 sm:max-w-xl sm:grid-cols-2">
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="token-txn-search">User</Label>
 							<Input
@@ -192,7 +192,7 @@ export function AdminTokenTransactionsContent() {
 								<TableBody>
 									{items.map(row => (
 										<TableRow key={row.id}>
-											<TableCell className="whitespace-nowrap text-sm">
+											<TableCell className="text-sm whitespace-nowrap">
 												{formatDateTime(row.createdAt)}
 											</TableCell>
 											<TableCell className="max-w-[14rem]">

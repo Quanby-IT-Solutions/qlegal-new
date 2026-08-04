@@ -46,6 +46,7 @@ import {
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
 	isValidTokenPurchaseAmountPhp,
+	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
 	TOKEN_PHP_PER_TOKEN,
@@ -53,7 +54,6 @@ import {
 	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
-	resolveOutstandingTokenDebts,
 	type SessionTokenDebit,
 } from "./lib/token-purchase"
 
@@ -734,7 +734,8 @@ export class TokensService {
 			this.emitBalance(userId, bal.availableTokens, bal.tokenDebt, { appointmentId })
 		}
 
-		const enpWallet = balanceUpdates.get(row.enpUserId) ?? (await this.loadWalletState(row.enpUserId))
+		const enpWallet =
+			balanceUpdates.get(row.enpUserId) ?? (await this.loadWalletState(row.enpUserId))
 		return {
 			charged: chargedAny,
 			totalTokens: chargedTokens,
@@ -762,12 +763,9 @@ export class TokensService {
 		const alreadyCharged =
 			existingRows.length > 0 &&
 			existingRows.some(r =>
-				[
-					"session_fee",
-					"session_liveness",
-					"session_documents",
-					"session_livekit",
-				].includes(r.entryType)
+				["session_fee", "session_liveness", "session_documents", "session_livekit"].includes(
+					r.entryType
+				)
 			)
 		const legacyCharged = existingRows.some(r => r.entryType === "session_fee")
 
@@ -793,10 +791,7 @@ export class TokensService {
 
 		const witnessUserIds = [
 			...new Set(
-				[
-					...witnessRows.map(s => s.signerUserId),
-					...guestRows.map(g => g.userId),
-				].filter(
+				[...witnessRows.map(s => s.signerUserId), ...guestRows.map(g => g.userId)].filter(
 					(id): id is string =>
 						typeof id === "string" &&
 						id.trim().length > 0 &&

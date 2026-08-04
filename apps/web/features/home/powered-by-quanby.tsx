@@ -22,7 +22,9 @@ export function PoweredByQuanby({
 			rel="noopener noreferrer"
 			className={cn(
 				"inline-flex items-center gap-2 rounded-md transition-opacity hover:opacity-90",
-				tone === "onDark" ? "text-white/70 hover:text-white/90" : "text-muted-foreground hover:text-foreground",
+				tone === "onDark"
+					? "text-white/70 hover:text-white/90"
+					: "text-muted-foreground hover:text-foreground",
 				className
 			)}
 		>

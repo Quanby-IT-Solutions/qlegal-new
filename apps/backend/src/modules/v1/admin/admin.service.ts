@@ -1,6 +1,20 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gte,
+	ilike,
+	inArray,
+	isNull,
+	lte,
+	notInArray,
+	or,
+	sql,
+	type SQL,
+} from "drizzle-orm"
 
 import {
 	labelForCancelReasonCode,
@@ -725,9 +739,7 @@ export class AdminService {
 		const filters: SQL[] = []
 		const entryFilter = input.entryType
 		if (entryFilter === "session_liveness") {
-			filters.push(
-				inArray(clientTokenLedger.entryType, ["session_liveness", "session_fee"])
-			)
+			filters.push(inArray(clientTokenLedger.entryType, ["session_liveness", "session_fee"]))
 			filters.push(
 				sql`(
 					${clientTokenLedger.entryType} = 'session_liveness'
@@ -735,9 +747,7 @@ export class AdminService {
 				)`
 			)
 		} else if (entryFilter === "session_documents") {
-			filters.push(
-				inArray(clientTokenLedger.entryType, ["session_documents", "session_fee"])
-			)
+			filters.push(inArray(clientTokenLedger.entryType, ["session_documents", "session_fee"]))
 			filters.push(
 				sql`(
 					${clientTokenLedger.entryType} = 'session_documents'

@@ -390,7 +390,9 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 										When a session ends, you are charged{" "}
 										<span className="text-foreground font-medium">1 liveness</span> and{" "}
 										<span className="text-foreground font-medium">1 LiveKit</span> token, plus{" "}
-										<span className="text-foreground font-medium">1 token per notarized document</span>
+										<span className="text-foreground font-medium">
+											1 token per notarized document
+										</span>
 										.
 									</li>
 									<li>
@@ -410,15 +412,12 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 										<span className="text-foreground font-medium">1 LiveKit</span> token.
 									</li>
 									<li>
-										Shortfall becomes{" "}
-										<span className="text-foreground font-medium">debt</span> and must be cleared
-										(via purchase) before starting another session.
+										Shortfall becomes <span className="text-foreground font-medium">debt</span> and
+										must be cleared (via purchase) before starting another session.
 									</li>
 									<li>
 										1 token also applies if you run{" "}
-										<span className="text-foreground font-medium">
-											identity verification (KYC)
-										</span>{" "}
+										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
 										on this wallet.
 									</li>
 								</>
@@ -479,7 +478,11 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 							</div>
 						) : null}
 					</div>
-					<Button type="button" onClick={openBuyDialog} className="shrink-0 self-start sm:self-center">
+					<Button
+						type="button"
+						onClick={openBuyDialog}
+						className="shrink-0 self-start sm:self-center"
+					>
 						Buy Tokens
 					</Button>
 				</div>
@@ -489,9 +492,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
 						<DialogTitle>Buy Tokens</DialogTitle>
-						<DialogDescription>
-							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token.
-						</DialogDescription>
+						<DialogDescription>Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token.</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4">

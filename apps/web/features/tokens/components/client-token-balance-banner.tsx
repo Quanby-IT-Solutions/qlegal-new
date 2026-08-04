@@ -59,9 +59,7 @@ export function ClientTokenBalanceBanner({
 						{tokenDebt === 1 ? "" : "s"} — clear before starting a session.
 					</p>
 				) : (
-					<p className="text-muted-foreground text-xs">
-						Manage tokens on Profile.
-					</p>
+					<p className="text-muted-foreground text-xs">Manage tokens on Profile.</p>
 				)}
 			</div>
 			<Link

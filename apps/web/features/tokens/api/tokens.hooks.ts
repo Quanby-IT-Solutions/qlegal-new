@@ -79,9 +79,7 @@ export function patchTokenBalanceCache(
 					...prev,
 					availableTokens,
 					...(typeof tokenDebt === "number" ? { tokenDebt } : {}),
-					...(typeof tokenDebt === "number" && tokenDebt === 0
-						? { outstandingDebts: [] }
-						: {}),
+					...(typeof tokenDebt === "number" && tokenDebt === 0 ? { outstandingDebts: [] } : {}),
 				}
 			: {
 					availableTokens,

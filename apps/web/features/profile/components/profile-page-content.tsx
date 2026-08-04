@@ -383,9 +383,7 @@ export function ProfilePageContent({
 			)}
 
 			{isClient || isEnp || profile.role === "witness" ? (
-				<TokensContent
-					role={isClient ? "client" : isEnp ? "enp" : "witness"}
-				/>
+				<TokensContent role={isClient ? "client" : isEnp ? "enp" : "witness"} />
 			) : null}
 
 			{/* Personal information */}
