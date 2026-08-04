@@ -161,6 +161,14 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.listTokenTransactions)
+	async listTokenTransactions() {
+		return implement(v1.admin.listTokenTransactions).handler(async ({ input }) => {
+			return this.service.listTokenTransactions(input)
+		})
+	}
+
 	@Implement(v1.admin.markPaymentPaid)
 	async markPaymentPaid(@Session() session: UserSession) {
 		return implement(v1.admin.markPaymentPaid).handler(async ({ input }) => {

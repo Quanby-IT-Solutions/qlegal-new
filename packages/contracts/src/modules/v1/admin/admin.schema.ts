@@ -279,6 +279,66 @@ export type AdminCancellationReasonBreakdown = z.infer<
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
 
+export const AdminTokenTransactionEntryTypeEnum = z.enum([
+	"purchase",
+	"signup_bonus",
+	"kyc",
+	"session_fee",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"debt_repay",
+])
+
+/** Admin list filter — session charges by kind (legacy session_fee still supported). */
+export const AdminTokenTransactionFilterEnum = z.enum([
+	"purchase",
+	"signup_bonus",
+	"kyc",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"debt_repay",
+])
+
+export const AdminListTokenTransactionsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	entryType: AdminTokenTransactionFilterEnum.optional(),
+	/** Case-insensitive match on user name or email. */
+	q: z.string().trim().max(200).optional(),
+})
+
+export const AdminTokenTransactionSchema = z.object({
+	id: z.string(),
+	createdAt: z.string(),
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	entryType: AdminTokenTransactionEntryTypeEnum,
+	/** Legacy session_fee rows may be expanded into parts in the admin UI. */
+	sessionPart: z.enum(["liveness", "documents", "livekit"]).nullable().optional(),
+	amountTokens: z.number().int(),
+	balanceAfterTokens: z.number().int(),
+	livenessTokens: z.number().int().nonnegative().nullable().optional(),
+	documentTokens: z.number().int().nonnegative().nullable().optional(),
+	appointmentId: z.string().nullable(),
+	paymentIntentId: z.string().nullable(),
+	hypervergeTransactionId: z.string().nullable(),
+})
+
+export const AdminListTokenTransactionsResultSchema = z.object({
+	items: z.array(AdminTokenTransactionSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export type AdminListTokenTransactionsInput = z.infer<typeof AdminListTokenTransactionsInputSchema>
+export type AdminTokenTransaction = z.infer<typeof AdminTokenTransactionSchema>
+export type AdminListTokenTransactionsResult = z.infer<
+	typeof AdminListTokenTransactionsResultSchema
+>
+export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFilterEnum>
+
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>

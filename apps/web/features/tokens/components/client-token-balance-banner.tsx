@@ -60,7 +60,7 @@ export function ClientTokenBalanceBanner({
 					</p>
 				) : (
 					<p className="text-muted-foreground text-xs">
-						Preview only — manage tokens on Profile (₱30 = 1 token).
+						Manage tokens on Profile.
 					</p>
 				)}
 			</div>

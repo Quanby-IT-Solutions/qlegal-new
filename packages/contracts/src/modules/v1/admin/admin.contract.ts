@@ -16,6 +16,8 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
 	AdminListRefundRequestsSchema,
+	AdminListTokenTransactionsInputSchema,
+	AdminListTokenTransactionsResultSchema,
 	AdminMarkPaymentPaidSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
@@ -178,6 +180,16 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(PaymentIntentSchema)),
+
+	listTokenTransactions: oc
+		.route({
+			method: "GET",
+			path: "/admin/token-transactions",
+			summary: "List token ledger transactions across users (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListTokenTransactionsInputSchema)
+		.output(AdminListTokenTransactionsResultSchema),
 
 	markPaymentPaid: oc
 		.route({

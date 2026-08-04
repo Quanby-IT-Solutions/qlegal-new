@@ -1,17 +1,20 @@
 import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm"
+import { and, count, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm"
 
 import {
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminListTokenTransactionsInput,
+	type AdminListTokenTransactionsResult,
 } from "@repo/contracts"
 import {
 	appointments,
 	auditEvents,
 	clientProfiles,
+	clientTokenLedger,
 	enpProfiles,
 	hypervergeTransactions,
 	paymentIntents,
@@ -712,6 +715,172 @@ export class AdminService {
 
 	async listPayments() {
 		return this.payments.findAllForAdmin()
+	}
+
+	async listTokenTransactions(
+		input: AdminListTokenTransactionsInput
+	): Promise<AdminListTokenTransactionsResult> {
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const filters: SQL[] = []
+		const entryFilter = input.entryType
+		if (entryFilter === "session_liveness") {
+			filters.push(
+				inArray(clientTokenLedger.entryType, ["session_liveness", "session_fee"])
+			)
+			filters.push(
+				sql`(
+					${clientTokenLedger.entryType} = 'session_liveness'
+					OR coalesce((${clientTokenLedger.metadata}->>'livenessTokens')::int, 0) > 0
+				)`
+			)
+		} else if (entryFilter === "session_documents") {
+			filters.push(
+				inArray(clientTokenLedger.entryType, ["session_documents", "session_fee"])
+			)
+			filters.push(
+				sql`(
+					${clientTokenLedger.entryType} = 'session_documents'
+					OR coalesce((${clientTokenLedger.metadata}->>'documentTokens')::int, 0) > 0
+				)`
+			)
+		} else if (entryFilter === "session_livekit") {
+			filters.push(eq(clientTokenLedger.entryType, "session_livekit"))
+		} else if (entryFilter) {
+			filters.push(eq(clientTokenLedger.entryType, entryFilter))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = filters.length > 0 ? and(...filters) : undefined
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenLedger)
+			.innerJoin(users, eq(clientTokenLedger.userId, users.id))
+			.where(whereClause)
+
+		const rows = await db
+			.select({
+				id: clientTokenLedger.id,
+				createdAt: clientTokenLedger.createdAt,
+				userId: clientTokenLedger.userId,
+				userName: users.name,
+				userEmail: users.email,
+				entryType: clientTokenLedger.entryType,
+				amountTokens: clientTokenLedger.amountTokens,
+				balanceAfterTokens: clientTokenLedger.balanceAfterTokens,
+				metadata: clientTokenLedger.metadata,
+				appointmentId: clientTokenLedger.appointmentId,
+				paymentIntentId: clientTokenLedger.paymentIntentId,
+				hypervergeTransactionId: clientTokenLedger.hypervergeTransactionId,
+			})
+			.from(clientTokenLedger)
+			.innerJoin(users, eq(clientTokenLedger.userId, users.id))
+			.where(whereClause)
+			.orderBy(desc(clientTokenLedger.createdAt))
+			.limit(limit)
+			.offset(offset)
+
+		const items: AdminListTokenTransactionsResult["items"] = []
+		for (const row of rows) {
+			const meta =
+				row.metadata && typeof row.metadata === "object"
+					? (row.metadata as Record<string, unknown>)
+					: null
+			const livenessTokens =
+				meta && typeof meta.livenessTokens === "number" && Number.isFinite(meta.livenessTokens)
+					? Math.max(0, Math.floor(meta.livenessTokens))
+					: null
+			const documentTokens =
+				meta && typeof meta.documentTokens === "number" && Number.isFinite(meta.documentTokens)
+					? Math.max(0, Math.floor(meta.documentTokens))
+					: null
+
+			const base = {
+				id: row.id,
+				createdAt: row.createdAt.toISOString(),
+				userId: row.userId,
+				userName: row.userName,
+				userEmail: row.userEmail,
+				entryType: row.entryType,
+				balanceAfterTokens: row.balanceAfterTokens,
+				livenessTokens,
+				documentTokens,
+				appointmentId: row.appointmentId ?? null,
+				paymentIntentId: row.paymentIntentId ?? null,
+				hypervergeTransactionId: row.hypervergeTransactionId ?? null,
+			}
+
+			if (row.entryType !== "session_fee") {
+				const sessionPart =
+					row.entryType === "session_liveness"
+						? ("liveness" as const)
+						: row.entryType === "session_documents"
+							? ("documents" as const)
+							: row.entryType === "session_livekit"
+								? ("livekit" as const)
+								: null
+				items.push({
+					...base,
+					sessionPart,
+					amountTokens: row.amountTokens,
+				})
+				continue
+			}
+
+			if (entryFilter === "session_liveness") {
+				items.push({
+					...base,
+					id: `${row.id}:liveness`,
+					sessionPart: "liveness",
+					amountTokens: -(livenessTokens ?? 0),
+				})
+				continue
+			}
+			if (entryFilter === "session_documents") {
+				items.push({
+					...base,
+					id: `${row.id}:documents`,
+					sessionPart: "documents",
+					amountTokens: -(documentTokens ?? 0),
+				})
+				continue
+			}
+
+			/** Unfiltered / other filters: split session fee into liveness + documents rows. */
+			if ((livenessTokens ?? 0) > 0) {
+				items.push({
+					...base,
+					id: `${row.id}:liveness`,
+					sessionPart: "liveness",
+					amountTokens: -(livenessTokens ?? 0),
+				})
+			}
+			if ((documentTokens ?? 0) > 0) {
+				items.push({
+					...base,
+					id: `${row.id}:documents`,
+					sessionPart: "documents",
+					amountTokens: -(documentTokens ?? 0),
+				})
+			}
+			if ((livenessTokens ?? 0) <= 0 && (documentTokens ?? 0) <= 0) {
+				items.push({
+					...base,
+					sessionPart: null,
+					amountTokens: row.amountTokens,
+				})
+			}
+		}
+
+		return {
+			total: Number(totalRow?.n ?? 0),
+			items,
+		}
 	}
 
 	async markPaymentPaid(paymentIntentId: string, actorUserId: string) {

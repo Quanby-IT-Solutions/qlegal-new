@@ -86,7 +86,6 @@ import {
 import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
-import { sessionTokenChargePreviewQueryKey } from "@/features/tokens/api/tokens.hooks"
 import { env } from "@/env"
 
 import { clearJoinPayload, readJoinPayload, storeJoinPayload } from "../lib/livekit-join-storage"
@@ -377,9 +376,6 @@ export function AppointmentMeetingContent({
 			void enbSigningQ.refetch()
 			void aptQ.refetch()
 			void attachmentsQ.refetch()
-			void queryClient.invalidateQueries({
-				queryKey: sessionTokenChargePreviewQueryKey(appointmentId),
-			})
 			if (event.documentFileObjectId) {
 				void queryClient.invalidateQueries({
 					queryKey: api.session.listMeetingDocumentSigners.key({
@@ -1292,11 +1288,6 @@ export function AppointmentMeetingContent({
 												Payment
 											</TabsTrigger>
 										) : null}
-										{isEnp ? (
-											<TabsTrigger value="tokens" className="text-xs">
-												Tokens
-											</TabsTrigger>
-										) : null}
 										<TabsTrigger value="recordings" className="text-xs">
 											Recordings
 										</TabsTrigger>
@@ -1346,19 +1337,6 @@ export function AppointmentMeetingContent({
 													isClient={isClient}
 													isEnp={isEnp}
 												/>
-											</div>
-										</TabsContent>
-									) : null}
-									{isEnp ? (
-										<TabsContent
-											value="tokens"
-											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
-										>
-											<div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-y-contain px-1">
-												<div>
-													<p className="text-sm font-semibold">Tokens</p>
-												</div>
-												<EnpSessionTokenBreakdown appointmentId={appointmentId} />
 											</div>
 										</TabsContent>
 									) : null}
@@ -1517,9 +1495,6 @@ export function AppointmentMeetingContent({
 										<span className="text-foreground font-medium">Cancel appointment</span> after
 										choosing Keep waiting.
 									</p>
-									<div className="pt-1">
-										<EnpSessionTokenBreakdown appointmentId={appointmentId} compact />
-									</div>
 								</div>
 							</AlertDialogDescription>
 						</AlertDialogHeader>
