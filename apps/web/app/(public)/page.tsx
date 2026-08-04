@@ -17,7 +17,8 @@ import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
-	title: "NotarioPH",
+	// Use absolute so the root `title.template` ("%s | NotarioPH") does not duplicate the brand.
+	title: { absolute: "NotarioPH" },
 	description:
 		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 }

@@ -113,7 +113,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 		>
 			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="flex flex-col gap-3 [@media(min-height:740px)]:gap-4"
+				className="flex flex-col gap-2.5 [@media(min-height:740px)]:gap-4 [@media(max-height:700px)]:gap-2"
 			>
 				<Link
 					href={AUTH_HOME_HREF}
@@ -127,15 +127,15 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 						height={180}
 						priority
 						unoptimized
-						className="h-auto w-[8rem] object-contain drop-shadow-lg xl:w-[11rem] [@media(min-height:740px)]:w-[10rem]"
+						className="h-auto w-[7rem] object-contain drop-shadow-lg lg:w-[8rem] xl:w-[11rem] [@media(min-height:740px)]:lg:w-[10rem] [@media(max-height:700px)]:w-[6rem]"
 					/>
 				</Link>
 
-				<div className="space-y-2">
-					<h2 className="text-2xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl">
+				<div className="space-y-1.5 [@media(min-height:740px)]:space-y-2">
+					<h2 className="text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg">
 						Electronic notarization for the Philippines
 					</h2>
-					<p className="text-sm leading-relaxed text-white/75 lg:text-base xl:text-lg">
+					<p className="text-sm leading-relaxed text-white/75 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs">
 						Court-compliant workflows for attorneys, ENPs, and clients.
 					</p>
 				</div>
@@ -143,18 +143,18 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 			<motion.ul
 				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-5 flex flex-col gap-3 [@media(min-height:740px)]:mt-6 [@media(min-height:740px)]:gap-3.5"
+				className="mt-4 flex flex-col gap-2.5 [@media(min-height:740px)]:mt-6 [@media(min-height:740px)]:gap-3.5 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-2"
 			>
 				{TRUST_POINTS.map(point => (
 					<li
 						key={point.text}
-						className="flex items-center gap-3 text-sm text-white/90 lg:text-base"
+						className="flex items-center gap-2.5 text-sm text-white/90 lg:gap-3 lg:text-base [@media(max-height:700px)]:text-xs"
 					>
-						<span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm lg:size-9">
+						<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm lg:size-9 [@media(max-height:700px)]:size-6">
 							<HugeiconsIcon
 								icon={point.icon}
 								strokeWidth={2}
-								className="size-4 text-[#f3b11c] lg:size-5"
+								className="size-3.5 text-[#f3b11c] lg:size-5 [@media(max-height:700px)]:size-3"
 							/>
 						</span>
 						<span className="leading-snug">{point.text}</span>
@@ -176,26 +176,30 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 			<BrandBackdrop />
 
 			<div className="absolute top-2.5 right-2.5 z-30 sm:top-4 sm:right-4">
-				<div className="rounded-lg border border-white/15 bg-white/10 p-0.5 shadow-lg backdrop-blur-md">
-					<ThemeSwitcher />
-				</div>
+				<ThemeSwitcher className="border-white/15 bg-white/10 text-white shadow-lg backdrop-blur-md hover:bg-white/20 hover:text-white" />
 			</div>
 
 			<div className="relative z-10 flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-				{/* Equal two-column grid — same outer margins left/right */}
+				{/*
+				 * Phone + tablet portrait: stacked form with trust strip.
+				 * Tablet landscape + desktop (lg+ / ≥1024px): two columns.
+				 * Short viewports tighten spacing so content stays usable.
+				 */}
 				<div
 					className={cn(
 						"mx-auto flex min-h-full w-full max-w-5xl items-center justify-center",
 						"flex-col gap-4 px-4 py-4",
 						"sm:gap-5 sm:px-6 sm:py-5",
-						"md:grid md:grid-cols-2 md:items-center md:gap-10 md:px-8",
-						"lg:gap-12 lg:px-10",
-						"xl:max-w-6xl xl:gap-14"
+						"max-lg:max-w-lg max-lg:portrait:py-6",
+						"lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10",
+						"xl:max-w-6xl xl:gap-14",
+						"lg:landscape:gap-8 lg:landscape:py-4",
+						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3"
 					)}
 				>
 					{/* Form card — right-aligned in left column so the pair sits centered */}
 					<motion.div
-						className={cn("mx-auto w-full max-w-md min-w-0", "md:mx-0 md:justify-self-end")}
+						className={cn("mx-auto w-full max-w-md min-w-0", "lg:mx-0 lg:justify-self-end")}
 						variants={shouldReduceMotion ? undefined : stagger}
 						{...motionProps}
 					>
@@ -206,7 +210,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 								"dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
 							)}
 						>
-							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(min-height:740px)]:sm:p-6">
+							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(min-height:740px)]:sm:p-6 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5">
 								<div className="flex items-center gap-2.5">
 									<Link
 										href={AUTH_HOME_HREF}
@@ -247,8 +251,8 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 							</div>
 						</motion.div>
 
-						{/* Phone-only trust strip */}
-						<div className="mt-4 space-y-3 px-0.5 md:hidden">
+						{/* Compact trust strip — phones + tablet portrait only */}
+						<div className="mt-4 space-y-3 px-0.5 lg:hidden">
 							<ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
 								{TRUST_POINTS.map(point => (
 									<li key={point.text} className="flex items-center gap-2 text-xs text-white/90">
@@ -272,14 +276,14 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 						</div>
 					</motion.div>
 
-					{/* Brand — left-aligned in right column */}
-					<div className="hidden md:block md:justify-self-start">
+					{/* Brand — tablet landscape + desktop */}
+					<div className="hidden lg:block lg:justify-self-start">
 						<BrandAside reduceMotion={shouldReduceMotion} />
 					</div>
 				</div>
 			</div>
 
-			<div className="pointer-events-none absolute bottom-2 left-1/2 z-20 hidden -translate-x-1/2 md:block">
+			<div className="pointer-events-none absolute bottom-2 left-1/2 z-20 hidden -translate-x-1/2 lg:block">
 				<Link
 					href={AUTH_HOME_HREF}
 					className="pointer-events-auto text-xs text-white/50 transition-colors hover:text-white/85"

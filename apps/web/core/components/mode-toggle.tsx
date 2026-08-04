@@ -1,17 +1,11 @@
 "use client"
 
 import { useSyncExternalStore } from "react"
-import { ComputerIcon, Moon01Icon, Sun01Icon } from "@hugeicons/core-free-icons"
+import { Moon01Icon, Sun01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn } from "@/core/lib/utils"
-
-const modes = [
-	{ value: "system", icon: ComputerIcon, label: "System" },
-	{ value: "light", icon: Sun01Icon, label: "Light" },
-	{ value: "dark", icon: Moon01Icon, label: "Dark" },
-] as const
 
 function useIsClient() {
 	return useSyncExternalStore(
@@ -22,43 +16,30 @@ function useIsClient() {
 }
 
 export function ThemeSwitcher({ className }: { className?: string }) {
-	const { setTheme, theme } = useThemeTransition()
+	const { setTheme, resolvedTheme } = useThemeTransition()
 	const isClient = useIsClient()
+	const isDark = isClient && resolvedTheme === "dark"
+
+	function toggleTheme() {
+		setTheme(isDark ? "light" : "dark")
+	}
 
 	return (
-		<div
+		<button
+			type="button"
+			aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+			aria-pressed={isDark}
+			onClick={toggleTheme}
 			className={cn(
-				"border-border bg-muted inline-flex items-center gap-0.5 rounded-md border p-0.5",
+				"border-border bg-muted text-muted-foreground hover:text-foreground inline-flex size-8 cursor-pointer items-center justify-center rounded-md border transition-colors",
 				className
 			)}
-			role="group"
-			aria-label="Theme"
 		>
-			{modes.map(mode => (
-				<div
-					key={mode.value}
-					role="button"
-					tabIndex={0}
-					aria-label={mode.label}
-					aria-pressed={isClient ? theme === mode.value : false}
-					onClick={() => setTheme(mode.value)}
-					onKeyDown={e => {
-						if (e.key === "Enter" || e.key === " ") {
-							e.preventDefault()
-							setTheme(mode.value)
-						}
-					}}
-					className={cn(
-						"flex cursor-pointer items-center justify-center rounded-lg p-1 transition-all",
-						isClient && theme === mode.value
-							? "bg-background text-foreground shadow-xs"
-							: "text-muted-foreground hover:text-foreground"
-					)}
-				>
-					<HugeiconsIcon icon={mode.icon} className="size-3.5" />
-					<span className="sr-only">{mode.label}</span>
-				</div>
-			))}
-		</div>
+			{isDark ? (
+				<HugeiconsIcon icon={Moon01Icon} className="size-3.5" />
+			) : (
+				<HugeiconsIcon icon={Sun01Icon} className="size-3.5" />
+			)}
+		</button>
 	)
 }
