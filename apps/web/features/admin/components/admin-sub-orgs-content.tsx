@@ -355,7 +355,7 @@ export function AdminSubOrgsContent() {
 								}}
 							>
 								<SelectTrigger>
-									<SelectValue placeholder="Select type" />
+									<SelectValue>{createType || "Select type"}</SelectValue>
 								</SelectTrigger>
 								<SelectContent>
 									{(typeOptions.length > 0
