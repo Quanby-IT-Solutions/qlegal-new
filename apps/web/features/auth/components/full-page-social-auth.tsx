@@ -12,6 +12,7 @@ import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { env } from "@/env"
 
@@ -124,6 +125,12 @@ export function FullPageSocialAuth({
 	const handleContinueWithGoogle = async () => {
 		setIsPending(true)
 		setErrorDetails(null)
+
+		const canContinue = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath)
+		if (!canContinue) {
+			setIsPending(false)
+			return
+		}
 
 		const apiUrl = getApiUrl()
 		const endpoint = `${apiUrl}/auth/sign-in/social`
