@@ -918,7 +918,15 @@ export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
-export type ClientTokenLedgerEntryType = "purchase" | "kyc" | "session_fee" | "debt_repay"
+export type ClientTokenLedgerEntryType =
+	| "purchase"
+	| "signup_bonus"
+	| "kyc"
+	| "session_fee"
+	| "session_liveness"
+	| "session_documents"
+	| "session_livekit"
+	| "debt_repay"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
@@ -952,8 +960,13 @@ export const clientTokenLedger = createTable(
 		index("client_token_ledger_user_id_idx").on(t.userId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
-		uniqueIndex("client_token_ledger_appointment_uidx").on(t.appointmentId),
+		uniqueIndex("client_token_ledger_appt_user_type_uidx")
+			.on(t.appointmentId, t.userId, t.entryType)
+			.where(sql`${t.appointmentId} is not null`),
 		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
+		uniqueIndex("client_token_ledger_signup_bonus_uidx")
+			.on(t.userId)
+			.where(sql`${t.entryType} = 'signup_bonus'`),
 	]
 )
 

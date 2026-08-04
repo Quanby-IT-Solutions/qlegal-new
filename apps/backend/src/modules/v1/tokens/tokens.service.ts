@@ -17,6 +17,8 @@ import {
 	clientTokenWallets,
 	meetingSignatureRequests,
 	paymentIntents,
+	sessionRoomGuests,
+	sessionRooms,
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
@@ -42,13 +44,17 @@ import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-set
 import {
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
-	computeSessionTokenCharge,
+	buildSessionTokenDebits,
 	isValidTokenPurchaseAmountPhp,
 	shouldCreditTokenPurchase,
+	summarizeSessionTokenDebits,
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
+	resolveOutstandingTokenDebts,
+	type SessionTokenDebit,
 } from "./lib/token-purchase"
 
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
@@ -66,6 +72,25 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		hypervergeTransactionId: row.hypervergeTransactionId,
 		metadata: row.metadata ?? null,
 		createdAt: row.createdAt.toISOString(),
+	}
+}
+
+function outstandingDebtLabel(entryType: string): string {
+	switch (entryType) {
+		case "session_liveness":
+			return "Session liveness"
+		case "session_livekit":
+			return "Session LiveKit"
+		case "session_documents":
+			return "Session documents"
+		case "session_fee":
+			return "Session fee"
+		case "kyc":
+			return "Identity verification (KYC)"
+		case "unspecified":
+			return "Earlier token charges"
+		default:
+			return entryType.replaceAll("_", " ")
 	}
 }
 
@@ -101,6 +126,9 @@ export class TokensService {
 	async getBalance(ctx: QlegalSessionContext | null): Promise<TokenBalance> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.syncPendingPurchasesForUser(ctx.userId)
+		await db.transaction(async tx => {
+			await this.ensureWalletTx(tx, ctx.userId)
+		})
 		return this.loadBalance(ctx.userId)
 	}
 
@@ -542,7 +570,7 @@ export class TokensService {
 	}
 
 	/**
-	 * Live estimate of ENP session token debit for the appointment (same formula as end charge).
+	 * Live estimate of multi-payer session token charges (same formula as end charge).
 	 */
 	async getSessionChargePreview(
 		ctx: QlegalSessionContext | null,
@@ -562,20 +590,21 @@ export class TokensService {
 		if (!row) {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
-		if (row.enpUserId !== ctx.userId) {
+		if (row.enpUserId !== ctx.userId && row.clientUserId !== ctx.userId) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Only the assigned ENP can view session token charges",
+				message: "Only the assigned ENP or client can view session token charges",
 			})
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		const wallet = await this.loadWalletState(row.enpUserId)
+		const wallet = await this.loadWalletState(ctx.userId)
 		return {
 			appointmentId,
-			livenessTokens: computed.charge.livenessTokens,
-			documentTokens: computed.charge.documentTokens,
-			totalTokens: computed.charge.totalTokens,
-			participantCount: computed.participantCount,
+			livenessTokens: computed.summary.livenessTokens,
+			documentTokens: computed.summary.documentTokens,
+			livekitTokens: computed.summary.livekitTokens,
+			totalTokens: computed.summary.totalTokens,
+			participantCount: computed.summary.payerCount,
 			documentCount: computed.documentCount,
 			alreadyCharged: computed.alreadyCharged,
 			availableTokens: wallet.availableTokens,
@@ -584,10 +613,19 @@ export class TokensService {
 	}
 
 	/**
-	 * Debit ENP for liveness (1 token × unique people) + documents (1 × docs) when session ends.
-	 * Shortfall increases token_debt; idempotent per appointmentId.
+	 * Debit each registered participant for liveness + LiveKit, and the client for documents.
+	 * Shortfall increases that user's token_debt; idempotent per (appointment, user, entryType).
 	 */
 	async chargeEnpTokensForCompletedSession(appointmentId: string): Promise<{
+		charged: boolean
+		totalTokens: number
+		availableTokens: number
+		tokenDebt: number
+	}> {
+		return this.chargeSessionTokensForCompletedSession(appointmentId)
+	}
+
+	async chargeSessionTokensForCompletedSession(appointmentId: string): Promise<{
 		charged: boolean
 		totalTokens: number
 		availableTokens: number
@@ -608,89 +646,100 @@ export class TokensService {
 		}
 
 		const computed = await this.computeSessionChargeInputs(appointmentId, row)
-		if (computed.alreadyCharged) {
+		if (computed.legacyCharged) {
 			const wallet = await this.loadWalletState(row.enpUserId)
 			return { charged: false, totalTokens: 0, ...wallet }
 		}
-
-		const { charge, participantIds, documentCount } = computed
-		if (charge.totalTokens <= 0) {
+		if (computed.debits.length === 0) {
 			return { charged: false, totalTokens: 0, ...(await this.loadWalletState(row.enpUserId)) }
 		}
 
+		const balanceUpdates = new Map<string, { availableTokens: number; tokenDebt: number }>()
+		let chargedAny = false
+		let chargedTokens = 0
+
 		try {
-			const result = await db.transaction(async tx => {
-				const [dup] = await tx
-					.select({ id: clientTokenLedger.id })
-					.from(clientTokenLedger)
-					.where(eq(clientTokenLedger.appointmentId, appointmentId))
-					.limit(1)
-				if (dup) {
-					const wallet = await this.loadWalletStateTx(tx, row.enpUserId)
-					return { charged: false, totalTokens: charge.totalTokens, ...wallet }
-				}
-
-				await this.ensureWalletTx(tx, row.enpUserId)
-				const before = await this.loadWalletStateTx(tx, row.enpUserId)
-				const applied = applySessionTokenDebit({
-					availableTokens: before.availableTokens,
-					tokenDebt: before.tokenDebt,
-					chargeTokens: charge.totalTokens,
-				})
+			await db.transaction(async tx => {
 				const now = new Date()
+				for (const debit of computed.debits) {
+					if (debit.amountTokens <= 0) continue
 
-				await tx
-					.update(clientTokenWallets)
-					.set({
+					const [dup] = await tx
+						.select({ id: clientTokenLedger.id })
+						.from(clientTokenLedger)
+						.where(
+							and(
+								eq(clientTokenLedger.appointmentId, appointmentId),
+								eq(clientTokenLedger.userId, debit.userId),
+								eq(clientTokenLedger.entryType, debit.entryType)
+							)
+						)
+						.limit(1)
+					if (dup) continue
+
+					await this.ensureWalletTx(tx, debit.userId)
+					const before = await this.loadWalletStateTx(tx, debit.userId)
+					const applied = applySessionTokenDebit({
+						availableTokens: before.availableTokens,
+						tokenDebt: before.tokenDebt,
+						chargeTokens: debit.amountTokens,
+					})
+
+					await tx
+						.update(clientTokenWallets)
+						.set({
+							availableTokens: applied.availableTokens,
+							tokenDebt: applied.tokenDebt,
+							updatedAt: now,
+						})
+						.where(eq(clientTokenWallets.userId, debit.userId))
+
+					await tx.insert(clientTokenLedger).values({
+						userId: debit.userId,
+						amountTokens: -debit.amountTokens,
+						balanceAfterTokens: applied.availableTokens,
+						entryType: debit.entryType satisfies ClientTokenLedgerEntryType,
+						appointmentId,
+						metadata: {
+							debitedFromBalance: applied.debitedFromBalance,
+							addedToDebt: applied.addedToDebt,
+							tokenDebtAfter: applied.tokenDebt,
+							documentCount:
+								debit.entryType === "session_documents" ? computed.documentCount : undefined,
+						},
+						createdAt: now,
+					})
+
+					chargedAny = true
+					chargedTokens += debit.amountTokens
+					balanceUpdates.set(debit.userId, {
 						availableTokens: applied.availableTokens,
 						tokenDebt: applied.tokenDebt,
-						updatedAt: now,
 					})
-					.where(eq(clientTokenWallets.userId, row.enpUserId))
-
-				await tx.insert(clientTokenLedger).values({
-					userId: row.enpUserId,
-					amountTokens: -charge.totalTokens,
-					balanceAfterTokens: applied.availableTokens,
-					entryType: "session_fee" satisfies ClientTokenLedgerEntryType,
-					appointmentId,
-					metadata: {
-						livenessTokens: charge.livenessTokens,
-						documentTokens: charge.documentTokens,
-						participantCount: participantIds.size,
-						participantUserIds: [...participantIds],
-						documentCount,
-						debitedFromBalance: applied.debitedFromBalance,
-						addedToDebt: applied.addedToDebt,
-						tokenDebtAfter: applied.tokenDebt,
-					},
-					createdAt: now,
-				})
-
-				return {
-					charged: true,
-					totalTokens: charge.totalTokens,
-					availableTokens: applied.availableTokens,
-					tokenDebt: applied.tokenDebt,
 				}
 			})
-
-			if (result.charged) {
-				this.emitBalance(row.enpUserId, result.availableTokens, result.tokenDebt, {
-					appointmentId,
-				})
-			}
-			return result
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			if (msg.includes("client_token_ledger_appointment_uidx") || msg.includes("unique")) {
+			if (msg.includes("client_token_ledger_appt_user_type_uidx") || msg.includes("unique")) {
 				return {
 					charged: false,
-					totalTokens: charge.totalTokens,
+					totalTokens: computed.summary.totalTokens,
 					...(await this.loadWalletState(row.enpUserId)),
 				}
 			}
 			throw e
+		}
+
+		for (const [userId, bal] of balanceUpdates) {
+			this.emitBalance(userId, bal.availableTokens, bal.tokenDebt, { appointmentId })
+		}
+
+		const enpWallet = balanceUpdates.get(row.enpUserId) ?? (await this.loadWalletState(row.enpUserId))
+		return {
+			charged: chargedAny,
+			totalTokens: chargedTokens,
+			availableTokens: enpWallet.availableTokens,
+			tokenDebt: enpWallet.tokenDebt,
 		}
 	}
 
@@ -699,54 +748,84 @@ export class TokensService {
 		row: { enpUserId: string; clientUserId: string }
 	): Promise<{
 		alreadyCharged: boolean
-		participantIds: Set<string>
-		participantCount: number
+		legacyCharged: boolean
 		documentCount: number
-		charge: { livenessTokens: number; documentTokens: number; totalTokens: number }
+		debits: SessionTokenDebit[]
+		summary: ReturnType<typeof summarizeSessionTokenDebits>
 	}> {
-		const [existing] = await db
-			.select({ id: clientTokenLedger.id })
+		const existingRows = await db
+			.select({ id: clientTokenLedger.id, entryType: clientTokenLedger.entryType })
 			.from(clientTokenLedger)
 			.where(eq(clientTokenLedger.appointmentId, appointmentId))
-			.limit(1)
+			.limit(50)
 
-		const signerRows = await db
+		const alreadyCharged =
+			existingRows.length > 0 &&
+			existingRows.some(r =>
+				[
+					"session_fee",
+					"session_liveness",
+					"session_documents",
+					"session_livekit",
+				].includes(r.entryType)
+			)
+		const legacyCharged = existingRows.some(r => r.entryType === "session_fee")
+
+		const witnessRows = await db
 			.select({
 				signerUserId: meetingSignatureRequests.signerUserId,
-				signerRole: meetingSignatureRequests.signerRole,
 			})
 			.from(meetingSignatureRequests)
 			.where(
 				and(
 					eq(meetingSignatureRequests.appointmentId, appointmentId),
 					isNotNull(meetingSignatureRequests.signerUserId),
-					inArray(meetingSignatureRequests.signerRole, ["principal", "witness", "notary"])
+					eq(meetingSignatureRequests.signerRole, "witness")
 				)
 			)
 
-		const participantIds = new Set<string>()
-		participantIds.add(row.enpUserId)
-		participantIds.add(row.clientUserId)
-		for (const s of signerRows) {
-			if (s.signerUserId) participantIds.add(s.signerUserId)
-		}
+		/** Registered guests who joined LiveKit (invite witnesses often have no signature row yet). */
+		const guestRows = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuests.sessionRoomId))
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+
+		const witnessUserIds = [
+			...new Set(
+				[
+					...witnessRows.map(s => s.signerUserId),
+					...guestRows.map(g => g.userId),
+				].filter(
+					(id): id is string =>
+						typeof id === "string" &&
+						id.trim().length > 0 &&
+						id !== row.clientUserId &&
+						id !== row.enpUserId
+				)
+			),
+		]
 
 		const [docCountRow] = await db
 			.select({ n: count() })
 			.from(appointmentDocuments)
 			.where(eq(appointmentDocuments.appointmentId, appointmentId))
 		const documentCount = Number(docCountRow?.n ?? 0)
-		const charge = computeSessionTokenCharge({
-			participantCount: participantIds.size,
+
+		const debits = buildSessionTokenDebits({
+			enpUserId: row.enpUserId,
+			clientUserId: row.clientUserId,
+			witnessUserIds,
 			documentCount,
 		})
+		const summary = summarizeSessionTokenDebits(debits)
 
 		return {
-			alreadyCharged: Boolean(existing),
-			participantIds,
-			participantCount: participantIds.size,
+			alreadyCharged,
+			legacyCharged,
 			documentCount,
-			charge,
+			debits,
+			summary,
 		}
 	}
 
@@ -841,12 +920,54 @@ export class TokensService {
 
 	private async loadBalance(userId: string): Promise<TokenBalance> {
 		const wallet = await this.loadWalletState(userId)
-		const recent = await db
+		const ledgerRows = await db
 			.select()
 			.from(clientTokenLedger)
 			.where(eq(clientTokenLedger.userId, userId))
 			.orderBy(desc(clientTokenLedger.createdAt))
-			.limit(20)
+			.limit(500)
+		const recent = ledgerRows.slice(0, 20)
+
+		const resolved = resolveOutstandingTokenDebts(
+			ledgerRows.map(row => ({
+				id: row.id,
+				entryType: row.entryType,
+				appointmentId: row.appointmentId,
+				createdAt: row.createdAt,
+				metadata: row.metadata ?? null,
+			})),
+			wallet.tokenDebt
+		)
+
+		const appointmentIds = [
+			...new Set(
+				resolved
+					.map(d => d.appointmentId)
+					.filter((id): id is string => typeof id === "string" && id.length > 0)
+			),
+		]
+		const titleById = new Map<string, string>()
+		if (appointmentIds.length > 0) {
+			const aptRows = await db
+				.select({ id: appointments.id, title: appointments.title })
+				.from(appointments)
+				.where(inArray(appointments.id, appointmentIds))
+			for (const apt of aptRows) {
+				titleById.set(apt.id, apt.title)
+			}
+		}
+
+		const outstandingDebts = resolved.map(d => ({
+			ledgerId: d.ledgerId,
+			entryType: d.entryType as TokenBalance["outstandingDebts"][number]["entryType"],
+			amountTokens: d.amountTokens,
+			originalAmountTokens: d.originalAmountTokens,
+			appointmentId: d.appointmentId,
+			appointmentTitle: d.appointmentId ? (titleById.get(d.appointmentId) ?? null) : null,
+			createdAt: d.createdAt,
+			label: outstandingDebtLabel(d.entryType),
+		}))
+
 		const [walletRow] = await db
 			.select({ updatedAt: clientTokenWallets.updatedAt })
 			.from(clientTokenWallets)
@@ -855,6 +976,7 @@ export class TokensService {
 		return {
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
+			outstandingDebts: wallet.tokenDebt > 0 ? outstandingDebts : [],
 			recentLedger: recent.map(shapeLedger),
 			updatedAt: walletRow?.updatedAt?.toISOString(),
 		}
@@ -896,15 +1018,26 @@ export class TokensService {
 	}
 
 	private async ensureWalletTx(tx: DbTx, userId: string): Promise<void> {
-		await tx
+		const inserted = await tx
 			.insert(clientTokenWallets)
 			.values({
 				userId,
-				availableTokens: 0,
+				availableTokens: TOKEN_SIGNUP_BONUS,
 				tokenDebt: 0,
 				createdAt: new Date(),
 				updatedAt: new Date(),
 			})
 			.onConflictDoNothing()
+			.returning({ userId: clientTokenWallets.userId })
+
+		if (inserted.length === 0) return
+
+		await tx.insert(clientTokenLedger).values({
+			userId,
+			amountTokens: TOKEN_SIGNUP_BONUS,
+			balanceAfterTokens: TOKEN_SIGNUP_BONUS,
+			entryType: "signup_bonus",
+			metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
+		})
 	}
 }

@@ -8,8 +8,19 @@ export const TOKEN_PHP_PER_TOKEN = 30 as const
 export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
 /** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
 export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
+/** Free tokens credited once when a new user's wallet is created. */
+export const TOKEN_SIGNUP_BONUS = 3 as const
 
-export const TokenLedgerEntryTypeEnum = z.enum(["purchase", "kyc", "session_fee", "debt_repay"])
+export const TokenLedgerEntryTypeEnum = z.enum([
+	"purchase",
+	"signup_bonus",
+	"kyc",
+	"session_fee",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"debt_repay",
+])
 
 export const TokenLedgerEntrySchema = z.object({
 	id: z.string(),
@@ -23,9 +34,23 @@ export const TokenLedgerEntrySchema = z.object({
 	createdAt: z.string(),
 })
 
+/** Still-open debt line from a session (or other) charge that exceeded available tokens. */
+export const TokenOutstandingDebtSchema = z.object({
+	ledgerId: z.string(),
+	entryType: z.union([TokenLedgerEntryTypeEnum, z.literal("unspecified")]),
+	amountTokens: z.number().int().positive(),
+	originalAmountTokens: z.number().int().positive(),
+	appointmentId: z.string().nullable().optional(),
+	appointmentTitle: z.string().nullable().optional(),
+	createdAt: z.string(),
+	label: z.string(),
+})
+
 export const TokenBalanceSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative().default(0),
+	/** Line items that make up `tokenDebt` (FIFO after purchases / debt_repay). */
+	outstandingDebts: z.array(TokenOutstandingDebtSchema).default([]),
 	recentLedger: z.array(TokenLedgerEntrySchema),
 	updatedAt: z.string().optional(),
 })
@@ -87,11 +112,12 @@ export const GetSessionTokenChargePreviewInputSchema = z.object({
 	appointmentId: z.string().min(1),
 })
 
-/** Live estimate of ENP session token debit (liveness + documents). */
+/** Live estimate of multi-payer session token charges. */
 export const SessionTokenChargePreviewSchema = z.object({
 	appointmentId: z.string(),
 	livenessTokens: z.number().int().nonnegative(),
 	documentTokens: z.number().int().nonnegative(),
+	livekitTokens: z.number().int().nonnegative().default(0),
 	totalTokens: z.number().int().nonnegative(),
 	participantCount: z.number().int().nonnegative(),
 	documentCount: z.number().int().nonnegative(),
@@ -102,6 +128,7 @@ export const SessionTokenChargePreviewSchema = z.object({
 
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>
 export type TokenLedgerEntry = z.infer<typeof TokenLedgerEntrySchema>
+export type TokenOutstandingDebt = z.infer<typeof TokenOutstandingDebtSchema>
 export type TokenListLedgerResult = z.infer<typeof TokenListLedgerResultSchema>
 export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSchema>
 export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
