@@ -51,6 +51,17 @@ export function storeTlpeCheckoutTransactionId(
 	sessionStorage.setItem(TLPE_LAST_CHECKOUT_APPOINTMENT_KEY, appointmentId)
 }
 
+/** Persist a known AltPayNet gateway id (e.g. from ?transaction_id= on return). */
+export function storeTlpeGatewayTransactionId(
+	storageKey: string,
+	transactionId: string | null | undefined
+): void {
+	if (typeof window === "undefined") return
+	const id = transactionId?.trim()
+	if (!id || !storageKey.trim()) return
+	sessionStorage.setItem(`${TLPE_CHECKOUT_STORAGE_PREFIX}${storageKey.trim()}`, id)
+}
+
 export function readStoredTlpeCheckoutTransactionId(appointmentId: string): string | undefined {
 	if (typeof window === "undefined") return undefined
 	return (

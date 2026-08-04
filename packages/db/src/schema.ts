@@ -625,6 +625,7 @@ export const paymentIntents = createTable(
 				| "ctc_request"
 				| "enb_access_request"
 				| "cancellation_fee"
+				| "token_purchase"
 				| "other"
 			>(),
 		provider: t
@@ -901,6 +902,58 @@ export const clientCancellationFeeDebts = createTable(
 	t => [
 		index("client_cancellation_fee_debts_client_status_idx").on(t.clientUserId, t.status),
 		uniqueIndex("client_cancellation_fee_debts_source_uidx").on(t.sourceAppointmentId),
+	]
+)
+
+/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱30 = 1 token). */
+export const clientTokenWallets = createTable("client_token_wallets", t => ({
+	userId: t
+		.text("user_id")
+		.primaryKey()
+		.references(() => users.id, { onDelete: "cascade" }),
+	availableTokens: t.integer("available_tokens").notNull().default(0),
+	/** Outstanding unpaid session token charges. */
+	tokenDebt: t.integer("token_debt").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export type ClientTokenLedgerEntryType = "purchase" | "kyc" | "session_fee" | "debt_repay"
+
+/** Append-only ledger for user token movements (client or ENP). */
+export const clientTokenLedger = createTable(
+	"client_token_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** Signed amount: positive = credit, negative = debit. */
+		amountTokens: t.integer("amount_tokens").notNull(),
+		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		entryType: t.text("entry_type").notNull().$type<ClientTokenLedgerEntryType>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		appointmentId: t
+			.text("appointment_id")
+			.references((): AnyPgColumn => appointments.id, { onDelete: "set null" }),
+		hypervergeTransactionId: t
+			.text("hyperverge_transaction_id")
+			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_token_ledger_user_id_idx").on(t.userId),
+		index("client_token_ledger_entry_type_idx").on(t.entryType),
+		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
+		uniqueIndex("client_token_ledger_appointment_uidx").on(t.appointmentId),
+		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
 	]
 )
 
@@ -2604,6 +2657,8 @@ export const relations = defineRelations(
 		enpWallets,
 		enpWalletLedger,
 		clientCancellationFeeDebts,
+		clientTokenWallets,
+		clientTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -2669,6 +2724,10 @@ export const relations = defineRelations(
 			enpWallet: r.one.enpWallets({
 				from: r.users.id,
 				to: r.enpWallets.userId,
+			}),
+			tokenWallet: r.one.clientTokenWallets({
+				from: r.users.id,
+				to: r.clientTokenWallets.userId,
 			}),
 			appointmentsAsClient: r.many.appointments({
 				from: r.users.id,
@@ -2929,6 +2988,30 @@ export const relations = defineRelations(
 			collectedOnAppointment: r.one.appointments({
 				from: r.clientCancellationFeeDebts.collectedOnAppointmentId,
 				to: r.appointments.id,
+			}),
+		},
+		clientTokenWallets: {
+			user: r.one.users({
+				from: r.clientTokenWallets.userId,
+				to: r.users.id,
+			}),
+		},
+		clientTokenLedger: {
+			user: r.one.users({
+				from: r.clientTokenLedger.userId,
+				to: r.users.id,
+			}),
+			paymentIntent: r.one.paymentIntents({
+				from: r.clientTokenLedger.paymentIntentId,
+				to: r.paymentIntents.id,
+			}),
+			appointment: r.one.appointments({
+				from: r.clientTokenLedger.appointmentId,
+				to: r.appointments.id,
+			}),
+			hypervergeTransaction: r.one.hypervergeTransactions({
+				from: r.clientTokenLedger.hypervergeTransactionId,
+				to: r.hypervergeTransactions.id,
 			}),
 		},
 		examVersions: {
@@ -3375,6 +3458,8 @@ export const schema = Object.assign(
 		enpWallets,
 		enpWalletLedger,
 		clientCancellationFeeDebts,
+		clientTokenWallets,
+		clientTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,

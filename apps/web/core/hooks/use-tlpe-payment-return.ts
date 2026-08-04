@@ -13,6 +13,7 @@ export function useTlpePaymentReturnRefetch(
 	const handledRef = React.useRef<string | null>(null)
 	const returnRequestId = searchParams.get("requestId")?.trim() ?? ""
 	const returnAppointmentId = searchParams.get("appointmentId")?.trim() ?? ""
+	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() ?? ""
 	const returnTransactionId =
 		searchParams.get("transaction_id")?.trim() || searchParams.get("transactionId")?.trim() || ""
 	const isPaymentReturn = searchParams.get("payment") === "return" || Boolean(returnTransactionId)
@@ -22,7 +23,7 @@ export function useTlpePaymentReturnRefetch(
 			handledRef.current = null
 			return
 		}
-		const key = `${returnPath}:${returnRequestId || returnAppointmentId || returnTransactionId}`
+		const key = `${returnPath}:${returnRequestId || returnAppointmentId || returnPaymentIntentId || returnTransactionId}`
 		if (handledRef.current === key) return
 		handledRef.current = key
 
@@ -36,6 +37,7 @@ export function useTlpePaymentReturnRefetch(
 		returnPath,
 		returnRequestId,
 		returnAppointmentId,
+		returnPaymentIntentId,
 		returnTransactionId,
 		router,
 	])

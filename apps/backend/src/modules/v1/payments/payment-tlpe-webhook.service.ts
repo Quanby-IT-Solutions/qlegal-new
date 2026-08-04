@@ -17,6 +17,7 @@ import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
@@ -29,7 +30,9 @@ export class PaymentTlpeWebhookService {
 		private readonly tlpe: TlpeService,
 		private readonly events: EventsService,
 		@Inject(forwardRef(() => WalletService))
-		private readonly wallet: WalletService
+		private readonly wallet: WalletService,
+		@Inject(forwardRef(() => TokensService))
+		private readonly tokens: TokensService
 	) {}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
@@ -143,6 +146,17 @@ export class PaymentTlpeWebhookService {
 			if (request.enpUserId !== request.requesterUserId) {
 				this.events.emitToUser(request.enpUserId, eventType, payload)
 			}
+			return
+		}
+
+		if (intent.purpose === "token_purchase") {
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.tokens.creditFromSucceededPurchase(succeededIntent)
 			return
 		}
 

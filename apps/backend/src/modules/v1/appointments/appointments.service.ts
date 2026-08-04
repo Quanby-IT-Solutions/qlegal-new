@@ -119,6 +119,7 @@ import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
+import { TokensService } from "../tokens/tokens.service"
 import { WalletService } from "../wallet/wallet.service"
 import {
 	aggregateDocumentTypeOverview,
@@ -262,6 +263,7 @@ export class AppointmentsService {
 		private readonly visaSrc: VisaSrcService,
 		private readonly paymentRefunds: PaymentRefundService,
 		private readonly wallet: WalletService,
+		private readonly tokens: TokensService,
 		@Inject(forwardRef(() => getSessionsService()))
 		private readonly sessions: SessionsService,
 		@Inject(forwardRef(() => getMeetingEnbSigningService()))
@@ -422,6 +424,7 @@ export class AppointmentsService {
 		await this.sessions.endRoomForAppointment(appointmentId)
 		await this.markQuicksignProjectsCompletedWhenMeetingEnds(appointmentId, enpUserId)
 		this.populateNotarialRegistryOnMeetingEnd(appointmentId, enpUserId, now)
+		await this.tokens.chargeEnpTokensForCompletedSession(appointmentId)
 
 		const payload = { appointmentId, status: "ended" as const }
 		this.events.emitToUser(row.clientUserId, "appointments:updated", payload)
@@ -4979,6 +4982,7 @@ export class AppointmentsService {
 				if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 				const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 				if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+				await this.tokens.assertNoTokenDebt(ctx.userId)
 
 				const { notarialFeePhp, breakdown } = await this.resolveMeetingPaymentFees(id)
 				const outstandingPhp = await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
@@ -5093,6 +5097,7 @@ export class AppointmentsService {
 			if (row.kind !== "commission_hearing") {
 				await this.markQuicksignProjectsCompletedWhenMeetingEnds(id, row.enpUserId)
 				this.populateNotarialRegistryOnMeetingEnd(id, row.enpUserId, now)
+				await this.tokens.chargeEnpTokensForCompletedSession(id)
 			}
 			/** Cash settlement at end of meeting — collect deferred cancellation fees. */
 			if (row.bookingPaymentMethod === "cash") {

@@ -27,6 +27,7 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 const STEP_ORDER = [
 	"profile",
@@ -75,7 +76,8 @@ export class OnboardingService {
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
-		private readonly hypervergeKycLogs: HypervergeKycLogsService
+		private readonly hypervergeKycLogs: HypervergeKycLogsService,
+		private readonly tokens: TokensService
 	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
@@ -203,17 +205,33 @@ export class OnboardingService {
 			})
 		}
 
+		/** Pre-check before calling HyperVerge so we do not leave unpaid identity attempts. */
+		if (workflow === "onboarding") {
+			await this.tokens.assertMinimumAvailableTokens(userId, 1)
+		}
+
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
 		const now = new Date()
 
-		await db.insert(hypervergeTransactions).values({
-			userId,
-			hvTransactionId: attempt.transactionId,
-			status: "started",
-			rawResponseJson: { workflowKind: workflow, workflowId: attempt.workflowId },
-			createdAt: now,
-			updatedAt: now,
-		})
+		const [txn] = await db
+			.insert(hypervergeTransactions)
+			.values({
+				userId,
+				hvTransactionId: attempt.transactionId,
+				status: "started",
+				rawResponseJson: { workflowKind: workflow, workflowId: attempt.workflowId },
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning({ id: hypervergeTransactions.id })
+
+		/** Identity KYC (onboarding workflow): 1 token, charged even if later fail. */
+		if (workflow === "onboarding" && txn?.id) {
+			await this.tokens.chargeKycToken({
+				userId,
+				hypervergeTransactionId: txn.id,
+			})
+		}
 
 		return {
 			transactionId: attempt.transactionId,

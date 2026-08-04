@@ -84,6 +84,7 @@ import {
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 import { env } from "@/env"
 
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
@@ -506,6 +507,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
+			<ClientTokenBalanceBanner role={profile.role} />
+
 			{latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
@@ -777,6 +780,8 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
+
+			<ClientTokenBalanceBanner role={profile.role} />
 
 			<ClientActivityBento
 				profile={profile}
