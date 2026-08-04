@@ -71,9 +71,16 @@ export function TrustedBy() {
 				</h2>
 			</div>
 
-			<div className="relative mt-8">
-				<div className="from-muted/20 pointer-events-none absolute inset-y-0 left-0 z-10 w-12 bg-linear-to-r to-transparent sm:w-20" />
-				<div className="from-muted/20 pointer-events-none absolute inset-y-0 right-0 z-10 w-12 bg-linear-to-l to-transparent sm:w-20" />
+			{/* Static wrap for reduced-motion — no clipped marquee strip */}
+			<div className="mx-auto mt-8 hidden max-w-7xl flex-wrap justify-center gap-3 px-4 motion-reduce:flex sm:gap-4 sm:px-6 lg:px-8">
+				{partners.map(partner => (
+					<PartnerCard key={partner.name} partner={partner} />
+				))}
+			</div>
+
+			<div className="relative mt-8 overflow-hidden motion-reduce:hidden">
+				<div className="from-background pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-linear-to-r to-transparent sm:w-24 md:w-32" />
+				<div className="from-background pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-linear-to-l to-transparent sm:w-24 md:w-32" />
 
 				<div className="partner-marquee-track flex w-max gap-3 sm:gap-4">
 					{loop.map((partner, index) => (

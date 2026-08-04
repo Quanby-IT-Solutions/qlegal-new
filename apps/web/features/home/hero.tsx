@@ -76,15 +76,7 @@ export function Hero({
 	homeHref?: LandingHomeHref
 }) {
 	return (
-		<section
-			className={cn(
-				"relative isolate flex flex-col justify-center overflow-hidden pt-20 pb-12",
-				"min-h-dvh",
-				/* Tablet landscape: don’t force full viewport height when chrome eats space */
-				"md:landscape:min-h-0 md:landscape:py-16",
-				"lg:min-h-dvh lg:py-0 lg:pt-20 lg:pb-12"
-			)}
-		>
+		<section className="relative isolate flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-12">
 			{/* Atmosphere + grid — same stack in light and dark (only --grid-line / --background flip) */}
 			<div
 				className="pointer-events-none absolute inset-0 opacity-[0.55]"
@@ -96,26 +88,17 @@ export function Hero({
 			/>
 			<div className="via-background pointer-events-none absolute inset-0 bg-linear-to-br from-[var(--brand-royal)]/15 to-[var(--brand-navy)]/10" />
 
-			<div
-				className={cn(
-					"relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6",
-					/* Portrait tablet: stacked, readable column */
-					"max-lg:portrait:max-w-3xl max-lg:portrait:gap-8",
-					/* Landscape tablet: side-by-side without waiting for lg */
-					"md:landscape:grid-cols-[1fr_0.9fr] md:landscape:gap-8 md:landscape:px-8",
-					/* Desktop */
-					"lg:grid-cols-[1fr_0.8fr] lg:gap-12 lg:px-8"
-				)}
-			>
+			{/*
+			 * Phone: copy only, centered.
+			 * Tablet (md–lg): copy + orbit stacked.
+			 * Desktop (lg+): side-by-side — no landscape variants that also hit monitors.
+			 */}
+			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-8 lg:px-8 xl:gap-12">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className={cn(
-						"max-w-3xl text-center",
-						"md:landscape:text-left",
-						"lg:text-left"
-					)}
+					className="mx-auto w-full max-w-2xl text-center lg:mx-0 lg:max-w-xl lg:justify-self-start lg:text-left xl:max-w-2xl"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -139,34 +122,22 @@ export function Hero({
 						</div>
 					)}
 
-					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl md:landscape:text-5xl lg:text-7xl">
+					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">
 						<span className="bg-linear-to-r from-[var(--brand-navy)] to-[var(--brand-royal)] bg-clip-text text-transparent dark:from-[var(--brand-royal-soft)] dark:to-white">
 							Notario
 						</span>
 						<span className="text-[var(--brand-red)]">PH</span>
 					</h1>
-					<p className="text-foreground mt-4 text-xl font-medium tracking-tight sm:text-2xl md:landscape:text-xl lg:text-3xl">
+					<p className="text-foreground mt-4 text-xl font-medium tracking-tight sm:text-2xl lg:text-2xl xl:text-3xl">
 						Electronic notarization for the Philippines
 					</p>
 
-					<p
-						className={cn(
-							"text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg",
-							"md:landscape:mx-0",
-							"lg:mx-0"
-						)}
-					>
+					<p className="text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
 						Online appointments, document signing, notarial registers, and compliance workflows —
 						built for ENPs and the people they serve.
 					</p>
 
-					<div
-						className={cn(
-							"mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center",
-							"md:landscape:justify-start",
-							"lg:justify-start"
-						)}
-					>
+					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}
@@ -196,15 +167,7 @@ export function Hero({
 						)}
 					</div>
 
-					{/* 2×2 grid avoids the orphan wrap at tablet widths */}
-					<div
-						className={cn(
-							"text-muted-foreground mt-8 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2",
-							"max-lg:portrait:mx-auto max-lg:portrait:max-w-md",
-							"md:landscape:mx-0 md:landscape:max-w-xl",
-							"lg:mx-0 lg:max-w-xl"
-						)}
-					>
+					<div className="text-muted-foreground mx-auto mt-8 grid max-w-md grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:mx-0 lg:max-w-xl">
 						{proofPoints.map(point => (
 							<div key={point} className="flex items-center gap-2 text-left">
 								<HugeiconsIcon
@@ -218,24 +181,22 @@ export function Hero({
 					</div>
 				</MotionEffect>
 
-				{/* Orbit: visible on tablet+ (portrait below copy, landscape beside it) */}
+				{/* Tablet: under copy. Desktop: beside copy. */}
 				<motion.div
 					initial={{ opacity: 0, scale: 0.94 }}
 					animate={{ opacity: 1, scale: 1 }}
 					transition={{ duration: 0.7, delay: 0.1 }}
 					className={cn(
-						"relative mx-auto flex aspect-square w-full items-center justify-center",
-						/* Phones: copy-only. Tablet+: show orbit (under copy in portrait, beside in landscape). */
+						"relative mx-auto flex aspect-square w-full max-w-[360px] items-center justify-center",
 						"hidden md:flex",
-						"[--orbit-r:10rem] max-w-[340px]",
-						"md:landscape:[--orbit-r:10.5rem] md:landscape:max-w-[360px]",
-						"lg:[--orbit-r:13rem] lg:max-w-[520px]",
-						"max-lg:portrait:mt-2"
+						"[--orbit-r:10rem]",
+						"lg:max-w-[440px] lg:justify-self-end lg:[--orbit-r:11.5rem]",
+						"xl:max-w-[500px] xl:[--orbit-r:12.5rem]"
 					)}
 				>
-					<div className="border-primary/25 absolute inset-[12%] rounded-full border sm:inset-8 dark:border-[var(--brand-gold)]/45" />
-					<div className="border-primary/35 absolute inset-[22%] rounded-full border sm:inset-20 dark:border-[var(--brand-gold)]/60" />
-					<div className="relative z-10 flex size-36 items-center justify-center overflow-hidden sm:size-40 md:size-44 lg:size-56">
+					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />
+					<div className="border-primary/35 absolute inset-16 rounded-full border lg:inset-20 dark:border-[var(--brand-gold)]/60" />
+					<div className="relative z-10 flex size-40 items-center justify-center overflow-hidden lg:size-48 xl:size-56">
 						<NotarioPhLogo
 							href={null}
 							size="hero"
@@ -248,7 +209,7 @@ export function Hero({
 							<motion.div
 								key={item.label}
 								className={cn(
-									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium shadow-lg backdrop-blur sm:gap-2 sm:px-3 sm:py-1.5 sm:text-sm lg:px-4 lg:py-2",
+									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium shadow-lg backdrop-blur sm:gap-2 sm:px-3 sm:text-sm lg:px-3.5 lg:py-2",
 									item.className
 								)}
 								initial={{ transform: orbitTransform(item.angle) }}
