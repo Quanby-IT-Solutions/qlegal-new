@@ -1,6 +1,7 @@
 "use client"
 
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import {
 	Certificate01Icon,
@@ -116,10 +117,34 @@ export function Hero({
 							</div>
 						</div>
 					) : (
-						<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
-							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
-							Supreme Court-compliant · DICT National PKI
-						</div>
+						<a
+							href="https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"
+							target="_blank"
+							rel="noopener noreferrer"
+							className="bg-background/80 hover:border-primary/40 mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border py-2.5 pr-4 pl-2.5 text-sm font-medium shadow-sm backdrop-blur transition-colors sm:text-base"
+						>
+							<span className="flex shrink-0 items-center gap-1.5">
+								<Image
+									src="/partners/sc-ens-seal.png?v=4"
+									alt="Supreme Court Electronic Notary Services seal"
+									width={44}
+									height={44}
+									className="size-11 object-contain"
+									priority
+									unoptimized
+								/>
+								<Image
+									src="/partners/sc-seal.png?v=4"
+									alt="Supreme Court of the Philippines seal"
+									width={44}
+									height={44}
+									className="size-11 object-contain"
+									priority
+									unoptimized
+								/>
+							</span>
+							<span className="text-left leading-snug">Supreme Court accredited ENF</span>
+						</a>
 					)}
 
 					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">

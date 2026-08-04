@@ -26,8 +26,9 @@ function PostLoginRedirectSync() {
  * Shared login/register shell mounted in the auth route layout so tab switches
  * between /login and /register do not remount the page and replay entrance animations.
  *
- * Also watches the session so a login completed in another tab cannot leave this
- * tab on the guest form (where a second sign-in would replace the session).
+ * If a session appears (e.g. login completed in another tab), leave the guest form
+ * so a second sign-in cannot replace that session. Submit paths also re-check via
+ * `ensureGuestAuthOrNavigate`.
  */
 export function AuthRoutesShell() {
 	const pathname = usePathname()
@@ -35,25 +36,13 @@ export function AuthRoutesShell() {
 	const searchParams = useSearchParams()
 	const mode = pathname === "/register" ? "register" : "login"
 	const postAuthRedirectPath = readPostLoginRedirectFromQuery(searchParams)
-	const { data: session, isPending, refetch } = authClient.useSession()
+	const { data: session, isPending } = authClient.useSession()
 	const redirectedRef = React.useRef(false)
+	const initialSessionResolvedRef = React.useRef(false)
 
-	React.useEffect(() => {
-		const syncSession = () => {
-			void refetch()
-		}
-		const onVisibility = () => {
-			if (document.visibilityState === "visible") syncSession()
-		}
-		window.addEventListener("focus", syncSession)
-		document.addEventListener("visibilitychange", onVisibility)
-		const intervalId = window.setInterval(syncSession, 4_000)
-		return () => {
-			window.removeEventListener("focus", syncSession)
-			document.removeEventListener("visibilitychange", onVisibility)
-			window.clearInterval(intervalId)
-		}
-	}, [refetch])
+	if (!isPending) {
+		initialSessionResolvedRef.current = true
+	}
 
 	React.useEffect(() => {
 		if (isPending || !session?.user || redirectedRef.current) return
@@ -61,7 +50,13 @@ export function AuthRoutesShell() {
 		void navigateAfterAuth(router, postAuthRedirectPath)
 	}, [isPending, postAuthRedirectPath, router, session?.user])
 
-	if (isPending || session?.user) {
+	// Only blank during the first session check — never on focus/refetch, or Alt-Tab
+	// unmounts the form and looks like a full refresh.
+	if (!initialSessionResolvedRef.current && isPending) {
+		return null
+	}
+
+	if (session?.user) {
 		return null
 	}
 

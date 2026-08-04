@@ -34,7 +34,10 @@ const footerGroups = [
 	},
 	{
 		label: "Contact",
-		items: [{ title: "hr@quanbyit.com", href: "mailto:hr@quanbyit.com" }],
+		items: [
+			{ title: "inquiries@quanbyit.com", href: "mailto:inquiries@quanbyit.com" },
+			{ title: "Contact section", href: "/#contact" },
+		],
 	},
 ]
 
