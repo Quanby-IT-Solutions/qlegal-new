@@ -38,9 +38,6 @@ import {
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
-import { prepareReviewQuicksignSession } from "@/features/document-review/lib/launch-review-quicksign"
-import { EnpIenSessionApprovedCard } from "@/features/guided-tours/components/enp-ien-session-approved-card"
 import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { env } from "@/env"
@@ -122,7 +119,6 @@ export function AppointmentsContent() {
 		limit: isCalendarLayout ? 100 : APPOINTMENTS_PAGE_SIZE,
 		status: isClientView ? undefined : listStatus,
 	})
-	const reviewsQuery = useDocumentReviewRequestsQuery()
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
@@ -248,31 +244,6 @@ export function AppointmentsContent() {
 		router.push(`/appointments/${id}/lobby` as Route)
 	}
 
-	async function handleOpenIenSession(appointmentId: string) {
-		if (commissionBlocked) {
-			openCommissionGate("join")
-			return
-		}
-		const review = (reviewsQuery.data ?? []).find(
-			r =>
-				(r.quoteAppointmentId === appointmentId || r.approvedAppointmentId === appointmentId) &&
-				r.status === "approved" &&
-				r.approvedPath === "quicksign" &&
-				Boolean(r.activeQuicksignProjectId) &&
-				r.notarizationComplete !== true
-		)
-		if (!review) {
-			toast.error("QuickSign is not ready for this session yet.")
-			return
-		}
-		try {
-			await prepareReviewQuicksignSession(review)
-			router.push("/quicksign" as Route)
-		} catch (e) {
-			toast.error(e instanceof Error ? e.message : "Could not open QuickSign")
-		}
-	}
-
 	function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
 		if (!cancelTarget) return
 		const cancelledId = cancelTarget
@@ -371,7 +342,6 @@ export function AppointmentsContent() {
 					Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 				</p>
 			)}
-			{!isClientView ? <EnpIenSessionApprovedCard cta="open-session" /> : null}
 			<Tabs
 				value={activeTab}
 				onValueChange={v => {
@@ -420,7 +390,6 @@ export function AppointmentsContent() {
 							onSendQuote={handleSendQuote}
 							onCancel={handleCancelRequest}
 							onJoinLobby={handleJoinLobby}
-							onOpenIenSession={id => void handleOpenIenSession(id)}
 							kycVerified={kycVerified}
 							commissionBlocked={commissionBlocked}
 						/>
@@ -434,7 +403,6 @@ export function AppointmentsContent() {
 									onSendQuote={handleSendQuote}
 									onCancel={handleCancelRequest}
 									onJoinLobby={handleJoinLobby}
-									onOpenIenSession={id => void handleOpenIenSession(id)}
 									kycVerified={kycVerified}
 									commissionBlocked={commissionBlocked}
 								/>

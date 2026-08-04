@@ -8,11 +8,18 @@ import "./env"
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
 const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
 
+/** Monorepo root (pnpm-lock.yaml / workspace packages). Required so Turbopack does not
+ *  mis-infer `apps/web/app` as the project directory. */
+const monorepoRoot = path.resolve(import.meta.dirname, "../..")
+
 /** @type {import("next").NextConfig} */
 const config: NextConfig = {
 	typedRoutes: true,
 	output: "standalone",
-	outputFileTracingRoot: path.resolve(import.meta.dirname, "../../"),
+	outputFileTracingRoot: monorepoRoot,
+	turbopack: {
+		root: monorepoRoot,
+	},
 
 	/**
 	 * Proxy `/api/*` and `/socket.io/*` through Next so the browser stays same-origin (`:3001`).

@@ -146,7 +146,7 @@ export function ClientSavedPaymentCreditBanner({
 					className={cn(
 						"relative isolate w-full max-w-[22rem] shrink-0 overflow-hidden rounded-2xl",
 						"aspect-[1.586/1] text-white shadow-lg",
-						"bg-[linear-gradient(145deg,#3a015c_0%,#4a0173_42%,#8b30ec_100%)]",
+						"bg-[linear-gradient(145deg,#021a4a_0%,#0346b4_48%,#5b8dff_100%)]",
 						"transition-transform duration-300 ease-out hover:-translate-y-0.5 hover:shadow-xl"
 					)}
 				>
@@ -156,7 +156,7 @@ export function ClientSavedPaymentCreditBanner({
 					/>
 					<div
 						aria-hidden
-						className="pointer-events-none absolute -bottom-20 -left-8 size-40 rounded-full bg-fuchsia-400/20 blur-3xl"
+						className="pointer-events-none absolute -bottom-20 -left-8 size-40 rounded-full bg-[#f3b11c]/20 blur-3xl"
 					/>
 					<div
 						aria-hidden
@@ -171,7 +171,7 @@ export function ClientSavedPaymentCreditBanner({
 						<div className="flex items-start justify-between gap-3">
 							<div>
 								<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
-									QLegal
+									NotarioPH
 								</p>
 								<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
 							</div>
@@ -200,7 +200,7 @@ export function ClientSavedPaymentCreditBanner({
 				<div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
 					<div className="space-y-1.5">
 						<h2 className="font-poppins text-foreground text-base font-semibold tracking-tight">
-							Your QLegal Wallet
+							Your NotarioPH Wallet
 						</h2>
 						<p className="text-muted-foreground text-sm leading-relaxed">
 							Use this balance on your next notarization quote, or request a refund to your original

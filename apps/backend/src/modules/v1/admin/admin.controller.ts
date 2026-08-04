@@ -161,6 +161,14 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.listTokenTransactions)
+	async listTokenTransactions() {
+		return implement(v1.admin.listTokenTransactions).handler(async ({ input }) => {
+			return this.service.listTokenTransactions(input)
+		})
+	}
+
 	@Implement(v1.admin.markPaymentPaid)
 	async markPaymentPaid(@Session() session: UserSession) {
 		return implement(v1.admin.markPaymentPaid).handler(async ({ input }) => {
@@ -211,6 +219,53 @@ export class AdminController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Sub-Organizations")
 			return this.service.listSubOrgs()
+		})
+	}
+
+	@Implement(v1.admin.doconchainParentOrg)
+	async doconchainParentOrg(@Req() req: Request) {
+		return implement(v1.admin.doconchainParentOrg).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return { organization: null, credits: null, error: null }
+			}
+			applyCommonScenario(scenario, "DocOnChain parent organization")
+			return this.service.getDoconchainParentOrg()
+		})
+	}
+
+	@Implement(v1.admin.listDoconchainSubOrgs)
+	async listDoconchainSubOrgs(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgs).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organizations")
+			return this.service.listDoconchainSubOrgs()
+		})
+	}
+
+	@Implement(v1.admin.listDoconchainSubOrgTypes)
+	async listDoconchainSubOrgTypes(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgTypes).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organization types")
+			return this.service.listDoconchainSubOrgTypes()
+		})
+	}
+
+	@Implement(v1.admin.createDoconchainSubOrg)
+	async createDoconchainSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.createDoconchainSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.createDoconchainSubOrg(input, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to create DocOnChain sub-organization"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
 		})
 	}
 

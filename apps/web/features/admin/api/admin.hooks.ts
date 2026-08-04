@@ -1,6 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminDoconchainParentOrg,
+	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgType,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminUser,
@@ -156,6 +159,115 @@ export function useAdminSubOrgsQuery() {
 		...api.admin.listSubOrgs.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminDoconchainParentOrgQuery() {
+	return useQuery<AdminDoconchainParentOrg>({
+		...api.admin.doconchainParentOrg.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminDoconchainSubOrgsQuery() {
+	return useQuery<AdminDoconchainSubOrg[]>({
+		...api.admin.listDoconchainSubOrgs.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminDoconchainSubOrgTypesQuery() {
+	return useQuery<AdminDoconchainSubOrgType[]>({
+		...api.admin.listDoconchainSubOrgTypes.queryOptions({
+			staleTime: 5 * 60 * 1000,
+		}),
+	})
+}
+
+type AdminDoconchainSubOrgCreateInput = {
+	name: string
+	address: string
+	subOrganizationTypeName: string
+	photo?: { filename: string; contentType: string; base64: string }
+}
+
+export function useCreateAdminDoconchainSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainSubOrgCreateInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createDoconchainSubOrg: (
+							input: AdminDoconchainSubOrgCreateInput
+						) => Promise<AdminDoconchainSubOrg>
+					}
+				}
+			).admin.createDoconchainSubOrg(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listDoconchainSubOrgs.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.doconchainParentOrg.key() }),
+			])
+		},
+	})
+}
+
+type AdminSubOrgCreateInput = {
+	ownerUserId: string
+	name: string
+	kind: "personal" | "firm"
+}
+
+type AdminSubOrgUpdateInput = {
+	id: string
+	name?: string
+}
+
+export function useCreateAdminSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSubOrgCreateInput) =>
+			(
+				orpcClient as {
+					admin: { createSubOrg: (input: AdminSubOrgCreateInput) => Promise<SubOrg> }
+				}
+			).admin.createSubOrg(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
+	})
+}
+
+export function useUpdateAdminSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSubOrgUpdateInput) =>
+			(
+				orpcClient as {
+					admin: { updateSubOrg: (input: AdminSubOrgUpdateInput) => Promise<SubOrg> }
+				}
+			).admin.updateSubOrg(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
+	})
+}
+
+export function useSoftDeleteAdminSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (id: string) =>
+			(
+				orpcClient as {
+					admin: { softDeleteSubOrg: (input: { id: string }) => Promise<{ ok: true }> }
+				}
+			).admin.softDeleteSubOrg({ id }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+		},
 	})
 }
 

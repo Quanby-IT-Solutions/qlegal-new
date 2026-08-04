@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import type { Route } from "next"
-import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -77,7 +75,6 @@ import { StepUpload } from "./step-upload"
 const api = orpc as any
 
 export function QuickSignContent() {
-	const router = useRouter()
 	const queryClient = useQueryClient()
 	const [state, setState] = React.useState<QuickSignState>(createInitialQuickSignState)
 	const [sessionReady, setSessionReady] = React.useState(false)
@@ -581,12 +578,6 @@ export function QuickSignContent() {
 		})
 	}
 
-	function handleLeaveIenSession() {
-		clearPersistedQuicksignSession()
-		clearReviewQuicksignBootstrap()
-		router.push("/appointments?tab=sessions" as Route)
-	}
-
 	function handleStartNewQuicksign() {
 		handleStartAnother()
 		toast.info("QuickSign reset. Upload a new document to begin.")
@@ -873,10 +864,8 @@ export function QuickSignContent() {
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
 						onBack={
-							state.ienFromReview
-								? liveIenPlotPanel
-									? handleLeaveIenSession
-									: () => patch({ step: "assign_signer", error: null, errorCode: null })
+							state.ienFromReview && !liveIenPlotPanel
+								? () => patch({ step: "assign_signer", error: null, errorCode: null })
 								: undefined
 						}
 						onStartAnother={handleStartAnother}

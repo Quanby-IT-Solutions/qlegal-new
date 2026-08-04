@@ -368,9 +368,7 @@ export function DocumentReviewQuoteDialog({
 										{ id: request.id, paymentMethod: "cash" },
 										{
 											onSuccess: () => {
-												toast.success(
-													"Quote accepted — pay your notary in person at the session"
-												)
+												toast.success("Quote accepted — pay your notary in person at the session")
 												onOpenChange(false)
 												onResponded?.()
 											},

@@ -1,12 +1,19 @@
 import { getPeerName, type Conversation } from "@/features/messages/api/messages.hooks"
 
-export const QUANBY_LEGAL_SENDER_NAME = "Quanby Legal"
+/** Historical + white-label system sender names used for detection. */
+const SYSTEM_SENDER_NAMES = new Set(["Quanby Legal", "NotarioPH", "qLegal", "QLegal"])
+
+export const QUANBY_LEGAL_SENDER_NAME = "NotarioPH"
 
 export function isQuanbyLegalConversation(
 	conversation: Conversation,
 	currentUserId: string
 ): boolean {
-	return getPeerName(conversation, currentUserId) === QUANBY_LEGAL_SENDER_NAME
+	return SYSTEM_SENDER_NAMES.has(getPeerName(conversation, currentUserId))
+}
+
+export function systemSenderDisplayName(name: string): string {
+	return SYSTEM_SENDER_NAMES.has(name) ? "NotarioPH" : name
 }
 
 const PASSWORD_LABEL = "Document password:"

@@ -89,7 +89,6 @@ export function NotarizationHubContent() {
 		if (!isEnp) return
 		return registerSessionDemoHandlers({
 			switchToReviewsTab: () => setEnpActiveTab("reviews"),
-			switchToSessionsTab: () => setEnpActiveTab("sessions"),
 			navigateToQuicksign: () => router.push("/quicksign"),
 			navigateToAppointments: () => {
 				setEnpActiveTab("reviews")
@@ -128,7 +127,7 @@ export function NotarizationHubContent() {
 					</TabsTrigger>
 				</TabsList>
 				<EnpAppointmentsGuidesMenu
-					onIenSessionStart={() => setEnpActiveTab("sessions")}
+					onIenSessionStart={() => setEnpActiveTab("reviews")}
 					onRenSessionStart={() => setEnpActiveTab("sessions")}
 				/>
 			</div>

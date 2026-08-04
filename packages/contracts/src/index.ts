@@ -52,11 +52,7 @@ export type {
 	LegalTemplateDraft,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
-export {
-	LEGAL_TEMPLATE_FIELD_LIMIT,
-	LegalTemplateRenderRequestSchema,
-	TemplateIdSchema,
-} from "./modules/v1/legal-templates/legal-templates.schema.js"
+export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
@@ -242,8 +238,15 @@ export type {
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
+	AdminDoconchainParentOrg,
+	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgType,
+	AdminListTokenTransactionsInput,
+	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminTokenTransaction,
+	AdminTokenTransactionFilter,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {
@@ -417,3 +420,26 @@ export type {
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
+export {
+	CreateTokenPurchaseInputSchema,
+	CreateTokenPurchaseResultSchema,
+	SessionTokenChargePreviewSchema,
+	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_MAX_PHP,
+	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_SIGNUP_BONUS,
+	TokenBalanceSchema,
+	TokenListLedgerResultSchema,
+	TokenOutstandingDebtSchema,
+	TokenPurchaseStatusSchema,
+} from "./modules/v1/tokens/tokens.schema.js"
+export type {
+	CreateTokenPurchaseInput,
+	CreateTokenPurchaseResult,
+	SessionTokenChargePreview,
+	TokenBalance,
+	TokenLedgerEntry,
+	TokenListLedgerResult,
+	TokenOutstandingDebt,
+	TokenPurchaseStatus,
+} from "./modules/v1/tokens/tokens.schema.js"
