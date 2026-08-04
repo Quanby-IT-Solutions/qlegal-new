@@ -156,9 +156,7 @@ export function useTokenPurchaseStatusQuery(
 			return unpaidTlpePaymentPollMs(data)
 		},
 		queryFn: async () =>
-			tokensApi().getPurchaseStatus(
-				tokenPurchaseStatusRequest(id)
-			) as Promise<TokenPurchaseStatus>,
+			tokensApi().getPurchaseStatus(tokenPurchaseStatusRequest(id)) as Promise<TokenPurchaseStatus>,
 	})
 }
 
@@ -180,9 +178,7 @@ export function useTokenPurchaseReturnFromAltPayNet(handlers?: {
 	const syncFromReturn = React.useCallback(async () => {
 		const params = new URLSearchParams(window.location.search)
 		const intentId =
-			params.get("paymentIntentId")?.trim() ||
-			readStoredLastTokenPurchaseIntentId() ||
-			""
+			params.get("paymentIntentId")?.trim() || readStoredLastTokenPurchaseIntentId() || ""
 		if (!intentId) {
 			await queryClient.invalidateQueries({ queryKey: ["tokens"] })
 			return

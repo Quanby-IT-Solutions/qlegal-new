@@ -9,12 +9,7 @@ export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
 /** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
 export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
 
-export const TokenLedgerEntryTypeEnum = z.enum([
-	"purchase",
-	"kyc",
-	"session_fee",
-	"debt_repay",
-])
+export const TokenLedgerEntryTypeEnum = z.enum(["purchase", "kyc", "session_fee", "debt_repay"])
 
 export const TokenLedgerEntrySchema = z.object({
 	id: z.string(),

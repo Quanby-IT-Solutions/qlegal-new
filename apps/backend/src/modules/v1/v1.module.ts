@@ -33,9 +33,9 @@ import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
+import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
 import { WalletModule } from "./wallet/wallet.module"
-import { TokensModule } from "./tokens/tokens.module"
 
 @Module({
 	imports: [

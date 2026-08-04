@@ -1,7 +1,7 @@
 "use client"
 
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 
 import type { UserProfile } from "@repo/contracts"
 
@@ -54,7 +54,7 @@ export function ClientTokenBalanceBanner({
 					<span className="text-muted-foreground text-sm font-normal">available</span>
 				</p>
 				{tokenDebt > 0 ? (
-					<p className="text-amber-800 text-xs dark:text-amber-200">
+					<p className="text-xs text-amber-800 dark:text-amber-200">
 						Outstanding debt: {tokenDebt.toLocaleString("en-PH")} token
 						{tokenDebt === 1 ? "" : "s"} — clear before starting a session.
 					</p>

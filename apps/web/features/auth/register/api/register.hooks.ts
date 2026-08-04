@@ -6,10 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
-import {
-	ensureGuestAuthOrNavigate,
-	navigateToMfa,
-} from "@/features/auth/lib/navigate-after-auth"
+import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 
 import type { Register } from "./register.schema"
 

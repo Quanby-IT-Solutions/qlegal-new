@@ -98,7 +98,7 @@ function ContactCardLink({ card, index }: { card: ContactCard; index: number }) 
 					"group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[color-mix(in_srgb,var(--brand-royal)_18%,transparent)]",
 					"bg-background/95 p-6 shadow-[0_10px_30px_-18px_color-mix(in_srgb,var(--brand-royal)_45%,transparent)]",
 					"transition-[border-color,box-shadow,transform] duration-200",
-					"hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-[0_18px_40px_-20px_color-mix(in_srgb,var(--brand-royal)_55%,transparent)]",
+					"hover:border-primary/45 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-20px_color-mix(in_srgb,var(--brand-royal)_55%,transparent)]",
 					"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 				)}
 			>

@@ -19,6 +19,7 @@ import {
 	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -27,7 +28,6 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 const STEP_ORDER = [
 	"profile",
