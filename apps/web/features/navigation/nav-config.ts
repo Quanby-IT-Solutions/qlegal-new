@@ -86,6 +86,12 @@ export const adminNavItems: NavItem[] = [
 	},
 	{ label: "Reports", href: "/admin/payments" as Route },
 	{
+		label: "Token transactions",
+		shortLabel: "Tokens",
+		href: "/admin/token-transactions" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Cancellation Analysis",
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,

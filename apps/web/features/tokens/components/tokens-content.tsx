@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowDown01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useSearchParams } from "next/navigation"
@@ -10,17 +10,12 @@ import {
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
-	type TokenLedgerEntry,
+	TOKEN_SIGNUP_BONUS,
 	type TokenPurchaseStatus,
 } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "@/core/components/ui/collapsible"
 import {
 	Dialog,
 	DialogContent,
@@ -67,24 +62,6 @@ function formatPhp(n: number): string {
 	return `₱${n.toLocaleString("en-PH")}`
 }
 
-function ledgerLabel(entry: TokenLedgerEntry): string {
-	if (entry.entryType === "purchase") return "Token purchase"
-	if (entry.entryType === "kyc") return "Identity verification (KYC)"
-	if (entry.entryType === "debt_repay") return "Debt repayment"
-	if (entry.entryType === "session_fee") {
-		const meta = entry.metadata
-		const liveness =
-			meta && typeof meta.livenessTokens === "number" ? meta.livenessTokens : null
-		const docs =
-			meta && typeof meta.documentTokens === "number" ? meta.documentTokens : null
-		if (liveness !== null && docs !== null) {
-			return `Session fee · ${liveness} liveness + ${docs} document${docs === 1 ? "" : "s"}`
-		}
-		return "Session fee"
-	}
-	return entry.entryType
-}
-
 function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
@@ -113,7 +90,7 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 }
 
 /** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. */
-export function TokensContent() {
+export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
 	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() || ""
@@ -377,7 +354,7 @@ export function TokensContent() {
 
 	const availableTokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
-	const recentLedger = balanceQ.data?.recentLedger ?? []
+	const outstandingDebts = balanceQ.data?.outstandingDebts ?? []
 	const brandsErrorMessage = brandsQ.isError
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
@@ -392,81 +369,120 @@ export function TokensContent() {
 				)}
 			>
 				<div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-					<div>
+					<div className="min-w-0 flex-1">
 						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 							Tokens
 						</p>
 						<p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight">
 							{balanceQ.isLoading ? "…" : formatTokens(availableTokens)}
 						</p>
-						<p className="text-muted-foreground mt-1 text-sm">
-							Use tokens for identity verification and ENP session charges. ₱
-							{TOKEN_PHP_PER_TOKEN} = 1 token.
-						</p>
+						<ul className="text-muted-foreground mt-3 list-disc space-y-1.5 pl-4 text-sm leading-relaxed">
+							<li>
+								New accounts start with{" "}
+								<span className="text-foreground font-medium">
+									{TOKEN_SIGNUP_BONUS} free tokens
+								</span>
+								.
+							</li>
+							{role === "client" ? (
+								<>
+									<li>
+										When a session ends, you are charged{" "}
+										<span className="text-foreground font-medium">1 liveness</span> and{" "}
+										<span className="text-foreground font-medium">1 LiveKit</span> token, plus{" "}
+										<span className="text-foreground font-medium">1 token per notarized document</span>
+										.
+									</li>
+									<li>
+										1 token is also deducted when you start{" "}
+										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
+										in your profile.
+									</li>
+									<li>
+										Purchases credit your balance; if you have debt, purchases repay debt first.
+									</li>
+								</>
+							) : role === "enp" ? (
+								<>
+									<li>
+										When a session ends, you are charged{" "}
+										<span className="text-foreground font-medium">1 liveness</span> and{" "}
+										<span className="text-foreground font-medium">1 LiveKit</span> token.
+									</li>
+									<li>
+										Shortfall becomes{" "}
+										<span className="text-foreground font-medium">debt</span> and must be cleared
+										(via purchase) before starting another session.
+									</li>
+									<li>
+										1 token also applies if you run{" "}
+										<span className="text-foreground font-medium">
+											identity verification (KYC)
+										</span>{" "}
+										on this wallet.
+									</li>
+								</>
+							) : (
+								<>
+									<li>
+										When a session you joined ends, you are charged{" "}
+										<span className="text-foreground font-medium">1 liveness</span> and{" "}
+										<span className="text-foreground font-medium">1 LiveKit</span> token.
+									</li>
+									<li>
+										1 token is also deducted when you start{" "}
+										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
+										in your profile.
+									</li>
+									<li>
+										Purchases credit your balance; if you have debt, purchases repay debt first.
+									</li>
+								</>
+							)}
+						</ul>
 						{tokenDebt > 0 ? (
-							<p className="mt-2 text-sm font-medium text-amber-800 dark:text-amber-200">
-								Outstanding debt: {formatTokens(tokenDebt)} token
-								{tokenDebt === 1 ? "" : "s"} (purchases repay debt first).
-							</p>
+							<div className="mt-3 space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+								<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+									Outstanding debt: {formatTokens(tokenDebt)} token
+									{tokenDebt === 1 ? "" : "s"}
+								</p>
+								<p className="text-muted-foreground text-xs">
+									Purchases repay the oldest charges first.
+								</p>
+								{outstandingDebts.length > 0 ? (
+									<ul className="space-y-1.5 text-sm">
+										{outstandingDebts.map(debt => (
+											<li
+												key={debt.ledgerId}
+												className="flex items-start justify-between gap-3 text-amber-950 dark:text-amber-50"
+											>
+												<span className="min-w-0">
+													<span className="font-medium">{debt.label}</span>
+													{debt.appointmentTitle ? (
+														<span className="text-muted-foreground block truncate text-xs">
+															{debt.appointmentTitle}
+														</span>
+													) : null}
+													{debt.createdAt ? (
+														<span className="text-muted-foreground block text-xs tabular-nums">
+															{new Date(debt.createdAt).toLocaleString()}
+														</span>
+													) : null}
+												</span>
+												<span className="shrink-0 font-semibold tabular-nums">
+													{formatTokens(debt.amountTokens)}
+												</span>
+											</li>
+										))}
+									</ul>
+								) : null}
+							</div>
 						) : null}
 					</div>
-					<Button type="button" onClick={openBuyDialog}>
+					<Button type="button" onClick={openBuyDialog} className="shrink-0 self-start sm:self-center">
 						Buy Tokens
 					</Button>
 				</div>
-
-				<Collapsible className="border-t">
-					<CollapsibleTrigger
-						className="group hover:bg-muted/40 flex w-full items-center justify-between gap-2 px-4 py-3 text-left transition-colors sm:px-6"
-						aria-label="Toggle recent token activity"
-					>
-						<div className="min-w-0">
-							<p className="text-sm font-semibold">Recent activity</p>
-							<p className="text-muted-foreground text-xs">
-								{recentLedger.length === 0
-									? "No token purchases yet"
-									: `${recentLedger.length} recent ${recentLedger.length === 1 ? "entry" : "entries"}`}
-							</p>
-						</div>
-						<HugeiconsIcon
-							icon={ArrowDown01Icon}
-							strokeWidth={2}
-							className="text-muted-foreground size-4 shrink-0 transition-transform duration-200 group-data-panel-open:rotate-180"
-						/>
-					</CollapsibleTrigger>
-					<CollapsibleContent>
-						{recentLedger.length === 0 ? (
-							<p className="text-muted-foreground border-t px-4 py-3 text-sm sm:px-6">
-								No token purchases yet.
-							</p>
-						) : (
-							<ul className="max-h-56 divide-y overflow-y-auto border-t sm:max-h-64">
-								{recentLedger.map(entry => (
-									<li
-										key={entry.id}
-										className="flex items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6"
-									>
-										<div className="min-w-0">
-											<p className="font-medium">{ledgerLabel(entry)}</p>
-											<p className="text-muted-foreground text-xs">
-												{new Date(entry.createdAt).toLocaleString()}
-											</p>
-										</div>
-										<p
-											className={cn(
-												"shrink-0 font-medium tabular-nums",
-												entry.amountTokens > 0 ? "text-emerald-700 dark:text-emerald-400" : ""
-											)}
-										>
-											{entry.amountTokens > 0 ? "+" : ""}
-											{formatTokens(entry.amountTokens)}
-										</p>
-									</li>
-								))}
-							</ul>
-						)}
-					</CollapsibleContent>
-				</Collapsible>
 			</section>
 
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
@@ -474,8 +490,7 @@ export function TokensContent() {
 					<DialogHeader>
 						<DialogTitle>Buy Tokens</DialogTitle>
 						<DialogDescription>
-							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token. Amounts are whole pesos only (no
-							decimals).
+							Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token.
 						</DialogDescription>
 					</DialogHeader>
 

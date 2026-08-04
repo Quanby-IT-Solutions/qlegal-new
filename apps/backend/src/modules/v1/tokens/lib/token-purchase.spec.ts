@@ -1,12 +1,15 @@
 import {
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
-	computeSessionTokenCharge,
+	buildSessionTokenDebits,
 	isValidTokenPurchaseAmountPhp,
+	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
+	summarizeSessionTokenDebits,
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
 } from "./token-purchase"
 
@@ -33,6 +36,10 @@ describe("token purchase validation", () => {
 		expect(tokensToCreditFromPurchaseAmount(90)).toBe(3)
 		expect(tokensToCreditFromPurchaseAmount(100)).toBe(3)
 		expect(tokensToCreditFromPurchaseAmount(0)).toBe(0)
+	})
+
+	it("grants 3 free tokens to new users", () => {
+		expect(TOKEN_SIGNUP_BONUS).toBe(3)
 	})
 })
 
@@ -79,20 +86,65 @@ describe("token purchase credit idempotency", () => {
 	})
 })
 
-describe("session token charge formula", () => {
-	it("charges 1 token per unique person plus 1 per document", () => {
-		expect(computeSessionTokenCharge({ participantCount: 3, documentCount: 2 })).toEqual({
-			livenessTokens: 3,
-			documentTokens: 2,
-			totalTokens: 5,
+describe("session token charge formula (multi-payer)", () => {
+	it("charges each registered user 1 liveness + 1 LiveKit, client pays documents", () => {
+		const debits = buildSessionTokenDebits({
+			enpUserId: "enp-1",
+			clientUserId: "client-1",
+			witnessUserIds: ["wit-1", "wit-2"],
+			documentCount: 3,
 		})
+		expect(summarizeSessionTokenDebits(debits)).toEqual({
+			livenessTokens: 4,
+			documentTokens: 3,
+			livekitTokens: 4,
+			totalTokens: 11,
+			payerCount: 4,
+		})
+		expect(debits.filter(d => d.userId === "client-1")).toEqual([
+			{ userId: "client-1", entryType: "session_liveness", amountTokens: 1 },
+			{ userId: "client-1", entryType: "session_livekit", amountTokens: 1 },
+			{ userId: "client-1", entryType: "session_documents", amountTokens: 3 },
+		])
+		expect(debits.filter(d => d.userId === "enp-1")).toEqual([
+			{ userId: "enp-1", entryType: "session_liveness", amountTokens: 1 },
+			{ userId: "enp-1", entryType: "session_livekit", amountTokens: 1 },
+		])
 	})
 
-	it("treats zero participants/docs as zero charge", () => {
-		expect(computeSessionTokenCharge({ participantCount: 0, documentCount: 0 })).toEqual({
+	it("dedupes overlapping user ids and skips zero documents", () => {
+		const debits = buildSessionTokenDebits({
+			enpUserId: "same",
+			clientUserId: "same",
+			witnessUserIds: ["same", "wit-1"],
+			documentCount: 0,
+		})
+		expect(summarizeSessionTokenDebits(debits)).toEqual({
+			livenessTokens: 2,
+			documentTokens: 0,
+			livekitTokens: 2,
+			totalTokens: 4,
+			payerCount: 2,
+		})
+		expect(debits.some(d => d.entryType === "session_documents")).toBe(false)
+	})
+
+	it("treats empty payers as zero charge", () => {
+		expect(
+			summarizeSessionTokenDebits(
+				buildSessionTokenDebits({
+					enpUserId: "",
+					clientUserId: "",
+					witnessUserIds: [],
+					documentCount: 2,
+				})
+			)
+		).toEqual({
 			livenessTokens: 0,
 			documentTokens: 0,
+			livekitTokens: 0,
 			totalTokens: 0,
+			payerCount: 0,
 		})
 	})
 })
@@ -141,5 +193,58 @@ describe("token debt helpers", () => {
 			debitedFromBalance: 4,
 			addedToDebt: 0,
 		})
+	})
+
+	it("lists outstanding debt lines and applies FIFO repay", () => {
+		const debts = resolveOutstandingTokenDebts(
+			[
+				{
+					id: "a",
+					entryType: "session_liveness",
+					appointmentId: "appt-1",
+					createdAt: "2026-01-01T00:00:00.000Z",
+					metadata: { addedToDebt: 1 },
+				},
+				{
+					id: "b",
+					entryType: "session_livekit",
+					appointmentId: "appt-1",
+					createdAt: "2026-01-01T00:00:01.000Z",
+					metadata: { addedToDebt: 1 },
+				},
+				{
+					id: "c",
+					entryType: "debt_repay",
+					appointmentId: null,
+					createdAt: "2026-01-02T00:00:00.000Z",
+					metadata: { debtRepaid: 1 },
+				},
+			],
+			1
+		)
+		expect(debts).toEqual([
+			{
+				ledgerId: "b",
+				entryType: "session_livekit",
+				amountTokens: 1,
+				originalAmountTokens: 1,
+				appointmentId: "appt-1",
+				createdAt: "2026-01-01T00:00:01.000Z",
+			},
+		])
+	})
+
+	it("pads unspecified remainder when wallet debt exceeds reconstructed lines", () => {
+		const debts = resolveOutstandingTokenDebts([], 2)
+		expect(debts).toEqual([
+			{
+				ledgerId: "unspecified",
+				entryType: "unspecified",
+				amountTokens: 2,
+				originalAmountTokens: 2,
+				appointmentId: null,
+				createdAt: "",
+			},
+		])
 	})
 })

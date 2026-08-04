@@ -6,7 +6,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	CreateTokenPurchaseResult,
 	MeetingPaymentBrands,
-	SessionTokenChargePreview,
 	TokenBalance,
 	TokenListLedgerResult,
 	TokenPurchaseStatus,
@@ -80,10 +79,14 @@ export function patchTokenBalanceCache(
 					...prev,
 					availableTokens,
 					...(typeof tokenDebt === "number" ? { tokenDebt } : {}),
+					...(typeof tokenDebt === "number" && tokenDebt === 0
+						? { outstandingDebts: [] }
+						: {}),
 				}
 			: {
 					availableTokens,
 					tokenDebt: typeof tokenDebt === "number" ? tokenDebt : 0,
+					outstandingDebts: [],
 					recentLedger: [],
 				}
 	)
@@ -247,28 +250,5 @@ export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
 				queryKey: tokenPurchaseStatusQueryKey(result.paymentIntentId),
 			})
 		},
-	})
-}
-
-export function sessionTokenChargePreviewQueryKey(appointmentId: string): unknown[] {
-	return ["tokens", "session-charge", appointmentId]
-}
-
-/** ENP live estimate: liveness (per unique person) + documents. */
-export function useSessionTokenChargePreviewQuery(
-	appointmentId: string | null | undefined,
-	opts?: { enabled?: boolean; refetchIntervalMs?: number | false }
-) {
-	const id = appointmentId?.trim() || ""
-	return useQuery({
-		queryKey: sessionTokenChargePreviewQueryKey(id),
-		enabled: Boolean(id) && (opts?.enabled ?? true),
-		staleTime: 5_000,
-		refetchOnWindowFocus: true,
-		refetchInterval: opts?.refetchIntervalMs ?? 15_000,
-		queryFn: async () =>
-			tokensApi().getSessionChargePreview({
-				appointmentId: id,
-			}) as Promise<SessionTokenChargePreview>,
 	})
 }

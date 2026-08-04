@@ -241,8 +241,12 @@ export type {
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgType,
+	AdminListTokenTransactionsInput,
+	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminTokenTransaction,
+	AdminTokenTransactionFilter,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {
@@ -423,8 +427,10 @@ export {
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_SIGNUP_BONUS,
 	TokenBalanceSchema,
 	TokenListLedgerResultSchema,
+	TokenOutstandingDebtSchema,
 	TokenPurchaseStatusSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
 export type {
@@ -434,5 +440,6 @@ export type {
 	TokenBalance,
 	TokenLedgerEntry,
 	TokenListLedgerResult,
+	TokenOutstandingDebt,
 	TokenPurchaseStatus,
 } from "./modules/v1/tokens/tokens.schema.js"
