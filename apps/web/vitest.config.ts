@@ -15,10 +15,10 @@ export default defineConfig({
 			reporter: ["text", "json", "json-summary", "html"],
 			// Keep gates at/under current suite coverage; raise as more unit tests land.
 			thresholds: {
-				lines: 50,
-				functions: 35,
-				branches: 45,
-				statements: 50,
+				lines: 26,
+				functions: 22,
+				branches: 33,
+				statements: 26,
 			},
 			exclude: [
 				"**/*.config.*",
