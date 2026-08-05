@@ -4,6 +4,8 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { motion } from "motion/react"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
+
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
@@ -46,7 +48,9 @@ export function OAuthCallbackClient() {
 			}
 
 			try {
-				await (orpcClient as unknown as OAuthCallbackMfaClient).emailMfa.requestOtp()
+				if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
+					await (orpcClient as unknown as OAuthCallbackMfaClient).emailMfa.requestOtp()
+				}
 			} catch (error) {
 				console.error("[OAuth] MFA OTP request failed after Google sign-in", error)
 			}
