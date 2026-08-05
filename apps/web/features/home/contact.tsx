@@ -13,6 +13,7 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const contactItems = [
 	{
+		id: "email",
 		icon: Mail01Icon,
 		label: "Email",
 		title: "inquiries@quanbyit.com",
@@ -20,6 +21,7 @@ const contactItems = [
 		href: "mailto:inquiries@quanbyit.com",
 	},
 	{
+		id: "youtube",
 		icon: PlayCircleIcon,
 		label: "YouTube",
 		title: "@QuanbySolutions",
@@ -27,6 +29,7 @@ const contactItems = [
 		href: "https://www.youtube.com/@QuanbySolutions",
 	},
 	{
+		id: "facebook-quanby-solutions",
 		icon: BubbleChatIcon,
 		label: "Facebook",
 		title: "Quanby Solutions Inc.",
@@ -34,6 +37,7 @@ const contactItems = [
 		href: "https://www.facebook.com/quanbysolutionsinc",
 	},
 	{
+		id: "facebook-quanby-legal",
 		icon: BubbleChatIcon,
 		label: "Facebook",
 		title: "Quanby Legal",
@@ -41,6 +45,7 @@ const contactItems = [
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 	},
 	{
+		id: "linkedin",
 		icon: Briefcase01Icon,
 		label: "LinkedIn",
 		title: "Quanby Solutions Inc.",
@@ -48,6 +53,7 @@ const contactItems = [
 		href: "https://www.linkedin.com/company/quanby-solutions",
 	},
 	{
+		id: "metro-manila",
 		icon: Location01Icon,
 		label: "Metro Manila",
 		title: "+63 917 178 1290",
@@ -56,6 +62,7 @@ const contactItems = [
 		href: "tel:+639171781290",
 	},
 	{
+		id: "quezon-city",
 		icon: Location01Icon,
 		label: "Quezon City",
 		title: "+63 917 178 1391",
@@ -64,6 +71,7 @@ const contactItems = [
 		href: "tel:+639171781391",
 	},
 	{
+		id: "legazpi",
 		icon: Location01Icon,
 		label: "Legazpi",
 		title: "+63 52 201 1127",
@@ -71,6 +79,7 @@ const contactItems = [
 		href: "tel:+63522011127",
 	},
 	{
+		id: "las-vegas",
 		icon: Location01Icon,
 		label: "Las Vegas",
 		title: "+1 775 242 4442",
@@ -102,7 +111,7 @@ export function Contact() {
 						const external = item.href.startsWith("http")
 						return (
 							<MotionEffect
-								key={`${item.label}-${item.title}`}
+								key={item.id}
 								inView
 								fade
 								slide={{ direction: "up", offset: 16 }}

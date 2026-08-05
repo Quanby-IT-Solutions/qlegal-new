@@ -19,6 +19,16 @@ const supremeCourtSeals = [
 
 const partners = [
 	{
+		name: "Gorriceta Africa Cauton & Saavedra",
+		url: "https://gorricetalaw.com/",
+		logo: "/partners/gorriceta-logo.png",
+	},
+	{
+		name: "NotarioPH",
+		url: "https://www.notaryoph.com/",
+		logo: "/partners/notarioph-logo.png",
+	},
+	{
 		name: "DICT National PKI",
 		url: "https://dict.gov.ph/pnpki",
 		logo: "/partners/pnpki-logo.png",
