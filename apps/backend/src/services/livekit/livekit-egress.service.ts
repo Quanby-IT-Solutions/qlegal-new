@@ -8,6 +8,9 @@ import {
 } from "livekit-server-sdk"
 
 import { env } from "@/config/env.config"
+import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
+
+const SESSIONS_BUCKET = "qlegal-sessions" as const
 
 export interface LiveKitRoomRecordingStartResult {
 	egressId: string
@@ -55,7 +58,7 @@ export class LiveKitEgressService {
 			roomName,
 			new EncodedFileOutput({
 				fileType: EncodedFileType.MP4,
-				filepath: s3Key,
+				filepath: this.egressFilepath(s3Key),
 				output: {
 					case: "s3",
 					value: this.s3UploadConfig(),
@@ -74,10 +77,11 @@ export class LiveKitEgressService {
 
 	async stopRoomRecording(egressId: string): Promise<LiveKitRoomRecordingStopResult> {
 		const info = await this.client().stopEgress(egressId)
+		const rawKey = info.fileResults[0]?.filename ?? null
 		return {
 			egressId: info.egressId || egressId,
 			roomName: info.roomName,
-			s3Key: info.fileResults[0]?.filename ?? null,
+			s3Key: rawKey ? normalizeLogicalFileKey(SESSIONS_BUCKET, rawKey) : null,
 			info,
 		}
 	}
@@ -102,10 +106,17 @@ export class LiveKitEgressService {
 	}
 
 	private recordingKey(roomName: string): string {
-		const physicalBucket = (env.LIVEKIT_EGRESS_S3_BUCKET ?? env.S3_BUCKET_NAME)?.trim()
-		const sessionsPrefix = physicalBucket ? "qlegal-sessions/" : ""
 		const prefix = (env.LIVEKIT_EGRESS_S3_PREFIX ?? "commission-hearings").replace(/^\/+|\/+$/g, "")
 		const safeRoom = roomName.replace(/[^a-zA-Z0-9._-]/g, "-")
-		return `${sessionsPrefix}${prefix}/${safeRoom}/${Date.now()}.mp4`
+		return `${prefix}/${safeRoom}/${Date.now()}.mp4`
+	}
+
+	/** LiveKit writes to the physical bucket; prefix the logical bucket when unified S3 is used. */
+	private egressFilepath(logicalKey: string): string {
+		const physicalBucket = (env.LIVEKIT_EGRESS_S3_BUCKET ?? env.S3_BUCKET_NAME)?.trim()
+		if (physicalBucket) {
+			return `${SESSIONS_BUCKET}/${logicalKey}`
+		}
+		return logicalKey
 	}
 }

@@ -189,6 +189,33 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.stopRecording)
+	async stopRecording(@Session() session: UserSession) {
+		return implement(v1.session.stopRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.stopServerRecording(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.pauseMeeting)
+	async pauseMeeting(@Session() session: UserSession) {
+		return implement(v1.session.pauseMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.pauseMeeting(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.resumeMeeting)
+	async resumeMeeting(@Session() session: UserSession) {
+		return implement(v1.session.resumeMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.resumeMeeting(qlegal, input.id)
+		})
+	}
+
 	@Implement(v1.session.listMeetingSignerParticipants)
 	async listMeetingSignerParticipants(@Session() session: UserSession) {
 		return implement(v1.session.listMeetingSignerParticipants).handler(

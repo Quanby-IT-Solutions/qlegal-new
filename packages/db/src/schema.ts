@@ -2257,6 +2257,11 @@ export const sessionRooms = createTable(
 			onDelete: "set null",
 		}),
 		recordingStoppedAt: t.timestamp("recording_stopped_at"),
+		/** Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running. */
+		meetingPausedAt: t.timestamp("meeting_paused_at"),
+		meetingPausedByUserId: t.text("meeting_paused_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

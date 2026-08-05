@@ -23,6 +23,7 @@ import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
+import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
@@ -191,7 +192,10 @@ export class CommissionHearingsService {
 		if (row.recordingEgressId && !recordingFileObjectId) {
 			const stopped = await this.egress.stopRoomRecording(row.recordingEgressId)
 			const fileInfo = stopped.info.fileResults[0]
-			const s3Key = stopped.s3Key ?? fileInfo?.filename ?? ""
+			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
+			const s3Key = rawKey
+				? normalizeLogicalFileKey("qlegal-sessions", rawKey)
+				: ""
 			if (s3Key) {
 				const [application] = await db
 					.select({ subOrgId: enpCommissionApplications.subOrgId })

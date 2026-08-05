@@ -2221,6 +2221,24 @@ export class AppointmentsService {
 			})
 		}
 
+		const existingRecording = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					eq(appointmentDocuments.appointmentId, appointmentId),
+					eq(fileObjects.purpose, "session_recording"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (existingRecording.length > 0 && existingRecording[0]!.fileObjectId !== input.fileObjectId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This appointment already has a session recording",
+			})
+		}
+
 		const [file] = await db
 			.select({ id: fileObjects.id })
 			.from(fileObjects)
@@ -2274,6 +2292,12 @@ export class AppointmentsService {
 				)
 		}
 
+		this.notifyMeetingRecordingParties(row, "appointments:meeting-recording-added", {
+			appointmentId,
+			fileObjectId: input.fileObjectId,
+			uploadedByUserId: ctx.userId,
+		})
+
 		const list = await this.listMeetingRecordings(ctx, appointmentId)
 		const linked = list.find(r => r.fileObjectId === input.fileObjectId)
 		if (!linked) {
@@ -2322,6 +2346,12 @@ export class AppointmentsService {
 		}
 
 		await this.files.softDelete(fileObjectId, ctx)
+
+		this.notifyMeetingRecordingParties(row, "appointments:meeting-recording-removed", {
+			appointmentId,
+			fileObjectId,
+		})
+
 		return { ok: true }
 	}
 
@@ -5142,6 +5172,24 @@ export class AppointmentsService {
 		}
 
 		return shaped
+	}
+
+	private notifyMeetingRecordingParties(
+		row: Pick<typeof appointments.$inferSelect, "id" | "clientUserId" | "enpUserId">,
+		event: "appointments:meeting-recording-added" | "appointments:meeting-recording-removed",
+		payload: { appointmentId: string; fileObjectId: string; uploadedByUserId?: string }
+	) {
+		this.events.emitToUser(row.clientUserId, event, payload)
+		this.events.emitToUser(row.enpUserId, event, payload)
+		void db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(and(eq(sessionRooms.appointmentId, row.id), isNull(sessionRooms.endedAt)))
+			.limit(1)
+			.then(([room]) => {
+				if (room?.id) this.events.emitToSession(room.id, event, payload)
+			})
+			.catch(() => undefined)
 	}
 
 	private async assertAppointmentParticipantAccess(

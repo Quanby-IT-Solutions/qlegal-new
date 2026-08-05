@@ -33,7 +33,7 @@ export function RecordingsContent() {
 		<div className="mx-auto w-full max-w-5xl space-y-6">
 			<PageHeader
 				title="Recordings"
-				description="Stored meeting recordings. You can play, download, or delete recordings here."
+				description="One continuous recording per appointment, saved when the notary ends the session."
 			/>
 
 			{recordingsQ.isLoading ? (
