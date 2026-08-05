@@ -31,7 +31,7 @@ export default async function ComplianceLayout({
 	}
 
 	const mfa = await loadEmailMfaStatus()
-	if (mfa?.mfaVerified === false) {
+	if (mfa?.mfaVerified !== true) {
 		redirect("/mfa")
 	}
 

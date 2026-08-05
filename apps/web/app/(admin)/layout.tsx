@@ -46,7 +46,7 @@ export default async function AdminLayout({
 
 	const session = auth.session
 	const mfa = await loadEmailMfaStatus()
-	if (mfa?.mfaVerified === false) {
+	if (mfa?.mfaVerified !== true) {
 		redirect("/mfa")
 	}
 

@@ -1,7 +1,9 @@
 import type { Metadata } from "next"
+import { redirect } from "next/navigation"
 
-import { getSession } from "@/services/better-auth/auth-server"
+import { getSession, resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
+import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Compliance } from "@/features/home/compliance"
 import { Contact } from "@/features/home/contact"
@@ -21,6 +23,15 @@ export const metadata: Metadata = {
 }
 
 export default async function Page() {
+	// Better Auth cookie may exist before MFA — send known-pending sessions to `/mfa`.
+	const auth = await resolveProtectedSession()
+	if (auth.kind === "authenticated") {
+		const mfa = await loadEmailMfaStatus()
+		if (mfa?.mfaVerified === false) {
+			redirect("/mfa")
+		}
+	}
+
 	// getSession is MFA-gated: null until the 6-digit login code succeeds.
 	const session = await getSession()
 	const user = session?.user ?? null
