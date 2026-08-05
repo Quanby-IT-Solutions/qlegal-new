@@ -14,6 +14,7 @@ import {
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import {
+	enpCommissionBlockedAction,
 	enpCommissionBlockedBody,
 	enpCommissionGateContextLine,
 	type EnpCommissionGateContext,
@@ -40,7 +41,11 @@ export function EnpCommissionBlockedDialog({
 						<p className="text-destructive text-[0.65rem] font-semibold tracking-wider uppercase">
 							Notarial acts blocked
 						</p>
-						<DialogTitle className="text-destructive text-base">Commission not active</DialogTitle>
+						<DialogTitle className="text-destructive text-base">
+							{profile.commissionValidation?.blockCategory === "pending_hearing"
+								? "Accreditation pending"
+								: "Commission not active"}
+						</DialogTitle>
 						<DialogDescription className="text-foreground/85 text-sm leading-relaxed">
 							{enpCommissionGateContextLine(context)}
 						</DialogDescription>
@@ -53,11 +58,11 @@ export function EnpCommissionBlockedDialog({
 				</div>
 				<div className="px-5 py-4">
 					<Link
-						href="/profile?focus=notarial"
+						href={enpCommissionBlockedAction(profile).href}
 						onClick={() => onOpenChange(false)}
 						className={cn(buttonVariants({ variant: "default" }), "h-9 w-full sm:w-auto")}
 					>
-						Go to profile
+						{enpCommissionBlockedAction(profile).label}
 					</Link>
 				</div>
 			</DialogContent>

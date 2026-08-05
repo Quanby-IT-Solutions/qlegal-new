@@ -24,6 +24,7 @@ import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
+import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import {
 	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
 	commissionWarningDismissKey,
@@ -119,7 +120,8 @@ function splitDisplayName(name: string): { firstName: string; lastName: string }
 	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
 }
 
-function mapCommissionValidation(
+async function mapCommissionValidation(
+	userId: string,
 	enp: Pick<
 		typeof enpProfiles.$inferSelect,
 		| "certificateStatus"
@@ -128,8 +130,8 @@ function mapCommissionValidation(
 		| "commissionExpiryNoticeSnoozeUntil"
 		| "scCommissionStatus"
 	>
-): UserProfileDto["commissionValidation"] {
-	return deriveEnpCommissionValidation({
+): Promise<UserProfileDto["commissionValidation"]> {
+	return resolveEnpCommissionValidation(userId, {
 		certificateStatus: enp.certificateStatus,
 		commissionValidUntil: enp.commissionValidUntil,
 		commissionExpiryNoticeDismissals: enp.commissionExpiryNoticeDismissals ?? [],
@@ -488,7 +490,7 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				lmsCertificationEnabled,
-				commissionValidation: mapCommissionValidation(enpRow),
+				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
@@ -547,7 +549,8 @@ export class AuthProfileService {
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
 				lmsCertificationEnabled,
-				commissionValidation: enpInProgress && enpRow ? mapCommissionValidation(enpRow) : null,
+				commissionValidation:
+					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(clientRow),
 				termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),

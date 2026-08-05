@@ -1,6 +1,6 @@
 import type { UserProfile } from "@repo/contracts"
 
-import { enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
+import { enpCommissionBlockedAction, enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
 
 export type ExpiryHeaderBannerItem = {
 	id: "government-id" | "commission"
@@ -87,11 +87,12 @@ export function collectExpiryHeaderBannerItems(
 			const expiryLabel = validation.commissionExpiry ?? profile.commissionExpiry ?? "—"
 
 			if (validation.blocked) {
+				const action = enpCommissionBlockedAction(profile)
 				items.push({
 					id: "commission",
 					message: enpCommissionBlockedBody(profile),
-					linkHref: "/profile?focus=notarial",
-					linkLabel: "Update profile",
+					linkHref: action.href,
+					linkLabel: action.label,
 				})
 			} else if (showCommissionSuppressedBanner(validation)) {
 				items.push({
