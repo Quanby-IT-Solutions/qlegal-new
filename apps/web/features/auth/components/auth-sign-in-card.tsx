@@ -16,6 +16,7 @@ import {
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
+import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 
@@ -89,7 +90,7 @@ export function AuthSignInCard({
 			type="button"
 			variant="outline"
 			data-testid="continue-with-google"
-			className="h-11 w-full gap-2.5 text-sm font-medium"
+			className="border-border/80 bg-background/80 hover:bg-muted/60 h-11 w-full gap-2.5 text-sm font-medium shadow-sm"
 			disabled={isPending}
 			onClick={handleGoogleButtonClick}
 		>
@@ -101,7 +102,7 @@ export function AuthSignInCard({
 	)
 
 	const divider = (
-		<div className="flex items-center gap-3">
+		<div className="flex items-center gap-3 py-0.5">
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
 			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">or</span>
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
@@ -147,6 +148,8 @@ export function AuthSignInCard({
 	return (
 		<div className="w-full">
 			<div className={cn("flex flex-col", isRegister ? "gap-4" : "gap-3.5")}>
+				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
+
 				<div className="overflow-hidden">
 					<AnimatePresence mode="wait" initial={false}>
 						<motion.div
@@ -161,6 +164,34 @@ export function AuthSignInCard({
 						</motion.div>
 					</AnimatePresence>
 				</div>
+
+				<p className="text-muted-foreground border-border/60 border-t pt-3 text-center text-sm">
+					{isRegister ? (
+						<>
+							Already have an account?{" "}
+							<button
+								type="button"
+								onClick={() => onSwitchMode("login")}
+								className="text-primary font-medium hover:underline"
+								data-testid="switch-to-sign-in"
+							>
+								Sign in
+							</button>
+						</>
+					) : (
+						<>
+							Don&apos;t have an account?{" "}
+							<button
+								type="button"
+								onClick={() => onSwitchMode("register")}
+								className="text-primary font-medium hover:underline"
+								data-testid="switch-to-sign-up"
+							>
+								Sign up
+							</button>
+						</>
+					)}
+				</p>
 
 				<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
 					<AlertDialogContent className="sm:max-w-md">

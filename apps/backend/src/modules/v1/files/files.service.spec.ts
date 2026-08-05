@@ -6,8 +6,17 @@ import type { Express } from "express"
 
 import { db } from "@/common/database/database.client"
 
-import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
+import { DOCUMENT_STORAGE_PLATFORM } from "./document-storage-key"
+import { type FileStorageAdapter } from "./file-storage.adapter"
 import { FilesService } from "./files.service"
+import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
+
+jest.mock("./resolve-document-storage-labels", () => ({
+	resolveDocumentStorageLabels: jest.fn().mockResolvedValue({
+		orgName: "Test Firm",
+		personName: "Atty. Test Enp",
+	}),
+}))
 
 jest.mock("@repo/db/schema", () => {
 	const table = new Proxy(
@@ -51,6 +60,9 @@ describe("FilesService", () => {
 		select: jest.Mock
 		insert: jest.Mock
 	}
+	const mockResolveLabels = resolveDocumentStorageLabels as jest.MockedFunction<
+		typeof resolveDocumentStorageLabels
+	>
 	const storage: jest.Mocked<FileStorageAdapter> = {
 		putObjectFromFile: jest.fn(),
 		openReadStream: jest.fn(),
@@ -62,6 +74,10 @@ describe("FilesService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		insertedValues = undefined
+		mockResolveLabels.mockResolvedValue({
+			orgName: "Test Firm",
+			personName: "Atty. Test Enp",
+		})
 		service = new FilesService(storage)
 		mockDb.insert.mockReturnValue({
 			values: jest.fn((values: Record<string, unknown>) => {
@@ -94,6 +110,10 @@ describe("FilesService", () => {
 		})
 
 		expect(result).toEqual({ fileObjectId: "file-object-id" })
+		expect(mockResolveLabels).toHaveBeenCalledWith({
+			subOrgId: "enp-sub-org",
+			preferredUserId: "enp-user-id",
+		})
 		expect(insertedValues).toMatchObject({
 			subOrgId: "enp-sub-org",
 			ownerUserId: "enp-user-id",
@@ -103,12 +123,18 @@ describe("FilesService", () => {
 			purpose: "legal_template_upload",
 			virusScanStatus: "pending",
 		})
+		expect(String(insertedValues?.s3Key)).toMatch(
+			new RegExp(
+				`^${DOCUMENT_STORAGE_PLATFORM}/Test Firm/Atty\\. Test Enp/documents/enp-sub-org/[^/]+/template\\.pdf$`
+			)
+		)
 		expect(storage.putObjectFromFile).toHaveBeenCalledWith(
 			expect.objectContaining({
 				bucket: "qlegal-documents",
 				subOrgId: "enp-sub-org",
 				filePath: tempPath,
 				contentType: "application/pdf",
+				key: insertedValues?.s3Key,
 			})
 		)
 	})
