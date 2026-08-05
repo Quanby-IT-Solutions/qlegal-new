@@ -52,7 +52,11 @@ export type {
 	LegalTemplateDraft,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
-export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export {
+	LEGAL_TEMPLATE_FIELD_LIMIT,
+	LegalTemplateRenderRequestSchema,
+	TemplateIdSchema,
+} from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
