@@ -216,3 +216,26 @@
 [data-ien-demo-principal-quote-dialog] {
 	z-index: 1200 !important;
 }
+
+@keyframes partner-marquee {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-50%);
+	}
+}
+
+.partner-marquee-track {
+	animation: partner-marquee 42s linear infinite;
+}
+
+.partner-marquee-track:hover {
+	animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.partner-marquee-track {
+		animation: none;
+	}
+}

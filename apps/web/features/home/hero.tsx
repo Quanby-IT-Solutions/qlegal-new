@@ -13,7 +13,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
-import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
@@ -101,7 +100,7 @@ export function Hero({
 					) : (
 						<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
 							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
-							Supreme Court-compliant electronic notarization platform
+							Supreme Court-compliant electronic notarization
 						</div>
 					)}
 
@@ -165,13 +164,18 @@ export function Hero({
 					initial={{ opacity: 0, scale: 0.94 }}
 					animate={{ opacity: 1, scale: 1 }}
 					transition={{ duration: 0.7, delay: 0.1 }}
-					className="relative mx-auto hidden aspect-square w-full max-w-[520px] items-center justify-center lg:flex"
+					className="relative mx-auto hidden aspect-square w-full max-w-[580px] items-center justify-center lg:flex"
 				>
 					<div className="border-primary/15 absolute inset-8 rounded-full border" />
 					<div className="border-primary/20 absolute inset-20 rounded-full border" />
-					<div className="bg-background/80 relative z-10 flex size-44 items-center justify-center rounded-full border shadow-2xl backdrop-blur">
-						<LogoIcon size="lg" className="scale-150" />
-					</div>
+					{/* eslint-disable-next-line @next/next/no-img-element -- static transparent brand mark */}
+					<img
+						src="/qlegal-mark.png"
+						alt="Quanby Legal"
+						width={320}
+						height={320}
+						className="relative z-10 size-[280px] object-contain drop-shadow-xl sm:size-[300px] lg:size-[320px]"
+					/>
 					<div className="absolute inset-0" aria-hidden>
 						{orbitItems.map(item => (
 							<motion.div
@@ -181,10 +185,10 @@ export function Hero({
 									item.className
 								)}
 								initial={{
-									transform: `translate(-50%, -50%) rotate(${item.angle}deg) translateX(13rem) rotate(-${item.angle}deg)`,
+									transform: `translate(-50%, -50%) rotate(${item.angle}deg) translateX(15.5rem) rotate(-${item.angle}deg)`,
 								}}
 								animate={{
-									transform: `translate(-50%, -50%) rotate(${item.angle + 360}deg) translateX(13rem) rotate(-${item.angle + 360}deg)`,
+									transform: `translate(-50%, -50%) rotate(${item.angle + 360}deg) translateX(15.5rem) rotate(-${item.angle + 360}deg)`,
 								}}
 								transition={{
 									duration: 28,
