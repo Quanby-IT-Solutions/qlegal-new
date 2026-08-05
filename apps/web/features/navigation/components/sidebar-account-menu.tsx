@@ -150,8 +150,7 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 							<>
 								<p className="font-semibold">Apply as ENP</p>
 								<p className="text-background/80 leading-relaxed">
-									Offer notarization, manage appointments, and registry listing after
-									certification.
+									Offer notarization, manage appointments, and registry listing after certification.
 								</p>
 							</>
 						)}

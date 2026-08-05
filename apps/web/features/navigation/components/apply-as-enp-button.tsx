@@ -81,9 +81,7 @@ export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | un
 						className="max-w-64 flex-col items-start gap-1 p-3"
 					>
 						<p className="font-semibold">Coming soon</p>
-						<p className="text-background/80 leading-relaxed">
-							{ENP_APPLY_COMING_SOON_MESSAGE}
-						</p>
+						<p className="text-background/80 leading-relaxed">{ENP_APPLY_COMING_SOON_MESSAGE}</p>
 					</TooltipContent>
 				</Tooltip>
 			</TooltipProvider>
