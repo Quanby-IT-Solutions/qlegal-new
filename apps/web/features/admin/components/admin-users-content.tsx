@@ -585,20 +585,22 @@ function AdminUserActionsMenu({
 	return (
 		<>
 			<DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-				<DropdownMenuTrigger asChild>
-					<Button
-						variant="outline"
-						size="sm"
-						className="size-8 p-0"
-						disabled={isBusy}
-						aria-label={`Actions for ${user.name}`}
-					>
-						{isBusy ? (
-							<Spinner className="size-4" />
-						) : (
-							<HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} className="size-4" />
-						)}
-					</Button>
+				<DropdownMenuTrigger
+					render={
+						<Button
+							variant="outline"
+							size="sm"
+							className="size-8 p-0"
+							disabled={isBusy}
+							aria-label={`Actions for ${user.name}`}
+						/>
+					}
+				>
+					{isBusy ? (
+						<Spinner className="size-4" />
+					) : (
+						<HugeiconsIcon icon={MoreHorizontalCircle01Icon} strokeWidth={2} className="size-4" />
+					)}
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" className="w-52">
 					{manageAccess && user.isActive ? (
