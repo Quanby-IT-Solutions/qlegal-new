@@ -1,4 +1,5 @@
 import { oc } from "@orpc/contract"
+import { z } from "zod"
 
 import {
 	CreateCustomLegalTemplateFormInputSchema,
@@ -6,9 +7,17 @@ import {
 	DeleteLegalTemplateUploadResultSchema,
 	GetDraftInputSchema,
 	GetLegalTemplateUploadAccessInputSchema,
+	LegalTemplateDraftByFormIdSchema,
 	LegalTemplateDraftSchema,
+	LegalTemplateFieldSchema,
+	LegalTemplateFieldsUpsertRequestSchema,
+	LegalTemplateFormDraftSchema,
+	LegalTemplateFormPreviewSchema,
 	LegalTemplateFormSchema,
 	LegalTemplateUploadAccessSchema,
+	LegalTemplateUpsertFormDraftSchema,
+	LegalTemplateValidateUploadRequestSchema,
+	LegalTemplateValidateUploadResponseSchema,
 	ListLegalTemplateFormsInputSchema,
 	RegisterLegalTemplateUploadInputSchema,
 	UpsertDraftInputSchema,
@@ -64,6 +73,66 @@ export const legalTemplatesContract = {
 		})
 		.input(GetLegalTemplateUploadAccessInputSchema)
 		.output(LegalTemplateUploadAccessSchema),
+
+	listFields: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/forms/{formId}/fields",
+			summary: "List legal template fields",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateDraftByFormIdSchema)
+		.output(z.array(LegalTemplateFieldSchema)),
+
+	upsertFields: oc
+		.route({
+			method: "PUT",
+			path: "/legal-templates/forms/{formId}/fields",
+			summary: "Update legal template fields",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateFieldsUpsertRequestSchema)
+		.output(z.array(LegalTemplateFieldSchema)),
+
+	validateUpload: oc
+		.route({
+			method: "POST",
+			path: "/legal-templates/uploads/{uploadId}/validate",
+			summary: "Validate a legal template upload",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateValidateUploadRequestSchema)
+		.output(LegalTemplateValidateUploadResponseSchema),
+
+	getFormDraft: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/forms/{formId}/draft",
+			summary: "Get custom legal form draft",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateDraftByFormIdSchema)
+		.output(LegalTemplateFormDraftSchema),
+
+	getFormPreview: oc
+		.route({
+			method: "GET",
+			path: "/legal-templates/forms/{formId}/preview",
+			summary: "Get custom legal form preview text",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateDraftByFormIdSchema)
+		.output(LegalTemplateFormPreviewSchema),
+
+	upsertFormDraft: oc
+		.route({
+			method: "PUT",
+			path: "/legal-templates/forms/{formId}/draft",
+			summary: "Save custom legal form draft",
+			tags: ["Legal Templates"],
+		})
+		.input(LegalTemplateUpsertFormDraftSchema)
+		.output(LegalTemplateFormDraftSchema),
 
 	getDraft: oc
 		.route({
