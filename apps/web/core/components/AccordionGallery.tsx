@@ -1,12 +1,5 @@
-import {
-	CSSProperties,
-	KeyboardEvent,
-	MouseEvent,
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import type { CSSProperties, KeyboardEvent, MouseEvent } from "react"
 import { gsap } from "gsap"
 
 export interface AccordionGalleryItem {
