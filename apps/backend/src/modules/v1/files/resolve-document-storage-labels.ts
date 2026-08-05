@@ -43,9 +43,8 @@ export async function resolveDocumentStorageLabels(args: {
 
 	if (enps.length > 0) {
 		const preferred =
-			(args.preferredUserId
-				? enps.find(e => e.userId === args.preferredUserId)
-				: undefined) ?? (enps.length === 1 ? enps[0] : undefined)
+			(args.preferredUserId ? enps.find(e => e.userId === args.preferredUserId) : undefined) ??
+			(enps.length === 1 ? enps[0] : undefined)
 		if (preferred) {
 			return { orgName, personName: enpDisplayName(preferred) || "ENP" }
 		}
@@ -63,9 +62,8 @@ export async function resolveDocumentStorageLabels(args: {
 
 	if (clients.length > 0) {
 		const preferred =
-			(args.preferredUserId
-				? clients.find(c => c.userId === args.preferredUserId)
-				: undefined) ?? (clients.length === 1 ? clients[0] : undefined)
+			(args.preferredUserId ? clients.find(c => c.userId === args.preferredUserId) : undefined) ??
+			(clients.length === 1 ? clients[0] : undefined)
 		if (preferred) {
 			const name = `${preferred.firstName} ${preferred.lastName}`.trim()
 			return { orgName, personName: name || "Client" }

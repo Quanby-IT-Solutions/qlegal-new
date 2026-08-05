@@ -65,7 +65,7 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 				transition={headingTransition}
 				className="space-y-2.5 text-center"
 			>
-				<p className="text-primary border-primary/25 bg-primary/10 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide uppercase shadow-[0_0_0_4px] shadow-primary/5">
+				<p className="text-primary border-primary/25 bg-primary/10 shadow-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide uppercase shadow-[0_0_0_4px]">
 					<span className="bg-primary size-1.5 animate-pulse rounded-full" />
 					{isRegister ? "Get started" : "Welcome back"}
 				</p>

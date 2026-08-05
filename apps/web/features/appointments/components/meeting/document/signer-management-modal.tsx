@@ -264,8 +264,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 							<Alert className="border-primary/30 bg-primary/5">
 								<AlertTitle className="text-sm">Set the role when you invite</AlertTitle>
 								<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
-									Choose Witness or Principal on the invite so Assign Roles is already correct — this
-									avoids mis-assigning roles later.
+									Choose Witness or Principal on the invite so Assign Roles is already correct —
+									this avoids mis-assigning roles later.
 								</AlertDescription>
 							</Alert>
 							<div className="grid gap-2 sm:grid-cols-2">
@@ -299,9 +299,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 								</Button>
 							</div>
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								Already invited everyone you need? Continue to select who signs this document. People
-								only appear in the next step after they are invited (and have an account or have
-								joined).
+								Already invited everyone you need? Continue to select who signs this document.
+								People only appear in the next step after they are invited (and have an account or
+								have joined).
 							</p>
 						</div>
 					) : null}
@@ -518,9 +518,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				onOpenChange={setInviteDialogOpen}
 				defaultRole={inviteDefaultRole}
 				lockRole={inviteLockRole}
-				title={
-					inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"
-				}
+				title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
 			/>
 		</>
 	)

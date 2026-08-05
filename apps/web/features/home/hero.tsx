@@ -4,11 +4,11 @@ import type { Route } from "next"
 import Link from "next/link"
 import {
 	CheckmarkCircle02Icon,
+	LegalDocument01Icon,
 	Mail01Icon,
 	Shield01Icon,
 	UserAdd01Icon,
 	UserIcon,
-	LegalDocument01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
@@ -119,8 +119,8 @@ export function Hero({
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-xl">
-						Experience secure and easy online notarization of legal documents anytime, anywhere
-						in the Philippines.
+						Experience secure and easy online notarization of legal documents anytime, anywhere in
+						the Philippines.
 					</p>
 
 					{!isLoggedIn ? (
@@ -132,7 +132,7 @@ export function Hero({
 							/>
 							<span>
 								Free subscription — create an account at{" "}
-								<span className="underline decoration-primary/40 underline-offset-2">no cost</span>
+								<span className="decoration-primary/40 underline underline-offset-2">no cost</span>
 							</span>
 						</div>
 					) : null}
@@ -189,46 +189,46 @@ export function Hero({
 					aria-hidden
 				>
 					<div className="translate-x-14 -translate-y-32">
-					<CardSwap
-						width={480}
-						height={350}
-						cardDistance={60}
-						verticalDistance={70}
-						delay={5000}
-						pauseOnHover={false}
-					>
-						{swapCards.map(card => (
-							<Card
-								key={card.step}
-								customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
-							>
-								<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-5 py-3 dark:border-primary/30 dark:bg-black/90">
-									<span className="bg-primary flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-										{card.step}
-									</span>
-									<HugeiconsIcon
-										icon={card.icon}
-										strokeWidth={2}
-										className="text-primary size-4"
-									/>
-									<span className="text-foreground text-sm font-semibold tracking-wide dark:text-white">
-										{card.title}
-									</span>
-								</div>
-								<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-									{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
-									<img
-										src={card.image}
-										alt=""
-										className="absolute inset-0 size-full object-cover object-center"
-									/>
-									<p className="text-foreground relative mt-auto p-5 text-sm leading-relaxed font-medium [text-shadow:0_1px_2px_rgba(255,255,255,0.9),0_0_12px_rgba(255,255,255,0.7)] dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
-										{card.description}
-									</p>
-								</div>
-							</Card>
-						))}
-					</CardSwap>
+						<CardSwap
+							width={480}
+							height={350}
+							cardDistance={60}
+							verticalDistance={70}
+							delay={5000}
+							pauseOnHover={false}
+						>
+							{swapCards.map(card => (
+								<Card
+									key={card.step}
+									customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
+								>
+									<div className="border-primary/20 bg-muted/95 dark:border-primary/30 flex items-center gap-2 border-b px-5 py-3 dark:bg-black/90">
+										<span className="bg-primary flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
+											{card.step}
+										</span>
+										<HugeiconsIcon
+											icon={card.icon}
+											strokeWidth={2}
+											className="text-primary size-4"
+										/>
+										<span className="text-foreground text-sm font-semibold tracking-wide dark:text-white">
+											{card.title}
+										</span>
+									</div>
+									<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+										{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
+										<img
+											src={card.image}
+											alt=""
+											className="absolute inset-0 size-full object-cover object-center"
+										/>
+										<p className="text-foreground relative mt-auto p-5 text-sm leading-relaxed font-medium [text-shadow:0_1px_2px_rgba(255,255,255,0.9),0_0_12px_rgba(255,255,255,0.7)] dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
+											{card.description}
+										</p>
+									</div>
+								</Card>
+							))}
+						</CardSwap>
 					</div>
 				</motion.div>
 			</div>

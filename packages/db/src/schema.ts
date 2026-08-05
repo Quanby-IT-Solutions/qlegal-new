@@ -2651,7 +2651,9 @@ export const legalTemplateUploads = createTable(
 			.$type<string[]>()
 			.default([])
 			.notNull(),
-		validationStatus: legalTemplateValidationStatusEnum("validation_status").default("pending").notNull(),
+		validationStatus: legalTemplateValidationStatusEnum("validation_status")
+			.default("pending")
+			.notNull(),
 		lastValidatedAt: t.timestamp("last_validated_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2669,7 +2671,10 @@ export const legalTemplateUploads = createTable(
 export const legalTemplateFields = createTable(
 	"legal_template_fields",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		formId: t
 			.text("form_id")
 			.notNull()
@@ -2700,7 +2705,10 @@ export const legalTemplateFields = createTable(
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		formId: t
 			.text("form_id")
 			.notNull()
@@ -2722,7 +2730,10 @@ export const legalTemplateFormDrafts = createTable(
 export const legalTemplateRenderJobs = createTable(
 	"legal_template_render_jobs",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		formId: t
 			.text("form_id")
 			.notNull()

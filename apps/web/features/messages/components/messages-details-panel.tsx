@@ -51,9 +51,7 @@ export function MessagesDetailsPanel() {
 					<AvatarFallback
 						className={cn("text-base", isQuanbyLegal && "bg-[#0346b4] font-semibold text-white")}
 					>
-						{isQuanbyLegal
-							? QUANBY_LEGAL_SENDER_INITIALS
-							: getInitials(profile?.name ?? "")}
+						{isQuanbyLegal ? QUANBY_LEGAL_SENDER_INITIALS : getInitials(profile?.name ?? "")}
 					</AvatarFallback>
 				</Avatar>
 				<p className="mt-3 text-sm font-semibold">

@@ -8,6 +8,7 @@ import { join } from "node:path"
 
 import { setAuthLifecycleHandlers } from "@repo/auth"
 
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { AppModule } from "@/app.module"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
@@ -16,7 +17,6 @@ import { env } from "@/config/env.config"
 import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { setupSwagger } from "@/config/swagger.config"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
-import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 
 const logger = new Logger("Bootstrap")
 

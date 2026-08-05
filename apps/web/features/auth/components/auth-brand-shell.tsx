@@ -250,7 +250,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 							backgroundSize: "28px 28px",
 						}}
 					/>
-					<div className="absolute inset-0 bg-linear-to-br from-primary/[0.04] via-transparent to-fuchsia-500/[0.06]" />
+					<div className="from-primary/[0.04] absolute inset-0 bg-linear-to-br via-transparent to-fuchsia-500/[0.06]" />
 				</div>
 				<motion.div
 					className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6"
@@ -282,20 +282,20 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 							variants={shouldReduceMotion ? undefined : formStaggerContainer}
 							{...motionProps}
 						>
-						<div className="border-primary/10 bg-background/75 ring-primary/5 relative overflow-hidden rounded-2xl border p-5 shadow-[0_24px_80px_-36px_rgba(91,26,128,0.45)] ring-1 backdrop-blur-xl sm:p-6 lg:p-7">
-							<div
-								aria-hidden="true"
-								className="pointer-events-none absolute -top-20 -right-16 size-44 rounded-full bg-primary/10 blur-3xl"
-							/>
-							<div
-								aria-hidden="true"
-								className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-fuchsia-500/10 blur-3xl"
-							/>
-							<div
-								aria-hidden="true"
-								className="via-primary/15 pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent"
-							/>
-							<div className="relative flex flex-col gap-4">
+							<div className="border-primary/10 bg-background/75 ring-primary/5 relative overflow-hidden rounded-2xl border p-5 shadow-[0_24px_80px_-36px_rgba(91,26,128,0.45)] ring-1 backdrop-blur-xl sm:p-6 lg:p-7">
+								<div
+									aria-hidden="true"
+									className="bg-primary/10 pointer-events-none absolute -top-20 -right-16 size-44 rounded-full blur-3xl"
+								/>
+								<div
+									aria-hidden="true"
+									className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-fuchsia-500/10 blur-3xl"
+								/>
+								<div
+									aria-hidden="true"
+									className="via-primary/15 pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent"
+								/>
+								<div className="relative flex flex-col gap-4">
 									{React.Children.map(children, (child, index) => (
 										<motion.div
 											key={index}

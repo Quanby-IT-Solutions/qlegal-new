@@ -271,7 +271,9 @@ export function BookingQuotePaymentPanel({
 				)
 			},
 			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not remove Quanby Legal Wallet balance"))
+				toast.error(
+					getOrpcMutationErrorMessage(err, "Could not remove Quanby Legal Wallet balance")
+				)
 			},
 		})
 	}
@@ -332,8 +334,8 @@ export function BookingQuotePaymentPanel({
 					</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							₱{walletAppliedPhp.toLocaleString("en-PH")} from your Quanby Legal Wallet is applied. Pay
-							the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
+							₱{walletAppliedPhp.toLocaleString("en-PH")} from your Quanby Legal Wallet is applied.
+							Pay the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
 						</p>
 						<Button
 							type="button"

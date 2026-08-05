@@ -103,9 +103,7 @@ export function Contact() {
 							>
 								<a
 									href={item.href}
-									{...(external
-										? { target: "_blank", rel: "noopener noreferrer" }
-										: {})}
+									{...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
 									className="bg-background/90 hover:border-primary/40 group relative block overflow-hidden rounded-2xl border p-5 shadow-sm transition-colors"
 								>
 									<span className="bg-primary absolute top-0 left-5 h-1 w-10 rounded-b-full" />
