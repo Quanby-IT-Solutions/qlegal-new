@@ -16,9 +16,9 @@ export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 }
 
 const sizeMap = {
-	sm: 24,
-	default: 32,
-	lg: 40,
+	sm: { width: 28, height: 22 },
+	default: { width: 36, height: 28 },
+	lg: { width: 48, height: 37 },
 }
 
 export const LogoIcon = React.memo(
@@ -29,14 +29,14 @@ export const LogoIcon = React.memo(
 		alt = LANDING_BRAND.name,
 		...props
 	}: LogoIconProps) => {
-		const width = sizeMap[size]
+		const dims = sizeMap[size]
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>
 				<Image
 					src={src}
 					alt={alt}
-					width={width}
-					height={width}
+					width={dims.width}
+					height={dims.height}
 					priority
 					unoptimized={src.includes("notarioph")}
 					className="object-contain"
@@ -56,26 +56,26 @@ export interface LogoProps {
 }
 
 export function Logo({
-	text = "NotarialPH",
+	text = "NotarioPH",
 	href,
 	size = "lg",
 	showIcon = true,
 	className,
 }: LogoProps) {
-	const showBrandWordmark = Boolean(text) && text === "NotarialPH"
+	const showBrandWordmark = Boolean(text) && (text === "NotarioPH" || text === "NotarialPH")
 	const content = (
 		<div className="flex items-center gap-2">
 			{showIcon ? (
 				<span className="relative inline-flex shrink-0">
 					<LogoIcon
 						size={size}
-						src="/notarioph-logo-light.png?v=7"
-						alt={showBrandWordmark ? "" : "NotarialPH"}
+						src="/notarioph-logo-light.png?v=13"
+						alt={showBrandWordmark ? "" : "NotarioPH"}
 						className="dark:hidden"
 					/>
 					<LogoIcon
 						size={size}
-						src="/notarioph-logo.png?v=7"
+						src="/notarioph-logo.png?v=13"
 						alt=""
 						aria-hidden
 						className="hidden dark:block"
@@ -84,10 +84,10 @@ export function Logo({
 			) : null}
 			{showBrandWordmark ? (
 				<span className="text-foreground text-sm font-semibold tracking-tight">
-					Notarial
+					Notario
 					<span className="text-[var(--brand-red,#ba1318)]">PH</span>
 				</span>
-			) : text && text !== "NotarialPH" ? (
+			) : text ? (
 				<span className="font-semibold">{text}</span>
 			) : null}
 		</div>

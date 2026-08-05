@@ -13,7 +13,7 @@ import { cn } from "@/core/lib/utils"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 
 const AUTH_HOME_HREF = "/" as Route
-const NOTARIOPH_DARK = "/notarioph-logo.png?v=7"
+const NOTARIOPH_DARK = "/notarioph-logo.png?v=13"
 
 const TRUST_POINTS = [
 	{
@@ -118,14 +118,14 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 			>
 				<Link
 					href={AUTH_HOME_HREF}
-					aria-label="NotarialPH home"
+					aria-label="NotarioPH home"
 					className="inline-block w-fit transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
 				>
 					<Image
 						src={NOTARIOPH_DARK}
-						alt="NotarialPH — Digital. Secure. Official."
-						width={180}
-						height={180}
+						alt="NotarioPH — Digital. Secure. Trusted."
+						width={220}
+						height={170}
 						priority
 						unoptimized
 						className="h-auto w-[7rem] object-contain drop-shadow-lg lg:w-[8rem] xl:w-[11rem] [@media(max-height:700px)]:w-[6rem] [@media(min-height:740px)]:lg:w-[10rem]"
@@ -216,29 +216,29 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 								<div className="flex items-center gap-2.5">
 									<Link
 										href={AUTH_HOME_HREF}
-										aria-label="NotarialPH home"
+										aria-label="NotarioPH home"
 										className="inline-flex items-center gap-2.5"
 									>
 										<Image
-											src="/notarioph-logo-light.png?v=7"
-											alt="NotarialPH"
+											src="/notarioph-logo-light.png?v=13"
+											alt="NotarioPH"
 											width={40}
-											height={40}
+											height={31}
 											priority
 											unoptimized
-											className="size-10 object-contain sm:size-11 dark:hidden"
+											className="h-10 w-auto object-contain sm:h-11 dark:hidden"
 										/>
 										<Image
 											src={NOTARIOPH_DARK}
 											alt=""
 											width={40}
-											height={40}
+											height={31}
 											priority
 											unoptimized
-											className="hidden size-10 object-contain sm:size-11 dark:block"
+											className="hidden h-10 w-auto object-contain sm:h-11 dark:block"
 										/>
 										<span className="text-sm font-semibold tracking-tight text-[#021a4a] dark:text-white">
-											Notarial
+											Notario
 											<span className="text-[#ba1318]">PH</span>
 										</span>
 									</Link>
@@ -273,7 +273,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 									href={AUTH_HOME_HREF}
 									className="text-xs text-white/45 transition-colors hover:text-white/80"
 								>
-									&larr; Back to NotarialPH
+									&larr; Back to NotarioPH
 								</Link>
 							</div>
 						</div>
@@ -291,7 +291,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 					href={AUTH_HOME_HREF}
 					className="pointer-events-auto text-xs text-white/50 transition-colors hover:text-white/85"
 				>
-					&larr; Back to NotarialPH
+					&larr; Back to NotarioPH
 				</Link>
 			</div>
 		</div>

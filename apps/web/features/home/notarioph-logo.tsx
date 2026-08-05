@@ -9,18 +9,19 @@ import { useTheme } from "next-themes"
 import { cn } from "@/core/lib/utils"
 
 const sizeMap = {
-	sm: { width: 36, height: 36 },
-	default: { width: 48, height: 48 },
-	lg: { width: 96, height: 96 },
-	hero: { width: 300, height: 300 },
+	sm: { width: 36, height: 28 },
+	default: { width: 48, height: 37 },
+	lg: { width: 120, height: 93 },
+	/** Full lockup ~875×786 */
+	hero: { width: 260, height: 234 },
 } as const
 
-/** Full NotarialPH lockup (icon + wordmark + tagline). */
-const LOGO = "/notarioph-logo.png?v=7"
-const LIGHT_LOGO = "/notarioph-logo-light.png?v=7"
+/** Full NotarioPH lockup (icon + wordmark + tagline). */
+const LOGO = "/notarioph-logo.png?v=13"
+const LIGHT_LOGO = "/notarioph-logo-light.png?v=13"
 
 /**
- * NotarialPH mark. Pass `showWordmark` in nav/headers so “NotarialPH” stays
+ * NotarioPH mark. Pass `showWordmark` in nav/headers so “NotarioPH” stays
  * readable at small sizes (the PNG lockup compresses poorly under ~48px).
  */
 export function NotarioPhLogo({
@@ -34,7 +35,7 @@ export function NotarioPhLogo({
 	size?: keyof typeof sizeMap
 	className?: string
 	priority?: boolean
-	/** Nav/footer: mark + “NotarialPH” text for brand clarity at small sizes */
+	/** Nav/footer: mark + “NotarioPH” text for brand clarity at small sizes */
 	showWordmark?: boolean
 }) {
 	const dims = sizeMap[size]
@@ -51,7 +52,7 @@ export function NotarioPhLogo({
 	const image = (
 		<Image
 			src={src}
-			alt={showWordmark ? "" : "NotarialPH"}
+			alt={showWordmark ? "" : "NotarioPH"}
 			width={dims.width}
 			height={dims.height}
 			priority={priority}
@@ -64,7 +65,7 @@ export function NotarioPhLogo({
 		<span className="inline-flex items-center gap-2.5">
 			{image}
 			<span className="text-foreground text-base font-semibold tracking-tight">
-				Notarial
+				Notario
 				<span className="text-[var(--brand-red)]">PH</span>
 			</span>
 		</span>
@@ -83,7 +84,7 @@ export function NotarioPhLogo({
 				"inline-flex items-center rounded-md transition-opacity hover:opacity-90",
 				className
 			)}
-			aria-label="NotarialPH home"
+			aria-label="NotarioPH home"
 		>
 			{content}
 		</Link>

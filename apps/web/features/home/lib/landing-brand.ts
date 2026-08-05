@@ -1,12 +1,12 @@
-/** NotarialPH white-label brand tokens for the public portal. */
+/** NotarioPH white-label brand tokens for the public portal. */
 export const LANDING_BRAND = {
-	name: "NotarialPH",
-	fullName: "NotarialPH",
+	name: "NotarioPH",
+	fullName: "NotarioPH",
 	/** Full lockup (icon + wordmark + tagline) */
-	logoSrc: "/notarioph-logo.png?v=7",
+	logoSrc: "/notarioph-logo.png?v=13",
 	/** Same lockup for light surfaces */
-	logoSrcDark: "/notarioph-logo-light.png?v=7",
-	logoAlt: "NotarialPH — Digital. Secure. Official.",
+	logoSrcDark: "/notarioph-logo-light.png?v=13",
+	logoAlt: "NotarioPH — Digital. Secure. Trusted.",
 	portalLabel: {
 		enp: "ENP Portal",
 		client: "Client Portal",

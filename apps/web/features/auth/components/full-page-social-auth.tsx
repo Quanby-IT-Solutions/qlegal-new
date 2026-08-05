@@ -80,10 +80,10 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 							Sign in to your{" "}
 							<Link
 								href={AUTH_HOME_HREF}
-								aria-label="Go to NotarialPH home"
+								aria-label="Go to NotarioPH home"
 								className="font-medium text-[#0346b4] hover:underline dark:text-[#5b8dff]"
 							>
-								NotarialPH
+								NotarioPH
 							</Link>{" "}
 							account.
 						</>

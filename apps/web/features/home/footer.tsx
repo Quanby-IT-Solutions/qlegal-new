@@ -49,11 +49,11 @@ export function Footer() {
 				<div className="space-y-4">
 					<NotarioPhLogo href={"/" as Route} size="lg" />
 					<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-						NotarialPH — electronic notarization for the Philippines. Secure appointments, signing,
+						NotarioPH — electronic notarization for the Philippines. Secure appointments, signing,
 						registers, and compliance workflows.
 					</p>
 					<p className="text-muted-foreground text-xs">
-						&copy; {new Date().getFullYear()} NotarialPH. All rights reserved.
+						&copy; {new Date().getFullYear()} NotarioPH. All rights reserved.
 					</p>
 					<PoweredByQuanby className="pt-1" />
 				</div>

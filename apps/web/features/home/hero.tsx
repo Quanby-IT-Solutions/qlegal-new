@@ -150,7 +150,7 @@ export function Hero({
 
 					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">
 						<span className="bg-linear-to-r from-[var(--brand-navy)] to-[var(--brand-royal)] bg-clip-text text-transparent dark:from-[var(--brand-royal-soft)] dark:to-white">
-							Notarial
+							Notario
 						</span>
 						<span className="text-[var(--brand-red)]">PH</span>
 					</h1>
@@ -226,7 +226,7 @@ export function Hero({
 				>
 					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />
 					<div className="border-primary/35 absolute inset-16 rounded-full border lg:inset-20 dark:border-[var(--brand-gold)]/60" />
-					<div className="relative z-10 flex size-40 items-center justify-center overflow-hidden lg:size-48 xl:size-56">
+					<div className="relative z-10 flex w-[8.5rem] items-center justify-center sm:w-[9.5rem] lg:w-[11rem] xl:w-[12.5rem]">
 						<NotarioPhLogo
 							href={null}
 							size="hero"
