@@ -15,7 +15,8 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 const navItems = [
 	{ label: "Features", href: "#features" },
 	{ label: "Compliance", href: "#compliance" },
-	{ label: "Get started", href: "#contact-us" },
+	{ label: "Contact", href: "#contact" },
+	{ label: "Get started", href: "#get-started" },
 ]
 
 export function Navbar({

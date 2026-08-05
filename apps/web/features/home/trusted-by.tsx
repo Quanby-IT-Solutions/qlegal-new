@@ -53,7 +53,7 @@ function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
 		>
 			<span className="relative flex h-20 w-full items-center justify-center overflow-hidden rounded-lg">
 				<Image
-					src={`${partner.logo}?v=6`}
+					src={`${partner.logo}?v=7`}
 					alt={`${partner.name} logo`}
 					width={220}
 					height={80}
@@ -82,19 +82,15 @@ function AccreditationBanner() {
 			<div className="relative flex w-full flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
 				<div className="flex items-center justify-center gap-3 sm:justify-start">
 					{supremeCourtSeals.map(seal => (
-						<span
+						<Image
 							key={seal.logo}
-							className="bg-background/90 ring-primary/10 flex size-[4.5rem] items-center justify-center rounded-full p-1.5 shadow-sm ring-1 sm:size-20"
-						>
-							<Image
-								src={`${seal.logo}?v=6`}
-								alt={seal.name}
-								width={72}
-								height={72}
-								className="size-full object-contain"
-								unoptimized
-							/>
-						</span>
+							src={`${seal.logo}?v=7`}
+							alt={seal.name}
+							width={80}
+							height={80}
+							className="size-16 object-contain sm:size-20"
+							unoptimized
+						/>
 					))}
 				</div>
 

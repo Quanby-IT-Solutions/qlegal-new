@@ -65,19 +65,19 @@ export function Compliance() {
 							<div className="flex shrink-0 items-center justify-center gap-3 sm:justify-start">
 								{/* eslint-disable-next-line @next/next/no-img-element */}
 								<img
-									src="/partners/sc-ens-seal.png?v=6"
+									src="/partners/sc-ens-seal.png?v=7"
 									alt="Supreme Court Electronic Notary Services seal"
 									width={88}
 									height={88}
-									className="size-20 object-contain sm:size-[5.5rem]"
+									className="size-[5.5rem] object-contain"
 								/>
 								{/* eslint-disable-next-line @next/next/no-img-element */}
 								<img
-									src="/partners/sc-seal.png?v=6"
+									src="/partners/sc-seal.png?v=7"
 									alt="Supreme Court of the Philippines seal"
 									width={88}
 									height={88}
-									className="size-20 object-contain sm:size-[5.5rem]"
+									className="size-[5.5rem] object-contain"
 								/>
 							</div>
 							<div className="min-w-0 flex-1">

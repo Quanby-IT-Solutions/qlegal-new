@@ -11,6 +11,7 @@ const footerGroups = [
 		items: [
 			{ title: "Book appointment", href: "/book-appointments" },
 			{ title: "Verify document", href: "/verify/document" },
+			{ title: "Contact us", href: "/#contact" },
 		],
 	},
 	{

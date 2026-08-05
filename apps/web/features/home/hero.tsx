@@ -3,16 +3,17 @@
 import type { Route } from "next"
 import Link from "next/link"
 import {
-	Certificate01Icon,
 	CheckmarkCircle02Icon,
-	File01Icon,
+	Mail01Icon,
 	Shield01Icon,
-	SignatureIcon,
-	UserGroupIcon,
+	UserAdd01Icon,
+	UserIcon,
+	LegalDocument01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
+import CardSwap, { Card } from "@/core/components/CardSwap"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
@@ -28,36 +29,42 @@ const proofPoints = [
 	"Hyperledger Fabric Audit",
 ]
 
-const orbitItems = [
+const swapCards = [
 	{
+		step: "1",
+		icon: UserAdd01Icon,
+		title: "Create your account",
+		description: "Sign up with your name, email, and password (or Google), and accept the terms.",
+		image: "/home/onboarding/01-create-account.png",
+	},
+	{
+		step: "2",
+		icon: Mail01Icon,
+		title: "Verify your email",
+		description: "Enter the one-time code we send so we know it's really you.",
+		image: "/home/onboarding/02-verify-email.png",
+	},
+	{
+		step: "3",
+		icon: UserIcon,
+		title: "Get started",
+		description: "Once verified, you can sign in and use the platform as a client.",
+		image: "/home/onboarding/03-get-started.png",
+	},
+	{
+		step: "4",
+		icon: LegalDocument01Icon,
+		title: "Apply as an ENP",
+		description: "When you're ready to notarize, apply to become an Electronic Notary Public.",
+		image: "/home/onboarding/04-apply-enp.png",
+	},
+	{
+		step: "5",
 		icon: Shield01Icon,
-		label: "Compliant",
-		angle: 0,
-		className: "text-violet-600",
-	},
-	{
-		icon: SignatureIcon,
-		label: "E-sign",
-		angle: 72,
-		className: "text-pink-600",
-	},
-	{
-		icon: Certificate01Icon,
-		label: "Official workflows",
-		angle: 144,
-		className: "text-primary",
-	},
-	{
-		icon: File01Icon,
-		label: "Registry",
-		angle: 216,
-		className: "text-cyan-600",
-	},
-	{
-		icon: UserGroupIcon,
-		label: "Sessions",
-		angle: 288,
-		className: "text-emerald-600",
+		title: "Sync with the SC",
+		description:
+			"Complete your notarial credentials so your commission can sync with the Supreme Court.",
+		image: "/home/onboarding/05-sync-sc.png",
 	},
 ]
 
@@ -116,6 +123,20 @@ export function Hero({
 						in the Philippines.
 					</p>
 
+					{!isLoggedIn ? (
+						<div className="border-primary/30 bg-primary/10 text-primary mt-5 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-sm">
+							<HugeiconsIcon
+								icon={CheckmarkCircle02Icon}
+								strokeWidth={2}
+								className="size-4 shrink-0"
+							/>
+							<span>
+								Free subscription — create an account at{" "}
+								<span className="underline decoration-primary/40 underline-offset-2">no cost</span>
+							</span>
+						</div>
+					) : null}
+
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
 						{isLoggedIn ? (
 							<Link
@@ -134,7 +155,7 @@ export function Hero({
 									href={"/register" as Route}
 									className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
 								>
-									Get started
+									Get started free
 								</Link>
 								<Link
 									href={"/login" as Route}
@@ -164,45 +185,50 @@ export function Hero({
 					initial={{ opacity: 0, scale: 0.94 }}
 					animate={{ opacity: 1, scale: 1 }}
 					transition={{ duration: 0.7, delay: 0.1 }}
-					className="relative mx-auto hidden aspect-square w-full max-w-[580px] items-center justify-center lg:flex"
+					className="relative mx-auto hidden h-full min-h-[560px] w-full max-w-[620px] items-center justify-center lg:flex"
+					aria-hidden
 				>
-					<div className="border-primary/15 absolute inset-8 rounded-full border" />
-					<div className="border-primary/20 absolute inset-20 rounded-full border" />
-					{/* Black-backed PNG: clip to a circular medallion so the square bg becomes intentional */}
-					<div className="relative z-10 size-[280px] overflow-hidden rounded-full bg-black shadow-2xl shadow-primary/25 ring-1 ring-white/10 sm:size-[300px] lg:size-[320px]">
-						{/* eslint-disable-next-line @next/next/no-img-element -- static brand mark with opaque bg */}
-						<img
-							src="/qlegal-mark.png"
-							alt="Quanby Legal"
-							width={320}
-							height={320}
-							className="size-full object-cover"
-						/>
-					</div>
-					<div className="absolute inset-0" aria-hidden>
-						{orbitItems.map(item => (
-							<motion.div
-								key={item.label}
-								className={cn(
-									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-lg backdrop-blur",
-									item.className
-								)}
-								initial={{
-									transform: `translate(-50%, -50%) rotate(${item.angle}deg) translateX(15.5rem) rotate(-${item.angle}deg)`,
-								}}
-								animate={{
-									transform: `translate(-50%, -50%) rotate(${item.angle + 360}deg) translateX(15.5rem) rotate(-${item.angle + 360}deg)`,
-								}}
-								transition={{
-									duration: 28,
-									repeat: Number.POSITIVE_INFINITY,
-									ease: "linear",
-								}}
+					<div className="translate-x-14 -translate-y-32">
+					<CardSwap
+						width={480}
+						height={350}
+						cardDistance={60}
+						verticalDistance={70}
+						delay={5000}
+						pauseOnHover={false}
+					>
+						{swapCards.map(card => (
+							<Card
+								key={card.step}
+								customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
 							>
-								<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-5" />
-								{item.label}
-							</motion.div>
+								<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-5 py-3 dark:border-primary/30 dark:bg-black/90">
+									<span className="bg-primary flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
+										{card.step}
+									</span>
+									<HugeiconsIcon
+										icon={card.icon}
+										strokeWidth={2}
+										className="text-primary size-4"
+									/>
+									<span className="text-foreground text-sm font-semibold tracking-wide dark:text-white">
+										{card.title}
+									</span>
+								</div>
+								<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+									{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
+									<img
+										src={card.image}
+										alt=""
+										className="absolute inset-0 size-full object-cover object-center"
+									/>
+									<p className="text-foreground relative mt-auto p-5 text-sm leading-relaxed font-medium [text-shadow:0_1px_2px_rgba(255,255,255,0.9),0_0_12px_rgba(255,255,255,0.7)] dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
+										{card.description}
+									</p>
+								</div>
+							</Card>
 						))}
+					</CardSwap>
 					</div>
 				</motion.div>
 			</div>

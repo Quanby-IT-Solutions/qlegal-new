@@ -6,6 +6,8 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { setAuthLifecycleHandlers } from "@repo/auth"
+
 import { AppModule } from "@/app.module"
 import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
@@ -13,8 +15,35 @@ import { setupBetterAuth } from "@/config/auth.config"
 import { env } from "@/config/env.config"
 import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { setupSwagger } from "@/config/swagger.config"
+import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 
 const logger = new Logger("Bootstrap")
+
+function registerAuthLifecycleHandlers(app: INestApplication): void {
+	const email = createEmailAdapter()
+	const messages = app.get(MessagesService)
+	setAuthLifecycleHandlers({
+		onUserCreated: async user => {
+			try {
+				await email.sendTransactional(user.email, "welcome", {
+					name: user.name,
+				})
+			} catch (error) {
+				logger.error(
+					`Welcome email failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+			try {
+				await messages.postWelcomeSystemMessage(user.id)
+			} catch (error) {
+				logger.error(
+					`Welcome notification failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
+	})
+}
 
 /** Active app for same-process reloads and graceful shutdown (nest --watch). */
 let activeApp: INestApplication | undefined
@@ -280,6 +309,7 @@ export async function bootstrap(): Promise<void> {
 		await closeActiveApp()
 
 		activeApp = await createApplication()
+		registerAuthLifecycleHandlers(activeApp)
 		registerProcessShutdown(port)
 
 		await startApplication(activeApp, port)
