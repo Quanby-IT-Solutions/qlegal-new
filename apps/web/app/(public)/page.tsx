@@ -38,10 +38,10 @@ export default async function Page() {
 				homeHref={homeHref}
 			/>
 			<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
-			<TrustedBy />
+			<CTA />
 			<Features />
 			<Compliance />
-			<CTA />
+			<TrustedBy />
 			<Contact />
 			<FAQ />
 			<Footer />

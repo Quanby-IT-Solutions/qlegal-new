@@ -45,7 +45,7 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
-import { softDeleteUserById, restoreUserById } from "@/utils/user-soft-delete"
+import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
 	PaymentRefundService,

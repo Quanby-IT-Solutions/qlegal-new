@@ -106,8 +106,8 @@ const STATUS_LABEL: Record<"active" | "deleted", string> = {
 type DatePreset = "all" | "today" | "7d" | "30d"
 
 const DATE_PRESET_LABELS: Record<DatePreset, string> = {
-	all: "All time",
-	today: "Today",
+	"all": "All time",
+	"today": "Today",
 	"7d": "Last 7 days",
 	"30d": "Last 30 days",
 }
@@ -692,7 +692,10 @@ function AdminUserActionsMenu({
 				</AlertDialogContent>
 			</AlertDialog>
 
-			<AlertDialog open={pendingDialog === "revokeCert"} onOpenChange={open => !open && closeDialog()}>
+			<AlertDialog
+				open={pendingDialog === "revokeCert"}
+				onOpenChange={open => !open && closeDialog()}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Revoke ENP certificate?</AlertDialogTitle>
@@ -747,8 +750,8 @@ function AdminUserActionsMenu({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Sync SC commission status?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Pull the latest Supreme Court commission status for <strong>{user.name}</strong>.
-							Any manual override will be cleared.
+							Pull the latest Supreme Court commission status for <strong>{user.name}</strong>. Any
+							manual override will be cleared.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -770,8 +773,8 @@ function AdminUserActionsMenu({
 					<DialogHeader>
 						<DialogTitle>Edit SC commission status</DialogTitle>
 						<DialogDescription>
-							Override the Supreme Court commission status for <strong>{user.name}</strong>.
-							Blocked statuses prevent notarial acts.
+							Override the Supreme Court commission status for <strong>{user.name}</strong>. Blocked
+							statuses prevent notarial acts.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-2">

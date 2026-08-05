@@ -21,27 +21,17 @@ const partners = [
 	{
 		name: "Gorriceta Africa Cauton & Saavedra",
 		url: "https://gorricetalaw.com/",
-		logo: "/partners/gorriceta-logo.png",
+		logo: "/partners/gorriceta-logo-clean.png",
 	},
 	{
 		name: "NotarioPH",
 		url: "https://www.notaryoph.com/",
-		logo: "/partners/notarioph-logo.png",
+		logo: "/partners/notarioph-logo-clean.png",
 	},
 	{
 		name: "DICT National PKI",
 		url: "https://dict.gov.ph/pnpki",
 		logo: "/partners/pnpki-logo.png",
-	},
-	{
-		name: "PropTech Consortium PH",
-		url: "https://proptech.ph/",
-		logo: "/partners/proptech-logo.png",
-	},
-	{
-		name: "DOCONCHAIN Group",
-		url: "https://doconchain.com",
-		logo: "/partners/doconchain-logo.png",
 	},
 	{
 		name: "Hyperledger Fabric",
@@ -61,13 +51,13 @@ function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
 				"focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
 			)}
 		>
-			<span className="relative flex h-20 w-full items-center justify-center overflow-hidden rounded-lg">
+			<span className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-lg bg-white px-3 py-2">
 				<Image
-					src={`${partner.logo}?v=7`}
+					src={`${partner.logo}?v=11`}
 					alt={`${partner.name} logo`}
 					width={220}
-					height={80}
-					className="h-16 w-auto max-w-[92%] object-contain"
+					height={96}
+					className="max-h-20 w-auto max-w-[92%] object-contain"
 					unoptimized
 				/>
 			</span>
@@ -78,13 +68,16 @@ function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
 	)
 }
 
-function AccreditationBanner() {
+export function AccreditationBanner({ className }: { className?: string }) {
 	return (
 		<a
 			href={SC_ENOTARY_RULES_URL}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="group from-primary/12 via-background/90 to-accent/10 hover:border-primary/35 focus-visible:ring-ring relative mx-auto flex w-full max-w-3xl overflow-hidden rounded-2xl border border-[rgb(91,26,128)]/15 bg-linear-to-br p-4 shadow-[0_10px_40px_-24px_rgba(91,26,128,0.55)] backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none sm:p-5"
+			className={cn(
+				"group from-primary/12 via-background/90 to-accent/10 hover:border-primary/35 focus-visible:ring-ring relative mx-auto flex w-full max-w-3xl overflow-hidden rounded-2xl border border-[rgb(91,26,128)]/15 bg-linear-to-br p-4 shadow-[0_10px_40px_-24px_rgba(91,26,128,0.55)] backdrop-blur transition-colors focus-visible:ring-2 focus-visible:outline-none sm:p-5",
+				className
+			)}
 		>
 			<div className="pointer-events-none absolute -top-16 -right-10 size-40 rounded-full bg-[rgb(233,30,140)]/10 blur-3xl" />
 			<div className="pointer-events-none absolute -bottom-20 -left-8 size-44 rounded-full bg-[rgb(91,26,128)]/10 blur-3xl" />
@@ -123,19 +116,18 @@ function AccreditationBanner() {
 }
 
 export function TrustedBy() {
-	const loop = [...partners, ...partners]
+	// Enough logos per half so wide screens stay filled during the loop.
+	const sequence = [...partners, ...partners, ...partners]
 
 	return (
 		<section className="bg-muted/20 relative overflow-hidden border-y py-12">
 			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-				<AccreditationBanner />
-
-				<h2 className="text-muted-foreground mt-10 text-center text-sm font-semibold tracking-wider uppercase">
+				<h2 className="text-muted-foreground text-center text-sm font-semibold tracking-wider uppercase">
 					Aligned with trusted legal and technology standards
 				</h2>
 			</div>
 
-			{/* Static wrap for reduced-motion — no clipped marquee strip */}
+			{/* Static wrap for reduced-motion */}
 			<div className="mx-auto mt-8 hidden max-w-7xl flex-wrap justify-center gap-3 px-4 motion-reduce:flex sm:gap-4 sm:px-6 lg:px-8">
 				{partners.map(partner => (
 					<PartnerCard key={partner.name} partner={partner} />
@@ -143,13 +135,20 @@ export function TrustedBy() {
 			</div>
 
 			<div className="relative mt-8 overflow-hidden motion-reduce:hidden">
-				<div className="from-background pointer-events-none absolute inset-y-0 left-0 z-10 w-16 bg-linear-to-r to-transparent sm:w-24 md:w-32" />
-				<div className="from-background pointer-events-none absolute inset-y-0 right-0 z-10 w-16 bg-linear-to-l to-transparent sm:w-24 md:w-32" />
+				<div className="from-muted/20 pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-linear-to-r to-transparent sm:w-12" />
+				<div className="from-muted/20 pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-linear-to-l to-transparent sm:w-12" />
 
-				<div className="partner-marquee-track flex w-max gap-3 sm:gap-4">
-					{loop.map((partner, index) => (
-						<PartnerCard key={`${partner.name}-${index}`} partner={partner} />
-					))}
+				<div className="partner-marquee-track flex w-max">
+					<div className="flex shrink-0 gap-3 pe-3 sm:gap-4 sm:pe-4">
+						{sequence.map((partner, index) => (
+							<PartnerCard key={`a-${partner.name}-${index}`} partner={partner} />
+						))}
+					</div>
+					<div className="flex shrink-0 gap-3 pe-3 sm:gap-4 sm:pe-4" aria-hidden>
+						{sequence.map((partner, index) => (
+							<PartnerCard key={`b-${partner.name}-${index}`} partner={partner} />
+						))}
+					</div>
 				</div>
 			</div>
 		</section>

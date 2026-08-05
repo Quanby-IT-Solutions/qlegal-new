@@ -65,13 +65,13 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 				transition={headingTransition}
 				className="space-y-2.5 text-center"
 			>
-				<p className="text-primary border-primary/25 bg-primary/10 shadow-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide uppercase shadow-[0_0_0_4px]">
-					<span className="bg-primary size-1.5 animate-pulse rounded-full" />
+				<p className="border-border/80 bg-muted/50 text-muted-foreground mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
+					<span className="bg-primary size-1.5 animate-pulse rounded-full dark:bg-violet-300" />
 					{isRegister ? "Get started" : "Welcome back"}
 				</p>
 				<h1
 					data-testid="auth-heading"
-					className="text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem]"
+					className="text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem] dark:text-white"
 				>
 					{isRegister ? (
 						<>
@@ -79,7 +79,7 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 							<Link
 								href={AUTH_HOME_HREF}
 								aria-label="Go to QLegal home"
-								className="text-primary hover:underline"
+								className="text-primary hover:underline dark:text-violet-300 dark:hover:text-violet-200"
 							>
 								QLegal
 							</Link>{" "}
@@ -91,14 +91,16 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 							<Link
 								href={AUTH_HOME_HREF}
 								aria-label="Go to QLegal home"
-								className="text-primary hover:underline"
+								className="text-primary hover:underline dark:text-violet-300 dark:hover:text-violet-200"
 							>
 								QLegal
 							</Link>
 						</>
 					)}
 				</h1>
-				<p className="text-muted-foreground text-sm leading-relaxed">{subtitle}</p>
+				<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
+					{subtitle}
+				</p>
 			</motion.div>
 		</AnimatePresence>
 	)

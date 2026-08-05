@@ -41,7 +41,8 @@ const contactItems = [
 		icon: BubbleChatIcon,
 		label: "Facebook",
 		title: "Quanby Legal",
-		description: "Follow Quanby Legal for product news, notarization updates, and Legazpi announcements.",
+		description:
+			"Follow Quanby Legal for product news, notarization updates, and Legazpi announcements.",
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 	},
 	{

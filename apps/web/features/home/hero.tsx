@@ -76,7 +76,7 @@ export function Hero({
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] w-full items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pl-20 xl:pr-10 2xl:pl-28">
+			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] w-full items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pr-10 xl:pl-20 2xl:pl-28">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}

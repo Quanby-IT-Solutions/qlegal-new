@@ -239,8 +239,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	const tagline = "Thank you for signing up"
 	const intro =
 		"Thanks for joining Quanby Legal. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more."
-	const enpCertificationNotice =
-		"Official Certification for ENPs will commence on August 10, 2026."
+	const enpCertificationNotice = "Official Certification for ENPs will commence on August 10, 2026."
 
 	const text = [
 		title,
