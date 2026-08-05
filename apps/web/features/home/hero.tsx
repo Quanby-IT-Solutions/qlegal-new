@@ -209,14 +209,14 @@ export function Hero({
 											{card.title}
 										</span>
 									</div>
-								<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-									{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
-									<img
-										src={card.image}
-										alt=""
-										className="absolute inset-0 size-full object-cover object-center"
-									/>
-								</div>
+									<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+										{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
+										<img
+											src={card.image}
+											alt=""
+											className="absolute inset-0 size-full object-cover object-center"
+										/>
+									</div>
 								</Card>
 							))}
 						</CardSwap>
