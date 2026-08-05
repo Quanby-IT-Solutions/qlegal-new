@@ -31,7 +31,14 @@ const contactItems = [
 		label: "Facebook",
 		title: "Quanby Solutions Inc.",
 		description: "Message the team and follow official announcements.",
-		href: "https://www.facebook.com/QuanbySolutions",
+		href: "https://www.facebook.com/quanbysolutionsinc",
+	},
+	{
+		icon: BubbleChatIcon,
+		label: "Facebook",
+		title: "Quanby Legal",
+		description: "Follow Quanby Legal for product news, notarization updates, and Legazpi announcements.",
+		href: "https://www.facebook.com/profile.php?id=61575593270836",
 	},
 	{
 		icon: Briefcase01Icon,
@@ -95,7 +102,7 @@ export function Contact() {
 						const external = item.href.startsWith("http")
 						return (
 							<MotionEffect
-								key={item.label}
+								key={`${item.label}-${item.title}`}
 								inView
 								fade
 								slide={{ direction: "up", offset: 16 }}

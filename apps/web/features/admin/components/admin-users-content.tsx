@@ -30,8 +30,11 @@ import { cn } from "@/core/lib/utils"
 import {
 	useAdminUsersQuery,
 	useReinstateCertificateMutation,
+	useRestoreUserMutation,
+	useRevokeCertificateMutation,
 	useSetComplianceAccessMutation,
 	useSetEnpScCommissionStatusMutation,
+	useSoftDeleteUserMutation,
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
 import { adminCertificateViewHref } from "@/features/admin/lib/admin-certificate-view-url"
@@ -67,6 +70,45 @@ const STATUS_BADGE: Record<"active" | "deleted", "default" | "destructive"> = {
 	deleted: "destructive",
 }
 
+const STATUS_LABEL: Record<"active" | "deleted", string> = {
+	active: "Active",
+	deleted: "Deactivated",
+}
+
+type DatePreset = "all" | "today" | "7d" | "30d"
+
+const DATE_PRESET_LABELS: Record<DatePreset, string> = {
+	all: "All time",
+	today: "Today",
+	"7d": "Last 7 days",
+	"30d": "Last 30 days",
+}
+
+function startOfLocalDay(d: Date): Date {
+	const copy = new Date(d)
+	copy.setHours(0, 0, 0, 0)
+	return copy
+}
+
+function matchesDatePreset(createdAt: string, preset: DatePreset): boolean {
+	if (preset === "all") return true
+	const created = new Date(createdAt)
+	if (Number.isNaN(created.getTime())) return true
+
+	const todayStart = startOfLocalDay(new Date())
+	if (preset === "today") {
+		return created >= todayStart
+	}
+
+	const from = new Date(todayStart)
+	from.setDate(from.getDate() - (preset === "7d" ? 6 : 29))
+	return created >= from
+}
+
+function canManagePlatformAccess(user: AdminUser): boolean {
+	return !hasBuiltInComplianceAccess(user.role)
+}
+
 const USERS_PAGE_SIZE = 10
 
 const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -98,12 +140,16 @@ function scStatusBadgeVariant(
 export function AdminUsersContent() {
 	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
 	const reinstateCert = useReinstateCertificateMutation()
+	const revokeCert = useRevokeCertificateMutation()
+	const softDeleteUser = useSoftDeleteUserMutation()
+	const restoreUser = useRestoreUserMutation()
 	const setScCommissionStatus = useSetEnpScCommissionStatusMutation()
 	const syncScCommission = useSyncEnpScCommissionFromScMutation()
 	const complianceAccess = useSetComplianceAccessMutation()
 
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
+	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [page, setPage] = React.useState(0)
 	const kpis = React.useMemo(() => {
@@ -118,6 +164,7 @@ export function AdminUsersContent() {
 		return users.filter(u => {
 			if (!showDeleted && !u.isActive) return false
 			if (roleFilter !== "all" && u.role !== roleFilter) return false
+			if (!matchesDatePreset(u.createdAt, datePreset)) return false
 			if (
 				q &&
 				!u.name.toLowerCase().includes(q) &&
@@ -128,7 +175,7 @@ export function AdminUsersContent() {
 			}
 			return true
 		})
-	}, [users, showDeleted, roleFilter, search])
+	}, [users, showDeleted, roleFilter, datePreset, search])
 	const pageOffset = page * USERS_PAGE_SIZE
 	const visibleUsers = filtered.slice(pageOffset, pageOffset + USERS_PAGE_SIZE)
 	const rangeStart = filtered.length > 0 ? pageOffset + 1 : 0
@@ -136,7 +183,7 @@ export function AdminUsersContent() {
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [search, roleFilter, showDeleted])
+	}, [search, roleFilter, datePreset, showDeleted])
 
 	React.useEffect(() => {
 		if (filtered.length === 0 || pageOffset < filtered.length) return
@@ -152,7 +199,7 @@ export function AdminUsersContent() {
 			<div className="grid gap-4 sm:grid-cols-4">
 				<KpiTile label="Total" value={kpis.total} />
 				<KpiTile label="Active" value={kpis.active} />
-				<KpiTile label="Deleted" value={kpis.deleted} />
+				<KpiTile label="Deactivated" value={kpis.deleted} />
 				<KpiTile label="ENPs" value={kpis.enps} />
 			</div>
 
@@ -190,11 +237,28 @@ export function AdminUsersContent() {
 								))}
 							</SelectContent>
 						</Select>
+						<Select value={datePreset} onValueChange={v => setDatePreset(v as DatePreset)}>
+							<SelectTrigger className="w-40">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map(preset => (
+									<SelectItem key={preset} value={preset}>
+										{DATE_PRESET_LABELS[preset]}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
 						<label className="text-muted-foreground flex items-center gap-2 text-sm">
 							<Switch checked={showDeleted} onCheckedChange={setShowDeleted} />
-							Show deleted
+							Show deactivated
 						</label>
 					</div>
+					<p className="text-muted-foreground text-xs">
+						<strong>Deactivate</strong> blocks sign-in and platform use.{" "}
+						<strong>Audit access</strong> only grants the compliance audit pages. For ENPs, use{" "}
+						<strong>SC status</strong> or revoke certificate to block notarial acts.
+					</p>
 
 					<div className="overflow-x-auto rounded-lg border">
 						<Table>
@@ -203,7 +267,9 @@ export function AdminUsersContent() {
 									<TableHead className="min-w-[12rem]">User</TableHead>
 									<TableHead>Role</TableHead>
 									<TableHead>Account</TableHead>
-									<TableHead className="text-center">Compliance</TableHead>
+									<TableHead className="text-center" title="Grants /compliance audit pages only">
+										Audit access
+									</TableHead>
 									<TableHead className="min-w-[8rem]">SC status</TableHead>
 									<TableHead className="min-w-[12rem]">QLearn Certificate</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
@@ -239,7 +305,7 @@ export function AdminUsersContent() {
 												<TableCell>
 													<div className="flex flex-wrap items-center gap-1.5">
 														<Badge variant={STATUS_BADGE[status]} className="capitalize">
-															{status}
+															{STATUS_LABEL[status]}
 														</Badge>
 														<span className="text-muted-foreground text-xs capitalize">
 															{user.identityStatus}
@@ -282,35 +348,90 @@ export function AdminUsersContent() {
 													)}
 												</TableCell>
 												<TableCell className="text-right">
-													{isEnp ? (
-														<div className="flex flex-col items-end gap-1.5">
-															{isCertificateRevoked(user) ? (
+													<div className="flex flex-col items-end gap-1.5">
+														{canManagePlatformAccess(user) ? (
+															user.isActive ? (
+																<Button
+																	variant="destructive"
+																	size="sm"
+																	className="h-8"
+																	disabled={softDeleteUser.isPending}
+																	onClick={() => {
+																		if (
+																			!window.confirm(
+																				`Deactivate ${user.name}? They will be signed out and cannot use the platform.`
+																			)
+																		) {
+																			return
+																		}
+																		void softDeleteUser.mutateAsync(user.id)
+																	}}
+																>
+																	{softDeleteUser.isPending ? "…" : "Deactivate"}
+																</Button>
+															) : (
 																<Button
 																	variant="outline"
 																	size="sm"
 																	className="h-8"
-																	disabled={reinstateCert.isPending}
-																	onClick={() => void reinstateCert.mutateAsync(user.id)}
+																	disabled={restoreUser.isPending}
+																	onClick={() => void restoreUser.mutateAsync(user.id)}
 																>
-																	{reinstateCert.isPending ? "…" : "Reinstate"}
+																	{restoreUser.isPending ? "…" : "Reactivate"}
 																</Button>
-															) : null}
-															<EnpScCommissionEditAction
-																user={user}
-																onSetStatus={status =>
-																	setScCommissionStatus.mutateAsync({
-																		userId: user.id,
-																		status,
-																	})
-																}
-																onSync={() => syncScCommission.mutateAsync(user.id)}
-																isSetting={setScCommissionStatus.isPending}
-																isSyncing={syncScCommission.isPending}
-															/>
-														</div>
-													) : (
-														<span className="text-muted-foreground text-xs">—</span>
-													)}
+															)
+														) : null}
+														{isEnp ? (
+															<>
+																{isCertificateRevoked(user) ? (
+																	<Button
+																		variant="outline"
+																		size="sm"
+																		className="h-8"
+																		disabled={
+																			reinstateCert.isPending || !user.isActive
+																		}
+																		onClick={() => void reinstateCert.mutateAsync(user.id)}
+																	>
+																		{reinstateCert.isPending ? "…" : "Reinstate cert"}
+																	</Button>
+																) : (
+																	<Button
+																		variant="outline"
+																		size="sm"
+																		className="h-8"
+																		disabled={revokeCert.isPending || !user.isActive}
+																		onClick={() => {
+																			if (
+																				!window.confirm(
+																					`Revoke certificate for ${user.name}? They cannot perform notarial acts until reinstated.`
+																				)
+																			) {
+																				return
+																			}
+																			void revokeCert.mutateAsync(user.id)
+																		}}
+																	>
+																		{revokeCert.isPending ? "…" : "Revoke cert"}
+																	</Button>
+																)}
+																<EnpScCommissionEditAction
+																	user={user}
+																	onSetStatus={status =>
+																		setScCommissionStatus.mutateAsync({
+																			userId: user.id,
+																			status,
+																		})
+																	}
+																	onSync={() => syncScCommission.mutateAsync(user.id)}
+																	isSetting={setScCommissionStatus.isPending}
+																	isSyncing={syncScCommission.isPending}
+																/>
+															</>
+														) : canManagePlatformAccess(user) ? null : (
+															<span className="text-muted-foreground text-xs">—</span>
+														)}
+													</div>
 												</TableCell>
 											</TableRow>
 										)
