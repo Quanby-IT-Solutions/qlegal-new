@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
+
 import { getSession, resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
@@ -25,7 +27,7 @@ export const metadata: Metadata = {
 export default async function Page() {
 	// Better Auth cookie may exist before MFA — send known-pending sessions to `/mfa`.
 	const auth = await resolveProtectedSession()
-	if (auth.kind === "authenticated") {
+	if (!EMAIL_MFA_TEMPORARILY_DISABLED && auth.kind === "authenticated") {
 		const mfa = await loadEmailMfaStatus()
 		if (mfa?.mfaVerified === false) {
 			redirect("/mfa")

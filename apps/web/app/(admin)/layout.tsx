@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
+
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
@@ -45,9 +47,11 @@ export default async function AdminLayout({
 	}
 
 	const session = auth.session
-	const mfa = await loadEmailMfaStatus()
-	if (mfa?.mfaVerified !== true) {
-		redirect("/mfa")
+	if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
+		const mfa = await loadEmailMfaStatus()
+		if (mfa?.mfaVerified !== true) {
+			redirect("/mfa")
+		}
 	}
 
 	const profile = await loadDashboardProfile()

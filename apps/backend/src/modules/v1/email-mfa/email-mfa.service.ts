@@ -9,6 +9,8 @@ import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
+
 const OTP_TTL_MS = 5 * 60_000
 
 function nowPlus(ms: number): Date {
@@ -57,6 +59,10 @@ export class EmailMfaService {
 	}
 
 	async getStatus(opts: { userId: string; sessionId: string }) {
+		if (EMAIL_MFA_TEMPORARILY_DISABLED) {
+			return { mfaVerified: true as const, expiresAt: null, resendAvailableAt: null }
+		}
+
 		const session = await this.loadSessionMfaState(opts.sessionId)
 		if (!session?.mfaRequiredAt || session.mfaVerifiedAt) {
 			return { mfaVerified: true as const, expiresAt: null, resendAvailableAt: null }
@@ -89,6 +95,10 @@ export class EmailMfaService {
 	}
 
 	async requestOtp(opts: { userId: string; sessionId: string; requestIp: string | null }) {
+		if (EMAIL_MFA_TEMPORARILY_DISABLED) {
+			return { expiresAt: new Date().toISOString(), resendAvailableAt: new Date().toISOString() }
+		}
+
 		const session = await this.loadSessionMfaState(opts.sessionId)
 		if (!session?.mfaRequiredAt || session.mfaVerifiedAt) {
 			return { expiresAt: new Date().toISOString(), resendAvailableAt: new Date().toISOString() }
@@ -204,6 +214,8 @@ export class EmailMfaService {
 	}
 
 	async verifyOtp(opts: { userId: string; sessionId: string; otp: string }) {
+		if (EMAIL_MFA_TEMPORARILY_DISABLED) return { ok: true as const }
+
 		const session = await this.loadSessionMfaState(opts.sessionId)
 		if (!session?.mfaRequiredAt || session.mfaVerifiedAt) return { ok: true as const }
 

@@ -2,6 +2,8 @@
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
+
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
@@ -36,12 +38,14 @@ export const sessionOptions = queryOptions({
 			return null
 		}
 
-		try {
-			const mfa = await (orpcClient as unknown as EmailMfaStatusClient).emailMfa.status()
-			if (mfa.mfaVerified !== true) return null
-		} catch {
-			// Fail closed for app session when MFA status cannot be confirmed.
-			return null
+		if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
+			try {
+				const mfa = await (orpcClient as unknown as EmailMfaStatusClient).emailMfa.status()
+				if (mfa.mfaVerified !== true) return null
+			} catch {
+				// Fail closed for app session when MFA status cannot be confirmed.
+				return null
+			}
 		}
 
 		return result.data

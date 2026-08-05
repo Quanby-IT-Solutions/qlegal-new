@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
+
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
@@ -21,7 +23,7 @@ export default async function SiteLayout({
 
 	// Enforce MFA for every login session (backend guard will also block API calls).
 	// Fail closed: unknown/unreachable MFA status ≠ allowed into the app.
-	if (auth.kind === "authenticated") {
+	if (!EMAIL_MFA_TEMPORARILY_DISABLED && auth.kind === "authenticated") {
 		const mfa = await loadEmailMfaStatus()
 		if (mfa?.mfaVerified !== true) {
 			redirect("/mfa")

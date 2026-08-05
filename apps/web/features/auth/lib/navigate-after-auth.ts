@@ -1,6 +1,7 @@
 import type { Route } from "next"
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
 import type { UserProfile } from "@repo/contracts"
 
 import { authClient } from "@/services/better-auth/auth-client"
@@ -38,8 +39,17 @@ function safeAppPath(path: string | null): string | null {
 /**
  * Email/password auth must always complete `/mfa` before protected app routes.
  * Do not consume the stored post-login redirect here; MFA success will use it.
+ * When MFA is temporarily disabled, continue straight into the app.
  */
-export async function navigateToMfa(router: AppRouterInstance): Promise<void> {
+export async function navigateToMfa(
+	router: AppRouterInstance,
+	postAuthRedirectPath?: string | null,
+	options?: NavigateAfterAuthOptions
+): Promise<void> {
+	if (EMAIL_MFA_TEMPORARILY_DISABLED) {
+		await navigateAfterAuth(router, postAuthRedirectPath, options)
+		return
+	}
 	router.replace("/mfa")
 }
 
@@ -57,15 +67,20 @@ export async function ensureGuestAuthOrNavigate(
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
 
+	if (EMAIL_MFA_TEMPORARILY_DISABLED) {
+		await navigateAfterAuth(router, postAuthRedirectPath, options)
+		return false
+	}
+
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
 		if (mfa.mfaVerified !== true) {
-			await navigateToMfa(router)
+			await navigateToMfa(router, postAuthRedirectPath, options)
 			return false
 		}
 	} catch {
 		// If MFA status cannot be read, do not treat the cookie as a finished login.
-		await navigateToMfa(router)
+		await navigateToMfa(router, postAuthRedirectPath, options)
 		return false
 	}
 
