@@ -154,6 +154,21 @@ export function useSoftDeleteUserMutation() {
 	})
 }
 
+export function useRestoreUserMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: { restoreUser: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.restoreUser({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
+		},
+	})
+}
+
 export function useAdminSubOrgsQuery() {
 	return useQuery<SubOrg[]>({
 		...api.admin.listSubOrgs.queryOptions({

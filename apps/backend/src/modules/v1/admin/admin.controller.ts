@@ -111,6 +111,15 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.restoreUser)
+	async restoreUser(@Session() session: UserSession) {
+		return implement(v1.admin.restoreUser).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.restoreUser(input.userId, actorId)
+		})
+	}
+
 	@Implement(v1.admin.listUserAudits)
 	async listUserAudits() {
 		return implement(v1.admin.listUserAudits).handler(async ({ input }) => {

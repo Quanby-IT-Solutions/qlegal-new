@@ -76,12 +76,12 @@ export function Hero({
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_0.8fr] lg:px-8">
+			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] w-full items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pl-20 xl:pr-10 2xl:pl-28">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="max-w-3xl text-center lg:-translate-y-12 lg:text-left"
+					className="relative z-20 mx-auto max-w-xl text-center lg:mx-0 lg:max-w-none lg:pr-2 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -105,20 +105,20 @@ export function Hero({
 						</div>
 					)}
 
-					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-7xl">
+					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							24/7 Notarization
+							24/7 Electronic
 						</span>{" "}
-						Platform
+						Notarization
 					</h1>
 
-					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-xl">
+					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
 						Experience secure and easy online notarization of legal documents anytime, anywhere in
 						the Philippines.
 					</p>
 
 					{!isLoggedIn ? (
-						<div className="border-primary/30 bg-primary/10 text-primary mt-5 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-sm">
+						<div className="border-primary/30 bg-primary/10 text-primary mt-5 inline-flex max-w-full items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-sm">
 							<HugeiconsIcon
 								icon={CheckmarkCircle02Icon}
 								strokeWidth={2}
@@ -175,53 +175,59 @@ export function Hero({
 					</div>
 				</MotionEffect>
 
-				<motion.div
-					initial={{ opacity: 0, scale: 0.94 }}
-					animate={{ opacity: 1, scale: 1 }}
-					transition={{ duration: 0.7, delay: 0.1 }}
-					className="relative mx-auto hidden h-full min-h-[560px] w-full max-w-[620px] items-center justify-center lg:flex"
+				{/* Right column reserves space; stack scales down on smaller desktops */}
+				<div
+					className="relative hidden h-[min(72vh,720px)] min-h-[420px] w-full lg:block"
 					aria-hidden
 				>
-					<div className="translate-x-14 -translate-y-32">
-						<CardSwap
-							width={480}
-							height={350}
-							cardDistance={60}
-							verticalDistance={70}
-							delay={5000}
-							pauseOnHover={false}
-						>
-							{swapCards.map(card => (
-								<Card
-									key={card.step}
-									customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
-								>
-									<div className="border-primary/20 bg-muted/95 dark:border-primary/30 flex items-center gap-2 border-b px-5 py-3 dark:bg-black/90">
-										<span className="bg-primary flex size-5 items-center justify-center rounded-full text-[10px] font-bold text-white">
-											{card.step}
-										</span>
-										<HugeiconsIcon
-											icon={card.icon}
-											strokeWidth={2}
-											className="text-primary size-4"
-										/>
-										<span className="text-foreground text-sm font-semibold tracking-wide dark:text-white">
-											{card.title}
-										</span>
-									</div>
-									<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-										{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
-										<img
-											src={card.image}
-											alt=""
-											className="absolute inset-0 size-full object-cover object-center"
-										/>
-									</div>
-								</Card>
-							))}
-						</CardSwap>
-					</div>
-				</motion.div>
+					<motion.div
+						initial={{ opacity: 0, scale: 0.94 }}
+						animate={{ opacity: 1, scale: 1 }}
+						transition={{ duration: 0.7, delay: 0.1 }}
+						className="absolute top-0 right-0 origin-top-right scale-[0.58] xl:scale-[0.75] 2xl:scale-[0.92]"
+					>
+						<div className="translate-x-[6%] pt-[5.5rem] xl:pt-[6.5rem]">
+							<CardSwap
+								width={860}
+								height={620}
+								cardDistance={80}
+								verticalDistance={92}
+								delay={10000}
+								pauseOnHover
+								opticalCenter={false}
+							>
+								{swapCards.map(card => (
+									<Card
+										key={card.step}
+										customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
+									>
+										<div className="border-primary/20 bg-muted/95 dark:border-primary/30 flex shrink-0 items-center gap-2 border-b px-5 py-3.5 dark:bg-black/90">
+											<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
+												{card.step}
+											</span>
+											<HugeiconsIcon
+												icon={card.icon}
+												strokeWidth={2}
+												className="text-primary size-4"
+											/>
+											<span className="text-foreground text-base font-semibold tracking-wide dark:text-white">
+												{card.title}
+											</span>
+										</div>
+										<div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3e8f5]">
+											{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
+											<img
+												src={card.image}
+												alt=""
+												className="absolute inset-0 size-full object-cover object-center"
+											/>
+										</div>
+									</Card>
+								))}
+							</CardSwap>
+						</div>
+					</motion.div>
+				</div>
 			</div>
 		</section>
 	)
