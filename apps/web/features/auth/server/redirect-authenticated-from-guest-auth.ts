@@ -17,8 +17,7 @@ export async function redirectAuthenticatedFromGuestAuth(): Promise<void> {
 	if (auth.kind !== "authenticated") return
 
 	const mfa = await loadEmailMfaStatus()
-	// Fail closed: Better Auth cookie without confirmed MFA → `/mfa`, not the app/landing.
-	if (mfa?.mfaVerified !== true) {
+	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
 

@@ -3,7 +3,6 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
-import { orpcClient } from "@/services/orpc/client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 
@@ -15,35 +14,19 @@ export const sessionKeys = {
 	all: ["session"] as const,
 }
 
-interface EmailMfaStatusClient {
-	emailMfa: {
-		status: () => Promise<{ mfaVerified: boolean }>
-	}
-}
-
 /**
  * Query hook for fetching the current user session.
  *
  * Session is cached for 5 minutes before becoming stale.
  * Uses Better Auth client which automatically handles cookies.
- * Returns null while email MFA is still pending (app session starts after MFA).
  */
 export const sessionOptions = queryOptions({
 	queryKey: sessionKeys.all,
 	queryFn: async () => {
 		const result = await authClient.getSession()
-		if (result.error || !result.data?.user) {
+		if (result.error) {
 			return null
 		}
-
-		try {
-			const mfa = await (orpcClient as unknown as EmailMfaStatusClient).emailMfa.status()
-			if (mfa.mfaVerified !== true) return null
-		} catch {
-			// Fail closed for app session when MFA status cannot be confirmed.
-			return null
-		}
-
 		return result.data
 	},
 	staleTime: 5 * 60 * 1000, // 5 minutes

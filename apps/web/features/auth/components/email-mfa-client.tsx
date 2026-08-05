@@ -102,15 +102,6 @@ export function EmailMfaClient() {
 		}
 	}, [status?.mfaVerified, statusQuery.isPending, navigateAfterVerification])
 
-	// If login's best-effort send failed (or expired), request a fresh code once.
-	React.useEffect(() => {
-		if (!status || statusQuery.isPending || status.mfaVerified) return
-		if (status.expiresAt) return
-		if (requestOtp.isPending || requestOtp.isSuccess || requestOtp.isError) return
-		requestOtp.mutate()
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- fire once when status has no active window
-	}, [status?.mfaVerified, status?.expiresAt, statusQuery.isPending])
-
 	React.useEffect(() => {
 		const expiresAt = status?.expiresAt
 		const resendAvailableAt = status?.resendAvailableAt
@@ -134,8 +125,6 @@ export function EmailMfaClient() {
 	const expired = Boolean(status && !status.mfaVerified && expiresAtIso && secondsLeft <= 0)
 	const busy = statusQuery.isPending || requestOtp.isPending
 	const hasKnownOtpWindow = Boolean(expiresAtIso)
-	const sendError = requestOtp.error
-	const verifyError = expired ? null : (verifyOtp.error ?? sendError)
 
 	const handleSignOut = React.useCallback(async () => {
 		try {
@@ -178,14 +167,11 @@ export function EmailMfaClient() {
 				verifyLabel="Continue"
 				verifyingLabel="Verifying…"
 				onVerify={() => verifyOtp.mutate({ otp })}
-				verifyError={verifyError}
+				verifyError={expired ? null : verifyOtp.error}
 				canResend={canResend}
 				resendMs={resendMs}
 				resendLoading={requestOtp.isPending}
-				onResend={() => {
-					requestOtp.reset()
-					requestOtp.mutate()
-				}}
+				onResend={() => requestOtp.mutate()}
 				preparingLabel="Preparing your MFA code…"
 				noActiveCodeMessage="No active code is available. Select Resend code to receive a new one."
 			/>

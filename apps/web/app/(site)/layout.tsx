@@ -20,10 +20,9 @@ export default async function SiteLayout({
 	}
 
 	// Enforce MFA for every login session (backend guard will also block API calls).
-	// Fail closed: unknown/unreachable MFA status ≠ allowed into the app.
 	if (auth.kind === "authenticated") {
 		const mfa = await loadEmailMfaStatus()
-		if (mfa?.mfaVerified !== true) {
+		if (mfa && mfa.mfaVerified === false) {
 			redirect("/mfa")
 		}
 	}
