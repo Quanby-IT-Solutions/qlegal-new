@@ -15,21 +15,21 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 const features = [
 	{
 		icon: Video01Icon,
-		title: "IEN & REN Services",
+		title: "Online Notary Services",
 		description:
-			"Run in-person and remote electronic notarization with meeting, signing, and review workflows in one place.",
+			"Perform online (REN) or in person notarizations (IEN) securely anywhere throughout the Philippines.",
 	},
 	{
 		icon: Shield01Icon,
 		title: "DICT National PKI Authentication",
 		description:
-			"Support identity and signature workflows built around verified digital trust and auditability.",
+			"Verified Identity & Secure Authentication. Advanced eKYC with facial liveness detection, 13+ supported government IDs, PSA validation, and compliance with BSP Circulars 1213, 1214, and 1215.",
 	},
 	{
 		icon: SignatureIcon,
 		title: "Electronic Signatures & Seal",
 		description:
-			"Create signing sessions for principals, witnesses, and ENPs with document-level signer management.",
+			"Electronically sign and secure your documents with an accredited digital notarial seal and a tamper-evident audit trail that records every step of the notarization process.",
 	},
 	{
 		icon: BookOpen01Icon,
@@ -64,11 +64,11 @@ export function Features() {
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
-						Full-featured electronic notarization facility
+						Everything You Need to Notarize Documents Online
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						A practical platform for notarization operations, from client intake to final signed
-						document access.
+						Secure, simple, and hassle-free. From uploading to receiving your notarized documents,
+						all in one place.
 					</p>
 				</MotionEffect>
 

@@ -37,6 +37,10 @@ type LegalTemplateUploadAccessInput = {
 	uploadId: string
 }
 
+type LegalTemplateFormIdInput = {
+	formId: string
+}
+
 const LEGAL_TEMPLATE_MAX_BYTES = 50 * 1024 * 1024
 const LEGAL_TEMPLATE_DOCX_MIME =
 	"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -119,6 +123,91 @@ export function useLegalTemplateFormsQuery(input: LegalTemplateFormsInput = {}) 
 			staleTime: 30 * 1000,
 		})
 	)
+}
+
+export function useLegalTemplateFieldsQuery(formId: string | null) {
+	return useQuery({
+		...api.legalTemplates.listFields.queryOptions({ input: { formId: formId ?? "" } }),
+		enabled: Boolean(formId),
+	})
+}
+
+export function useUpsertLegalTemplateFieldsMutation() {
+	const queryClient = useQueryClient()
+	return useMutation(
+		api.legalTemplates.upsertFields.mutationOptions({
+			onSuccess: (_data: unknown, variables: LegalTemplateFormIdInput) => {
+				queryClient.invalidateQueries({
+					queryKey: api.legalTemplates.listFields.key({ input: { formId: variables.formId } }),
+				})
+				queryClient.invalidateQueries({ queryKey: api.legalTemplates.listForms.key() })
+			},
+		})
+	)
+}
+
+export function useValidateLegalTemplateUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation(
+		api.legalTemplates.validateUpload.mutationOptions({
+			onSuccess: () => invalidateLegalTemplateQueries(queryClient),
+		})
+	)
+}
+
+export function useLegalTemplateFormDraftQuery(formId: string | null) {
+	return useQuery({
+		...api.legalTemplates.getFormDraft.queryOptions({ input: { formId: formId ?? "" } }),
+		enabled: Boolean(formId),
+	})
+}
+
+export function useLegalTemplateFormPreviewQuery(formId: string | null) {
+	return useQuery({
+		...api.legalTemplates.getFormPreview.queryOptions({ input: { formId: formId ?? "" } }),
+		enabled: Boolean(formId),
+	})
+}
+
+export function useUpsertLegalTemplateFormDraftMutation() {
+	const queryClient = useQueryClient()
+	return useMutation(
+		api.legalTemplates.upsertFormDraft.mutationOptions({
+			onSuccess: (_data: unknown, variables: LegalTemplateFormIdInput) => {
+				queryClient.invalidateQueries({
+					queryKey: api.legalTemplates.getFormDraft.key({ input: { formId: variables.formId } }),
+				})
+			},
+		})
+	)
+}
+
+export async function exportCustomLegalTemplate(input: {
+	formId: string
+	format: "docx" | "pdf"
+	values: Record<string, unknown>
+}) {
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const response = await fetch(`${base}/v1/legal-templates/forms/${input.formId}/render`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		credentials: "include",
+		body: JSON.stringify({ format: input.format, values: input.values }),
+	})
+
+	if (!response.ok) {
+		throw new Error(await response.text())
+	}
+
+	const blob = await response.blob()
+	const disposition = response.headers.get("Content-Disposition") ?? ""
+	const fileName = disposition.match(/filename="([^"]+)"/)?.[1] ?? `legal-template.${input.format}`
+	const url = URL.createObjectURL(blob)
+	const link = document.createElement("a")
+	link.href = url
+	link.download = fileName
+	link.click()
+	URL.revokeObjectURL(url)
 }
 
 export function useRegisterLegalTemplateUploadMutation() {

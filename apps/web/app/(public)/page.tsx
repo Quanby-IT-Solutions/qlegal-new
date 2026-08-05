@@ -13,7 +13,7 @@ import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
-	title: "Electronic Notarization Platform",
+	title: "24/7 notarization platform",
 	description:
 		"Quanby Legal provides secure electronic notarization, document review, signing, and notarial registry workflows.",
 }

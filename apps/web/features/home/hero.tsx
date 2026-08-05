@@ -106,14 +106,14 @@ export function Hero({
 
 					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-7xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							Electronic Notarization
+							24/7 notarization
 						</span>{" "}
-						Platform
+						platform
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-xl">
-						A secure legal consultation and electronic notarization platform for online
-						appointments, document signing, notarial registers, and compliance workflows.
+						Experience secure and easy online notarization of legal documents anytime, anywhere
+						in the Philippines.
 					</p>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
