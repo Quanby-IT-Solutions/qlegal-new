@@ -2,17 +2,13 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import {
-	Briefcase01Icon,
-	CheckmarkCircle02Icon,
-	UserAdd01Icon,
-} from "@hugeicons/core-free-icons"
+import { Briefcase01Icon, CheckmarkCircle02Icon, UserAdd01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { MotionEffect } from "@/features/home/ui/motion-effect"
 import { AccreditationBanner } from "@/features/home/trusted-by"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const plans = [
 	{
@@ -107,7 +103,7 @@ export function CTA() {
 									className={cn(
 										"mb-5 flex size-12 items-center justify-center rounded-xl",
 										plan.featured
-											? "from-primary to-accent bg-linear-to-br text-white shadow-md shadow-primary/25"
+											? "from-primary to-accent shadow-primary/25 bg-linear-to-br text-white shadow-md"
 											: "bg-primary/10 text-primary"
 									)}
 								>
@@ -116,9 +112,7 @@ export function CTA() {
 								<span
 									className={cn(
 										"rounded-full px-3 py-1 text-[0.7rem] font-semibold tracking-wide uppercase",
-										plan.featured
-											? "bg-primary/15 text-primary"
-											: "bg-muted text-muted-foreground"
+										plan.featured ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
 									)}
 								>
 									{plan.badge}
@@ -127,7 +121,9 @@ export function CTA() {
 
 							<h3 className="text-2xl font-semibold tracking-tight">{plan.title}</h3>
 							<p className="text-primary mt-2 text-sm font-semibold">{plan.priceLabel}</p>
-							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">{plan.description}</p>
+							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
+								{plan.description}
+							</p>
 
 							<ul className="mt-6 space-y-3">
 								{plan.features.map(feature => (

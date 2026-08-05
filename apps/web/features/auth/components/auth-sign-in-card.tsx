@@ -104,7 +104,9 @@ export function AuthSignInCard({
 	const divider = (
 		<div className="flex items-center gap-3 py-0.5">
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
-			<span className="text-muted-foreground text-[11px] tracking-wide uppercase dark:text-white/45">or</span>
+			<span className="text-muted-foreground text-[11px] tracking-wide uppercase dark:text-white/45">
+				or
+			</span>
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
 		</div>
 	)

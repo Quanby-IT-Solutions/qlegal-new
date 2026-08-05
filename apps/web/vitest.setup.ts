@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom"
+
 import { vi } from "vitest"
 
 // jsdom does not implement matchMedia, while Embla (used by the carousel

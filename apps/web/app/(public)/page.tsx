@@ -6,11 +6,11 @@ import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard
 import { Compliance } from "@/features/home/compliance"
 import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
+import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
 import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
-import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 
