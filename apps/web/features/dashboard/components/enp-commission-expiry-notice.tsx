@@ -20,7 +20,10 @@ import {
 	useSnoozeCommissionExpiryWarningMutation,
 } from "@/features/dashboard/api/commission-validation.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	enpCommissionBlockedAction,
+	enpCommissionBlockedBody,
+} from "@/features/dashboard/lib/enp-commission-gate"
 
 type WarningUrgency = "moderate" | "high" | "critical"
 
@@ -324,7 +327,9 @@ export function EnpCommissionExpiryNotice({
 									id="enp-commission-blocked-title"
 									className="text-destructive text-base font-bold"
 								>
-									Commission not active
+									{validation.blockCategory === "pending_hearing"
+										? "Accreditation pending"
+										: "Commission not active"}
 								</h2>
 								<p
 									id="enp-commission-blocked-desc"
@@ -337,19 +342,20 @@ export function EnpCommissionExpiryNotice({
 						<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
 							<p className="text-destructive font-semibold">Notarial acts disabled</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
-								Appointments, QuickSign, registry sync, and related ENP actions are unavailable
-								until your commission is renewed.
+								{validation.blockCategory === "pending_hearing"
+									? "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until the Electronic Notary Administrator grants or denies accreditation."
+									: "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until your commission is renewed."}
 							</p>
 						</div>
 					</div>
 
 					<div className="px-5 py-4">
 						<Link
-							href="/profile?focus=notarial"
+							href={enpCommissionBlockedAction(profile).href}
 							className={cn(buttonVariants({ size: "default" }), "h-9 w-full sm:w-auto")}
 							onClick={() => setBlockedOpen(false)}
 						>
-							Go to profile
+							{enpCommissionBlockedAction(profile).label}
 						</Link>
 					</div>
 				</AlertDialogContent>

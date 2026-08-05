@@ -12,6 +12,11 @@ jest.mock("@repo/db/schema", () => ({
 		commissionExpiryNoticeSnoozeUntil: "commissionExpiryNoticeSnoozeUntil",
 		scCommissionStatus: "scCommissionStatus",
 	},
+	enpCommissionApplications: {
+		id: "id",
+		applicantUserId: "applicantUserId",
+		status: "status",
+	},
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -22,6 +27,7 @@ jest.mock("@/common/database/database.client", () => ({
 
 jest.mock("drizzle-orm", () => ({
 	eq: jest.fn((...args: unknown[]) => args),
+	and: jest.fn((...args: unknown[]) => args),
 }))
 
 jest.mock("./enp-commission-validation", () => {
@@ -31,6 +37,7 @@ jest.mock("./enp-commission-validation", () => {
 	return {
 		...actual,
 		deriveEnpCommissionValidation: jest.fn(actual.deriveEnpCommissionValidation),
+		applyPendingHearingCommissionBlock: jest.fn(actual.applyPendingHearingCommissionBlock),
 	}
 })
 
@@ -53,11 +60,15 @@ function createCommissionRow(overrides?: Partial<CommissionRow>): CommissionRow 
 	}
 }
 
-function mockSelectLimit(rows: unknown[]) {
-	const limit = jest.fn().mockResolvedValue(rows)
-	const where = jest.fn().mockReturnValue({ limit })
-	const from = jest.fn().mockReturnValue({ where })
-	;(db.select as jest.Mock).mockReturnValue({ from })
+function mockSelectSequence(results: unknown[][]) {
+	const select = db.select as jest.Mock
+	select.mockReset()
+	for (const rows of results) {
+		const limit = jest.fn().mockResolvedValue(rows)
+		const where = jest.fn().mockReturnValue({ limit })
+		const from = jest.fn().mockReturnValue({ where })
+		select.mockReturnValueOnce({ from })
+	}
 }
 
 describe("assertEnpCommissionAllowsNotarialActs", () => {
@@ -73,13 +84,13 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	})
 
 	it("returns ok when commission validation is not blocked", async () => {
-		mockSelectLimit([createCommissionRow()])
+		mockSelectSequence([[createCommissionRow()], []])
 
 		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({ ok: true })
 	})
 
 	it("returns failure when ENP profile is missing", async () => {
-		mockSelectLimit([])
+		mockSelectSequence([[]])
 
 		await expect(assertEnpCommissionAllowsNotarialActs("missing")).resolves.toEqual({
 			ok: false,
@@ -88,10 +99,13 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	})
 
 	it("returns block reason when commission is expired", async () => {
-		mockSelectLimit([
-			createCommissionRow({
-				commissionValidUntil: new Date("2020-01-01T12:00:00.000Z"),
-			}),
+		mockSelectSequence([
+			[
+				createCommissionRow({
+					commissionValidUntil: new Date("2020-01-01T12:00:00.000Z"),
+				}),
+			],
+			[],
 		])
 
 		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
@@ -102,7 +116,7 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	})
 
 	it("returns block reason when certificate is revoked", async () => {
-		mockSelectLimit([createCommissionRow({ certificateStatus: "revoked" })])
+		mockSelectSequence([[createCommissionRow({ certificateStatus: "revoked" })], []])
 
 		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
 		expect(result).toEqual({
@@ -112,7 +126,7 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	})
 
 	it("returns block reason when SC commission status is unknown", async () => {
-		mockSelectLimit([createCommissionRow({ scCommissionStatus: "unknown" })])
+		mockSelectSequence([[createCommissionRow({ scCommissionStatus: "unknown" })], []])
 
 		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
 		expect(result).toEqual({
@@ -124,13 +138,23 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	it("allows notarial acts while commission is only in warning tier", async () => {
 		const soon = new Date()
 		soon.setUTCDate(soon.getUTCDate() + 25)
-		mockSelectLimit([createCommissionRow({ commissionValidUntil: soon })])
+		mockSelectSequence([[createCommissionRow({ commissionValidUntil: soon })], []])
 
 		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({ ok: true })
 	})
 
+	it("blocks when a hearing-scheduled commission application is pending decision", async () => {
+		mockSelectSequence([[createCommissionRow()], [{ id: "app-1" }]])
+
+		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
+		expect(result).toEqual({
+			ok: false,
+			detail: expect.stringContaining("summary hearing scheduled"),
+		})
+	})
+
 	it("falls back to a generic detail when blocked without a blockReason", async () => {
-		mockSelectLimit([createCommissionRow()])
+		mockSelectSequence([[createCommissionRow()], []])
 		;(deriveEnpCommissionValidation as jest.Mock).mockReturnValueOnce({
 			blocked: true,
 			blockReason: null,

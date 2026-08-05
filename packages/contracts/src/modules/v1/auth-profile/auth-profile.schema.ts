@@ -78,7 +78,15 @@ export const UserProfileSchema = z.object({
 		.object({
 			status: z.enum(["active", "expiring", "blocked"]),
 			blockCategory: z
-				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive", "unknown"])
+				.enum([
+					"expired",
+					"revoked",
+					"cancelled",
+					"disqualified",
+					"inactive",
+					"unknown",
+					"pending_hearing",
+				])
 				.nullable(),
 			daysRemaining: z.number().int().nullable(),
 			warningTier: z

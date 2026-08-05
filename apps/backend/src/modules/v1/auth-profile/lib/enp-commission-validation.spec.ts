@@ -1,4 +1,5 @@
 import {
+	applyPendingHearingCommissionBlock,
 	commissionWarningDismissKey,
 	deriveEnpCommissionValidation,
 	pickCommissionWarningTier,
@@ -103,5 +104,37 @@ describe("enp-commission-validation", () => {
 		expect(pickCommissionWarningTier(15)).toBe(20)
 		expect(pickCommissionWarningTier(1)).toBe(1)
 		expect(pickCommissionWarningTier(35)).toBeNull()
+	})
+
+	it("blocks active commissions while a hearing-scheduled application is pending", () => {
+		const base = deriveEnpCommissionValidation(
+			{
+				certificateStatus: "certified",
+				commissionValidUntil: new Date("2027-03-13T12:00:00.000Z"),
+				commissionExpiryNoticeDismissals: [],
+				commissionExpiryNoticeSnoozeUntil: null,
+				scCommissionStatus: "active",
+			},
+			now
+		)
+		const v = applyPendingHearingCommissionBlock(base, true)
+		expect(v.blocked).toBe(true)
+		expect(v.blockCategory).toBe("pending_hearing")
+		expect(v.blockReason).toContain("summary hearing scheduled")
+	})
+
+	it("keeps stronger profile blocks over pending hearing", () => {
+		const base = deriveEnpCommissionValidation(
+			{
+				certificateStatus: "certified",
+				commissionValidUntil: new Date("2026-05-31T12:00:00.000Z"),
+				commissionExpiryNoticeDismissals: [],
+				commissionExpiryNoticeSnoozeUntil: null,
+				scCommissionStatus: "active",
+			},
+			now
+		)
+		const v = applyPendingHearingCommissionBlock(base, true)
+		expect(v.blockCategory).toBe("expired")
 	})
 })

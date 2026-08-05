@@ -7,6 +7,7 @@ import {
 import { eq } from "drizzle-orm"
 import type { Request } from "express"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
 import { sessions, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -40,9 +41,9 @@ export class EmailVerifiedGuard implements CanActivate {
 		const userId = req.qlegalSessionContext?.userId
 		if (!userId) return true
 
-		// Enforce MFA (per-session).
+		// Enforce MFA (per-session), unless temporarily disabled.
 		const sessionId = req.qlegalSessionContext?.sessionId
-		if (sessionId) {
+		if (sessionId && !EMAIL_MFA_TEMPORARILY_DISABLED) {
 			const [srow] = await db
 				.select({
 					mfaRequiredAt: sessions.mfaRequiredAt,

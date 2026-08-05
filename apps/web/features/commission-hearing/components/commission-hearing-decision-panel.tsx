@@ -26,7 +26,8 @@ export function CommissionHearingDecisionPanel({
 			<CardHeader>
 				<CardTitle className="text-base">Decision</CardTitle>
 				<p className="text-muted-foreground text-sm">
-					Grant or deny the application after the summary hearing has ended.
+					Grant or deny accreditation at any time. A summary hearing is optional and does not need
+					to be completed first.
 				</p>
 			</CardHeader>
 			<CardContent>
