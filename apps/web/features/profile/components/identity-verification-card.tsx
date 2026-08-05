@@ -1,5 +1,7 @@
 "use client"
 
+import { toast } from "sonner"
+
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
@@ -14,6 +16,10 @@ import {
 import { cn } from "@/core/lib/utils"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
+import {
+	KYC_VERIFICATION_COMING_SOON_MESSAGE,
+	KYC_VERIFICATION_TEMPORARILY_DISABLED,
+} from "@/features/kyc/lib/kyc-verification-gate"
 
 function statusLabel(status: UserProfile["identityStatus"]): string {
 	switch (status) {
@@ -88,23 +94,25 @@ export function IdentityVerificationCard({
 		profile.identityStatus === "expired" ||
 		govIdBlocked
 
-	const description = renewalPending
-		? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
-		: profile.identityStatus === "verified"
-			? profile.role === "client"
-				? "Your identity is verified. You can book appointments, send messages, and manage documents on the platform."
-				: profile.role === "admin" || profile.role === "super_admin"
-					? "Your identity is verified. You can host commission hearings and access compliance-sensitive admin actions."
-					: profile.role === "sub_org_admin"
-						? "Your identity is verified. You can review commission applications and host summary hearings."
-						: "Your identity is verified. You meet the platform requirements for electronic notarization."
-			: profile.role === "client"
-				? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
-				: profile.role === "admin" ||
-					  profile.role === "super_admin" ||
-					  profile.role === "sub_org_admin"
-					? "Complete HyperVerge identity verification before hosting commission hearings or other compliance-sensitive actions."
-					: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."
+	const description = KYC_VERIFICATION_TEMPORARILY_DISABLED
+		? KYC_VERIFICATION_COMING_SOON_MESSAGE
+		: renewalPending
+			? identityExpiryRenewalDescription(profile.identityVerificationValidityDays)
+			: profile.identityStatus === "verified"
+				? profile.role === "client"
+					? "Your identity is verified. You can book appointments, send messages, and manage documents on the platform."
+					: profile.role === "admin" || profile.role === "super_admin"
+						? "Your identity is verified. You can host commission hearings and access compliance-sensitive admin actions."
+						: profile.role === "sub_org_admin"
+							? "Your identity is verified. You can review commission applications and host summary hearings."
+							: "Your identity is verified. You meet the platform requirements for electronic notarization."
+				: profile.role === "client"
+					? "Verify your identity with HyperVerge to protect your bookings, messages, and documents on the platform."
+					: profile.role === "admin" ||
+						  profile.role === "super_admin" ||
+						  profile.role === "sub_org_admin"
+						? "Complete HyperVerge identity verification before hosting commission hearings or other compliance-sensitive actions."
+						: "Complete HyperVerge identity verification to satisfy platform requirements for electronic notarization."
 
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
@@ -123,14 +131,24 @@ export function IdentityVerificationCard({
 					type="button"
 					size="lg"
 					className="min-h-11 w-full sm:w-auto"
-					disabled={hv.isLoading}
-					onClick={() => void hv.launch().then(() => onRefetch())}
+					disabled={KYC_VERIFICATION_TEMPORARILY_DISABLED || hv.isLoading}
+					onClick={() => {
+						if (KYC_VERIFICATION_TEMPORARILY_DISABLED) {
+							toast.message("Coming soon", {
+								description: KYC_VERIFICATION_COMING_SOON_MESSAGE,
+							})
+							return
+						}
+						void hv.launch().then(() => onRefetch())
+					}}
 				>
-					{hv.isLoading
-						? "Opening verification…"
-						: govIdBlocked
-							? "Verify with renewed ID"
-							: "Start verification"}
+					{KYC_VERIFICATION_TEMPORARILY_DISABLED
+						? "Coming soon"
+						: hv.isLoading
+							? "Opening verification…"
+							: govIdBlocked
+								? "Verify with renewed ID"
+								: "Start verification"}
 				</Button>
 			) : null}
 			{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}

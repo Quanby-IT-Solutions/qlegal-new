@@ -11,6 +11,10 @@ import type {
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
+	KYC_VERIFICATION_COMING_SOON_MESSAGE,
+	KYC_VERIFICATION_TEMPORARILY_DISABLED,
+} from "@/features/kyc/lib/kyc-verification-gate"
+import {
 	useDismissIdentityExpiryNoticeMutation,
 	useStartHypervergeAttemptMutation,
 	useSyncHypervergeSdkCallbackMutation,
@@ -78,6 +82,15 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 
 	const launch = useCallback(async () => {
 		if (busyRef.current) return
+
+		// Full KYC only — session lobby liveness (`workflow: "liveness"`) stays available.
+		if (KYC_VERIFICATION_TEMPORARILY_DISABLED && workflow === "onboarding") {
+			toast.message("Coming soon", { description: KYC_VERIFICATION_COMING_SOON_MESSAGE })
+			setError(KYC_VERIFICATION_COMING_SOON_MESSAGE)
+			onCompleteRef.current?.("blocked")
+			return
+		}
+
 		busyRef.current = true
 		setStatus("loading")
 		setError(null)
