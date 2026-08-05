@@ -1052,9 +1052,9 @@ export function AppointmentMeetingContent({
 								variant="secondary"
 								size="sm"
 								onClick={() => setInviteOpen(true)}
-								title="Invite witnesses first so they can join, then add them as signers"
+								title="Invite a Witness or Principal so they can join, then add them as signers"
 							>
-								Invite guest
+								Invite Witness / Principal
 							</Button>
 						) : null}
 						{myEnbPending.length > 0 &&

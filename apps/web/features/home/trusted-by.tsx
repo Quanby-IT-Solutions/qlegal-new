@@ -53,7 +53,7 @@ function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
 		>
 			<span className="relative flex h-20 w-full items-center justify-center overflow-hidden rounded-lg">
 				<Image
-					src={`${partner.logo}?v=5`}
+					src={`${partner.logo}?v=6`}
 					alt={`${partner.name} logo`}
 					width={220}
 					height={80}
@@ -87,7 +87,7 @@ function AccreditationBanner() {
 							className="bg-background/90 ring-primary/10 flex size-[4.5rem] items-center justify-center rounded-full p-1.5 shadow-sm ring-1 sm:size-20"
 						>
 							<Image
-								src={`${seal.logo}?v=5`}
+								src={`${seal.logo}?v=6`}
 								alt={seal.name}
 								width={72}
 								height={72}

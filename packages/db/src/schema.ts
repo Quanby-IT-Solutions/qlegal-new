@@ -2419,6 +2419,8 @@ export const sessionRoomGuestInvites = createTable(
 			.text("invited_by_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
+		/** Document signing role chosen when the ENP invited this guest (principal | witness). */
+		intendedRole: t.text("intended_role").$type<"principal" | "witness">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

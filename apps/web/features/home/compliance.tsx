@@ -65,7 +65,7 @@ export function Compliance() {
 							<div className="flex shrink-0 items-center justify-center gap-3 sm:justify-start">
 								{/* eslint-disable-next-line @next/next/no-img-element */}
 								<img
-									src="/partners/sc-ens-seal.png?v=5"
+									src="/partners/sc-ens-seal.png?v=6"
 									alt="Supreme Court Electronic Notary Services seal"
 									width={88}
 									height={88}
@@ -73,7 +73,7 @@ export function Compliance() {
 								/>
 								{/* eslint-disable-next-line @next/next/no-img-element */}
 								<img
-									src="/partners/sc-seal.png?v=5"
+									src="/partners/sc-seal.png?v=6"
 									alt="Supreme Court of the Philippines seal"
 									width={88}
 									height={88}

@@ -69,8 +69,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 export const InviteSessionGuestInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	recipientEmail: z.string().email(),
-	/** Deprecated: role is assigned per document in Select Signers. */
-	intendedRole: SessionGuestIntendedRoleSchema.optional().default("principal"),
+	/** Prefills Assign Roles when this guest is added as a document signer. */
+	intendedRole: SessionGuestIntendedRoleSchema.optional().default("witness"),
 	sendEmail: z.boolean().default(true),
 })
 
@@ -318,6 +318,8 @@ export const MeetingSignerParticipantSchema = z.object({
 	displayName: z.string(),
 	email: z.string().email(),
 	role: z.enum(["enp", "client", "guest_signer"]),
+	/** From invite-time role (principal/witness); used to prefill Assign Roles. */
+	intendedSignerRole: SessionGuestIntendedRoleSchema.optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({

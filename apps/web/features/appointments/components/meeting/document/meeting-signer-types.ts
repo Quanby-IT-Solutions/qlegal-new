@@ -3,6 +3,8 @@ export type SignerParticipant = {
 	displayName: string
 	email: string
 	role: "enp" | "client" | "guest_signer"
+	/** Prefills Assign Roles from invite-time Witness/Principal selection. */
+	intendedSignerRole?: "principal" | "witness"
 }
 
 export type SignerRole = "principal" | "witness"

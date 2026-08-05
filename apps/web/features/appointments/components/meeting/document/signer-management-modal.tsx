@@ -6,6 +6,7 @@ import {
 	ArrowLeft01Icon,
 	ArrowRight01Icon,
 	ArrowUp01Icon,
+	Mail01Icon,
 	UserIcon,
 	UserMultiple02Icon,
 } from "@hugeicons/core-free-icons"
@@ -31,10 +32,14 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { cn } from "@/core/lib/utils"
+import {
+	InviteGuestDialog,
+	type GuestInviteRole,
+} from "@/features/appointments/components/meeting/invite-guest-dialog"
 
 import { getFullName, type SignerParticipant, type SignerRole } from "./meeting-signer-types"
 
-type WizardStep = "select" | "roles" | "order"
+type WizardStep = "invite" | "select" | "roles" | "order"
 
 /** Non-ENP signers first (selection order), then notary last. Always includes ENP when known. */
 function buildSigningOrder(selectedIds: string[], enpUserId?: string): string[] {
@@ -43,7 +48,19 @@ function buildSigningOrder(selectedIds: string[], enpUserId?: string): string[] 
 	return [...nonEnp, enpUserId]
 }
 
+function defaultRoleForParticipant(
+	p: SignerParticipant | undefined,
+	existing?: SignerRole
+): SignerRole {
+	if (existing) return existing
+	if (p?.intendedSignerRole === "witness" || p?.intendedSignerRole === "principal") {
+		return p.intendedSignerRole
+	}
+	return "principal"
+}
+
 export type SignerManagementModalProps = {
+	appointmentId: string
 	participants: SignerParticipant[]
 	signerUserIds: string[]
 	signerRoles: Record<string, SignerRole>
@@ -54,6 +71,7 @@ export type SignerManagementModalProps = {
 }
 
 export const SignerManagementModal = React.memo(function SignerManagementModal({
+	appointmentId,
 	participants,
 	signerUserIds,
 	signerRoles,
@@ -62,11 +80,14 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	isEnp,
 	onSignersChange,
 }: SignerManagementModalProps) {
-	const [step, setStep] = React.useState<WizardStep>("select")
+	const [step, setStep] = React.useState<WizardStep>("invite")
 	const [selectedUserIds, setSelectedUserIds] = React.useState<string[]>([])
 	const [roles, setRoles] = React.useState<Record<string, SignerRole>>({})
 	const [orderedUserIds, setOrderedUserIds] = React.useState<string[]>([])
 	const [saving, setSaving] = React.useState(false)
+	const [inviteDialogOpen, setInviteDialogOpen] = React.useState(false)
+	const [inviteDefaultRole, setInviteDefaultRole] = React.useState<GuestInviteRole>("witness")
+	const [inviteLockRole, setInviteLockRole] = React.useState(false)
 
 	const enpUserId = React.useMemo(
 		() => participants.find(p => p.role === "enp")?.userId,
@@ -75,20 +96,34 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 	React.useEffect(() => {
 		if (!isOpen) return
-		setStep("select")
+		setStep("invite")
+		setInviteDialogOpen(false)
 		const initialSelected = [...signerUserIds]
 		if (enpUserId && !initialSelected.includes(enpUserId)) {
 			initialSelected.push(enpUserId)
 		}
 		setSelectedUserIds(initialSelected)
-		setRoles({ ...signerRoles })
+		const seededRoles: Record<string, SignerRole> = { ...signerRoles }
+		for (const p of participants) {
+			if (p.userId === enpUserId) continue
+			if (!seededRoles[p.userId] && p.intendedSignerRole) {
+				seededRoles[p.userId] = p.intendedSignerRole
+			}
+		}
+		setRoles(seededRoles)
 		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
-	}, [isOpen, signerUserIds, signerRoles, enpUserId])
+	}, [isOpen, signerUserIds, signerRoles, enpUserId, participants])
 
 	const selectedNonEnp = React.useMemo(
 		() => selectedUserIds.filter(id => id !== enpUserId),
 		[selectedUserIds, enpUserId]
 	)
+
+	const openInvite = React.useCallback((role: GuestInviteRole, lock: boolean) => {
+		setInviteDefaultRole(role)
+		setInviteLockRole(lock)
+		setInviteDialogOpen(true)
+	}, [])
 
 	const toggleUser = React.useCallback(
 		(userId: string, checked: boolean) => {
@@ -119,12 +154,13 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		setSelectedUserIds(withEnp)
 		const nextRoles: Record<string, SignerRole> = { ...roles }
 		for (const id of nonEnp) {
-			if (!nextRoles[id]) nextRoles[id] = "principal"
+			const p = participants.find(x => x.userId === id)
+			nextRoles[id] = defaultRoleForParticipant(p, nextRoles[id])
 		}
 		setRoles(nextRoles)
 		setOrderedUserIds(buildSigningOrder(withEnp, enpUserId))
 		setStep("roles")
-	}, [selectedUserIds, roles, enpUserId])
+	}, [selectedUserIds, roles, enpUserId, participants])
 
 	const goNextFromRoles = React.useCallback(() => {
 		setStep("order")
@@ -165,7 +201,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			if (userId === enpUserId) {
 				finalRoles[userId] = "principal"
 			} else {
-				finalRoles[userId] = roles[userId] ?? "principal"
+				const p = participants.find(x => x.userId === userId)
+				finalRoles[userId] = defaultRoleForParticipant(p, roles[userId])
 			}
 		}
 		setSaving(true)
@@ -178,7 +215,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		} finally {
 			setSaving(false)
 		}
-	}, [orderedUserIds, roles, enpUserId, onSignersChange, onOpenChange])
+	}, [orderedUserIds, roles, enpUserId, onSignersChange, onOpenChange, participants])
 
 	const orderRows = React.useMemo(() => {
 		return orderedUserIds
@@ -186,204 +223,305 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			.filter((p): p is SignerParticipant => Boolean(p))
 	}, [orderedUserIds, participants])
 
-	return (
-		<Dialog open={isOpen} onOpenChange={onOpenChange}>
-			<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
-				<DialogHeader>
-					<DialogTitle className="flex items-center gap-2.5 text-base">
-						<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
-						{step === "select" && "Select Signers"}
-						{step === "roles" && "Assign Roles"}
-						{step === "order" && "Set Signing Order"}
-					</DialogTitle>
-					<DialogDescription className="text-sm">
-						{step === "select" && "Choose who must sign this instrument."}
-						{step === "roles" &&
-							"The ENP signs as notary and is excluded from this list. Assign Principal or Witness for everyone else."}
-						{step === "order" && "Order determines signing sequence. The notary always signs last."}
-					</DialogDescription>
-				</DialogHeader>
+	const stepTitle =
+		step === "invite"
+			? "Invite Witness or Principal"
+			: step === "select"
+				? "Select Signers"
+				: step === "roles"
+					? "Confirm Roles"
+					: "Set Signing Order"
 
-				{step === "select" ? (
-					<div className="space-y-3">
-						<Alert className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-50">
-							<AlertTitle className="text-sm">Invite witnesses before selecting signers</AlertTitle>
-							<AlertDescription className="text-xs leading-relaxed text-amber-950/90 dark:text-amber-50/90">
-								Use <span className="font-medium">Invite guest</span> first so witnesses join this
-								session. Only people already in the meeting appear here — invite them before you add
-								signers if you need them on this document.
-							</AlertDescription>
-						</Alert>
-						<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
-							{participants.map(p => {
-								const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
-								const checked = isEnpParticipant || selectedUserIds.includes(p.userId)
+	const stepDescription =
+		step === "invite"
+			? "Invite anyone who must sign as Witness or Principal before you select them on this document."
+			: step === "select"
+				? "Choose who must sign this instrument."
+				: step === "roles"
+					? "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
+					: "Order determines signing sequence. The notary always signs last."
+
+	return (
+		<>
+			<Dialog
+				open={isOpen}
+				onOpenChange={open => {
+					if (!open) setInviteDialogOpen(false)
+					onOpenChange(open)
+				}}
+			>
+				<DialogContent className="max-w-lg gap-5 p-6 sm:max-w-xl">
+					<DialogHeader>
+						<DialogTitle className="flex items-center gap-2.5 text-base">
+							<HugeiconsIcon icon={UserMultiple02Icon} className="size-5" strokeWidth={2} />
+							{stepTitle}
+						</DialogTitle>
+						<DialogDescription className="text-sm">{stepDescription}</DialogDescription>
+					</DialogHeader>
+
+					{step === "invite" ? (
+						<div className="space-y-3">
+							<Alert className="border-primary/30 bg-primary/5">
+								<AlertTitle className="text-sm">Set the role when you invite</AlertTitle>
+								<AlertDescription className="text-muted-foreground text-xs leading-relaxed">
+									Choose Witness or Principal on the invite so Assign Roles is already correct — this
+									avoids mis-assigning roles later.
+								</AlertDescription>
+							</Alert>
+							<div className="grid gap-2 sm:grid-cols-2">
+								<Button
+									type="button"
+									variant="outline"
+									className="h-auto flex-col items-start gap-1 px-4 py-3 text-left"
+									onClick={() => openInvite("witness", true)}
+								>
+									<span className="flex items-center gap-2 text-sm font-semibold">
+										<HugeiconsIcon icon={Mail01Icon} className="size-4" strokeWidth={2} />
+										Invite Witness
+									</span>
+									<span className="text-muted-foreground text-xs font-normal">
+										Opens the invite form with role set to Witness
+									</span>
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									className="h-auto flex-col items-start gap-1 px-4 py-3 text-left"
+									onClick={() => openInvite("principal", true)}
+								>
+									<span className="flex items-center gap-2 text-sm font-semibold">
+										<HugeiconsIcon icon={Mail01Icon} className="size-4" strokeWidth={2} />
+										Invite Principal
+									</span>
+									<span className="text-muted-foreground text-xs font-normal">
+										Opens the invite form with role set to Principal
+									</span>
+								</Button>
+							</div>
+							<p className="text-muted-foreground text-xs leading-relaxed">
+								Already invited everyone you need? Continue to select who signs this document. People
+								only appear in the next step after they are invited (and have an account or have
+								joined).
+							</p>
+						</div>
+					) : null}
+
+					{step === "select" ? (
+						<div className="space-y-3">
+							<Alert className="border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-50">
+								<AlertTitle className="text-sm">Need someone who is missing?</AlertTitle>
+								<AlertDescription className="text-xs leading-relaxed text-amber-950/90 dark:text-amber-50/90">
+									Go back to invite them as Witness or Principal. Only people already invited or in
+									the meeting appear here.
+								</AlertDescription>
+							</Alert>
+							<div className="border-border max-h-[28rem] space-y-1 overflow-y-auto rounded-lg border p-2">
+								{participants.map(p => {
+									const isEnpParticipant = Boolean(enpUserId && p.userId === enpUserId)
+									const checked = isEnpParticipant || selectedUserIds.includes(p.userId)
+									const inviteRole = p.intendedSignerRole
+									return (
+										<label
+											key={p.userId}
+											className={cn(
+												"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
+												checked && "bg-muted/60",
+												isEnpParticipant && "cursor-default"
+											)}
+										>
+											<Checkbox
+												checked={checked}
+												disabled={isEnpParticipant}
+												onCheckedChange={v => toggleUser(p.userId, v === true)}
+											/>
+											<HugeiconsIcon
+												icon={UserIcon}
+												className="text-muted-foreground size-5 shrink-0"
+												strokeWidth={2}
+											/>
+											<div className="min-w-0 flex-1">
+												<p className="truncate text-sm font-medium">{getFullName(p)}</p>
+												<p className="text-muted-foreground truncate text-xs">{p.email}</p>
+											</div>
+											{isEnpParticipant ? (
+												<span className="text-muted-foreground text-xs">ENP · signs last</span>
+											) : inviteRole ? (
+												<span className="text-muted-foreground text-xs capitalize">
+													{inviteRole}
+												</span>
+											) : null}
+										</label>
+									)
+								})}
+							</div>
+						</div>
+					) : null}
+
+					{step === "roles" ? (
+						<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
+							{selectedNonEnp.map(userId => {
+								const p = participants.find(x => x.userId === userId)
+								if (!p) return null
 								return (
-									<label
-										key={p.userId}
-										className={cn(
-											"hover:bg-muted/50 flex cursor-pointer items-center gap-3 rounded-md px-3 py-3",
-											checked && "bg-muted/60",
-											isEnpParticipant && "cursor-default"
-										)}
+									<div
+										key={userId}
+										className="bg-muted/30 flex items-center justify-between gap-3 rounded-md border px-3 py-3"
 									>
-										<Checkbox
-											checked={checked}
-											disabled={isEnpParticipant}
-											onCheckedChange={v => toggleUser(p.userId, v === true)}
-										/>
-										<HugeiconsIcon
-											icon={UserIcon}
-											className="text-muted-foreground size-5 shrink-0"
-											strokeWidth={2}
-										/>
-										<div className="min-w-0 flex-1">
+										<div className="min-w-0">
 											<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 											<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 										</div>
-										{isEnpParticipant ? (
-											<span className="text-muted-foreground text-xs">ENP · signs last</span>
-										) : null}
-									</label>
+										<Select
+											value={roles[userId] ?? defaultRoleForParticipant(p)}
+											onValueChange={v =>
+												setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))
+											}
+										>
+											<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												<SelectItem value="principal">Principal</SelectItem>
+												<SelectItem value="witness">Witness</SelectItem>
+											</SelectContent>
+										</Select>
+									</div>
 								)
 							})}
 						</div>
-					</div>
-				) : null}
-
-				{step === "roles" ? (
-					<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
-						{selectedNonEnp.map(userId => {
-							const p = participants.find(x => x.userId === userId)
-							if (!p) return null
-							return (
-								<div
-									key={userId}
-									className="bg-muted/30 flex items-center justify-between gap-3 rounded-md border px-3 py-3"
-								>
-									<div className="min-w-0">
-										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
-										<p className="text-muted-foreground truncate text-xs">{p.email}</p>
-									</div>
-									<Select
-										value={roles[userId] ?? "principal"}
-										onValueChange={v => setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))}
-									>
-										<SelectTrigger className="h-9 w-[8.5rem] text-sm">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="principal">Principal</SelectItem>
-											<SelectItem value="witness">Witness</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-							)
-						})}
-					</div>
-				) : null}
-
-				{step === "order" ? (
-					<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
-						{orderRows.map((p, index) => {
-							const isNotary = Boolean(enpUserId && p.userId === enpUserId)
-							const roleLabel = isNotary ? "notary" : (roles[p.userId] ?? "principal")
-							const reorderableCount = enpUserId
-								? Math.max(orderRows.length - 1, 0)
-								: orderRows.length
-							return (
-								<div
-									key={p.userId}
-									className="bg-muted/30 flex items-center gap-3 rounded-md border px-3 py-3"
-								>
-									<span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
-										{index + 1}
-									</span>
-									<div className="min-w-0 flex-1">
-										<p className="truncate text-sm font-medium">{getFullName(p)}</p>
-										<p className="text-muted-foreground truncate text-xs">
-											{p.email} · {roleLabel}
-											{isNotary ? " · always last" : ""}
-										</p>
-									</div>
-									{isEnp && !isNotary ? (
-										<div className="flex shrink-0 flex-col">
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												className="size-8"
-												disabled={index === 0}
-												onClick={() => moveOrder(index, -1)}
-												aria-label="Move up"
-											>
-												<HugeiconsIcon icon={ArrowUp01Icon} className="size-4" strokeWidth={2} />
-											</Button>
-											<Button
-												type="button"
-												variant="ghost"
-												size="icon"
-												className="size-8"
-												disabled={index >= reorderableCount - 1}
-												onClick={() => moveOrder(index, 1)}
-												aria-label="Move down"
-											>
-												<HugeiconsIcon icon={ArrowDown01Icon} className="size-4" strokeWidth={2} />
-											</Button>
-										</div>
-									) : isNotary ? (
-										<span className="text-muted-foreground shrink-0 text-[10px] font-medium tracking-wide uppercase">
-											Fixed
-										</span>
-									) : null}
-								</div>
-							)
-						})}
-					</div>
-				) : null}
-
-				<DialogFooter className="gap-3 sm:justify-between">
-					{step === "select" ? (
-						<>
-							<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-								Cancel
-							</Button>
-							<Button type="button" onClick={goNextFromSelect}>
-								Next
-								<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-							</Button>
-						</>
 					) : null}
-					{step === "roles" ? (
-						<>
-							<Button type="button" variant="outline" onClick={() => setStep("select")}>
-								<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-								Back
-							</Button>
-							<Button type="button" onClick={goNextFromRoles}>
-								Next
-								<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
-							</Button>
-						</>
-					) : null}
+
 					{step === "order" ? (
-						<>
-							<Button type="button" variant="outline" onClick={() => setStep("roles")}>
-								<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
-								Back
-							</Button>
-							<div className="flex gap-2">
+						<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
+							{orderRows.map((p, index) => {
+								const isNotary = Boolean(enpUserId && p.userId === enpUserId)
+								const roleLabel = isNotary
+									? "notary"
+									: (roles[p.userId] ?? defaultRoleForParticipant(p))
+								const reorderableCount = enpUserId
+									? Math.max(orderRows.length - 1, 0)
+									: orderRows.length
+								return (
+									<div
+										key={p.userId}
+										className="bg-muted/30 flex items-center gap-3 rounded-md border px-3 py-3"
+									>
+										<span className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">
+											{index + 1}
+										</span>
+										<div className="min-w-0 flex-1">
+											<p className="truncate text-sm font-medium">{getFullName(p)}</p>
+											<p className="text-muted-foreground truncate text-xs">
+												{p.email} · {roleLabel}
+												{isNotary ? " · always last" : ""}
+											</p>
+										</div>
+										{isEnp && !isNotary ? (
+											<div className="flex shrink-0 flex-col">
+												<Button
+													type="button"
+													variant="ghost"
+													size="icon"
+													className="size-8"
+													disabled={index === 0}
+													onClick={() => moveOrder(index, -1)}
+													aria-label="Move up"
+												>
+													<HugeiconsIcon icon={ArrowUp01Icon} className="size-4" strokeWidth={2} />
+												</Button>
+												<Button
+													type="button"
+													variant="ghost"
+													size="icon"
+													className="size-8"
+													disabled={index >= reorderableCount - 1}
+													onClick={() => moveOrder(index, 1)}
+													aria-label="Move down"
+												>
+													<HugeiconsIcon
+														icon={ArrowDown01Icon}
+														className="size-4"
+														strokeWidth={2}
+													/>
+												</Button>
+											</div>
+										) : isNotary ? (
+											<span className="text-muted-foreground shrink-0 text-[10px] font-medium tracking-wide uppercase">
+												Fixed
+											</span>
+										) : null}
+									</div>
+								)
+							})}
+						</div>
+					) : null}
+
+					<DialogFooter className="gap-3 sm:justify-between">
+						{step === "invite" ? (
+							<>
 								<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 									Cancel
 								</Button>
-								<Button type="button" disabled={saving} onClick={() => void handleSave()}>
-									Save
+								<Button type="button" onClick={() => setStep("select")}>
+									Continue to Select Signers
+									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
 								</Button>
-							</div>
-						</>
-					) : null}
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+							</>
+						) : null}
+						{step === "select" ? (
+							<>
+								<Button type="button" variant="outline" onClick={() => setStep("invite")}>
+									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
+									Back
+								</Button>
+								<Button type="button" onClick={goNextFromSelect}>
+									Next
+									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
+								</Button>
+							</>
+						) : null}
+						{step === "roles" ? (
+							<>
+								<Button type="button" variant="outline" onClick={() => setStep("select")}>
+									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
+									Back
+								</Button>
+								<Button type="button" onClick={goNextFromRoles}>
+									Next
+									<HugeiconsIcon icon={ArrowRight01Icon} className="ml-1 size-4" strokeWidth={2} />
+								</Button>
+							</>
+						) : null}
+						{step === "order" ? (
+							<>
+								<Button type="button" variant="outline" onClick={() => setStep("roles")}>
+									<HugeiconsIcon icon={ArrowLeft01Icon} className="mr-1 size-4" strokeWidth={2} />
+									Back
+								</Button>
+								<div className="flex gap-2">
+									<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+										Cancel
+									</Button>
+									<Button type="button" disabled={saving} onClick={() => void handleSave()}>
+										Save
+									</Button>
+								</div>
+							</>
+						) : null}
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<InviteGuestDialog
+				appointmentId={appointmentId}
+				open={inviteDialogOpen}
+				onOpenChange={setInviteDialogOpen}
+				defaultRole={inviteDefaultRole}
+				lockRole={inviteLockRole}
+				title={
+					inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"
+				}
+			/>
+		</>
 	)
 })

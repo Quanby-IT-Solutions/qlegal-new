@@ -171,6 +171,32 @@ export class MeetingSignersService {
 
 		const invitedGuestIds = room?.id ? await this.resolveInvitedGuestUserIds(room.id) : []
 
+		const inviteRoleByUserId = new Map<string, "principal" | "witness">()
+		const inviteRoleByEmail = new Map<string, "principal" | "witness">()
+		if (room?.id) {
+			try {
+				const inviteRows = await db
+					.select({
+						inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+						inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
+						intendedRole: sessionRoomGuestInvites.intendedRole,
+					})
+					.from(sessionRoomGuestInvites)
+					.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+				for (const row of inviteRows) {
+					const role =
+						row.intendedRole === "principal" || row.intendedRole === "witness"
+							? row.intendedRole
+							: null
+					if (!role) continue
+					inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
+					if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
+				}
+			} catch {
+				// `intended_role` may be missing until migration/db:push — participants still load.
+			}
+		}
+
 		const userIds = [...new Set([apt.enpUserId, apt.clientUserId, ...guestIds, ...invitedGuestIds])]
 		const emails = await this.loadEmails(userIds)
 		const names = await this.loadDisplayNames(userIds)
@@ -182,11 +208,16 @@ export class MeetingSignersService {
 			let role: MeetingSignerParticipant["role"] = "guest_signer"
 			if (userId === apt.enpUserId) role = "enp"
 			else if (userId === apt.clientUserId) role = "client"
+			const intendedSignerRole =
+				inviteRoleByUserId.get(userId) ??
+				inviteRoleByEmail.get(email.trim().toLowerCase()) ??
+				(role === "client" ? ("principal" as const) : undefined)
 			out.push({
 				userId,
 				displayName: names.get(userId) ?? "Participant",
 				email,
 				role,
+				...(intendedSignerRole ? { intendedSignerRole } : {}),
 			})
 		}
 		return out

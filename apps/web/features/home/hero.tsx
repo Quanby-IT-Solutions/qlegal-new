@@ -168,14 +168,17 @@ export function Hero({
 				>
 					<div className="border-primary/15 absolute inset-8 rounded-full border" />
 					<div className="border-primary/20 absolute inset-20 rounded-full border" />
-					{/* eslint-disable-next-line @next/next/no-img-element -- static transparent brand mark */}
-					<img
-						src="/qlegal-mark.png"
-						alt="Quanby Legal"
-						width={320}
-						height={320}
-						className="relative z-10 size-[280px] object-contain drop-shadow-xl sm:size-[300px] lg:size-[320px]"
-					/>
+					{/* Black-backed PNG: clip to a circular medallion so the square bg becomes intentional */}
+					<div className="relative z-10 size-[280px] overflow-hidden rounded-full bg-black shadow-2xl shadow-primary/25 ring-1 ring-white/10 sm:size-[300px] lg:size-[320px]">
+						{/* eslint-disable-next-line @next/next/no-img-element -- static brand mark with opaque bg */}
+						<img
+							src="/qlegal-mark.png"
+							alt="Quanby Legal"
+							width={320}
+							height={320}
+							className="size-full object-cover"
+						/>
+					</div>
 					<div className="absolute inset-0" aria-hidden>
 						{orbitItems.map(item => (
 							<motion.div

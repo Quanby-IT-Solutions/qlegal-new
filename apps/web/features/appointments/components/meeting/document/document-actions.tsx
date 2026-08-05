@@ -41,7 +41,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	documentId,
 	hasDoconchainProject,
 	participants,
-	participantsLoaded,
+	participantsLoaded: _participantsLoaded,
 	isEnp,
 	enpUserId,
 	currentUserId,
@@ -193,12 +193,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	)
 
 	const showAddSigners =
-		isEnp &&
-		hasDoconchainProject &&
-		!presignedEnpDoconchain &&
-		participantsLoaded &&
-		signerUserIds.length === 0 &&
-		Boolean(enpUserId)
+		isEnp && hasDoconchainProject && !presignedEnpDoconchain && signerUserIds.length === 0
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -282,8 +277,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 				<div className="space-y-1.5">
 					{isEnp ? (
 						<p className="text-muted-foreground text-[11px] leading-snug">
-							Invite witnesses first (they must join the session) before adding signers, or they
-							won&apos;t appear in the list.
+							Invite Witness or Principal first (Add Signers walks you through this), then select who
+							must sign this document.
 						</p>
 					) : null}
 					<Button
@@ -367,6 +362,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 			{showAddSigners ? (
 				<SignerManagementModal
+					appointmentId={meetingId}
 					participants={participants}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}
