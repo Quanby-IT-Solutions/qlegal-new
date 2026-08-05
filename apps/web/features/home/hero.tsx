@@ -87,7 +87,7 @@ export function Hero({
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="max-w-3xl text-center lg:text-left"
+					className="max-w-3xl text-center lg:-translate-y-12 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -113,9 +113,9 @@ export function Hero({
 
 					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-7xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							24/7 notarization
+							24/7 Notarization
 						</span>{" "}
-						platform
+						Platform
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-xl">
