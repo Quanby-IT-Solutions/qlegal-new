@@ -10,6 +10,7 @@ import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
 import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
+import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 
@@ -36,10 +37,11 @@ export default async function Page() {
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHref}
 			/>
-			<TrustedBy />
+			<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
+			<CTA />
 			<Features />
 			<Compliance />
-			<CTA />
+			<TrustedBy />
 			<Contact />
 			<FAQ />
 			<Footer />

@@ -2,6 +2,7 @@ import { Pool } from "pg"
 
 const SAFE_DATABASE_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "postgres"])
 const SAFE_DATABASE_NAMES = new Set(["qlegal_load_test", "qlegal_e2e"])
+const SAFE_DEVELOPMENT_DATABASE_NAMES = new Set(["q-legal-new", "turbo-template"])
 const SAFE_DATABASE_SUFFIXES = ["_load_test", "_loadtest", "_test", "_e2e"] as const
 
 export function isDisposableDatabaseName(databaseName: string): boolean {
@@ -12,6 +13,29 @@ export function isDisposableDatabaseName(databaseName: string): boolean {
 }
 
 export function assertDisposableDatabaseUrl(connectionString: string | undefined): void {
+	const databaseUrl = parseLocalDatabaseUrl(connectionString)
+	const databaseName = databaseUrl.pathname.replace(/^\/+/, "")
+	if (!isDisposableDatabaseName(databaseName)) {
+		throw new Error(
+			`Refusing to use non-disposable database "${databaseName || "(empty)"}" for test data`
+		)
+	}
+}
+
+export function assertSeedDatabaseUrl(connectionString: string | undefined): void {
+	const databaseUrl = parseLocalDatabaseUrl(connectionString)
+	const databaseName = databaseUrl.pathname.replace(/^\/+/, "")
+	if (
+		!SAFE_DEVELOPMENT_DATABASE_NAMES.has(databaseName) &&
+		!isDisposableDatabaseName(databaseName)
+	) {
+		throw new Error(
+			`Refusing to seed unapproved database "${databaseName || "(empty)"}"`
+		)
+	}
+}
+
+function parseLocalDatabaseUrl(connectionString: string | undefined): URL {
 	if (!connectionString?.trim()) {
 		throw new Error("DATABASE_URL is required before touching disposable test data")
 	}
@@ -29,12 +53,7 @@ export function assertDisposableDatabaseUrl(connectionString: string | undefined
 		)
 	}
 
-	const databaseName = databaseUrl.pathname.replace(/^\/+/, "")
-	if (!isDisposableDatabaseName(databaseName)) {
-		throw new Error(
-			`Refusing to use non-disposable database "${databaseName || "(empty)"}" for test data`
-		)
-	}
+	return databaseUrl
 }
 
 export async function assertDisposableDatabaseConnection(connectionString: string): Promise<void> {

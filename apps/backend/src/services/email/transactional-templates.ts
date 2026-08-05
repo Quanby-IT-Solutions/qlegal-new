@@ -239,6 +239,7 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	const tagline = "Thank you for signing up"
 	const intro =
 		"Thanks for joining Quanby Legal. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more."
+	const enpCertificationNotice = "Official Certification for ENPs will commence on August 10, 2026."
 
 	const text = [
 		title,
@@ -247,6 +248,8 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 		`Hello ${name},`,
 		"",
 		intro,
+		"",
+		enpCertificationNotice,
 		"",
 		`Get started: ${appUrl}`,
 		"",
@@ -303,6 +306,23 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
                       <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
                         ${escapeHtml(intro)}
                       </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:18px 32px 0 32px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
+                        <tr>
+                          <td style="padding:14px 16px;">
+                            <div style="font-size:13px; font-weight:700; color:${BRAND.primary};">
+                              Important update for ENPs
+                            </div>
+                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                              Official Certification for ENPs will commence on <span style="color:${BRAND.primary}; font-weight:700;">August 10, 2026</span>.
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
                     </td>
                   </tr>
 

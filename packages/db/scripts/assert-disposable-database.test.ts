@@ -3,6 +3,7 @@ import { describe, it } from "node:test"
 
 import {
 	assertDisposableDatabaseUrl,
+	assertSeedDatabaseUrl,
 	isDisposableDatabaseName,
 } from "./assert-disposable-database.ts"
 
@@ -25,6 +26,41 @@ describe("isDisposableDatabaseName", () => {
 			assert.equal(isDisposableDatabaseName(databaseName), false)
 		})
 	}
+})
+
+describe("assertSeedDatabaseUrl", () => {
+	for (const databaseName of ["q-legal-new", "turbo-template"]) {
+		it(`accepts the named local development database ${databaseName}`, () => {
+			assert.doesNotThrow(() =>
+				assertSeedDatabaseUrl(
+					`postgres://postgres:postgres@localhost:5432/${databaseName}`
+				)
+			)
+		})
+	}
+
+	it("continues to accept disposable test databases", () => {
+		assert.doesNotThrow(() =>
+			assertSeedDatabaseUrl("postgres://postgres:postgres@localhost:5432/qlegal_e2e")
+		)
+	})
+
+	it("rejects the development database on a remote host", () => {
+		assert.throws(
+			() =>
+				assertSeedDatabaseUrl(
+					"postgres://postgres:postgres@prod.example.com:5432/q-legal-new"
+				),
+			/non-local database host "prod.example.com"/
+		)
+	})
+
+	it("rejects other local database names", () => {
+		assert.throws(
+			() => assertSeedDatabaseUrl("postgres://postgres:postgres@localhost:5432/qlegal"),
+			/unapproved database "qlegal"/
+		)
+	})
 })
 
 describe("assertDisposableDatabaseUrl", () => {

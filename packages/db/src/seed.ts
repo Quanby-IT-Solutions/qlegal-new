@@ -6,7 +6,7 @@ import { and, inArray, notInArray, or } from "drizzle-orm"
 import { drizzle } from "drizzle-orm/node-postgres"
 import { Pool } from "pg"
 
-import { assertDisposableDatabaseUrl } from "../scripts/assert-disposable-database.js"
+import { assertSeedDatabaseUrl } from "../scripts/assert-disposable-database.js"
 import {
 	accounts,
 	clientProfiles,
@@ -61,7 +61,7 @@ async function seedDatabase() {
 		throw new Error("DATABASE_URL environment variable is not set")
 	}
 
-	assertDisposableDatabaseUrl(connectionString)
+	assertSeedDatabaseUrl(connectionString)
 
 	const pool = new Pool({ connectionString })
 	const db = drizzle({ client: pool, schema })

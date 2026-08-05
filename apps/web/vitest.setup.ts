@@ -1,4 +1,51 @@
 import "@testing-library/jest-dom"
+import { vi } from "vitest"
+
+// jsdom does not implement matchMedia, while Embla (used by the carousel
+// component) reads it during initialization. Keep the browser API available
+// for all component tests instead of requiring each test to mock it.
+Object.defineProperty(window, "matchMedia", {
+	configurable: true,
+	writable: true,
+	value: vi.fn().mockImplementation((query: string) => ({
+		matches: false,
+		media: query,
+		onchange: null,
+		addListener: vi.fn(),
+		removeListener: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		dispatchEvent: vi.fn(),
+	})),
+})
+
+class MockIntersectionObserver {
+	readonly root = null
+	readonly rootMargin = ""
+	readonly thresholds: number[] = []
+
+	disconnect() {}
+
+	observe(_target: Element) {}
+
+	unobserve(_target: Element) {}
+
+	takeRecords(): IntersectionObserverEntry[] {
+		return []
+	}
+}
+
+vi.stubGlobal("IntersectionObserver", MockIntersectionObserver)
+
+class MockResizeObserver {
+	disconnect() {}
+
+	observe(_target: Element) {}
+
+	unobserve(_target: Element) {}
+}
+
+vi.stubGlobal("ResizeObserver", MockResizeObserver)
 
 // Provide stub env vars so @t3-oss/env-nextjs validation passes during tests
 // eslint-disable-next-line no-restricted-properties
