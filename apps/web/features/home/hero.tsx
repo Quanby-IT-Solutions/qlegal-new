@@ -34,36 +34,30 @@ const swapCards = [
 		step: "1",
 		icon: UserAdd01Icon,
 		title: "Create your account",
-		description: "Sign up with your name, email, and password (or Google), and accept the terms.",
 		image: "/home/onboarding/01-create-account.png",
 	},
 	{
 		step: "2",
 		icon: Mail01Icon,
 		title: "Verify your email",
-		description: "Enter the one-time code we send so we know it's really you.",
 		image: "/home/onboarding/02-verify-email.png",
 	},
 	{
 		step: "3",
 		icon: UserIcon,
 		title: "Get started",
-		description: "Once verified, you can sign in and use the platform as a client.",
 		image: "/home/onboarding/03-get-started.png",
 	},
 	{
 		step: "4",
 		icon: LegalDocument01Icon,
 		title: "Apply as an ENP",
-		description: "When you're ready to notarize, apply to become an Electronic Notary Public.",
 		image: "/home/onboarding/04-apply-enp.png",
 	},
 	{
 		step: "5",
 		icon: Shield01Icon,
 		title: "Sync with the SC",
-		description:
-			"Complete your notarial credentials so your commission can sync with the Supreme Court.",
 		image: "/home/onboarding/05-sync-sc.png",
 	},
 ]
@@ -215,17 +209,14 @@ export function Hero({
 											{card.title}
 										</span>
 									</div>
-									<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-										{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
-										<img
-											src={card.image}
-											alt=""
-											className="absolute inset-0 size-full object-cover object-center"
-										/>
-										<p className="text-foreground relative mt-auto p-5 text-sm leading-relaxed font-medium [text-shadow:0_1px_2px_rgba(255,255,255,0.9),0_0_12px_rgba(255,255,255,0.7)] dark:text-white dark:[text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
-											{card.description}
-										</p>
-									</div>
+								<div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+									{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
+									<img
+										src={card.image}
+										alt=""
+										className="absolute inset-0 size-full object-cover object-center"
+									/>
+								</div>
 								</Card>
 							))}
 						</CardSwap>
