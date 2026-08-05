@@ -49,7 +49,7 @@ export default async function AdminLayout({
 	const session = auth.session
 	if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
 		const mfa = await loadEmailMfaStatus()
-		if (mfa?.mfaVerified !== true) {
+		if (mfa?.mfaVerified === false) {
 			redirect("/mfa")
 		}
 	}

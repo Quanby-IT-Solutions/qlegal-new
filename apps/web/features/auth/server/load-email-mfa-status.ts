@@ -15,13 +15,7 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
-export type EmailMfaStatus = {
-	mfaVerified: boolean
-	expiresAt?: string | null
-	resendAvailableAt?: string | null
-}
-
-export async function loadEmailMfaStatus(): Promise<EmailMfaStatus | null> {
+export async function loadEmailMfaStatus(): Promise<{ mfaVerified: boolean } | null> {
 	const cookie = await getCookieHeader()
 	if (!cookie.trim()) return null
 
@@ -32,7 +26,7 @@ export async function loadEmailMfaStatus(): Promise<EmailMfaStatus | null> {
 	try {
 		const res = await fetch(url, { headers: { cookie }, cache: "no-store" })
 		if (!res.ok) return null
-		return (await res.json()) as EmailMfaStatus
+		return (await res.json()) as { mfaVerified: boolean }
 	} catch {
 		return null
 	}

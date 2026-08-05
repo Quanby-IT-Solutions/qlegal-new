@@ -22,8 +22,8 @@ function isAllowedPath(pathname: string): boolean {
 	// Always allow API routes (backend guard handles MFA for API access).
 	if (pathname.startsWith("/api/")) return true
 
-	// Auth entry points (landing `/` is intentionally NOT bypassed — pending MFA
-	// sessions must be sent back to `/mfa` instead of the marketing home).
+	// Auth/public entry points
+	if (pathname === "/") return true
 	if (pathname.startsWith("/login")) return true
 	if (pathname.startsWith("/register")) return true
 	if (pathname.startsWith("/oauth/callback")) return true
@@ -136,7 +136,7 @@ export async function proxy(req: NextRequest) {
 		})
 		if (!res.ok) return NextResponse.next()
 		const data = (await res.json()) as { mfaVerified?: boolean } | null
-		if (data && data.mfaVerified !== true) {
+		if (data && data.mfaVerified === false) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/mfa"
 			next.search = ""

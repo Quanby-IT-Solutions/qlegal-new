@@ -121,10 +121,8 @@ export class EmailMfaService {
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 
-		// Cooldown only — if the first email never arrived, users can Resend after 60s
-		// instead of waiting the full OTP TTL with an inbox that stays empty.
-		const RESEND_COOLDOWN_MS = 60_000
-		if (latest && now <= latest.expiresAt && now < latest.resendAvailableAt) {
+		// If there is an active OTP still valid, don't send another email.
+		if (latest && now <= latest.expiresAt) {
 			return {
 				expiresAt: latest.expiresAt.toISOString(),
 				resendAvailableAt: latest.resendAvailableAt.toISOString(),
@@ -135,13 +133,10 @@ export class EmailMfaService {
 			throw new ORPCError("TOO_MANY_REQUESTS", { message: "OTP resend is not available yet." })
 		}
 
-		if (latest) {
-			await db.delete(emailVerificationOtps).where(eq(emailVerificationOtps.id, latest.id))
-		}
-
 		const otp = generateOtp()
 		const expiresAt = nowPlus(OTP_TTL_MS)
-		const resendAvailableAt = nowPlus(RESEND_COOLDOWN_MS)
+		const resendAvailableAt = expiresAt
+
 		const [inserted] = await db
 			.insert(emailVerificationOtps)
 			.values({
@@ -174,17 +169,20 @@ export class EmailMfaService {
 				name: user.name ?? "",
 			})
 		} catch (error) {
-			const msg = error instanceof Error ? error.message : String(error)
-			this.log.error(`MFA email send failed for ${user.email}: ${msg}`)
-			// Never leave a locked OTP when the email did not leave Resend/SMTP —
-			// that blocks Resend for 5 minutes with nothing in the user's inbox.
+			if (env.NODE_ENV !== "production") {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`MFA email send failed in development; keeping OTP active — use [dev-otp] above. (${msg})`
+				)
+				return {
+					expiresAt: expiresAt.toISOString(),
+					resendAvailableAt: resendAvailableAt.toISOString(),
+				}
+			}
 			if (inserted?.id) {
 				await db.delete(emailVerificationOtps).where(eq(emailVerificationOtps.id, inserted.id))
 			}
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message:
-					"Could not send the login code email. Check Resend delivery/quota, then try Resend code.",
-			})
+			throw error
 		}
 
 		return {

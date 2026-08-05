@@ -55,9 +55,8 @@ export async function navigateToMfa(
 
 /**
  * Returns true when the browser is still a guest (safe to sign in / sign up).
- * If a fully MFA-verified session already exists, navigates away and returns false
- * so a second login (e.g. another tab) cannot replace the active session.
- * MFA-pending cookies are not an app session yet — send the user back to `/mfa`.
+ * If a session already exists, navigates away and returns false so a second
+ * login (e.g. another tab) cannot replace the active session.
  */
 export async function ensureGuestAuthOrNavigate(
 	router: AppRouterInstance,
@@ -67,21 +66,18 @@ export async function ensureGuestAuthOrNavigate(
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
 
-	if (EMAIL_MFA_TEMPORARILY_DISABLED) {
-		await navigateAfterAuth(router, postAuthRedirectPath, options)
-		return false
-	}
-
-	try {
-		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
-		if (mfa.mfaVerified !== true) {
+	if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
+		try {
+			const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
+			if (mfa.mfaVerified === false) {
+				await navigateToMfa(router, postAuthRedirectPath, options)
+				return false
+			}
+		} catch {
+			// If MFA status cannot be read, do not treat the cookie as a finished login.
 			await navigateToMfa(router, postAuthRedirectPath, options)
 			return false
 		}
-	} catch {
-		// If MFA status cannot be read, do not treat the cookie as a finished login.
-		await navigateToMfa(router, postAuthRedirectPath, options)
-		return false
 	}
 
 	await navigateAfterAuth(router, postAuthRedirectPath, options)

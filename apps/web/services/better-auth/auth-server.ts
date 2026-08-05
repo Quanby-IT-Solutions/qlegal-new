@@ -5,7 +5,6 @@ import { type AuthSession } from "@repo/auth"
 import { hasLikelyAuthSessionCookie } from "@/core/lib/auth-session-cookie"
 import { getCookieHeader } from "@/core/lib/cookie-utils"
 import { getServerAuthUrl } from "@/core/lib/server-utils"
-import { isEmailMfaComplete } from "@/features/auth/server/load-email-mfa-status"
 
 const SESSION_RETRY_ATTEMPTS = 10
 const SESSION_RETRY_DELAY_MS = 400
@@ -73,36 +72,20 @@ async function fetchSessionWithRetry(cookieHeader: string): Promise<AuthSession 
 }
 
 /**
- * App session only after email MFA succeeds.
- * A Better Auth cookie may exist during `/mfa`, but that is not a signed-in app session yet.
- */
-async function withMfaGate(session: AuthSession | null): Promise<AuthSession | null> {
-	if (!session) return null
-	if (!(await isEmailMfaComplete())) return null
-	return session
-}
-
-/**
  * Get current user session from backend.
  *
  * Retries while Nest is restarting so a transient outage does not look like a logout.
- * Returns null while MFA is still pending for the Better Auth cookie.
  */
 export const getSession = cache(async (): Promise<AuthSession | null> => {
 	const cookieHeader = await getCookieHeader()
 	if (!cookieHeader.trim()) {
 		return null
 	}
-	const session = await fetchSessionWithRetry(cookieHeader)
-	return withMfaGate(session)
+	return fetchSessionWithRetry(cookieHeader)
 })
 
 /**
  * For protected layouts: distinguish logout vs dev/API restart with cookies still present.
- *
- * Note: a Better Auth cookie may exist before email MFA completes. Layouts that require
- * MFA must still call `loadEmailMfaStatus` (or rely on proxy) — this helper only checks
- * that a Better Auth session exists so `/mfa` remains reachable.
  */
 export const resolveProtectedSession = cache(async (): Promise<ProtectedSessionResult> => {
 	const cookieHeader = await getCookieHeader()
