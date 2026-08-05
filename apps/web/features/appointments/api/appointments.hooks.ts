@@ -180,7 +180,9 @@ export function useBookingQuotePaymentStatusQuery(
 ) {
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = React.useRef(paymentOptionCode)
-	paymentOptionCodeRef.current = paymentOptionCode
+	React.useEffect(() => {
+		paymentOptionCodeRef.current = paymentOptionCode
+	}, [paymentOptionCode])
 
 	/**
 	 * Keep the query key stable on appointmentId only. Including paymentOptionCode caused
@@ -190,6 +192,7 @@ export function useBookingQuotePaymentStatusQuery(
 
 	return useQuery({
 		...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input: stableInput }),
+		// eslint-disable-next-line @tanstack/query/exhaustive-deps -- stable key; paymentOptionCode read from ref in queryFn
 		queryKey: api.appointment.getBookingQuotePaymentStatus.key({ input: stableInput }),
 		queryFn: async () => {
 			const id = appointmentId ?? "__skip__"

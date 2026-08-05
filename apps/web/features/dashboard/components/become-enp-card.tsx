@@ -16,6 +16,10 @@ import {
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
+import {
+	ENP_APPLY_COMING_SOON_MESSAGE,
+	ENP_APPLY_TEMPORARILY_DISABLED,
+} from "@/features/navigation/components/apply-as-enp-button"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 
@@ -27,6 +31,10 @@ function useBecomeEnpAction(profile: UserProfile) {
 	const inProgress = profile.hasEnpProfile && shouldRedirectToOnboarding(profile)
 
 	const start = () => {
+		if (ENP_APPLY_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
 		setErr(null)
 		const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
@@ -68,19 +76,36 @@ export function BecomeEnpPromo({
 		>
 			<div className="space-y-1">
 				<p className="text-sm font-semibold">
-					{inProgress ? "Continue ENP setup" : "Apply as ENP"}
+					{ENP_APPLY_TEMPORARILY_DISABLED
+						? "Apply as ENP"
+						: inProgress
+							? "Continue ENP setup"
+							: "Apply as ENP"}
 				</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					{inProgress
-						? "Finish certification to offer electronic notarization on qLegal."
-						: "Offer notarization, manage appointments, and registry listing after certification."}
+					{ENP_APPLY_TEMPORARILY_DISABLED
+						? ENP_APPLY_COMING_SOON_MESSAGE
+						: inProgress
+							? "Finish certification to offer electronic notarization on qLegal."
+							: "Offer notarization, manage appointments, and registry listing after certification."}
 				</p>
 			</div>
 			<div className="flex flex-col gap-2">
-				<Button type="button" className="min-h-10 w-full" disabled={isPending} onClick={start}>
-					{isPending ? "Starting…" : inProgress ? "Continue setup" : "Apply as ENP"}
+				<Button
+					type="button"
+					className="min-h-10 w-full"
+					disabled={ENP_APPLY_TEMPORARILY_DISABLED || isPending}
+					onClick={start}
+				>
+					{ENP_APPLY_TEMPORARILY_DISABLED
+						? "Coming soon"
+						: isPending
+							? "Starting…"
+							: inProgress
+								? "Continue setup"
+								: "Apply as ENP"}
 				</Button>
-				{inProgress ? (
+				{!ENP_APPLY_TEMPORARILY_DISABLED && inProgress ? (
 					<CancelEnpOnboardingButton variant="outline" className="min-h-10 w-full" />
 				) : null}
 			</div>
@@ -98,20 +123,38 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 		<Card className="border-primary/25 bg-primary/5 border shadow-sm">
 			<CardHeader>
 				<CardTitle className="text-base">
-					{inProgress ? "Continue ENP setup" : "Apply as ENP"}
+					{ENP_APPLY_TEMPORARILY_DISABLED
+						? "Apply as ENP"
+						: inProgress
+							? "Continue ENP setup"
+							: "Apply as ENP"}
 				</CardTitle>
 				<CardDescription className="text-muted-foreground leading-relaxed">
-					{inProgress
-						? "Finish practice details, certification course, and exam to perform electronic notarization on qLegal. Identity verification is available anytime from Profile."
-						: "Offer electronic notarization, manage appointments, QuickSign, and registry listing after certification."}
+					{ENP_APPLY_TEMPORARILY_DISABLED
+						? ENP_APPLY_COMING_SOON_MESSAGE
+						: inProgress
+							? "Finish practice details, certification course, and exam to perform electronic notarization on qLegal. Identity verification is available anytime from Profile."
+							: "Offer electronic notarization, manage appointments, QuickSign, and registry listing after certification."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-					<Button type="button" size="lg" className="min-h-11" disabled={isPending} onClick={start}>
-						{isPending ? "Starting…" : inProgress ? "Continue setup" : "Apply as ENP"}
+					<Button
+						type="button"
+						size="lg"
+						className="min-h-11"
+						disabled={ENP_APPLY_TEMPORARILY_DISABLED || isPending}
+						onClick={start}
+					>
+						{ENP_APPLY_TEMPORARILY_DISABLED
+							? "Coming soon"
+							: isPending
+								? "Starting…"
+								: inProgress
+									? "Continue setup"
+									: "Apply as ENP"}
 					</Button>
-					{inProgress ? (
+					{!ENP_APPLY_TEMPORARILY_DISABLED && inProgress ? (
 						<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />
 					) : null}
 				</div>

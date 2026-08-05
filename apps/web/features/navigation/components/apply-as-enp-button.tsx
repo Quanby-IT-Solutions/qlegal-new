@@ -6,9 +6,21 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+
+/** Temporary gate — set to `false` to re-enable ENP apply CTAs. */
+export const ENP_APPLY_TEMPORARILY_DISABLED = true
+
+export const ENP_APPLY_COMING_SOON_MESSAGE =
+	"ENP applications will be available soon. Thanks for your interest — we'll open applications shortly."
 
 /**
  * Header CTA that starts (or resumes) the ENP onboarding flow. Non-ENP users have
@@ -22,6 +34,10 @@ export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | un
 	const inProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
 	const start = () => {
+		if (ENP_APPLY_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
 		const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
@@ -34,15 +50,55 @@ export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | un
 			})
 	}
 
+	const label = bootstrap.isPending
+		? "Starting…"
+		: inProgress
+			? "Continue ENP setup"
+			: "Apply as ENP"
+
+	const buttonClassName =
+		"bg-primary text-primary-foreground hover:bg-primary/90 hidden h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:inline-flex"
+
+	if (ENP_APPLY_TEMPORARILY_DISABLED) {
+		return (
+			<TooltipProvider delay={200}>
+				<Tooltip>
+					<TooltipTrigger
+						render={
+							<button
+								type="button"
+								id={tourAnchors.enpApplyBtn}
+								disabled
+								className={buttonClassName}
+							>
+								{label}
+							</button>
+						}
+					/>
+					<TooltipContent
+						side="bottom"
+						align="end"
+						className="max-w-64 flex-col items-start gap-1 p-3"
+					>
+						<p className="font-semibold">Coming soon</p>
+						<p className="text-background/80 leading-relaxed">
+							{ENP_APPLY_COMING_SOON_MESSAGE}
+						</p>
+					</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
+		)
+	}
+
 	return (
 		<button
 			type="button"
 			id={tourAnchors.enpApplyBtn}
 			onClick={start}
 			disabled={bootstrap.isPending}
-			className="bg-primary text-primary-foreground hover:bg-primary/90 hidden h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors disabled:opacity-70 sm:inline-flex"
+			className={buttonClassName}
 		>
-			{bootstrap.isPending ? "Starting…" : inProgress ? "Continue ENP setup" : "Apply as ENP"}
+			{label}
 		</button>
 	)
 }

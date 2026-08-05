@@ -8,8 +8,10 @@ import React, {
 	useEffect,
 	useMemo,
 	useRef,
+	type ReactElement,
+	type ReactNode,
+	type RefObject,
 } from "react"
-import type { ReactElement, ReactNode, RefObject } from "react"
 import gsap from "gsap"
 
 export interface CardSwapProps {
@@ -103,7 +105,7 @@ const CardSwap: React.FC<CardSwapProps> = ({
 	)
 	const refs = useMemo<CardRef[]>(
 		() => childArr.map(() => React.createRef<HTMLDivElement>()),
-		[childArr.length]
+		[childArr]
 	)
 
 	const order = useRef<number[]>(Array.from({ length: childArr.length }, (_, i) => i))
@@ -114,9 +116,11 @@ const CardSwap: React.FC<CardSwapProps> = ({
 
 	useEffect(() => {
 		const total = refs.length
-		refs.forEach((r, i) =>
-			placeNow(r.current!, makeSlot(i, cardDistance, verticalDistance, total), skewAmount)
-		)
+		for (let i = 0; i < refs.length; i++) {
+			const r = refs[i]
+			if (!r?.current) continue
+			placeNow(r.current, makeSlot(i, cardDistance, verticalDistance, total), skewAmount)
+		}
 
 		const swap = () => {
 			if (order.current.length < 2) return
