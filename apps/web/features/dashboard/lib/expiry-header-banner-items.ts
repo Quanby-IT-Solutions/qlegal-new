@@ -1,6 +1,9 @@
 import type { UserProfile } from "@repo/contracts"
 
-import { enpCommissionBlockedAction, enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	enpCommissionBlockedAction,
+	enpCommissionBlockedBody,
+} from "@/features/dashboard/lib/enp-commission-gate"
 
 export type ExpiryHeaderBannerItem = {
 	id: "government-id" | "commission"

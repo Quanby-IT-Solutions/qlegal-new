@@ -128,7 +128,10 @@ export function CommissionHearingNoticeContent({ id }: { id: string }) {
 				</CardContent>
 			</Card>
 
-			{application && isEna && application.status !== "approved" && application.status !== "rejected" ? (
+			{application &&
+			isEna &&
+			application.status !== "approved" &&
+			application.status !== "rejected" ? (
 				<CommissionHearingDecisionPanel application={application} />
 			) : null}
 

@@ -8,8 +8,7 @@ export function isEnpCommissionBlocked(profile: UserProfile | undefined): boolea
 
 export function isEnpPendingHearingBlock(profile: UserProfile | undefined): boolean {
 	return (
-		profile?.role === "enp" &&
-		profile.commissionValidation?.blockCategory === "pending_hearing"
+		profile?.role === "enp" && profile.commissionValidation?.blockCategory === "pending_hearing"
 	)
 }
 

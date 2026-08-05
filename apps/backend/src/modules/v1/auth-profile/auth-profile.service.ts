@@ -15,6 +15,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
+import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import {
 	assertCommissionExpiryOnOrAfterRollDate,
 	assertNotarialCredentialInput,
@@ -24,7 +25,6 @@ import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
 } from "@/modules/v1/auth-profile/lib/effective-app-role"
-import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import {
 	COMMISSION_EXPIRY_REMIND_SNOOZE_HOURS,
 	commissionWarningDismissKey,

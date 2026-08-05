@@ -20,7 +20,10 @@ import {
 	useSnoozeCommissionExpiryWarningMutation,
 } from "@/features/dashboard/api/commission-validation.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { enpCommissionBlockedAction, enpCommissionBlockedBody } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	enpCommissionBlockedAction,
+	enpCommissionBlockedBody,
+} from "@/features/dashboard/lib/enp-commission-gate"
 
 type WarningUrgency = "moderate" | "high" | "critical"
 
