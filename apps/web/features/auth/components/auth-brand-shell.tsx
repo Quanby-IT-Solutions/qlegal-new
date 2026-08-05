@@ -250,10 +250,10 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 							backgroundSize: "28px 28px",
 						}}
 					/>
-					<div className="from-primary/[0.04] absolute inset-0 bg-linear-to-br via-transparent to-fuchsia-500/[0.06] dark:from-primary/[0.02] dark:to-fuchsia-500/[0.02]" />
+					<div className="from-primary/[0.04] dark:from-primary/[0.02] absolute inset-0 bg-linear-to-br via-transparent to-fuchsia-500/[0.06] dark:to-fuchsia-500/[0.02]" />
 				</div>
 				<motion.div
-					className="absolute top-4 right-4 z-20 rounded-full border border-transparent p-0.5 sm:top-6 sm:right-6 dark:border-border/60 dark:bg-card/80 dark:backdrop-blur-sm"
+					className="dark:border-border/60 dark:bg-card/80 absolute top-4 right-4 z-20 rounded-full border border-transparent p-0.5 sm:top-6 sm:right-6 dark:backdrop-blur-sm"
 					initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.28, delay: 0.1 }}
@@ -282,7 +282,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 							variants={shouldReduceMotion ? undefined : formStaggerContainer}
 							{...motionProps}
 						>
-							<div className="auth-form-card border-border/70 bg-card relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 ring-border/30 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#2e2442] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
+							<div className="auth-form-card border-border/70 bg-card ring-border/30 relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#2e2442] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
 								<div
 									aria-hidden="true"
 									className="bg-primary/10 pointer-events-none absolute -top-20 -right-16 size-44 rounded-full blur-3xl dark:hidden"
