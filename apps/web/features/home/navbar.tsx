@@ -16,7 +16,6 @@ const navItems = [
 	{ label: "Features", href: "#features" },
 	{ label: "Compliance", href: "#compliance" },
 	{ label: "Contact", href: "#contact" },
-	{ label: "Get started", href: "#get-started" },
 ]
 
 export function Navbar({

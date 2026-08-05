@@ -24,6 +24,8 @@ export interface CardSwapProps {
 	onCardClick?: (idx: number) => void
 	skewAmount?: number
 	easing?: "linear" | "elastic"
+	/** When false, skip optical centering — better for bottom-right corner placement. */
+	opticalCenter?: boolean
 	children: ReactNode
 }
 
@@ -78,6 +80,7 @@ const CardSwap: React.FC<CardSwapProps> = ({
 	onCardClick,
 	skewAmount = 6,
 	easing = "elastic",
+	opticalCenter = true,
 	children,
 }) => {
 	const config =
@@ -224,8 +227,8 @@ const CardSwap: React.FC<CardSwapProps> = ({
 
 	const stackSteps = Math.max(childArr.length - 1, 0)
 	// Cards stack up-and-right from center; offset so the full stack sits optically centered.
-	const centerOffsetX = -((stackSteps * cardDistance) / 2)
-	const centerOffsetY = (stackSteps * verticalDistance) / 2
+	const centerOffsetX = opticalCenter ? -((stackSteps * cardDistance) / 2) : 0
+	const centerOffsetY = opticalCenter ? (stackSteps * verticalDistance) / 2 : 0
 
 	return (
 		<div
@@ -234,7 +237,10 @@ const CardSwap: React.FC<CardSwapProps> = ({
 			style={{
 				width,
 				height,
-				transform: `translate(${centerOffsetX}px, ${centerOffsetY}px)`,
+				transform:
+					centerOffsetX !== 0 || centerOffsetY !== 0
+						? `translate(${centerOffsetX}px, ${centerOffsetY}px)`
+						: undefined,
 			}}
 		>
 			{rendered}

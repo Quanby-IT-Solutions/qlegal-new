@@ -6,6 +6,7 @@ import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard
 import { Compliance } from "@/features/home/compliance"
 import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
+import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
 import { Footer } from "@/features/home/footer"
@@ -36,10 +37,11 @@ export default async function Page() {
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHref}
 			/>
-			<TrustedBy />
+			<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
+			<CTA />
 			<Features />
 			<Compliance />
-			<CTA />
+			<TrustedBy />
 			<Contact />
 			<FAQ />
 			<Footer />

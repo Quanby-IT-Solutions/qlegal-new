@@ -90,7 +90,7 @@ export function AuthSignInCard({
 			type="button"
 			variant="outline"
 			data-testid="continue-with-google"
-			className="border-border/80 bg-background/80 hover:bg-muted/60 h-11 w-full gap-2.5 text-sm font-medium shadow-sm"
+			className="border-border/80 bg-background hover:bg-muted/60 h-11 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#3d2f55] dark:text-white dark:hover:bg-[#463560]"
 			disabled={isPending}
 			onClick={handleGoogleButtonClick}
 		>
@@ -104,7 +104,9 @@ export function AuthSignInCard({
 	const divider = (
 		<div className="flex items-center gap-3 py-0.5">
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
-			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">or</span>
+			<span className="text-muted-foreground text-[11px] tracking-wide uppercase dark:text-white/45">
+				or
+			</span>
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
 		</div>
 	)
@@ -165,14 +167,14 @@ export function AuthSignInCard({
 					</AnimatePresence>
 				</div>
 
-				<p className="text-muted-foreground border-border/60 border-t pt-3 text-center text-sm">
+				<p className="text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55">
 					{isRegister ? (
 						<>
 							Already have an account?{" "}
 							<button
 								type="button"
 								onClick={() => onSwitchMode("login")}
-								className="text-primary font-medium hover:underline"
+								className="text-primary font-medium hover:underline dark:text-violet-200 dark:hover:text-white"
 								data-testid="switch-to-sign-in"
 							>
 								Sign in
@@ -184,7 +186,7 @@ export function AuthSignInCard({
 							<button
 								type="button"
 								onClick={() => onSwitchMode("register")}
-								className="text-primary font-medium hover:underline"
+								className="text-primary font-medium hover:underline dark:text-violet-200 dark:hover:text-white"
 								data-testid="switch-to-sign-up"
 							>
 								Sign up
