@@ -69,13 +69,14 @@ export const enpDashboardTour: Tour = {
 				"Chat directly with clients to clarify documents and coordinate sessions. Unread messages show a badge on this item.",
 			selector: `#${tourAnchors.enpSidebarMessages}`,
 		},
-		{
-			...navStepOptions,
-			icon: tourIcon.sparkles,
-			title: "Contract Agent",
-			content:
-				"Use the AI assistant to review, summarize, and draft contracts quickly before you notarize them — all in plain language.",
-			selector: `#${tourAnchors.enpSidebarContractCopilot}`,
-		},
+		// Contract Agent is temporarily disabled on the public branch.
+		// {
+		// 	...navStepOptions,
+		// 	icon: tourIcon.sparkles,
+		// 	title: "Contract Agent",
+		// 	content:
+		// 		"Use the AI assistant to review, summarize, and draft contracts quickly before you notarize them — all in plain language.",
+		// 	selector: `#${tourAnchors.enpSidebarContractCopilot}`,
+		// },
 	],
 }

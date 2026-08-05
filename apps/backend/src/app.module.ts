@@ -8,16 +8,21 @@ import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod"
 import { getAuth } from "@repo/auth"
 
 import { BootstrapModule } from "@/common/bootstrap/bootstrap.module"
+import { DistributedLockModule } from "@/common/distributed-lock/distributed-lock.module"
 import { EnbBackupModule } from "@/common/enb-backup/enb-backup.module"
 import { HttpExceptionFilter } from "@/common/filters/http-exception.filter"
 import { MulterExceptionFilter } from "@/common/filters/multer-exception.filter"
+import { HttpMetricsInterceptor } from "@/common/metrics/http-metrics.interceptor"
+import { MetricsModule } from "@/common/metrics/metrics.module"
 import { RateLimitModule } from "@/common/rate-limit/rate-limit.module"
+import { RedisModule } from "@/common/redis/redis.module"
 import { V1Module } from "@/modules/v1/v1.module"
 
 import { ORPCCommonModule } from "./common/orpc/orpc.module"
 import { SessionModule } from "./common/session/session.module"
 import { env } from "./config/env.config"
 import { DoconchainModule } from "./services/doconchain/doconchain.module"
+import { DocusignModule } from "./services/docusign/docusign.module"
 import { LmsModule } from "./services/lms/lms.module"
 import { ScRegistryModule } from "./services/sc-registry/sc-registry.module"
 import { EmailVerifiedGuard } from "./shared/guards/email-verified.guard"
@@ -29,6 +34,8 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 @Module({
 	imports: [
 		ScheduleModule.forRoot(),
+		RedisModule,
+		DistributedLockModule,
 		RateLimitModule,
 		// Core configuration
 		ConfigModule.forRoot({
@@ -40,8 +47,10 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		AuthModule.forRoot({ auth: getAuth(), disableControllers: true }),
 		BootstrapModule,
 		EnbBackupModule,
+		MetricsModule,
 		SessionModule,
 		DoconchainModule,
+		DocusignModule,
 		LmsModule,
 		ScRegistryModule,
 		// oRPC setup
@@ -72,6 +81,10 @@ import { AuditInterceptor } from "./shared/interceptors/audit.interceptor"
 		{
 			provide: APP_INTERCEPTOR,
 			useClass: AuditInterceptor,
+		},
+		{
+			provide: APP_INTERCEPTOR,
+			useClass: HttpMetricsInterceptor,
 		},
 		{
 			provide: APP_FILTER,

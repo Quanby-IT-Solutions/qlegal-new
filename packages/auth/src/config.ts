@@ -79,6 +79,48 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 	return { clientId, clientSecret }
 }
 
+export type AuthUserCreatedPayload = {
+	id: string
+	email: string
+	name: string
+}
+
+export type AuthLifecycleHandlers = {
+	onUserCreated?: (user: AuthUserCreatedPayload) => void | Promise<void>
+}
+
+let authLifecycleHandlers: AuthLifecycleHandlers = {}
+
+/**
+ * Register side-effects for auth lifecycle events (e.g. welcome email from the backend).
+ * Handlers must not throw into Better Auth — callers should catch internally.
+ */
+export function setAuthLifecycleHandlers(handlers: AuthLifecycleHandlers): void {
+	authLifecycleHandlers = { ...handlers }
+}
+
+export function clearAuthLifecycleHandlers(): void {
+	authLifecycleHandlers = {}
+}
+
+async function notifyUserCreated(user: {
+	id: string
+	email: string
+	name?: string | null
+}): Promise<void> {
+	const handler = authLifecycleHandlers.onUserCreated
+	if (!handler) return
+	try {
+		await handler({
+			id: user.id,
+			email: user.email,
+			name: user.name?.trim() || "",
+		})
+	} catch {
+		// Handlers must never break user creation; backend logs its own failures.
+	}
+}
+
 function oauthStateCleanupPlugin() {
 	return {
 		id: "oauth-state-cleanup",
@@ -155,11 +197,14 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						},
 					}),
 					after: async user => {
-						if (user.emailVerified) return
-						await db
-							.update(users)
-							.set({ emailVerified: true, updatedAt: new Date() })
-							.where(eq(users.id, user.id))
+						if (!user.emailVerified) {
+							await db
+								.update(users)
+								.set({ emailVerified: true, updatedAt: new Date() })
+								.where(eq(users.id, user.id))
+						}
+						// Fire-and-forget so email delivery never blocks signup.
+						void notifyUserCreated(user)
 					},
 				},
 			},

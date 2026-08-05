@@ -55,7 +55,47 @@ export function Compliance() {
 				</div>
 
 				<div className="grid gap-5 md:grid-cols-2">
-					{complianceItems.map(item => (
+					<a
+						href="https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"
+						target="_blank"
+						rel="noopener noreferrer"
+						className="group bg-background/80 hover:border-primary/40 hover:bg-background relative overflow-hidden rounded-lg border p-6 shadow-sm transition-colors md:col-span-2"
+					>
+						<div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-8">
+							<div className="flex shrink-0 items-center justify-center gap-3 sm:justify-start">
+								{/* eslint-disable-next-line @next/next/no-img-element */}
+								<img
+									src="/partners/sc-ens-seal.png?v=7"
+									alt="Supreme Court Electronic Notary Services seal"
+									width={88}
+									height={88}
+									className="size-[5.5rem] object-contain"
+								/>
+								{/* eslint-disable-next-line @next/next/no-img-element */}
+								<img
+									src="/partners/sc-seal.png?v=7"
+									alt="Supreme Court of the Philippines seal"
+									width={88}
+									height={88}
+									className="size-[5.5rem] object-contain"
+								/>
+							</div>
+							<div className="min-w-0 flex-1">
+								<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
+									Accreditation
+								</p>
+								<h3 className="group-hover:text-primary mt-1 text-xl font-semibold sm:text-2xl">
+									Supreme Court accredited ENF
+								</h3>
+								<p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-relaxed sm:text-base">
+									Quanby Legal is built for Philippine electronic notarial workflows under Supreme
+									Court eNotary rules — identity assurance, live sessions, sealed documents, and
+									registry-ready records.
+								</p>
+							</div>
+						</div>
+					</a>
+					{complianceItems.slice(1).map(item => (
 						<a
 							key={item.title}
 							href={item.link}

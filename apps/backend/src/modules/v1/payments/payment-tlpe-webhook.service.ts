@@ -1,4 +1,11 @@
-import { BadRequestException, Injectable, Logger, UnauthorizedException } from "@nestjs/common"
+import {
+	BadRequestException,
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+	UnauthorizedException,
+} from "@nestjs/common"
 import { eq, or, sql } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
@@ -10,6 +17,8 @@ import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
+import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
 
@@ -19,7 +28,11 @@ export class PaymentTlpeWebhookService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Inject(forwardRef(() => WalletService))
+		private readonly wallet: WalletService,
+		@Inject(forwardRef(() => TokensService))
+		private readonly tokens: TokensService
 	) {}
 
 	async handleRawWebhook(headers: Record<string, unknown>, rawBody: Buffer): Promise<void> {
@@ -88,21 +101,24 @@ export class PaymentTlpeWebhookService {
 			this.log.warn(`TLPE webhook for non-TLPE intent ${intent.id} (provider=${intent.provider})`)
 			return
 		}
-		if (intent.status === "succeeded") return
-
 		const now = new Date()
-		const shouldStoreExternalId =
-			Boolean(transactionId) && (!intent.externalId || intent.externalId === intent.id)
-		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
-		await db
-			.update(paymentIntents)
-			.set({
-				...capture,
-				...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
-			})
-			.where(eq(paymentIntents.id, intent.id))
+		const alreadySucceeded = intent.status === "succeeded"
+
+		if (!alreadySucceeded) {
+			const shouldStoreExternalId =
+				Boolean(transactionId) && (!intent.externalId || intent.externalId === intent.id)
+			const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
+			await db
+				.update(paymentIntents)
+				.set({
+					...capture,
+					...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
+				})
+				.where(eq(paymentIntents.id, intent.id))
+		}
 
 		if (intent.purpose === "ctc_request" || intent.purpose === "enb_access_request") {
+			if (alreadySucceeded) return
 			const requestId = intent.enbAccessRequestId
 			if (!requestId) return
 
@@ -133,6 +149,17 @@ export class PaymentTlpeWebhookService {
 			return
 		}
 
+		if (intent.purpose === "token_purchase") {
+			const succeededIntent = alreadySucceeded
+				? intent
+				: {
+						...intent,
+						status: "succeeded" as const,
+					}
+			await this.tokens.creditFromSucceededPurchase(succeededIntent)
+			return
+		}
+
 		if (intent.purpose !== "meeting_session") {
 			this.log.warn(`TLPE webhook for unsupported intent purpose ${intent.id} (${intent.purpose})`)
 			return
@@ -148,12 +175,15 @@ export class PaymentTlpeWebhookService {
 			.limit(1)
 		if (!apt) return
 
-		const payloadEvent = { appointmentId, status: "succeeded" as const }
-		this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payloadEvent)
-		if (apt.enpUserId !== apt.clientUserId) {
-			this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
+		if (!alreadySucceeded) {
+			const payloadEvent = { appointmentId, status: "succeeded" as const }
+			this.events.emitToUser(apt.clientUserId, "appointments:payment-updated", payloadEvent)
+			if (apt.enpUserId !== apt.clientUserId) {
+				this.events.emitToUser(apt.enpUserId, "appointments:payment-updated", payloadEvent)
+			}
 		}
 
+		// Always confirm/finalize — capture may have succeeded while these were skipped.
 		await tryConfirmAppointmentAfterOnlineBookingPayment(appointmentId, (clientId, enpId) => {
 			const confirmedPayload = { appointmentId, status: "confirmed" as const }
 			this.events.emitToUser(clientId, "appointments:updated", confirmedPayload)
@@ -167,6 +197,12 @@ export class PaymentTlpeWebhookService {
 			if (enpId && enpId !== clientId) {
 				this.events.emitToUser(enpId, "document-review:updated", payload)
 			}
+		})
+
+		/** Quote checkout may include deferred cancellation fees — mark them collected now. */
+		await this.wallet.collectPendingCancellationFeeDebts({
+			clientUserId: apt.clientUserId,
+			collectedOnAppointmentId: appointmentId,
 		})
 	}
 }

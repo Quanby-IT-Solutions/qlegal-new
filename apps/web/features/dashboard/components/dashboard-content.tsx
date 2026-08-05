@@ -84,6 +84,7 @@ import {
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
 import { env } from "@/env"
 
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
@@ -236,8 +237,7 @@ function displayCertificateId(profile: UserProfile): string {
 		return profile.certificateId
 	}
 	try {
-		const created =
-			profile.createdAt instanceof Date ? profile.createdAt : new Date(profile.createdAt)
+		const created = new Date(profile.createdAt)
 		const d = format(created, "yyyyMMdd")
 		const tail = profile.id.replace(/-/g, "").slice(0, 12).toUpperCase()
 		return `QL-ENP-${d}-${tail}`
@@ -506,6 +506,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
+
+			<ClientTokenBalanceBanner role={profile.role} />
 
 			{latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
@@ -778,6 +780,8 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
+
+			<ClientTokenBalanceBanner role={profile.role} />
 
 			<ClientActivityBento
 				profile={profile}

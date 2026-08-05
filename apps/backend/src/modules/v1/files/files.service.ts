@@ -29,22 +29,18 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 
+import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
 	assertMimeAllowedForBucket,
+	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
 	DM_ATTACHMENT_MAX_BYTES,
 	type QlegalFileBucket,
 	type QlegalFilePurpose,
 } from "./file-buckets"
 import { FILE_STORAGE_ADAPTER, type FileStorageAdapter } from "./file-storage.adapter"
-
-function safeOriginalName(name: string): string {
-	const base = basename(name)
-		.replace(/[^\w.\-]+/g, "_")
-		.slice(0, 200)
-	return base.length > 0 ? base : "upload.bin"
-}
+import { resolveDocumentStorageLabels } from "./resolve-document-storage-labels"
 
 function splitClientDisplayName(name: string): { firstName: string; lastName: string } {
 	const trimmed = name.trim()
@@ -81,6 +77,7 @@ const PURPOSES = [
 	"commission_opposition",
 	"compliance_export",
 	"dm_attachment",
+	"legal_template_upload",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -112,6 +109,12 @@ export class FilesService {
 		rawBucket: unknown
 		rawPurpose: unknown
 		bodySubOrgId?: unknown
+		allowLegalTemplateUpload?: boolean
+		/**
+		 * Prefer this user for the person folder (e.g. notary on client→ENP uploads).
+		 * Defaults to `userId` (file owner).
+		 */
+		storagePersonUserId?: string
 	}): Promise<{ fileObjectId: string }> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
@@ -125,12 +128,28 @@ export class FilesService {
 		}
 
 		assertPurposeForBucket(bucket, purpose)
+		if (purpose === "legal_template_upload" && !args.allowLegalTemplateUpload) {
+			throw new BadRequestException(
+				"Legal template uploads must use the ENP legal-template upload endpoint"
+			)
+		}
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
+		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
 
 		const sha256 = await sha256File(args.file.path)
 		const objectId = randomUUID()
-		const s3Key = `${args.subOrgId}/${objectId}/${safeOriginalName(args.file.originalname)}`
+		const labels = await resolveDocumentStorageLabels({
+			subOrgId: args.subOrgId,
+			preferredUserId: args.storagePersonUserId ?? args.userId,
+		})
+		const s3Key = buildDocumentStorageKey({
+			orgName: labels.orgName,
+			personName: labels.personName,
+			subOrgId: args.subOrgId,
+			objectId,
+			originalName: args.file.originalname,
+		})
 
 		try {
 			await this.storage.putObjectFromFile({
@@ -201,6 +220,7 @@ export class FilesService {
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "appointment_attachment",
+			storagePersonUserId: args.notaryUserId,
 		})
 	}
 
@@ -259,6 +279,30 @@ export class FilesService {
 			file: args.file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "dm_attachment",
+		})
+	}
+
+	async uploadLegalTemplateForEnp(args: {
+		userId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const [enp] = await db
+			.select({ subOrgId: enpProfiles.subOrgId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, args.userId))
+			.limit(1)
+
+		if (!enp?.subOrgId) {
+			throw new BadRequestException("Legal template uploads require an ENP profile")
+		}
+
+		return this.uploadMultipart({
+			subOrgId: enp.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
 		})
 	}
 
@@ -651,7 +695,7 @@ export class FilesService {
 		try {
 			await pipeline(stream, createWriteStream(tmpPath))
 			const fileStats = await stat(tmpPath)
-			const originalName = safeOriginalName(
+			const originalName = safeOriginalFileName(
 				args.displayName?.trim() || basename(source.s3Key) || `document${ext || ".pdf"}`
 			)
 			const file = {
@@ -688,7 +732,7 @@ export class FilesService {
 			path: tmpPath,
 			mimetype: "application/pdf",
 			size: args.buffer.length,
-			originalname: safeOriginalName(
+			originalname: safeOriginalFileName(
 				args.originalName.endsWith(".pdf") ? args.originalName : `${args.originalName}.pdf`
 			),
 		} as Express.Multer.File

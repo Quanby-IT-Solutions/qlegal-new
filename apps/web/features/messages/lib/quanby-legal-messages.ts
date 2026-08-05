@@ -1,12 +1,27 @@
 import { getPeerName, type Conversation } from "@/features/messages/api/messages.hooks"
 
+/** Historical + white-label system sender names used for detection. */
+const SYSTEM_SENDER_NAMES = new Set(["Quanby Legal", "NotarioPH", "qLegal", "QLegal"])
+
+/** Stable system user id from the backend Quanby Legal messaging account. */
+const QUANBY_LEGAL_SYSTEM_USER_ID = "quanby-legal-system"
+
 export const QUANBY_LEGAL_SENDER_NAME = "Quanby Legal"
+/** Avatar initials for the Quanby Legal system sender. */
+export const QUANBY_LEGAL_SENDER_INITIALS = "QL"
 
 export function isQuanbyLegalConversation(
 	conversation: Conversation,
 	currentUserId: string
 ): boolean {
-	return getPeerName(conversation, currentUserId) === QUANBY_LEGAL_SENDER_NAME
+	if (conversation.participantIds.some(id => id === QUANBY_LEGAL_SYSTEM_USER_ID)) {
+		return true
+	}
+	return SYSTEM_SENDER_NAMES.has(getPeerName(conversation, currentUserId))
+}
+
+export function systemSenderDisplayName(name: string): string {
+	return SYSTEM_SENDER_NAMES.has(name) ? QUANBY_LEGAL_SENDER_NAME : name
 }
 
 const PASSWORD_LABEL = "Document password:"

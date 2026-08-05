@@ -1,11 +1,27 @@
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
-import { normalizeDoconchainPlotLink } from "./generate-plot-link"
 
-/** DocOnChain sign URLs need the same `api=true` workspace params as plot links or the browser opens the login/editor UI. */
-function normalizeDoconchainSignLink(link: string): string {
-	return normalizeDoconchainPlotLink(link)
+/**
+ * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
+ * instead of the login/editor shell.
+ *
+ * Do **not** apply plot-link params (`user_type=ENTERPRISE_API`, `rm=true`).
+ * Those put principals into the ENP enterprise workspace and can trigger
+ * DocOnChain "platform updates / LOGIN" modals during live signing.
+ *
+ * Also do not strip or rewrite other query params — mutating sign links can
+ * leave added signers stuck on "SIGNING IN PROGRESS…".
+ */
+export function normalizeDoconchainSignLink(link: string): string {
+	const url = new URL(link.trim())
+	if (!url.searchParams.has("page")) {
+		url.searchParams.set("page", "1")
+	}
+	url.searchParams.set("api", "true")
+	url.searchParams.delete("user_type")
+	url.searchParams.delete("rm")
+	return url.toString()
 }
 
 function isDoconchainUnauthorizedError(message: string): boolean {

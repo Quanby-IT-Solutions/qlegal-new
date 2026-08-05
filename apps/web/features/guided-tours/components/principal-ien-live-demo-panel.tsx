@@ -8,7 +8,6 @@ import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
-import { formatSlotIso } from "@/features/document-review/lib/constants"
 import {
 	getIenLiveDemoSnapshot,
 	isPrincipalDemoActive,
@@ -80,14 +79,9 @@ export function PrincipalIenLiveDemoPanel() {
 
 					<ReviewCallout className="border-border bg-muted/30">
 						<p className="font-medium">Quote ready for your review</p>
-						<div className="text-muted-foreground mt-1 space-y-1 text-sm">
-							<p>Proposed visit times:</p>
-							<ul className="list-inside list-disc">
-								{ienLiveDemo.quote.visitSlotIsos.map(slot => (
-									<li key={slot}>{formatSlotIso(slot)}</li>
-								))}
-							</ul>
-						</div>
+						<p className="text-muted-foreground mt-0.5">
+							Pay to confirm your visit immediately — no scheduling step.
+						</p>
 						{ienLiveDemo.quote.notes ? (
 							<p className="text-muted-foreground mt-1.5 whitespace-pre-wrap">
 								{ienLiveDemo.quote.notes}

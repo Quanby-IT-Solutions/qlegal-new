@@ -14,9 +14,9 @@ const actions = [
 	{
 		icon: FileSearchIcon,
 		title: "I need an ENP",
-		description: "Find a notary, upload documents, and request review before scheduling.",
-		href: "/find-notary",
-		label: "Find a notary",
+		description: "Book an appointment, upload documents, and request review before scheduling.",
+		href: "/book-appointments",
+		label: "Book appointment",
 	},
 	{
 		icon: Calendar03Icon,
@@ -36,7 +36,7 @@ const actions = [
 
 export function CTA() {
 	return (
-		<section id="contact-us" className="relative overflow-hidden py-20 lg:py-28">
+		<section id="get-started" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="from-primary/10 via-background absolute inset-0 bg-linear-to-br to-pink-500/10" />
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
@@ -48,7 +48,7 @@ export function CTA() {
 				>
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">Start your workflow</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						Choose the path that matches your role in the notarization process.
+						Choose the path that matches your role. Free subscription available for new accounts.
 					</p>
 				</MotionEffect>
 

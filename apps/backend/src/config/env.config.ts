@@ -12,6 +12,10 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
+		/** LibreOffice binary for DOCX→PDF conversion of legal templates. */
+		LIBREOFFICE_BIN: z.string().default("soffice"),
+		/** Enables fail-closed safeguards for the disposable local load-test profile. */
+		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
@@ -22,8 +26,23 @@ export const env = createEnv({
 
 		// Database
 		DATABASE_URL: z.string(),
+		/**
+		 * Max clients per Nest process for the shared `pg` pool.
+		 * Keep `replicas × DATABASE_POOL_MAX` well below Postgres `max_connections`.
+		 */
+		DATABASE_POOL_MAX: z.coerce.number().int().positive().default(5),
 		/** Separate PostgreSQL for Electronic Notarial Book backup (ENB mirror). Optional in dev. */
 		ENB_BACKUP_DATABASE_URL: z.string().optional(),
+
+		/**
+		 * Optional Redis URL for multi-instance scaling (rate limits, cron locks, Socket.IO).
+		 * When unset, the backend uses process-local fallbacks (single-replica only).
+		 * Empty string is treated as unset (Compose often injects `REDIS_URL=`).
+		 */
+		REDIS_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
 
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
@@ -33,12 +52,19 @@ export const env = createEnv({
 		GOOGLE_CLIENT_ID: z.string().optional(),
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-		// S3-compatible storage (Supabase Storage S3 API). Omit in development to use the local disk adapter.
+		// S3-compatible object storage (AWS S3, Supabase Storage, MinIO, etc.).
+		// Credentials alone enable the S3 adapter; S3_ENDPOINT is only needed for non-AWS providers.
 		S3_ENDPOINT: z.string().url().optional(),
 		S3_REGION: z.string().optional(),
 		S3_ACCESS_KEY_ID: z.string().optional(),
 		S3_SECRET_ACCESS_KEY: z.string().optional(),
 		S3_FORCE_PATH_STYLE: z.enum(["true", "false"]).optional(),
+		/**
+		 * Optional single physical bucket for AWS. When set, logical buckets
+		 * (`qlegal-documents`, `qlegal-kyc`, `qlegal-sessions`) are stored as key prefixes
+		 * inside this one bucket.
+		 */
+		S3_BUCKET_NAME: z.string().optional(),
 		/**
 		 * Optional override for the local disk file-storage root directory used in dev
 		 * when no S3 credentials are configured. Defaults to `<backend cwd>/.local-storage`.
@@ -143,6 +169,17 @@ export const env = createEnv({
 			.max(24 * 60)
 			.default(15),
 
+		/**
+		 * Minutes after ENP starts a meeting (`session_rooms.started_at`) before the ENP
+		 * may cancel as client no-show (fee from held session payment).
+		 */
+		CLIENT_NO_SHOW_GRACE_MINUTES: z.coerce
+			.number()
+			.int()
+			.min(1)
+			.max(24 * 60)
+			.default(10),
+
 		/** LiveKit (E5). Optional in CI/local; join-token returns SERVICE_UNAVAILABLE when unset. */
 		LIVEKIT_URL: z.string().url().optional(),
 		LIVEKIT_API_KEY: z.string().optional(),
@@ -165,6 +202,7 @@ export const env = createEnv({
 
 		/**
 		 * When `true` and NODE_ENV is `development`, skip ENP/client identity gates before joining LiveKit (local only).
+		 * Also treats session liveness as verified in lobby UI / presence / join for every appointment.
 		 * Does not bypass auth; never enable in staging/production traffic.
 		 */
 		SESSION_DEV_RELAX_IDENTITY: z.enum(["true", "false"]).optional(),
@@ -175,6 +213,30 @@ export const env = createEnv({
 		 * Only intended for local testing.
 		 */
 		SESSION_DEV_RELAX_CLIENT_HYPERVERGE: z.enum(["true", "false"]).optional(),
+
+		/**
+		 * Comma-separated emails that skip session liveness in development (lobby UI, presence, join)
+		 * without requiring per-appointment `liveness_validations` rows. Ignored unless NODE_ENV=development.
+		 * Prefer SESSION_DEV_RELAX_IDENTITY=true for a global local bypass.
+		 */
+		SESSION_DEV_LIVENESS_BYPASS_EMAILS: z.string().optional(),
+
+		/**
+		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
+		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
+		 */
+		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+
+		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
+		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
+		DOCUSIGN_USER_ID: z.string().optional(),
+		DOCUSIGN_ACCOUNT_ID: z.string().optional(),
+		/** OAuth host only: account-d.docusign.com (demo) or account.docusign.com (prod). */
+		DOCUSIGN_OAUTH_BASE_PATH: z.string().default("account-d.docusign.com"),
+		DOCUSIGN_PRIVATE_KEY_PATH: z.string().optional(),
+		/** PEM with `\n` newlines when not using DOCUSIGN_PRIVATE_KEY_PATH. */
+		DOCUSIGN_PRIVATE_KEY: z.string().optional(),
+		DOCUSIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
 
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
 		DOCONCHAIN_API_URL: z.string().url().optional(),
@@ -187,6 +249,11 @@ export const env = createEnv({
 		DOCONCHAIN_EMAIL: z.string().email().optional(),
 		/** Organization ID used for automatic member join after registration. */
 		DOCONCHAIN_ORGANIZATION_ID: z.string().optional(),
+		/** DocOnChain parent organization UUID (used when matching GET /organizations). */
+		DOCONCHAIN_ORGANIZATION_UUID: z.preprocess(
+			val => (typeof val === "string" && val.trim() === "" ? undefined : val),
+			z.string().min(6).optional()
+		),
 		/** Role to assign when auto-joining users into the Doconchain organization. */
 		DOCONCHAIN_ORGANIZATION_MEMBER_ROLE: z.string().optional(),
 		/** Static bearer override (staging / local). */
@@ -431,6 +498,42 @@ export function doconchainOrgEmailFallback(): string | undefined {
 /** Local-only escape hatch when DocOnChain token mint is down but you still want QuickSign UI flows. */
 export function doconchainDevMockOnFailure(): boolean {
 	return env.NODE_ENV === "development" && env.DOCONCHAIN_DEV_MOCK_ON_FAILURE === "true"
+}
+
+export function docusignConfigured(): boolean {
+	const integrationKey = env.DOCUSIGN_INTEGRATION_KEY?.trim()
+	const userId = env.DOCUSIGN_USER_ID?.trim()
+	const hasKeyPath = Boolean(env.DOCUSIGN_PRIVATE_KEY_PATH?.trim())
+	const hasKeyPem = Boolean(env.DOCUSIGN_PRIVATE_KEY?.trim())
+	return Boolean(integrationKey && userId && (hasKeyPath || hasKeyPem))
+}
+
+/** Browser return URL after DocuSign embedded sender/recipient views. */
+export function docusignEmbeddedReturnUrl(opts?: {
+	kind?: "plot" | "sign"
+	projectId?: string
+	meetingId?: string
+	documentId?: string
+}): string {
+	const explicit = env.DOCUSIGN_EMBEDDED_RETURN_URL?.trim()
+	if (explicit) return explicit
+
+	const base = publicAppUrl()
+	const params = new URLSearchParams()
+	params.set("kind", opts?.kind ?? "plot")
+	if (opts?.projectId?.trim()) params.set("projectId", opts.projectId.trim())
+	if (opts?.meetingId?.trim()) params.set("meetingId", opts.meetingId.trim())
+	if (opts?.documentId?.trim()) params.set("documentId", opts.documentId.trim())
+	return `${base}/quicksign/docusign-return?${params.toString()}`
+}
+
+/**
+ * Live IEN + REN (not pre-signed) use DocuSign when configured.
+ * Pre-signed always stays on DocOnChain.
+ */
+export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
+	if (signingMode === "pre_signed") return false
+	return env.DOCUMENT_SIGNING_PROVIDER === "docusign" && docusignConfigured()
 }
 
 export type Env = typeof env

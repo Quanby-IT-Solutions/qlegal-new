@@ -14,6 +14,26 @@ function isDoconchainShortPlotLink(link: string): boolean {
 	}
 }
 
+/** DocuSign embedded sender/recipient views — do not apply DocOnChain workspace params. */
+function isDocusignEmbeddedViewUrl(link: string): boolean {
+	try {
+		const host = new URL(link.trim()).hostname.toLowerCase()
+		if (
+			host === "docusign.com" ||
+			host.endsWith(".docusign.com") ||
+			host === "docusign.net" ||
+			host.endsWith(".docusign.net")
+		) {
+			return true
+		}
+		// Same-origin return page used after DocuSign Send / Finish.
+		const path = new URL(link.trim()).pathname
+		return path.includes("/quicksign/docusign-return")
+	} catch {
+		return false
+	}
+}
+
 /** Mirrors backend normalize — adds API plot workspace params DocOnChain sometimes omits. */
 function normalizeDoconchainPlotLink(link: string): string {
 	const url = new URL(link.trim())
@@ -49,14 +69,19 @@ function isDoconchainPlotWorkspaceUrlReady(link: string): boolean {
 	}
 }
 
-/** Normalize and validate a plot link before opening DocOnChain in a new tab. */
+/**
+ * Normalize/validate a plot link before opening in a new tab.
+ * DocuSign embedded sender views pass through; DocOnChain links keep workspace param checks.
+ */
 export function ensureDoconchainPlotLinkForOpen(link: string): string {
 	const trimmed = link.trim()
 	if (!trimmed) {
-		throw new Error("DocOnChain plot link is empty")
+		throw new Error("Plot link is empty")
 	}
 
-	if (isDoconchainShortPlotLink(trimmed)) return trimmed
+	if (isDocusignEmbeddedViewUrl(trimmed) || isDoconchainShortPlotLink(trimmed)) {
+		return trimmed
+	}
 
 	const normalized = normalizeDoconchainPlotLink(trimmed)
 	if (!isDoconchainPlotWorkspaceUrlReady(normalized)) {

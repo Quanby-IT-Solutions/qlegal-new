@@ -6,13 +6,44 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { setAuthLifecycleHandlers } from "@repo/auth"
+
+import { createEmailAdapter } from "@/services/email/email-adapter.provider"
 import { AppModule } from "@/app.module"
+import { RedisIoAdapter } from "@/common/websocket/redis-io.adapter"
 import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
 import { env } from "@/config/env.config"
+import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { setupSwagger } from "@/config/swagger.config"
+import { MessagesService } from "@/modules/v1/messages/messages.service"
 
 const logger = new Logger("Bootstrap")
+
+function registerAuthLifecycleHandlers(app: INestApplication): void {
+	const email = createEmailAdapter()
+	const messages = app.get(MessagesService)
+	setAuthLifecycleHandlers({
+		onUserCreated: async user => {
+			try {
+				await email.sendTransactional(user.email, "welcome", {
+					name: user.name,
+				})
+			} catch (error) {
+				logger.error(
+					`Welcome email failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+			try {
+				await messages.postWelcomeSystemMessage(user.id)
+			} catch (error) {
+				logger.error(
+					`Welcome notification failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
+	})
+}
 
 /** Active app for same-process reloads and graceful shutdown (nest --watch). */
 let activeApp: INestApplication | undefined
@@ -120,7 +151,7 @@ async function releaseStaleDevListenerFromLock(port: number): Promise<void> {
 	if (!existsSync(lockPath)) return
 
 	const stalePid = Number.parseInt(readFileSync(lockPath, "utf8").trim(), 10)
-	if (!Number.isFinite(stalePid) || stalePid === process.pid || !isProcessAlive(stalePid)) {
+	if (!Number.isFinite(stalePid) || stalePid === process.pid) {
 		try {
 			unlinkSync(lockPath)
 		} catch {
@@ -129,25 +160,15 @@ async function releaseStaleDevListenerFromLock(port: number): Promise<void> {
 		return
 	}
 
-	logger.warn(`Stopping stale backend pid ${stalePid} on port ${port}…`)
-	try {
-		process.kill(stalePid, "SIGTERM")
-	} catch {
-		// process may have exited between checks
-	}
-
-	for (let i = 0; i < 10; i++) {
-		if (!isProcessAlive(stalePid)) break
-		await sleep(200)
-	}
-
+	// nest --watch already stops the previous worker. Wait for it — do not SIGKILL.
+	// Force-killing the prior worker makes nest/pnpm exit with code 1 and Turbo marks
+	// @repo/backend#dev as failed even when the new process is healthy.
 	if (isProcessAlive(stalePid)) {
-		try {
-			process.kill(stalePid, "SIGKILL")
-		} catch {
-			// ignore
+		logger.log(`Waiting for previous backend pid ${stalePid} to release port ${port}…`)
+		for (let i = 0; i < 15; i++) {
+			if (!isProcessAlive(stalePid)) break
+			await sleep(200)
 		}
-		await sleep(300)
 	}
 
 	try {
@@ -159,9 +180,14 @@ async function releaseStaleDevListenerFromLock(port: number): Promise<void> {
 
 /**
  * nest --watch often starts the next process before the previous one has released the port.
- * Kill stale listeners in development before binding.
+ * Prefer waiting; only force-clear foreign listeners after bind failures (see startApplication).
  */
 async function releaseStaleDevListener(port: number): Promise<void> {
+	if (env.NODE_ENV !== "development") return
+	await releaseStaleDevListenerFromLock(port)
+}
+
+async function forceClearDevPort(port: number): Promise<void> {
 	if (env.NODE_ENV !== "development") return
 	await releaseStaleDevListenerFromLock(port)
 	await killForeignListenersOnPort(port)
@@ -210,7 +236,17 @@ async function createApplication(): Promise<INestApplication> {
 	logger.log("Creating NestJS application...")
 	const app = await NestFactory.create(AppModule, { bodyParser: false })
 	app.enableShutdownHooks()
-	app.useWebSocketAdapter(new IoAdapter(app))
+
+	if (env.REDIS_URL?.trim()) {
+		const redisAdapter = new RedisIoAdapter(app, env.REDIS_URL, logger)
+		await redisAdapter.connectToRedis()
+		app.useWebSocketAdapter(redisAdapter)
+		logger.log("Using Redis-backed Socket.IO adapter")
+	} else {
+		app.useWebSocketAdapter(new IoAdapter(app))
+		logger.log("Using process-local Socket.IO adapter (set REDIS_URL for multi-instance)")
+	}
+
 	configureCors(app)
 
 	// IMPORTANT: Better Auth must be registered BEFORE express.json() body parser.
@@ -246,7 +282,7 @@ async function startApplication(app: INestApplication, port: number): Promise<vo
 		} catch (error) {
 			if (!isAddressInUseError(error) || attempt >= maxAttempts) throw error
 
-			await releaseStaleDevListener(port)
+			await forceClearDevPort(port)
 
 			const delayMs = Math.min(250 * attempt, 1500)
 			logger.warn(
@@ -264,10 +300,16 @@ export async function bootstrap(): Promise<void> {
 	const port = env.PORT
 
 	try {
+		if (env.LOAD_TEST_MODE === "true") {
+			assertSafeTestEnvironment(env)
+			logger.warn("Disposable load-test safeguards are active; external providers are disabled")
+		}
+
 		await releaseStaleDevListener(port)
 		await closeActiveApp()
 
 		activeApp = await createApplication()
+		registerAuthLifecycleHandlers(activeApp)
 		registerProcessShutdown(port)
 
 		await startApplication(activeApp, port)

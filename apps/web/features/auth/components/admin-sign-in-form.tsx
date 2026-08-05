@@ -6,13 +6,6 @@ import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from "@/core/components/ui/card"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { Spinner } from "@/core/components/ui/spinner"
@@ -54,107 +47,102 @@ export function AdminSignInForm() {
 	})
 
 	return (
-		<AuthBrandShell desktopAlign="center">
-			<div className="mx-auto w-full max-w-md space-y-5">
-				<div className="space-y-2 text-center">
-					<p className="text-primary border-primary/20 bg-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase">
-						<span className="bg-primary size-1.5 rounded-full" />
-						Admin access
-					</p>
-					<h1 className="text-2xl font-semibold tracking-tight">Sign in to QLegal Admin</h1>
-					<p className="text-muted-foreground text-sm">
-						Use your administrator username to access the admin workspace.
-					</p>
-				</div>
-
-				<Card className="rounded-lg">
-					<CardHeader>
-						<CardTitle>Administrator sign-in</CardTitle>
-						<CardDescription>For admin and super admin accounts only.</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<form
-							className="flex flex-col gap-3"
-							onSubmit={e => {
-								e.preventDefault()
-								void form.handleSubmit()
-							}}
-						>
-							<AdminSignInError error={loginMutation.error} isError={loginMutation.isError} />
-							<FieldGroup className="gap-3">
-								<form.Field
-									name="username"
-									children={field => {
-										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-										return (
-											<Field data-invalid={isInvalid}>
-												<FieldLabel htmlFor="admin-username">Username</FieldLabel>
-												<Input
-													id="admin-username"
-													name={field.name}
-													value={field.state.value}
-													onBlur={field.handleBlur}
-													onChange={e => field.handleChange(e.target.value)}
-													aria-invalid={isInvalid}
-													autoComplete="username"
-													placeholder="admin"
-													required
-													disabled={isPending}
-													className="h-9"
-												/>
-												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-											</Field>
-										)
-									}}
-								/>
-
-								<form.Field
-									name="password"
-									children={field => {
-										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-										return (
-											<Field data-invalid={isInvalid}>
-												<FieldLabel htmlFor="admin-password">Password</FieldLabel>
-												<PasswordInput
-													id="admin-password"
-													name={field.name}
-													value={field.state.value}
-													onBlur={field.handleBlur}
-													onChange={e => field.handleChange(e.target.value)}
-													aria-invalid={isInvalid}
-													autoComplete="current-password"
-													required
-													disabled={isPending}
-													className="h-9"
-												/>
-												{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-											</Field>
-										)
-									}}
-								/>
-
-								<Button type="submit" size="lg" className="w-full" disabled={isPending}>
-									{isPending ? (
-										<>
-											<Spinner />
-											Signing in…
-										</>
-									) : (
-										"Sign in"
-									)}
-								</Button>
-							</FieldGroup>
-						</form>
-					</CardContent>
-				</Card>
-
-				<p className="text-muted-foreground text-center text-sm">
-					Need a regular account?{" "}
-					<Link href={"/login" as Route} className="text-foreground font-medium hover:underline">
-						Use email sign-in
-					</Link>
+		<AuthBrandShell>
+			<div className="space-y-1.5 text-left">
+				<h1 className="text-2xl font-bold tracking-tight text-[#021a4a] sm:text-[1.7rem] dark:text-white">
+					Admin Access
+				</h1>
+				<p className="text-sm text-[#2e2e2e]/70 dark:text-white/60">
+					For admin and super admin accounts only.
 				</p>
 			</div>
+
+			<form
+				className="flex flex-col gap-3.5"
+				onSubmit={e => {
+					e.preventDefault()
+					void form.handleSubmit()
+				}}
+			>
+				<AdminSignInError error={loginMutation.error} isError={loginMutation.isError} />
+				<FieldGroup className="gap-3">
+					<form.Field
+						name="username"
+						children={field => {
+							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+							return (
+								<Field data-invalid={isInvalid}>
+									<FieldLabel htmlFor="admin-username">Username</FieldLabel>
+									<Input
+										id="admin-username"
+										name={field.name}
+										value={field.state.value}
+										onBlur={field.handleBlur}
+										onChange={e => field.handleChange(e.target.value)}
+										aria-invalid={isInvalid}
+										autoComplete="username"
+										placeholder="admin"
+										required
+										disabled={isPending}
+										className="h-11"
+									/>
+									{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+								</Field>
+							)
+						}}
+					/>
+
+					<form.Field
+						name="password"
+						children={field => {
+							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+							return (
+								<Field data-invalid={isInvalid}>
+									<FieldLabel htmlFor="admin-password">Password</FieldLabel>
+									<PasswordInput
+										id="admin-password"
+										name={field.name}
+										value={field.state.value}
+										onBlur={field.handleBlur}
+										onChange={e => field.handleChange(e.target.value)}
+										aria-invalid={isInvalid}
+										autoComplete="current-password"
+										required
+										disabled={isPending}
+										className="h-11"
+									/>
+									{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+								</Field>
+							)
+						}}
+					/>
+
+					<Button
+						type="submit"
+						className="h-11 w-full bg-[#0346b4] font-medium text-white hover:bg-[#032d7a] dark:hover:bg-[#5b8dff]"
+						disabled={isPending}
+					>
+						{isPending ? (
+							<>
+								<Spinner />
+								Signing in…
+							</>
+						) : (
+							"Sign in"
+						)}
+					</Button>
+				</FieldGroup>
+			</form>
+
+			<p className="text-center text-sm text-[#2e2e2e]/70 dark:text-white/60">
+				Need a regular account?{" "}
+				<Link
+					href={"/login" as Route}
+					className="font-medium text-[#0346b4] hover:underline dark:text-[#5b8dff]"
+				>
+					Use email sign-in
+				</Link>
+			</p>
 		</AuthBrandShell>
 	)
 }

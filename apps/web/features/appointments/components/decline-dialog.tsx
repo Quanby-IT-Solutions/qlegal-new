@@ -33,7 +33,8 @@ import type { CancelReasonPayload } from "./cancel-appointment-dialog"
 interface DeclineDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	appointmentId: string
+	/** Shown so ENPs can tell apart same-day / same-title bookings. */
+	appointmentTitle?: string
 	onConfirm: (payload: CancelReasonPayload) => void
 	/** When true, copy reflects ENP cancellation (refund may apply). */
 	cancelMode?: boolean
@@ -42,7 +43,7 @@ interface DeclineDialogProps {
 export function DeclineDialog({
 	open,
 	onOpenChange,
-	appointmentId,
+	appointmentTitle,
 	onConfirm,
 	cancelMode = false,
 }: DeclineDialogProps) {
@@ -82,10 +83,15 @@ export function DeclineDialog({
 					<DialogHeader>
 						<DialogTitle>{cancelMode ? "Cancel appointment" : "Decline appointment"}</DialogTitle>
 						<DialogDescription>
+							{appointmentTitle ? (
+								<>
+									You are about to {cancelMode ? "cancel" : "decline"}{" "}
+									<strong>{appointmentTitle}</strong>.{" "}
+								</>
+							) : null}
 							{cancelMode
 								? "Choose a reason for cancelling this appointment. If the client already paid online, their payment stays on hold (T+3) for their next quote — it will not be refunded."
-								: "Choose a reason for declining this appointment request."}{" "}
-							<span className="font-mono text-xs">{appointmentId}</span>
+								: "Choose a reason for declining this appointment request."}
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-4">
@@ -99,7 +105,7 @@ export function DeclineDialog({
 									{selectedLabel ? (
 										<span className="truncate text-left">{selectedLabel}</span>
 									) : (
-										<SelectValue placeholder="Select a reason" />
+										<SelectValue>Select a reason</SelectValue>
 									)}
 								</SelectTrigger>
 								<SelectContent>

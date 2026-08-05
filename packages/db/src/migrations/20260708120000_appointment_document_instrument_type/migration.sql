@@ -1,4 +1,4 @@
-ALTER TABLE "appointment_documents" ADD COLUMN "notarization_type" text;
+ALTER TABLE "appointment_documents" ADD COLUMN IF NOT EXISTS "notarization_type" text;
 --> statement-breakpoint
 -- Preserve existing act values that were mistakenly stored in document_type.
 UPDATE "appointment_documents"

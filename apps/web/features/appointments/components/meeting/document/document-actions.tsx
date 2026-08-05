@@ -41,7 +41,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	documentId,
 	hasDoconchainProject,
 	participants,
-	participantsLoaded,
+	participantsLoaded: _participantsLoaded,
 	isEnp,
 	enpUserId,
 	currentUserId,
@@ -193,12 +193,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	)
 
 	const showAddSigners =
-		isEnp &&
-		hasDoconchainProject &&
-		!presignedEnpDoconchain &&
-		participantsLoaded &&
-		signerUserIds.length === 0 &&
-		Boolean(enpUserId)
+		isEnp && hasDoconchainProject && !presignedEnpDoconchain && signerUserIds.length === 0
 
 	const showAssignedList = signerUserIds.length > 0 && rosterSigners.length > 0
 
@@ -279,16 +274,24 @@ export const DocumentActions = React.memo(function DocumentActions({
 			) : null}
 
 			{showAddSigners ? (
-				<Button
-					type="button"
-					variant="outline"
-					size="sm"
-					className="h-9 w-full text-xs"
-					onClick={() => setIsSignerModalOpen(true)}
-				>
-					<HugeiconsIcon icon={UserMultiple02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
-					Add Signers
-				</Button>
+				<div className="space-y-1.5">
+					{isEnp ? (
+						<p className="text-muted-foreground text-[11px] leading-snug">
+							Invite Witness or Principal first (Add Signers walks you through this), then select
+							who must sign this document.
+						</p>
+					) : null}
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						className="h-9 w-full text-xs"
+						onClick={() => setIsSignerModalOpen(true)}
+					>
+						<HugeiconsIcon icon={UserMultiple02Icon} className="mr-1.5 size-3.5" strokeWidth={2} />
+						Add Signers
+					</Button>
+				</div>
 			) : null}
 
 			{showAssignedList ? (
@@ -359,6 +362,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 			{showAddSigners ? (
 				<SignerManagementModal
+					appointmentId={meetingId}
 					participants={participants}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}

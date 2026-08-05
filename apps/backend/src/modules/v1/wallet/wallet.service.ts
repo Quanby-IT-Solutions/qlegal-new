@@ -1,10 +1,13 @@
 import { Injectable } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, desc, eq, gt, inArray, isNotNull } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	WALLET_REFUND_MIN_PHP,
 	type ClientCancelPreview,
+	type EnpWallet,
+	type EnpWalletLedgerEntry,
 	type Wallet,
 	type WalletApplyToQuoteResult,
 	type WalletLedgerEntry,
@@ -13,15 +16,21 @@ import {
 } from "@repo/contracts"
 import {
 	appointments,
+	clientCancellationFeeDebts,
 	clientProfiles,
 	clientWalletLedger,
 	clientWallets,
+	enpWalletLedger,
+	enpWallets,
 	paymentIntents,
+	type ClientCancellationFeeDebtReason,
 	type ClientWalletLedgerEntryType,
+	type EnpWalletLedgerEntryType,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
@@ -29,12 +38,21 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/documen
 import { EventsService } from "@/modules/v1/events/events.service"
 import { PaymentRefundService } from "@/modules/v1/payments/payment-refund.service"
 
+import {
+	allocateNoShowFeeFromPaymentPhp,
+	CLIENT_NO_SHOW_FEE_TRIGGER,
+} from "./lib/client-no-show-fee"
+import { enpLedgerEntryTypeForDebtReason } from "./lib/deferred-cancellation-fee"
+
 type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 type LedgerRow = typeof clientWalletLedger.$inferSelect
 
-function shapeLedger(row: LedgerRow): WalletLedgerEntry {
+function shapeLedger(
+	row: LedgerRow,
+	appointmentTitleById?: Map<string, string>
+): WalletLedgerEntry {
 	return {
 		id: row.id,
 		amountPhp: row.amountPhp,
@@ -42,8 +60,25 @@ function shapeLedger(row: LedgerRow): WalletLedgerEntry {
 		remainingPhp: row.remainingPhp,
 		entryType: row.entryType,
 		appointmentId: row.appointmentId,
+		appointmentTitle: row.appointmentId
+			? (appointmentTitleById?.get(row.appointmentId) ?? null)
+			: null,
 		paymentIntentId: row.paymentIntentId,
 		refundRequestId: row.refundRequestId,
+		createdAt: row.createdAt.toISOString(),
+	}
+}
+
+type EnpLedgerRow = typeof enpWalletLedger.$inferSelect
+
+function shapeEnpLedger(row: EnpLedgerRow): EnpWalletLedgerEntry {
+	return {
+		id: row.id,
+		amountPhp: row.amountPhp,
+		balanceAfterPhp: row.balanceAfterPhp,
+		entryType: row.entryType,
+		appointmentId: row.appointmentId,
+		paymentIntentId: row.paymentIntentId,
 		createdAt: row.createdAt.toISOString(),
 	}
 }
@@ -54,6 +89,18 @@ export class WalletService {
 		private readonly events: EventsService,
 		private readonly refunds: PaymentRefundService
 	) {}
+
+	private async appointmentTitlesById(
+		appointmentIds: Array<string | null | undefined>
+	): Promise<Map<string, string>> {
+		const ids = [...new Set(appointmentIds.filter((id): id is string => Boolean(id)))]
+		if (ids.length === 0) return new Map()
+		const rows = await db
+			.select({ id: appointments.id, title: appointments.title })
+			.from(appointments)
+			.where(inArray(appointments.id, ids))
+		return new Map(rows.map(r => [r.id, r.title]))
+	}
 
 	async getWallet(ctx: QlegalSessionContext | null): Promise<Wallet> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -72,7 +119,28 @@ export class WalletService {
 			.where(eq(clientWalletLedger.userId, ctx.userId))
 			.orderBy(desc(clientWalletLedger.createdAt))
 			.limit(limit)
-		return { items: rows.map(shapeLedger) }
+		const titles = await this.appointmentTitlesById(rows.map(r => r.appointmentId))
+		return { items: rows.map(row => shapeLedger(row, titles)) }
+	}
+
+	async getEnpEarnings(ctx: QlegalSessionContext | null): Promise<EnpWallet> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		return this.loadEnpWallet(ctx.userId)
+	}
+
+	async listEnpEarningsLedger(
+		ctx: QlegalSessionContext | null,
+		input: { limit?: number }
+	): Promise<{ items: EnpWalletLedgerEntry[] }> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const limit = input.limit ?? 50
+		const rows = await db
+			.select()
+			.from(enpWalletLedger)
+			.where(eq(enpWalletLedger.userId, ctx.userId))
+			.orderBy(desc(enpWalletLedger.createdAt))
+			.limit(limit)
+		return { items: rows.map(shapeEnpLedger) }
 	}
 
 	async loadAvailableBalancePhp(userId: string): Promise<number> {
@@ -96,12 +164,13 @@ export class WalletService {
 			.where(eq(clientWalletLedger.userId, userId))
 			.orderBy(desc(clientWalletLedger.createdAt))
 			.limit(20)
+		const titles = await this.appointmentTitlesById(recent.map(r => r.appointmentId))
 		const pendingRefundPhp = recent
 			.filter(r => r.entryType === "refund_pending")
 			.reduce((sum, r) => sum + Math.abs(r.amountPhp), 0)
 		return {
 			availableBalancePhp: wallet?.availableBalancePhp ?? 0,
-			recentLedger: recent.map(shapeLedger),
+			recentLedger: recent.map(row => shapeLedger(row, titles)),
 			pendingRefundPhp,
 			updatedAt: wallet?.updatedAt.toISOString(),
 		}
@@ -270,6 +339,157 @@ export class WalletService {
 		})
 	}
 
+	/** True when a client no-show fee was already applied for this appointment. */
+	async hasClientNoShowFeeForAppointment(appointmentId: string): Promise<boolean> {
+		if (await this.hasCancellationFeeDebtForAppointment(appointmentId)) return true
+		const rows = await db
+			.select({ id: clientWalletLedger.id, metadata: clientWalletLedger.metadata })
+			.from(clientWalletLedger)
+			.where(
+				and(
+					eq(clientWalletLedger.appointmentId, appointmentId),
+					eq(clientWalletLedger.entryType, "cancellation_fee")
+				)
+			)
+		return rows.some(row => {
+			const meta = row.metadata
+			return (
+				meta !== null &&
+				typeof meta === "object" &&
+				(meta as Record<string, unknown>).trigger === CLIENT_NO_SHOW_FEE_TRIGGER
+			)
+		})
+	}
+
+	/**
+	 * Net the fixed no-show fee from a held meeting payment into client wallet credit +
+	 * ENP earnings (fee credited to the assigned notary).
+	 * Does not require pre-existing client wallet balance (unlike debitCancellationFee).
+	 */
+	async creditFromNoShowCancel(input: {
+		userId: string
+		enpUserId: string
+		appointmentId: string
+		intent: PaymentIntentRow
+		reason: string
+		graceMinutes?: number
+	}): Promise<{ creditedPhp: number; feePhp: number; balancePhp: number }> {
+		const paidPhp = Math.floor(input.intent.amount)
+		const { feePhp, creditPhp } = allocateNoShowFeeFromPaymentPhp(
+			paidPhp,
+			CLIENT_CANCELLATION_FEE_PHP
+		)
+		const graceMinutes = input.graceMinutes ?? env.CLIENT_NO_SHOW_GRACE_MINUTES
+
+		if (await this.hasClientNoShowFeeForAppointment(input.appointmentId)) {
+			const balancePhp = await this.loadAvailableBalancePhp(input.userId)
+			return { creditedPhp: 0, feePhp: 0, balancePhp }
+		}
+
+		return db.transaction(async tx => {
+			const existingCredit = await tx
+				.select({ id: clientWalletLedger.id })
+				.from(clientWalletLedger)
+				.where(
+					and(
+						eq(clientWalletLedger.paymentIntentId, input.intent.id),
+						inArray(clientWalletLedger.entryType, ["cancel_credit", "migration"])
+					)
+				)
+				.limit(1)
+			if (existingCredit[0]) {
+				const bal = await this.loadAvailableBalancePhpTx(tx, input.userId)
+				return { creditedPhp: 0, feePhp: 0, balancePhp: bal }
+			}
+
+			const now = new Date()
+			const existingMeta =
+				input.intent.metadata && typeof input.intent.metadata === "object"
+					? (input.intent.metadata as Record<string, unknown>)
+					: {}
+
+			await tx
+				.update(paymentIntents)
+				.set({
+					appointmentId: null,
+					metadata: {
+						...existingMeta,
+						qlegalWalletCredit: true,
+						enpCancelCredit: true,
+						releasedFromAppointmentId: input.appointmentId,
+						releasedAt: now.toISOString(),
+						releaseReason: input.reason.slice(0, 500),
+						cancelledBy: "enp",
+						noShowFeePhp: feePhp,
+						noShowFeeTrigger: CLIENT_NO_SHOW_FEE_TRIGGER,
+						noShowFeeEnpUserId: input.enpUserId,
+					},
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, input.intent.id))
+
+			let balancePhp = await this.loadAvailableBalancePhpTx(tx, input.userId)
+
+			if (creditPhp > 0) {
+				balancePhp = await this.appendLedgerTx(tx, {
+					userId: input.userId,
+					amountPhp: creditPhp,
+					entryType: "cancel_credit",
+					remainingPhp: creditPhp,
+					appointmentId: input.appointmentId,
+					paymentIntentId: input.intent.id,
+					metadata: {
+						cancelledBy: "enp",
+						reason: input.reason.slice(0, 500),
+						trigger: CLIENT_NO_SHOW_FEE_TRIGGER,
+						feePhp,
+						creditedToEnpUserId: input.enpUserId,
+					},
+				})
+			} else {
+				await this.ensureWalletTx(tx, input.userId)
+				balancePhp = await this.loadAvailableBalancePhpTx(tx, input.userId)
+			}
+
+			if (feePhp > 0) {
+				/** Fee is taken from the held payment and credited to the ENP earnings wallet. */
+				await this.appendLedgerTx(tx, {
+					userId: input.userId,
+					amountPhp: -feePhp,
+					entryType: "cancellation_fee",
+					appointmentId: input.appointmentId,
+					paymentIntentId: input.intent.id,
+					metadata: {
+						trigger: CLIENT_NO_SHOW_FEE_TRIGGER,
+						graceMinutes,
+						feePhp,
+						fromHeldPayment: true,
+						creditedToEnpUserId: input.enpUserId,
+						...(creditPhp === 0 ? { fullyConsumedHeldPayment: true } : {}),
+					},
+					skipBalanceUpdate: true,
+				})
+
+				await this.appendEnpLedgerTx(tx, {
+					userId: input.enpUserId,
+					amountPhp: feePhp,
+					entryType: "no_show_fee",
+					appointmentId: input.appointmentId,
+					paymentIntentId: input.intent.id,
+					metadata: {
+						trigger: CLIENT_NO_SHOW_FEE_TRIGGER,
+						graceMinutes,
+						feePhp,
+						fromClientUserId: input.userId,
+						fromHeldPayment: true,
+					},
+				})
+			}
+
+			return { creditedPhp: creditPhp, feePhp, balancePhp }
+		})
+	}
+
 	async debitCancellationFee(input: {
 		userId: string
 		appointmentId: string
@@ -336,11 +556,11 @@ export class WalletService {
 		const creditToWalletPhp = intent ? Math.floor(intent.amount) : 0
 		const walletAppliedPhp = await this.walletAppliedPhpForAppointment(appointmentId)
 		const walletBalancePhp = await this.loadAvailableBalancePhp(ctx.userId)
-		/** Applied funds are restored on cancel — include them so we don't fake a separate fee payment. */
+		/** Applied funds are restored on cancel — fee is deferred to the next quote. */
 		const projectedBalance = walletBalancePhp + creditToWalletPhp + walletAppliedPhp
-		const requiresCancellationFeePayment =
-			cancellationFeePhp > 0 && projectedBalance < cancellationFeePhp
-		const netWalletAfterCancelPhp = projectedBalance - cancellationFeePhp
+		const deferFeeToNextQuotePhp = cancellationFeePhp
+		const requiresCancellationFeePayment = false
+		const netWalletAfterCancelPhp = projectedBalance
 
 		return {
 			appointmentId,
@@ -349,8 +569,148 @@ export class WalletService {
 			walletBalancePhp,
 			creditToWalletPhp,
 			requiresCancellationFeePayment,
+			deferFeeToNextQuotePhp,
 			netWalletAfterCancelPhp,
 		}
+	}
+
+	async sumPendingCancellationFeePhp(clientUserId: string): Promise<number> {
+		const [row] = await db
+			.select({
+				total: sql<number>`coalesce(sum(${clientCancellationFeeDebts.amountPhp}), 0)`.mapWith(
+					Number
+				),
+			})
+			.from(clientCancellationFeeDebts)
+			.where(
+				and(
+					eq(clientCancellationFeeDebts.clientUserId, clientUserId),
+					eq(clientCancellationFeeDebts.status, "pending")
+				)
+			)
+		return Math.max(0, Math.floor(row?.total ?? 0))
+	}
+
+	async countPendingCancellationFees(clientUserId: string): Promise<number> {
+		const [row] = await db
+			.select({
+				count: sql<number>`count(*)::int`.mapWith(Number),
+			})
+			.from(clientCancellationFeeDebts)
+			.where(
+				and(
+					eq(clientCancellationFeeDebts.clientUserId, clientUserId),
+					eq(clientCancellationFeeDebts.status, "pending")
+				)
+			)
+		return Math.max(0, Math.floor(row?.count ?? 0))
+	}
+
+	async hasCancellationFeeDebtForAppointment(sourceAppointmentId: string): Promise<boolean> {
+		const [row] = await db
+			.select({ id: clientCancellationFeeDebts.id })
+			.from(clientCancellationFeeDebts)
+			.where(eq(clientCancellationFeeDebts.sourceAppointmentId, sourceAppointmentId))
+			.limit(1)
+		return Boolean(row)
+	}
+
+	/**
+	 * Record a deferred ₱75 fee to bill on the client's next paid quote.
+	 * Idempotent per source appointment.
+	 */
+	async recordCancellationFeeDebt(input: {
+		clientUserId: string
+		enpUserId: string
+		sourceAppointmentId: string
+		reason: ClientCancellationFeeDebtReason
+		amountPhp?: number
+	}): Promise<{ recorded: boolean; amountPhp: number }> {
+		const amountPhp = Math.max(0, Math.floor(input.amountPhp ?? CLIENT_CANCELLATION_FEE_PHP))
+		if (amountPhp <= 0) return { recorded: false, amountPhp: 0 }
+
+		if (await this.hasCancellationFeeDebtForAppointment(input.sourceAppointmentId)) {
+			return { recorded: false, amountPhp }
+		}
+
+		const now = new Date()
+		try {
+			await db.insert(clientCancellationFeeDebts).values({
+				clientUserId: input.clientUserId,
+				enpUserId: input.enpUserId,
+				sourceAppointmentId: input.sourceAppointmentId,
+				amountPhp,
+				reason: input.reason,
+				status: "pending",
+				createdAt: now,
+				updatedAt: now,
+			})
+			return { recorded: true, amountPhp }
+		} catch {
+			/** Unique source appointment — concurrent insert. */
+			return { recorded: false, amountPhp }
+		}
+	}
+
+	/**
+	 * Mark pending debts collected when a new quote is paid and credit each original ENP.
+	 */
+	async collectPendingCancellationFeeDebts(input: {
+		clientUserId: string
+		collectedOnAppointmentId: string
+	}): Promise<{ collectedCount: number; collectedPhp: number }> {
+		const pending = await db
+			.select()
+			.from(clientCancellationFeeDebts)
+			.where(
+				and(
+					eq(clientCancellationFeeDebts.clientUserId, input.clientUserId),
+					eq(clientCancellationFeeDebts.status, "pending")
+				)
+			)
+			.orderBy(asc(clientCancellationFeeDebts.createdAt))
+
+		if (pending.length === 0) return { collectedCount: 0, collectedPhp: 0 }
+
+		let collectedPhp = 0
+		await db.transaction(async tx => {
+			const now = new Date()
+			for (const debt of pending) {
+				const [updated] = await tx
+					.update(clientCancellationFeeDebts)
+					.set({
+						status: "collected",
+						collectedOnAppointmentId: input.collectedOnAppointmentId,
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(clientCancellationFeeDebts.id, debt.id),
+							eq(clientCancellationFeeDebts.status, "pending")
+						)
+					)
+					.returning({ id: clientCancellationFeeDebts.id })
+				if (!updated) continue
+
+				collectedPhp += debt.amountPhp
+				const entryType: EnpWalletLedgerEntryType = enpLedgerEntryTypeForDebtReason(debt.reason)
+				await this.appendEnpLedgerTx(tx, {
+					userId: debt.enpUserId,
+					amountPhp: debt.amountPhp,
+					entryType,
+					appointmentId: debt.sourceAppointmentId,
+					metadata: {
+						trigger: "deferred_cancellation_fee",
+						reason: debt.reason,
+						sourceAppointmentId: debt.sourceAppointmentId,
+						collectedOnAppointmentId: input.collectedOnAppointmentId,
+						debtId: debt.id,
+					},
+				})
+			}
+		})
+
+		return { collectedCount: pending.length, collectedPhp }
 	}
 
 	async applyToQuote(
@@ -439,6 +799,10 @@ export class WalletService {
 				if (enpId !== clientId) {
 					this.events.emitToUser(enpId, "appointments:updated", payload)
 				}
+			})
+			await this.collectPendingCancellationFeeDebts({
+				clientUserId: row.clientUserId,
+				collectedOnAppointmentId: row.id,
 			})
 			await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
 				this.events.emitToUser(clientId, "document-review:updated", payload)
@@ -547,6 +911,11 @@ export class WalletService {
 		if (requestedPhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", { message: "No wallet balance to refund" })
 		}
+		if (requestedPhp < WALLET_REFUND_MIN_PHP) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Minimum refund amount is ₱${WALLET_REFUND_MIN_PHP}`,
+			})
+		}
 		if (requestedPhp > balance) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Refund amount exceeds QLegal Wallet balance",
@@ -567,27 +936,23 @@ export class WalletService {
 			)
 			.orderBy(asc(clientWalletLedger.createdAt))
 
-		/** Full-intent refunds only: credits never drawn down. */
-		const refundable = credits.filter(
-			c => c.remainingPhp != null && c.remainingPhp === c.amountPhp && c.paymentIntentId
-		)
-
+		/** Draw down remaining credit (including partial leftovers after quote apply). */
 		let remaining = requestedPhp
 		const allocations: Array<{ credit: LedgerRow; take: number }> = []
-		for (const credit of refundable) {
+		for (const credit of credits) {
 			if (remaining <= 0) break
-			const take = Math.min(credit.remainingPhp!, remaining)
-			if (take !== credit.amountPhp) {
-				continue
-			}
+			const available = credit.remainingPhp ?? 0
+			if (available <= 0 || !credit.paymentIntentId) continue
+			const take = Math.min(available, remaining)
+			if (take <= 0) continue
 			allocations.push({ credit, take })
 			remaining -= take
 		}
 
-		if (remaining > 0) {
+		if (remaining > 0 || allocations.length === 0) {
 			throw new ORPCError("BAD_REQUEST", {
 				message:
-					"Some wallet balance was already used toward a quote and cannot be refunded to the original payment method. Use the remaining balance on a quote, or request a refund of unused credits only.",
+					"Not enough refundable wallet credit for that amount. Some balance may already be pending refund or no longer linked to an original payment.",
 			})
 		}
 
@@ -618,6 +983,7 @@ export class WalletService {
 			}
 			refundRequestIds.push(request.id)
 
+			const creditRemaining = credit.remainingPhp ?? 0
 			await db.transaction(async tx => {
 				await this.appendLedgerTx(tx, {
 					userId: ctx.userId!,
@@ -626,11 +992,11 @@ export class WalletService {
 					paymentIntentId: intent.id,
 					refundRequestId: request.id,
 					sourceLedgerId: credit.id,
-					metadata: { reserved: true },
+					metadata: { reserved: true, requestedPhp: take },
 				})
 				await tx
 					.update(clientWalletLedger)
-					.set({ remainingPhp: 0 })
+					.set({ remainingPhp: Math.max(0, creditRemaining - take) })
 					.where(eq(clientWalletLedger.id, credit.id))
 			})
 		}
@@ -724,9 +1090,15 @@ export class WalletService {
 				metadata: { restoredFrom: pending[0]!.id },
 			})
 			if (pending[0]!.sourceLedgerId) {
+				const [src] = await tx
+					.select()
+					.from(clientWalletLedger)
+					.where(eq(clientWalletLedger.id, pending[0]!.sourceLedgerId))
+					.limit(1)
+				const currentRemaining = src?.remainingPhp ?? 0
 				await tx
 					.update(clientWalletLedger)
-					.set({ remainingPhp: restorePhp })
+					.set({ remainingPhp: currentRemaining + restorePhp })
 					.where(eq(clientWalletLedger.id, pending[0]!.sourceLedgerId))
 			}
 		})
@@ -735,7 +1107,16 @@ export class WalletService {
 	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
 		/** Same fee source as booking-quote status / checkout (document fees, not type snapshots). */
 		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
-		return computeMeetingPaymentBreakdown(notarialFeePhp).totalPhp
+		const breakdownTotal = computeMeetingPaymentBreakdown(notarialFeePhp).totalPhp
+		const [row] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const outstanding = row?.clientUserId
+			? await this.sumPendingCancellationFeePhp(row.clientUserId)
+			: 0
+		return breakdownTotal + outstanding
 	}
 
 	private async loadAvailableBalancePhpTx(tx: DbTx, userId: string): Promise<number> {
@@ -757,6 +1138,88 @@ export class WalletService {
 				updatedAt: new Date(),
 			})
 			.onConflictDoNothing()
+	}
+
+	async loadEnpWallet(userId: string): Promise<EnpWallet> {
+		const [wallet] = await db
+			.select()
+			.from(enpWallets)
+			.where(eq(enpWallets.userId, userId))
+			.limit(1)
+		const recent = await db
+			.select()
+			.from(enpWalletLedger)
+			.where(eq(enpWalletLedger.userId, userId))
+			.orderBy(desc(enpWalletLedger.createdAt))
+			.limit(20)
+		return {
+			availableBalancePhp: wallet?.availableBalancePhp ?? 0,
+			recentLedger: recent.map(shapeEnpLedger),
+			updatedAt: wallet?.updatedAt?.toISOString(),
+		}
+	}
+
+	private async ensureEnpWalletTx(tx: DbTx, userId: string): Promise<void> {
+		await tx
+			.insert(enpWallets)
+			.values({
+				userId,
+				availableBalancePhp: 0,
+				createdAt: new Date(),
+				updatedAt: new Date(),
+			})
+			.onConflictDoNothing()
+	}
+
+	private async loadEnpAvailableBalancePhpTx(tx: DbTx, userId: string): Promise<number> {
+		const [row] = await tx
+			.select({ availableBalancePhp: enpWallets.availableBalancePhp })
+			.from(enpWallets)
+			.where(eq(enpWallets.userId, userId))
+			.limit(1)
+		return row?.availableBalancePhp ?? 0
+	}
+
+	private async appendEnpLedgerTx(
+		tx: DbTx,
+		input: {
+			userId: string
+			amountPhp: number
+			entryType: EnpWalletLedgerEntryType
+			appointmentId?: string | null
+			paymentIntentId?: string | null
+			metadata?: Record<string, unknown> | null
+		}
+	): Promise<number> {
+		await this.ensureEnpWalletTx(tx, input.userId)
+		const now = new Date()
+
+		let balanceAfter = await this.loadEnpAvailableBalancePhpTx(tx, input.userId)
+		if (input.amountPhp !== 0) {
+			balanceAfter = balanceAfter + input.amountPhp
+			if (balanceAfter < 0) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Insufficient ENP earnings balance",
+				})
+			}
+			await tx
+				.update(enpWallets)
+				.set({ availableBalancePhp: balanceAfter, updatedAt: now })
+				.where(eq(enpWallets.userId, input.userId))
+		}
+
+		await tx.insert(enpWalletLedger).values({
+			userId: input.userId,
+			amountPhp: input.amountPhp,
+			balanceAfterPhp: balanceAfter,
+			entryType: input.entryType,
+			appointmentId: input.appointmentId ?? null,
+			paymentIntentId: input.paymentIntentId ?? null,
+			metadata: input.metadata ?? null,
+			createdAt: now,
+		})
+
+		return balanceAfter
 	}
 
 	private async appendLedgerTx(

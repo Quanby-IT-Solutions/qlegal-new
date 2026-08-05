@@ -86,7 +86,10 @@ See `.env.example` for reference.
 
 ## API Endpoints
 
-- **Health**: `GET /api/v1/health` — Returns server status and database connectivity
+- **Liveness**: `GET /api/v1/health/live` — Process is up (no dependency checks)
+- **Readiness**: `GET /api/v1/health/ready` — Returns 503 when PostgreSQL is unreachable
+- **Health (alias)**: `GET /api/v1/health` — Same as readiness (compatibility)
+- **Metrics**: `GET /api/v1/metrics` — Prometheus scrape endpoint
 - **Docs**: `GET /api/v1/docs` — Interactive API documentation (Scalar)
 - **OpenAPI Spec**: `GET /api/v1/spec.json` — Raw OpenAPI JSON
 

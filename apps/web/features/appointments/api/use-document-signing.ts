@@ -9,7 +9,14 @@ import type { IenAttestationRole } from "@repo/contracts"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
 import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
-import { openDoconchainTab } from "@/features/appointments/lib/open-doconchain-plot-window"
+import {
+	closeDoconchainTab,
+	openDoconchainTab,
+} from "@/features/appointments/lib/open-doconchain-plot-window"
+import {
+	DOCUSIGN_EMBEDDED_RETURN_MESSAGE,
+	type DocusignEmbeddedReturnMessage,
+} from "@/features/quicksign/components/docusign-embedded-return-client"
 
 import { useAppointmentAttachmentsQuery } from "./meeting.hooks"
 
@@ -18,6 +25,18 @@ const api = orpc as any
 
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
+
+function popupReturnedFromDocusign(win: Window): boolean {
+	try {
+		const href = win.location.href
+		return (
+			href.includes("/quicksign/docusign-return") ||
+			(href.includes("/appointments") && !href.includes("/appointments/"))
+		)
+	} catch {
+		return false
+	}
+}
 
 export function useDocumentSigning(meetingId: string) {
 	const queryClient = useQueryClient()
@@ -36,6 +55,7 @@ export function useDocumentSigning(meetingId: string) {
 	const signPollIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
 	const signPopupWindowRef = React.useRef<Window | null>(null)
 	const signPopupOpenedAtRef = React.useRef(0)
+	const autoConfirmInFlightRef = React.useRef(false)
 
 	const documents = React.useMemo(() => {
 		return (
@@ -85,20 +105,16 @@ export function useDocumentSigning(meetingId: string) {
 		[meetingId, queryClient]
 	)
 
-	const tryOpenSignConfirmDialog = React.useCallback(
-		async (documentId: string) => {
-			if (signMarkTriggeredRef.current) return
-			if (signPopupDocumentIdRef.current !== documentId) return
+	const recordLocalSigned = React.useCallback((documentId: string) => {
+		setLocalSignedDocumentIds(prev => {
+			const next = new Set(prev)
+			next.add(documentId)
+			return next
+		})
+	}, [])
 
-			const elapsed = Date.now() - signPopupOpenedAtRef.current
-			if (elapsed < POPUP_MIN_OPEN_MS) return
-
-			const win = signPopupWindowRef.current
-			if (win && !win.closed) return
-
-			signMarkTriggeredRef.current = true
-			clearSignWatchers()
-
+	const checkSigningProgressAfterReturn = React.useCallback(
+		async (documentId: string): Promise<boolean> => {
 			try {
 				const result = (await queryClient.fetchQuery(
 					api.session.listMeetingDocumentSigners.queryOptions({
@@ -116,25 +132,98 @@ export function useDocumentSigning(meetingId: string) {
 				)
 
 				if (result?.completed || notarySigned) {
-					setLocalSignedDocumentIds(prev => {
-						const next = new Set(prev)
-						next.add(documentId)
-						return next
-					})
+					recordLocalSigned(documentId)
 					await refetchDocumentSigners(documentId)
 					toast.success("Notarial seal recorded.")
 					signPopupDocumentIdRef.current = null
-					return
+					return true
 				}
 			} catch {
 				// Fall through to manual confirm if sync fetch fails.
 			}
+			return false
+		},
+		[meetingId, queryClient, recordLocalSigned, refetchDocumentSigners]
+	)
+
+	const finishSignAfterDocuSignReturn = React.useCallback(
+		async (documentId: string) => {
+			if (signMarkTriggeredRef.current || autoConfirmInFlightRef.current) return
+			if (signPopupDocumentIdRef.current && signPopupDocumentIdRef.current !== documentId) return
+			signMarkTriggeredRef.current = true
+			autoConfirmInFlightRef.current = true
+			clearSignWatchers()
+			signPopupDocumentIdRef.current = null
+			try {
+				await (orpcClient as any).session.markSignedForCurrentUser({
+					meetingId,
+					documentId,
+				})
+				recordLocalSigned(documentId)
+				await refetchDocumentSigners(documentId)
+				toast.success("Your signature was recorded. The next signer can proceed.")
+			} catch {
+				const synced = await checkSigningProgressAfterReturn(documentId)
+				if (!synced) {
+					setSignConfirmDocumentId(documentId)
+					signMarkTriggeredRef.current = false
+				}
+			} finally {
+				autoConfirmInFlightRef.current = false
+			}
+		},
+		[
+			checkSigningProgressAfterReturn,
+			clearSignWatchers,
+			meetingId,
+			recordLocalSigned,
+			refetchDocumentSigners,
+		]
+	)
+
+	const tryOpenSignConfirmDialog = React.useCallback(
+		async (documentId: string) => {
+			if (signMarkTriggeredRef.current) return
+			if (signPopupDocumentIdRef.current !== documentId) return
+
+			const elapsed = Date.now() - signPopupOpenedAtRef.current
+			if (elapsed < POPUP_MIN_OPEN_MS) return
+
+			const win = signPopupWindowRef.current
+			if (win && !win.closed && popupReturnedFromDocusign(win)) {
+				closeDoconchainTab(win)
+				await finishSignAfterDocuSignReturn(documentId)
+				return
+			}
+
+			if (win && !win.closed) return
+
+			signMarkTriggeredRef.current = true
+			clearSignWatchers()
+
+			const synced = await checkSigningProgressAfterReturn(documentId)
+			if (synced) return
 
 			setSignConfirmDocumentId(documentId)
 			signPopupDocumentIdRef.current = null
 		},
-		[clearSignWatchers, meetingId, queryClient, refetchDocumentSigners]
+		[checkSigningProgressAfterReturn, clearSignWatchers, finishSignAfterDocuSignReturn]
 	)
+
+	React.useEffect(() => {
+		const onMessage = (event: MessageEvent) => {
+			if (event.origin !== window.location.origin) return
+			const data = event.data as DocusignEmbeddedReturnMessage | null
+			if (!data || data.type !== DOCUSIGN_EMBEDDED_RETURN_MESSAGE) return
+			if (data.kind !== "sign") return
+			if (data.meetingId && data.meetingId !== meetingId) return
+			const documentId = data.documentId ?? signPopupDocumentIdRef.current
+			if (!documentId) return
+			void finishSignAfterDocuSignReturn(documentId)
+		}
+		window.addEventListener("message", onMessage)
+		return () => window.removeEventListener("message", onMessage)
+	}, [finishSignAfterDocuSignReturn, meetingId])
 
 	const openDoconchainSigning = React.useCallback(
 		async (email: string, documentId: string) => {
@@ -167,15 +256,25 @@ export function useDocumentSigning(meetingId: string) {
 					return
 				}
 
+				toast.message("Signing opened in a new tab", {
+					description:
+						"If DocOnChain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
+					duration: 10_000,
+				})
+
 				signPopupWindowRef.current = signTab
 				signPopupDocumentIdRef.current = documentId
 				signPopupOpenedAtRef.current = Date.now()
 
-				const onSignTabMaybeClosed = () => tryOpenSignConfirmDialog(documentId)
+				const onSignTabMaybeClosed = () => {
+					void tryOpenSignConfirmDialog(documentId)
+				}
 
 				signPollIntervalRef.current = setInterval(onSignTabMaybeClosed, POLL_MS)
 
-				const onFocus = () => onSignTabMaybeClosed()
+				const onFocus = () => {
+					onSignTabMaybeClosed()
+				}
 				const onVisibility = () => {
 					if (document.visibilityState === "visible") onSignTabMaybeClosed()
 				}
@@ -186,7 +285,7 @@ export function useDocumentSigning(meetingId: string) {
 					document.removeEventListener("visibilitychange", onVisibility)
 				}
 			} catch (e) {
-				toast.error(getOrpcMutationErrorMessage(e, "Could not open DocOnChain signing."))
+				toast.error(getOrpcMutationErrorMessage(e, "Could not open document signing."))
 			} finally {
 				setSigningDocumentId(null)
 			}
@@ -224,11 +323,7 @@ export function useDocumentSigning(meetingId: string) {
 				meetingId,
 				documentId,
 			})
-			setLocalSignedDocumentIds(prev => {
-				const next = new Set(prev)
-				next.add(documentId)
-				return next
-			})
+			recordLocalSigned(documentId)
 			await refetchDocumentSigners(documentId)
 			toast.success("Your signature was recorded. The next signer can proceed.")
 		} catch (e) {
@@ -241,7 +336,7 @@ export function useDocumentSigning(meetingId: string) {
 			setIsConfirmingSign(false)
 			setSignConfirmDocumentId(null)
 		}
-	}, [meetingId, refetchDocumentSigners, signConfirmDocumentId])
+	}, [meetingId, recordLocalSigned, refetchDocumentSigners, signConfirmDocumentId])
 
 	const isSigningPending = Boolean(signingDocumentId)
 

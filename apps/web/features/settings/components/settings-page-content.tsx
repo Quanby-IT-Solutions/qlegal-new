@@ -6,10 +6,8 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import {
 	ArrowRight01Icon,
-	ComputerIcon,
 	HelpCircleFreeIcons,
 	Logout01FreeIcons,
-	Moon01Icon,
 	Notification03FreeIcons,
 	SecurityCheckFreeIcons,
 	Shield01FreeIcons,
@@ -568,28 +566,16 @@ export function SettingsPageContent() {
 							<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
 								<div className="flex items-center gap-3">
 									<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
-										<HugeiconsIcon icon={ComputerIcon} className="size-5" strokeWidth={2} />
+										<HugeiconsIcon icon={Sun01Icon} className="size-5" strokeWidth={2} />
 									</div>
 									<div>
 										<p className="text-sm font-medium">Theme</p>
-										<p className="text-muted-foreground text-xs">System, light, or dark mode</p>
+										<p className="text-muted-foreground text-xs">
+											Tap to switch between light and dark
+										</p>
 									</div>
 								</div>
 								<ThemeSwitcher />
-							</div>
-							<div className="text-muted-foreground flex items-center gap-4 text-xs">
-								<span className="inline-flex items-center gap-1">
-									<HugeiconsIcon icon={Sun01Icon} className="size-3.5" strokeWidth={2} />
-									Light
-								</span>
-								<span className="inline-flex items-center gap-1">
-									<HugeiconsIcon icon={Moon01Icon} className="size-3.5" strokeWidth={2} />
-									Dark
-								</span>
-								<span className="inline-flex items-center gap-1">
-									<HugeiconsIcon icon={ComputerIcon} className="size-3.5" strokeWidth={2} />
-									System
-								</span>
 							</div>
 
 							{isEnp || isClient ? (

@@ -17,11 +17,18 @@ export function renSessionAttestationRequired(
 	return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 }
 
+/**
+ * Lobby ack is session-scoped for principals/witnesses (not role-scoped).
+ * Guest invites often use an intended role that differs from the document
+ * signer role assigned later in the meeting — role-specific keys caused the
+ * in-meeting acknowledgment dialog to reappear after a lobby checkbox.
+ */
 export function renLobbyAttestationStorageKey(
 	appointmentId: string,
 	role: IenAttestationRole
 ): string {
-	return `qlegal:ren-lobby-attest:${appointmentId}:${role}`
+	if (role === "enp") return `qlegal:ren-lobby-attest:${appointmentId}:enp`
+	return `qlegal:ren-lobby-attest:${appointmentId}:participant`
 }
 
 export function readRenLobbyAttestationAck(storageKey: string): boolean {
@@ -31,6 +38,22 @@ export function readRenLobbyAttestationAck(storageKey: string): boolean {
 	} catch {
 		return false
 	}
+}
+
+/** True when lobby (or a prior meeting prompt) already acknowledged for this role. */
+export function hasRenLobbyAttestationAck(
+	appointmentId: string,
+	role: IenAttestationRole
+): boolean {
+	if (readRenLobbyAttestationAck(renLobbyAttestationStorageKey(appointmentId, role))) {
+		return true
+	}
+	// Legacy role-specific keys (before participant-scoped lobby ack).
+	if (role === "enp") return false
+	return (
+		readRenLobbyAttestationAck(`qlegal:ren-lobby-attest:${appointmentId}:principal`) ||
+		readRenLobbyAttestationAck(`qlegal:ren-lobby-attest:${appointmentId}:witness`)
+	)
 }
 
 export function writeRenLobbyAttestationAck(storageKey: string, acknowledged: boolean) {

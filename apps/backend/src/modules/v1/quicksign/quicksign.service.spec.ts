@@ -149,8 +149,13 @@ jest.mock("@/config/env.config", () => ({
 	doconchainOrgEmailFallback: jest.fn().mockReturnValue(null),
 	env: {
 		DOCONCHAIN_APP_URL: "https://doconchain.test",
+		DOCUMENT_SIGNING_PROVIDER: "doconchain",
 	},
 	publicAppUrl: jest.fn().mockReturnValue("https://app.test"),
+	docusignEmbeddedReturnUrl: jest
+		.fn()
+		.mockReturnValue("https://app.test/quicksign/docusign-return"),
+	usesDocusignForLiveSigning: jest.fn().mockReturnValue(false),
 }))
 
 jest.mock("@/services/doconchain/doconchain-adapter.service", () => ({
@@ -331,6 +336,16 @@ function createService() {
 		scheduleArchiveToS3: jest.fn(),
 		probeQuicksignNotarizedPdfReady: jest.fn().mockResolvedValue(false),
 	}
+	const docusign = {
+		isConfigured: jest.fn().mockReturnValue(false),
+		createDraftEnvelopeFromPdf: jest.fn(),
+		updateDraftSigners: jest.fn(),
+		createSenderView: jest.fn(),
+		createRecipientView: jest.fn(),
+		sendEnvelope: jest.fn(),
+		getEnvelopeStatus: jest.fn(),
+		downloadCombinedPdf: jest.fn(),
+	}
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
@@ -350,6 +365,7 @@ function createService() {
 		files as never,
 		dc as never,
 		doconchainProvision as never,
+		docusign as never,
 		email as never,
 		events as never,
 		appointments as never,
@@ -360,7 +376,8 @@ function createService() {
 		notarizedArchive as never,
 		ienAttestation as never,
 		enpDocumentTypes as never,
-		messages as never
+		messages as never,
+		{ assertNoTokenDebt: jest.fn().mockResolvedValue(undefined) } as never
 	)
 
 	jest.spyOn(service as any, "assertEnp").mockResolvedValue(ctx)

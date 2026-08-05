@@ -1,4 +1,8 @@
-import type { Appointment, MeetingPaymentStatus } from "@repo/contracts"
+import {
+	CLIENT_NO_SHOW_CANCEL_REASON,
+	type Appointment,
+	type MeetingPaymentStatus,
+} from "@repo/contracts"
 
 /** `sessionStorage` key: client was redirected because the ENP ended the meeting (toast on appointments list). */
 export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-notary"
@@ -9,6 +13,15 @@ export const MEETING_ENDED_BY_NOTARY_STORAGE_KEY = "qlegal-meeting-ended-by-nota
  */
 export function canAccessMeetingLobby(apt: Appointment): boolean {
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
+}
+
+/** True when the appointment was auto-cancelled because the client never joined after session start. */
+export function isClientNoShowCancellation(apt: Appointment): boolean {
+	return (
+		apt.status === "cancelled" &&
+		apt.cancelReasonCode === "client_unresponsive" &&
+		apt.declineReason === CLIENT_NO_SHOW_CANCEL_REASON
+	)
 }
 
 /** True when session fees were paid and no further meeting documents may be uploaded. */

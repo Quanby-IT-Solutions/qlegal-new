@@ -13,13 +13,17 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
 import type { Env } from "@/config/env.config"
 
+import { isTenantOwnedStorageKey } from "./document-storage-key"
 import type { QlegalFileBucket } from "./file-buckets"
 
 export const FILE_STORAGE_ADAPTER = Symbol("FILE_STORAGE_ADAPTER")
 
 export interface FileStoragePutParams {
 	bucket: QlegalFileBucket
-	/** Must start with `<sub_org_id>/` (enforced here). */
+	/**
+	 * Must be tenant-owned: legacy `<sub_org_id>/…` or
+	 * `QuanbyLegal/…/documents/<sub_org_id>/…` (enforced here).
+	 */
 	key: string
 	subOrgId: string
 	filePath: string
@@ -45,25 +49,57 @@ export interface FileStorageAdapter {
 }
 
 function assertTenantKeyPrefix(key: string, subOrgId: string): void {
-	const prefix = `${subOrgId}/`
-	if (!key.startsWith(prefix) || key.length <= prefix.length) {
-		throw new InternalServerErrorException("Storage key must use <sub_org_id>/ prefix")
+	if (!isTenantOwnedStorageKey(key, subOrgId)) {
+		throw new InternalServerErrorException(
+			"Storage key must be tenant-owned (legacy <sub_org_id>/… or QuanbyLegal/…/documents/<sub_org_id>/…)"
+		)
+	}
+}
+
+/** True when access key + secret are set. Endpoint is optional (omit for AWS S3). */
+export function hasS3Credentials(
+	e: Pick<Env, "S3_ACCESS_KEY_ID" | "S3_SECRET_ACCESS_KEY">
+): boolean {
+	return Boolean(e.S3_ACCESS_KEY_ID?.trim()) && Boolean(e.S3_SECRET_ACCESS_KEY?.trim())
+}
+
+/**
+ * Maps a logical QLegal bucket + object key to the physical S3 location.
+ * With `S3_BUCKET_NAME`, all logical buckets share one AWS bucket and use
+ * `<logicalBucket>/<key>` object keys.
+ */
+export function resolveS3ObjectLocation(args: {
+	logicalBucket: QlegalFileBucket
+	key: string
+	physicalBucketName?: string | null
+}): { bucket: string; key: string } {
+	const physical = args.physicalBucketName?.trim()
+	if (!physical) {
+		return { bucket: args.logicalBucket, key: args.key }
+	}
+	return {
+		bucket: physical,
+		key: `${args.logicalBucket}/${args.key}`,
 	}
 }
 
 function s3ClientFromEnv(e: Env): S3Client {
-	const endpoint = e.S3_ENDPOINT
-	const region = e.S3_REGION ?? "us-east-1"
-	const accessKeyId = e.S3_ACCESS_KEY_ID
-	const secretAccessKey = e.S3_SECRET_ACCESS_KEY
-	if (!endpoint || !accessKeyId || !secretAccessKey) {
+	const accessKeyId = e.S3_ACCESS_KEY_ID?.trim()
+	const secretAccessKey = e.S3_SECRET_ACCESS_KEY?.trim()
+	if (!accessKeyId || !secretAccessKey) {
 		throw new InternalServerErrorException("S3 configuration is incomplete")
 	}
+
+	const region = e.S3_REGION?.trim() || "us-east-1"
+	const endpoint = e.S3_ENDPOINT?.trim()
 	const cfg: S3ClientConfig = {
 		region,
-		endpoint,
 		credentials: { accessKeyId, secretAccessKey },
+		// AWS virtual-hosted style by default; set true for Supabase / MinIO path-style endpoints.
 		forcePathStyle: e.S3_FORCE_PATH_STYLE === "true",
+	}
+	if (endpoint) {
+		cfg.endpoint = endpoint
 	}
 	return new S3Client(cfg)
 }
@@ -72,16 +108,28 @@ function s3ClientFromEnv(e: Env): S3Client {
 export class S3FileStorageAdapter implements FileStorageAdapter {
 	private readonly log = new Logger(S3FileStorageAdapter.name)
 
-	constructor(private readonly client: S3Client) {}
+	constructor(
+		private readonly client: S3Client,
+		private readonly physicalBucketName?: string | null
+	) {}
+
+	private locate(logicalBucket: QlegalFileBucket, key: string) {
+		return resolveS3ObjectLocation({
+			logicalBucket,
+			key,
+			physicalBucketName: this.physicalBucketName,
+		})
+	}
 
 	async putObjectFromFile(params: FileStoragePutParams): Promise<void> {
 		assertTenantKeyPrefix(params.key, params.subOrgId)
+		const location = this.locate(params.bucket, params.key)
 		const body = createReadStream(params.filePath)
 		const upload = new Upload({
 			client: this.client,
 			params: {
-				Bucket: params.bucket,
-				Key: params.key,
+				Bucket: location.bucket,
+				Key: location.key,
 				Body: body,
 				ContentType: params.contentType,
 			},
@@ -95,7 +143,8 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 	}
 
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
-		const cmd = new GetObjectCommand({ Bucket: params.bucket, Key: params.key })
+		const location = this.locate(params.bucket, params.key)
+		const cmd = new GetObjectCommand({ Bucket: location.bucket, Key: location.key })
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}
 
@@ -103,9 +152,12 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 		bucket: QlegalFileBucket,
 		key: string
 	): Promise<FileStorageOpenStreamResult> {
+		const location = this.locate(bucket, key)
 		let out
 		try {
-			out = await this.client.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
+			out = await this.client.send(
+				new GetObjectCommand({ Bucket: location.bucket, Key: location.key })
+			)
 		} catch (err) {
 			this.log.warn(`S3 getObject failed: ${err instanceof Error ? err.message : String(err)}`)
 			throw new BadGatewayException("Object storage read failed")
@@ -186,14 +238,12 @@ export class DiskFileStorageAdapter implements FileStorageAdapter {
 }
 
 export function createFileStorageAdapter(e: Env): FileStorageAdapter {
-	const hasS3 =
-		Boolean(e.S3_ENDPOINT) && Boolean(e.S3_ACCESS_KEY_ID) && Boolean(e.S3_SECRET_ACCESS_KEY)
-	if (hasS3) {
-		return new S3FileStorageAdapter(s3ClientFromEnv(e))
+	if (hasS3Credentials(e)) {
+		return new S3FileStorageAdapter(s3ClientFromEnv(e), e.S3_BUCKET_NAME)
 	}
 	if (e.NODE_ENV === "production") {
 		throw new Error(
-			"S3 storage is required in production (set S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION)"
+			"S3 storage is required in production (set S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION; optionally S3_BUCKET_NAME / S3_ENDPOINT)"
 		)
 	}
 	// Default to a stable path inside the backend workspace so uploads survive restarts

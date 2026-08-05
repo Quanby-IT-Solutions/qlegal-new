@@ -4,6 +4,7 @@ import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Compliance } from "@/features/home/compliance"
+import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
@@ -13,7 +14,7 @@ import { Navbar } from "@/features/home/navbar"
 import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
-	title: "Electronic Notarization Platform",
+	title: "24/7 Notarization Platform",
 	description:
 		"Quanby Legal provides secure electronic notarization, document review, signing, and notarial registry workflows.",
 }
@@ -39,6 +40,7 @@ export default async function Page() {
 			<Features />
 			<Compliance />
 			<CTA />
+			<Contact />
 			<FAQ />
 			<Footer />
 		</div>

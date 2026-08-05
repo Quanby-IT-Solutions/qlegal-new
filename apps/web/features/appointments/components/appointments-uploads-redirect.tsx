@@ -14,7 +14,7 @@ import {
 
 /**
  * Principals no longer have a standalone Appointments sidebar entry — the hub
- * lives under Book Appointment (`/find-notary`). Redirect list-page visits.
+ * lives under Book Appointment (`/book-appointments`). Redirect list-page visits.
  */
 export function AppointmentsUploadsRedirect() {
 	const router = useRouter()
@@ -26,8 +26,7 @@ export function AppointmentsUploadsRedirect() {
 		if (profileQ.isLoading) return
 
 		const isEnp = profile?.role === "enp"
-		const isWitness = profile?.role === "witness"
-		if (isEnp || isWitness) {
+		if (isEnp) {
 			if (searchParams.get("tab") === "uploads") {
 				router.replace("/appointments" as Route)
 			}

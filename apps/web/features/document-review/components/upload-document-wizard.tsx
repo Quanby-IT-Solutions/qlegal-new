@@ -120,6 +120,7 @@ export function UploadDocumentWizard() {
 				note: details.note.trim() || undefined,
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
+				appointmentPurpose: "notarization",
 				documentTypeIds,
 				documents: documents.map(d => ({
 					fileObjectId: d.fileObjectId,
@@ -128,7 +129,7 @@ export function UploadDocumentWizard() {
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")
-			router.push("/find-notary")
+			router.push("/book-appointments")
 		} catch (e) {
 			toast.error(mutationErrorMessage(e))
 		}

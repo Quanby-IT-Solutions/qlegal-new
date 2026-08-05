@@ -13,7 +13,7 @@ const repoRoot = resolve(webDir, "../..")
 const backendDir = resolve(repoRoot, "apps/backend")
 const defaultBackendOrigin = "http://127.0.0.1:3080"
 const backendOrigin = (process.env.BACKEND_PROXY_ORIGIN ?? defaultBackendOrigin).replace(/\/$/, "")
-const healthUrl = `${backendOrigin}/api/v1/health`
+const healthUrl = `${backendOrigin}/api/v1/health/ready`
 const isWindows = process.platform === "win32"
 const pnpmBin = isWindows ? "pnpm.cmd" : "pnpm"
 
@@ -27,7 +27,7 @@ async function canReachBackend(timeoutMs = 1_000): Promise<boolean> {
 			headers: { accept: "application/json" },
 			signal: AbortSignal.timeout(timeoutMs),
 		})
-		return response.status < 500
+		return response.ok
 	} catch {
 		return false
 	}

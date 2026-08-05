@@ -1,20 +1,12 @@
 import { eq } from "drizzle-orm"
 
-import { appointments } from "@repo/db/schema"
+import { appointments, documentReviewRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
-
-function computeCanStartForConfirmed(row: typeof appointments.$inferSelect, now: Date): boolean {
-	const lead = env.APPOINTMENT_SESSION_LEAD_MINUTES
-	const startMs = row.scheduledAt.getTime() - lead * 60_000
-	const endMs = row.scheduledAt.getTime() + row.durationMinutes * 60_000
-	const t = now.getTime()
-	return t >= startMs && t < endMs
-}
 
 /**
- * When TLPE succeeds for a quote-stage meeting_session intent, confirm the appointment.
+ * When TLPE/wallet succeeds for a quote-stage meeting_session intent, confirm the appointment.
+ * Instant booking: schedule starts now and the session is immediately startable.
  * No-op if the appointment is no longer awaiting acceptance.
  */
 export async function tryConfirmAppointmentAfterOnlineBookingPayment(
@@ -36,10 +28,16 @@ export async function tryConfirmAppointmentAfterOnlineBookingPayment(
 			status: "confirmed",
 			bookingPaymentMethod: "online",
 			confirmedAt: now,
-			canStart: computeCanStartForConfirmed(row, now),
+			scheduledAt: now,
+			canStart: true,
 			updatedAt: now,
 		})
 		.where(eq(appointments.id, appointmentId))
+
+	await db
+		.update(documentReviewRequests)
+		.set({ quoteScheduledAt: now, updatedAt: now })
+		.where(eq(documentReviewRequests.quoteAppointmentId, appointmentId))
 
 	emitUpdated(row.clientUserId, row.enpUserId)
 	return true

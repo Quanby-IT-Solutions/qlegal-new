@@ -63,13 +63,16 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 				animate={{ opacity: 1, y: 0 }}
 				exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
 				transition={headingTransition}
-				className="space-y-2 text-center lg:text-left"
+				className="space-y-2.5 text-center"
 			>
-				<p className="text-primary border-primary/20 bg-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-medium tracking-wide uppercase lg:mx-0">
-					<span className="bg-primary size-1.5 rounded-full" />
+				<p className="text-primary border-primary/25 bg-primary/10 shadow-primary/5 mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-wide uppercase shadow-[0_0_0_4px]">
+					<span className="bg-primary size-1.5 animate-pulse rounded-full" />
 					{isRegister ? "Get started" : "Welcome back"}
 				</p>
-				<h1 data-testid="auth-heading" className="text-xl font-semibold tracking-tight sm:text-2xl">
+				<h1
+					data-testid="auth-heading"
+					className="text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem]"
+				>
 					{isRegister ? (
 						<>
 							Create your{" "}
@@ -95,7 +98,7 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 						</>
 					)}
 				</h1>
-				<p className="text-muted-foreground text-sm">{subtitle}</p>
+				<p className="text-muted-foreground text-sm leading-relaxed">{subtitle}</p>
 			</motion.div>
 		</AnimatePresence>
 	)

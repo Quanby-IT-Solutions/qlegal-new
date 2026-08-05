@@ -72,7 +72,7 @@ export const UserProfileSchema = z.object({
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
 	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
-	termsAcceptedAt: z.string().datetime().nullable(),
+	termsAcceptedAt: z.string().nullable(),
 	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
 	commissionValidation: z
 		.object({
@@ -118,7 +118,12 @@ export const UserProfileSchema = z.object({
 			governmentIdExpiry: z.string().nullable(),
 		})
 		.nullable(),
-	...TimestampFields,
+	/**
+	 * ISO timestamp strings. Plain `z.string()` (no `.transform`) — Zod 4 unidirectional
+	 * transforms break oRPC output `encode` with "Output validation failed".
+	 */
+	createdAt: z.string(),
+	updatedAt: z.string(),
 })
 
 export const DismissCommissionExpiryWarningSchema = z.object({

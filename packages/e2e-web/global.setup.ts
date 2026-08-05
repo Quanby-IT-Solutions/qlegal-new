@@ -1,6 +1,10 @@
 import { expect, request, test as setup } from "@playwright/test"
 
+import { assertAuthApiReady } from "./assert-auth-api-ready"
+import { clearSessionMfaForEmail } from "./clear-session-mfa"
 import { AUTH_FILE } from "./constants"
+import { cookiesForWebOrigin } from "./cookies-for-web-origin"
+import { ensureE2eClientReady } from "./ensure-e2e-client"
 
 const TEST_EMAIL = process.env.E2E_TEST_EMAIL ?? "test@gmail.com"
 const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "Password123"
@@ -13,6 +17,10 @@ const AUTH_API = process.env.E2E_AUTH_API_URL ?? "http://localhost:3000/api/v1/a
 const WEB_ORIGIN = process.env.BASE_URL ?? "http://localhost:3001"
 
 setup("authenticate", async ({ page }) => {
+	if (process.env.CI || process.env.E2E_AUTH_API_URL) {
+		await assertAuthApiReady(AUTH_API)
+	}
+
 	// ── Call the backend auth API directly — more reliable than form interaction ──
 	const api = await request.newContext({
 		baseURL: AUTH_API,
@@ -46,9 +54,14 @@ setup("authenticate", async ({ page }) => {
 
 		if (!authRes.ok()) {
 			const body = await authRes.text()
-			throw new Error(`[e2e setup] Failed to sign in after registration: ${authRes.status()} – ${body}`)
+			throw new Error(
+				`[e2e setup] Failed to sign in after registration: ${authRes.status()} – ${body}`
+			)
 		}
 	}
+
+	// Email/password sessions require MFA; clear it against the disposable CI DB (or local DATABASE_URL).
+	await clearSessionMfaForEmail(TEST_EMAIL)
 
 	// ── Transfer auth cookies from API context → browser context ───────────────
 	const { cookies } = await api.storageState()
@@ -57,18 +70,23 @@ setup("authenticate", async ({ page }) => {
 		throw new Error("[e2e setup] Sign-in succeeded but no session cookies were returned")
 	}
 
-	const hasSessionCookie = cookies.some(c => c.name === "better-auth.session_token")
+	const hasSessionCookie = cookies.some(
+		c =>
+			c.name === "better-auth.session_token" || c.name === "__Secure-better-auth.session_token"
+	)
 	expect(hasSessionCookie).toBe(true)
 
-	await page.context().addCookies(cookies)
+	await ensureE2eClientReady({ email: TEST_EMAIL })
 
-	// Navigate to the home page so Next.js validates the session server-side
+	await page.context().addCookies(cookiesForWebOrigin(cookies, WEB_ORIGIN))
+
+	// Navigate so Next.js validates the session server-side (getSession → Nest).
 	await page.goto("/")
-
-	await expect(page.locator("p").filter({ hasText: /^Hello\s/ })).toBeVisible()
+	await expect(page.getByRole("link", { name: /go to dashboard/i })).toBeVisible()
 
 	await page.goto("/dashboard")
 	await expect(page).toHaveURL(/\/dashboard/)
+	await expect(page.getByRole("heading", { name: /^dashboard$/i })).toBeVisible()
 
 	// Persist the full browser context (cookies + localStorage) for authenticated tests
 	await page.context().storageState({ path: AUTH_FILE })

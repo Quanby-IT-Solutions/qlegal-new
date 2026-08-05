@@ -9,7 +9,7 @@ import { isSmtpEmailConfigured, smtpPassword } from "./smtp-config"
 import { renderTransactionalEmail } from "./transactional-templates"
 
 const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to QLegal",
+	welcome: "Welcome to Quanby Legal",
 	login_mfa_otp: "Your QLegal Login Code",
 	email_verification_otp: "Verify your email — QLegal Code",
 	exam_pass: "Congratulations — you passed the certification exam",

@@ -1,46 +1,56 @@
-import { Injectable } from "@nestjs/common"
+import { Injectable, Logger } from "@nestjs/common"
 import { sql } from "drizzle-orm"
 
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
 
-type HealthCheck = V1Outputs["health"]["check"]
+type LivenessCheck = V1Outputs["health"]["live"]
+type ReadinessCheck = V1Outputs["health"]["ready"]
 
 @Injectable()
 export class HealthService {
-	async check(): Promise<HealthCheck> {
-		// System information
-		const now = new Date()
-		const uptime = Number(process.uptime().toFixed(3))
-		const version = process.env.npm_package_version ?? "0.0.0"
-		const environment = env.NODE_ENV
+	private readonly logger = new Logger(HealthService.name)
 
-		// Health checks
+	liveness(): LivenessCheck {
+		return {
+			status: "ok",
+			timestamp: new Date().toISOString(),
+			uptime: Number(process.uptime().toFixed(3)),
+			version: process.env.npm_package_version ?? "0.0.0",
+			environment: env.NODE_ENV,
+		}
+	}
+
+	async readiness(): Promise<ReadinessCheck> {
+		const base = this.liveness()
 		const database = await this.checkDatabase()
-
 		const status = database.status === "up" ? "ok" : "error"
 
 		return {
+			...base,
 			status,
-			timestamp: now.toISOString(),
-			uptime,
-			version,
-			environment,
 			checks: {
 				database,
 			},
 		}
 	}
 
-	private async checkDatabase(): Promise<HealthCheck["checks"]["database"]> {
+	/** Compatibility alias for readiness. */
+	async check(): Promise<ReadinessCheck> {
+		return this.readiness()
+	}
+
+	private async checkDatabase(): Promise<ReadinessCheck["checks"]["database"]> {
 		try {
 			await db.execute(sql`select 1`)
 			return { status: "up" }
 		} catch (error: unknown) {
+			const detail = error instanceof Error ? error.message : "database check failed"
+			this.logger.error(`Readiness database check failed: ${detail}`)
 			return {
 				status: "down",
-				message: (error as Error)?.message ?? "database check failed",
+				message: "database unavailable",
 			}
 		}
 	}

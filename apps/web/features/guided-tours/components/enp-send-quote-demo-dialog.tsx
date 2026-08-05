@@ -11,7 +11,6 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { QuoteTimeSlotsPicker } from "@/features/document-review/components/quote-time-slots-picker"
 import {
 	getIenLiveDemoSnapshot,
 	isEnpDemoActive,
@@ -30,7 +29,6 @@ export function EnpSendQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowEnpSendQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
-	const [quoteSlots] = React.useState(() => [...ienLiveDemo.quote.visitSlotDrafts])
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -54,21 +52,12 @@ export function EnpSendQuoteDemoDialog() {
 					<div className="space-y-2 pb-1 text-left">
 						<h2 className="text-lg font-medium">Send review quote</h2>
 						<p className="text-muted-foreground leading-relaxed">
-							Validate the document and set per-document fees. Propose five visit times — your
-							client picks one when they accept.
+							Validate the document and set per-document fees. When the client pays, the visit is
+							confirmed immediately — no timeslot selection.
 						</p>
 					</div>
 
 					<form id="ien-demo-send-review-quote-form" className="mt-6 space-y-6">
-						<div id={tourAnchors.enpSendQuoteVisitTimes}>
-							<QuoteTimeSlotsPicker
-								value={quoteSlots}
-								onChange={() => undefined}
-								scheduleLabel="visit"
-								className="pointer-events-none"
-							/>
-						</div>
-
 						<section id={tourAnchors.enpSendQuoteSessionDetails} className="space-y-3">
 							<h3 className="text-sm font-medium">Session details</h3>
 							<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">

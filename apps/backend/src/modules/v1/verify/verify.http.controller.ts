@@ -65,7 +65,7 @@ export class VerifyHttpController {
 			project_uuid?: string
 		}
 	) {
-		this.checkRateLimit(req)
+		await this.checkRateLimit(req)
 		return this.service.verifyDocument({
 			code: body.code ?? body.qrCode ?? body.qr_code,
 			actNumber: body.actNumber ?? body.act_number,
@@ -73,8 +73,8 @@ export class VerifyHttpController {
 		})
 	}
 
-	private checkRateLimit(req: Request) {
-		this.rateLimit.check(`verify-document:${getClientIp(req)}`, {
+	private async checkRateLimit(req: Request) {
+		await this.rateLimit.check(`verify-document:${getClientIp(req)}`, {
 			limit: env.VERIFY_DOCUMENT_RATE_LIMIT_PER_IP,
 			windowMs: 60_000,
 			message: "Too many verification requests from this address. Try again in a minute.",
@@ -84,7 +84,7 @@ export class VerifyHttpController {
 	@Post("upload")
 	@UseInterceptors(FileInterceptor("file", verifyUploadMulter))
 	async verifyUpload(@Req() req: Request, @UploadedFile() file: Express.Multer.File | undefined) {
-		this.checkRateLimit(req)
+		await this.checkRateLimit(req)
 		const body = (req.body ?? {}) as Record<string, unknown>
 		const code = String(body.code ?? body.qr_code ?? "").trim() || undefined
 		const actNumber = String(body.act_number ?? "").trim() || undefined
@@ -118,7 +118,7 @@ export class VerifyHttpController {
 		@Param("accessKey") accessKey: string,
 		@Res() res: Response
 	): Promise<void> {
-		this.checkRateLimit(req)
+		await this.checkRateLimit(req)
 		const download =
 			req.query["download"] === "1" ||
 			req.query["download"] === "true" ||

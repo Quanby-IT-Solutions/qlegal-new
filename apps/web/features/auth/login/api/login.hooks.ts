@@ -6,24 +6,29 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
-import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 
 import type { Login } from "./login.schema"
 
 export function useLoginMutation(options?: { postAuthRedirectPath?: string | null }) {
 	const router = useRouter()
 	const queryClient = useQueryClient()
-	void options
+	const postAuthRedirectPath = options?.postAuthRedirectPath
 
 	return useMutation({
 		mutationFn: async (data: Login) => {
+			const canSignIn = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath)
+			if (!canSignIn) return { skipped: true as const }
+
 			const result = await authClient.signIn.email(data)
 			if (result.error) {
 				throw new Error(result.error.message || "Failed to sign in")
 			}
 			return result
 		},
-		onSuccess: async () => {
+		onSuccess: async result => {
+			if ("skipped" in result && result.skipped) return
+
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
 			// Trigger email MFA OTP on every login (best-effort).

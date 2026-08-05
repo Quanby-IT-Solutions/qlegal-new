@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import {
 	witnessAttestationApplies,
 	type ListMeetingDocumentSignersResult,
+	type MeetingEnbSigningStatus,
 	type QuicksignProject,
 } from "@repo/contracts"
 
@@ -177,6 +178,7 @@ export function IenReviewDocumentCard({
 		enabled: isPreSigned && Boolean(appointmentId),
 	})
 	const refetchEnbSigning = enbSigningQ.refetch
+	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		appointmentId ?? undefined,
@@ -302,12 +304,17 @@ export function IenReviewDocumentCard({
 	const enpReadyToSign = isPreSigned
 		? linksSent && !enpSigned
 		: linksSent && partiesDocumentComplete && !enpSigned
+	/**
+	 * Live (not pre-signed): once the ENP seals, the document is complete — parties already
+	 * signed before ENP could open the seal step. Do not wait on ENB for completion.
+	 */
 	const signingComplete = isPreSigned
 		? enpSigned
-		: project?.status === "completed" ||
+		: enpSigned ||
+			project?.status === "completed" ||
 			project?.signingComplete === true ||
 			meetingSigners?.completed === true
-	const enbSigningStatus = enbSigningQ.data?.status
+	const enbSigningStatus = enbSigningData?.status
 	const enbSigningActive = enbSigningStatus === "active"
 	const enbSigningComplete = enbSigningStatus === "completed"
 	/**
@@ -693,7 +700,11 @@ export function IenReviewDocumentCard({
 			<div
 				className={cn(
 					"space-y-3 rounded-lg border p-3",
-					linksSent && "border-emerald-500/30 bg-emerald-500/5"
+					signingComplete
+						? "border-emerald-500/40 bg-emerald-500/10"
+						: linksSent
+							? "border-emerald-500/30 bg-emerald-500/5"
+							: null
 				)}
 			>
 				<div className="flex flex-wrap items-start justify-between gap-2">
@@ -714,7 +725,7 @@ export function IenReviewDocumentCard({
 								{savedWitnessCount} witness{savedWitnessCount === 1 ? "" : "es"}
 							</Badge>
 						) : null}
-						{plotDone ? (
+						{plotDone && !signingComplete ? (
 							<Badge variant="secondary" className="text-[10px] font-normal">
 								Plotted
 							</Badge>
@@ -725,7 +736,12 @@ export function IenReviewDocumentCard({
 								{isPreSigned ? "Session ready" : "Links sent"}
 							</Badge>
 						) : null}
-						{enpSigned ? (
+						{signingComplete ? (
+							<Badge className="gap-1 bg-emerald-600 text-[10px] font-normal text-white hover:bg-emerald-600">
+								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
+								Notarized
+							</Badge>
+						) : enpSigned ? (
 							<Badge className="gap-1 text-[10px] font-normal">
 								<HugeiconsIcon icon={CheckmarkCircle02Icon} className="size-3" strokeWidth={2} />
 								ENP signed
@@ -834,7 +850,7 @@ export function IenReviewDocumentCard({
 							<Button
 								type="button"
 								size="sm"
-								variant="secondary"
+								variant="default"
 								className="sm:flex-1"
 								onClick={openPresignedEnpSign}
 							>
@@ -844,7 +860,7 @@ export function IenReviewDocumentCard({
 							<Button
 								type="button"
 								size="sm"
-								variant="secondary"
+								variant="default"
 								className="sm:flex-1"
 								disabled={!plotDone || sendLoading || witnessesDirty}
 								onClick={() => void handleSendSignLink()}
@@ -857,7 +873,7 @@ export function IenReviewDocumentCard({
 						<Button
 							type="button"
 							size="sm"
-							variant="secondary"
+							variant="default"
 							className="sm:flex-1"
 							disabled={!plotDone || linksSent || sendLoading || witnessesDirty}
 							onClick={() => void handleSendSignLink()}

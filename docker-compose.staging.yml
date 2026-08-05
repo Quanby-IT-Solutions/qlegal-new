@@ -124,9 +124,21 @@ services:
       - S3_REGION=${S3_REGION}
       - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
       - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+      - S3_BUCKET_NAME=${S3_BUCKET_NAME:-}
       - S3_FORCE_PATH_STYLE=${S3_FORCE_PATH_STYLE:-true}
       - RESEND_API_KEY=${RESEND_API_KEY:-}
       - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-}
+      # Omit or set a real URL — empty REDIS_URL is ignored by the backend.
+      - REDIS_URL=${REDIS_URL:-}
+      - DATABASE_POOL_MAX=${DATABASE_POOL_MAX:-5}
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+        reservations:
+          cpus: "0.25"
+          memory: 512M
     healthcheck:
       test:
         [
@@ -135,7 +147,7 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:${BACKEND_PORT:-3100}/api/v1/health",
+          "http://localhost:${BACKEND_PORT:-3100}/api/v1/health/ready",
         ]
       interval: 30s
       timeout: 10s

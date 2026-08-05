@@ -91,7 +91,7 @@ export function AuthEmailCredentialsForm({
 
 	return (
 		<form
-			className={cn("flex flex-col", isRegister ? "gap-2.5" : "gap-2", className)}
+			className={cn("flex flex-col", isRegister ? "gap-3" : "gap-3", className)}
 			onSubmit={e => {
 				e.preventDefault()
 				if (isRegister && !hasConsented) return
@@ -99,9 +99,9 @@ export function AuthEmailCredentialsForm({
 			}}
 		>
 			<AuthFormError error={error} isError={isError} />
-			<FieldGroup className={isRegister ? "gap-2.5" : "gap-2"}>
+			<FieldGroup className="gap-3">
 				{isRegister ? (
-					<div className="grid gap-2.5 sm:grid-cols-2">
+					<div className="grid gap-3 sm:grid-cols-2">
 						<form.Field
 							name="name"
 							children={field => {
@@ -121,7 +121,7 @@ export function AuthEmailCredentialsForm({
 											placeholder="Juan Dela Cruz"
 											required
 											disabled={isPending}
-											className="h-9"
+											className="bg-background/80 h-10"
 										/>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
@@ -147,7 +147,7 @@ export function AuthEmailCredentialsForm({
 											placeholder="you@example.com"
 											required
 											disabled={isPending}
-											className="h-9"
+											className="bg-background/80 h-10"
 										/>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
@@ -175,7 +175,7 @@ export function AuthEmailCredentialsForm({
 										placeholder="you@example.com"
 										required
 										disabled={isPending}
-										className="h-9"
+										className="bg-background/80 h-10"
 									/>
 									{isInvalid && <FieldError errors={field.state.meta.errors} />}
 								</Field>
@@ -199,10 +199,10 @@ export function AuthEmailCredentialsForm({
 									onChange={e => field.handleChange(e.target.value)}
 									aria-invalid={isInvalid}
 									autoComplete={isRegister ? "new-password" : "current-password"}
-									placeholder={isRegister ? "Min. 8 characters" : undefined}
+									placeholder={isRegister ? "Min. 8 characters" : "••••••••"}
 									required
 									disabled={isPending}
-									className="h-9"
+									className="bg-background/80 h-10"
 								/>
 								{isInvalid && <FieldError errors={field.state.meta.errors} />}
 							</Field>
@@ -239,7 +239,12 @@ export function AuthEmailCredentialsForm({
 				<Button
 					type="submit"
 					disabled={isPending || (isRegister && !hasConsented)}
-					className={cn("h-9 w-full", isRegister && "mt-1")}
+					className={cn(
+						"h-11 w-full font-medium",
+						"bg-[#0346b4] text-white hover:bg-[#032d7a]",
+						"dark:bg-[#0346b4] dark:hover:bg-[#5b8dff]",
+						isRegister && "mt-1"
+					)}
 				>
 					{isPending
 						? isRegister

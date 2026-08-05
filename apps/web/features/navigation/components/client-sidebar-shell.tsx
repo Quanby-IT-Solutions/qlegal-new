@@ -16,7 +16,6 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
-	SparklesIcon,
 	UnfoldMoreIcon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
@@ -82,22 +81,24 @@ interface ClientSidebarShellProps {
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/dashboard": Home01Icon,
 	"/legal-templates": Edit02Icon,
-	"/find-notary": Search01Icon,
+	"/book-appointments": Search01Icon,
 	"/appointments": Calendar03FreeIcons,
 	"/recordings": CameraVideoFreeIcons,
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
-	"/contract-copilot": SparklesIcon,
+	// Contract Agent is temporarily disabled on the public branch.
+	// "/contract-copilot": SparklesIcon,
 }
 
 const clientNavGroups = [
 	{ label: "Overview", hrefs: ["/dashboard"] },
 	{
 		label: "Notarization",
-		hrefs: ["/legal-templates", "/find-notary", "/recordings", "/signed", "/enb-access"],
+		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
 	},
-	{ label: "Tools", hrefs: ["/messages", "/contract-copilot"] },
+	// Contract Agent is temporarily disabled on the public branch.
+	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))
@@ -106,12 +107,13 @@ const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item
 const clientNavTourAnchorByHref: Record<string, string> = {
 	"/dashboard": tourAnchors.sidebarDashboard,
 	"/legal-templates": tourAnchors.sidebarLegalTemplates,
-	"/find-notary": tourAnchors.bookNotarizationNav,
+	"/book-appointments": tourAnchors.bookNotarizationNav,
 	"/recordings": tourAnchors.sidebarRecordings,
 	"/signed": tourAnchors.sidebarSigned,
 	"/enb-access": tourAnchors.sidebarEnbAccess,
 	"/messages": tourAnchors.sidebarMessages,
-	"/contract-copilot": tourAnchors.sidebarContractCopilot,
+	// Contract Agent is temporarily disabled on the public branch.
+	// "/contract-copilot": tourAnchors.sidebarContractCopilot,
 }
 
 function ClientSectionLabel({ children }: { children: React.ReactNode }) {

@@ -60,6 +60,7 @@ import { AppointmentsListPagination } from "./appointments-list-pagination"
 import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
+import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
 import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
@@ -85,7 +86,7 @@ export function AppointmentsContent() {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
-	const isClientView = profile?.role === "client"
+	const isClientView = profile?.role !== "enp"
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
 	const cancelAppointment = useCancelAppointmentMutation()
@@ -122,6 +123,7 @@ export function AppointmentsContent() {
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
 	const savedPaymentCredit = listResponse?.savedPaymentCredit
+	const pendingCancellationFee = listResponse?.pendingCancellationFee
 
 	function handleLayoutChange(next: ClientAppointmentsLayout) {
 		setLayout(next)
@@ -244,12 +246,14 @@ export function AppointmentsContent() {
 
 	function handleCancelConfirm(payload: { reason: string; reasonCode: string }) {
 		if (!cancelTarget) return
+		const cancelledId = cancelTarget
 		cancelAppointment.mutate(
-			{ id: cancelTarget, reason: payload.reason, reasonCode: payload.reasonCode },
+			{ id: cancelledId, reason: payload.reason, reasonCode: payload.reasonCode },
 			{
 				onSuccess: () => {
 					toast.success("Appointment cancelled")
-					setActiveTab("cancelled")
+					// Stay on the current tab so other open appointments do not disappear
+					// from the calendar (jumping to "cancelled" made it look like siblings vanished).
 					setCancelTarget(null)
 				},
 				onError: err => {
@@ -268,6 +272,7 @@ export function AppointmentsContent() {
 					</p>
 				)}
 				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
+				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
 				{listQuery.isLoading || !layoutReady ? (
 					<ClientAppointmentsSkeleton layout={layout === "calendar" ? "list" : layout} />
 				) : appointments.length === 0 ? (
@@ -420,7 +425,11 @@ export function AppointmentsContent() {
 				onOpenChange={open => {
 					if (!open) setCancelTarget(null)
 				}}
-				appointmentId={cancelTarget ?? ""}
+				appointmentTitle={(() => {
+					const target = appointments.find(a => a.id === cancelTarget)
+					if (!target) return undefined
+					return `${target.clientName} · ${target.title}`
+				})()}
 				onConfirm={handleCancelConfirm}
 				cancelMode
 			/>

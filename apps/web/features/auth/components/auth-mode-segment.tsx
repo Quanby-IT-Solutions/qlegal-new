@@ -16,7 +16,7 @@ export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentPr
 	return (
 		<div
 			className={cn(
-				"bg-muted/80 border-primary/10 relative grid grid-cols-2 gap-1 rounded-lg border p-1",
+				"bg-muted/70 border-primary/15 relative grid grid-cols-2 gap-1 rounded-xl border p-1 shadow-inner",
 				className
 			)}
 			role="tablist"
@@ -32,14 +32,14 @@ export function AuthModeSegment({ mode, onChange, className }: AuthModeSegmentPr
 						aria-selected={active}
 						onClick={() => onChange(option)}
 						className={cn(
-							"relative rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+							"relative rounded-lg px-3 py-2 text-sm font-medium transition-colors",
 							active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
 						)}
 					>
 						{active ? (
 							<motion.span
 								layoutId="auth-mode-indicator"
-								className="bg-background ring-primary/15 absolute inset-0 rounded-md shadow-sm ring-1"
+								className="bg-background ring-primary/20 absolute inset-0 rounded-lg shadow-sm ring-1"
 								transition={
 									shouldReduceMotion
 										? { duration: 0 }

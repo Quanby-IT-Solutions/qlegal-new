@@ -50,7 +50,7 @@ export const authProfileContract = {
 			summary: "Ensure client profile exists (idempotent; every account is a client by default)",
 			tags: ["Auth Profile"],
 		})
-		.output(UserProfileSchema),
+		.output(z.object({ ok: z.literal(true) })),
 
 	cancelEnpOnboarding: oc
 		.route({

@@ -149,7 +149,15 @@ export function AdminPaymentsContent() {
 									<TableRow key={request.id}>
 										<TableCell className="max-w-xs text-sm">{request.reason}</TableCell>
 										<TableCell className="text-sm">
-											{request.paymentCurrency} {request.paymentAmount.toLocaleString()}
+											{request.paymentCurrency}{" "}
+											{(request.amountPhp ?? request.paymentAmount).toLocaleString()}
+											{request.amountPhp !== null &&
+											request.amountPhp !== undefined &&
+											request.amountPhp < request.paymentAmount ? (
+												<span className="text-muted-foreground ml-1 text-xs">
+													of {request.paymentAmount.toLocaleString()}
+												</span>
+											) : null}
 										</TableCell>
 										<TableCell className="text-sm capitalize">{request.paymentProvider}</TableCell>
 										<TableCell className="text-muted-foreground text-sm">

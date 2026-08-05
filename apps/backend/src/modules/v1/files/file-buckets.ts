@@ -19,6 +19,7 @@ export type QlegalFilePurpose =
 	| "commission_opposition"
 	| "compliance_export"
 	| "dm_attachment"
+	| "legal_template_upload"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -33,6 +34,7 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"commission_opposition",
 		"compliance_export",
 		"dm_attachment",
+		"legal_template_upload",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
@@ -98,6 +100,22 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 		}
 	}
 	throw new BadRequestException(`MIME type "${mime}" is not allowed for bucket "${bucket}"`)
+}
+
+export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: string): void {
+	if (purpose !== "legal_template_upload") {
+		return
+	}
+
+	const m = mime.toLowerCase()
+	if (
+		m === "application/pdf" ||
+		m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	) {
+		return
+	}
+
+	throw new BadRequestException(`MIME type "${mime}" is not allowed for legal template uploads`)
 }
 
 export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: number): void {

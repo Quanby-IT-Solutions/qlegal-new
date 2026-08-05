@@ -72,7 +72,7 @@ export class FilesController {
 		if (!q) {
 			throw new BadRequestException("Missing session")
 		}
-		this.rateLimit.check(`file-upload:${q.userId}`, {
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 			message: "File upload rate limit exceeded. Try again later.",
@@ -108,7 +108,7 @@ export class FilesController {
 		if (!q) {
 			throw new BadRequestException("Missing session")
 		}
-		this.rateLimit.check(`file-upload:${q.userId}`, {
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 			message: "File upload rate limit exceeded. Try again later.",
@@ -138,7 +138,7 @@ export class FilesController {
 		if (!q) {
 			throw new BadRequestException("Missing session")
 		}
-		this.rateLimit.check(`file-upload:${q.userId}`, {
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 			message: "File upload rate limit exceeded. Try again later.",
@@ -162,7 +162,7 @@ export class FilesController {
 		if (!q) {
 			throw new BadRequestException("Missing session")
 		}
-		this.rateLimit.check(`file-upload:${q.userId}`, {
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 			message: "File upload rate limit exceeded. Try again later.",
@@ -192,7 +192,7 @@ export class FilesController {
 		if (!q) {
 			throw new BadRequestException("Missing session")
 		}
-		this.rateLimit.check(`file-upload:${q.userId}`, {
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
 			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
 			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
 			message: "File upload rate limit exceeded. Try again later.",
@@ -204,6 +204,32 @@ export class FilesController {
 		}
 		return this.filesService.uploadDmAttachment({
 			conversationId: rawConversationId.trim(),
+			userId: q.userId,
+			file,
+		})
+	}
+
+	@Post("legal-template-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("enp")
+	async uploadLegalTemplate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q) {
+			throw new BadRequestException("Missing session")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadLegalTemplateForEnp({
 			userId: q.userId,
 			file,
 		})

@@ -49,6 +49,12 @@ const faqs: {
 			"Most workflows require an account so documents, bookings, messages, identity checks, and signed files stay tied to the right user and role.",
 	},
 	{
+		category: "General",
+		question: "Is there a free subscription?",
+		answer:
+			"Yes. Quanby Legal offers a free subscription so you can create an account and start using the platform at no cost.",
+	},
+	{
 		category: "Clients",
 		question: "How do clients start a notarization request?",
 		answer:

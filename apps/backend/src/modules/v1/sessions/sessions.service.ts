@@ -36,6 +36,7 @@ import { ContentFilterService } from "@/common/content-filter/content-filter.ser
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env, publicAppUrl } from "@/config/env.config"
+import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 
 import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -331,7 +332,8 @@ export class SessionsService {
 		}
 		if (lobby.participantRole !== "guest_signer") {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Guest invite token is only for non-party participants",
+				message:
+					"Guest invite links are only for outside witnesses. You are already a party on this appointment — open the session lobby to join instead of this invite link.",
 			})
 		}
 
@@ -436,17 +438,23 @@ export class SessionsService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 
-		const { token, expiresAt } = await this.mintGuestInviteToken(room.id)
+		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
 		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
 
-		await this.registerInvitedGuestForSignerList(room.id, ctx!.userId, input.recipientEmail)
+		await this.registerInvitedGuestForSignerList(
+			room.id,
+			ctx!.userId,
+			input.recipientEmail,
+			input.intendedRole
+		)
 
 		if (input.sendEmail) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
+			const roleLabel = input.intendedRole === "principal" ? "a principal" : "a witness"
 			const invite = buildSessionGuestInviteEmail({
 				enpName,
 				appointmentTitle: apt.title,
-				intendedRoleLabel: "a participant",
+				intendedRoleLabel: roleLabel,
 				joinMeetingUrl,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
@@ -664,6 +672,8 @@ export class SessionsService {
 			participantRole: lobby.participantRole,
 			displayName: lobby.displayName,
 			meetingEndsAt: isRen ? (meetingEndsAt ? meetingEndsAt.toISOString() : null) : null,
+			sessionStartedAt: roomMeta.startedAt ? roomMeta.startedAt.toISOString() : null,
+			clientNoShowGraceMinutes: env.CLIENT_NO_SHOW_GRACE_MINUTES,
 		}
 	}
 
@@ -676,7 +686,8 @@ export class SessionsService {
 	private async registerInvitedGuestForSignerList(
 		sessionRoomId: string,
 		invitedByUserId: string,
-		recipientEmail: string
+		recipientEmail: string,
+		intendedRole?: SessionGuestIntendedRole
 	): Promise<void> {
 		const emailNorm = recipientEmail.trim().toLowerCase()
 		const [inviteeUser] = await db
@@ -687,24 +698,48 @@ export class SessionsService {
 
 		const inviteeUserId = inviteeUser?.id ?? null
 		const now = new Date()
+		const role = intendedRole === "principal" || intendedRole === "witness" ? intendedRole : null
 
-		await db
-			.insert(sessionRoomGuestInvites)
-			.values({
-				sessionRoomId,
-				inviteeEmail: emailNorm,
-				inviteeUserId,
-				invitedByUserId,
-				updatedAt: now,
-			})
-			.onConflictDoUpdate({
-				target: [sessionRoomGuestInvites.sessionRoomId, sessionRoomGuestInvites.inviteeEmail],
-				set: {
-					...(inviteeUserId ? { inviteeUserId } : {}),
+		try {
+			await db
+				.insert(sessionRoomGuestInvites)
+				.values({
+					sessionRoomId,
+					inviteeEmail: emailNorm,
+					inviteeUserId,
+					invitedByUserId,
+					intendedRole: role,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: [sessionRoomGuestInvites.sessionRoomId, sessionRoomGuestInvites.inviteeEmail],
+					set: {
+						...(inviteeUserId ? { inviteeUserId } : {}),
+						invitedByUserId,
+						...(role ? { intendedRole: role } : {}),
+						updatedAt: now,
+					},
+				})
+		} catch {
+			// Fallback when `intended_role` column is not migrated yet.
+			await db
+				.insert(sessionRoomGuestInvites)
+				.values({
+					sessionRoomId,
+					inviteeEmail: emailNorm,
+					inviteeUserId,
 					invitedByUserId,
 					updatedAt: now,
-				},
-			})
+				})
+				.onConflictDoUpdate({
+					target: [sessionRoomGuestInvites.sessionRoomId, sessionRoomGuestInvites.inviteeEmail],
+					set: {
+						...(inviteeUserId ? { inviteeUserId } : {}),
+						invitedByUserId,
+						updatedAt: now,
+					},
+				})
+		}
 
 		if (inviteeUserId) {
 			await db
@@ -819,7 +854,7 @@ export class SessionsService {
 		userId: string,
 		appointmentId: string
 	): Promise<{ ok: true } | { ok: false; detail: string }> {
-		if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
+		if (await isDevSessionLivenessBypass(userId)) {
 			return { ok: true }
 		}
 		const [passed] = await db

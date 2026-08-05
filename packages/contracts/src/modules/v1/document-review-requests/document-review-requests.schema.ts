@@ -8,7 +8,6 @@ import {
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
-import { TimestampFields } from "../shared/schemas.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
 	"open",
@@ -67,7 +66,7 @@ export const DocumentReviewRequestSchema = z.object({
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	quoteNotes: z.string().nullable(),
-	/** ISO timestamps the ENP offered with the quote (typically five). */
+	/** Legacy field — timeslot offers were removed; always empty for new quotes. */
 	quoteProposedSlots: z.array(z.string()).default([]),
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
@@ -82,7 +81,9 @@ export const DocumentReviewRequestSchema = z.object({
 	notarizationComplete: z.boolean().default(false),
 	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
-	...TimestampFields,
+	/** ISO strings — avoid Zod transforms (break oRPC output encode). */
+	createdAt: z.string(),
+	updatedAt: z.string(),
 })
 
 export const CreateDocumentReviewRequestSchema = z.object({
@@ -147,8 +148,11 @@ export const RejectDocumentReviewRequestSchema = z.object({
 })
 
 export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	/** Exactly five notarization time options for the client to choose from when accepting. */
-	quoteProposedSlots: z.array(z.string()).length(5),
+	/**
+	 * Legacy optional field — timeslot selection was removed. Meeting is created on payment.
+	 * Accepted for backward compatibility but ignored by the server.
+	 */
+	quoteProposedSlots: z.array(z.string()).max(10).optional().default([]),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	notes: z.string().max(2000).optional(),
@@ -156,7 +160,7 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	/** Must match one of `quoteProposedSlots` when the quote includes offered times. */
+	/** Legacy optional field — ignored; meeting starts immediately on accept/pay. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
 })
@@ -166,7 +170,7 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
-	/** Lock the client's chosen quote time onto the staging appointment before checkout. */
+	/** Legacy optional field — ignored; checkout no longer locks a timeslot. */
 	selectedSlot: z.string().optional(),
 })
 

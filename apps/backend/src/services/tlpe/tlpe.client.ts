@@ -1,3 +1,4 @@
+import { withProviderMetrics } from "@/common/metrics/observe-provider-call"
 import { env } from "@/config/env.config"
 
 /** Easy Payment Link URL from AltPayNet onboarding (optional; checkout is used when unset). */
@@ -59,37 +60,42 @@ export async function tlpeRequest<T>(
 	path: string,
 	options: RequestInit & { body?: string } = {}
 ): Promise<T> {
-	const base = tlpeApiBaseUrl()
-	const url = path.startsWith("http") ? path : `${base}${path.startsWith("/") ? path : `/${path}`}`
-	let response: Response
-	try {
-		response = await fetch(url, {
-			...options,
-			signal: options.signal ?? AbortSignal.timeout(TLPE_REQUEST_TIMEOUT_MS),
-			headers: {
-				"Content-Type": "application/json",
-				"Authorization": tlpeAuthorizationHeader(),
-				...(options.headers as Record<string, string> | undefined),
-			},
-		})
-	} catch (e) {
-		if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
-			throw new Error(`TLPE request timed out after ${TLPE_REQUEST_TIMEOUT_MS}ms on ${path}`)
+	const method = (options.method ?? "GET").toUpperCase()
+	return withProviderMetrics("tlpe", `${method} ${path}`, async () => {
+		const base = tlpeApiBaseUrl()
+		const url = path.startsWith("http")
+			? path
+			: `${base}${path.startsWith("/") ? path : `/${path}`}`
+		let response: Response
+		try {
+			response = await fetch(url, {
+				...options,
+				signal: options.signal ?? AbortSignal.timeout(TLPE_REQUEST_TIMEOUT_MS),
+				headers: {
+					"Content-Type": "application/json",
+					"Authorization": tlpeAuthorizationHeader(),
+					...(options.headers as Record<string, string> | undefined),
+				},
+			})
+		} catch (e) {
+			if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
+				throw new Error(`TLPE request timed out after ${TLPE_REQUEST_TIMEOUT_MS}ms on ${path}`)
+			}
+			throw e
 		}
-		throw e
-	}
 
-	if (!response.ok) {
-		const errorText = await response.text()
-		if (response.status === 401) {
-			throw new Error(
-				`TLPE rejected the request (401 Unauthorized on ${path}). Ask AltPayNet to whitelist your server egress IP and confirm the live Authorization token is active for this account.`
-			)
+		if (!response.ok) {
+			const errorText = await response.text()
+			if (response.status === 401) {
+				throw new Error(
+					`TLPE rejected the request (401 Unauthorized on ${path}). Ask AltPayNet to whitelist your server egress IP and confirm the live Authorization token is active for this account.`
+				)
+			}
+			throw new Error(`TLPE API error: ${response.status} ${response.statusText} - ${errorText}`)
 		}
-		throw new Error(`TLPE API error: ${response.status} ${response.statusText} - ${errorText}`)
-	}
 
-	const text = await response.text()
-	if (!text.trim()) return {} as T
-	return JSON.parse(text) as T
+		const text = await response.text()
+		if (!text.trim()) return {} as T
+		return JSON.parse(text) as T
+	})
 }

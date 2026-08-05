@@ -6,12 +6,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 
-import type {
-	Appointment,
-	IenAttestationRole,
-	JoinTokenPayload,
-	LobbyCheckResult,
-	UserProfile,
+import {
+	CLIENT_CANCELLATION_FEE_PHP,
+	type Appointment,
+	type IenAttestationRole,
+	type JoinTokenPayload,
+	type LobbyCheckResult,
+	type UserProfile,
 } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -60,7 +61,7 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
-import { canAccessMeetingLobby } from "../lib/meeting-access"
+import { canAccessMeetingLobby, isClientNoShowCancellation } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import {
@@ -215,7 +216,7 @@ export function AppointmentLobbyContent({
 	const lobbyAttestationRole: IenAttestationRole = React.useMemo(() => {
 		if (isGuestInvite) {
 			const intended = lobbyCheck?.kind === "ok" ? lobbyCheck.guestIntendedRole : null
-			return intended === "witness" ? "witness" : "principal"
+			return intended === "principal" ? "principal" : "witness"
 		}
 		if (aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint) return "enp"
 		return "principal"
@@ -392,8 +393,11 @@ export function AppointmentLobbyContent({
 		return (
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
-					The lobby is only available once this booking is confirmed, or while the session is in
-					progress.
+					{isClientNoShowCancellation(apt)
+						? `This appointment was cancelled as a client no-show after the notary confirmed. A ₱${CLIENT_CANCELLATION_FEE_PHP} fee will be added to the client’s next booking quote; the notary is credited when that quote is paid.`
+						: apt.status === "cancelled"
+							? "This appointment was cancelled, so the lobby is no longer available."
+							: "The lobby is only available once this booking is confirmed, or while the session is in progress."}
 				</p>
 				<Link href={"/appointments" as Route} className={buttonVariants({ variant: "outline" })}>
 					Back
