@@ -5,13 +5,11 @@ import React, {
 	cloneElement,
 	forwardRef,
 	isValidElement,
-	ReactElement,
-	ReactNode,
-	RefObject,
 	useEffect,
 	useMemo,
 	useRef,
 } from "react"
+import type { ReactElement, ReactNode, RefObject } from "react"
 import gsap from "gsap"
 
 export interface CardSwapProps {
@@ -124,7 +122,10 @@ const CardSwap: React.FC<CardSwapProps> = ({
 			if (order.current.length < 2) return
 
 			const [front, ...rest] = order.current
-			const elFront = refs[front].current!
+			if (front === undefined) return
+
+			const elFront = refs[front]?.current
+			if (!elFront) return
 			const tl = gsap.timeline()
 			tlRef.current = tl
 
@@ -136,7 +137,8 @@ const CardSwap: React.FC<CardSwapProps> = ({
 
 			tl.addLabel("promote", `-=${config.durDrop * config.promoteOverlap}`)
 			rest.forEach((idx, i) => {
-				const el = refs[idx].current!
+				const el = refs[idx]?.current
+				if (!el) return
 				const slot = makeSlot(i, cardDistance, verticalDistance, refs.length)
 				tl.set(el, { zIndex: slot.zIndex }, "promote")
 				tl.to(
