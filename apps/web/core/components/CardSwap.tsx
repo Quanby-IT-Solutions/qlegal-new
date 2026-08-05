@@ -116,9 +116,11 @@ const CardSwap: React.FC<CardSwapProps> = ({
 
 	useEffect(() => {
 		const total = refs.length
-		refs.forEach((r, i) =>
-			placeNow(r.current!, makeSlot(i, cardDistance, verticalDistance, total), skewAmount)
-		)
+		for (let i = 0; i < refs.length; i++) {
+			const r = refs[i]
+			if (!r?.current) continue
+			placeNow(r.current, makeSlot(i, cardDistance, verticalDistance, total), skewAmount)
+		}
 
 		const swap = () => {
 			if (order.current.length < 2) return
