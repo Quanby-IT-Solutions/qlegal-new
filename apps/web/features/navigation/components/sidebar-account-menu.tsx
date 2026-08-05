@@ -30,6 +30,10 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import {
+	ENP_APPLY_COMING_SOON_MESSAGE,
+	ENP_APPLY_TEMPORARILY_DISABLED,
+} from "@/features/navigation/components/apply-as-enp-button"
 import type { SiteRole } from "@/features/navigation/nav-config"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
@@ -60,6 +64,10 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
 	const startEnpOnboarding = () => {
+		if (ENP_APPLY_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
@@ -112,10 +120,10 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 								type="button"
 								id={tourAnchors.enpApplyBtn}
 								onClick={startEnpOnboarding}
-								disabled={bootstrap.isPending}
+								disabled={ENP_APPLY_TEMPORARILY_DISABLED || bootstrap.isPending}
 								className={cn(
 									buttonVariants({ size: "sm" }),
-									"hidden h-8 px-3 text-xs disabled:opacity-70 sm:inline-flex"
+									"hidden h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-60 sm:inline-flex"
 								)}
 							/>
 						}
@@ -131,10 +139,21 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 						align="end"
 						className="max-w-64 flex-col items-start gap-1 p-3"
 					>
-						<p className="font-semibold">Apply as ENP</p>
-						<p className="text-background/80 leading-relaxed">
-							Offer notarization, manage appointments, and registry listing after certification.
-						</p>
+						{ENP_APPLY_TEMPORARILY_DISABLED ? (
+							<>
+								<p className="font-semibold">Coming soon</p>
+								<p className="text-background/80 leading-relaxed">
+									{ENP_APPLY_COMING_SOON_MESSAGE}
+								</p>
+							</>
+						) : (
+							<>
+								<p className="font-semibold">Apply as ENP</p>
+								<p className="text-background/80 leading-relaxed">
+									Offer notarization, manage appointments, and registry listing after certification.
+								</p>
+							</>
+						)}
 					</TooltipContent>
 				</Tooltip>
 			)}
