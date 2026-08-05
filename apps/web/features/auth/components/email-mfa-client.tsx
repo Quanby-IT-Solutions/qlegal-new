@@ -99,8 +99,21 @@ export function EmailMfaClient() {
 		if (!status || statusQuery.isPending) return
 		if (status.mfaVerified) {
 			void navigateAfterVerification()
+			return
 		}
-	}, [status?.mfaVerified, statusQuery.isPending, navigateAfterVerification])
+		// Login/OAuth may fail to request OTP (race / network). Ensure a code is sent.
+		if (!status.expiresAt && !requestOtp.isPending && !requestOtp.isSuccess && !requestOtp.isError) {
+			requestOtp.mutate()
+		}
+	}, [
+		status?.mfaVerified,
+		status?.expiresAt,
+		statusQuery.isPending,
+		navigateAfterVerification,
+		requestOtp.isPending,
+		requestOtp.isSuccess,
+		requestOtp.isError,
+	])
 
 	React.useEffect(() => {
 		const expiresAt = status?.expiresAt

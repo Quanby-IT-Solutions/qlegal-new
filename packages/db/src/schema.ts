@@ -108,7 +108,7 @@ export const emailVerificationOtps = createTable(
 		consumedAt: t.timestamp("consumed_at"),
 		/** When the OTP email was last sent for this row. */
 		lastSentAt: t.timestamp("last_sent_at").notNull().defaultNow(),
-		/** Next time a resend is allowed (5 min window to match frontend timer). */
+		/** Next time a resend is allowed (short cooldown; OTP itself remains valid longer). */
 		resendAvailableAt: t.timestamp("resend_available_at").notNull(),
 		sendCount: t.integer("send_count").notNull().default(1),
 		requestIp: t.text("request_ip"),

@@ -187,22 +187,22 @@ describe("EmailMfaClient", () => {
 		mocks.verifyOtp.mockResolvedValue({ ok: true })
 	})
 
-	it("does not automatically request a new OTP when status has no active code", async () => {
+	it("automatically requests an OTP when status has no active code", async () => {
 		renderMfaClient()
 
-		await screen.findByText(/no active code is available/i)
-
-		expect(mocks.requestOtp).not.toHaveBeenCalled()
+		await waitFor(() => expect(mocks.requestOtp).toHaveBeenCalledTimes(1))
 	})
 
-	it("requests an OTP only after the user clicks resend", async () => {
+	it("requests an OTP only after the user clicks resend when a prior auto-request failed", async () => {
+		mocks.requestOtp.mockRejectedValueOnce(new Error("send failed"))
 		const user = userEvent.setup()
 		renderMfaClient()
 
+		await waitFor(() => expect(mocks.requestOtp).toHaveBeenCalledTimes(1))
 		await screen.findByText(/no active code is available/i)
 		await user.click(screen.getByRole("button", { name: /resend code/i }))
 
-		await waitFor(() => expect(mocks.requestOtp).toHaveBeenCalledTimes(1))
+		await waitFor(() => expect(mocks.requestOtp).toHaveBeenCalledTimes(2))
 	})
 
 	it("shows an expired known OTP window without automatically resending", async () => {

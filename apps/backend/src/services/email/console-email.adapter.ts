@@ -1,5 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 
+import { env } from "@/config/env.config"
+
 import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
 
 @Injectable()
@@ -11,6 +13,11 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		template: TransactionalEmailTemplate,
 		vars: Record<string, string>
 	) {
+		if (env.NODE_ENV === "production") {
+			throw new Error(
+				"Email provider is not configured (console adapter). Set RESEND_API_KEY or SMTP credentials."
+			)
+		}
 		this.log.log(`[email:${template}] to=${to} ${JSON.stringify(vars)}`)
 	}
 

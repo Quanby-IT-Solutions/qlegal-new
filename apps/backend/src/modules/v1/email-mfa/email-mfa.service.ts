@@ -10,9 +10,18 @@ import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 
 const OTP_TTL_MS = 5 * 60_000
+/** Allow a fresh MFA email well before the prior code expires (delivery misses / spam filters). */
+const OTP_RESEND_COOLDOWN_MS = 45_000
+/** Brief poll window for session.create MFA flag race after sign-in. */
+const MFA_FLAG_RETRY_ATTEMPTS = 6
+const MFA_FLAG_RETRY_DELAY_MS = 50
 
 function nowPlus(ms: number): Date {
 	return new Date(Date.now() + ms)
+}
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
 }
 
 function generateOtp(): string {
@@ -89,7 +98,16 @@ export class EmailMfaService {
 	}
 
 	async requestOtp(opts: { userId: string; sessionId: string; requestIp: string | null }) {
-		const session = await this.loadSessionMfaState(opts.sessionId)
+		let session = await this.loadSessionMfaState(opts.sessionId)
+		// Sign-in may call requestOtp immediately after session create; wait briefly for MFA flag.
+		if (session && !session.mfaRequiredAt && !session.mfaVerifiedAt) {
+			for (let attempt = 0; attempt < MFA_FLAG_RETRY_ATTEMPTS; attempt++) {
+				await sleep(MFA_FLAG_RETRY_DELAY_MS)
+				session = await this.loadSessionMfaState(opts.sessionId)
+				if (session?.mfaRequiredAt) break
+			}
+		}
+
 		if (!session?.mfaRequiredAt || session.mfaVerifiedAt) {
 			return { expiresAt: new Date().toISOString(), resendAvailableAt: new Date().toISOString() }
 		}
@@ -111,21 +129,24 @@ export class EmailMfaService {
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
 
-		// If there is an active OTP still valid, don't send another email.
-		if (latest && now <= latest.expiresAt) {
-			return {
-				expiresAt: latest.expiresAt.toISOString(),
-				resendAvailableAt: latest.resendAvailableAt.toISOString(),
-			}
-		}
-
 		if (latest && now < latest.resendAvailableAt) {
 			throw new ORPCError("TOO_MANY_REQUESTS", { message: "OTP resend is not available yet." })
 		}
 
 		const otp = generateOtp()
 		const expiresAt = nowPlus(OTP_TTL_MS)
-		const resendAvailableAt = expiresAt
+		const resendAvailableAt = nowPlus(OTP_RESEND_COOLDOWN_MS)
+
+		// Replace any prior active MFA OTP for this session so only the emailed code verifies.
+		await db
+			.delete(emailVerificationOtps)
+			.where(
+				and(
+					eq(emailVerificationOtps.userId, opts.userId),
+					eq(emailVerificationOtps.purpose, "login_mfa"),
+					eq(emailVerificationOtps.sessionId, opts.sessionId)
+				)
+			)
 
 		const [inserted] = await db
 			.insert(emailVerificationOtps)
@@ -137,7 +158,7 @@ export class EmailMfaService {
 				consumedAt: null,
 				lastSentAt: now,
 				resendAvailableAt,
-				sendCount: 1,
+				sendCount: (latest?.sendCount ?? 0) + 1,
 				requestIp: opts.requestIp,
 				purpose: "login_mfa",
 				sessionId: opts.sessionId,

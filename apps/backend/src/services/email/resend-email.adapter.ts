@@ -30,6 +30,9 @@ export class ResendEmailAdapter implements EmailAdapter {
 		const key = env.RESEND_API_KEY
 		if (!key) {
 			this.log.warn("RESEND_API_KEY missing; skipping transactional email")
+			if (env.NODE_ENV === "production") {
+				throw new Error("RESEND_API_KEY missing; cannot send transactional email")
+			}
 			return
 		}
 		const from = env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev"

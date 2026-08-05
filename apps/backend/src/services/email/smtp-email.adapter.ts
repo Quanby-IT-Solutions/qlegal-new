@@ -63,6 +63,9 @@ export class SmtpEmailAdapter implements EmailAdapter {
 	) {
 		if (!isSmtpEmailConfigured()) {
 			this.log.warn(`SMTP not configured; skipping email to ${to}`)
+			if (env.NODE_ENV === "production") {
+				throw new Error("SMTP not configured; cannot send email")
+			}
 			return
 		}
 

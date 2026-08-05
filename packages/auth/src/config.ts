@@ -57,10 +57,16 @@ const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "to
 
 function isMfaRequiredAuthPath(path?: string): boolean {
 	if (!path) return false
-	if (path === "/sign-in/email" || path === "/sign-up/email") return true
+	const normalized = path.split("?")[0] ?? path
+	if (normalized === "/sign-in/email" || normalized.endsWith("/sign-in/email")) return true
+	if (normalized === "/sign-up/email" || normalized.endsWith("/sign-up/email")) return true
 
 	// Social sign-in sessions are created during Better Auth's provider callback.
-	return path === "/callback/google" || path.startsWith("/callback/")
+	return (
+		normalized === "/callback/google" ||
+		normalized.startsWith("/callback/") ||
+		normalized.includes("/callback/")
+	)
 }
 
 function isPlaceholderValue(value: string): boolean {
@@ -187,6 +193,20 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		...(baseURL ? { baseURL } : {}),
 		basePath: AUTH_BASE_PATH,
 		secret: authEnv.BETTER_AUTH_SECRET,
+		session: {
+			additionalFields: {
+				mfaRequiredAt: {
+					type: "date",
+					required: false,
+					input: false,
+				},
+				mfaVerifiedAt: {
+					type: "date",
+					required: false,
+					input: false,
+				},
+			},
+		},
 		databaseHooks: {
 			user: {
 				create: {
@@ -210,8 +230,21 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 			session: {
 				create: {
-					after: async (session, context) => {
+					before: async (session, context) => {
 						if (!isMfaRequiredAuthPath(context?.path)) return
+						const now = new Date()
+						return {
+							data: {
+								...session,
+								mfaRequiredAt: now,
+								mfaVerifiedAt: null,
+							},
+						}
+					},
+					after: async (session, context) => {
+						// Fallback if additionalFields were stripped by the adapter.
+						if (!isMfaRequiredAuthPath(context?.path)) return
+						if (session.mfaRequiredAt) return
 						const now = new Date()
 						await db
 							.update(sessions)
