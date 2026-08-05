@@ -13,7 +13,13 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
-export async function loadEmailMfaStatus(): Promise<{ mfaVerified: boolean } | null> {
+export type EmailMfaStatus = {
+	mfaVerified: boolean
+	expiresAt?: string | null
+	resendAvailableAt?: string | null
+}
+
+export async function loadEmailMfaStatus(): Promise<EmailMfaStatus | null> {
 	const cookie = await getCookieHeader()
 	if (!cookie.trim()) return null
 
@@ -24,8 +30,18 @@ export async function loadEmailMfaStatus(): Promise<{ mfaVerified: boolean } | n
 	try {
 		const res = await fetch(url, { headers: { cookie }, cache: "no-store" })
 		if (!res.ok) return null
-		return (await res.json()) as { mfaVerified: boolean }
+		return (await res.json()) as EmailMfaStatus
 	} catch {
 		return null
 	}
+}
+
+/**
+ * App-facing session is only valid after email MFA succeeds.
+ * Better Auth may already have issued a cookie for the MFA step itself.
+ */
+export async function isEmailMfaComplete(): Promise<boolean> {
+	const mfa = await loadEmailMfaStatus()
+	// Fail closed for app session: unknown/unreachable MFA status ≠ signed in.
+	return mfa?.mfaVerified === true
 }
