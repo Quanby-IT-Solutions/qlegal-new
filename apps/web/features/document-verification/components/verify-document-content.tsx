@@ -2,6 +2,14 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
+import {
+	CheckmarkCircle02Icon,
+	File02Icon,
+	InformationCircleIcon,
+	Key01Icon,
+	Shield01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
@@ -91,57 +99,71 @@ export function VerifyDocumentContent() {
 	}
 
 	return (
-		<div className="mx-auto max-w-lg space-y-6">
-			<div className="space-y-2 text-center">
-				<h1 className="text-2xl font-semibold tracking-tight">Verify Notarized Document</h1>
-				<p className="text-muted-foreground text-sm">
-					Confirm that a notarized PDF from Quanby Legal is authentic and untampered using
-					DocOnChain DOC Verify.
+		<div className="mx-auto max-w-2xl space-y-6">
+			<div className="space-y-3 text-center">
+				<p className="text-primary bg-primary/10 inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold tracking-wide uppercase">
+					<HugeiconsIcon icon={Shield01Icon} className="size-3.5" strokeWidth={2} aria-hidden />
+					Public verification
 				</p>
-				<p className="text-muted-foreground text-xs">
-					The <strong>document code</strong> is assigned by DocOnChain when notarization completes.
-					Find it on the sealed PDF, in the QR, or in your{" "}
+				<h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Verify Notarized Document</h1>
+				<p className="text-muted-foreground text-base">
+					Check whether a notarized PDF from Quanby Legal is authentic and unchanged.
+				</p>
+				<p className="text-muted-foreground mx-auto max-w-xl text-sm">
+					Use the <strong>document code</strong> from the sealed PDF or QR. If you do not have the
+					code, you can upload the notarized PDF instead. You can also find the code in your{" "}
 					<a href="/registry" className="underline underline-offset-2">
 						Notarial Book
 					</a>{" "}
-					entry (expand a row). You can also upload the PDF without the code.
+					entry (expand a row).
 				</p>
-				<p className="text-muted-foreground text-xs">
+				<p className="text-muted-foreground text-sm">
 					<a href="/verify" className="underline underline-offset-2">
-						Verify an ENP certificate
+						Need to verify an ENP certificate?
 					</a>{" "}
-					instead
+					Use the certificate verifier.
 				</p>
 			</div>
 
-			<Card>
+			<Card className="border-border/80 rounded-2xl shadow-sm">
 				<CardHeader>
-					<CardTitle className="text-sm">Document verification</CardTitle>
-					<CardDescription className="text-xs">
+					<CardTitle className="text-lg">Document verification</CardTitle>
+					<CardDescription className="text-sm">
 						Upload the notarized PDF (max {MAX_PDF_MB}MB), or switch to document code if you have
 						the code from the sealed PDF or QR.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<Tabs value={tab} onValueChange={v => setTab(v as "code" | "upload")}>
-						<TabsList className="grid w-full grid-cols-2">
-							<TabsTrigger value="upload">Upload PDF</TabsTrigger>
-							<TabsTrigger value="code">Document code</TabsTrigger>
+						<TabsList className="bg-muted/70 grid h-12 w-full grid-cols-2 rounded-xl p-1">
+							<TabsTrigger value="upload" className="gap-2 rounded-lg text-sm">
+								<HugeiconsIcon icon={File02Icon} className="size-4" strokeWidth={2} aria-hidden />
+								Upload PDF
+							</TabsTrigger>
+							<TabsTrigger value="code" className="gap-2 rounded-lg text-sm">
+								<HugeiconsIcon icon={Key01Icon} className="size-4" strokeWidth={2} aria-hidden />
+								Document code
+							</TabsTrigger>
 						</TabsList>
 
 						<TabsContent value="upload" className="mt-4 space-y-3">
-							<div className="space-y-1.5">
+							<div className="space-y-2">
 								<Label htmlFor="pdf-file">Notarized PDF</Label>
-								<Input
-									id="pdf-file"
-									type="file"
-									accept="application/pdf,.pdf"
-									onChange={e => setFile(e.target.files?.[0] ?? null)}
-								/>
+								<div className="bg-muted/35 rounded-xl border border-dashed p-3">
+									<Input
+										id="pdf-file"
+										type="file"
+										accept="application/pdf,.pdf"
+										onChange={e => setFile(e.target.files?.[0] ?? null)}
+									/>
+									<p className="text-muted-foreground mt-2 text-xs">
+										PDF only, up to {MAX_PDF_MB}MB.
+									</p>
+								</div>
 							</div>
 							<Button
 								type="button"
-								className="w-full"
+								className="h-11 w-full"
 								disabled={loading}
 								onClick={() => void runVerify("upload")}
 							>
@@ -150,7 +172,7 @@ export function VerifyDocumentContent() {
 						</TabsContent>
 
 						<TabsContent value="code" className="mt-4 space-y-3">
-							<div className="space-y-1.5">
+							<div className="space-y-2">
 								<Label htmlFor="doc-code">Document code</Label>
 								<Input
 									id="doc-code"
@@ -159,8 +181,11 @@ export function VerifyDocumentContent() {
 									onChange={e => setCode(e.target.value)}
 									autoComplete="off"
 								/>
+								<p className="text-muted-foreground text-xs">
+									Use the code printed in the sealed PDF or embedded in the QR.
+								</p>
 							</div>
-							<div className="space-y-1.5">
+							<div className="space-y-2">
 								<Label htmlFor="act-number">Act number (optional)</Label>
 								<Input
 									id="act-number"
@@ -172,7 +197,7 @@ export function VerifyDocumentContent() {
 							</div>
 							<Button
 								type="button"
-								className="w-full"
+								className="h-11 w-full"
 								disabled={loading}
 								onClick={() => void runVerify("code")}
 							>
@@ -180,6 +205,18 @@ export function VerifyDocumentContent() {
 							</Button>
 						</TabsContent>
 					</Tabs>
+
+					<div className="bg-muted/35 mt-4 rounded-lg border px-3 py-2">
+						<p className="text-muted-foreground flex items-start gap-2 text-xs">
+							<HugeiconsIcon
+								icon={InformationCircleIcon}
+								className="mt-0.5 size-3.5 shrink-0"
+								strokeWidth={2}
+								aria-hidden
+							/>
+							Verification lookups are rate-limited per IP. If the code fails, retry using PDF upload.
+						</p>
+					</div>
 				</CardContent>
 			</Card>
 
@@ -192,9 +229,15 @@ export function VerifyDocumentContent() {
 
 			{result ? (
 				result.isValid ? (
-					<Card>
+					<Card className="rounded-2xl border-emerald-200/70 shadow-sm">
 						<CardHeader>
-							<CardTitle className="flex items-center gap-2 text-sm">
+							<CardTitle className="flex items-center gap-2 text-base">
+								<HugeiconsIcon
+									icon={CheckmarkCircle02Icon}
+									className="size-5 text-emerald-600"
+									strokeWidth={2}
+									aria-hidden
+								/>
 								Document verified
 								<Badge>Authentic</Badge>
 							</CardTitle>
