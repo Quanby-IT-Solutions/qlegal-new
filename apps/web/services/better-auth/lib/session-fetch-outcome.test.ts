@@ -8,7 +8,14 @@ import {
 
 const sessionUser = {
 	session: { id: "s1", token: "t1", userId: "u1", expiresAt: new Date() },
-	user: { id: "u1", email: "a@b.com", name: "A", emailVerified: true, createdAt: new Date(), updatedAt: new Date() },
+	user: {
+		id: "u1",
+		email: "a@b.com",
+		name: "A",
+		emailVerified: true,
+		createdAt: new Date(),
+		updatedAt: new Date(),
+	},
 }
 
 describe("classifySessionHttpResponse", () => {

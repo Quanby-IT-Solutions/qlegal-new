@@ -11,7 +11,12 @@ import {
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
 import { Button } from "@/core/components/ui/button"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 
 const categories = [
@@ -281,9 +286,7 @@ export function FAQ() {
 											</Button>
 										}
 									/>
-									<TooltipContent>
-										Show {category} answers
-									</TooltipContent>
+									<TooltipContent>Show {category} answers</TooltipContent>
 								</Tooltip>
 							))}
 							<Tooltip>
@@ -294,7 +297,11 @@ export function FAQ() {
 											className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-full border"
 											aria-label="How FAQ filters work"
 										>
-											<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
+											<HugeiconsIcon
+												icon={HelpCircleFreeIcons}
+												className="size-4"
+												strokeWidth={2}
+											/>
 										</button>
 									}
 								/>

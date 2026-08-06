@@ -6,9 +6,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { Spinner } from "@/core/components/ui/spinner"
 import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
+import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
-import { destroyQlegalSocket } from "@/services/ws/ws-client"
 
 const RECOVERY_MAX_FAILURES = 12
 

@@ -3,9 +3,9 @@
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { authClient } from "@/services/better-auth/auth-client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 
 /**
  * Centralized query keys for session-related queries.

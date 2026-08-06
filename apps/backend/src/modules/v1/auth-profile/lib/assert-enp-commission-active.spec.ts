@@ -119,11 +119,7 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 	})
 
 	it("blocks with pending-hearing messaging when hearing is scheduled and not granted", async () => {
-		mockSelectSequence([
-			[createCommissionRow()],
-			[],
-			[{ status: "hearing_scheduled" }],
-		])
+		mockSelectSequence([[createCommissionRow()], [], [{ status: "hearing_scheduled" }]])
 
 		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
 		expect(result).toEqual({

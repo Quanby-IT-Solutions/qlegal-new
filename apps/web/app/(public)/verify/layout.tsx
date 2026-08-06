@@ -1,8 +1,8 @@
+import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Footer } from "@/features/home/footer"
 import { Navbar, type NavbarItem } from "@/features/home/navbar"
-import { getSession } from "@/services/better-auth/auth-server"
 
 const verifyNavItems: NavbarItem[] = [
 	{ label: "Home", href: "/" },
@@ -29,9 +29,7 @@ export default async function VerifyLayout({
 				items={verifyNavItems}
 			/>
 			<main className="pt-20 pb-12 sm:pb-14 lg:pb-16">
-				<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-					{children}
-				</div>
+				<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">{children}</div>
 			</main>
 			<Footer />
 		</div>

@@ -72,7 +72,7 @@ export function Hero({
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="relative z-20 mx-auto max-w-xl text-center lg:mx-0 lg:-translate-y-10 lg:max-w-none lg:pr-2 lg:text-left"
+					className="relative z-20 mx-auto max-w-xl text-center lg:mx-0 lg:max-w-none lg:-translate-y-10 lg:pr-2 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">

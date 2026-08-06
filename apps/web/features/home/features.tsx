@@ -93,7 +93,6 @@ export function Features() {
 						</MotionEffect>
 					))}
 				</div>
-
 			</div>
 		</section>
 	)

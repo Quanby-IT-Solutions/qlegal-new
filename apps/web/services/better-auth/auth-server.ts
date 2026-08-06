@@ -7,8 +7,8 @@ import { getCookieHeader } from "@/core/lib/cookie-utils"
 import { getServerAuthUrl } from "@/core/lib/server-utils"
 import {
 	classifySessionHttpResponse,
-	type SessionFetchOutcome,
 	unreachableSessionOutcome,
+	type SessionFetchOutcome,
 } from "@/services/better-auth/lib/session-fetch-outcome"
 
 const SESSION_RETRY_ATTEMPTS = 10

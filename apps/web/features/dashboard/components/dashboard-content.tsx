@@ -64,8 +64,8 @@ import {
 	EnpActivityBento,
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
-import { IdentityVerificationBanner } from "@/features/dashboard/components/identity-verification-banner"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import { IdentityVerificationBanner } from "@/features/dashboard/components/identity-verification-banner"
 // import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
