@@ -12,7 +12,7 @@ export function sanitizePhoneInput(value: string): string {
 	return hasPlus ? `+${withoutExtraPlus}` : withoutExtraPlus
 }
 
-/** Optional phone: empty is valid; otherwise 10–15 digits with allowed formatting. */
+/** Optional phone: empty is valid; otherwise 10-15 digits with allowed formatting. */
 export function isValidPhoneInput(value: string): boolean {
 	const trimmed = value.trim()
 	if (!trimmed) return true

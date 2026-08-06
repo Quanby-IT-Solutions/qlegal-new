@@ -15,6 +15,7 @@ import { Label } from "@/core/components/ui/label"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Textarea } from "@/core/components/ui/textarea"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
@@ -89,6 +90,32 @@ type ProfileFormState = {
 }
 
 type ProfileSkeletonVariant = "principal" | "enp"
+
+const PERSONAL_FIELDS: Array<keyof ProfileFormState> = [
+	"firstName",
+	"middleName",
+	"lastName",
+	"email",
+	"phone",
+	"residentialAddress",
+]
+
+const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
+	"rollNumber",
+	"rollDate",
+	"npn",
+	"commissionExpiry",
+	"ptrNumber",
+	"ptrLocation",
+	"ptrDate",
+	"ibpNumber",
+	"ibpDate",
+	"mclePeriod",
+	"mcleNumber",
+	"mcleDate",
+	"officeAddress",
+	"commissionArea",
+]
 
 function emptyProfileForm(): ProfileFormState {
 	return {
@@ -217,9 +244,14 @@ export function ProfilePageContent({
 	const updateProfile = useUpdateAuthProfileMutation()
 	const profile = profileData as UserProfile | undefined
 	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
+	const [savedFormSnapshot, setSavedFormSnapshot] = React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
 	const notarialFieldErrors = React.useMemo(() => getNotarialFormFieldErrors(form), [form])
 	const notarialFormHasErrors = Object.keys(notarialFieldErrors).length > 0
+	const personalPhoneError = React.useMemo(() => {
+		if (isValidPhoneInput(form.phone)) return null
+		return "Enter a valid phone number using digits only (optional + and spaces/dashes, 10-15 digits)."
+	}, [form.phone])
 
 	const scrollToProfileSection = React.useCallback((targetId: string) => {
 		requestAnimationFrame(() => {
@@ -257,26 +289,55 @@ export function ProfilePageContent({
 		setForm(prev => ({ ...prev, [field]: value }))
 	}
 
+	function resetFields(fields: Array<keyof ProfileFormState>) {
+		setForm(previous => {
+			const next = { ...previous }
+			for (const field of fields) {
+				next[field] = savedFormSnapshot[field]
+			}
+			return next
+		})
+	}
+
 	React.useEffect(() => {
 		if (!profile) return
-		setForm(profileToForm(profile))
+		const nextForm = profileToForm(profile)
+		setForm(nextForm)
+		setSavedFormSnapshot(nextForm)
 	}, [profile])
 
-	const savePersonal = () => {
+	const savePersonal = async (): Promise<boolean> => {
 		const name = [form.firstName, form.middleName, form.lastName].filter(Boolean).join(" ").trim()
 		if (!name) {
 			toast.error("Enter at least a first and last name.")
-			return
+			return false
+		}
+		if (!isValidPhoneInput(form.phone)) {
+			toast.error("Enter a valid phone number before saving personal information.")
+			return false
 		}
 		const showAddress = profile?.role === "client" || profile?.role === "enp"
-		void updateProfile
-			.mutateAsync({
+		try {
+			await updateProfile.mutateAsync({
 				name,
 				phone: form.phone.trim() || undefined,
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() || undefined } : {}),
 			})
-			.then(() => toast.success("Personal information saved"))
-			.catch(() => toast.error("Could not save personal information"))
+			setSavedFormSnapshot(previous => ({
+				...previous,
+				firstName: form.firstName,
+				middleName: form.middleName,
+				lastName: form.lastName,
+				email: form.email,
+				phone: form.phone.trim(),
+				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
+			}))
+			toast.success("Personal information saved")
+			return true
+		} catch {
+			toast.error("Could not save personal information")
+			return false
+		}
 	}
 
 	const saveNotarial = async (): Promise<boolean> => {
@@ -303,6 +364,23 @@ export function ProfilePageContent({
 				officeAddress: form.officeAddress.trim() || undefined,
 				commissionArea: form.commissionArea.trim() || undefined,
 			})
+			setSavedFormSnapshot(previous => ({
+				...previous,
+				rollNumber: form.rollNumber.trim(),
+				rollDate: form.rollDate.trim(),
+				npn: form.npn.trim(),
+				commissionExpiry: form.commissionExpiry.trim(),
+				ptrNumber: form.ptrNumber.trim(),
+				ptrLocation: form.ptrLocation.trim(),
+				ptrDate: form.ptrDate.trim(),
+				ibpNumber: form.ibpNumber.trim(),
+				ibpDate: form.ibpDate.trim(),
+				mclePeriod: form.mclePeriod.trim(),
+				mcleNumber: form.mcleNumber.trim(),
+				mcleDate: form.mcleDate.trim(),
+				officeAddress: form.officeAddress.trim(),
+				commissionArea: form.commissionArea.trim(),
+			}))
 			toast.success("Notarial credentials saved")
 			return true
 		} catch {
@@ -386,7 +464,11 @@ export function ProfilePageContent({
 
 			{/* Personal information */}
 			<div id={tourAnchors.profilePersonal} className="scroll-mt-24">
-				<EditableCard title="Personal Information" onSave={savePersonal}>
+				<EditableCard
+					title="Personal Information"
+					onSave={savePersonal}
+					onCancel={() => resetFields(PERSONAL_FIELDS)}
+				>
 					{editing =>
 						editing ? (
 							<div className="grid gap-4 sm:grid-cols-3">
@@ -427,9 +509,21 @@ export function ProfilePageContent({
 									<Label htmlFor="p-phone">Phone</Label>
 									<Input
 										id="p-phone"
+										type="tel"
+										inputMode="tel"
 										value={form.phone}
-										onChange={e => update("phone", e.target.value)}
+										maxLength={32}
+										onChange={e => update("phone", sanitizePhoneInput(e.target.value))}
+										pattern="^\+?[\d\s\-()]*$"
+										title="Use numbers only. Optional + and spaces or dashes are allowed."
+										aria-invalid={personalPhoneError ? true : undefined}
+										aria-describedby={personalPhoneError ? "p-phone-error" : undefined}
 									/>
+									{personalPhoneError ? (
+										<p id="p-phone-error" className="text-destructive text-xs">
+											{personalPhoneError}
+										</p>
+									) : null}
 								</div>
 								{showPersonalAddress ? (
 									<div className="space-y-1.5 sm:col-span-3">
@@ -469,6 +563,7 @@ export function ProfilePageContent({
 						<EditableCard
 							title="Notarial Credentials"
 							onSave={saveNotarial}
+							onCancel={() => resetFields(NOTARIAL_FIELDS)}
 							saveDisabled={notarialFormHasErrors}
 							editing={notarialEditing}
 							onEditingChange={setNotarialEditing}

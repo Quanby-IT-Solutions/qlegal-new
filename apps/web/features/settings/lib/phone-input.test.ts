@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { isValidPhoneInput, sanitizePhoneInput } from "./phone-input"
+import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 
 describe("sanitizePhoneInput", () => {
 	it("strips letters and keeps phone formatting", () => {
