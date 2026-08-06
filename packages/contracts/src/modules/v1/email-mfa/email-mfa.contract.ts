@@ -1,8 +1,10 @@
 import { oc } from "@orpc/contract"
 
 import {
+	EmailMfaPreferenceSchema,
 	EmailMfaStatusSchema,
 	RequestEmailMfaOtpResultSchema,
+	SetEmailMfaPreferenceSchema,
 	VerifyEmailMfaOtpInputSchema,
 	VerifyEmailMfaOtpResultSchema,
 } from "./email-mfa.schema.js"
@@ -35,4 +37,23 @@ export const emailMfaContract = {
 		})
 		.input(VerifyEmailMfaOtpInputSchema)
 		.output(VerifyEmailMfaOtpResultSchema),
+
+	getPreference: oc
+		.route({
+			method: "GET",
+			path: "/email/mfa/preference",
+			summary: "Get the current user's email MFA preference",
+			tags: ["Email MFA"],
+		})
+		.output(EmailMfaPreferenceSchema),
+
+	setPreference: oc
+		.route({
+			method: "POST",
+			path: "/email/mfa/preference",
+			summary: "Toggle the current user's email MFA preference",
+			tags: ["Email MFA"],
+		})
+		.input(SetEmailMfaPreferenceSchema)
+		.output(EmailMfaPreferenceSchema),
 }

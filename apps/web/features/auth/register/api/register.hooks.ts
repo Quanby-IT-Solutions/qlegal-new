@@ -3,8 +3,6 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
-
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
@@ -40,14 +38,12 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			} catch {
 				// Best-effort; the layout gate will catch any users who slip through.
 			}
-			if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
-				// Fire-and-forget: request OTP after registration so the email arrives quickly.
-				try {
-					// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
-					await (orpcClient as any).emailMfa.requestOtp()
-				} catch {
-					// Ignore (e.g. rate limit) — the verify page can request when needed.
-				}
+			// Fire-and-forget: request OTP after registration (no-op when MFA is off).
+			try {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
+				await (orpcClient as any).emailMfa.requestOtp()
+			} catch {
+				// Ignore (e.g. rate limit) — the verify page can request when needed.
 			}
 			await navigateToMfa(router, postAuthRedirectPath)
 		},
