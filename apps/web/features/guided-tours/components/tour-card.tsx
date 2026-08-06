@@ -15,6 +15,10 @@ export function TourCard({
 	skipTour,
 }: CardComponentProps) {
 	const { currentTour } = useNextStep()
+	if (!step) {
+		return null
+	}
+
 	const isFirst = currentStep === 0
 	const isLast = currentStep === totalSteps - 1
 	const tourId = currentTour ?? ""
