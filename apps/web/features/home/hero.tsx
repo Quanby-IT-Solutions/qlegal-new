@@ -1,7 +1,6 @@
 "use client"
 
 import type { Route } from "next"
-import Image from "next/image"
 import Link from "next/link"
 import {
 	Certificate01Icon,
@@ -101,57 +100,20 @@ export function Hero({
 								</p>
 							</div>
 						</div>
-					) : (
-						<a
-							href="https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"
-							target="_blank"
-							rel="noopener noreferrer"
-							className="bg-background/80 hover:border-primary/40 mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border py-2.5 pr-4 pl-2.5 text-sm font-medium shadow-sm backdrop-blur transition-colors sm:text-base"
-						>
-							<span className="flex shrink-0 items-center gap-1.5">
-								<Image
-									src="/partners/sc-ens-seal.png?v=4"
-									alt="Supreme Court Electronic Notary Services seal"
-									width={44}
-									height={44}
-									className="size-11 object-contain"
-									priority
-									unoptimized
-								/>
-								<Image
-									src="/partners/sc-seal.png?v=4"
-									alt="Supreme Court of the Philippines seal"
-									width={44}
-									height={44}
-									className="size-11 object-contain"
-									priority
-									unoptimized
-								/>
-							</span>
-							<span className="text-left leading-snug">Supreme Court accredited ENF</span>
-						</a>
-					)}
+					) : null}
 
-					<h1 className="text-5xl leading-none font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">
-						<span className="bg-linear-to-r from-[var(--brand-navy)] to-[var(--brand-royal)] bg-clip-text text-transparent dark:from-[var(--brand-royal-soft)] dark:to-white">
-							Notario
-						</span>
-						<span className="text-[var(--brand-red)]">PH</span>
+					<h1 className="text-4xl leading-[1.08] font-bold tracking-tight text-[var(--brand-navy)] sm:text-5xl lg:text-5xl xl:text-6xl dark:text-white">
+						Making Notarization Simple, Secure, and Trusted.
 					</h1>
-					<p className="text-foreground mt-4 text-xl font-medium tracking-tight sm:text-2xl lg:text-2xl xl:text-3xl">
-						Electronic notarization for the Philippines
-					</p>
 
 					<p className="text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
-						Online appointments, document signing, notarial registers, and compliance workflows —
-						built for ENPs and the people they serve.
+						NotarioPH by QLegal brings the authority of notarial services online—safe, legally
+						valid, and accessible anywhere in the Philippines.
 					</p>
 
-					<div className="mt-5 flex justify-center lg:justify-start">
-						<PoweredByQuanby />
-					</div>
+					<PoweredByQuanby className="mt-6 justify-center lg:justify-start" />
 
-					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
+					<div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}

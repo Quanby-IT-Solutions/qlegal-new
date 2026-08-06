@@ -1,84 +1,45 @@
 "use client"
 
-import {
-	Briefcase01Icon,
-	Mail01Icon,
-	MapsIcon,
-	Message01FreeIcons,
-	Video01Icon,
-} from "@hugeicons/core-free-icons"
+import { MapsIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
-const channelCards = [
-	{
-		icon: Mail01Icon,
-		label: "Email",
-		primary: "inquiries@quanbyit.com",
-		secondary: "Product demos, support, proposals, and partnership inquiries.",
-		href: "mailto:inquiries@quanbyit.com",
-	},
-	{
-		icon: Video01Icon,
-		label: "YouTube",
-		primary: "@QuanbySolutions",
-		secondary: "Watch product videos, demos, and official Quanby updates.",
-		href: "https://www.youtube.com/@QuanbySolutions",
-	},
-	{
-		icon: Message01FreeIcons,
-		label: "Facebook",
-		primary: "Quanby Solutions Inc.",
-		secondary: "Message the team and follow official announcements.",
-		href: "https://www.facebook.com/quanbysolutions",
-	},
-	{
-		icon: Briefcase01Icon,
-		label: "LinkedIn",
-		primary: "Quanby Solutions Inc.",
-		secondary: "Company updates, partnerships, and professional announcements.",
-		href: "https://www.linkedin.com/company/quanby-solutions-inc",
-	},
-] as const
+const MAIN_PHONE_DISPLAY = "+632 8696-0687"
+const MAIN_PHONE_HREF = "tel:+63286960687"
 
 const officeCards = [
 	{
 		icon: MapsIcon,
-		label: "Metro Manila",
-		primary: "+63 917 178 1290",
-		secondary:
-			"7F The Camden Place, 2692 Dominga Street, Malate, Manila, 1004 Metro Manila, Philippines",
-		href: "tel:+639171781290",
+		label: "Main office",
+		primary: "19F & 15/F Strata 2000, F. Ortigas Jr. Road, Ortigas Center, Pasig City, 1605 Philippines",
+		secondary: "Phone: +632 8696-0687 | +632 8696-0988",
+		href: MAIN_PHONE_HREF,
 	},
 	{
 		icon: MapsIcon,
-		label: "Quezon City",
-		primary: "+63 917 178 1391",
-		secondary:
-			"Karlmed Bldg GF, 46 Sct. Madriñan St, Diliman, Quezon City, 1103 Metro Manila, Philippines",
-		href: "tel:+639171781391",
+		label: "Visayas office (Iloilo)",
+		primary: "G/F Gorriceta Building, #10 Guanco Street, Iloilo City, 5000 Philippines",
+		secondary: "Phone: +6333 337 2401",
+		href: "tel:+63333372401",
 	},
 	{
 		icon: MapsIcon,
-		label: "Legazpi",
-		primary: "+63 52 201 1127",
-		secondary: "4F DOSC Bldg, Landco Kapantawan, Legazpi City, 4500 Albay, Philippines",
-		href: "tel:+63522011127",
-	},
-	{
-		icon: MapsIcon,
-		label: "Las Vegas",
-		primary: "+1 775 242 4442",
-		secondary: "732 S 6th St. Ste R, Las Vegas, NV 89101 USA",
-		href: "tel:+17752424442",
+		label: "Mindanao office (Davao)",
+		primary: "Viking Street, Doña Vicente Village, Davao City, 8000 Philippines",
+		secondary: "Find us in Davao City",
+		href: "https://maps.google.com/?q=Viking+Street+Do%C3%B1a+Vicente+Village+Davao+City",
 	},
 ] as const
 
-type ContactCard = (typeof channelCards)[number] | (typeof officeCards)[number]
-
-function ContactCardLink({ card, index }: { card: ContactCard; index: number }) {
+function ContactCardLink({
+	card,
+	index,
+}: {
+	card: (typeof officeCards)[number]
+	index: number
+}) {
 	const external = card.href.startsWith("http")
 
 	return (
@@ -120,29 +81,6 @@ function ContactCardLink({ card, index }: { card: ContactCard; index: number }) 
 	)
 }
 
-function ContactCardGrid({
-	title,
-	cards,
-	startIndex = 0,
-}: {
-	title: string
-	cards: readonly ContactCard[]
-	startIndex?: number
-}) {
-	return (
-		<div className="mt-12">
-			<p className="text-muted-foreground mb-4 text-xs font-semibold tracking-[0.16em] uppercase">
-				{title}
-			</p>
-			<div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:gap-5">
-				{cards.map((card, index) => (
-					<ContactCardLink key={card.label} card={card} index={startIndex + index} />
-				))}
-			</div>
-		</div>
-	)
-}
-
 export function ContactUs() {
 	return (
 		<section id="contact" className="relative overflow-hidden py-20 lg:py-28">
@@ -159,16 +97,29 @@ export function ContactUs() {
 						Contact us
 					</p>
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
-						Questions about NotarioPH?
+						Contact Gorriceta Offices
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg leading-relaxed">
-						Reach Quanby Solutions for demos, support, partnerships, or office inquiries. We
-						typically respond within one business day.
+						Call us today, leave a message, email or find your nearest office below.
 					</p>
+					<a
+						href={MAIN_PHONE_HREF}
+						className="text-primary mt-4 inline-block text-xl font-bold tracking-tight hover:underline"
+					>
+						{MAIN_PHONE_DISPLAY}
+					</a>
 				</MotionEffect>
 
-				<ContactCardGrid title="Reach the team" cards={channelCards} />
-				<ContactCardGrid title="Offices" cards={officeCards} startIndex={channelCards.length} />
+				<div className="mt-12">
+					<p className="text-muted-foreground mb-4 text-xs font-semibold tracking-[0.16em] uppercase">
+						Contact and location
+					</p>
+					<div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+						{officeCards.map((card, index) => (
+							<ContactCardLink key={card.label} card={card} index={index} />
+						))}
+					</div>
+				</div>
 			</div>
 		</section>
 	)

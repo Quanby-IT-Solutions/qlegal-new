@@ -36,7 +36,7 @@ const footerGroups = [
 	{
 		label: "Contact",
 		items: [
-			{ title: "inquiries@quanbyit.com", href: "mailto:inquiries@quanbyit.com" },
+			{ title: "+632 8696-0687", href: "tel:+63286960687" },
 			{ title: "Contact section", href: "/#contact" },
 		],
 	},

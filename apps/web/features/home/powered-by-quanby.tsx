@@ -2,10 +2,10 @@ import Image from "next/image"
 
 import { cn } from "@/core/lib/utils"
 
-const QUANBY_SITE = "https://quanbyit.com"
+const QUANBY_SITE = "https://quanbylegal.com"
 
 /**
- * Compact “Powered by Quanby Solutions Inc.” attribution with company mark.
+ * Compact “Powered by Quanby Legal” attribution with company mark.
  */
 export function PoweredByQuanby({
 	className,
@@ -29,15 +29,15 @@ export function PoweredByQuanby({
 			)}
 		>
 			<Image
-				src="/partners/quanby-logo.png?v=2"
+				src="/partners/quanby-legal-logo.png"
 				alt=""
-				width={22}
-				height={22}
+				width={24}
+				height={24}
 				unoptimized
 				className="size-5.5 shrink-0 object-contain sm:size-6"
 			/>
 			<span className="text-[11px] leading-none tracking-wide sm:text-xs">
-				powered by <span className="font-medium">Quanby Solutions Inc.</span>
+				Powered by <span className="font-medium">Quanby Legal</span>
 			</span>
 		</a>
 	)
