@@ -3,13 +3,12 @@ import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
 import { emailVerificationOtps, sessions, users } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
 
 const OTP_TTL_MS = 5 * 60_000
 
