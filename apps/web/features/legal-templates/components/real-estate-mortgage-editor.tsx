@@ -1,6 +1,5 @@
-"use client"
-
 import * as React from "react"
+import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -290,8 +289,8 @@ export function RealEstateMortgageEditor({ onBack }: { onBack: () => void }) {
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
+			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
+				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-80">
 					<div className="space-y-3">
 						<div className="font-semibold">Mortgagor Details</div>
 						<Field
@@ -517,13 +516,10 @@ export function RealEstateMortgageEditor({ onBack }: { onBack: () => void }) {
 					</div>
 				</div>
 
-				<div className="flex-1 overflow-y-auto border-l">
-					<div
-						className="inline-block origin-top-left bg-gray-100 p-4"
-						style={{ transform: "scale(0.68)", transformOrigin: "top left", marginRight: "-32%" }}
-					>
+				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto lg:border-l">
+					<ScaledDocumentPreviewFrame>
 						<DocumentPreview data={data} />
-					</div>
+					</ScaledDocumentPreviewFrame>
 				</div>
 			</div>
 		</div>

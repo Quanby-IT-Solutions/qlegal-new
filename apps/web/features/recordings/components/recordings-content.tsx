@@ -11,7 +11,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
-} from "@/features/appointments/api/meeting.hooks"
+} from "@/features/recordings/api/recordings.hooks"
 import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
 import { env } from "@/env"
 

@@ -10,7 +10,6 @@ import { NavigationLayoutProvider } from "@/features/navigation/context/navigati
 import { env } from "@/env"
 
 import "@/core/styles/globals.css"
-import "@livekit/components-styles"
 import "@/services/orpc/orpc-server"
 
 const figtree = Figtree({ subsets: ["latin"], variable: "--font-sans" })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { compareCalendarYmd, isCalendarYmd } from "./schemas.js"
+import { compareCalendarYmd, isCalendarYmd, OptionalPhoneSchema } from "./schemas.js"
 
 describe("isCalendarYmd", () => {
 	it("accepts real calendar dates", () => {
@@ -30,5 +30,20 @@ describe("compareCalendarYmd", () => {
 		expect(compareCalendarYmd("2026-01-01", "2026-01-02")).toBeLessThan(0)
 		expect(compareCalendarYmd("2026-12-31", "2026-01-01")).toBeGreaterThan(0)
 		expect(compareCalendarYmd("2026-07-22", "2026-07-22")).toBe(0)
+	})
+})
+
+describe("OptionalPhoneSchema", () => {
+	it("accepts empty and formatted phone numbers", () => {
+		expect(OptionalPhoneSchema.safeParse("").success).toBe(true)
+		expect(OptionalPhoneSchema.safeParse("+63 917 123 4567").success).toBe(true)
+		expect(OptionalPhoneSchema.safeParse("09171234567").success).toBe(true)
+		expect(OptionalPhoneSchema.safeParse("+639171234567").success).toBe(true)
+	})
+
+	it("rejects letters and too-short numbers", () => {
+		expect(OptionalPhoneSchema.safeParse("call-me-now").success).toBe(false)
+		expect(OptionalPhoneSchema.safeParse("0917ABC4567").success).toBe(false)
+		expect(OptionalPhoneSchema.safeParse("12345").success).toBe(false)
 	})
 })

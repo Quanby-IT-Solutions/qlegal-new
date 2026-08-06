@@ -214,6 +214,7 @@ export {
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
 	isCalendarYmd,
+	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,

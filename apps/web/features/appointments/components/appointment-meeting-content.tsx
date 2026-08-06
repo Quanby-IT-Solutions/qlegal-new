@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
+import "@livekit/components-styles"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 

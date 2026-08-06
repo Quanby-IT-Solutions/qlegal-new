@@ -98,9 +98,9 @@ export function Hero({
 
 					<h1 className="text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-5xl xl:text-6xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							24/7 electronic notarization
+							24/7 Electronic Notarization
 						</span>{" "}
-						— anywhere in the Philippines
+						— Anywhere in the Philippines
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
@@ -181,16 +181,16 @@ export function Hero({
 
 				{/* Right column reserves space; stack scales down on smaller desktops */}
 				<div
-					className="relative hidden h-[min(72vh,720px)] min-h-[420px] w-full lg:block"
+					className="relative hidden h-[min(78vh,780px)] min-h-[460px] w-full lg:block"
 					aria-hidden
 				>
 					<motion.div
 						initial={{ opacity: 0, scale: 0.94 }}
 						animate={{ opacity: 1, scale: 1 }}
 						transition={{ duration: 0.7, delay: 0.1 }}
-						className="absolute top-0 right-0 origin-top-right scale-[0.58] xl:scale-[0.75] 2xl:scale-[0.92]"
+						className="absolute top-0 right-0 origin-top-right scale-[0.68] xl:scale-[0.86] 2xl:scale-[1.02]"
 					>
-						<div className="translate-x-[6%] pt-[5.5rem] xl:pt-[6.5rem]">
+						<div className="translate-x-[8%] pt-16 xl:translate-x-[10%] xl:pt-20">
 							<CardSwap
 								width={860}
 								height={620}

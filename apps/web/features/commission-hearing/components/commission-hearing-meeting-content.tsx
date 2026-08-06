@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
+import "@livekit/components-styles"
 import { toast } from "sonner"
 
 import type { CommissionHearingChatMessage, CommissionHearingJoinToken } from "@repo/contracts"

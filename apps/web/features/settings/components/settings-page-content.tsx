@@ -42,6 +42,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { NavigationLayoutSwitcher } from "@/features/navigation/components/navigation-layout-switcher"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+import { isValidPhoneInput, sanitizePhoneInput } from "@/features/settings/lib/phone-input"
 import {
 	useChangePasswordMutation,
 	useEmailMfaPreferenceQuery,
@@ -87,10 +88,6 @@ const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
 	namePrefix: "settings-prefix",
 }
 
-function normalizePhoneInput(value: string) {
-	return value.replace(/\D+/g, "")
-}
-
 function getAccountFieldErrorId(field: SettingsAccountField) {
 	return `${ACCOUNT_FIELD_IDS[field]}-error`
 }
@@ -98,18 +95,14 @@ function getAccountFieldErrorId(field: SettingsAccountField) {
 function validateAccountForm({ name, phone }: { name: string; phone: string }) {
 	const errors: SettingsAccountErrors = {}
 	const trimmedName = name.trim()
-	const normalizedPhone = normalizePhoneInput(phone)
 
 	if (!trimmedName) {
 		errors.name = "Name is required."
 	}
 
-	if (phone.trim() && normalizedPhone.length < 7) {
-		errors.phone = "Enter a valid phone number with at least 7 digits."
-	}
-
-	if (normalizedPhone.length > 15) {
-		errors.phone = "Phone number must be 15 digits or fewer."
+	if (!isValidPhoneInput(phone)) {
+		errors.phone =
+			"Enter a valid phone number using digits only (optional + and spaces/dashes, 10–15 digits)."
 	}
 
 	return errors
@@ -246,7 +239,7 @@ export function SettingsPageContent() {
 	React.useEffect(() => {
 		if (!profile) return
 		setName(profile.name)
-		setPhone(normalizePhoneInput(profile.phone ?? ""))
+		setPhone(sanitizePhoneInput(profile.phone ?? ""))
 		setOrganization(profile.organization ?? "")
 		setPosition(profile.position ?? "")
 		setNamePrefix(profile.namePrefix ?? "")
@@ -294,7 +287,7 @@ export function SettingsPageContent() {
 		try {
 			await updateProfile.mutateAsync({
 				name: name.trim(),
-				phone: normalizePhoneInput(phone) || undefined,
+				phone: phone.trim() || undefined,
 				...(profile?.role === "client"
 					? {
 							organization: organization.trim() || undefined,
@@ -424,20 +417,23 @@ export function SettingsPageContent() {
 									<Input
 										id="settings-phone"
 										type="tel"
-										inputMode="numeric"
-										pattern="[0-9]*"
+										inputMode="tel"
+										autoComplete="tel"
 										value={phone}
-										maxLength={15}
+										maxLength={32}
 										onChange={e => {
-											setPhone(normalizePhoneInput(e.target.value))
+											setPhone(sanitizePhoneInput(e.target.value))
 											clearAccountError("phone")
 										}}
-										autoComplete="tel"
-										placeholder="09171234567"
+										placeholder="+63 9XX XXX XXXX"
+										pattern="^\+?[\d\s\-()]*$"
+										title="Use numbers only. Optional + and spaces or dashes are allowed."
 										aria-invalid={accountErrors.phone ? true : undefined}
 										aria-describedby={accountErrors.phone ? getAccountFieldErrorId("phone") : undefined}
 									/>
-									<p className="text-muted-foreground text-xs">Digits only. Spaces and symbols are removed automatically.</p>
+									<p className="text-muted-foreground text-xs">
+										Numbers only. Optional + and spaces or dashes are allowed.
+									</p>
 									{accountErrors.phone ? (
 										<p id={getAccountFieldErrorId("phone")} className="text-destructive text-xs">
 											{accountErrors.phone}
