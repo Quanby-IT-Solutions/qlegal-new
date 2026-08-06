@@ -1,6 +1,3 @@
-import type { Route } from "next"
-import Link from "next/link"
-
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Footer } from "@/features/home/footer"
@@ -33,12 +30,6 @@ export default async function VerifyLayout({
 			/>
 			<main className="pt-20 pb-12 sm:pb-14 lg:pb-16">
 				<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-					<Link
-						href={"/" as Route}
-						className="text-muted-foreground hover:text-foreground inline-flex text-sm font-medium underline-offset-4 hover:underline"
-					>
-						Back to home
-					</Link>
 					{children}
 				</div>
 			</main>
