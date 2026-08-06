@@ -1,11 +1,13 @@
+"use client"
+
 import * as React from "react"
-import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportPetitionForVoluntaryConfinementTreatment } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultPetitionForVoluntaryConfinementTreatment,
@@ -265,7 +267,7 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 	const [saved, setSaved] = React.useState(false)
 
 	const set = (key: PetitionFieldKey) => (value: string) =>
-		setData(prev => ({ ...prev, [key]: value }))
+		setData(prev => ({ ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }))
 
 	const handleSave = () => {
 		localStorage.setItem(DRAFT_KEY, JSON.stringify(data))
@@ -296,8 +298,8 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 					{exporting ? "Generating PDF…" : "Export PDF"}
 				</Button>
 			</div>
-			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-105">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-105 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
 						<Field label="RTC Branch" id="branch" value={data.branch} onChange={set("branch")} />
 						<Field label="SP No." id="spNo" value={data.spNo} onChange={set("spNo")} />
@@ -404,7 +406,7 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 							label="Verification Legal Age"
 							id="verificationLegalAge"
 							value={data.verificationLegalAge}
-							onChange={set("verificationLegalAge")}
+							onChange={value => set("verificationLegalAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Subscribed Day"
@@ -445,14 +447,24 @@ export function PetitionForVoluntaryConfinementTreatmentEditor({ onBack }: { onB
 						/>
 					</div>
 				</div>
-				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
-					<ScaledDocumentPreviewFrame>
-						<DocumentPreview data={data} />
-					</ScaledDocumentPreviewFrame>
+					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.62)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-80%",
+							}}
+						>
+							<DocumentPreview data={data} />
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>

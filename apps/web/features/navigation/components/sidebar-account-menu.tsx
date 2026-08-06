@@ -177,7 +177,7 @@ export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuPr
 						</AvatarFallback>
 					</Avatar>
 				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end" className="w-72">
+				<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-1rem))]">
 					<div className="px-2 py-2.5">
 						<div className="flex items-start gap-3">
 							<Avatar className="border-border size-11 border">

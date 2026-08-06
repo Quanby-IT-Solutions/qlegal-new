@@ -13,6 +13,7 @@ import {
 } from "@/core/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
+import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { Textarea } from "@/core/components/ui/textarea"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { orpcClient } from "@/services/orpc/client"
@@ -148,17 +149,18 @@ function SubmitTicketForm() {
 				</Field>
 				<Field>
 					<FieldLabel htmlFor="priority">Priority</FieldLabel>
-					<select
+					<NativeSelect
 						id="priority"
 						name="priority"
-						className="border-input focus-visible:ring-ring ring-offset-background placeholder:text-muted-foreground inline-flex h-10 w-full rounded-md border bg-transparent px-3 py-2 text-sm transition focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+						className="w-full"
+						size="default"
 						defaultValue="medium"
 					>
-						<option value="low">Low</option>
-						<option value="medium">Medium</option>
-						<option value="high">High</option>
-						<option value="urgent">Urgent</option>
-					</select>
+						<NativeSelectOption value="low">Low</NativeSelectOption>
+						<NativeSelectOption value="medium">Medium</NativeSelectOption>
+						<NativeSelectOption value="high">High</NativeSelectOption>
+						<NativeSelectOption value="urgent">Urgent</NativeSelectOption>
+					</NativeSelect>
 				</Field>
 				<Field>
 					<FieldLabel htmlFor="concern">Concern</FieldLabel>
