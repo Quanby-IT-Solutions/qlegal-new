@@ -415,9 +415,9 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 										.
 									</li>
 									<li>
-										1 token is also deducted when you start{" "}
+										1 token is also deducted when{" "}
 										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
-										in your profile.
+										succeeds in your profile.
 									</li>
 									<li>
 										Purchases credit your balance; if you have debt, purchases repay debt first.
@@ -435,9 +435,9 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 										must be cleared (via purchase) before starting another session.
 									</li>
 									<li>
-										1 token also applies if you run{" "}
+										1 token also applies when{" "}
 										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
-										on this wallet.
+										succeeds on this wallet.
 									</li>
 								</>
 							) : (
@@ -448,9 +448,9 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 										<span className="text-foreground font-medium">1 LiveKit</span> token.
 									</li>
 									<li>
-										1 token is also deducted when you start{" "}
+										1 token is also deducted when{" "}
 										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
-										in your profile.
+										succeeds in your profile.
 									</li>
 									<li>
 										Purchases credit your balance; if you have debt, purchases repay debt first.
