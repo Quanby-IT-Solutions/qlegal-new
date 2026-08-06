@@ -66,4 +66,22 @@ export class EmailMfaController {
 			return this.service.verifyOtp({ userId, sessionId, otp: input.otp })
 		})
 	}
+
+	@Implement(v1.emailMfa.getPreference)
+	async getPreference(@Session() session: UserSession) {
+		return implement(v1.emailMfa.getPreference).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.getPreference(userId)
+		})
+	}
+
+	@Implement(v1.emailMfa.setPreference)
+	async setPreference(@Session() session: UserSession) {
+		return implement(v1.emailMfa.setPreference).handler(async ({ input }) => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setPreference({ userId, enabled: input.enabled })
+		})
+	}
 }

@@ -377,23 +377,6 @@ export class EnpCommissionApplicationsService {
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
 
-		if (!row.summaryHearingRoomId) {
-			throw new ORPCError("BAD_REQUEST", { message: "Summary hearing is required before granting" })
-		}
-
-		const [hearing] = await db
-			.select()
-			.from(commissionHearingRooms)
-			.where(eq(commissionHearingRooms.id, row.summaryHearingRoomId))
-			.limit(1)
-
-		if (!hearing) {
-			throw new ORPCError("BAD_REQUEST", { message: "Summary hearing was not found" })
-		}
-		if (hearing.status !== "ended") {
-			throw new ORPCError("BAD_REQUEST", { message: "Hearing must be ended before granting" })
-		}
-
 		const commissionDate = input.commissionDate ? new Date(input.commissionDate) : new Date()
 		if (Number.isNaN(commissionDate.getTime())) {
 			throw new ORPCError("BAD_REQUEST", { message: "Invalid commission date" })
@@ -414,6 +397,14 @@ export class EnpCommissionApplicationsService {
 				issuedByUserId: ctx.userId,
 				updatedAt: now,
 			})
+
+			await tx
+				.update(enpProfiles)
+				.set({
+					commissionValidUntil: termEndDate,
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, row.applicantUserId))
 
 			const [application] = await tx
 				.update(enpCommissionApplications)

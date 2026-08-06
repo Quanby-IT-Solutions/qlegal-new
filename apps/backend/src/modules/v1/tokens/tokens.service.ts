@@ -545,7 +545,7 @@ export class TokensService {
 	}
 
 	/**
-	 * Charge 1 token for an identity KYC (onboarding) HyperVerge attempt.
+	 * Charge 1 token when identity KYC (onboarding) HyperVerge succeeds.
 	 * Idempotent on hypervergeTransactionId. Blocks when balance is 0.
 	 */
 	async chargeKycToken(input: {
@@ -560,7 +560,7 @@ export class TokensService {
 		const wallet = await this.loadWalletState(input.userId)
 		if (wallet.availableTokens < 1) {
 			throw new ORPCError("FORBIDDEN", {
-				message: "Buy at least 1 token (₱30) before starting identity verification.",
+				message: "Buy at least 1 token (₱30) to complete identity verification.",
 			})
 		}
 
@@ -580,7 +580,7 @@ export class TokensService {
 				const before = await this.loadWalletStateTx(tx, input.userId)
 				if (before.availableTokens < 1) {
 					throw new ORPCError("FORBIDDEN", {
-						message: "Buy at least 1 token (₱30) before starting identity verification.",
+						message: "Buy at least 1 token (₱30) to complete identity verification.",
 					})
 				}
 
@@ -597,7 +597,7 @@ export class TokensService {
 					balanceAfterTokens: availableTokens,
 					entryType: "kyc" satisfies ClientTokenLedgerEntryType,
 					hypervergeTransactionId,
-					metadata: { reason: "identity_kyc_attempt" },
+					metadata: { reason: "identity_kyc_success" },
 					createdAt: now,
 				})
 

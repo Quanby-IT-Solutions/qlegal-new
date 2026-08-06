@@ -19,7 +19,7 @@ export default async function SiteLayout({
 		redirect("/")
 	}
 
-	// Enforce MFA for every login session (backend guard will also block API calls).
+	// Enforce MFA for every login session when platform MFA is required.
 	if (auth.kind === "authenticated") {
 		const mfa = await loadEmailMfaStatus()
 		if (mfa && mfa.mfaVerified === false) {

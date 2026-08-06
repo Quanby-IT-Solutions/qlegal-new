@@ -12,6 +12,14 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./mfa-gate": {
+			"types": "./dist/mfa-gate.d.ts",
+			"default": "./dist/mfa-gate.js"
+		},
+		"./mfa-requirement": {
+			"types": "./dist/mfa-requirement.d.ts",
+			"default": "./dist/mfa-requirement.js"
 		}
 	},
 	"scripts": {

@@ -15,6 +15,11 @@ jest.mock("drizzle-orm", () => ({
 	eq: jest.fn(() => ({ kind: "eq" })),
 }))
 
+jest.mock("@repo/auth/mfa-requirement", () => ({
+	isEmailMfaRequiredForUser: jest.fn(async () => true),
+	invalidateEmailMfaPreferenceCache: jest.fn(),
+}))
+
 jest.mock("@repo/db/schema", () => ({
 	sessions: {
 		id: "sessions.id",

@@ -11,6 +11,7 @@
 		"prefix": ""
 	},
 	"iconLibrary": "hugeicons",
+	"rtl": false,
 	"menuColor": "default-translucent",
 	"menuAccent": "subtle",
 	"aliases": {
@@ -20,6 +21,7 @@
 		"lib": "@/core/lib",
 		"hooks": "@/core/hooks"
 	},
-	"rtl": false,
-	"registries": {}
+	"registries": {
+		"@react-bits": "https://reactbits.dev/r/{name}.json"
+	}
 }

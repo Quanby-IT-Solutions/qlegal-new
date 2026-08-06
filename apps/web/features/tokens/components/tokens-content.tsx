@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import {
 	TOKEN_PHP_PER_TOKEN,
@@ -24,6 +25,12 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -53,6 +60,10 @@ import {
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
+import {
+	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
+} from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
 
 function formatTokens(n: number): string {
@@ -158,7 +169,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 	}, [isPaymentReturn, returnPaymentIntentId, trackIntentId])
 
 	React.useEffect(() => {
-		if (focusTokens) setBuyOpen(true)
+		if (focusTokens && !TOKEN_PURCHASE_TEMPORARILY_DISABLED) setBuyOpen(true)
 	}, [focusTokens])
 
 	/** Only reset checkout when the user changes the amount — never when return URL params clear. */
@@ -342,10 +353,18 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 	}
 
 	function openBuyDialog() {
+		if (TOKEN_PURCHASE_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
+			return
+		}
 		setBuyOpen(true)
 	}
 
 	function handleBuyOpenChange(open: boolean) {
+		if (open && TOKEN_PURCHASE_TEMPORARILY_DISABLED && !confirmingReturn) {
+			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
+			return
+		}
 		setBuyOpen(open)
 		if (!open) {
 			void balanceQ.refetch()
@@ -394,13 +413,41 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 							)}
 						</div>
 					</div>
-					<Button
-						type="button"
-						onClick={openBuyDialog}
-						className="shrink-0 self-start sm:self-center"
-					>
-						Buy Tokens
-					</Button>
+					{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+						<TooltipProvider delay={200}>
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<Button
+											type="button"
+											disabled
+											className="shrink-0 cursor-not-allowed self-start opacity-60 sm:self-center"
+										>
+											Buy Tokens
+										</Button>
+									}
+								/>
+								<TooltipContent
+									side="bottom"
+									align="end"
+									className="max-w-64 flex-col items-start gap-1 p-3"
+								>
+									<p className="font-semibold">Coming soon</p>
+									<p className="text-background/80 leading-relaxed">
+										{TOKEN_PURCHASE_COMING_SOON_MESSAGE}
+									</p>
+								</TooltipContent>
+							</Tooltip>
+						</TooltipProvider>
+					) : (
+						<Button
+							type="button"
+							onClick={openBuyDialog}
+							className="shrink-0 self-start sm:self-center"
+						>
+							Buy Tokens
+						</Button>
+					)}
 				</div>
 
 				<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-sm leading-relaxed">

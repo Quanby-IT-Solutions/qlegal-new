@@ -277,8 +277,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 				<div className="space-y-1.5">
 					{isEnp ? (
 						<p className="text-muted-foreground text-[11px] leading-snug">
-							Invite Witness or Principal first (Add Signers walks you through this), then select who
-							must sign this document.
+							Invite Witness or Principal first (Add Signers walks you through this), then select
+							who must sign this document.
 						</p>
 					) : null}
 					<Button

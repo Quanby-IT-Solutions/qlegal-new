@@ -112,7 +112,9 @@ export function useMeetingPaymentStatusQuery(
 ) {
 	const paymentOptionCode = options?.paymentOptionCode?.trim() || undefined
 	const paymentOptionCodeRef = useRef(paymentOptionCode)
-	paymentOptionCodeRef.current = paymentOptionCode
+	useEffect(() => {
+		paymentOptionCodeRef.current = paymentOptionCode
+	}, [paymentOptionCode])
 
 	/** Stable key — brand preview must not cancel in-flight TLPE sync. */
 	const stableInput = { id: appointmentId ?? "__skip__" }
@@ -121,6 +123,7 @@ export function useMeetingPaymentStatusQuery(
 		...api.appointment.getMeetingPaymentStatus.queryOptions({
 			input: stableInput,
 		}),
+		// eslint-disable-next-line @tanstack/query/exhaustive-deps -- stable key; paymentOptionCode read from ref in queryFn
 		queryKey: api.appointment.getMeetingPaymentStatus.key({
 			input: stableInput,
 		}),

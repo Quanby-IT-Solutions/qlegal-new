@@ -2,7 +2,11 @@ import { cache } from "react"
 import { StandardRPCJsonSerializer } from "@orpc/client/standard"
 import { defaultShouldDehydrateQuery, isServer, QueryClient } from "@tanstack/react-query"
 
+import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
+
 const serializer = new StandardRPCJsonSerializer({ customJsonSerializers: [] })
+
+const DEFAULT_QUERY_RETRIES = 3
 
 /**
  * Creates a QueryClient with oRPC-compatible key hashing and dehydration/hydration.
@@ -19,6 +23,10 @@ export const createQueryClient = () =>
 				// With SSR, we usually want to set some default staleTime
 				// above 0 to avoid refetching immediately on the client
 				staleTime: 30 * 1000,
+				retry: (failureCount, error) => {
+					if (isUnauthorizedQueryError(error)) return false
+					return failureCount < DEFAULT_QUERY_RETRIES
+				},
 			},
 			dehydrate: {
 				shouldDehydrateQuery: query =>

@@ -229,6 +229,155 @@ function renderOtpEmail(
 	return { subject: copy.subject, text, html }
 }
 
+function renderWelcomeEmail(vars: Vars): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const appUrl = publicAppUrl()
+	const logoUrl = `https://pcic-insurance-app-s3-prod.s3.ap-southeast-1.amazonaws.com/qlegal_long.png`
+	const year = new Date().getFullYear()
+	const subject = "Welcome to Quanby Legal"
+	const title = "Welcome to Quanby Legal"
+	const tagline = "Thank you for signing up"
+	const intro =
+		"Thanks for joining Quanby Legal. Your account is ready — you can sign in anytime to book notarization sessions, manage documents, and more."
+	const enpCertificationNotice = "Official Certification for ENPs will commence on August 10, 2026."
+
+	const text = [
+		title,
+		tagline,
+		"",
+		`Hello ${name},`,
+		"",
+		intro,
+		"",
+		enpCertificationNotice,
+		"",
+		`Get started: ${appUrl}`,
+		"",
+		"Need help?",
+		`Email: ${SUPPORT.email}`,
+		`Phone: ${SUPPORT.phone}`,
+		`Hours: ${SUPPORT.hours}`,
+		"",
+		`© ${year} Quanby Legal. All rights reserved.`,
+	].join("\n")
+
+	const html = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="supported-color-schemes" content="light">
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0; padding:0; background:${BRAND.bg}; color:${BRAND.text}; font-family: ui-sans-serif, -apple-system, Segoe UI, Roboto, Arial, sans-serif;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${BRAND.bg}; margin:0; padding:0;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="width:560px; max-width:560px;">
+            <tr>
+              <td style="background:${BRAND.card}; border:1px solid ${BRAND.border}; border-radius:18px; overflow:hidden; box-shadow:0 8px 24px rgba(20,12,32,0.06);">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                  <tr>
+                    <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:30px 32px 6px 32px;">
+                      <img src="${escapeHtml(logoUrl)}" width="200" alt="QLegal" style="display:block; border:0; outline:none; text-decoration:none; max-width:200px; height:auto;">
+                    </td>
+                  </tr>
+                  <tr>
+                    <td align="center" style="padding:14px 32px 0 32px;">
+                      <div style="font-size:22px; line-height:1.3; font-weight:700; color:${BRAND.text}; letter-spacing:-0.01em;">
+                        ${escapeHtml(title)}
+                      </div>
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                        ${escapeHtml(tagline)}
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 32px 0 32px;">
+                      <div style="font-size:15px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                        Hello ${escapeHtml(name)},
+                      </div>
+                      <div style="margin-top:10px; font-size:14px; line-height:1.7; color:${BRAND.muted};">
+                        ${escapeHtml(intro)}
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:18px 32px 0 32px;">
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border:1px solid ${BRAND.primary}; border-radius:12px; background:rgba(139,48,236,0.08);">
+                        <tr>
+                          <td style="padding:14px 16px;">
+                            <div style="font-size:13px; font-weight:700; color:${BRAND.primary};">
+                              Important update for ENPs
+                            </div>
+                            <div style="margin-top:6px; font-size:14px; line-height:1.6; color:${BRAND.text}; font-weight:600;">
+                              Official Certification for ENPs will commence on <span style="color:${BRAND.primary}; font-weight:700;">August 10, 2026</span>.
+                            </div>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding:28px 32px 4px 32px;">
+                      <a href="${escapeHtml(appUrl)}" style="display:inline-block; background:${BRAND.primary}; color:#ffffff; font-size:14px; font-weight:700; text-decoration:none; padding:14px 28px; border-radius:12px;">
+                        Open Quanby Legal
+                      </a>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:22px 32px 0 32px;">
+                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:18px 32px 0 32px;">
+                      <div style="font-size:15px; font-weight:700; color:${BRAND.text};">Need help?</div>
+                      <div style="margin-top:6px; font-size:13px; line-height:1.6; color:${BRAND.muted};">
+                        Our support team is here to assist you:
+                      </div>
+                      <div style="margin-top:10px; font-size:13px; line-height:1.9; color:${BRAND.muted};">
+                        <div>✉&nbsp;&nbsp;<a href="mailto:${escapeHtml(SUPPORT.email)}" style="color:${BRAND.secondary}; text-decoration:none;">${escapeHtml(SUPPORT.email)}</a></div>
+                        <div>☎&nbsp;&nbsp;${escapeHtml(SUPPORT.phone)}</div>
+                        <div>🕒&nbsp;&nbsp;${escapeHtml(SUPPORT.hours)}</div>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td style="padding:24px 32px 28px 32px;">
+                      <div style="height:1px; background:${BRAND.border}; line-height:1px; font-size:0;">&nbsp;</div>
+                      <div style="margin-top:16px; text-align:center; font-size:12px; line-height:1.7; color:${BRAND.muted};">
+                        © ${year} Quanby Legal. All rights reserved.<br>
+                        <a href="${escapeHtml(privacyPolicyUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Privacy Policy</a>
+                        &nbsp;&nbsp;|&nbsp;&nbsp;
+                        <a href="${escapeHtml(termsUrl())}" style="color:${BRAND.muted}; text-decoration:underline;">Terms of Service</a>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+
+	return { subject, text, html }
+}
+
 export function renderTransactionalEmail(
 	template: TransactionalEmailTemplate,
 	vars: Vars,
@@ -236,6 +385,10 @@ export function renderTransactionalEmail(
 ): RenderedEmail {
 	if (template === "email_verification_otp" || template === "login_mfa_otp") {
 		return renderOtpEmail(template, vars)
+	}
+
+	if (template === "welcome") {
+		return renderWelcomeEmail(vars)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).

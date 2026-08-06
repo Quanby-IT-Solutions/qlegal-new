@@ -31,14 +31,14 @@ export function useLoginMutation(options?: { postAuthRedirectPath?: string | nul
 
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			// Trigger email MFA OTP on every login (best-effort).
+			// Trigger email MFA OTP on every login (best-effort; no-op when MFA is off).
 			try {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
 				await (orpcClient as any).emailMfa.requestOtp()
 			} catch {
 				// Ignore; /mfa page can request if needed.
 			}
-			await navigateToMfa(router)
+			await navigateToMfa(router, postAuthRedirectPath)
 		},
 	})
 }

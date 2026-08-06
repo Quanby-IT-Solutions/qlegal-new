@@ -33,7 +33,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			content:
 				"When it is time, start the encrypted meeting. This opens the session lobby for identity and location checks.",
 			selector: `#${tourAnchors.renStartMeetingBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...pageStepOptions,
@@ -60,7 +60,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			content:
 				"In the Docs panel, set the notarization fee then create the DocOnChain signing project for the document.",
 			selector: `#${tourAnchors.renInitiateSigning}`,
-			side: "left",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -69,7 +69,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			content:
 				"With the project created, add the signers who must sign this instrument during the live session.",
 			selector: `#${tourAnchors.renAddSigners}`,
-			side: "left",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -104,7 +104,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			content:
 				"Open the plotter to place signature and date fields for each signer on the document in DocOnChain.",
 			selector: `#${tourAnchors.renPlotFields}`,
-			side: "left",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -122,7 +122,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			content:
 				"The notary signs last. Once every principal and witness has signed, it becomes your turn — sign the document to complete the notarization.",
 			selector: `#${tourAnchors.renEnpSignBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -131,7 +131,7 @@ export const ienLiveEnpRenSessionTour: Tour = {
 			content:
 				"With all signatures applied, the notarized document is finalized. You can view it or download the signed copy anytime.",
 			selector: `#${tourAnchors.renDownloadDoc}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...pageStepOptions,

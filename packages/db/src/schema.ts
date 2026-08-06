@@ -23,6 +23,11 @@ export const users = createTable("users", t => ({
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
+	/**
+	 * When true, this user must complete email OTP MFA on each new sign-in.
+	 * Toggleable from Settings → Security.
+	 */
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2671,7 +2676,9 @@ export const legalTemplateUploads = createTable(
 			.$type<string[]>()
 			.default([])
 			.notNull(),
-		validationStatus: legalTemplateValidationStatusEnum("validation_status").default("pending").notNull(),
+		validationStatus: legalTemplateValidationStatusEnum("validation_status")
+			.default("pending")
+			.notNull(),
 		lastValidatedAt: t.timestamp("last_validated_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2689,7 +2696,10 @@ export const legalTemplateUploads = createTable(
 export const legalTemplateFields = createTable(
 	"legal_template_fields",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		formId: t
 			.text("form_id")
 			.notNull()
@@ -2720,7 +2730,10 @@ export const legalTemplateFields = createTable(
 export const legalTemplateFormDrafts = createTable(
 	"legal_template_form_drafts",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		formId: t
 			.text("form_id")
 			.notNull()
@@ -2742,7 +2755,10 @@ export const legalTemplateFormDrafts = createTable(
 export const legalTemplateRenderJobs = createTable(
 	"legal_template_render_jobs",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
 		formId: t
 			.text("form_id")
 			.notNull()

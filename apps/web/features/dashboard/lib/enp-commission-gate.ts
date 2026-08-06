@@ -2,8 +2,24 @@ import type { UserProfile } from "@repo/contracts"
 
 export type EnpCommissionGateContext = "confirm" | "join" | "generic"
 
+const ACCREDITATION_BLOCK_CATEGORIES = new Set([
+	"accreditation_pending",
+	"pending_hearing",
+	"application_rejected",
+])
+
 export function isEnpCommissionBlocked(profile: UserProfile | undefined): boolean {
 	return profile?.role === "enp" && profile.commissionValidation?.blocked === true
+}
+
+export function isEnpAccreditationBlock(profile: UserProfile | undefined): boolean {
+	const category = profile?.commissionValidation?.blockCategory
+	return profile?.role === "enp" && category != null && ACCREDITATION_BLOCK_CATEGORIES.has(category)
+}
+
+/** @deprecated Use isEnpAccreditationBlock */
+export function isEnpPendingHearingBlock(profile: UserProfile | undefined): boolean {
+	return isEnpAccreditationBlock(profile)
 }
 
 export function enpCommissionBlockedBody(profile: UserProfile): string {
@@ -11,6 +27,22 @@ export function enpCommissionBlockedBody(profile: UserProfile): string {
 		profile.commissionValidation?.blockReason ??
 		"Your notarial commission is not active. You cannot perform notarial acts until your commission is renewed and your profile is updated."
 	)
+}
+
+export function enpCommissionBlockedAction(profile: UserProfile): {
+	href: string
+	label: string
+} {
+	if (isEnpAccreditationBlock(profile)) {
+		return {
+			href: "/enp-commission-application",
+			label: "View application",
+		}
+	}
+	return {
+		href: "/profile?focus=notarial",
+		label: "Update profile",
+	}
 }
 
 export function enpCommissionGateContextLine(context: EnpCommissionGateContext): string {

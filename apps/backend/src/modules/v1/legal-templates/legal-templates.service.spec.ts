@@ -12,7 +12,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
-import { DocumentConversionService } from "./document-conversion.service"
+import { type DocumentConversionService } from "./document-conversion.service"
 import { LegalTemplatesService } from "./legal-templates.service"
 
 jest.mock("drizzle-orm", () => {

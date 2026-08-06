@@ -16,6 +16,10 @@ import {
 } from "@/core/components/ui/card"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import {
+	KYC_VERIFICATION_COMING_SOON_MESSAGE,
+	KYC_VERIFICATION_TEMPORARILY_DISABLED,
+} from "@/features/kyc/lib/kyc-verification-gate"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 
 interface LobbyGuestKycCheckProps {
@@ -49,6 +53,10 @@ export function LobbyGuestKycCheck({
 	}, [verified, onVerifiedChange])
 
 	async function startVerification() {
+		if (KYC_VERIFICATION_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: KYC_VERIFICATION_COMING_SOON_MESSAGE })
+			return
+		}
 		await hv.launch()
 		await profileQ.refetch()
 		onRefreshStatus?.()
@@ -59,8 +67,9 @@ export function LobbyGuestKycCheck({
 			<CardHeader>
 				<CardTitle className="text-base">Identity verification (KYC)</CardTitle>
 				<CardDescription>
-					As an invited witness, verify your government ID here before the liveness and location
-					checks. You do not need to leave for Profile settings.
+					{KYC_VERIFICATION_TEMPORARILY_DISABLED
+						? KYC_VERIFICATION_COMING_SOON_MESSAGE
+						: "As an invited witness, verify your government ID here before the liveness and location checks. You do not need to leave for Profile settings."}
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -76,14 +85,18 @@ export function LobbyGuestKycCheck({
 					<Button
 						type="button"
 						size="sm"
-						disabled={hv.isLoading || profileQ.isLoading}
+						disabled={KYC_VERIFICATION_TEMPORARILY_DISABLED || hv.isLoading || profileQ.isLoading}
 						onClick={() =>
 							void startVerification().catch(() => {
 								toast.error("Could not open identity verification. Try again.")
 							})
 						}
 					>
-						{hv.isLoading ? "Opening verification…" : "Verify identity with HyperVerge"}
+						{KYC_VERIFICATION_TEMPORARILY_DISABLED
+							? "Coming soon"
+							: hv.isLoading
+								? "Opening verification…"
+								: "Verify identity with HyperVerge"}
 					</Button>
 				) : (
 					<p className="text-sm text-emerald-600 dark:text-emerald-400">

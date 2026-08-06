@@ -133,7 +133,7 @@ export function AdminCommissionApplicationDetailContent({
 
 			<CommissionSummaryHearingScheduleForm application={app} />
 
-			{app.hearingStatus === "ended" && app.status !== "approved" && app.status !== "rejected" ? (
+			{app.status !== "approved" && app.status !== "rejected" ? (
 				<CommissionHearingDecisionPanel application={app} />
 			) : null}
 

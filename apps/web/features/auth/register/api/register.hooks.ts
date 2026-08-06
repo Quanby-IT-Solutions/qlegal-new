@@ -38,14 +38,14 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			} catch {
 				// Best-effort; the layout gate will catch any users who slip through.
 			}
-			// Fire-and-forget: request OTP after registration so the email arrives quickly.
+			// Fire-and-forget: request OTP after registration (no-op when MFA is off).
 			try {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
 				await (orpcClient as any).emailMfa.requestOtp()
 			} catch {
 				// Ignore (e.g. rate limit) — the verify page can request when needed.
 			}
-			await navigateToMfa(router)
+			await navigateToMfa(router, postAuthRedirectPath)
 		},
 	})
 }

@@ -1,18 +1,19 @@
 "use client"
 
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import {
-	Certificate01Icon,
 	CheckmarkCircle02Icon,
-	File01Icon,
+	Mail01Icon,
 	Shield01Icon,
-	SignatureIcon,
-	UserGroupIcon,
+	UserAdd01Icon,
+	UserIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
+import CardSwap, { Card } from "@/core/components/CardSwap"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
@@ -22,42 +23,33 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
-	"DICT National PKI Verified",
-	"PropTech Consortium Endorsed",
-	"Secured by DOCONCHAIN",
-	"Hyperledger Fabric Audit",
+	"Supreme Court-aligned workflows",
+	"Guided steps from upload to completed notarization",
+	"Session records ready for compliance review",
 ]
 
-const orbitItems = [
+/**
+ * Account setup only. The ENP-commission steps that used to live here described a different
+ * audience's journey and contradicted the client flow in the "How it works" section.
+ */
+const swapCards = [
 	{
-		icon: Shield01Icon,
-		label: "Compliant",
-		angle: 0,
-		className: "text-violet-600",
+		step: "1",
+		icon: UserAdd01Icon,
+		title: "Create your account",
+		image: "/home/onboarding/01-create-account.png",
 	},
 	{
-		icon: SignatureIcon,
-		label: "E-sign",
-		angle: 72,
-		className: "text-pink-600",
+		step: "2",
+		icon: Mail01Icon,
+		title: "Verify your email",
+		image: "/home/onboarding/02-verify-email.png",
 	},
 	{
-		icon: Certificate01Icon,
-		label: "Official workflows",
-		angle: 144,
-		className: "text-primary",
-	},
-	{
-		icon: File01Icon,
-		label: "Registry",
-		angle: 216,
-		className: "text-cyan-600",
-	},
-	{
-		icon: UserGroupIcon,
-		label: "Sessions",
-		angle: 288,
-		className: "text-emerald-600",
+		step: "3",
+		icon: UserIcon,
+		title: "Get started",
+		image: "/home/onboarding/03-get-started.png",
 	},
 ]
 
@@ -75,12 +67,12 @@ export function Hero({
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1fr_0.8fr] lg:px-8">
+			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] w-full items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pr-10 xl:pl-20 2xl:pl-28">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="max-w-3xl text-center lg:text-left"
+					className="relative z-20 mx-auto max-w-xl text-center lg:mx-0 lg:max-w-none lg:-translate-y-10 lg:pr-2 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -104,23 +96,23 @@ export function Hero({
 						</div>
 					)}
 
-					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-7xl">
+					<h1 className="text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-5xl xl:text-6xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							24/7 notarization
+							24/7 electronic notarization
 						</span>{" "}
-						platform
+						— anywhere in the Philippines
 					</h1>
 
-					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-xl">
-						Experience secure and easy online notarization of legal documents anytime, anywhere
-						in the Philippines.
+					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
+						Upload your document, verify your identity, and sign in a live session with a
+						commissioned Electronic Notary Public — any hour of the day, without leaving home.
 					</p>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}
-								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+								className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
 							>
 								{homeHref === "/admin"
 									? "Go to admin"
@@ -132,19 +124,32 @@ export function Hero({
 							<>
 								<Link
 									href={"/register" as Route}
-									className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
 								>
-									Get started
+									Notarize my first document
 								</Link>
-								<Link
-									href={"/login" as Route}
-									className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
+								{/* Sign-in already lives in the navbar; this slot is worth more as a
+								    low-commitment path for a first-time visitor. */}
+								<a
+									href="#how-it-works"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "lg" }),
+										"h-12 w-full px-6 sm:w-auto"
+									)}
 								>
-									Sign in
-								</Link>
+									See how it works
+								</a>
 							</>
 						)}
 					</div>
+
+					{/* Risk reversal at the point of decision. Says "account" deliberately — the
+					    notarization itself carries a fee the notary sets per document. */}
+					{!isLoggedIn ? (
+						<p className="text-muted-foreground mt-3 text-sm">
+							Free account · No credit card to sign up
+						</p>
+					) : null}
 
 					<div className="text-muted-foreground mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm lg:justify-start">
 						{proofPoints.map(point => (
@@ -153,58 +158,82 @@ export function Hero({
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
 									className="size-4 text-emerald-600"
+									aria-hidden
 								/>
 								<span>{point}</span>
 							</div>
 						))}
 					</div>
-				</MotionEffect>
 
-				<motion.div
-					initial={{ opacity: 0, scale: 0.94 }}
-					animate={{ opacity: 1, scale: 1 }}
-					transition={{ duration: 0.7, delay: 0.1 }}
-					className="relative mx-auto hidden aspect-square w-full max-w-[580px] items-center justify-center lg:flex"
-				>
-					<div className="border-primary/15 absolute inset-8 rounded-full border" />
-					<div className="border-primary/20 absolute inset-20 rounded-full border" />
-					{/* Black-backed PNG: clip to a circular medallion so the square bg becomes intentional */}
-					<div className="relative z-10 size-[280px] overflow-hidden rounded-full bg-black shadow-2xl shadow-primary/25 ring-1 ring-white/10 sm:size-[300px] lg:size-[320px]">
-						{/* eslint-disable-next-line @next/next/no-img-element -- static brand mark with opaque bg */}
-						<img
-							src="/qlegal-mark.png"
-							alt="Quanby Legal"
-							width={320}
-							height={320}
-							className="size-full object-cover"
+					{/* Mobile-only product glimpse — the animated stack is desktop-only, so phones had
+					    no visual at all. Anchored right to crop past the slide's baked-in caption and
+					    land on the client dashboard. Sits below the CTA so it never pushes it down. */}
+					<div className="border-primary/20 relative mt-10 aspect-16/10 w-full overflow-hidden rounded-xl border bg-[#f3e8f5] shadow-lg lg:hidden">
+						<Image
+							src="/home/onboarding/03-get-started.png"
+							alt="The Quanby Legal client dashboard, showing appointments, document progress, and identity verification status."
+							fill
+							sizes="(min-width: 640px) 600px, 100vw"
+							className="object-cover object-right"
 						/>
 					</div>
-					<div className="absolute inset-0" aria-hidden>
-						{orbitItems.map(item => (
-							<motion.div
-								key={item.label}
-								className={cn(
-									"bg-background/90 absolute top-1/2 left-1/2 flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-lg backdrop-blur",
-									item.className
-								)}
-								initial={{
-									transform: `translate(-50%, -50%) rotate(${item.angle}deg) translateX(15.5rem) rotate(-${item.angle}deg)`,
-								}}
-								animate={{
-									transform: `translate(-50%, -50%) rotate(${item.angle + 360}deg) translateX(15.5rem) rotate(-${item.angle + 360}deg)`,
-								}}
-								transition={{
-									duration: 28,
-									repeat: Number.POSITIVE_INFINITY,
-									ease: "linear",
-								}}
+				</MotionEffect>
+
+				{/* Right column reserves space; stack scales down on smaller desktops */}
+				<div
+					className="relative hidden h-[min(72vh,720px)] min-h-[420px] w-full lg:block"
+					aria-hidden
+				>
+					<motion.div
+						initial={{ opacity: 0, scale: 0.94 }}
+						animate={{ opacity: 1, scale: 1 }}
+						transition={{ duration: 0.7, delay: 0.1 }}
+						className="absolute top-0 right-0 origin-top-right scale-[0.58] xl:scale-[0.75] 2xl:scale-[0.92]"
+					>
+						<div className="translate-x-[6%] pt-[5.5rem] xl:pt-[6.5rem]">
+							<CardSwap
+								width={860}
+								height={620}
+								cardDistance={100}
+								verticalDistance={115}
+								delay={10000}
+								pauseOnHover
+								opticalCenter={false}
 							>
-								<HugeiconsIcon icon={item.icon} strokeWidth={2} className="size-5" />
-								{item.label}
-							</motion.div>
-						))}
-					</div>
-				</motion.div>
+								{swapCards.map(card => (
+									<Card
+										key={card.step}
+										customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
+									>
+										<div className="border-primary/20 bg-muted/95 dark:border-primary/30 flex shrink-0 items-center gap-2 border-b px-5 py-3.5 dark:bg-black/90">
+											<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
+												{card.step}
+											</span>
+											<HugeiconsIcon
+												icon={card.icon}
+												strokeWidth={2}
+												className="text-primary size-4"
+											/>
+											<span className="text-foreground text-base font-semibold tracking-wide dark:text-white">
+												{card.title}
+											</span>
+										</div>
+										<div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3e8f5]">
+											{/* Lazy by default, so phones (where this column is `display:none`) never fetch it. */}
+											<Image
+												src={card.image}
+												alt=""
+												fill
+												sizes="(min-width: 1536px) 791px, (min-width: 1280px) 645px, 499px"
+												className="object-cover object-center"
+											/>
+										</div>
+									</Card>
+								))}
+							</CardSwap>
+						</div>
+					</motion.div>
+				</div>
 			</div>
 		</section>
 	)

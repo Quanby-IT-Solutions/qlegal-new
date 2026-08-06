@@ -122,6 +122,16 @@ export const adminContract = {
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
+	restoreUser: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/restore",
+			summary: "Restore a soft-deleted user (clears deleted_at)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
 	listUserAudits: oc
 		.route({
 			method: "GET",

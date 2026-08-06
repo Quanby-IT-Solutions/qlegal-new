@@ -1,4 +1,4 @@
-import type { Tour } from "nextstepjs"
+import type { Step, Tour } from "nextstepjs"
 
 import { bookNotarizationTour } from "@/features/guided-tours/lib/book-notarization-tour"
 import { clientDashboardTour } from "@/features/guided-tours/lib/client-dashboard-tour"
@@ -38,6 +38,50 @@ const toursById: Record<string, Tour> = {
 	[REN_LIVE_PRINCIPAL_SESSION_TOUR]: ienLivePrincipalRenSessionTour,
 	[NOTARIAL_BOOK_TOUR]: notarialBookTour,
 }
+
+function hasValidStepContent(content: Step["content"]) {
+	if (typeof content === "string") {
+		return content.trim().length > 0
+	}
+
+	return content !== null && content !== undefined
+}
+
+function validateTourRegistry() {
+	for (const [tourId, tour] of Object.entries(toursById)) {
+		if (!tour.tour?.trim()) {
+			throw new Error(`Tour '${tourId}' missing required field: tour`)
+		}
+
+		if (tour.tour !== tourId) {
+			throw new Error(`Tour '${tourId}' has mismatched tour id: '${tour.tour}'`)
+		}
+
+		if (!Array.isArray(tour.steps) || tour.steps.length === 0) {
+			throw new Error(`Tour '${tourId}' must have at least one step`)
+		}
+
+		tour.steps.forEach((step, stepIndex) => {
+			if (!step.selector?.trim()) {
+				throw new Error(`Tour '${tourId}' step ${stepIndex} missing required field: selector`)
+			}
+
+			if (!step.title?.trim()) {
+				throw new Error(`Tour '${tourId}' step ${stepIndex} missing required field: title`)
+			}
+
+			if (!hasValidStepContent(step.content)) {
+				throw new Error(`Tour '${tourId}' step ${stepIndex} missing required field: content`)
+			}
+
+			if (step.icon == null || (typeof step.icon === "string" && step.icon.trim().length === 0)) {
+				throw new Error(`Tour '${tourId}' step ${stepIndex} missing required field: icon`)
+			}
+		})
+	}
+}
+
+validateTourRegistry()
 
 export const guidedTours = Object.values(toursById)
 

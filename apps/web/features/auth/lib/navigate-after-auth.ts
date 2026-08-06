@@ -36,10 +36,24 @@ function safeAppPath(path: string | null): string | null {
 }
 
 /**
- * Email/password auth must always complete `/mfa` before protected app routes.
+ * Email/password auth must complete `/mfa` when platform MFA is required.
+ * If MFA is disabled (or already verified for this session), continue into the app.
  * Do not consume the stored post-login redirect here; MFA success will use it.
  */
-export async function navigateToMfa(router: AppRouterInstance): Promise<void> {
+export async function navigateToMfa(
+	router: AppRouterInstance,
+	postAuthRedirectPath?: string | null,
+	options?: NavigateAfterAuthOptions
+): Promise<void> {
+	try {
+		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
+		if (mfa.mfaVerified !== false) {
+			await navigateAfterAuth(router, postAuthRedirectPath, options)
+			return
+		}
+	} catch {
+		// If status cannot be read, send the user through MFA so the gate stays fail-closed.
+	}
 	router.replace("/mfa")
 }
 
@@ -55,6 +69,19 @@ export async function ensureGuestAuthOrNavigate(
 ): Promise<boolean> {
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
+
+	try {
+		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
+		if (mfa.mfaVerified === false) {
+			await navigateToMfa(router, postAuthRedirectPath, options)
+			return false
+		}
+	} catch {
+		// If MFA status cannot be read, do not treat the cookie as a finished login.
+		await navigateToMfa(router, postAuthRedirectPath, options)
+		return false
+	}
+
 	await navigateAfterAuth(router, postAuthRedirectPath, options)
 	return false
 }

@@ -57,8 +57,7 @@ describe("resolveS3ObjectLocation", () => {
 	})
 
 	it("prefixes organized QuanbyLegal keys under the logical bucket", () => {
-		const key =
-			"QuanbyLegal/Montesor Lawfirm/Atty. Juan/documents/sub-1/file-1/deed.pdf"
+		const key = "QuanbyLegal/Montesor Lawfirm/Atty. Juan/documents/sub-1/file-1/deed.pdf"
 		expect(
 			resolveS3ObjectLocation({
 				logicalBucket: "qlegal-documents",

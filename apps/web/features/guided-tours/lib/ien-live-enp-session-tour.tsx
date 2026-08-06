@@ -24,7 +24,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"After the principal pays, open the approved upload from Document reviews to start the in-person signing session.",
 			selector: `#${tourAnchors.ienOpenSessionBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -33,7 +33,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"Create the DocOnChain signing project for this document before you can plot signature fields.",
 			selector: `#${tourAnchors.ienInitiateSigning}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -42,7 +42,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"The QuickSign wizard guides you through plotting fields and sending signing links for live IEN documents.",
 			selector: `#${tourAnchors.ienPlotPanel}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -51,7 +51,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"If the notarial act requires witness attestation, add witnesses here before plotting signature fields.",
 			selector: `#${tourAnchors.ienAddWitnesses}`,
-			side: "left",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -87,7 +87,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"Share the QR code or direct link with the principal so they can sign on their phone during the visit.",
 			selector: `#${tourAnchors.ienPrincipalSigningQr}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -105,7 +105,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"Each signer completes identity liveness and geolocation verification before signing on their device.",
 			selector: `#${tourAnchors.ienPresenceGate}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -123,7 +123,7 @@ export const ienLiveEnpSessionTour: Tour = {
 			content:
 				"Send ENB signing links so the principal can sign the electronic notarial book to complete the session.",
 			selector: `#${tourAnchors.ienEnbSection}`,
-			side: "right",
+			side: "top",
 		},
 	],
 }

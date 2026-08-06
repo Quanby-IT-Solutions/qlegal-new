@@ -6,7 +6,7 @@ import type { EmailAdapter, TransactionalEmailTemplate } from "./email-adapter"
 import { renderTransactionalEmail } from "./transactional-templates"
 
 const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
-	welcome: "Welcome to QLegal",
+	welcome: "Welcome to Quanby Legal",
 	login_mfa_otp: "Your QLegal Login Code",
 	email_verification_otp: "Verify your email — QLegal Code",
 	exam_pass: "Congratulations — you passed the certification exam",

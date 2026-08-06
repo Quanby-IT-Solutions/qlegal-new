@@ -5,7 +5,6 @@ import { AUTH_BASE_PATH } from "@repo/auth"
 import { users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import { env } from "@/config/env.config"
 
 import {
 	DEV_ADMIN_EMAIL,
@@ -16,14 +15,14 @@ import {
 	DEV_SUPER_ADMIN_PASSWORD,
 } from "./dev-admin.constants"
 
-type DevOperatorAccount = {
+type OperatorAccount = {
 	email: string
 	password: string
 	name: string
 	platformRole: "admin" | "super_admin"
 }
 
-const DEV_OPERATOR_ACCOUNTS: DevOperatorAccount[] = [
+const OPERATOR_ACCOUNTS: OperatorAccount[] = [
 	{
 		email: DEV_ADMIN_EMAIL,
 		password: DEV_ADMIN_PASSWORD,
@@ -39,20 +38,18 @@ const DEV_OPERATOR_ACCOUNTS: DevOperatorAccount[] = [
 ]
 
 /**
- * Ensures dev operator accounts exist (email/password) with the correct platform_role.
- * Skipped in production.
+ * Ensures operator accounts exist (email/password) with the correct platform_role.
+ * Uses fixed credentials from dev-admin.constants — same pattern as /admin/signin (no env vars).
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
 	private readonly logger = new Logger(DevAdminBootstrapService.name)
 
 	async onModuleInit(): Promise<void> {
-		if (env.NODE_ENV === "production") return
-
 		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
 		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
 
-		for (const account of DEV_OPERATOR_ACCOUNTS) {
+		for (const account of OPERATOR_ACCOUNTS) {
 			try {
 				const [existing] = await db
 					.select({ id: users.id })
@@ -76,10 +73,10 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					if (!res.ok) {
 						const body = await res.text().catch(() => "")
 						this.logger.warn(
-							`Dev operator sign-up failed for ${account.email} (${res.status}): ${body || "no body"}`
+							`Operator sign-up failed for ${account.email} (${res.status}): ${body || "no body"}`
 						)
 					} else {
-						this.logger.log(`Dev operator account ready (${account.email})`)
+						this.logger.log(`Operator account ready (${account.email})`)
 					}
 				}
 
@@ -89,7 +86,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					.where(eq(users.email, account.email))
 			} catch (error: unknown) {
 				this.logger.warn(
-					`Dev operator bootstrap skipped for ${account.email}: ${(error as Error | undefined)?.message ?? String(error)}`
+					`Operator bootstrap skipped for ${account.email}: ${(error as Error | undefined)?.message ?? String(error)}`
 				)
 			}
 		}

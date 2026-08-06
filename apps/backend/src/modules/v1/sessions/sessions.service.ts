@@ -647,8 +647,7 @@ export class SessionsService {
 
 		if (input.sendEmail) {
 			const enpName = (await this.loadDisplayNames([apt.enpUserId])).get(apt.enpUserId) ?? "ENP"
-			const roleLabel =
-				input.intendedRole === "principal" ? "a principal" : "a witness"
+			const roleLabel = input.intendedRole === "principal" ? "a principal" : "a witness"
 			const invite = buildSessionGuestInviteEmail({
 				enpName,
 				appointmentTitle: apt.title,

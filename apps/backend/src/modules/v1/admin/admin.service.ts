@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common"
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
@@ -45,7 +45,7 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
-import { softDeleteUserById } from "@/utils/user-soft-delete"
+import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
 	PaymentRefundService,
@@ -579,8 +579,21 @@ export class AdminService {
 	async softDeleteUser(targetUserId: string, actorUserId: string) {
 		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
+		if (u.platformRole === "admin" || u.platformRole === "super_admin") {
+			throw new BadRequestException("Cannot deactivate platform operator accounts")
+		}
+		if (u.deletedAt) return { ok: true as const }
 		await softDeleteUserById(targetUserId)
 		await this.insertAudit(actorUserId, "admin_user_soft_deleted", "users", targetUserId, {})
+		return { ok: true as const }
+	}
+
+	async restoreUser(targetUserId: string, actorUserId: string) {
+		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
+		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
+		if (!u.deletedAt) return { ok: true as const }
+		await restoreUserById(targetUserId)
+		await this.insertAudit(actorUserId, "admin_user_restored", "users", targetUserId, {})
 		return { ok: true as const }
 	}
 

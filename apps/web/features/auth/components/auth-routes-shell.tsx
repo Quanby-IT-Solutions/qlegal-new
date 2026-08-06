@@ -38,11 +38,13 @@ export function AuthRoutesShell() {
 	const postAuthRedirectPath = readPostLoginRedirectFromQuery(searchParams)
 	const { data: session, isPending } = authClient.useSession()
 	const redirectedRef = React.useRef(false)
-	const initialSessionResolvedRef = React.useRef(false)
+	const [initialSessionResolved, setInitialSessionResolved] = React.useState(false)
 
-	if (!isPending) {
-		initialSessionResolvedRef.current = true
-	}
+	React.useEffect(() => {
+		if (!isPending) {
+			setInitialSessionResolved(true)
+		}
+	}, [isPending])
 
 	React.useEffect(() => {
 		if (isPending || !session?.user || redirectedRef.current) return
@@ -52,7 +54,7 @@ export function AuthRoutesShell() {
 
 	// Only blank during the first session check — never on focus/refetch, or Alt-Tab
 	// unmounts the form and looks like a full refresh.
-	if (!initialSessionResolvedRef.current && isPending) {
+	if (!initialSessionResolved && isPending) {
 		return null
 	}
 

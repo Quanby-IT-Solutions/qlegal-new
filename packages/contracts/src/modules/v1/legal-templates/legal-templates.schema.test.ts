@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest"
 import {
 	BuiltInTemplateIdSchema,
 	LegalTemplateFieldSchema,
-	LegalTemplateFieldUpsertSchema,
 	LegalTemplateFieldsUpsertRequestSchema,
-	LegalTemplateFormSchema,
+	LegalTemplateFieldUpsertSchema,
 	LegalTemplateFormDraftSchema,
+	LegalTemplateFormSchema,
 	LegalTemplateRenderRequestSchema,
-	LegalTemplateValidateUploadResponseSchema,
 	LegalTemplateUploadAccessSchema,
+	LegalTemplateValidateUploadResponseSchema,
 	TemplateIdSchema,
 } from "./legal-templates.schema.js"
 

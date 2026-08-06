@@ -7,6 +7,7 @@ import {
 import { eq } from "drizzle-orm"
 import type { Request } from "express"
 
+import { isEmailMfaRequiredForUser } from "@repo/auth/mfa-requirement"
 import { sessions, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -17,7 +18,7 @@ function isAllowedPath(url: string): boolean {
 
 	// Allow verification endpoints.
 	if (/^\/api\/v\d+\/email\/verification\//.test(url)) return true
-	// Allow MFA endpoints.
+	// Allow MFA endpoints (status/request/verify/preference).
 	if (/^\/api\/v\d+\/email\/mfa\//.test(url)) return true
 
 	// Allow profile/me so the frontend can decide redirects.
@@ -40,9 +41,9 @@ export class EmailVerifiedGuard implements CanActivate {
 		const userId = req.qlegalSessionContext?.userId
 		if (!userId) return true
 
-		// Enforce MFA (per-session).
+		// Enforce MFA (per-session) when this user has MFA enabled.
 		const sessionId = req.qlegalSessionContext?.sessionId
-		if (sessionId) {
+		if (sessionId && (await isEmailMfaRequiredForUser(userId))) {
 			const [srow] = await db
 				.select({
 					mfaRequiredAt: sessions.mfaRequiredAt,

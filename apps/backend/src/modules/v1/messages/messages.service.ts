@@ -180,6 +180,32 @@ export class MessagesService {
 	}
 
 	/**
+	 * One-time welcome notification DM (Quanby Legal system chat).
+	 * Called after MFA success or MFA-free login; content dedupe keeps it one-shot.
+	 * Returns true only when a new DM was inserted (caller may then send welcome email).
+	 */
+	async postWelcomeSystemMessage(recipientUserId: string): Promise<boolean> {
+		const userId = recipientUserId.trim()
+		if (!userId) return false
+
+		const systemUserId = await getOrCreateQuanbyLegalSystemUserId()
+		if (userId === systemUserId) return false
+
+		// Fixed body so content-based dedupe keeps this one-shot across retries.
+		const content = [
+			"Welcome to Quanby Legal",
+			"",
+			"Thank you for signing up. Your account is ready — you can book notarization sessions, manage documents, and more from your dashboard.",
+		].join("\n")
+
+		return this.postQuanbyLegalSystemDm({
+			systemUserId,
+			recipientUserId: userId,
+			content,
+		})
+	}
+
+	/**
 	 * Sends a normal (non-system) DM from one user to another, creating the
 	 * conversation if needed. Used when an ENP should message a principal from
 	 * their own chat account (e.g. IEN signing links).

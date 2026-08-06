@@ -29,8 +29,9 @@ export function resolveQuoteAppointmentPlaceholderSlot(_row?: {
 	quoteScheduledAt?: Date | null
 	proposedSlots?: unknown
 }): Date {
+	const quoteScheduledAt = _row?.quoteScheduledAt
 	return resolveInstantQuoteScheduledAt(
-		_row?.quoteScheduledAt != null ? { quoteScheduledAt: _row.quoteScheduledAt } : undefined
+		quoteScheduledAt !== null && quoteScheduledAt !== undefined ? { quoteScheduledAt } : undefined
 	)
 }
 

@@ -205,7 +205,7 @@ export class OnboardingService {
 			})
 		}
 
-		/** Pre-check before calling HyperVerge so we do not leave unpaid identity attempts. */
+		/** Gate start so users with 0 tokens cannot begin identity KYC; charge happens on success. */
 		if (workflow === "onboarding") {
 			await this.tokens.assertMinimumAvailableTokens(userId, 1)
 		}
@@ -213,25 +213,14 @@ export class OnboardingService {
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
 		const now = new Date()
 
-		const [txn] = await db
-			.insert(hypervergeTransactions)
-			.values({
-				userId,
-				hvTransactionId: attempt.transactionId,
-				status: "started",
-				rawResponseJson: { workflowKind: workflow, workflowId: attempt.workflowId },
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning({ id: hypervergeTransactions.id })
-
-		/** Identity KYC (onboarding workflow): 1 token, charged even if later fail. */
-		if (workflow === "onboarding" && txn?.id) {
-			await this.tokens.chargeKycToken({
-				userId,
-				hypervergeTransactionId: txn.id,
-			})
-		}
+		await db.insert(hypervergeTransactions).values({
+			userId,
+			hvTransactionId: attempt.transactionId,
+			status: "started",
+			rawResponseJson: { workflowKind: workflow, workflowId: attempt.workflowId },
+			createdAt: now,
+			updatedAt: now,
+		})
 
 		return {
 			transactionId: attempt.transactionId,
@@ -280,6 +269,10 @@ export class OnboardingService {
 
 		if (txn.sdkCallbackAt && txn.status === dbStatus) {
 			if (dbStatus === "success" && workflowKind !== "liveness") {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			}
 			return { ok: true as const }
@@ -396,6 +389,10 @@ export class OnboardingService {
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
+			await this.tokens.chargeKycToken({
+				userId: txn.userId,
+				hypervergeTransactionId: txn.id,
+			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 		}
 

@@ -30,15 +30,10 @@ describe("document-storage-key", () => {
 	it("accepts legacy and new tenant-owned keys", () => {
 		expect(isTenantOwnedStorageKey("sub-1/file-1/a.pdf", "sub-1")).toBe(true)
 		expect(
-			isTenantOwnedStorageKey(
-				"QuanbyLegal/Firm/ENP/documents/sub-1/file-1/a.pdf",
-				"sub-1"
-			)
+			isTenantOwnedStorageKey("QuanbyLegal/Firm/ENP/documents/sub-1/file-1/a.pdf", "sub-1")
 		).toBe(true)
 		expect(isTenantOwnedStorageKey("other/file-1/a.pdf", "sub-1")).toBe(false)
-		expect(isTenantOwnedStorageKey("QuanbyLegal/Firm/ENP/documents/sub-1/", "sub-1")).toBe(
-			false
-		)
+		expect(isTenantOwnedStorageKey("QuanbyLegal/Firm/ENP/documents/sub-1/", "sub-1")).toBe(false)
 		expect(isTenantOwnedStorageKey("sub-1/", "sub-1")).toBe(false)
 	})
 })

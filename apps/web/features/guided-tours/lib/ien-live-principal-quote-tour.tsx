@@ -24,7 +24,7 @@ export const ienLivePrincipalQuoteTour: Tour = {
 			content:
 				"After your ENP sends a quote, return to Book Appointment to review and pay for your IEN session.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...pageStepOptions,
@@ -41,7 +41,7 @@ export const ienLivePrincipalQuoteTour: Tour = {
 			content:
 				"This sample upload shows an IEN quote from your notary. Live signing — you will sign during the visit.",
 			selector: `#${tourAnchors.principalDemoCard}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...pageStepOptions,
@@ -49,7 +49,7 @@ export const ienLivePrincipalQuoteTour: Tour = {
 			title: "Review quote",
 			content: "Open the quote to see fees and any notes from your notary.",
 			selector: `#${tourAnchors.principalReviewQuoteBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -57,7 +57,7 @@ export const ienLivePrincipalQuoteTour: Tour = {
 			title: "Pay now",
 			content: "Pay the quoted notarial fees to confirm your IEN visit immediately.",
 			selector: `#${tourAnchors.principalPayNowBtn}`,
-			side: "top",
+			side: "top-right",
 		},
 		{
 			...dialogStepOptions,
@@ -66,7 +66,7 @@ export const ienLivePrincipalQuoteTour: Tour = {
 			content:
 				"For IEN sessions you can pay online now or choose to pay cash in person at the visit.",
 			selector: `#${tourAnchors.principalPaymentMethod}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -75,7 +75,7 @@ export const ienLivePrincipalQuoteTour: Tour = {
 			content:
 				"Complete checkout online, or confirm cash payment if you will pay your notary at the session.",
 			selector: `#${tourAnchors.principalConfirmPaymentBtn}`,
-			side: "top",
+			side: "top-right",
 		},
 	],
 }
