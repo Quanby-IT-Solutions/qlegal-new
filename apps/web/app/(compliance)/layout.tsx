@@ -1,7 +1,5 @@
 import { redirect } from "next/navigation"
 
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
-
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
@@ -33,7 +31,7 @@ export default async function ComplianceLayout({
 	}
 
 	const mfa = await loadEmailMfaStatus()
-	if (!EMAIL_MFA_TEMPORARILY_DISABLED && mfa?.mfaVerified === false) {
+	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
 

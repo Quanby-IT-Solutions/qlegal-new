@@ -9,7 +9,7 @@ import { z } from "zod"
 import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "./mfa-gate.js"
+import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
 /**
  * Type-safe environment variable validation for Auth package
@@ -58,7 +58,6 @@ const DEV_DEFAULT_PUBLIC_ORIGIN = "http://localhost:3001"
 const PLACEHOLDER_MARKERS = ["your-", "placeholder", "example", "change_me", "todo"] as const
 
 function isMfaRequiredAuthPath(path?: string): boolean {
-	if (EMAIL_MFA_TEMPORARILY_DISABLED) return false
 	if (!path) return false
 	if (path === "/sign-in/email" || path === "/sign-up/email") return true
 
@@ -215,6 +214,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				create: {
 					after: async (session, context) => {
 						if (!isMfaRequiredAuthPath(context?.path)) return
+						if (!(await isEmailMfaRequiredForUser(session.userId))) return
 						const now = new Date()
 						await db
 							.update(sessions)

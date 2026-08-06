@@ -1,7 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
 
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
-
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -117,8 +115,6 @@ export async function proxy(req: NextRequest) {
 	}
 
 	if (isAllowedPath(pathname)) return NextResponse.next()
-
-	if (EMAIL_MFA_TEMPORARILY_DISABLED) return NextResponse.next()
 
 	// If there's clearly no auth cookie, don't attempt MFA gating (public visitor).
 	if (!hasLikelyAuthCookie(req)) return NextResponse.next()

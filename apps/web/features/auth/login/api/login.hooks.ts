@@ -3,8 +3,6 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
-
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
@@ -33,14 +31,12 @@ export function useLoginMutation(options?: { postAuthRedirectPath?: string | nul
 
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			if (!EMAIL_MFA_TEMPORARILY_DISABLED) {
-				// Trigger email MFA OTP on every login (best-effort).
-				try {
-					// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
-					await (orpcClient as any).emailMfa.requestOtp()
-				} catch {
-					// Ignore; /mfa page can request if needed.
-				}
+			// Trigger email MFA OTP on every login (best-effort; no-op when MFA is off).
+			try {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
+				await (orpcClient as any).emailMfa.requestOtp()
+			} catch {
+				// Ignore; /mfa page can request if needed.
 			}
 			await navigateToMfa(router, postAuthRedirectPath)
 		},

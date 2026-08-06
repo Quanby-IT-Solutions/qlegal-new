@@ -1,6 +1,6 @@
 "use client"
 
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { getAuthUrl } from "@/services/better-auth/lib/utils"
@@ -50,6 +50,33 @@ export function useEmailMfaStatusQuery() {
 	return useQuery({
 		...api.emailMfa.status.queryOptions(),
 		staleTime: 30_000,
+	})
+}
+
+export function useEmailMfaPreferenceQuery() {
+	return useQuery({
+		...api.emailMfa.getPreference.queryOptions(),
+		staleTime: 30_000,
+	})
+}
+
+export function useSetEmailMfaPreferenceMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { enabled: boolean }) =>
+			(
+				orpcClient as {
+					emailMfa: {
+						setPreference: (input: { enabled: boolean }) => Promise<{ enabled: boolean }>
+					}
+				}
+			).emailMfa.setPreference(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.emailMfa.getPreference.key() }),
+				queryClient.invalidateQueries({ queryKey: api.emailMfa.status.key() }),
+			])
+		},
 	})
 }
 

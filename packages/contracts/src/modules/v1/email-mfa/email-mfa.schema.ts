@@ -6,6 +6,8 @@ export const RequestEmailMfaOtpResultSchema = z.object({
 })
 
 export const EmailMfaStatusSchema = z.object({
+	/** Whether the user has MFA enabled in Settings → Security. */
+	enabled: z.boolean(),
 	mfaVerified: z.boolean(),
 	expiresAt: z.string().nullable(),
 	resendAvailableAt: z.string().nullable(),
@@ -19,7 +21,19 @@ export const VerifyEmailMfaOtpResultSchema = z.object({
 	ok: z.literal(true),
 })
 
+/** Current user's email MFA preference. */
+export const EmailMfaPreferenceSchema = z.object({
+	enabled: z.boolean(),
+})
+
+/** Payload to toggle the current user's email MFA preference. */
+export const SetEmailMfaPreferenceSchema = z.object({
+	enabled: z.boolean(),
+})
+
 export type RequestEmailMfaOtpResult = z.infer<typeof RequestEmailMfaOtpResultSchema>
 export type EmailMfaStatus = z.infer<typeof EmailMfaStatusSchema>
 export type VerifyEmailMfaOtpInput = z.infer<typeof VerifyEmailMfaOtpInputSchema>
 export type VerifyEmailMfaOtpResult = z.infer<typeof VerifyEmailMfaOtpResultSchema>
+export type EmailMfaPreference = z.infer<typeof EmailMfaPreferenceSchema>
+export type SetEmailMfaPreferenceInput = z.infer<typeof SetEmailMfaPreferenceSchema>
