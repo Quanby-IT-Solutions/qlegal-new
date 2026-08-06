@@ -419,9 +419,7 @@ export function SettingsPageContent() {
 											void setMfaPreference
 												.mutateAsync({ enabled: next })
 												.then(() => {
-													toast.success(
-														next ? "Email MFA enabled" : "Email MFA disabled"
-													)
+													toast.success(next ? "Email MFA enabled" : "Email MFA disabled")
 												})
 												.catch(() => {
 													toast.error("Could not update email MFA setting")
@@ -451,8 +449,7 @@ export function SettingsPageContent() {
 												disabled={requestMfaOtp.isPending}
 												onClick={() => {
 													requestMfaOtp.mutate(undefined, {
-														onSuccess: () =>
-															toast.success("Verification code sent to your email"),
+														onSuccess: () => toast.success("Verification code sent to your email"),
 														onError: () => toast.error("Could not send verification code"),
 													})
 												}}
