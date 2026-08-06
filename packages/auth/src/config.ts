@@ -238,6 +238,12 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		session: {
+			/** Total session lifetime; extended on use after `updateAge`. */
+			expiresIn: 60 * 60 * 24 * 7,
+			/** Sliding refresh cadence (Better Auth session refresh — not a JWT refresh token). */
+			updateAge: 60 * 60 * 24,
+		},
 		advanced: {
 			useSecureCookies,
 			// IMPORTANT: our app calls non-auth API routes (e.g. /api/v1/email/*).

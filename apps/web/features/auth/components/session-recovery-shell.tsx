@@ -1,30 +1,88 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
+import { usePathname, useRouter } from "next/navigation"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { Spinner } from "@/core/components/ui/spinner"
+import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { destroyQlegalSocket } from "@/services/ws/ws-client"
+
+const RECOVERY_MAX_FAILURES = 12
 
 /**
  * Shown when the browser still has auth cookies but the API was briefly unreachable
  * (e.g. after `pnpm dev` restarts). Avoids treating that as a logout.
+ *
+ * If the session never comes back (or returns no user), clear stale cookies and
+ * send the user to login instead of refetching forever.
  */
 export function SessionRecoveryShell({ children }: { children: React.ReactNode }) {
 	const router = useRouter()
+	const pathname = usePathname()
+	const queryClient = useQueryClient()
+	const redirectedRef = React.useRef(false)
+
 	const sessionQ = useQuery({
 		...sessionOptions,
-		retry: 12,
+		retry: (failureCount, error) => {
+			if (isUnauthorizedQueryError(error)) return false
+			return failureCount < RECOVERY_MAX_FAILURES
+		},
 		retryDelay: attempt => Math.min(400 * attempt, 3_000),
-		refetchInterval: 2_000,
+		refetchInterval: query => {
+			if (query.state.data?.user) return false
+			if (query.state.fetchFailureCount >= RECOVERY_MAX_FAILURES) return false
+			if (query.state.status === "success" && !query.state.data?.user) return false
+			return 2_000
+		},
 	})
+
+	const loginHref = pathname.startsWith("/admin") ? "/admin/signin" : "/login"
 
 	React.useEffect(() => {
 		if (sessionQ.data?.user) {
 			router.refresh()
+			return
 		}
-	}, [router, sessionQ.data?.user])
+
+		if (redirectedRef.current) return
+
+		// Definitive auth miss: cookie is dead — clear and re-login.
+		const settledLoggedOut =
+			sessionQ.isSuccess && sessionQ.isFetched && !sessionQ.isFetching && !sessionQ.data?.user
+
+		if (settledLoggedOut) {
+			redirectedRef.current = true
+			clearBetterAuthBrowserCookies()
+			destroyQlegalSocket()
+			queryClient.clear()
+			window.location.replace(loginHref)
+			return
+		}
+
+		// API still unreachable after retries: stop looping; keep cookies so a later
+		// refresh can succeed when the server is back.
+		const exhaustedNetworkRetries =
+			sessionQ.isError && sessionQ.failureCount >= RECOVERY_MAX_FAILURES && !sessionQ.isFetching
+
+		if (exhaustedNetworkRetries) {
+			redirectedRef.current = true
+			window.location.replace(loginHref)
+		}
+	}, [
+		loginHref,
+		queryClient,
+		router,
+		sessionQ.data?.user,
+		sessionQ.failureCount,
+		sessionQ.isError,
+		sessionQ.isFetched,
+		sessionQ.isFetching,
+		sessionQ.isSuccess,
+	])
 
 	return (
 		<div className="flex min-h-screen flex-col">

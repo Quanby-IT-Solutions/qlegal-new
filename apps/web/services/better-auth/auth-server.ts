@@ -5,6 +5,11 @@ import { type AuthSession } from "@repo/auth"
 import { hasLikelyAuthSessionCookie } from "@/core/lib/auth-session-cookie"
 import { getCookieHeader } from "@/core/lib/cookie-utils"
 import { getServerAuthUrl } from "@/core/lib/server-utils"
+import {
+	classifySessionHttpResponse,
+	type SessionFetchOutcome,
+	unreachableSessionOutcome,
+} from "@/services/better-auth/lib/session-fetch-outcome"
 
 const SESSION_RETRY_ATTEMPTS = 10
 const SESSION_RETRY_DELAY_MS = 400
@@ -19,21 +24,7 @@ function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
 }
 
-function isRetryableSessionResponse(status: number): boolean {
-	return status === 425 || status === 429 || status >= 500
-}
-
-function parseSessionPayload(data: unknown): AuthSession | null {
-	if (!data || typeof data !== "object") return null
-	const record = data as Record<string, unknown>
-	if (record.session === null) return null
-	if (record.user && typeof record.user === "object") {
-		return data as AuthSession
-	}
-	return null
-}
-
-async function fetchSessionOnce(cookieHeader: string): Promise<AuthSession | null | "retry"> {
+async function fetchSessionOnce(cookieHeader: string): Promise<SessionFetchOutcome | "retry"> {
 	try {
 		const response = await fetch(`${getServerAuthUrl()}/get-session`, {
 			headers: {
@@ -43,22 +34,14 @@ async function fetchSessionOnce(cookieHeader: string): Promise<AuthSession | nul
 			cache: "no-store",
 		})
 
-		if (response.status === 401 || response.status === 403) {
-			return null
-		}
-
-		if (!response.ok) {
-			return isRetryableSessionResponse(response.status) ? "retry" : null
-		}
-
-		const data: unknown = await response.json().catch(() => null)
-		return parseSessionPayload(data)
+		const data: unknown = response.ok ? await response.json().catch(() => null) : null
+		return classifySessionHttpResponse(response.status, data)
 	} catch {
 		return "retry"
 	}
 }
 
-async function fetchSessionWithRetry(cookieHeader: string): Promise<AuthSession | null> {
+async function fetchSessionOutcome(cookieHeader: string): Promise<SessionFetchOutcome> {
 	for (let attempt = 1; attempt <= SESSION_RETRY_ATTEMPTS; attempt++) {
 		const result = await fetchSessionOnce(cookieHeader)
 		if (result !== "retry") {
@@ -68,24 +51,27 @@ async function fetchSessionWithRetry(cookieHeader: string): Promise<AuthSession 
 			await sleep(SESSION_RETRY_DELAY_MS)
 		}
 	}
-	return null
+	return unreachableSessionOutcome()
 }
 
 /**
  * Get current user session from backend.
  *
  * Retries while Nest is restarting so a transient outage does not look like a logout.
+ * After retries are exhausted without a definitive auth response, returns null.
  */
 export const getSession = cache(async (): Promise<AuthSession | null> => {
 	const cookieHeader = await getCookieHeader()
 	if (!cookieHeader.trim()) {
 		return null
 	}
-	return fetchSessionWithRetry(cookieHeader)
+	const outcome = await fetchSessionOutcome(cookieHeader)
+	return outcome.kind === "authenticated" ? outcome.session : null
 })
 
 /**
- * For protected layouts: distinguish logout vs dev/API restart with cookies still present.
+ * For protected layouts: distinguish logout vs temporary API outage with cookies still present.
+ * Stale/invalid session cookies are unauthenticated — never "recoverable".
  */
 export const resolveProtectedSession = cache(async (): Promise<ProtectedSessionResult> => {
 	const cookieHeader = await getCookieHeader()
@@ -93,10 +79,12 @@ export const resolveProtectedSession = cache(async (): Promise<ProtectedSessionR
 		return { kind: "unauthenticated" }
 	}
 
-	const session = await fetchSessionWithRetry(cookieHeader)
-	if (session) {
-		return { kind: "authenticated", session }
+	const outcome = await fetchSessionOutcome(cookieHeader)
+	if (outcome.kind === "authenticated") {
+		return { kind: "authenticated", session: outcome.session }
 	}
-
-	return { kind: "recoverable" }
+	if (outcome.kind === "unreachable") {
+		return { kind: "recoverable" }
+	}
+	return { kind: "unauthenticated" }
 })

@@ -398,6 +398,14 @@ export class EnpCommissionApplicationsService {
 				updatedAt: now,
 			})
 
+			await tx
+				.update(enpProfiles)
+				.set({
+					commissionValidUntil: termEndDate,
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, row.applicantUserId))
+
 			const [application] = await tx
 				.update(enpCommissionApplications)
 				.set({
