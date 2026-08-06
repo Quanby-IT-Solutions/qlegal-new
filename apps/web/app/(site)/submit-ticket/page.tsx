@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useMutation } from "@tanstack/react-query"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -13,8 +14,24 @@ import {
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { Textarea } from "@/core/components/ui/textarea"
+import { orpcClient } from "@/services/orpc/client"
 
 type FormState = "idle" | "submitting" | "success" | "error"
+type TicketPriority = "low" | "medium" | "high" | "urgent"
+
+interface SubmitTicketInput {
+	name: string
+	email: string
+	subject: string
+	priority: TicketPriority
+	concern: string
+}
+
+interface TicketApiClient {
+	ticket: {
+		submit: (input: SubmitTicketInput) => Promise<unknown>
+	}
+}
 
 export default function SubmitTicketPage() {
 	return (
@@ -23,8 +40,8 @@ export default function SubmitTicketPage() {
 				<CardHeader>
 					<CardTitle>Submit a support ticket</CardTitle>
 					<CardDescription>
-						This form mirrors the `ticket` contract handled by the NestJS backend. Hook the submit
-						handler up to the oRPC call when you are ready.
+						Send your concern directly to our support queue. This form submits through the QLegal
+						tickets API.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -37,19 +54,27 @@ export default function SubmitTicketPage() {
 
 function SubmitTicketForm() {
 	const [state, setState] = useState<FormState>("idle")
+	const submitTicketMutation = useMutation({
+		mutationFn: async (input: SubmitTicketInput) =>
+			(orpcClient as unknown as TicketApiClient).ticket.submit(input),
+	})
 
 	return (
 		<form
 			onSubmit={async event => {
 				event.preventDefault()
 				const formData = new FormData(event.currentTarget)
+				const payload: SubmitTicketInput = {
+					name: String(formData.get("name") ?? "").trim(),
+					email: String(formData.get("email") ?? "").trim(),
+					subject: String(formData.get("subject") ?? "").trim(),
+					priority: (String(formData.get("priority") ?? "medium") as TicketPriority) ?? "medium",
+					concern: String(formData.get("concern") ?? "").trim(),
+				}
 
 				setState("submitting")
 				try {
-					// Replace this placeholder with an oRPC mutation or REST call to the backend.
-					const payload = Object.fromEntries(formData.entries())
-					await new Promise(resolve => setTimeout(resolve, 800))
-					void payload
+					await submitTicketMutation.mutateAsync(payload)
 					setState("success")
 					event.currentTarget.reset()
 				} catch {
@@ -96,15 +121,14 @@ function SubmitTicketForm() {
 					/>
 				</Field>
 				<FieldDescription className="text-muted-foreground text-xs">
-					All submissions are handled by the NestJS tickets module. Wire this mock form to the API
-					to persist real data.
+					Tickets are queued through the backend support module and reviewed by the operations team.
 				</FieldDescription>
 				<Button type="submit" disabled={state === "submitting"} className="w-full">
 					{state === "submitting" ? "Submitting..." : "Submit Ticket"}
 				</Button>
 				{state === "success" && (
 					<p role="status" className="text-sm text-emerald-600">
-						Ticket submitted! Replace the placeholder handler to persist it.
+						Ticket submitted. Our support team will review it shortly.
 					</p>
 				)}
 				{state === "error" && (
