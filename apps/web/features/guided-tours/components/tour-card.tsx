@@ -1,10 +1,15 @@
 "use client"
 
+import * as React from "react"
 import { useNextStep, type CardComponentProps } from "nextstepjs"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { advanceTourToStep, prepareTourStep } from "@/features/guided-tours/lib/advance-tour-step"
+import {
+	clampTourCardToViewport,
+	findActiveTourCard,
+} from "@/features/guided-tours/lib/clamp-tour-card"
 
 export function TourCard({
 	step,
@@ -18,6 +23,32 @@ export function TourCard({
 	const isFirst = currentStep === 0
 	const isLast = currentStep === totalSteps - 1
 	const tourId = currentTour ?? ""
+
+	React.useLayoutEffect(() => {
+		const runClamp = () => {
+			const card = findActiveTourCard()
+			if (card) clampTourCardToViewport(card)
+		}
+
+		runClamp()
+		const frame = window.requestAnimationFrame(runClamp)
+		// NextStep uses a spring (~450ms) before the card settles.
+		const settleTimer = window.setTimeout(runClamp, 480)
+		window.addEventListener("resize", runClamp)
+		window.addEventListener("orientationchange", runClamp)
+
+		const card = findActiveTourCard()
+		const observer = card ? new ResizeObserver(runClamp) : null
+		if (card && observer) observer.observe(card)
+
+		return () => {
+			window.cancelAnimationFrame(frame)
+			window.clearTimeout(settleTimer)
+			window.removeEventListener("resize", runClamp)
+			window.removeEventListener("orientationchange", runClamp)
+			observer?.disconnect()
+		}
+	}, [currentStep, currentTour, step.title, totalSteps])
 
 	function handleNext() {
 		if (!tourId) {
@@ -58,11 +89,11 @@ export function TourCard({
 				</CardTitle>
 				<CardDescription className="text-xs leading-relaxed">{step.content}</CardDescription>
 			</CardHeader>
-			<CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-				<Button type="button" variant="ghost" size="xs" onClick={skipTour}>
+			<CardFooter className="flex flex-col gap-2 border-t pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+				<Button type="button" variant="ghost" size="xs" className="self-start" onClick={skipTour}>
 					Skip tour
 				</Button>
-				<div className="flex shrink-0 items-center gap-1.5">
+				<div className="flex w-full shrink-0 items-center justify-end gap-1.5 sm:w-auto">
 					{!isFirst ? (
 						<Button type="button" variant="outline" size="xs" onClick={handlePrev}>
 							Back

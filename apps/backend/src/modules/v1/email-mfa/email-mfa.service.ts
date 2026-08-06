@@ -3,6 +3,7 @@ import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { notifyAuthenticatedAccess } from "@repo/auth"
 import {
 	invalidateEmailMfaPreferenceCache,
 	isEmailMfaRequiredForUser,
@@ -227,6 +228,8 @@ export class EmailMfaService {
 			.set({ mfaVerifiedAt: now, updatedAt: now })
 			.where(and(eq(sessions.id, opts.sessionId), eq(sessions.userId, opts.userId)))
 
+		void notifyAuthenticatedAccess(opts.userId)
+
 		return { ok: true as const }
 	}
 
@@ -279,6 +282,9 @@ export class EmailMfaService {
 				.set({ mfaVerifiedAt: now, updatedAt: now })
 				.where(eq(sessions.id, opts.sessionId))
 		})
+
+		// Fire-and-forget: welcome email only after MFA (not at account create).
+		void notifyAuthenticatedAccess(opts.userId)
 
 		return { ok: true as const }
 	}

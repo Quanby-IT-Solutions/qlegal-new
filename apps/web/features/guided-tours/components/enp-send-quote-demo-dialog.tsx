@@ -170,11 +170,14 @@ export function EnpSendQuoteDemoDialog() {
 							<span>{ienLiveDemo.quote.feePhp.toLocaleString("en-PH")}</span>
 						</span>
 					</p>
-					<div className="flex shrink-0 flex-row justify-end gap-2">
+					<div
+						id={tourAnchors.enpSendQuoteSubmit}
+						className="flex shrink-0 flex-row justify-end gap-2"
+					>
 						<Button type="button" variant="outline" tabIndex={-1}>
 							Cancel
 						</Button>
-						<Button type="button" id={tourAnchors.enpSendQuoteSubmit} tabIndex={-1}>
+						<Button type="button" tabIndex={-1}>
 							Send quote
 						</Button>
 					</div>

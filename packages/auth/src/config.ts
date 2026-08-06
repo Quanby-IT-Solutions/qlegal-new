@@ -88,7 +88,17 @@ export type AuthUserCreatedPayload = {
 }
 
 export type AuthLifecycleHandlers = {
+	/**
+	 * @deprecated Prefer {@link AuthLifecycleHandlers.onAuthenticatedAccess}.
+	 * Kept so older backends that still register create-time side effects keep compiling.
+	 */
 	onUserCreated?: (user: AuthUserCreatedPayload) => void | Promise<void>
+	/**
+	 * Fired once the user has a fully usable session: after MFA OTP success, or
+	 * immediately on sign-in/sign-up when email MFA is disabled for that user.
+	 * Use for welcome email / first-login side effects (must be idempotent).
+	 */
+	onAuthenticatedAccess?: (user: AuthUserCreatedPayload) => void | Promise<void>
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -105,21 +115,34 @@ export function clearAuthLifecycleHandlers(): void {
 	authLifecycleHandlers = {}
 }
 
-async function notifyUserCreated(user: {
-	id: string
-	email: string
-	name?: string | null
-}): Promise<void> {
-	const handler = authLifecycleHandlers.onUserCreated
+async function loadAuthUserPayload(userId: string): Promise<AuthUserCreatedPayload | null> {
+	const db = createDBClient()
+	const [row] = await db
+		.select({ id: users.id, email: users.email, name: users.name })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	if (!row) return null
+	return {
+		id: row.id,
+		email: row.email,
+		name: row.name?.trim() || "",
+	}
+}
+
+/**
+ * Notify when the user has completed auth (MFA verified or MFA not required).
+ * Safe to call on every login — handlers should be idempotent (e.g. one-shot welcome).
+ */
+export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
+	const handler = authLifecycleHandlers.onAuthenticatedAccess
 	if (!handler) return
+	const user = await loadAuthUserPayload(userId)
+	if (!user) return
 	try {
-		await handler({
-			id: user.id,
-			email: user.email,
-			name: user.name?.trim() || "",
-		})
+		await handler(user)
 	} catch {
-		// Handlers must never break user creation; backend logs its own failures.
+		// Handlers must never break auth; backend logs its own failures.
 	}
 }
 
@@ -205,21 +228,27 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 								.set({ emailVerified: true, updatedAt: new Date() })
 								.where(eq(users.id, user.id))
 						}
-						// Fire-and-forget so email delivery never blocks signup.
-						void notifyUserCreated(user)
 					},
 				},
 			},
 			session: {
 				create: {
 					after: async (session, context) => {
+						// Only sign-in / sign-up / OAuth callback sessions.
 						if (!isMfaRequiredAuthPath(context?.path)) return
-						if (!(await isEmailMfaRequiredForUser(session.userId))) return
-						const now = new Date()
-						await db
-							.update(sessions)
-							.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
-							.where(eq(sessions.id, session.id))
+
+						if (await isEmailMfaRequiredForUser(session.userId)) {
+							const now = new Date()
+							await db
+								.update(sessions)
+								.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
+								.where(eq(sessions.id, session.id))
+							// Welcome waits until MFA OTP succeeds (see EmailMfaService.verifyOtp).
+							return
+						}
+
+						// MFA disabled for this user — session is fully usable now.
+						void notifyAuthenticatedAccess(session.userId)
 					},
 				},
 			},
