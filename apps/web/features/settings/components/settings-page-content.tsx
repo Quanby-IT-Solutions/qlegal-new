@@ -272,12 +272,9 @@ export function SettingsPageContent() {
 		)
 	}
 
-	const mfaStatus = mfaStatusQuery.data as
-		| { mfaVerified: boolean; enabled?: boolean }
-		| undefined
+	const mfaStatus = mfaStatusQuery.data
 	const mfaVerified = mfaStatus?.mfaVerified ?? true
-	const mfaEnabled =
-		mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
+	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
 
 	return (
 		<div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">

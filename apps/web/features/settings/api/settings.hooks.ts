@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import type { EmailMfaPreference, EmailMfaStatus } from "@repo/contracts"
+
 import { authClient } from "@/services/better-auth/auth-client"
 import { getAuthUrl } from "@/services/better-auth/lib/utils"
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -47,14 +49,14 @@ export function useLinkedAccountsQuery() {
 }
 
 export function useEmailMfaStatusQuery() {
-	return useQuery({
+	return useQuery<EmailMfaStatus>({
 		...api.emailMfa.status.queryOptions(),
 		staleTime: 30_000,
 	})
 }
 
 export function useEmailMfaPreferenceQuery() {
-	return useQuery({
+	return useQuery<EmailMfaPreference>({
 		...api.emailMfa.getPreference.queryOptions(),
 		staleTime: 30_000,
 	})
@@ -67,7 +69,7 @@ export function useSetEmailMfaPreferenceMutation() {
 			(
 				orpcClient as {
 					emailMfa: {
-						setPreference: (input: { enabled: boolean }) => Promise<{ enabled: boolean }>
+						setPreference: (input: { enabled: boolean }) => Promise<EmailMfaPreference>
 					}
 				}
 			).emailMfa.setPreference(input),
