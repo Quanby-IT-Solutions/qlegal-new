@@ -61,7 +61,6 @@ import { ClientAppointmentCard } from "./client-appointment-card"
 import { ClientAppointmentsCalendar } from "./client-appointments-calendar"
 import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-toggle"
 import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellation-fee-banner"
-import { ClientSavedPaymentCreditBanner } from "./client-saved-payment-credit-banner"
 import { DeclineDialog } from "./decline-dialog"
 import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
@@ -122,7 +121,6 @@ export function AppointmentsContent() {
 	const listResponse = selectAppointmentList(listQuery.data)
 	const appointments: Appointment[] = listResponse?.items ?? []
 	const meta = listResponse?.meta
-	const savedPaymentCredit = listResponse?.savedPaymentCredit
 	const pendingCancellationFee = listResponse?.pendingCancellationFee
 
 	function handleLayoutChange(next: ClientAppointmentsLayout) {
@@ -271,7 +269,6 @@ export function AppointmentsContent() {
 						Could not load appointments. Is the API running at {env.NEXT_PUBLIC_API_BASE_URL}?
 					</p>
 				)}
-				<ClientSavedPaymentCreditBanner credit={savedPaymentCredit} />
 				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
 				{listQuery.isLoading || !layoutReady ? (
 					<ClientAppointmentsSkeleton layout={layout === "calendar" ? "list" : layout} />

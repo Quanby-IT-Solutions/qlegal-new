@@ -288,6 +288,11 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"session_documents",
 	"session_livekit",
 	"debt_repay",
+	"wallet_migration",
+	"cancel_credit",
+	"cancel_credit_migration",
+	"quote_apply",
+	"quote_apply_reversal",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -299,6 +304,11 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"session_documents",
 	"session_livekit",
 	"debt_repay",
+	"wallet_migration",
+	"cancel_credit",
+	"cancel_credit_migration",
+	"quote_apply",
+	"quote_apply_reversal",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({

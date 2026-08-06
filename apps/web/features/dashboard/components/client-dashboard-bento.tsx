@@ -24,11 +24,11 @@ import type {
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { profilePath } from "@/features/profile/lib/profile-routes"
+import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
 
 import { AppointmentStatusBarChart } from "./enp-activity-charts"
 import { BentoSectionTitle, VizBentoTile } from "./enp-dashboard-bento"
@@ -37,6 +37,10 @@ type SavedPaymentCredit = AppointmentListResponse["savedPaymentCredit"]
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`
+}
+
+function formatTokens(amount: number): string {
+	return amount.toLocaleString("en-PH", { maximumFractionDigits: 2 })
 }
 
 function formatSessionTime(value: string): string {
@@ -266,24 +270,25 @@ export function ClientActivityBento({
 									</p>
 									<p className="text-muted-foreground text-xs">pending quote payment</p>
 								</div>
-								{savedPaymentCredit && savedPaymentCredit.amountPhp > 0 ? (
-									<div
-										className={cn(
-											"relative overflow-hidden rounded-xl p-3 text-white",
-											"bg-[linear-gradient(145deg,#021a4a_0%,#0346b4_50%,#5b8dff_100%)]"
-										)}
-									>
-										<div
-											aria-hidden
-											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
-										/>
-										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
-											Quanby Legal Wallet
-										</p>
-										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
-											{formatPhp(savedPaymentCredit.amountPhp)}
-										</p>
-										<p className="mt-0.5 text-[0.7rem] text-white/65">Ready for your next quote</p>
+								{savedPaymentCredit &&
+								(savedPaymentCredit.availableTokens ?? savedPaymentCredit.amountTokens) > 0 ? (
+									<div className="flex items-center gap-3 rounded-xl border px-3 py-2">
+										<TokenCoinMark size="md" className="size-12 sm:size-14" />
+										<div className="min-w-0">
+											<p className="text-muted-foreground text-[0.65rem] tracking-wide uppercase">
+												Available tokens
+											</p>
+											<p className="font-poppins text-lg font-semibold tabular-nums">
+												{formatTokens(
+													savedPaymentCredit.availableTokens ?? savedPaymentCredit.amountTokens
+												)}
+											</p>
+											{savedPaymentCredit.amountTokens > 0 ? (
+												<p className="text-muted-foreground text-[0.7rem]">
+													{formatTokens(savedPaymentCredit.amountTokens)} from cancelled bookings
+												</p>
+											) : null}
+										</div>
 									</div>
 								) : null}
 								<Link
