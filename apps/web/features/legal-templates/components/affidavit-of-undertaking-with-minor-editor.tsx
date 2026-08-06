@@ -1,5 +1,6 @@
+"use client"
+
 import * as React from "react"
-import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -13,6 +14,7 @@ import {
 } from "@/core/components/ui/select"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportAffidavitOfUndertakingWithMinor } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultAffidavitOfUndertakingWithMinor,
@@ -211,7 +213,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 	const [saved, setSaved] = React.useState(false)
 
 	const set = (key: MinorFieldKey) => (value: string) =>
-		setData(prev => ({ ...prev, [key]: value }))
+		setData(prev => ({ ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }))
 
 	const handleSave = () => {
 		localStorage.setItem(DRAFT_KEY, JSON.stringify(data))
@@ -243,8 +245,8 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 				</Button>
 			</div>
 
-			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-96">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-96 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div>
 						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Companion
@@ -337,7 +339,7 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 								label="Legal Age"
 								id="companionLegalAge"
 								value={data.companionLegalAge}
-								onChange={set("companionLegalAge")}
+								onChange={value => set("companionLegalAge")(value.replace(/\D+/g, ""))}
 								placeholder="e.g. 30"
 							/>
 							<Field
@@ -540,14 +542,24 @@ export function AffidavitOfUndertakingWithMinorEditor({ onBack }: { onBack: () =
 					</div>
 				</div>
 
-				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
-					<ScaledDocumentPreviewFrame>
-						<DocumentPreview data={data} />
-					</ScaledDocumentPreviewFrame>
+					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.75)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-25%",
+							}}
+						>
+							<DocumentPreview data={data} />
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>

@@ -1,10 +1,12 @@
+"use client"
+
 import * as React from "react"
-import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportContractOfLease } from "@/features/legal-templates/lib/pdf-export"
 import { defaultContractOfLease, type ContractOfLeaseData } from "@/features/legal-templates/types"
 
@@ -53,7 +55,6 @@ function DocumentPreview({ data }: { data: ContractOfLeaseData }) {
 			id="legal-template-print-area"
 			className="min-h-264 w-204 shrink-0 bg-white px-20 py-20 font-sans text-[10pt] leading-relaxed text-black shadow-lg"
 		>
-			<div className="mb-2">Republic of the Philippines) {b(data.city)} )</div>
 			<div className="mb-10">s.s.</div>
 
 			<div className="mb-8 text-center font-bold">CONTRACT OF LEASE</div>
@@ -208,7 +209,7 @@ export function ContractOfLeaseEditor({ onBack }: { onBack: () => void }) {
 
 	const set = (key: FieldKey) => (value: string) => {
 		setData(prev => {
-			const updated = { ...prev, [key]: value }
+			const updated = { ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }
 			if (typeof window !== "undefined") {
 				localStorage.setItem(DRAFT_KEY, JSON.stringify(updated))
 			}
@@ -248,8 +249,8 @@ export function ContractOfLeaseEditor({ onBack }: { onBack: () => void }) {
 				</Button>
 			</div>
 
-			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-80">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					<div className="space-y-3">
 						<div className="font-semibold">Parties</div>
 						<Field label="City (header)" id="city" value={data.city} onChange={set("city")} />
@@ -263,7 +264,7 @@ export function ContractOfLeaseEditor({ onBack }: { onBack: () => void }) {
 							label="Lessor Age"
 							id="lessorAge"
 							value={data.lessorAge}
-							onChange={set("lessorAge")}
+							onChange={value => set("lessorAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Lessor Civil Status"
@@ -287,7 +288,7 @@ export function ContractOfLeaseEditor({ onBack }: { onBack: () => void }) {
 							label="Lessee Age"
 							id="lesseeAge"
 							value={data.lesseeAge}
-							onChange={set("lesseeAge")}
+							onChange={value => set("lesseeAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Lessee Civil Status"
@@ -468,10 +469,13 @@ export function ContractOfLeaseEditor({ onBack }: { onBack: () => void }) {
 					</div>
 				</div>
 
-				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto lg:border-l">
-					<ScaledDocumentPreviewFrame>
+				<div className="flex-1 overflow-y-auto border-l">
+					<div
+						className="inline-block origin-top-left bg-gray-100 p-4"
+						style={{ transform: "scale(0.68)", transformOrigin: "top left", marginRight: "-32%" }}
+					>
 						<DocumentPreview data={data} />
-					</ScaledDocumentPreviewFrame>
+					</div>
 				</div>
 			</div>
 		</div>

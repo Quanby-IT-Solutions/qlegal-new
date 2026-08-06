@@ -4,7 +4,6 @@ import * as React from "react"
 import { ArrowLeft01Icon, FloppyDiskIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
-import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
@@ -39,6 +38,7 @@ type LegalTemplateField = {
 	required: boolean
 	options: string[]
 	helpText: string | null
+	inputMode: "default" | "middle_name" | "phone_number" | null
 }
 
 type LegalTemplateFormDraft = {
@@ -59,6 +59,39 @@ function isMissingRequiredValue(field: LegalTemplateField, value: unknown) {
 
 function valueForInput(value: unknown) {
 	return typeof value === "string" || typeof value === "number" ? String(value) : ""
+}
+
+function sanitizeFieldValue(field: LegalTemplateField, value: unknown) {
+	if (typeof value !== "string") return value
+
+	if (field.type === "number") {
+		const digitsAndDots = value.replace(/[^\d.]/g, "")
+		const [integerPart = "", ...decimalParts] = digitsAndDots.split(".")
+		const normalizedInteger = integerPart.replace(/\D+/g, "")
+		const normalizedDecimal = decimalParts.join("").replace(/\D+/g, "")
+
+		return normalizedDecimal.length > 0
+			? `${normalizedInteger || "0"}.${normalizedDecimal}`
+			: normalizedInteger
+	}
+
+	if (field.inputMode === "phone_number") {
+		return value.replace(/\D+/g, "")
+	}
+
+	if (field.inputMode === "middle_name") {
+		return value.replace(/[^\p{L} .'-]/gu, "")
+	}
+
+	return value
+}
+
+function sanitizeDraftValues(fields: LegalTemplateField[], draftData: FormValues) {
+	const nextValues: FormValues = {}
+	for (const field of fields) {
+		nextValues[field.key] = sanitizeFieldValue(field, draftData[field.key])
+	}
+	return nextValues
 }
 
 function previewValue(field: LegalTemplateField, value: unknown) {
@@ -173,16 +206,16 @@ export function CustomDocxTemplateEditor({
 
 	React.useEffect(() => {
 		if (draftQuery.isSuccess && draft?.formId === formId && hydratedDraftFormId !== formId) {
-			setValues(draft.draftData)
+			setValues(sanitizeDraftValues(fields, draft.draftData))
 			setHydratedDraftFormId(formId)
 		}
-	}, [draft, draftQuery.isSuccess, formId, hydratedDraftFormId])
+	}, [draft, draftQuery.isSuccess, fields, formId, hydratedDraftFormId])
 
 	const isFormReady =
 		fieldsQuery.isSuccess && draftQuery.isSuccess && hydratedDraftFormId === formId
 
-	function setValue(key: string, value: unknown) {
-		setValues(current => ({ ...current, [key]: value }))
+	function setValue(field: LegalTemplateField, value: unknown) {
+		setValues(current => ({ ...current, [field.key]: sanitizeFieldValue(field, value) }))
 	}
 
 	async function handleSaveDraft() {
@@ -250,8 +283,8 @@ export function CustomDocxTemplateEditor({
 				</Button>
 			</div>
 
-			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-80">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					{!isFormReady ? (
 						<p className="text-muted-foreground text-sm">Loading form...</p>
 					) : fields.length === 0 ? (
@@ -276,7 +309,7 @@ export function CustomDocxTemplateEditor({
 														id={id}
 														aria-label={field.label}
 														checked={value === true}
-														onCheckedChange={checked => setValue(field.key, checked === true)}
+														onCheckedChange={checked => setValue(field, checked === true)}
 													/>
 													<Label htmlFor={id}>
 														{field.label}
@@ -300,13 +333,13 @@ export function CustomDocxTemplateEditor({
 												<Textarea
 													id={id}
 													value={valueForInput(value)}
-													onChange={event => setValue(field.key, event.target.value)}
+													onChange={event => setValue(field, event.target.value)}
 													className="min-h-18 text-sm"
 												/>
 											) : field.type === "select" ? (
 												<Select
 													value={valueForInput(value) || null}
-													onValueChange={nextValue => setValue(field.key, nextValue)}
+													onValueChange={nextValue => setValue(field, nextValue)}
 												>
 													<SelectTrigger id={id} aria-label={field.label} className="w-full">
 														<SelectValue>{valueForInput(value) || "Select an option"}</SelectValue>
@@ -323,10 +356,29 @@ export function CustomDocxTemplateEditor({
 												<Input
 													id={id}
 													type={
-														field.type === "date" || field.type === "number" ? field.type : "text"
+														field.inputMode === "phone_number"
+															? "tel"
+															: field.type === "date" || field.type === "number"
+																? field.type
+																: "text"
 													}
 													value={valueForInput(value)}
-													onChange={event => setValue(field.key, event.target.value)}
+													onChange={event => setValue(field, event.target.value)}
+													inputMode={
+														field.inputMode === "phone_number"
+															? "numeric"
+															: field.type === "number"
+																? "decimal"
+																: undefined
+													}
+													pattern={
+														field.inputMode === "phone_number"
+															? "[0-9]*"
+															: field.type === "number"
+																? "[0-9]*[.]?[0-9]*"
+																: undefined
+													}
+													maxLength={field.inputMode === "phone_number" ? 15 : undefined}
 													className="h-8 text-sm"
 												/>
 											)}
@@ -341,20 +393,30 @@ export function CustomDocxTemplateEditor({
 					)}
 				</div>
 
-				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
-					<ScaledDocumentPreviewFrame>
-						<DocumentPreview
+					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.75)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-25%",
+							}}
+						>
+							<DocumentPreview
 								formName={formName}
 								fields={isFormReady ? fields : []}
 								values={values}
 								templateText={preview?.templateText}
 								isPreviewLoading={previewQuery.isLoading}
 							/>
-					</ScaledDocumentPreviewFrame>
+						</div>
+					</div>
 				</div>
 			</div>
 

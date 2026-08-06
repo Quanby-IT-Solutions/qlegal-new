@@ -143,7 +143,7 @@ function SettingsNavLink({
 			type="button"
 			onClick={() => onSelect(section)}
 			className={cn(
-				"flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+				"flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap transition-colors lg:w-full",
 				active
 					? "bg-primary/10 text-primary font-medium"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -342,12 +342,12 @@ export function SettingsPageContent() {
 	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
 
 	return (
-		<div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
-			<nav className="lg:sticky lg:top-20 lg:self-start">
+		<div className="grid w-full min-w-0 max-w-full gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
 				<p className="text-muted-foreground mb-2 hidden px-3 text-[11px] font-semibold tracking-wide uppercase lg:block">
 					Settings
 				</p>
-				<div className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+				<div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
 					{sections.map(section => (
 						<SettingsNavLink
 							key={section.id}
@@ -355,13 +355,13 @@ export function SettingsPageContent() {
 							label={section.label}
 							icon={section.icon}
 							active={activeSection === section.id}
-								onSelect={handleSectionChange}
+							onSelect={handleSectionChange}
 						/>
 					))}
 				</div>
 			</nav>
 
-			<div className="min-w-0 space-y-6">
+			<div className="min-w-0 max-w-full space-y-6">
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -396,12 +396,12 @@ export function SettingsPageContent() {
 								</div>
 								<div className="space-y-2 sm:col-span-2">
 									<Label htmlFor="settings-email">Email</Label>
-									<div className="flex items-center gap-2">
+									<div className="flex min-w-0 items-center gap-2">
 										<Input
 											id="settings-email"
 											value={profile.email}
 											readOnly
-											className="bg-muted/50"
+											className="bg-muted/50 min-w-0"
 										/>
 										<Badge variant={profile.emailVerified ? "default" : "outline"}>
 											{profile.emailVerified ? "Verified" : "Unverified"}
@@ -515,8 +515,8 @@ export function SettingsPageContent() {
 								</CardDescription>
 							</CardHeader>
 							<CardContent className="space-y-4">
-								<div className="flex items-center justify-between gap-4 rounded-md border p-3">
-									<div className="space-y-0.5">
+								<div className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+									<div className="min-w-0 space-y-0.5">
 										<p className="text-sm font-semibold">
 											{mfaEnabled ? "Email MFA is on" : "Email MFA is off"}
 										</p>
@@ -540,6 +540,7 @@ export function SettingsPageContent() {
 												})
 										}}
 										aria-label="Toggle email MFA"
+										className="self-start sm:self-auto"
 									/>
 								</div>
 								{mfaEnabled ? (
@@ -556,10 +557,11 @@ export function SettingsPageContent() {
 											If you were redirected to MFA during login, complete verification there. You
 											can request a new code from this page if needed.
 										</p>
-										<div className="flex flex-wrap gap-2">
+										<div className="grid gap-2 sm:flex sm:flex-wrap">
 											<Button
 												variant="outline"
 												size="sm"
+												className="w-full sm:w-auto"
 												disabled={requestMfaOtp.isPending}
 												onClick={() => {
 													requestMfaOtp.mutate(undefined, {
@@ -573,6 +575,7 @@ export function SettingsPageContent() {
 											<Button
 												variant="outline"
 												size="sm"
+												className="w-full sm:w-auto"
 												nativeButton={false}
 												render={<Link href="/mfa" />}
 											>
@@ -647,10 +650,11 @@ export function SettingsPageContent() {
 									Manage government ID verification and compliance details on your profile.
 								</CardDescription>
 							</CardHeader>
-							<CardContent className="flex flex-wrap gap-2">
+							<CardContent className="grid gap-2 sm:flex sm:flex-wrap">
 								<Button
 									variant="outline"
 									size="sm"
+									className="w-full sm:w-auto"
 									nativeButton={false}
 									render={<Link href={profilePath(profile.role, { focus: "kyc" })} />}
 								>
@@ -660,6 +664,7 @@ export function SettingsPageContent() {
 									<Button
 										variant="outline"
 										size="sm"
+										className="w-full sm:w-auto"
 										nativeButton={false}
 										render={<Link href={profilePath(profile.role, { focus: "notarial" })} />}
 									>
@@ -676,10 +681,11 @@ export function SettingsPageContent() {
 									Sign out of other devices or end your current session.
 								</CardDescription>
 							</CardHeader>
-							<CardContent className="flex flex-wrap gap-2">
+							<CardContent className="grid gap-2 sm:flex sm:flex-wrap">
 								<Button
 									variant="outline"
 									size="sm"
+									className="w-full sm:w-auto"
 									disabled={revokeSessions.isPending}
 									onClick={() => {
 										revokeSessions.mutate(undefined, {
@@ -693,6 +699,7 @@ export function SettingsPageContent() {
 								<Button
 									variant="destructive"
 									size="sm"
+									className="w-full sm:w-auto"
 									disabled={signOut.isPending}
 									onClick={() => signOut.mutate()}
 								>
@@ -713,7 +720,7 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+							<div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 								<div className="flex items-center gap-3">
 									<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
 										<HugeiconsIcon icon={Sun01Icon} className="size-5" strokeWidth={2} />
@@ -725,11 +732,13 @@ export function SettingsPageContent() {
 										</p>
 									</div>
 								</div>
-								<ThemeSwitcher />
+								<div className="self-start sm:self-auto">
+									<ThemeSwitcher />
+								</div>
 							</div>
 
 							{isEnp || isClient ? (
-								<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+								<div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 									<div className="flex items-center gap-3">
 										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
 											<HugeiconsIcon icon={SidebarLeftIcon} className="size-5" strokeWidth={2} />
@@ -742,7 +751,9 @@ export function SettingsPageContent() {
 											</p>
 										</div>
 									</div>
-									<NavigationLayoutSwitcher />
+									<div className="self-start sm:self-auto">
+										<NavigationLayoutSwitcher />
+									</div>
 								</div>
 							) : null}
 						</CardContent>

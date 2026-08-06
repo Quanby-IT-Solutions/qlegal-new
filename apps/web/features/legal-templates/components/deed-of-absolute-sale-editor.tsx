@@ -1,11 +1,13 @@
+"use client"
+
 import * as React from "react"
-import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportDeedOfAbsoluteSale } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultDeedOfAbsoluteSale,
@@ -179,7 +181,7 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 
 	const set = (key: FieldKey) => (value: string) => {
 		setData(prev => {
-			const updated = { ...prev, [key]: value }
+			const updated = { ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }
 			if (typeof window !== "undefined") {
 				localStorage.setItem(DRAFT_KEY, JSON.stringify(updated))
 			}
@@ -219,8 +221,8 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 				</Button>
 			</div>
 
-			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-80">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					<div className="space-y-3">
 						<div className="font-semibold">Seller Information</div>
 						<Field
@@ -233,7 +235,7 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 							label="Seller Age"
 							id="sellerAge"
 							value={data.sellerAge}
-							onChange={set("sellerAge")}
+							onChange={value => set("sellerAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Seller Marital Status"
@@ -263,7 +265,7 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 							label="Buyer Age"
 							id="buyerAge"
 							value={data.buyerAge}
-							onChange={set("buyerAge")}
+							onChange={value => set("buyerAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Buyer Marital Status"
@@ -428,10 +430,13 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 					</div>
 				</div>
 
-				<div className="min-h-0 min-w-0 flex-1 overflow-y-auto lg:border-l">
-					<ScaledDocumentPreviewFrame>
+				<div className="flex-1 overflow-y-auto border-l">
+					<div
+						className="inline-block origin-top-left bg-gray-100 p-4"
+						style={{ transform: "scale(0.68)", transformOrigin: "top left", marginRight: "-32%" }}
+					>
 						<DocumentPreview data={data} />
-					</ScaledDocumentPreviewFrame>
+					</div>
 				</div>
 			</div>
 		</div>

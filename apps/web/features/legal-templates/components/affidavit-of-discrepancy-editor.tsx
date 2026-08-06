@@ -1,5 +1,6 @@
+"use client"
+
 import * as React from "react"
-import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
@@ -269,9 +270,9 @@ export function AffidavitOfDiscrepancyEditor({ onBack }: { onBack: () => void })
 				</Button>
 			</div>
 
-			<div className="flex flex-col gap-6 lg:flex-row" style={{ height: "calc(100vh - 140px)" }}>
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
 				{/* Form */}
-				<div className="w-full max-h-[42vh] shrink-0 space-y-4 overflow-y-auto pr-2 lg:max-h-none lg:w-80">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					{/* ── Discrepancy Type ── */}
 					<div className="border-primary/30 bg-primary/5 space-y-2 rounded-lg border-2 p-3">
 						<p className="text-primary text-xs font-bold tracking-wide uppercase">
@@ -525,14 +526,24 @@ export function AffidavitOfDiscrepancyEditor({ onBack }: { onBack: () => void })
 				</div>
 
 				{/* Document preview */}
-				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>
 					</div>
-					<ScaledDocumentPreviewFrame>
-						<DocumentPreview data={data} />
-					</ScaledDocumentPreviewFrame>
+					<div className="overflow-auto rounded-lg border bg-gray-100 p-4">
+						<div
+							className="origin-top-left"
+							style={{
+								transform: "scale(0.75)",
+								transformOrigin: "top left",
+								width: "612pt",
+								marginBottom: "-25%",
+							}}
+						>
+							<DocumentPreview data={data} />
+						</div>
+					</div>
 				</div>
 			</div>
 		</div>
