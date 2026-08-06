@@ -85,7 +85,7 @@ const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
 	phone: "settings-phone",
 	organization: "settings-organization",
 	position: "settings-position",
-	namePrefix: "settings-prefix",
+	namePrefix: "settings-p refix",
 }
 
 function getAccountFieldErrorId(field: SettingsAccountField) {
