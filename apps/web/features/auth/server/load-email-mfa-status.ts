@@ -1,7 +1,5 @@
 import "server-only"
 
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
-
 import { getCookieHeader } from "@/core/lib/cookie-utils"
 import { env } from "@/env"
 
@@ -33,11 +31,11 @@ export async function loadEmailMfaStatus(): Promise<{ mfaVerified: boolean } | n
 }
 
 /**
- * App-facing session is only valid after email MFA succeeds.
+ * App-facing session is only valid after email MFA succeeds (when required).
+ * When platform MFA is off, status reports verified immediately.
  * Better Auth may already have issued a cookie for the MFA step itself.
  */
 export async function isEmailMfaComplete(): Promise<boolean> {
-	if (EMAIL_MFA_TEMPORARILY_DISABLED) return true
 	const mfa = await loadEmailMfaStatus()
 	// Fail closed for app session: unknown/unreachable MFA status ≠ signed in.
 	return mfa?.mfaVerified === true

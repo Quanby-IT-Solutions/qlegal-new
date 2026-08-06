@@ -44,10 +44,12 @@ import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import {
 	useChangePasswordMutation,
+	useEmailMfaPreferenceQuery,
 	useEmailMfaStatusQuery,
 	useLinkedAccountsQuery,
 	useRequestEmailMfaOtpMutation,
 	useRevokeOtherSessionsMutation,
+	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
 import {
 	defaultNotificationPreferences,
@@ -152,6 +154,8 @@ export function SettingsPageContent() {
 	const signOut = useSignOutMutation()
 	const linkedAccountsQuery = useLinkedAccountsQuery()
 	const mfaStatusQuery = useEmailMfaStatusQuery()
+	const mfaPreferenceQuery = useEmailMfaPreferenceQuery()
+	const setMfaPreference = useSetEmailMfaPreferenceMutation()
 
 	const profile = profileQuery.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
@@ -268,8 +272,12 @@ export function SettingsPageContent() {
 		)
 	}
 
-	const mfaStatus = mfaStatusQuery.data as { mfaVerified: boolean } | undefined
+	const mfaStatus = mfaStatusQuery.data as
+		| { mfaVerified: boolean; enabled?: boolean }
+		| undefined
 	const mfaVerified = mfaStatus?.mfaVerified ?? true
+	const mfaEnabled =
+		mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
 
 	return (
 		<div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
@@ -392,45 +400,79 @@ export function SettingsPageContent() {
 							<CardHeader>
 								<CardTitle>Email verification (MFA)</CardTitle>
 								<CardDescription>
-									A one-time code is required by email when you sign in to protect your account.
+									Require a one-time code by email when you sign in to protect your account.
 								</CardDescription>
 							</CardHeader>
 							<CardContent className="space-y-4">
-								<div className="flex flex-wrap items-center gap-2">
-									<Badge variant={mfaVerified ? "default" : "secondary"}>
-										{mfaVerified ? "Verified this session" : "Verification required"}
-									</Badge>
-									{mfaStatusQuery.isLoading ? (
-										<span className="text-muted-foreground text-xs">Checking status…</span>
-									) : null}
-								</div>
-								<p className="text-muted-foreground text-sm">
-									If you were redirected to MFA during login, complete verification there. You can
-									request a new code from this page if needed.
-								</p>
-								<div className="flex flex-wrap gap-2">
-									<Button
-										variant="outline"
-										size="sm"
-										disabled={requestMfaOtp.isPending}
-										onClick={() => {
-											requestMfaOtp.mutate(undefined, {
-												onSuccess: () => toast.success("Verification code sent to your email"),
-												onError: () => toast.error("Could not send verification code"),
-											})
+								<div className="flex items-center justify-between gap-4 rounded-md border p-3">
+									<div className="space-y-0.5">
+										<p className="text-sm font-semibold">
+											{mfaEnabled ? "Email MFA is on" : "Email MFA is off"}
+										</p>
+										<p className="text-muted-foreground text-xs">
+											{mfaEnabled
+												? "You will be asked for a code on each new sign-in."
+												: "Sign-in will not require an email code."}
+										</p>
+									</div>
+									<Switch
+										checked={mfaEnabled}
+										disabled={mfaPreferenceQuery.isPending || setMfaPreference.isPending}
+										onCheckedChange={next => {
+											void setMfaPreference
+												.mutateAsync({ enabled: next })
+												.then(() => {
+													toast.success(
+														next ? "Email MFA enabled" : "Email MFA disabled"
+													)
+												})
+												.catch(() => {
+													toast.error("Could not update email MFA setting")
+												})
 										}}
-									>
-										{requestMfaOtp.isPending ? "Sending…" : "Send verification code"}
-									</Button>
-									<Button
-										variant="outline"
-										size="sm"
-										nativeButton={false}
-										render={<Link href="/mfa" />}
-									>
-										Open MFA page
-									</Button>
+										aria-label="Toggle email MFA"
+									/>
 								</div>
+								{mfaEnabled ? (
+									<>
+										<div className="flex flex-wrap items-center gap-2">
+											<Badge variant={mfaVerified ? "default" : "secondary"}>
+												{mfaVerified ? "Verified this session" : "Verification required"}
+											</Badge>
+											{mfaStatusQuery.isLoading ? (
+												<span className="text-muted-foreground text-xs">Checking status…</span>
+											) : null}
+										</div>
+										<p className="text-muted-foreground text-sm">
+											If you were redirected to MFA during login, complete verification there. You
+											can request a new code from this page if needed.
+										</p>
+										<div className="flex flex-wrap gap-2">
+											<Button
+												variant="outline"
+												size="sm"
+												disabled={requestMfaOtp.isPending}
+												onClick={() => {
+													requestMfaOtp.mutate(undefined, {
+														onSuccess: () =>
+															toast.success("Verification code sent to your email"),
+														onError: () => toast.error("Could not send verification code"),
+													})
+												}}
+											>
+												{requestMfaOtp.isPending ? "Sending…" : "Send verification code"}
+											</Button>
+											<Button
+												variant="outline"
+												size="sm"
+												nativeButton={false}
+												render={<Link href="/mfa" />}
+											>
+												Open MFA page
+											</Button>
+										</div>
+									</>
+								) : null}
 							</CardContent>
 						</Card>
 

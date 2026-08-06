@@ -1,2 +1,6 @@
-/** Temporary gate — set to `false` to re-enable email MFA on login. */
-export const EMAIL_MFA_TEMPORARILY_DISABLED = true
+/**
+ * @deprecated Hard kill-switch removed — MFA is controlled per user in
+ * Settings → Security (`users.email_mfa_enabled`). Kept as `false` so any
+ * leftover imports do not permanently disable MFA.
+ */
+export const EMAIL_MFA_TEMPORARILY_DISABLED = false

@@ -300,6 +300,11 @@ export type {
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
+	EmailMfaPreference,
+	EmailMfaStatus,
+	SetEmailMfaPreferenceInput,
+} from "./modules/v1/email-mfa/email-mfa.schema.js"
+export type {
 	IenAttestationEntry,
 	IenAttestationRole,
 	ListIenAttestationsResponse,

@@ -3,13 +3,15 @@ import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import {
+	invalidateEmailMfaPreferenceCache,
+	isEmailMfaRequiredForUser,
+} from "@repo/auth/mfa-requirement"
 import { emailVerificationOtps, sessions, users } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-
-import { EMAIL_MFA_TEMPORARILY_DISABLED } from "@repo/auth/mfa-gate"
 
 const OTP_TTL_MS = 5 * 60_000
 
@@ -59,13 +61,24 @@ export class EmailMfaService {
 	}
 
 	async getStatus(opts: { userId: string; sessionId: string }) {
-		if (EMAIL_MFA_TEMPORARILY_DISABLED) {
-			return { mfaVerified: true as const, expiresAt: null, resendAvailableAt: null }
+		const enabled = await isEmailMfaRequiredForUser(opts.userId)
+		if (!enabled) {
+			return {
+				enabled: false as const,
+				mfaVerified: true as const,
+				expiresAt: null,
+				resendAvailableAt: null,
+			}
 		}
 
 		const session = await this.loadSessionMfaState(opts.sessionId)
 		if (!session?.mfaRequiredAt || session.mfaVerifiedAt) {
-			return { mfaVerified: true as const, expiresAt: null, resendAvailableAt: null }
+			return {
+				enabled: true as const,
+				mfaVerified: true as const,
+				expiresAt: null,
+				resendAvailableAt: null,
+			}
 		}
 
 		const now = new Date()
@@ -84,10 +97,16 @@ export class EmailMfaService {
 			.limit(1)
 
 		if (!latest || now > latest.expiresAt) {
-			return { mfaVerified: false as const, expiresAt: null, resendAvailableAt: null }
+			return {
+				enabled: true as const,
+				mfaVerified: false as const,
+				expiresAt: null,
+				resendAvailableAt: null,
+			}
 		}
 
 		return {
+			enabled: true as const,
 			mfaVerified: false as const,
 			expiresAt: latest.expiresAt.toISOString(),
 			resendAvailableAt: latest.resendAvailableAt.toISOString(),
@@ -95,7 +114,7 @@ export class EmailMfaService {
 	}
 
 	async requestOtp(opts: { userId: string; sessionId: string; requestIp: string | null }) {
-		if (EMAIL_MFA_TEMPORARILY_DISABLED) {
+		if (!(await isEmailMfaRequiredForUser(opts.userId))) {
 			return { expiresAt: new Date().toISOString(), resendAvailableAt: new Date().toISOString() }
 		}
 
@@ -212,7 +231,7 @@ export class EmailMfaService {
 	}
 
 	async verifyOtp(opts: { userId: string; sessionId: string; otp: string }) {
-		if (EMAIL_MFA_TEMPORARILY_DISABLED) return { ok: true as const }
+		if (!(await isEmailMfaRequiredForUser(opts.userId))) return { ok: true as const }
 
 		const session = await this.loadSessionMfaState(opts.sessionId)
 		if (!session?.mfaRequiredAt || session.mfaVerifiedAt) return { ok: true as const }
@@ -262,5 +281,35 @@ export class EmailMfaService {
 		})
 
 		return { ok: true as const }
+	}
+
+	async getPreference(userId: string): Promise<{ enabled: boolean }> {
+		return { enabled: await isEmailMfaRequiredForUser(userId) }
+	}
+
+	async setPreference(opts: { userId: string; enabled: boolean }): Promise<{ enabled: boolean }> {
+		const now = new Date()
+		const [row] = await db
+			.update(users)
+			.set({ emailMfaEnabled: opts.enabled, updatedAt: now })
+			.where(eq(users.id, opts.userId))
+			.returning({ enabled: users.emailMfaEnabled })
+
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "User not found" })
+
+		invalidateEmailMfaPreferenceCache(opts.userId)
+
+		// If MFA was just disabled, clear any pending MFA challenge on this user's sessions.
+		if (!opts.enabled) {
+			await db
+				.update(sessions)
+				.set({ mfaRequiredAt: null, mfaVerifiedAt: now, updatedAt: now })
+				.where(eq(sessions.userId, opts.userId))
+		}
+
+		this.log.log(
+			`Email MFA preference set to ${opts.enabled ? "enabled" : "disabled"} for user ${opts.userId}`
+		)
+		return { enabled: row.enabled }
 	}
 }
