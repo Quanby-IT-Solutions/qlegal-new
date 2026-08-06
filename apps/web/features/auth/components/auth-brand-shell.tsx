@@ -94,14 +94,18 @@ function BrandBackdrop() {
 			{/* Soft lift so the wave reads as a shoreline under the pillars, not a hard cut */}
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(36vh,280px)] bg-linear-to-t from-[#010d28]/55 to-transparent"
+				className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(20vh,150px)] bg-linear-to-t from-[#010d28]/45 to-transparent sm:h-[min(28vh,220px)] sm:from-[#010d28]/50 lg:h-[min(36vh,280px)] lg:from-[#010d28]/55"
 			/>
 			{/*
 			 * Brand wave: grounds the auth canvas (same language as landing) and
 			 * lifts pixels toward the Digital / Secure / Trusted pillars —
 			 * workflow flowing into trust, without competing with the form card.
 			 */}
-			<BrandWave tone="onDark" idPrefix="auth-wave" />
+			<BrandWave
+				tone="onDark"
+				idPrefix="auth-wave"
+				className="h-[min(14vh,105px)] opacity-80 sm:h-[min(18vh,140px)] sm:opacity-85 lg:h-[min(22vh,180px)] lg:opacity-90"
+			/>
 		</>
 	)
 }
@@ -179,13 +183,13 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 				<div
 					className={cn(
 						"mx-auto flex min-h-full w-full max-w-5xl items-center justify-center",
-						"flex-col gap-4 px-4 py-4 pb-24",
-						"sm:gap-5 sm:px-6 sm:py-5 sm:pb-28",
-						"max-lg:max-w-lg max-lg:portrait:py-6 max-lg:portrait:pb-28",
+						"flex-col gap-4 px-4 py-4 pb-16",
+						"sm:gap-5 sm:px-6 sm:py-5 sm:pb-22",
+						"max-lg:max-w-lg max-lg:portrait:py-6 max-lg:portrait:pb-22",
 						"lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pb-28",
 						"xl:max-w-6xl xl:gap-14",
 						"lg:landscape:gap-8 lg:landscape:py-4 lg:landscape:pb-24",
-						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 [@media(max-height:700px)]:pb-20"
+						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 [@media(max-height:700px)]:pb-14"
 					)}
 				>
 					{/* Form card — right-aligned in left column so the pair sits centered */}
@@ -211,20 +215,20 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 										<Image
 											src="/notarioph-logo-light.png?v=18"
 											alt="NotarioPH"
-											width={160}
-											height={60}
+											width={180}
+											height={68}
 											priority
 											unoptimized
-											className="h-9 w-auto object-contain sm:h-10 dark:hidden"
+											className="h-10 w-auto object-contain sm:h-11 dark:hidden"
 										/>
 										<Image
 											src={NOTARIOPH_DARK}
 											alt=""
-											width={160}
-											height={60}
+											width={180}
+											height={68}
 											priority
 											unoptimized
-											className="hidden h-9 w-auto object-contain sm:h-10 dark:block"
+											className="hidden h-10 w-auto object-contain sm:h-11 dark:block"
 										/>
 									</Link>
 								</div>
@@ -239,11 +243,11 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 							</div>
 						</motion.div>
 
-						{/* Pillars + back link — phones + tablet portrait only */}
-						<div className="mt-4 space-y-4 px-0.5 lg:hidden">
-							<div className="grid grid-cols-1 gap-4 border-t border-white/20 pt-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/20">
+						{/* Tablet portrait only: keep pillars below the card; phones stay simplified */}
+						<div className="mt-4 hidden space-y-4 px-0.5 sm:block lg:hidden">
+							<div className="grid grid-cols-3 gap-0 divide-x divide-white/20 border-t border-white/20 pt-4">
 								{BRAND_PILLARS.map(pillar => (
-									<div key={pillar.label} className="sm:px-2.5 first:sm:pl-0 last:sm:pr-0">
+									<div key={pillar.label} className="px-2.5 first:pl-0 last:pr-0">
 										<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/90 uppercase">
 											{pillar.label}
 										</p>
@@ -265,6 +269,14 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 									&larr; Back to NotarioPH
 								</Link>
 							</div>
+						</div>
+						<div className="mt-4 flex justify-end px-0.5 sm:hidden">
+							<Link
+								href={AUTH_HOME_HREF}
+								className="text-xs text-white/45 transition-colors hover:text-white/80"
+							>
+								&larr; Back to NotarioPH
+							</Link>
 						</div>
 					</motion.div>
 
