@@ -16,6 +16,7 @@ import {
 } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
@@ -63,7 +64,10 @@ function extractTransactionId(o: Record<string, unknown>): string {
 
 @Injectable()
 export class HypervergeWebhookService {
-	constructor(private readonly hypervergeKycLogs: HypervergeKycLogsService) {}
+	constructor(
+		private readonly hypervergeKycLogs: HypervergeKycLogsService,
+		private readonly tokens: TokensService
+	) {}
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
 		const secret = env.HYPERVERGE_WEBHOOK_SECRET?.trim()
@@ -115,6 +119,10 @@ export class HypervergeWebhookService {
 
 		if (idempotentSkip) {
 			if (dbStatus === "success" && workflowKind !== "liveness") {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			}
 			return
@@ -222,6 +230,10 @@ export class HypervergeWebhookService {
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
+			await this.tokens.chargeKycToken({
+				userId: txn.userId,
+				hypervergeTransactionId: txn.id,
+			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 		}
 	}
