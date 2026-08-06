@@ -1,10 +1,10 @@
 "use client"
 
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import {
 	CheckmarkCircle02Icon,
-	LegalDocument01Icon,
 	Mail01Icon,
 	Shield01Icon,
 	UserAdd01Icon,
@@ -24,11 +24,14 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
 	"DICT National PKI Verified",
-	"PropTech Consortium Endorsed",
 	"Secured by DOCONCHAIN",
 	"Hyperledger Fabric Audit",
 ]
 
+/**
+ * Account setup only. The ENP-commission steps that used to live here described a different
+ * audience's journey and contradicted the client flow in the "How it works" section.
+ */
 const swapCards = [
 	{
 		step: "1",
@@ -47,18 +50,6 @@ const swapCards = [
 		icon: UserIcon,
 		title: "Get started",
 		image: "/home/onboarding/03-get-started.png",
-	},
-	{
-		step: "4",
-		icon: LegalDocument01Icon,
-		title: "Apply as an ENP",
-		image: "/home/onboarding/04-apply-enp.png",
-	},
-	{
-		step: "5",
-		icon: Shield01Icon,
-		title: "Sync with the SC",
-		image: "/home/onboarding/05-sync-sc.png",
 	},
 ]
 
@@ -105,37 +96,23 @@ export function Hero({
 						</div>
 					)}
 
-					<h1 className="text-5xl leading-tight font-bold tracking-tight sm:text-6xl lg:text-6xl xl:text-7xl">
+					<h1 className="text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-5xl xl:text-6xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
-							24/7 Electronic
+							24/7 electronic notarization
 						</span>{" "}
-						Notarization
+						— anywhere in the Philippines
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
-						Experience secure and easy online notarization of legal documents anytime, anywhere in
-						the Philippines.
+						Upload your document, verify your identity, and sign in a live session with a
+						commissioned Electronic Notary Public — any hour of the day, without leaving home.
 					</p>
-
-					{!isLoggedIn ? (
-						<div className="border-primary/30 bg-primary/10 text-primary mt-5 inline-flex max-w-full items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold shadow-sm">
-							<HugeiconsIcon
-								icon={CheckmarkCircle02Icon}
-								strokeWidth={2}
-								className="size-4 shrink-0"
-							/>
-							<span>
-								Free subscription — create an account at{" "}
-								<span className="decoration-primary/40 underline underline-offset-2">no cost</span>
-							</span>
-						</div>
-					) : null}
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}
-								className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+								className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
 							>
 								{homeHref === "/admin"
 									? "Go to admin"
@@ -147,19 +124,32 @@ export function Hero({
 							<>
 								<Link
 									href={"/register" as Route}
-									className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}
+									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
 								>
-									Get started free
+									Notarize my first document
 								</Link>
-								<Link
-									href={"/login" as Route}
-									className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}
+								{/* Sign-in already lives in the navbar; this slot is worth more as a
+								    low-commitment path for a first-time visitor. */}
+								<a
+									href="#how-it-works"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "lg" }),
+										"h-12 w-full px-6 sm:w-auto"
+									)}
 								>
-									Sign in
-								</Link>
+									See how it works
+								</a>
 							</>
 						)}
 					</div>
+
+					{/* Risk reversal at the point of decision. Says "account" deliberately — the
+					    notarization itself carries a fee the notary sets per document. */}
+					{!isLoggedIn ? (
+						<p className="text-muted-foreground mt-3 text-sm">
+							Free account · No credit card to sign up
+						</p>
+					) : null}
 
 					<div className="text-muted-foreground mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm lg:justify-start">
 						{proofPoints.map(point => (
@@ -168,10 +158,24 @@ export function Hero({
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
 									className="size-4 text-emerald-600"
+									aria-hidden
 								/>
 								<span>{point}</span>
 							</div>
 						))}
+					</div>
+
+					{/* Mobile-only product glimpse — the animated stack is desktop-only, so phones had
+					    no visual at all. Anchored right to crop past the slide's baked-in caption and
+					    land on the client dashboard. Sits below the CTA so it never pushes it down. */}
+					<div className="border-primary/20 relative mt-10 aspect-16/10 w-full overflow-hidden rounded-xl border bg-[#f3e8f5] shadow-lg lg:hidden">
+						<Image
+							src="/home/onboarding/03-get-started.png"
+							alt="The Quanby Legal client dashboard, showing appointments, document progress, and identity verification status."
+							fill
+							sizes="(min-width: 640px) 600px, 100vw"
+							className="object-cover object-right"
+						/>
 					</div>
 				</MotionEffect>
 
@@ -215,11 +219,13 @@ export function Hero({
 											</span>
 										</div>
 										<div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3e8f5]">
-											{/* eslint-disable-next-line @next/next/no-img-element -- static onboarding slide art */}
-											<img
+											{/* Lazy by default, so phones (where this column is `display:none`) never fetch it. */}
+											<Image
 												src={card.image}
 												alt=""
-												className="absolute inset-0 size-full object-cover object-center"
+												fill
+												sizes="(min-width: 1536px) 791px, (min-width: 1280px) 645px, 499px"
+												className="object-cover object-center"
 											/>
 										</div>
 									</Card>

@@ -141,12 +141,27 @@
 	html {
 		overflow-x: clip;
 		color-scheme: dark;
+		/* Landing navbar is fixed (12px offset + 56px tall). Without this, in-page anchors
+		   (#features, #faqs, …) scroll their heading underneath it. */
+		scroll-padding-top: 5rem;
 	}
 	html.light {
 		color-scheme: light;
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	/* Headings wrap on meaning rather than leaving a single orphaned word on the last line. */
+	h1,
+	h2,
+	h3 {
+		text-wrap: balance;
+	}
+	/* Removes the 300ms double-tap delay on touch targets. */
+	button,
+	a,
+	[role="button"] {
+		touch-action: manipulation;
 	}
 }
 

@@ -4,6 +4,13 @@ import type { Route } from "next"
 import Link from "next/link"
 
 import { Logo } from "@/core/components/logo"
+import { env } from "@/env"
+
+/** Legal links are env-driven (same pattern as settings) — rendered only when configured. */
+const legalLinks = [
+	{ title: "Privacy policy", href: env.NEXT_PUBLIC_PRIVACY_URL },
+	{ title: "Terms of service", href: env.NEXT_PUBLIC_TERMS_URL },
+].filter((link): link is { title: string; href: string } => Boolean(link.href))
 
 const footerGroups = [
 	{
@@ -48,6 +55,21 @@ export function Footer() {
 					<p className="text-muted-foreground text-xs">
 						&copy; {new Date().getFullYear()} Quanby Legal. All rights reserved.
 					</p>
+					{legalLinks.length > 0 ? (
+						<div className="flex flex-wrap gap-x-4 gap-y-2">
+							{legalLinks.map(link => (
+								<a
+									key={link.title}
+									href={link.href}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-muted-foreground hover:text-foreground text-xs transition-colors"
+								>
+									{link.title}
+								</a>
+							))}
+						</div>
+					) : null}
 				</div>
 
 				<div className="grid gap-8 sm:grid-cols-3">

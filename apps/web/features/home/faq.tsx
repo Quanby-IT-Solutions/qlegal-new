@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { HelpCircleFreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
 	Accordion,
@@ -9,6 +11,7 @@ import {
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
 import { Button } from "@/core/components/ui/button"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 
 const categories = [
@@ -50,9 +53,21 @@ const faqs: {
 	},
 	{
 		category: "General",
-		question: "Is there a free subscription?",
+		question: "Is creating an account free?",
 		answer:
-			"Yes. Quanby Legal offers a free subscription so you can create an account and start using the platform at no cost.",
+			"Yes. Creating a Quanby Legal account is free and needs no credit card, so you can explore the platform, upload documents, and get a quote before committing to anything.",
+	},
+	{
+		category: "General",
+		question: "How much does a notarization cost?",
+		answer:
+			"The account is free, but each notarial act carries a fee in Philippine pesos set by the Electronic Notary Public handling your document. Fees vary by notary and document type, and you will see the amount before you confirm or pay.",
+	},
+	{
+		category: "General",
+		question: "Is a document notarized through QLegal legally valid?",
+		answer:
+			"Quanby Legal is built around the Supreme Court's electronic notarization rules, and notarial acts are performed by commissioned Electronic Notaries Public. The notary remains responsible for the legal sufficiency of each act, and completed documents can be checked through the public verification pages.",
 	},
 	{
 		category: "Clients",
@@ -200,17 +215,37 @@ const faqs: {
 	},
 ]
 
+/**
+ * FAQPage structured data covering every question — not just the visible category.
+ * Emitted during SSR so crawlers get all answers regardless of which tab is active.
+ */
+const faqJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "FAQPage",
+	"mainEntity": faqs.map(faq => ({
+		"@type": "Question",
+		"name": faq.question,
+		"acceptedAnswer": {
+			"@type": "Answer",
+			"text": faq.answer,
+		},
+	})),
+}
+
 export function FAQ() {
 	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("General")
 
-	const visibleFaqs = React.useMemo(
-		() => faqs.filter(faq => faq.category === activeCategory),
+	const firstQuestion = React.useMemo(
+		() => faqs.find(faq => faq.category === activeCategory)?.question ?? "",
 		[activeCategory]
 	)
-	const firstQuestion = visibleFaqs[0]?.question ?? ""
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-12 lg:py-16">
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+			/>
 			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
 			<div className="relative z-10 mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.65fr_1fr] lg:gap-12 lg:px-8">
 				<div className="lg:sticky lg:top-28 lg:self-start">
@@ -225,32 +260,68 @@ export function FAQ() {
 						QLegal.
 					</p>
 
-					<div className="mt-5 flex flex-wrap gap-2" aria-label="FAQ categories">
-						{categories.map(category => (
-							<Button
-								key={category}
-								type="button"
-								variant={activeCategory === category ? "default" : "outline"}
-								size="sm"
-								aria-pressed={activeCategory === category}
-								onClick={() => setActiveCategory(category)}
-								className={cn(
-									"rounded-full px-4",
-									activeCategory !== category && "bg-background/70 backdrop-blur"
-								)}
-							>
-								{category}
-							</Button>
-						))}
-					</div>
+					<TooltipProvider delay={200}>
+						<div className="mt-5 flex flex-wrap gap-2" aria-label="FAQ categories">
+							{categories.map(category => (
+								<Tooltip key={category}>
+									<TooltipTrigger
+										render={
+											<Button
+												type="button"
+												variant={activeCategory === category ? "default" : "outline"}
+												size="sm"
+												aria-pressed={activeCategory === category}
+												onClick={() => setActiveCategory(category)}
+												className={cn(
+													"rounded-full px-4",
+													activeCategory !== category && "bg-background/70 backdrop-blur"
+												)}
+											>
+												{category}
+											</Button>
+										}
+									/>
+									<TooltipContent>
+										Show {category} answers
+									</TooltipContent>
+								</Tooltip>
+							))}
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<button
+											type="button"
+											className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-full border"
+											aria-label="How FAQ filters work"
+										>
+											<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
+										</button>
+									}
+								/>
+								<TooltipContent className="max-w-[14rem] text-left">
+									Click a category to switch the questions.
+								</TooltipContent>
+							</Tooltip>
+						</div>
+					</TooltipProvider>
 				</div>
 
-				<Accordion key={activeCategory} defaultValue={[firstQuestion]} className="gap-3">
-					{visibleFaqs.map(faq => (
+				{/* Every question stays mounted; non-active categories are hidden with CSS so the
+				    answers remain in the DOM and crawlable. */}
+				<Accordion
+					key={activeCategory}
+					defaultValue={[firstQuestion]}
+					hiddenUntilFound
+					className="gap-3"
+				>
+					{faqs.map(faq => (
 						<AccordionItem
 							key={faq.question}
 							value={faq.question}
-							className="bg-muted/40 hover:bg-muted/60 rounded-lg border px-5 shadow-sm transition-colors not-last:border-b-0 sm:px-7"
+							className={cn(
+								"bg-muted/40 hover:bg-muted/60 rounded-lg border px-5 shadow-sm transition-colors not-last:border-b-0 sm:px-7",
+								faq.category !== activeCategory && "hidden"
+							)}
 						>
 							<AccordionTrigger className="min-h-16 gap-4 py-4 text-base font-bold hover:no-underline sm:text-lg">
 								{faq.question}
