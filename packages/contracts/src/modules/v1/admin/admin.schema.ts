@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
+import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -272,12 +273,51 @@ export const AdminCancellationAnalyticsSchema = z.object({
 	recent: z.array(AdminCancellationRecentItemSchema),
 })
 
+export const AdminTicketSchema = z.object({
+	id: z.number().int().positive(),
+	name: z.string(),
+	email: z.string().email(),
+	subject: z.string(),
+	priority: TicketPrioritySchema,
+	concern: z.string(),
+	status: TicketStatusSchema,
+	authorId: z.string().nullable(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const AdminListTicketsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	status: TicketStatusSchema.optional(),
+	priority: TicketPrioritySchema.optional(),
+	q: z.string().trim().max(255).optional(),
+})
+
+export const AdminListTicketsResultSchema = z.object({
+	items: z.array(AdminTicketSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminTicketIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminUpdateTicketStatusSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	status: TicketStatusSchema,
+})
+
 export type AdminCancellationAnalyticsInput = z.infer<typeof AdminCancellationAnalyticsInputSchema>
 export type AdminCancellationAnalytics = z.infer<typeof AdminCancellationAnalyticsSchema>
 export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
+export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
+export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
+export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
 
 export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"purchase",

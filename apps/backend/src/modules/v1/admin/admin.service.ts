@@ -18,6 +18,8 @@ import {
 
 import {
 	labelForCancelReasonCode,
+	type AdminListTicketsInput,
+	type AdminTicket,
 	resolveCancelReasonCodeFromStored,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
@@ -34,6 +36,7 @@ import {
 	paymentIntents,
 	registryActs,
 	subOrgs,
+	tickets,
 	users,
 } from "@repo/db/schema"
 
@@ -989,6 +992,95 @@ export class AdminService {
 			paymentIntent,
 			refundRequest,
 		}
+	}
+
+	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
+		return {
+			id: row.id,
+			name: row.name,
+			email: row.email,
+			subject: row.subject,
+			priority: row.priority,
+			concern: row.concern,
+			status: row.status,
+			authorId: row.authorId,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listTickets(input: AdminListTicketsInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(tickets.status, input.status))
+		}
+
+		if (input.priority) {
+			filters.push(eq(tickets.priority, input.priority))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(tickets.name, like),
+					ilike(tickets.email, like),
+					ilike(tickets.subject, like),
+					ilike(tickets.concern, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
+		const rows = await db
+			.select()
+			.from(tickets)
+			.where(where)
+			.orderBy(desc(tickets.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminTicket(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getTicket(id: number) {
+		const [row] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!row) {
+			throw new NotFoundException(`Ticket ${id} not found`)
+		}
+
+		return this.toAdminTicket(row)
+	}
+
+	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
+		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Ticket ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(tickets)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(tickets.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Ticket ${id} not found`)
+		}
+
+		await this.insertAudit(actorUserId, "admin_ticket_status_updated", "tickets", String(id), {
+			from: existing.status,
+			to: status,
+		})
+
+		return this.toAdminTicket(updated)
 	}
 
 	async listSubOrgs() {
