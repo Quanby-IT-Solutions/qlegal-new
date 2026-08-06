@@ -176,10 +176,22 @@ export class SessionsService {
 		if (apt.status !== "in_session") {
 			return { kind: "wrong_status", status: apt.status }
 		}
-		if (!room) {
+
+		/** Recover if status flipped to in_session but room insert failed/was skipped. */
+		let sessionRoom = room
+		if (!sessionRoom) {
+			await this.ensureRoomForAppointment(input.appointmentId)
+			const [created] = await db
+				.select()
+				.from(sessionRooms)
+				.where(eq(sessionRooms.appointmentId, input.appointmentId))
+				.limit(1)
+			sessionRoom = created
+		}
+		if (!sessionRoom) {
 			return { kind: "wrong_status", status: apt.status }
 		}
-		if (room.endedAt) {
+		if (sessionRoom.endedAt) {
 			return { kind: "session_ended" }
 		}
 
@@ -206,8 +218,8 @@ export class SessionsService {
 			const displayName = await this.loadDisplayName(ctx.userId)
 			return {
 				kind: "ok",
-				sessionRoomId: room.id,
-				livekitRoomName: room.livekitRoomName,
+				sessionRoomId: sessionRoom.id,
+				livekitRoomName: sessionRoom.livekitRoomName,
 				participantRole: role,
 				displayName,
 				...lobbyMeta,
@@ -218,7 +230,7 @@ export class SessionsService {
 			return { kind: "forbidden" }
 		}
 
-		const guestOk = await this.verifyGuestInvite(room, input.guestInviteToken.trim())
+		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
 		if (guestOk === "invalid") return { kind: "guest_invite_invalid" }
 		if (guestOk === "expired") return { kind: "guest_invite_expired" }
 
@@ -241,12 +253,12 @@ export class SessionsService {
 		const guestLivenessComplete = (
 			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
 		).ok
-		const guestIntendedRole = room.guestInviteIntendedRole ?? undefined
+		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
-			sessionRoomId: room.id,
-			livekitRoomName: room.livekitRoomName,
+			sessionRoomId: sessionRoom.id,
+			livekitRoomName: sessionRoom.livekitRoomName,
 			participantRole: "guest_signer",
 			displayName,
 			guestIntendedRole,
@@ -260,20 +272,31 @@ export class SessionsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<JoinTokenPayload> {
-		const lobby = await this.lobbyCheck(ctx, { appointmentId })
-		if (lobby.kind !== "ok") {
-			const detail = "detail" in lobby ? lobby.detail : undefined
-			throw new ORPCError("FORBIDDEN", {
-				message: `Lobby check failed: ${lobby.kind}${detail ? ` - ${detail}` : ""}`,
+		try {
+			const lobby = await this.lobbyCheck(ctx, { appointmentId })
+			if (lobby.kind !== "ok") {
+				const detail = "detail" in lobby ? lobby.detail : undefined
+				throw new ORPCError("FORBIDDEN", {
+					message: `Lobby check failed: ${lobby.kind}${detail ? ` - ${detail}` : ""}`,
+				})
+			}
+			if (lobby.participantRole === "guest_signer") {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Use the guest join-token endpoint for guest signers",
+				})
+			}
+			await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
+			return await this.mintJoinPayload(ctx!.userId, lobby)
+		} catch (error) {
+			if (error instanceof ORPCError) throw error
+			const message = error instanceof Error ? error.message : String(error)
+			this.log.error(`issueJoinToken failed for appointment ${appointmentId}: ${message}`, error)
+			// Prefer BAD_REQUEST so the OpenAPI client keeps the real message (undefined
+			// INTERNAL_SERVER_ERROR responses are often shown as a generic "Internal server error").
+			throw new ORPCError("BAD_REQUEST", {
+				message: message || "Failed to issue join token",
 			})
 		}
-		if (lobby.participantRole === "guest_signer") {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Use the guest join-token endpoint for guest signers",
-			})
-		}
-		await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
-		return this.mintJoinPayload(ctx!.userId, lobby)
 	}
 
 	async issueGuestJoinToken(

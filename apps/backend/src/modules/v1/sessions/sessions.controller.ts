@@ -131,7 +131,15 @@ export class SessionsController {
 		return implement(v1.session.issueJoinToken).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.issueJoinToken(qlegal, input.appointmentId)
+			try {
+				return await this.service.issueJoinToken(qlegal, input.appointmentId)
+			} catch (error) {
+				if (error instanceof ORPCError) throw error
+				const message = error instanceof Error ? error.message : String(error)
+				throw new ORPCError("BAD_REQUEST", {
+					message: message || "Failed to issue join token",
+				})
+			}
 		})
 	}
 
