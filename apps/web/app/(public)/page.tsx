@@ -61,10 +61,9 @@ export default async function Page() {
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
 				/>
-				{/* Client funnel runs uninterrupted: credibility → process → benefits → compliance →
-				    price → objections → ask. The ENP-commission notice targets a different audience
-				    (lawyers seeking a commission), so it sits after the client conversion completes,
-				    and the contact directory — the page's biggest exit surface — comes last. */}
+				{/* Time-sensitive ENS commission notice is promoted near the top while applications
+				    are about to open, then the regular client funnel continues below. */}
+				<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
 				<Availability />
 				<TrustedBy />
 				<Problem />
@@ -74,7 +73,6 @@ export default async function Page() {
 				<CTA />
 				<FAQ />
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
-				<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
 				<Contact />
 			</main>
 			<Footer />

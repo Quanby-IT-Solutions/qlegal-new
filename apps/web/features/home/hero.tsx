@@ -23,9 +23,9 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
-	"DICT National PKI Verified",
-	"Secured by DOCONCHAIN",
-	"Hyperledger Fabric Audit",
+	"Supreme Court-aligned workflows",
+	"Guided steps from upload to completed notarization",
+	"Session records ready for compliance review",
 ]
 
 /**

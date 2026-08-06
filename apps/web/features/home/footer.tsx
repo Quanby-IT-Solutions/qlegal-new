@@ -36,8 +36,6 @@ const footerGroups = [
 				title: "Supreme Court eNotary Rules",
 				href: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
 			},
-			{ title: "DICT National PKI", href: "https://dict.gov.ph/pnpki" },
-			{ title: "DOCONCHAIN", href: "https://doconchain.com" },
 		],
 	},
 ]
