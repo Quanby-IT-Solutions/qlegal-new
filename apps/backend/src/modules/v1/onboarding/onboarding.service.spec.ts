@@ -4,6 +4,11 @@ jest.mock("@/config/env.config", () => ({
 	env: { KYC_VERIFICATION_VALIDITY_DAYS: 365 },
 }))
 
+jest.mock("@/modules/v1/tokens/tokens.service", () => ({
+	__esModule: true,
+	TokensService: class TokensService {},
+}))
+
 jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 	__esModule: true,
 	HypervergeKycLogsService: class HypervergeKycLogsService {},
