@@ -13,7 +13,8 @@ const officeCards = [
 	{
 		icon: MapsIcon,
 		label: "Main office",
-		primary: "19F & 15/F Strata 2000, F. Ortigas Jr. Road, Ortigas Center, Pasig City, 1605 Philippines",
+		primary:
+			"19F & 15/F Strata 2000, F. Ortigas Jr. Road, Ortigas Center, Pasig City, 1605 Philippines",
 		secondary: "Phone: +632 8696-0687 | +632 8696-0988",
 		href: MAIN_PHONE_HREF,
 	},
@@ -33,13 +34,7 @@ const officeCards = [
 	},
 ] as const
 
-function ContactCardLink({
-	card,
-	index,
-}: {
-	card: (typeof officeCards)[number]
-	index: number
-}) {
+function ContactCardLink({ card, index }: { card: (typeof officeCards)[number]; index: number }) {
 	const external = card.href.startsWith("http")
 
 	return (
