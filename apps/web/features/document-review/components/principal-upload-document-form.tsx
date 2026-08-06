@@ -335,14 +335,16 @@ export function PrincipalUploadDocumentForm({
 				/>
 			</section>
 
-			<div className="border-border/70 bg-background/95 sticky bottom-0 -mx-5 flex justify-end gap-2 border-t px-5 pt-4 pb-1 backdrop-blur-sm sm:-mx-6 sm:px-6">
+			<div
+				id={tourAnchors.submitUpload}
+				className="border-border/70 bg-background/95 sticky bottom-0 -mx-5 flex justify-end gap-2 border-t px-5 pt-4 pb-1 backdrop-blur-sm sm:-mx-6 sm:px-6"
+			>
 				{onCancel ? (
 					<Button type="button" variant="outline" onClick={onCancel}>
 						Cancel
 					</Button>
 				) : null}
 				<Button
-					id={tourAnchors.submitUpload}
 					type="submit"
 					disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
 					className="min-w-28"

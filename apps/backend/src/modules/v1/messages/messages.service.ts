@@ -179,7 +179,11 @@ export class MessagesService {
 		})
 	}
 
-	/** One-time welcome notification DM for newly created users (Quanby Legal system chat). */
+	/**
+	 * One-time welcome notification DM (Quanby Legal system chat).
+	 * Called after MFA success or MFA-free login; content dedupe keeps it one-shot.
+	 * Returns true only when a new DM was inserted (caller may then send welcome email).
+	 */
 	async postWelcomeSystemMessage(recipientUserId: string): Promise<boolean> {
 		const userId = recipientUserId.trim()
 		if (!userId) return false

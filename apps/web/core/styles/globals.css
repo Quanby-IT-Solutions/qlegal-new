@@ -205,7 +205,12 @@
 }
 
 [data-name="nextstep-card"] {
+	/* Override NextStep's maxWidth:100% (of the tiny spotlight) so cards stay readable */
+	width: min(16rem, calc(100vw - 2.5rem)) !important;
 	max-width: min(16rem, calc(100vw - 2.5rem)) !important;
+	min-width: 0 !important;
+	/* JS sets --tour-clamp-* so top/bottom cards don't slide off mobile edges */
+	translate: var(--tour-clamp-x, 0px) var(--tour-clamp-y, 0px);
 	z-index: 2001 !important;
 }
 
@@ -224,6 +229,13 @@
 	transition:
 		opacity 0.3s ease,
 		transform 0.3s ease;
+}
+
+/* Freeze page scroll while a guided tour is active (JS also blocks wheel/touch). */
+html[data-tour-scroll-lock="true"],
+html[data-tour-scroll-lock="true"] body {
+	overflow: hidden !important;
+	overscroll-behavior: none !important;
 }
 
 /* IEN demo dialogs — below NextStep overlay so the tour stays on top */

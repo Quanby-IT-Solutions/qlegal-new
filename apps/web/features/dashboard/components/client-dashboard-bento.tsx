@@ -223,7 +223,7 @@ export function ClientActivityBento({
 						{appointmentsLoading ? (
 							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
 						) : identityVerificationRequired ? (
-							<div className="bg-linear-to-br from-primary/10 via-background to-background border-primary/20 space-y-3 rounded-xl border p-4 shadow-sm">
+							<div className="from-primary/10 via-background to-background border-primary/20 space-y-3 rounded-xl border bg-linear-to-br p-4 shadow-sm">
 								<div className="flex items-start justify-between gap-3">
 									<div className="min-w-0">
 										<p className="text-primary text-[0.65rem] font-semibold tracking-[0.18em] uppercase">
@@ -237,7 +237,12 @@ export function ClientActivityBento({
 										</p>
 									</div>
 									<span className="bg-background/80 text-primary flex size-10 shrink-0 items-center justify-center rounded-full border shadow-sm">
-										<HugeiconsIcon icon={Shield01FreeIcons} className="size-5" strokeWidth={2} aria-hidden />
+										<HugeiconsIcon
+											icon={Shield01FreeIcons}
+											className="size-5"
+											strokeWidth={2}
+											aria-hidden
+										/>
 									</span>
 								</div>
 
@@ -266,7 +271,12 @@ export function ClientActivityBento({
 									)}
 								>
 									<span>Continue verification</span>
-									<HugeiconsIcon icon={ArrowRight01FreeIcons} className="size-4" strokeWidth={2} aria-hidden />
+									<HugeiconsIcon
+										icon={ArrowRight01FreeIcons}
+										className="size-4"
+										strokeWidth={2}
+										aria-hidden
+									/>
 								</Link>
 							</div>
 						) : (

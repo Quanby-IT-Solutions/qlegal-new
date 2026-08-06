@@ -19,7 +19,7 @@ export const enpApplyTour: Tour = {
 			content:
 				"Ready to notarize on qLegal? Click Apply as ENP to start certification. We'll bootstrap your notary profile and open the setup wizard.",
 			selector: `#${tourAnchors.enpApplyBtn}`,
-			side: "bottom-right",
+			side: "bottom",
 		},
 		{
 			...stepOptions,
@@ -28,7 +28,7 @@ export const enpApplyTour: Tour = {
 			content:
 				"First, add your full name, an optional prefix (e.g. Atty.), and phone number so we can reach you during ENP setup. Save and continue to the course.",
 			selector: `#${tourAnchors.enpApplyPracticeProfile}`,
-			side: "left",
+			side: "bottom",
 		},
 		{
 			...stepOptions,
@@ -37,7 +37,7 @@ export const enpApplyTour: Tour = {
 			content:
 				"Next is certification. The Mastering Quanby Legal course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
 			selector: `#${tourAnchors.enpApplyCourseCard}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...stepOptions,

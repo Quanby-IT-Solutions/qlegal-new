@@ -85,7 +85,9 @@ export const UserProfileSchema = z.object({
 					"disqualified",
 					"inactive",
 					"unknown",
+					"accreditation_pending",
 					"pending_hearing",
+					"application_rejected",
 				])
 				.nullable(),
 			daysRemaining: z.number().int().nullable(),

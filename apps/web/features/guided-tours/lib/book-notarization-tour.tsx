@@ -8,6 +8,7 @@ const pageStepOptions = {
 	pointerRadius: 8,
 } as const
 
+/** Prefer top/bottom inside dialogs — left/right has no room on mobile/tablet. */
 const dialogStepOptions = {
 	pointerPadding: 4,
 	pointerRadius: 8,
@@ -23,7 +24,7 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"Open Book Appointment from the sidebar whenever you need to upload documents or track notarization requests.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...pageStepOptions,
@@ -41,7 +42,7 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"For this IEN demo, choose In-person (IEN). You will meet your notary face to face for live signing during the session.",
 			selector: `#${tourAnchors.notarizationMode}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -50,7 +51,7 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"Choose the type of document you are submitting so the notary knows what they are reviewing.",
 			selector: `#${tourAnchors.documentType}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -59,7 +60,7 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"Add context for the notary — deadlines, parties involved, or anything they should know before contacting you.",
 			selector: `#${tourAnchors.notesOptional}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -68,7 +69,7 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"For live IEN signing, leave this unchecked. Only check it if you already signed and are uploading a scanned copy.",
 			selector: `#${tourAnchors.preSignedCheckbox}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -86,7 +87,8 @@ export const bookNotarizationTour: Tour = {
 			content:
 				"When everything looks correct, submit your upload. A certified notary will review it and reach out in Messages.",
 			selector: `#${tourAnchors.submitUpload}`,
-			side: "top",
+			// top-right keeps the card above the footer actions without sliding off the right edge
+			side: "top-right",
 		},
 	],
 }

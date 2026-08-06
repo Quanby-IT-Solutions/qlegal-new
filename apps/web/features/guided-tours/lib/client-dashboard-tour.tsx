@@ -6,7 +6,8 @@ import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 const navStepOptions = {
 	pointerPadding: 6,
 	pointerRadius: 10,
-	side: "right",
+	/** bottom works for desktop rail and mobile/tablet nav sheets */
+	side: "bottom",
 } as const
 
 export const clientDashboardTour: Tour = {

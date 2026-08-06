@@ -24,7 +24,7 @@ export const ienLiveEnpTour: Tour = {
 			content:
 				"ENPs open Appointments from the sidebar to review principal uploads and manage sessions.",
 			selector: `#${tourAnchors.enpAppointmentsNav}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...pageStepOptions,
@@ -42,7 +42,7 @@ export const ienLiveEnpTour: Tour = {
 			content:
 				"This sample IEN upload uses live signing (not pre-signed). Review the document before approving.",
 			selector: `#${tourAnchors.enpTourMockCard}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...pageStepOptions,
@@ -51,7 +51,7 @@ export const ienLiveEnpTour: Tour = {
 			content:
 				"Click Approve to claim the upload. When you continue, the demo switches to your queue so you can send a quote.",
 			selector: `#${tourAnchors.enpTourApproveBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...pageStepOptions,
@@ -60,7 +60,7 @@ export const ienLiveEnpTour: Tour = {
 			content:
 				"The Approve button is now Send quote. Click it next to open the quote dialog with fees.",
 			selector: `#${tourAnchors.enpTourSendQuoteBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -68,7 +68,7 @@ export const ienLiveEnpTour: Tour = {
 			title: "Session details",
 			content: "Set optional session duration and a primary notarial act for the IEN visit.",
 			selector: `#${tourAnchors.enpSendQuoteSessionDetails}`,
-			side: "right",
+			side: "bottom",
 		},
 		{
 			...dialogStepOptions,
@@ -76,7 +76,7 @@ export const ienLiveEnpTour: Tour = {
 			title: "Documents and fees",
 			content: "Confirm the notarial act and fee for each document before sending the quote.",
 			selector: `#${tourAnchors.enpSendQuoteDocumentsFees}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -84,7 +84,7 @@ export const ienLiveEnpTour: Tour = {
 			title: "Notes for the client",
 			content: "Add any instructions or context the principal should know before the visit.",
 			selector: `#${tourAnchors.enpSendQuoteNotes}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -93,7 +93,7 @@ export const ienLiveEnpTour: Tour = {
 			content:
 				"When the quote looks correct, send it. The principal will review and pay before the visit.",
 			selector: `#${tourAnchors.enpSendQuoteSubmit}`,
-			side: "top",
+			side: "top-right",
 		},
 	],
 }

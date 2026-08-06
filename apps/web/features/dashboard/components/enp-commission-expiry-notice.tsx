@@ -23,6 +23,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	enpCommissionBlockedAction,
 	enpCommissionBlockedBody,
+	isEnpAccreditationBlock,
 } from "@/features/dashboard/lib/enp-commission-gate"
 
 type WarningUrgency = "moderate" | "high" | "critical"
@@ -327,8 +328,8 @@ export function EnpCommissionExpiryNotice({
 									id="enp-commission-blocked-title"
 									className="text-destructive text-base font-bold"
 								>
-									{validation.blockCategory === "pending_hearing"
-										? "Accreditation pending"
+									{isEnpAccreditationBlock(profile)
+										? "Accreditation required"
 										: "Commission not active"}
 								</h2>
 								<p
@@ -342,8 +343,8 @@ export function EnpCommissionExpiryNotice({
 						<div className="border-destructive/30 bg-destructive/5 rounded-lg border px-4 py-3 text-sm">
 							<p className="text-destructive font-semibold">Notarial acts disabled</p>
 							<p className="text-destructive/90 mt-1 leading-relaxed">
-								{validation.blockCategory === "pending_hearing"
-									? "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until the Electronic Notary Administrator grants or denies accreditation."
+								{isEnpAccreditationBlock(profile)
+									? "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until the Electronic Notary Administrator grants accreditation."
 									: "Appointments, QuickSign, registry sync, and related ENP actions are unavailable until your commission is renewed."}
 							</p>
 						</div>

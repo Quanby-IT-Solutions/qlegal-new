@@ -214,7 +214,8 @@ export function VerifyDocumentContent() {
 								strokeWidth={2}
 								aria-hidden
 							/>
-							Verification lookups are rate-limited per IP. If the code fails, retry using PDF upload.
+							Verification lookups are rate-limited per IP. If the code fails, retry using PDF
+							upload.
 						</p>
 					</div>
 				</CardContent>
