@@ -143,8 +143,14 @@ const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 
 function formatCreatedAt(iso: string): string {
 	const d = new Date(iso)
-	if (Number.isNaN(d.getTime())) return iso.slice(0, 10)
-	return d.toISOString().slice(0, 10)
+	if (Number.isNaN(d.getTime())) return iso.slice(0, 16)
+	return d.toLocaleString(undefined, {
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		hour: "numeric",
+		minute: "2-digit",
+	})
 }
 
 function userStatus(user: AdminUser): "active" | "deleted" {
