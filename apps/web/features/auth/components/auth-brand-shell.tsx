@@ -287,7 +287,7 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 				</div>
 			</div>
 
-			<div className="pointer-events-none absolute bottom-6 left-1/2 z-20 hidden -translate-x-1/2 lg:block sm:bottom-8">
+			<div className="pointer-events-none absolute bottom-6 left-1/2 z-20 hidden -translate-x-1/2 sm:bottom-8 lg:block">
 				<Link
 					href={AUTH_HOME_HREF}
 					className="pointer-events-auto text-xs text-white/70 transition-colors hover:text-white"

@@ -52,11 +52,7 @@ export function BrandWave({
 							stopColor={onDark ? "#021a4a" : NOTARIO_BLUE}
 							stopOpacity={onDark ? 0.95 : 1}
 						/>
-						<stop
-							offset="100%"
-							stopColor={onDark ? "#010d28" : NOTARIO_BLUE}
-							stopOpacity={1}
-						/>
+						<stop offset="100%" stopColor={onDark ? "#010d28" : NOTARIO_BLUE} stopOpacity={1} />
 					</linearGradient>
 					<linearGradient id={g("light-blue")} x1="0%" y1="0%" x2="100%" y2="0%">
 						<stop offset="0%" stopColor={LIGHT_BLUE} stopOpacity={onDark ? 0.55 : 0.75} />
@@ -74,11 +70,7 @@ export function BrandWave({
 							stopColor={onDark ? "#ffffff" : LIGHT_GRAY}
 							stopOpacity={onDark ? 0.12 : 0.55}
 						/>
-						<stop
-							offset="100%"
-							stopColor={onDark ? "#ffffff" : LIGHT_GRAY}
-							stopOpacity={0.05}
-						/>
+						<stop offset="100%" stopColor={onDark ? "#ffffff" : LIGHT_GRAY} stopOpacity={0.05} />
 					</linearGradient>
 					<linearGradient id={g("mist")} x1="0%" y1="0%" x2="100%" y2="0%">
 						<stop offset="0%" stopColor={LIGHT_BLUE} stopOpacity={onDark ? 0.28 : 0.35} />
@@ -195,11 +187,7 @@ export function BrandWave({
 							filter={pixel.size >= 10 ? `url(#${g("pixel-glow")})` : undefined}
 							initial={{ opacity: 0, y: pixel.y + 10 }}
 							animate={{
-								opacity: [
-									pixel.opacity * 0.8,
-									pixel.opacity,
-									pixel.opacity * 0.85,
-								],
+								opacity: [pixel.opacity * 0.8, pixel.opacity, pixel.opacity * 0.85],
 								y: [pixel.y, pixel.y - 5, pixel.y],
 							}}
 							transition={{

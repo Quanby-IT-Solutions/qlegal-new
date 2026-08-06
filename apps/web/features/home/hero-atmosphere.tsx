@@ -20,10 +20,8 @@ export function HeroAtmosphere() {
 					backgroundImage:
 						"linear-gradient(to right, color-mix(in srgb, var(--grid-line) 14%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--grid-line) 14%, transparent) 1px, transparent 1px)",
 					backgroundSize: "28px 28px",
-					maskImage:
-						"radial-gradient(ellipse 70% 60% at 55% 40%, #000 15%, transparent 70%)",
-					WebkitMaskImage:
-						"radial-gradient(ellipse 70% 60% at 55% 40%, #000 15%, transparent 70%)",
+					maskImage: "radial-gradient(ellipse 70% 60% at 55% 40%, #000 15%, transparent 70%)",
+					WebkitMaskImage: "radial-gradient(ellipse 70% 60% at 55% 40%, #000 15%, transparent 70%)",
 				}}
 			/>
 

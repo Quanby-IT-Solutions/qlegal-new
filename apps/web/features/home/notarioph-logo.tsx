@@ -76,7 +76,7 @@ export function NotarioPhLogo({
 				height={dims.height}
 				priority={priority}
 				unoptimized
-				className="absolute inset-0 size-full object-contain hidden dark:block"
+				className="absolute inset-0 hidden size-full object-contain dark:block"
 			/>
 		</span>
 	)

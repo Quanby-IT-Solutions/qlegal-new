@@ -148,7 +148,7 @@
 		color-scheme: light;
 	}
 	body {
-		@apply bg-background font-sans text-foreground font-normal;
+		@apply bg-background text-foreground font-sans font-normal;
 	}
 
 	h1,

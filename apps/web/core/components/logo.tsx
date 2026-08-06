@@ -81,7 +81,7 @@ export function Logo({
 						src="/notarioph-logo.png?v=18"
 						alt=""
 						aria-hidden
-						className="absolute inset-0 size-full hidden dark:block"
+						className="absolute inset-0 hidden size-full dark:block"
 					/>
 				</span>
 			) : text ? (
