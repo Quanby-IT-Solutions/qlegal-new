@@ -3,13 +3,46 @@ import { z } from "zod"
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
 
-/** ₱30 = 1 token. Purchase amount must be a multiple of this value. */
-export const TOKEN_PHP_PER_TOKEN = 30 as const
-export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
-/** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
+/** Client rate: ₱50 = 1 token. */
+export const CLIENT_TOKEN_PHP_PER_TOKEN = 50 as const
+/** ENP rate: ₱30 = 1 token. */
+export const ENP_TOKEN_PHP_PER_TOKEN = 30 as const
+/**
+ * @deprecated Prefer CLIENT_TOKEN_PHP_PER_TOKEN / ENP_TOKEN_PHP_PER_TOKEN.
+ * Kept as the ENP rate for backward-compatible imports.
+ */
+export const TOKEN_PHP_PER_TOKEN = ENP_TOKEN_PHP_PER_TOKEN
+/** Lowest valid purchase step (ENP rate). Role-specific multiples are enforced in the service. */
+export const TOKEN_PURCHASE_MIN_PHP = ENP_TOKEN_PHP_PER_TOKEN
+/** Floor to a multiple of the smaller rate so max is always a valid purchase amount. */
 export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
 /** Free tokens credited once when a new user's wallet is created. */
 export const TOKEN_SIGNUP_BONUS = 3 as const
+
+export const TokenPayerRoleEnum = z.enum(["client", "enp"])
+export type TokenPayerRole = z.infer<typeof TokenPayerRoleEnum>
+
+export function phpPerTokenForRole(role: TokenPayerRole): number {
+	return role === "enp" ? ENP_TOKEN_PHP_PER_TOKEN : CLIENT_TOKEN_PHP_PER_TOKEN
+}
+
+/** Whole tokens from PHP at the given rate (floor). */
+export function tokensFromPhp(php: number, rate: number): number {
+	const n = Math.max(0, Math.floor(Number(php) || 0))
+	const r = Math.max(1, Math.floor(Number(rate) || 0))
+	return Math.floor(n / r)
+}
+
+export function phpFromTokens(tokens: number, rate: number): number {
+	const t = Math.max(0, Math.floor(Number(tokens) || 0))
+	const r = Math.max(1, Math.floor(Number(rate) || 0))
+	return t * r
+}
+
+/** Client cancel/no-show fee in tokens (₱75 / ₱50 = 1.5). */
+export function cancellationFeeTokensForClient(feePhp = 75): number {
+	return Math.max(0, Number(feePhp) || 0) / CLIENT_TOKEN_PHP_PER_TOKEN
+}
 
 export const TokenLedgerEntryTypeEnum = z.enum([
 	"purchase",
@@ -20,6 +53,10 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"session_documents",
 	"session_livekit",
 	"debt_repay",
+	"cancel_credit",
+	"quote_apply",
+	"quote_apply_reversal",
+	"wallet_migration",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
@@ -49,6 +86,13 @@ export const TokenOutstandingDebtSchema = z.object({
 export const TokenBalanceSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative().default(0),
+	/** Sub-token peso leftovers from cancel credits (client rate). */
+	residualPhp: z.number().int().nonnegative().default(0),
+	/** PHP-per-token for this user (50 client / 30 ENP). */
+	phpPerToken: z.number().int().positive(),
+	payerRole: TokenPayerRoleEnum,
+	/** Spendable cancel/purchase credit as PHP (tokens * rate + residual). */
+	availableCreditPhp: z.number().int().nonnegative().default(0),
 	/** Line items that make up `tokenDebt` (FIFO after purchases / debt_repay). */
 	outstandingDebts: z.array(TokenOutstandingDebtSchema).default([]),
 	recentLedger: z.array(TokenLedgerEntrySchema),
@@ -64,14 +108,7 @@ export const TokenListLedgerResultSchema = z.object({
 })
 
 export const CreateTokenPurchaseInputSchema = z.object({
-	amountPhp: z
-		.number()
-		.int()
-		.min(TOKEN_PURCHASE_MIN_PHP)
-		.max(TOKEN_PURCHASE_MAX_PHP)
-		.refine(n => n % TOKEN_PHP_PER_TOKEN === 0, {
-			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
-		}),
+	amountPhp: z.number().int().min(TOKEN_PURCHASE_MIN_PHP).max(TOKEN_PURCHASE_MAX_PHP),
 	paymentOptionCode: z.string().min(1).optional(),
 })
 
@@ -80,6 +117,7 @@ export const CreateTokenPurchaseResultSchema = z.object({
 	checkoutUrl: z.string().nullable(),
 	tokensToCredit: z.number().int().positive(),
 	amountPhp: z.number().int().positive(),
+	phpPerToken: z.number().int().positive(),
 	status: PaymentIntentStatusEnum,
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
@@ -99,6 +137,7 @@ export const TokenPurchaseStatusSchema = z.object({
 	paid: z.boolean(),
 	amountPhp: z.number().int().nonnegative(),
 	tokensToCredit: z.number().int().nonnegative(),
+	phpPerToken: z.number().int().positive().optional(),
 	checkoutUrl: z.string().nullable().optional(),
 	qrCode: z.string().nullable().optional(),
 	selectedPaymentBrand: z.string().nullable().optional(),
@@ -126,6 +165,33 @@ export const SessionTokenChargePreviewSchema = z.object({
 	tokenDebt: z.number().int().nonnegative(),
 })
 
+export const TokenApplyToQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const TokenApplyToQuoteResultSchema = z.object({
+	appliedPhp: z.number().int().nonnegative(),
+	appliedTokens: z.number().int().nonnegative(),
+	remainingDuePhp: z.number().int().nonnegative(),
+	availableTokens: z.number().int().nonnegative(),
+	availableCreditPhp: z.number().int().nonnegative(),
+	fullyCovered: z.boolean(),
+	appointmentId: z.string(),
+	appointmentStatus: z.string().optional(),
+})
+
+export const TokenRemoveFromQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const TokenRemoveFromQuoteResultSchema = z.object({
+	restoredPhp: z.number().int().nonnegative(),
+	availableTokens: z.number().int().nonnegative(),
+	availableCreditPhp: z.number().int().nonnegative(),
+	amountDuePhp: z.number().int().nonnegative(),
+	appointmentId: z.string(),
+})
+
 export type TokenBalance = z.infer<typeof TokenBalanceSchema>
 export type TokenLedgerEntry = z.infer<typeof TokenLedgerEntrySchema>
 export type TokenOutstandingDebt = z.infer<typeof TokenOutstandingDebtSchema>
@@ -134,3 +200,5 @@ export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSc
 export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
 export type TokenPurchaseStatus = z.infer<typeof TokenPurchaseStatusSchema>
 export type SessionTokenChargePreview = z.infer<typeof SessionTokenChargePreviewSchema>
+export type TokenApplyToQuoteResult = z.infer<typeof TokenApplyToQuoteResultSchema>
+export type TokenRemoveFromQuoteResult = z.infer<typeof TokenRemoveFromQuoteResultSchema>

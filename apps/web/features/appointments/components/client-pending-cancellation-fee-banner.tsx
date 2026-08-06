@@ -3,7 +3,10 @@
 import type { Route } from "next"
 import Link from "next/link"
 
-import type { ClientPendingCancellationFee } from "@repo/contracts"
+import {
+	cancellationFeeTokensForClient,
+	type ClientPendingCancellationFee,
+} from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -13,6 +16,15 @@ function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
+function formatFeeTokens(amountPhp: number, count: number): string {
+	const tokens = cancellationFeeTokensForClient(amountPhp)
+	const tokenLabel = `${tokens.toLocaleString("en-PH")} token${tokens === 1 ? "" : "s"}`
+	if (count > 1) {
+		return `${tokenLabel} (${formatPhp(amountPhp)}) across ${count} cancellation fees`
+	}
+	return `${tokenLabel} (${formatPhp(amountPhp)}) cancellation fee`
+}
+
 export function ClientPendingCancellationFeeBanner({
 	fee,
 }: {
@@ -20,10 +32,7 @@ export function ClientPendingCancellationFeeBanner({
 }) {
 	if (!fee || fee.amountPhp <= 0) return null
 
-	const feeLabel =
-		fee.count > 1
-			? `${formatPhp(fee.amountPhp)} across ${fee.count} cancellation fees`
-			: `${formatPhp(fee.amountPhp)} cancellation fee`
+	const feeLabel = formatFeeTokens(fee.amountPhp, fee.count)
 
 	return (
 		<Alert className="border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/30">
@@ -32,8 +41,8 @@ export function ClientPendingCancellationFeeBanner({
 			</AlertTitle>
 			<AlertDescription className="space-y-3">
 				<p className="text-muted-foreground text-sm leading-relaxed">
-					You have a {feeLabel} that will be added to your next booking quote when you pay. It is
-					not taken from your Quanby Legal Wallet now.
+					You have a {feeLabel} that will be added to your next booking quote when you pay. It is not
+					taken from your tokens now.
 				</p>
 				<Link
 					href={"/book-appointments" as Route}

@@ -1,20 +1,24 @@
-import { Injectable, Logger } from "@nestjs/common"
+import { Injectable, Logger, Inject, forwardRef } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, inArray, isNotNull } from "drizzle-orm"
+import { and, asc, count, desc, eq, inArray, isNotNull } from "drizzle-orm"
 
 import type {
 	CreateTokenPurchaseResult,
 	MeetingPaymentBrands,
 	SessionTokenChargePreview,
+	TokenApplyToQuoteResult,
 	TokenBalance,
 	TokenLedgerEntry,
+	TokenPayerRole,
 	TokenPurchaseStatus,
+	TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
+	enpProfiles,
 	meetingSignatureRequests,
 	paymentIntents,
 	sessionRoomGuests,
@@ -38,20 +42,28 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
+import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
+import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { WalletService } from "@/modules/v1/wallet/wallet.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 
 import {
+	allocateTokenCreditPhp,
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
+	CLIENT_TOKEN_PHP_PER_TOKEN,
 	isValidTokenPurchaseAmountPhp,
+	phpFromTokens,
+	phpPerTokenForRole,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
+	splitPhpIntoTokensAndResidual,
 	summarizeSessionTokenDebits,
-	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
-	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
@@ -87,6 +99,14 @@ function outstandingDebtLabel(entryType: string): string {
 			return "Session fee"
 		case "kyc":
 			return "Identity verification (KYC)"
+		case "cancel_credit":
+			return "Credited from cancelled booking"
+		case "quote_apply":
+			return "Applied to booking quote"
+		case "quote_apply_reversal":
+			return "Restored from cancelled quote"
+		case "wallet_migration":
+			return "Migrated from Quanby Legal Wallet"
 		case "unspecified":
 			return "Earlier token charges"
 		default:
@@ -120,7 +140,9 @@ export class TokensService {
 
 	constructor(
 		private readonly tlpe: TlpeService,
-		private readonly events: EventsService
+		private readonly events: EventsService,
+		@Inject(forwardRef(() => WalletService))
+		private readonly wallet: WalletService
 	) {}
 
 	async getBalance(ctx: QlegalSessionContext | null): Promise<TokenBalance> {
@@ -188,12 +210,14 @@ export class TokensService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const amountPhp = Math.floor(input.amountPhp)
-		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {
+		const payerRole = await this.resolvePayerRole(ctx.userId)
+		const phpPerToken = phpPerTokenForRole(payerRole)
+		if (!isValidTokenPurchaseAmountPhp(amountPhp, phpPerToken)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN} between ₱${TOKEN_PURCHASE_MIN_PHP} and ₱${TOKEN_PURCHASE_MAX_PHP.toLocaleString("en-PH")}`,
+				message: `Amount must be a multiple of ₱${phpPerToken} between ₱${phpPerToken} and ₱${TOKEN_PURCHASE_MAX_PHP.toLocaleString("en-PH")}`,
 			})
 		}
-		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp, phpPerToken)
 
 		if (!tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
@@ -265,6 +289,8 @@ export class TokensService {
 					status: "processing",
 					metadata: {
 						tokensToCredit,
+						phpPerToken,
+						payerRole,
 						checkoutUrl: tlpeResult.link,
 						merchantReferenceId: intent.id,
 						...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
@@ -283,6 +309,7 @@ export class TokensService {
 				checkoutUrl: meta.checkoutUrl,
 				tokensToCredit,
 				amountPhp,
+				phpPerToken,
 				status: finalRow.status,
 				qrCode: meta.qrCode,
 				selectedPaymentBrand: meta.paymentBrandLabel,
@@ -337,7 +364,9 @@ export class TokensService {
 
 		const meta = paymentMetadata(row)
 		const amountPhp = Math.max(0, Math.floor(Number(row.amount) || 0))
-		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+		const payerRole = await this.resolvePayerRole(ctx.userId)
+		const phpPerToken = this.phpPerTokenFromIntentMeta(row) ?? phpPerTokenForRole(payerRole)
+		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp, phpPerToken)
 		const balance = row.status === "succeeded" ? await this.loadBalance(ctx.userId) : null
 
 		return {
@@ -346,6 +375,7 @@ export class TokensService {
 			paid: row.status === "succeeded",
 			amountPhp,
 			tokensToCredit,
+			phpPerToken,
 			checkoutUrl: meta.checkoutUrl,
 			qrCode: meta.qrCode,
 			selectedPaymentBrand: meta.paymentBrandLabel,
@@ -357,7 +387,10 @@ export class TokensService {
 	async creditFromSucceededPurchase(
 		intent: PaymentIntentRow
 	): Promise<{ credited: boolean; availableTokens: number; tokenDebt: number }> {
-		const tokensToCredit = tokensToCreditFromPurchaseAmount(Number(intent.amount))
+		const phpPerToken =
+			this.phpPerTokenFromIntentMeta(intent) ??
+			phpPerTokenForRole(await this.resolvePayerRole(intent.userId))
+		const tokensToCredit = tokensToCreditFromPurchaseAmount(Number(intent.amount), phpPerToken)
 		const precheck = shouldCreditTokenPurchase({
 			purpose: intent.purpose,
 			status: intent.status,
@@ -415,7 +448,7 @@ export class TokensService {
 						metadata: {
 							amountPhp: Number(intent.amount),
 							tokensToCredit,
-							phpPerToken: TOKEN_PHP_PER_TOKEN,
+							phpPerToken,
 							provider: intent.provider,
 							debtRepaid: applied.debtRepaid,
 							creditedToBalance: applied.creditedToBalance,
@@ -913,8 +946,594 @@ export class TokensService {
 		return updated ?? intent
 	}
 
+	/**
+	 * Credit client tokens from a cancelled/held meeting payment (replaces QLegal Wallet cancel credits).
+	 */
+	async creditFromCancelledMeeting(input: {
+		userId: string
+		appointmentId: string
+		intent: PaymentIntentRow
+		reason: string
+		cancelledBy: "client" | "enp"
+	}): Promise<{ creditedPhp: number; creditedTokens: number; availableTokens: number }> {
+		const amountPhp = Math.floor(input.intent.amount)
+		const rate = CLIENT_TOKEN_PHP_PER_TOKEN
+		if (amountPhp <= 0) {
+			const wallet = await this.loadWalletState(input.userId)
+			return { creditedPhp: 0, creditedTokens: 0, availableTokens: wallet.availableTokens }
+		}
+
+		return db.transaction(async tx => {
+			const existing = await tx
+				.select({ id: clientTokenLedger.id })
+				.from(clientTokenLedger)
+				.where(
+					and(
+						eq(clientTokenLedger.paymentIntentId, input.intent.id),
+						inArray(clientTokenLedger.entryType, ["cancel_credit", "wallet_migration"])
+					)
+				)
+				.limit(1)
+			if (existing[0]) {
+				const wallet = await this.loadWalletStateTx(tx, input.userId)
+				return {
+					creditedPhp: 0,
+					creditedTokens: 0,
+					availableTokens: wallet.availableTokens,
+				}
+			}
+
+			const now = new Date()
+			const existingMeta =
+				input.intent.metadata && typeof input.intent.metadata === "object"
+					? (input.intent.metadata as Record<string, unknown>)
+					: {}
+
+			await tx
+				.update(paymentIntents)
+				.set({
+					appointmentId: null,
+					metadata: {
+						...existingMeta,
+						tokenCancelCredit: true,
+						qlegalWalletCredit: true,
+						enpCancelCredit: input.cancelledBy === "enp" ? true : existingMeta.enpCancelCredit,
+						releasedFromAppointmentId: input.appointmentId,
+						releasedAt: now.toISOString(),
+						releaseReason: input.reason.slice(0, 500),
+						cancelledBy: input.cancelledBy,
+					},
+					updatedAt: now,
+				})
+				.where(eq(paymentIntents.id, input.intent.id))
+
+			await this.ensureWalletTx(tx, input.userId)
+			const before = await this.loadWalletStateTx(tx, input.userId)
+			const combinedPhp = amountPhp + before.residualPhp
+			const { tokens, residualPhp } = splitPhpIntoTokensAndResidual(combinedPhp, rate)
+			const applied = applyTokenCreditAgainstDebt({
+				availableTokens: before.availableTokens,
+				tokenDebt: before.tokenDebt,
+				creditTokens: tokens,
+			})
+
+			await tx
+				.update(clientTokenWallets)
+				.set({
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+					residualPhp,
+					updatedAt: now,
+				})
+				.where(eq(clientTokenWallets.userId, input.userId))
+
+			await tx.insert(clientTokenLedger).values({
+				userId: input.userId,
+				amountTokens: tokens,
+				balanceAfterTokens: applied.availableTokens,
+				entryType: "cancel_credit",
+				paymentIntentId: input.intent.id,
+				appointmentId: input.appointmentId,
+				metadata: {
+					cancelledBy: input.cancelledBy,
+					reason: input.reason.slice(0, 500),
+					amountPhp,
+					phpPerToken: rate,
+					tokensCredited: tokens,
+					residualPhpAfter: residualPhp,
+					debtRepaid: applied.debtRepaid,
+				},
+				createdAt: now,
+			})
+			if (applied.debtRepaid > 0) {
+				await tx.insert(clientTokenLedger).values({
+					userId: input.userId,
+					amountTokens: 0,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "debt_repay",
+					metadata: {
+						debtRepaid: applied.debtRepaid,
+						fromCancelCreditIntentId: input.intent.id,
+						tokenDebtAfter: applied.tokenDebt,
+					},
+					createdAt: now,
+				})
+			}
+
+			return {
+				creditedPhp: amountPhp,
+				creditedTokens: tokens,
+				availableTokens: applied.availableTokens,
+			}
+		})
+	}
+
+	async tokenAppliedPhpForAppointment(appointmentId: string): Promise<number> {
+		const rows = await db
+			.select({
+				amountTokens: clientTokenLedger.amountTokens,
+				entryType: clientTokenLedger.entryType,
+				metadata: clientTokenLedger.metadata,
+			})
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					inArray(clientTokenLedger.entryType, ["quote_apply", "quote_apply_reversal"])
+				)
+			)
+		let applied = 0
+		for (const r of rows) {
+			const meta =
+				r.metadata && typeof r.metadata === "object"
+					? (r.metadata as Record<string, unknown>)
+					: {}
+			const php =
+				typeof meta.appliedPhp === "number"
+					? Math.floor(meta.appliedPhp)
+					: Math.abs(r.amountTokens) * CLIENT_TOKEN_PHP_PER_TOKEN
+			if (r.entryType === "quote_apply") applied += Math.abs(php)
+			else applied -= Math.abs(php)
+		}
+		return Math.max(0, applied)
+	}
+
+	async availableCreditPhp(userId: string): Promise<number> {
+		await db.transaction(async tx => {
+			await this.ensureWalletTx(tx, userId)
+		})
+		const wallet = await this.loadWalletState(userId)
+		const rate = phpPerTokenForRole(await this.resolvePayerRole(userId))
+		return phpFromTokens(wallet.availableTokens, rate) + wallet.residualPhp
+	}
+
+	async restoreQuoteApplyOnCancel(input: {
+		userId: string
+		appointmentId: string
+		cancelledBy: "client" | "enp"
+	}): Promise<number> {
+		const rate = CLIENT_TOKEN_PHP_PER_TOKEN
+		return db.transaction(async tx => {
+			const applies = await tx
+				.select()
+				.from(clientTokenLedger)
+				.where(
+					and(
+						eq(clientTokenLedger.userId, input.userId),
+						eq(clientTokenLedger.appointmentId, input.appointmentId),
+						eq(clientTokenLedger.entryType, "quote_apply")
+					)
+				)
+				.orderBy(asc(clientTokenLedger.createdAt))
+
+			if (applies.length === 0) return 0
+
+			const alreadyReversed = await tx
+				.select({ id: clientTokenLedger.id, metadata: clientTokenLedger.metadata })
+				.from(clientTokenLedger)
+				.where(
+					and(
+						eq(clientTokenLedger.userId, input.userId),
+						eq(clientTokenLedger.appointmentId, input.appointmentId),
+						eq(clientTokenLedger.entryType, "quote_apply_reversal")
+					)
+				)
+			const reversedApplyIds = new Set(
+				alreadyReversed
+					.map(r => {
+						const meta =
+							r.metadata && typeof r.metadata === "object"
+								? (r.metadata as Record<string, unknown>)
+								: {}
+						return typeof meta.sourceLedgerId === "string" ? meta.sourceLedgerId : null
+					})
+					.filter((id): id is string => Boolean(id))
+			)
+
+			await this.ensureWalletTx(tx, input.userId)
+			let restoredPhp = 0
+			for (const apply of applies) {
+				if (reversedApplyIds.has(apply.id)) continue
+				const meta =
+					apply.metadata && typeof apply.metadata === "object"
+						? (apply.metadata as Record<string, unknown>)
+						: {}
+				const takePhp =
+					typeof meta.appliedPhp === "number"
+						? Math.abs(Math.floor(meta.appliedPhp))
+						: Math.abs(apply.amountTokens) * rate
+				if (takePhp <= 0) continue
+
+				const before = await this.loadWalletStateTx(tx, input.userId)
+				const combined = takePhp + before.residualPhp
+				const { tokens, residualPhp } = splitPhpIntoTokensAndResidual(combined, rate)
+				const availableTokens = before.availableTokens + tokens
+				const now = new Date()
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						availableTokens,
+						residualPhp,
+						updatedAt: now,
+					})
+					.where(eq(clientTokenWallets.userId, input.userId))
+
+				await tx.insert(clientTokenLedger).values({
+					userId: input.userId,
+					amountTokens: tokens,
+					balanceAfterTokens: availableTokens,
+					entryType: "quote_apply_reversal",
+					appointmentId: input.appointmentId,
+					metadata: {
+						sourceLedgerId: apply.id,
+						appliedPhp: takePhp,
+						cancelledBy: input.cancelledBy,
+						phpPerToken: rate,
+						residualPhpAfter: residualPhp,
+					},
+					createdAt: now,
+				})
+				restoredPhp += takePhp
+			}
+			return restoredPhp
+		})
+	}
+
+	async applyToQuote(
+		ctx: QlegalSessionContext | null,
+		input: { appointmentId: string },
+		opts?: { quoteTotalPhp?: number }
+	): Promise<TokenApplyToQuoteResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", {
+				message: `Appointment ${input.appointmentId} not found`,
+			})
+		}
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can apply token credit to this quote",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Token credit can only be applied while a booking quote is awaiting payment",
+			})
+		}
+
+		const alreadyApplied =
+			(await this.wallet.walletAppliedPhpForAppointment(row.id)) +
+			(await this.tokenAppliedPhpForAppointment(row.id))
+		const quoteTotal =
+			typeof opts?.quoteTotalPhp === "number" && opts.quoteTotalPhp > 0
+				? Math.floor(opts.quoteTotalPhp)
+				: await this.resolveQuoteTotalPhp(row.id)
+		if (quoteTotal <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "No session fees are set on this quote" })
+		}
+		const remainingDueBefore = Math.max(0, quoteTotal - alreadyApplied)
+		if (remainingDueBefore <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "This quote is already fully covered" })
+		}
+
+		const rate = CLIENT_TOKEN_PHP_PER_TOKEN
+		const before = await this.loadWalletState(ctx.userId)
+		const creditPhp = phpFromTokens(before.availableTokens, rate) + before.residualPhp
+		if (creditPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "Token credit balance is empty" })
+		}
+
+		const applyPhp = Math.min(creditPhp, remainingDueBefore)
+		const allocated = allocateTokenCreditPhp({
+			availableTokens: before.availableTokens,
+			residualPhp: before.residualPhp,
+			applyPhp,
+			rate,
+		})
+		if (allocated.appliedPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "Could not apply token credit to this quote" })
+		}
+
+		const now = new Date()
+		await db.transaction(async tx => {
+			await this.ensureWalletTx(tx, ctx.userId!)
+			await tx
+				.update(clientTokenWallets)
+				.set({
+					availableTokens: allocated.availableTokens,
+					residualPhp: allocated.residualPhp,
+					updatedAt: now,
+				})
+				.where(eq(clientTokenWallets.userId, ctx.userId!))
+
+			await tx.insert(clientTokenLedger).values({
+				userId: ctx.userId!,
+				amountTokens: -allocated.tokensDebited,
+				balanceAfterTokens: allocated.availableTokens,
+				entryType: "quote_apply",
+				appointmentId: row.id,
+				metadata: {
+					appliedPhp: allocated.appliedPhp,
+					tokensDebited: allocated.tokensDebited,
+					phpPerToken: rate,
+					quoteTotalPhp: quoteTotal,
+					residualPhpAfter: allocated.residualPhp,
+				},
+				createdAt: now,
+			})
+		})
+
+		const remainingDuePhp = remainingDueBefore - allocated.appliedPhp
+		let appointmentStatus: string = row.status
+		let fullyCovered = false
+
+		if (remainingDuePhp > 0) {
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: new Date() })
+				.where(
+					and(
+						eq(paymentIntents.appointmentId, row.id),
+						eq(paymentIntents.purpose, "meeting_session"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+		}
+
+		if (remainingDuePhp <= 0) {
+			fullyCovered = true
+			await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
+				const payload = { appointmentId: row.id, status: "confirmed" as const }
+				this.events.emitToUser(clientId, "appointments:updated", payload)
+				if (enpId !== clientId) {
+					this.events.emitToUser(enpId, "appointments:updated", payload)
+				}
+			})
+			await this.wallet.collectPendingCancellationFeeDebts({
+				clientUserId: row.clientUserId,
+				collectedOnAppointmentId: row.id,
+			})
+			await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
+				this.events.emitToUser(clientId, "document-review:updated", payload)
+				if (enpId && enpId !== clientId) {
+					this.events.emitToUser(enpId, "document-review:updated", payload)
+				}
+			})
+			const [updated] = await db
+				.select({ status: appointments.status })
+				.from(appointments)
+				.where(eq(appointments.id, row.id))
+				.limit(1)
+			appointmentStatus = updated?.status ?? "confirmed"
+		}
+
+		const refreshPayload = { appointmentId: row.id, status: "refresh" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", refreshPayload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:payment-updated", refreshPayload)
+		}
+
+		const after = await this.loadWalletState(ctx.userId)
+		return {
+			appliedPhp: allocated.appliedPhp,
+			appliedTokens: allocated.tokensDebited,
+			remainingDuePhp,
+			availableTokens: after.availableTokens,
+			availableCreditPhp: phpFromTokens(after.availableTokens, rate) + after.residualPhp,
+			fullyCovered,
+			appointmentId: row.id,
+			appointmentStatus,
+		}
+	}
+
+	async removeFromQuote(
+		ctx: QlegalSessionContext | null,
+		input: { appointmentId: string }
+	): Promise<TokenRemoveFromQuoteResult> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select()
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (!row) {
+			throw new ORPCError("NOT_FOUND", {
+				message: `Appointment ${input.appointmentId} not found`,
+			})
+		}
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client can remove token credit from this quote",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Token credit can only be removed while a booking quote is awaiting payment",
+			})
+		}
+
+		const restoredPhp = await this.restoreQuoteApplyOnCancel({
+			userId: ctx.userId,
+			appointmentId: row.id,
+			cancelledBy: "client",
+		})
+		if (restoredPhp <= 0) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "No token credit is applied to this quote",
+			})
+		}
+
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: new Date() })
+			.where(
+				and(
+					eq(paymentIntents.appointmentId, row.id),
+					eq(paymentIntents.purpose, "meeting_session"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
+
+		const quoteTotal = await this.resolveQuoteTotalPhp(row.id)
+		const after = await this.loadWalletState(ctx.userId)
+		const rate = CLIENT_TOKEN_PHP_PER_TOKEN
+
+		const payload = { appointmentId: row.id, status: "refresh" as const }
+		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", payload)
+		if (row.enpUserId !== row.clientUserId) {
+			this.events.emitToUser(row.enpUserId, "appointments:payment-updated", payload)
+		}
+
+		return {
+			restoredPhp,
+			availableTokens: after.availableTokens,
+			availableCreditPhp: phpFromTokens(after.availableTokens, rate) + after.residualPhp,
+			amountDuePhp: quoteTotal,
+			appointmentId: row.id,
+		}
+	}
+
+	/**
+	 * One-time migration: move client QLegal Wallet PHP balances into tokens.
+	 */
+	async migrateClientWalletsToTokens(): Promise<{ usersMigrated: number; tokensCredited: number }> {
+		const { clientWallets, clientWalletLedger } = await import("@repo/db/schema")
+		const rate = CLIENT_TOKEN_PHP_PER_TOKEN
+		const wallets = await db.select().from(clientWallets)
+		let usersMigrated = 0
+		let tokensCredited = 0
+
+		for (const w of wallets) {
+			const php = Math.max(0, Math.floor(w.availableBalancePhp ?? 0))
+			if (php <= 0) continue
+
+			await db.transaction(async tx => {
+				const already = await tx
+					.select({ id: clientTokenLedger.id })
+					.from(clientTokenLedger)
+					.where(
+						and(
+							eq(clientTokenLedger.userId, w.userId),
+							eq(clientTokenLedger.entryType, "wallet_migration")
+						)
+					)
+					.limit(1)
+				if (already[0]) return
+
+				await this.ensureWalletTx(tx, w.userId)
+				const before = await this.loadWalletStateTx(tx, w.userId)
+				const combined = php + before.residualPhp
+				const { tokens, residualPhp } = splitPhpIntoTokensAndResidual(combined, rate)
+				const applied = applyTokenCreditAgainstDebt({
+					availableTokens: before.availableTokens,
+					tokenDebt: before.tokenDebt,
+					creditTokens: tokens,
+				})
+				const now = new Date()
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						availableTokens: applied.availableTokens,
+						tokenDebt: applied.tokenDebt,
+						residualPhp,
+						updatedAt: now,
+					})
+					.where(eq(clientTokenWallets.userId, w.userId))
+
+				await tx.insert(clientTokenLedger).values({
+					userId: w.userId,
+					amountTokens: tokens,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "wallet_migration",
+					metadata: {
+						migratedPhp: php,
+						phpPerToken: rate,
+						residualPhpAfter: residualPhp,
+					},
+					createdAt: now,
+				})
+
+				await tx
+					.update(clientWallets)
+					.set({ availableBalancePhp: 0, updatedAt: now })
+					.where(eq(clientWallets.userId, w.userId))
+
+				/** Clear refundable remainders so wallet refund FIFO cannot double-spend after migration. */
+				await tx
+					.update(clientWalletLedger)
+					.set({ remainingPhp: 0 })
+					.where(
+						and(
+							eq(clientWalletLedger.userId, w.userId),
+							inArray(clientWalletLedger.entryType, ["cancel_credit", "migration"])
+						)
+					)
+
+				await tx.insert(clientWalletLedger).values({
+					userId: w.userId,
+					amountPhp: -php,
+					balanceAfterPhp: 0,
+					remainingPhp: null,
+					entryType: "migration",
+					metadata: { migratedToTokens: true, tokensCredited: tokens },
+					createdAt: now,
+				})
+
+				usersMigrated += 1
+				tokensCredited += tokens
+			})
+		}
+
+		return { usersMigrated, tokensCredited }
+	}
+
+	private async resolveQuoteTotalPhp(appointmentId: string): Promise<number> {
+		const notarialFeePhp = await resolveMeetingSessionFeeTotal(appointmentId)
+		const breakdownTotal = computeMeetingPaymentBreakdown(notarialFeePhp).totalPhp
+		const [row] = await db
+			.select({ clientUserId: appointments.clientUserId })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const outstanding = row?.clientUserId
+			? await this.wallet.sumPendingCancellationFeePhp(row.clientUserId)
+			: 0
+		return breakdownTotal + outstanding
+	}
+
 	private async loadBalance(userId: string): Promise<TokenBalance> {
 		const wallet = await this.loadWalletState(userId)
+		const payerRole = await this.resolvePayerRole(userId)
+		const phpPerToken = phpPerTokenForRole(payerRole)
+		const availableCreditPhp =
+			phpFromTokens(wallet.availableTokens, phpPerToken) + wallet.residualPhp
 		const ledgerRows = await db
 			.select()
 			.from(clientTokenLedger)
@@ -971,19 +1590,26 @@ export class TokensService {
 		return {
 			availableTokens: wallet.availableTokens,
 			tokenDebt: wallet.tokenDebt,
+			residualPhp: wallet.residualPhp,
+			phpPerToken,
+			payerRole,
+			availableCreditPhp,
 			outstandingDebts: wallet.tokenDebt > 0 ? outstandingDebts : [],
 			recentLedger: recent.map(shapeLedger),
 			updatedAt: walletRow?.updatedAt?.toISOString(),
 		}
 	}
 
-	private async loadWalletState(
-		userId: string
-	): Promise<{ availableTokens: number; tokenDebt: number }> {
+	private async loadWalletState(userId: string): Promise<{
+		availableTokens: number
+		tokenDebt: number
+		residualPhp: number
+	}> {
 		const [row] = await db
 			.select({
 				availableTokens: clientTokenWallets.availableTokens,
 				tokenDebt: clientTokenWallets.tokenDebt,
+				residualPhp: clientTokenWallets.residualPhp,
 			})
 			.from(clientTokenWallets)
 			.where(eq(clientTokenWallets.userId, userId))
@@ -991,17 +1617,19 @@ export class TokensService {
 		return {
 			availableTokens: row?.availableTokens ?? 0,
 			tokenDebt: row?.tokenDebt ?? 0,
+			residualPhp: row?.residualPhp ?? 0,
 		}
 	}
 
 	private async loadWalletStateTx(
 		tx: DbTx,
 		userId: string
-	): Promise<{ availableTokens: number; tokenDebt: number }> {
+	): Promise<{ availableTokens: number; tokenDebt: number; residualPhp: number }> {
 		const [row] = await tx
 			.select({
 				availableTokens: clientTokenWallets.availableTokens,
 				tokenDebt: clientTokenWallets.tokenDebt,
+				residualPhp: clientTokenWallets.residualPhp,
 			})
 			.from(clientTokenWallets)
 			.where(eq(clientTokenWallets.userId, userId))
@@ -1009,6 +1637,7 @@ export class TokensService {
 		return {
 			availableTokens: row?.availableTokens ?? 0,
 			tokenDebt: row?.tokenDebt ?? 0,
+			residualPhp: row?.residualPhp ?? 0,
 		}
 	}
 
@@ -1019,6 +1648,7 @@ export class TokensService {
 				userId,
 				availableTokens: TOKEN_SIGNUP_BONUS,
 				tokenDebt: 0,
+				residualPhp: 0,
 				createdAt: new Date(),
 				updatedAt: new Date(),
 			})
@@ -1034,5 +1664,23 @@ export class TokensService {
 			entryType: "signup_bonus",
 			metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
 		})
+	}
+
+	async resolvePayerRole(userId: string): Promise<TokenPayerRole> {
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		return enp ? "enp" : "client"
+	}
+
+	private phpPerTokenFromIntentMeta(intent: PaymentIntentRow): number | null {
+		const meta =
+			intent.metadata && typeof intent.metadata === "object"
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+		const n = typeof meta.phpPerToken === "number" ? meta.phpPerToken : Number(meta.phpPerToken)
+		return Number.isFinite(n) && n > 0 ? Math.floor(n) : null
 	}
 }

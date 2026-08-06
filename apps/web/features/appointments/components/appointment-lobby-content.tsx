@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	cancellationFeeTokensForClient,
 	type Appointment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
@@ -394,7 +395,7 @@ export function AppointmentLobbyContent({
 			<div className="space-y-4">
 				<p className="text-muted-foreground text-sm">
 					{isClientNoShowCancellation(apt)
-						? `This appointment was cancelled as a client no-show after the notary confirmed. A ₱${CLIENT_CANCELLATION_FEE_PHP} fee will be added to the client’s next booking quote; the notary is credited when that quote is paid.`
+						? `This appointment was cancelled as a client no-show after the notary confirmed. A ${cancellationFeeTokensForClient(CLIENT_CANCELLATION_FEE_PHP)}-token (₱${CLIENT_CANCELLATION_FEE_PHP}) fee will be added to the client’s next booking quote; the notary is credited when that quote is paid.`
 						: apt.status === "cancelled"
 							? "This appointment was cancelled, so the lobby is no longer available."
 							: "The lobby is only available once this booking is confirmed, or while the session is in progress."}

@@ -905,7 +905,7 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱30 = 1 token). */
+/** Per-user token balance (client or ENP; purchased via AltPayNet; client ₱50 / ENP ₱30 = 1 token). */
 export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	userId: t
 		.text("user_id")
@@ -914,6 +914,8 @@ export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	availableTokens: t.integer("available_tokens").notNull().default(0),
 	/** Outstanding unpaid session token charges. */
 	tokenDebt: t.integer("token_debt").notNull().default(0),
+	/** Sub-token peso leftovers from cancel credits (client rate). */
+	residualPhp: t.integer("residual_php").notNull().default(0),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
@@ -927,6 +929,10 @@ export type ClientTokenLedgerEntryType =
 	| "session_documents"
 	| "session_livekit"
 	| "debt_repay"
+	| "cancel_credit"
+	| "quote_apply"
+	| "quote_apply_reversal"
+	| "wallet_migration"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
@@ -960,9 +966,12 @@ export const clientTokenLedger = createTable(
 		index("client_token_ledger_user_id_idx").on(t.userId),
 		index("client_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
+		/** Session charge types remain one-per-appointment; quote_apply may repeat. */
 		uniqueIndex("client_token_ledger_appt_user_type_uidx")
 			.on(t.appointmentId, t.userId, t.entryType)
-			.where(sql`${t.appointmentId} is not null`),
+			.where(
+				sql`${t.appointmentId} is not null and ${t.entryType} not in ('quote_apply', 'quote_apply_reversal', 'cancel_credit')`
+			),
 		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")
 			.on(t.userId)

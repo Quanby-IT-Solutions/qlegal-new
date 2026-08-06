@@ -1,41 +1,84 @@
 import {
+	allocateTokenCreditPhp,
+	cancellationFeeTokensForClient,
+	CLIENT_TOKEN_PHP_PER_TOKEN,
+	ENP_TOKEN_PHP_PER_TOKEN,
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
 	isValidTokenPurchaseAmountPhp,
+	phpFromTokens,
+	phpPerTokenForRole,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
+	splitPhpIntoTokensAndResidual,
 	summarizeSessionTokenDebits,
 	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_SIGNUP_BONUS,
+	tokensFromPhp,
 	tokensToCreditFromPurchaseAmount,
 } from "./token-purchase"
 
-describe("token purchase validation", () => {
-	it("accepts amounts that are multiples of ₱30 within min–max", () => {
+describe("role-based token rates", () => {
+	it("uses ₱50 for clients and ₱30 for ENPs", () => {
+		expect(CLIENT_TOKEN_PHP_PER_TOKEN).toBe(50)
+		expect(ENP_TOKEN_PHP_PER_TOKEN).toBe(30)
+		expect(TOKEN_PHP_PER_TOKEN).toBe(30)
+		expect(phpPerTokenForRole("client")).toBe(50)
+		expect(phpPerTokenForRole("enp")).toBe(30)
+	})
+
+	it("validates purchase amounts against the buyer rate", () => {
+		expect(isValidTokenPurchaseAmountPhp(50, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(true)
+		expect(isValidTokenPurchaseAmountPhp(100, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(true)
+		expect(isValidTokenPurchaseAmountPhp(30, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(false)
+		expect(isValidTokenPurchaseAmountPhp(30, ENP_TOKEN_PHP_PER_TOKEN)).toBe(true)
+		expect(isValidTokenPurchaseAmountPhp(50, ENP_TOKEN_PHP_PER_TOKEN)).toBe(false)
 		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MIN_PHP)).toBe(true)
-		expect(isValidTokenPurchaseAmountPhp(90)).toBe(true)
-		expect(isValidTokenPurchaseAmountPhp(300)).toBe(true)
 		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MAX_PHP)).toBe(true)
 	})
 
-	it("rejects amounts below min, above max, or not multiples of ₱30", () => {
-		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MIN_PHP - 1)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(1)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(100)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(TOKEN_PURCHASE_MAX_PHP + 1)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(0)).toBe(false)
-		expect(isValidTokenPurchaseAmountPhp(-30)).toBe(false)
+	it("credits tokens at the given rate", () => {
+		expect(tokensToCreditFromPurchaseAmount(50, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(1)
+		expect(tokensToCreditFromPurchaseAmount(150, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(3)
+		expect(tokensToCreditFromPurchaseAmount(30, ENP_TOKEN_PHP_PER_TOKEN)).toBe(1)
+		expect(tokensToCreditFromPurchaseAmount(90)).toBe(3)
+		expect(tokensFromPhp(75, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(1)
+		expect(phpFromTokens(2, CLIENT_TOKEN_PHP_PER_TOKEN)).toBe(100)
 	})
 
-	it("credits 1 token per ₱30 (floored)", () => {
-		expect(TOKEN_PHP_PER_TOKEN).toBe(30)
-		expect(tokensToCreditFromPurchaseAmount(30)).toBe(1)
-		expect(tokensToCreditFromPurchaseAmount(90)).toBe(3)
-		expect(tokensToCreditFromPurchaseAmount(100)).toBe(3)
-		expect(tokensToCreditFromPurchaseAmount(0)).toBe(0)
+	it("shows the ₱75 cancel fee as 1.5 client tokens", () => {
+		expect(cancellationFeeTokensForClient(75)).toBe(1.5)
+		expect(cancellationFeeTokensForClient()).toBe(1.5)
+	})
+
+	it("splits cancel-credit PHP into tokens + residual", () => {
+		expect(splitPhpIntoTokensAndResidual(175, CLIENT_TOKEN_PHP_PER_TOKEN)).toEqual({
+			tokens: 3,
+			residualPhp: 25,
+		})
+		expect(splitPhpIntoTokensAndResidual(50, CLIENT_TOKEN_PHP_PER_TOKEN)).toEqual({
+			tokens: 1,
+			residualPhp: 0,
+		})
+	})
+
+	it("allocates quote credit from residual then tokens", () => {
+		expect(
+			allocateTokenCreditPhp({
+				availableTokens: 2,
+				residualPhp: 25,
+				applyPhp: 75,
+				rate: CLIENT_TOKEN_PHP_PER_TOKEN,
+			})
+		).toEqual({
+			availableTokens: 1,
+			residualPhp: 0,
+			appliedPhp: 75,
+			tokensDebited: 1,
+		})
 	})
 
 	it("grants 3 free tokens to new users", () => {

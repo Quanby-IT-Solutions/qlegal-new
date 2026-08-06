@@ -23,6 +23,12 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 
 import {
+	CLIENT_CANCELLATION_FEE_PHP,
+	CLIENT_TOKEN_PHP_PER_TOKEN,
+	cancellationFeeTokensForClient,
+} from "@repo/contracts"
+
+import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	CLIENT_CANCEL_REASON_OTHER,
 	normalizeAppointmentCancelReasonCode,
@@ -60,6 +66,11 @@ export function CancelAppointmentDialog({
 	deferFeeToNextQuotePhp = 0,
 }: CancelAppointmentDialogProps) {
 	const deferredFeePhp = deferFeeToNextQuotePhp > 0 ? deferFeeToNextQuotePhp : cancellationFeePhp
+	const deferredFeeTokens = cancellationFeeTokensForClient(
+		deferredFeePhp > 0 ? deferredFeePhp : CLIENT_CANCELLATION_FEE_PHP
+	)
+	const creditTokens =
+		creditToWalletPhp > 0 ? Math.floor(creditToWalletPhp / CLIENT_TOKEN_PHP_PER_TOKEN) : 0
 	const [selectedReason, setSelectedReason] = useState("")
 	const [otherReason, setOtherReason] = useState("")
 
@@ -101,17 +112,21 @@ export function CancelAppointmentDialog({
 							</p>
 							{creditToWalletPhp > 0 ? (
 								<p>
-									Your online payment of ₱{creditToWalletPhp.toLocaleString("en-PH")} will be
-									credited to your <strong>Quanby Legal Wallet</strong>. You can use it on your next
-									quote or request a refund.
+									Your online payment of ₱{creditToWalletPhp.toLocaleString("en-PH")}
+									{creditTokens > 0
+										? ` (about ${creditTokens.toLocaleString("en-PH")} token${creditTokens === 1 ? "" : "s"})`
+										: ""}{" "}
+									will be credited as <strong>tokens</strong>. You can use them on your next quote or
+									request a refund.
 								</p>
 							) : null}
 							{isFirstFreeCancellation ? (
 								<p>This is your first cancellation — no fee applies.</p>
 							) : deferredFeePhp > 0 ? (
 								<p>
-									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
-									your next booking quote. It is not deducted from your wallet now.
+									A cancellation fee of {deferredFeeTokens.toLocaleString("en-PH")} tokens (₱
+									{deferredFeePhp.toLocaleString("en-PH")}) will be added to your next booking quote.
+									It is not deducted from your tokens now.
 								</p>
 							) : null}
 							<p>This cannot be undone.</p>

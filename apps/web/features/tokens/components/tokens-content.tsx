@@ -7,9 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 
 import {
-	TOKEN_PHP_PER_TOKEN,
 	TOKEN_PURCHASE_MAX_PHP,
-	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_SIGNUP_BONUS,
 	type TokenPurchaseStatus,
 } from "@repo/contracts"
@@ -62,26 +60,29 @@ function formatPhp(n: number): string {
 	return `₱${n.toLocaleString("en-PH")}`
 }
 
-function tokensFromPhp(amountPhp: number): number {
-	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
+function tokensFromPhp(amountPhp: number, phpPerToken: number): number {
+	return Math.floor(amountPhp / phpPerToken)
 }
 
-/** Fixed whole-PHP packs (₱30 = 1 token). No free-form / decimal amounts. */
+/** Fixed whole-PHP packs. Filtered to the signed-in user's rate. */
 const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
-	30, 60, 90, 150, 300, 600, 1_500, 3_000, 6_000, 15_000,
+	30, 50, 60, 90, 100, 150, 300, 500, 600, 1_500, 3_000, 6_000, 15_000,
 ]
 
-const DEFAULT_PURCHASE_PHP = 300
+const DEFAULT_PURCHASE_PHP_BY_RATE: Record<number, number> = {
+	30: 300,
+	50: 500,
+}
 
-function purchasePresetOptions(selectedPhp: number | null): number[] {
+function purchasePresetOptions(selectedPhp: number | null, phpPerToken: number): number[] {
 	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(
-		n => n >= TOKEN_PURCHASE_MIN_PHP && n <= TOKEN_PURCHASE_MAX_PHP && n % TOKEN_PHP_PER_TOKEN === 0
+		n => n >= phpPerToken && n <= TOKEN_PURCHASE_MAX_PHP && n % phpPerToken === 0
 	)
 	if (
 		selectedPhp !== null &&
-		selectedPhp >= TOKEN_PURCHASE_MIN_PHP &&
+		selectedPhp >= phpPerToken &&
 		selectedPhp <= TOKEN_PURCHASE_MAX_PHP &&
-		selectedPhp % TOKEN_PHP_PER_TOKEN === 0 &&
+		selectedPhp % phpPerToken === 0 &&
 		!base.includes(selectedPhp)
 	) {
 		return [...base, selectedPhp].toSorted((a, b) => a - b)
@@ -101,8 +102,10 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 	const focusTokens = searchParams.get("focus") === "tokens"
 
 	const balanceQ = useTokenBalanceQuery()
+	const phpPerToken = balanceQ.data?.phpPerToken ?? (role === "enp" ? 30 : 50)
+	const defaultPurchasePhp = DEFAULT_PURCHASE_PHP_BY_RATE[phpPerToken] ?? phpPerToken * 10
 	const [buyOpen, setBuyOpen] = React.useState(false)
-	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
+	const [amountPhp, setAmountPhp] = React.useState<number>(defaultPurchasePhp)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(null)
 	/** True after AltPayNet redirects back — poll until paid; do not create a new checkout. */
@@ -112,14 +115,24 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 	const amountHydratedFromStatusRef = React.useRef(false)
 	const paidHandledRef = React.useRef(false)
 
+	React.useEffect(() => {
+		if (!balanceQ.data?.phpPerToken) return
+		setAmountPhp(prev =>
+			prev % balanceQ.data!.phpPerToken === 0
+				? prev
+				: (DEFAULT_PURCHASE_PHP_BY_RATE[balanceQ.data!.phpPerToken] ??
+					balanceQ.data!.phpPerToken * 10)
+		)
+	}, [balanceQ.data?.phpPerToken])
+
 	const amountValid =
-		amountPhp >= TOKEN_PURCHASE_MIN_PHP &&
+		amountPhp >= phpPerToken &&
 		amountPhp <= TOKEN_PURCHASE_MAX_PHP &&
-		amountPhp % TOKEN_PHP_PER_TOKEN === 0
+		amountPhp % phpPerToken === 0
 
 	const lockedAmountKey = amountValid ? String(amountPhp) : ""
 	const createPayment = useCreateTokenPurchaseMutation(amountValid ? amountPhp : null)
-	const presetOptions = purchasePresetOptions(amountPhp)
+	const presetOptions = purchasePresetOptions(amountPhp, phpPerToken)
 
 	const trackIntentId = React.useCallback(
 		(paymentIntentId: string, opts?: { confirming?: boolean }) => {
@@ -336,8 +349,8 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 		setConfirmingReturn(false)
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
-		setAmountPhp(DEFAULT_PURCHASE_PHP)
-		prevLockedAmountRef.current = String(DEFAULT_PURCHASE_PHP)
+		setAmountPhp(defaultPurchasePhp)
+		prevLockedAmountRef.current = String(defaultPurchasePhp)
 	}
 
 	function openBuyDialog() {
@@ -492,7 +505,17 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">
 					<DialogHeader>
 						<DialogTitle>Buy Tokens</DialogTitle>
-						<DialogDescription>Choose a pack — ₱{TOKEN_PHP_PER_TOKEN} = 1 token.</DialogDescription>
+						<DialogDescription>
+							Choose a pack — ₱{phpPerToken} = 1 token
+							{balanceQ.data?.payerRole === "enp"
+								? " (ENP rate)"
+								: balanceQ.data?.payerRole === "client"
+									? " (client rate)"
+									: role === "enp"
+										? " (ENP rate)"
+										: " (client rate)"}
+							.
+						</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4">
@@ -505,7 +528,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 							>
 								{presetOptions.map(preset => {
 									const selected = amountPhp === preset
-									const tokens = tokensFromPhp(preset)
+									const tokens = tokensFromPhp(preset, phpPerToken)
 									return (
 										<button
 											key={preset}
@@ -533,7 +556,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 							{amountValid ? (
 								<p className="text-sm font-medium">
 									Total due: {formatPhp(amountPhp)} · You get{" "}
-									{formatTokens(tokensFromPhp(amountPhp))} tokens
+									{formatTokens(tokensFromPhp(amountPhp, phpPerToken))} tokens
 								</p>
 							) : null}
 						</div>
@@ -552,7 +575,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 									</AlertTitle>
 									<AlertDescription>
 										<p className="text-muted-foreground text-left text-xs leading-relaxed">
-											{formatTokens(status?.tokensToCredit ?? tokensFromPhp(amountPhp))} tokens
+											{formatTokens(status?.tokensToCredit ?? tokensFromPhp(amountPhp, phpPerToken))} tokens
 											credited
 											{status?.availableTokens !== undefined
 												? ` · balance ${formatTokens(status.availableTokens)}`

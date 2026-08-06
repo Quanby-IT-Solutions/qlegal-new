@@ -39,7 +39,7 @@ export function MeetingPaymentStatusStrip({
 						<>
 							Client payment received ({formatFeePhp(paymentStatus.totalFeePhp)}
 							{paymentStatus.walletAppliedPhp
-								? ` · ₱${paymentStatus.walletAppliedPhp.toLocaleString("en-PH")} from Quanby Legal Wallet`
+								? ` · ₱${paymentStatus.walletAppliedPhp.toLocaleString("en-PH")} token credit`
 								: ""}
 							). You can end the session when ready.
 						</>

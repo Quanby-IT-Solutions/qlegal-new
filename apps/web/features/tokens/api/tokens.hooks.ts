@@ -246,3 +246,58 @@ export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
 		},
 	})
 }
+
+function invalidateTokenQuoteQueries(queryClient: ReturnType<typeof useQueryClient>) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: ["tokens"] }),
+		queryClient.invalidateQueries({
+			predicate: query => {
+				const key = JSON.stringify(query.queryKey)
+				return (
+					key.includes("getBookingQuotePaymentStatus") ||
+					key.includes("getMeetingPaymentStatus") ||
+					key.includes("appointment.get") ||
+					key.includes("appointment.list") ||
+					key.includes("documentReviewRequest.list")
+				)
+			},
+		}),
+	])
+}
+
+export function useApplyTokensToQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			tokensApi().applyToQuote({ appointmentId }) as Promise<{
+				appliedPhp: number
+				appliedTokens: number
+				remainingDuePhp: number
+				availableTokens: number
+				availableCreditPhp: number
+				fullyCovered: boolean
+				appointmentId: string
+				appointmentStatus?: string
+			}>,
+		onSuccess: async () => {
+			await invalidateTokenQuoteQueries(queryClient)
+		},
+	})
+}
+
+export function useRemoveTokensFromQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			tokensApi().removeFromQuote({ appointmentId }) as Promise<{
+				restoredPhp: number
+				availableTokens: number
+				availableCreditPhp: number
+				amountDuePhp: number
+				appointmentId: string
+			}>,
+		onSuccess: async () => {
+			await invalidateTokenQuoteQueries(queryClient)
+		},
+	})
+}

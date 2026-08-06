@@ -20,6 +20,7 @@
 		"db:assert:disposable": "pnpm -F @repo/db db:assert:disposable",
 		"db:seed:filters": "pnpm -F @repo/db db:seed:filters",
 		"db:promote-enp": "pnpm -F @repo/db db:promote-enp",
+		"db:migrate-wallets-to-tokens": "pnpm -F @repo/db db:migrate-wallets-to-tokens",
 		"dev": "turbo run build --filter={./packages/**} && turbo run dev --continue",
 		"dev:web": "turbo run dev -F @repo/web...",
 		"dev:mobile": "turbo run dev -F @repo/mobile...",

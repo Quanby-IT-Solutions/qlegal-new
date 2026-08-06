@@ -1,21 +1,60 @@
 /** Keep in sync with @repo/contracts token pricing constants. */
-export const TOKEN_PHP_PER_TOKEN = 30 as const
-export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
-/** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
+export const CLIENT_TOKEN_PHP_PER_TOKEN = 50 as const
+export const ENP_TOKEN_PHP_PER_TOKEN = 30 as const
+/** @deprecated Prefer role-specific rates. Alias of ENP rate. */
+export const TOKEN_PHP_PER_TOKEN = ENP_TOKEN_PHP_PER_TOKEN
+export const TOKEN_PURCHASE_MIN_PHP = ENP_TOKEN_PHP_PER_TOKEN
+/** Floor to a multiple of the smaller rate so max is always a valid purchase amount. */
 export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
 /** Free tokens credited once when a new user's wallet is created. */
 export const TOKEN_SIGNUP_BONUS = 3 as const
 
-/** ₱30 = 1 token; only whole tokens are credited. */
-export function tokensToCreditFromPurchaseAmount(amountPhp: number): number {
-	const n = Math.max(0, Math.floor(Number(amountPhp) || 0))
-	return Math.floor(n / TOKEN_PHP_PER_TOKEN)
+export type TokenPayerRole = "client" | "enp"
+
+export function phpPerTokenForRole(role: TokenPayerRole): number {
+	return role === "enp" ? ENP_TOKEN_PHP_PER_TOKEN : CLIENT_TOKEN_PHP_PER_TOKEN
 }
 
-export function isValidTokenPurchaseAmountPhp(amountPhp: number): boolean {
+export function tokensFromPhp(php: number, rate: number): number {
+	const n = Math.max(0, Math.floor(Number(php) || 0))
+	const r = Math.max(1, Math.floor(Number(rate) || 0))
+	return Math.floor(n / r)
+}
+
+export function phpFromTokens(tokens: number, rate: number): number {
+	const t = Math.max(0, Math.floor(Number(tokens) || 0))
+	const r = Math.max(1, Math.floor(Number(rate) || 0))
+	return t * r
+}
+
+/** Split PHP into whole tokens + residual pesos at the given rate. */
+export function splitPhpIntoTokensAndResidual(
+	php: number,
+	rate: number
+): { tokens: number; residualPhp: number } {
+	const n = Math.max(0, Math.floor(Number(php) || 0))
+	const r = Math.max(1, Math.floor(Number(rate) || 0))
+	return { tokens: Math.floor(n / r), residualPhp: n % r }
+}
+
+/** Client cancel/no-show fee in tokens (₱75 / ₱50 = 1.5). */
+export function cancellationFeeTokensForClient(feePhp = 75): number {
+	return Math.max(0, Number(feePhp) || 0) / CLIENT_TOKEN_PHP_PER_TOKEN
+}
+
+/** ₱ → tokens at the given rate; only whole tokens are credited. */
+export function tokensToCreditFromPurchaseAmount(amountPhp: number, rate = TOKEN_PHP_PER_TOKEN): number {
+	return tokensFromPhp(amountPhp, rate)
+}
+
+export function isValidTokenPurchaseAmountPhp(
+	amountPhp: number,
+	rate = TOKEN_PHP_PER_TOKEN
+): boolean {
 	const n = Math.floor(Number(amountPhp) || 0)
-	if (n < TOKEN_PURCHASE_MIN_PHP || n > TOKEN_PURCHASE_MAX_PHP) return false
-	return n % TOKEN_PHP_PER_TOKEN === 0
+	const r = Math.max(1, Math.floor(Number(rate) || 0))
+	if (n < r || n > TOKEN_PURCHASE_MAX_PHP) return false
+	return n % r === 0
 }
 
 /**
@@ -170,6 +209,57 @@ export function applySessionTokenDebit(input: {
 		tokenDebt: debt + addedToDebt,
 		debitedFromBalance,
 		addedToDebt,
+	}
+}
+
+/**
+ * Spend PHP credit from tokens + residual (client cancel credits applied to quotes).
+ * Prefers residual pesos, then whole tokens.
+ */
+export function allocateTokenCreditPhp(input: {
+	availableTokens: number
+	residualPhp: number
+	applyPhp: number
+	rate: number
+}): {
+	availableTokens: number
+	residualPhp: number
+	appliedPhp: number
+	tokensDebited: number
+} {
+	const rate = Math.max(1, Math.floor(input.rate))
+	let tokens = Math.max(0, Math.floor(input.availableTokens))
+	let residual = Math.max(0, Math.floor(input.residualPhp))
+	let need = Math.max(0, Math.floor(input.applyPhp))
+	let applied = 0
+	let tokensDebited = 0
+
+	const fromResidual = Math.min(residual, need)
+	residual -= fromResidual
+	need -= fromResidual
+	applied += fromResidual
+
+	const tokensNeeded = Math.ceil(need / rate)
+	const takeTokens = Math.min(tokens, tokensNeeded)
+	if (takeTokens > 0) {
+		const phpFromTok = takeTokens * rate
+		tokens -= takeTokens
+		tokensDebited = takeTokens
+		if (phpFromTok > need) {
+			residual += phpFromTok - need
+			applied += need
+			need = 0
+		} else {
+			applied += phpFromTok
+			need -= phpFromTok
+		}
+	}
+
+	return {
+		availableTokens: tokens,
+		residualPhp: residual,
+		appliedPhp: applied,
+		tokensDebited,
 	}
 }
 

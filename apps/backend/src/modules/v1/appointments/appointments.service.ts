@@ -2781,7 +2781,7 @@ export class AppointmentsService {
 		const succeeded = await this.findSucceededMeetingPaymentIntent(input.id)
 
 		if (succeeded) {
-			await this.wallet.creditFromCancelledMeeting({
+			await this.tokens.creditFromCancelledMeeting({
 				userId: row.clientUserId,
 				appointmentId: row.id,
 				intent: succeeded,
@@ -2795,8 +2795,13 @@ export class AppointmentsService {
 			appointmentId: row.id,
 			cancelledBy: "client",
 		})
+		await this.tokens.restoreQuoteApplyOnCancel({
+			userId: row.clientUserId,
+			appointmentId: row.id,
+			cancelledBy: "client",
+		})
 
-		/** 2nd+ client cancel: defer ₱75 to the next paid quote (no wallet debit now). */
+		/** 2nd+ client cancel: defer ₱75 to the next paid quote (no token debit now). */
 		if (preview.cancellationFeePhp > 0) {
 			await this.wallet.recordCancellationFeeDebt({
 				clientUserId: row.clientUserId,
@@ -2846,11 +2851,11 @@ export class AppointmentsService {
 	}
 
 	private async loadSavedPaymentCreditFromWallet(userId: string) {
-		const wallet = await this.wallet.loadWallet(userId)
-		if (wallet.availableBalancePhp <= 0) return null
+		const creditPhp = await this.reusableCreditPhpForClient(userId)
+		if (creditPhp <= 0) return null
 		return {
-			amountPhp: wallet.availableBalancePhp,
-			totalAmountPhp: wallet.availableBalancePhp,
+			amountPhp: creditPhp,
+			totalAmountPhp: creditPhp,
 			status: "on_hold" as const,
 			settlementStatus: "pending" as const,
 			settlementDueAt: null,
@@ -2868,7 +2873,7 @@ export class AppointmentsService {
 		if (!opts?.skipWalletCredit) {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
 			if (succeeded) {
-				await this.wallet.creditFromCancelledMeeting({
+				await this.tokens.creditFromCancelledMeeting({
 					userId: row.clientUserId,
 					appointmentId: row.id,
 					intent: succeeded,
@@ -2878,9 +2883,14 @@ export class AppointmentsService {
 			}
 		}
 
-		/** Always reclaim wallet applied to the quote (ENP cancel must never keep those funds stuck). */
+		/** Always reclaim credit applied to the quote (ENP cancel must never keep those funds stuck). */
 		if (!opts?.skipQuoteApplyRestore) {
 			await this.wallet.restoreQuoteApplyOnCancel({
+				userId: row.clientUserId,
+				appointmentId: row.id,
+				cancelledBy,
+			})
+			await this.tokens.restoreQuoteApplyOnCancel({
 				userId: row.clientUserId,
 				appointmentId: row.id,
 				cancelledBy,
@@ -3085,9 +3095,9 @@ export class AppointmentsService {
 			complianceAuditAccess: false,
 		}
 
-		/** Full held payment → client wallet; fee is deferred to the next paid quote. */
+		/** Full held payment → client tokens; fee is deferred to the next paid quote. */
 		if (succeeded) {
-			await this.wallet.creditFromCancelledMeeting({
+			await this.tokens.creditFromCancelledMeeting({
 				userId: row.clientUserId,
 				appointmentId,
 				intent: succeeded,
@@ -3250,6 +3260,24 @@ export class AppointmentsService {
 			this.wallet.countPendingCancellationFees(clientUserId),
 		])
 		return { outstandingCancellationFeePhp, outstandingCancellationFeeCount }
+	}
+
+	/** Wallet + token credit already applied to this appointment's quote. */
+	private async creditAppliedPhpForAppointment(appointmentId: string): Promise<number> {
+		const [walletApplied, tokenApplied] = await Promise.all([
+			this.wallet.walletAppliedPhpForAppointment(appointmentId),
+			this.tokens.tokenAppliedPhpForAppointment(appointmentId),
+		])
+		return walletApplied + tokenApplied
+	}
+
+	/** Spendable cancel/purchase credit as PHP (legacy wallet + tokens). */
+	private async reusableCreditPhpForClient(userId: string): Promise<number> {
+		const [walletPhp, tokenPhp] = await Promise.all([
+			this.wallet.loadAvailableBalancePhp(userId),
+			this.tokens.availableCreditPhp(userId),
+		])
+		return Math.max(0, walletPhp) + Math.max(0, tokenPhp)
 	}
 
 	/**
@@ -3643,7 +3671,7 @@ export class AppointmentsService {
 
 			const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 			const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-			const walletApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+			const walletApplied = await this.creditAppliedPhpForAppointment(appointmentId)
 			const outstanding = await this.outstandingCancellationFeesForClient(row.clientUserId)
 			const previewBrand = paymentOptionCode?.trim() || null
 			const intentBrand =
@@ -4260,10 +4288,10 @@ export class AppointmentsService {
 		const appointmentId = row.id
 		const active = await this.findActiveMeetingPaymentIntent(appointmentId)
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
-		const walletBalance = await this.wallet.loadAvailableBalancePhp(row.clientUserId)
-		const walletApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const walletApplied = await this.creditAppliedPhpForAppointment(appointmentId)
 		const outstanding = await this.outstandingCancellationFeesForClient(row.clientUserId)
-		const reusablePaymentCreditPhp = walletBalance > 0 ? walletBalance : null
+		const creditPhp = await this.reusableCreditPhpForClient(row.clientUserId)
+		const reusablePaymentCreditPhp = creditPhp > 0 ? creditPhp : null
 		const previewBrand = paymentOptionCode?.trim() || null
 		const intentBrand =
 			(active ?? succeeded)
@@ -4403,7 +4431,7 @@ export class AppointmentsService {
 			})
 		}
 
-		const walletAppliedPhp = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const walletAppliedPhp = await this.creditAppliedPhpForAppointment(appointmentId)
 		const paymentCtx = this.meetingPaymentShapeContext(row, walletAppliedPhp, outstanding)
 
 		const existingPaid = await this.findSucceededMeetingPaymentIntent(appointmentId)
@@ -4417,17 +4445,38 @@ export class AppointmentsService {
 			return { ...shaped, paymentIntentId: existingPaid.id, status: existingPaid.status }
 		}
 
-		/** Wallet apply is opt-in via wallet.applyToQuote — never auto-apply on checkout create. */
-		const walletAppliedAfterCredit = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		/**
+		 * Spend available token credit when starting checkout so paying a quote reduces the
+		 * charge (cancel credits / residual). Still opt-in via tokens.applyToQuote for
+		 * covering the quote with no payment method selected.
+		 */
+		const quoteTotalWithFees = breakdown.totalPhp + outstanding.outstandingCancellationFeePhp
+		if (row.status === "quote_sent") {
+			const alreadyApplied = await this.creditAppliedPhpForAppointment(appointmentId)
+			const remainingBeforeApply = Math.max(0, quoteTotalWithFees - alreadyApplied)
+			if (remainingBeforeApply > 0) {
+				const creditPhp = await this.tokens.availableCreditPhp(row.clientUserId)
+				if (creditPhp > 0) {
+					try {
+						await this.tokens.applyToQuote(ctx, { appointmentId }, { quoteTotalPhp: quoteTotalWithFees })
+					} catch (err) {
+						this.log.warn(
+							`Auto-apply token credit failed for appointment ${appointmentId}: ${
+								err instanceof Error ? err.message : String(err)
+							}`
+						)
+					}
+				}
+			}
+		}
+
+		const walletAppliedAfterCredit = await this.creditAppliedPhpForAppointment(appointmentId)
 		const paymentCtxAfterCredit = this.meetingPaymentShapeContext(
 			row,
 			walletAppliedAfterCredit,
 			outstanding
 		)
-		const chargePhp = Math.max(
-			0,
-			breakdown.totalPhp + outstanding.outstandingCancellationFeePhp - walletAppliedAfterCredit
-		)
+		const chargePhp = Math.max(0, quoteTotalWithFees - walletAppliedAfterCredit)
 		if (chargePhp <= 0 && walletAppliedAfterCredit > 0) {
 			await this.wallet.collectPendingCancellationFeeDebts({
 				clientUserId: row.clientUserId,
@@ -4518,7 +4567,7 @@ export class AppointmentsService {
 				status: "pending",
 				description:
 					walletAppliedAfterCredit > 0
-						? `Meeting session fees · ${row.title} (₱${walletAppliedAfterCredit} from QLegal Wallet)`
+						? `Meeting session fees · ${row.title} (₱${walletAppliedAfterCredit} token credit)`
 						: `Meeting session fees · ${row.title}`,
 				purpose: "meeting_session",
 				provider,
@@ -4849,7 +4898,7 @@ export class AppointmentsService {
 		const totalDuePhp = breakdown.totalPhp + outstandingPhp
 		if (notarialFeePhp <= 0 && outstandingPhp <= 0) return
 
-		const walletApplied = await this.wallet.walletAppliedPhpForAppointment(appointmentId)
+		const walletApplied = await this.creditAppliedPhpForAppointment(appointmentId)
 		if (walletApplied >= totalDuePhp) return
 
 		const succeeded = await this.findSucceededMeetingPaymentIntent(appointmentId)
@@ -5024,7 +5073,7 @@ export class AppointmentsService {
 						row.bookingPaymentMethod === "online" ||
 						bookingQuoteRequiresOnlinePayment(row.sessionMode)
 					) {
-						const walletApplied = await this.wallet.walletAppliedPhpForAppointment(id)
+						const walletApplied = await this.creditAppliedPhpForAppointment(id)
 						const succeeded = await this.findSucceededMeetingPaymentIntent(id)
 						const paidOnline = succeeded ? Math.floor(succeeded.amount) : 0
 						const covered =
@@ -5067,7 +5116,7 @@ export class AppointmentsService {
 		if (status === "cancelled") {
 			const succeeded = await this.findSucceededMeetingPaymentIntent(id)
 			if (succeeded?.status === "succeeded") {
-				await this.wallet.creditFromCancelledMeeting({
+				await this.tokens.creditFromCancelledMeeting({
 					userId: row.clientUserId,
 					appointmentId: id,
 					intent: succeeded,

@@ -5,7 +5,11 @@ import type { Route } from "next"
 import Link from "next/link"
 import { toast } from "sonner"
 
-import { WALLET_REFUND_MIN_PHP, type ClientSavedPaymentCredit } from "@repo/contracts"
+import {
+	CLIENT_TOKEN_PHP_PER_TOKEN,
+	WALLET_REFUND_MIN_PHP,
+	type ClientSavedPaymentCredit,
+} from "@repo/contracts"
 
 import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -21,13 +25,17 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-
-import { useRequestWalletRefundMutation, useWalletLedgerQuery } from "../api/wallet.hooks"
 import {
-	activeWalletCreditSources,
-	formatWalletLedgerDate,
-	walletLedgerEntryLabel,
-} from "../lib/wallet-ledger-display"
+	useTokenBalanceQuery,
+	useTokenLedgerQuery,
+} from "@/features/tokens/api/tokens.hooks"
+import {
+	activeTokenCreditSources,
+	formatTokenLedgerDate,
+	tokenLedgerEntryLabel,
+} from "@/features/tokens/lib/token-ledger-display"
+
+import { useRequestWalletRefundMutation, useWalletQuery } from "../api/wallet.hooks"
 
 function formatPhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -41,7 +49,7 @@ function parseRefundAmountPhp(raw: string): number | null {
 	return n
 }
 
-function WalletCardChip({ className }: { className?: string }) {
+function TokenCardChip({ className }: { className?: string }) {
 	return (
 		<div
 			aria-hidden
@@ -95,20 +103,30 @@ export function ClientSavedPaymentCreditBanner({
 	credit: ClientSavedPaymentCredit | null | undefined
 }) {
 	const refund = useRequestWalletRefundMutation()
+	const walletQ = useWalletQuery(Boolean(credit && credit.totalAmountPhp > 0))
+	const tokensQ = useTokenBalanceQuery(Boolean(credit && credit.totalAmountPhp > 0))
 	const [refundOpen, setRefundOpen] = React.useState(false)
 	const [amountInput, setAmountInput] = React.useState("")
 	const [historyOpen, setHistoryOpen] = React.useState(false)
-	const walletLedgerQ = useWalletLedgerQuery(
+	const tokenLedgerQ = useTokenLedgerQuery(
 		Boolean(credit && credit.totalAmountPhp > 0 && historyOpen),
 		50
 	)
 
 	if (!credit || credit.totalAmountPhp <= 0) return null
 
-	const maxRefundPhp = credit.totalAmountPhp
+	const displayPhp =
+		typeof tokensQ.data?.availableCreditPhp === "number" && tokensQ.data.availableCreditPhp > 0
+			? tokensQ.data.availableCreditPhp
+			: credit.totalAmountPhp
+	const displayTokens =
+		tokensQ.data?.availableTokens ??
+		Math.floor(displayPhp / (tokensQ.data?.phpPerToken ?? CLIENT_TOKEN_PHP_PER_TOKEN))
+	const legacyWalletPhp = Math.max(0, walletQ.data?.availableBalancePhp ?? 0)
+	const maxRefundPhp = legacyWalletPhp > 0 ? legacyWalletPhp : 0
 	const canRequestRefund = maxRefundPhp >= WALLET_REFUND_MIN_PHP
-	const ledger = walletLedgerQ.data?.items ?? []
-	const activeSources = activeWalletCreditSources(ledger)
+	const ledger = tokenLedgerQ.data?.items ?? []
+	const activeSources = activeTokenCreditSources(ledger)
 
 	function openRefundDialog() {
 		setAmountInput(String(maxRefundPhp))
@@ -173,18 +191,19 @@ export function ClientSavedPaymentCreditBanner({
 								<p className="font-montserrat text-[0.65rem] tracking-[0.22em] text-white/70 uppercase">
 									Quanby Legal
 								</p>
-								<p className="font-poppins text-sm font-semibold tracking-wide">Wallet</p>
+								<p className="font-poppins text-sm font-semibold tracking-wide">Tokens</p>
 							</div>
 							<ContactlessMark />
 						</div>
 
 						<div className="flex items-end justify-between gap-3">
-							<WalletCardChip />
+							<TokenCardChip />
 							<div className="text-right">
 								<p className="text-[0.65rem] tracking-wide text-white/65 uppercase">Available</p>
 								<p className="font-poppins text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">
-									{formatPhp(credit.totalAmountPhp)}
+									{displayTokens.toLocaleString("en-PH")}
 								</p>
+								<p className="text-[0.65rem] text-white/65">{formatPhp(displayPhp)}</p>
 							</div>
 						</div>
 
@@ -200,11 +219,11 @@ export function ClientSavedPaymentCreditBanner({
 				<div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
 					<div className="space-y-1.5">
 						<h2 className="font-poppins text-foreground text-base font-semibold tracking-tight">
-							Your Quanby Legal Wallet
+							Your token credit
 						</h2>
 						<p className="text-muted-foreground text-sm leading-relaxed">
-							Use this balance on your next notarization quote, or request a refund to your original
-							payment method. You can refund the full balance or any unused portion.
+							Use this balance on your next notarization quote. Cancel credits convert at ₱
+							{CLIENT_TOKEN_PHP_PER_TOKEN} per token.
 						</p>
 						<PaymentSettlementHint
 							variant="reusable"
@@ -221,18 +240,26 @@ export function ClientSavedPaymentCreditBanner({
 						>
 							Use on a new quote
 						</Link>
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							disabled={refund.isPending || !canRequestRefund}
-							onClick={openRefundDialog}
-						>
-							Request refund
-						</Button>
+						{canRequestRefund ? (
+							<Button
+								type="button"
+								size="sm"
+								variant="outline"
+								disabled={refund.isPending}
+								onClick={openRefundDialog}
+							>
+								Request refund
+							</Button>
+						) : null}
 						<Button type="button" size="sm" variant="ghost" onClick={() => setHistoryOpen(true)}>
 							View history
 						</Button>
+						<Link
+							href={"/tokens" as Route}
+							className={cn(buttonVariants({ size: "sm", variant: "ghost" }))}
+						>
+							Buy tokens
+						</Link>
 					</div>
 				</div>
 			</div>
@@ -240,24 +267,24 @@ export function ClientSavedPaymentCreditBanner({
 			<Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
 				<DialogContent className="flex max-h-[min(90vh,36rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
 					<DialogHeader className="border-border/60 space-y-1 border-b px-6 py-4 text-left">
-						<DialogTitle>Wallet history</DialogTitle>
+						<DialogTitle>Token history</DialogTitle>
 						<DialogDescription>
-							See which cancelled bookings funded this balance, and recent wallet activity.
+							See which cancelled bookings funded this balance, and recent token activity.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 py-4">
-						{walletLedgerQ.isLoading ? (
+						{tokenLedgerQ.isLoading ? (
 							<p className="text-muted-foreground text-sm">Loading history…</p>
-						) : walletLedgerQ.isError ? (
+						) : tokenLedgerQ.isError ? (
 							<p className="text-destructive text-sm" role="alert">
-								Could not load wallet history.
+								Could not load token history.
 							</p>
 						) : (
 							<div className="space-y-5">
 								{activeSources.length > 0 ? (
 									<div className="space-y-2">
 										<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-											Still in your balance
+											Cancel credits
 										</p>
 										<ul className="space-y-2">
 											{activeSources.map(entry => (
@@ -267,14 +294,14 @@ export function ClientSavedPaymentCreditBanner({
 												>
 													<div className="min-w-0 space-y-0.5">
 														<p className="text-foreground text-sm leading-snug">
-															{entry.appointmentTitle?.trim() || "Cancelled booking"}
+															{tokenLedgerEntryLabel(entry)}
 														</p>
 														<p className="text-muted-foreground text-xs">
-															{formatWalletLedgerDate(entry.createdAt)}
+															{formatTokenLedgerDate(entry.createdAt)}
 														</p>
 													</div>
 													<p className="text-foreground shrink-0 text-sm font-semibold tabular-nums">
-														{formatPhp(entry.remainingPhp ?? entry.amountPhp)}
+														+{entry.amountTokens.toLocaleString("en-PH")} tok
 													</p>
 												</li>
 											))}
@@ -287,11 +314,11 @@ export function ClientSavedPaymentCreditBanner({
 										Recent activity
 									</p>
 									{ledger.length === 0 ? (
-										<p className="text-muted-foreground text-sm">No wallet activity yet.</p>
+										<p className="text-muted-foreground text-sm">No token activity yet.</p>
 									) : (
 										<ul className="divide-border/60 divide-y">
 											{ledger.map(entry => {
-												const isCredit = entry.amountPhp >= 0
+												const isCredit = entry.amountTokens >= 0
 												return (
 													<li
 														key={entry.id}
@@ -299,15 +326,10 @@ export function ClientSavedPaymentCreditBanner({
 													>
 														<div className="min-w-0 space-y-0.5">
 															<p className="text-foreground text-sm leading-snug">
-																{walletLedgerEntryLabel(entry)}
+																{tokenLedgerEntryLabel(entry)}
 															</p>
 															<p className="text-muted-foreground text-xs">
-																{formatWalletLedgerDate(entry.createdAt)}
-																{typeof entry.remainingPhp === "number" &&
-																entry.entryType === "cancel_credit" &&
-																entry.remainingPhp !== entry.amountPhp
-																	? ` · ${formatPhp(entry.remainingPhp)} still available`
-																	: null}
+																{formatTokenLedgerDate(entry.createdAt)}
 															</p>
 														</div>
 														<p
@@ -319,7 +341,7 @@ export function ClientSavedPaymentCreditBanner({
 															)}
 														>
 															{isCredit ? "+" : "−"}
-															{formatPhp(Math.abs(entry.amountPhp))}
+															{Math.abs(entry.amountTokens).toLocaleString("en-PH")}
 														</p>
 													</li>
 												)
@@ -341,20 +363,20 @@ export function ClientSavedPaymentCreditBanner({
 			<Dialog open={refundOpen} onOpenChange={setRefundOpen}>
 				<DialogContent className="sm:max-w-md">
 					<DialogHeader>
-						<DialogTitle>Request wallet refund</DialogTitle>
+						<DialogTitle>Request refund</DialogTitle>
 						<DialogDescription>
-							Enter how much to refund to your original payment method. Minimum{" "}
-							{formatPhp(WALLET_REFUND_MIN_PHP)}. Available balance: {formatPhp(maxRefundPhp)}.
+							Refund unused legacy wallet balance to your original payment method. Minimum{" "}
+							{formatPhp(WALLET_REFUND_MIN_PHP)}. Available: {formatPhp(maxRefundPhp)}.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-2">
-						<Label htmlFor="wallet-refund-amount">Amount (PHP)</Label>
+						<Label htmlFor="token-refund-amount">Amount (PHP)</Label>
 						<div className="relative">
 							<span className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm">
 								₱
 							</span>
 							<Input
-								id="wallet-refund-amount"
+								id="token-refund-amount"
 								type="number"
 								min={WALLET_REFUND_MIN_PHP}
 								max={maxRefundPhp}

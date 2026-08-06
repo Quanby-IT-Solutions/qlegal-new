@@ -12,6 +12,7 @@ import { toast } from "sonner"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	cancellationFeeTokensForClient,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
 	type Appointment,
@@ -1168,8 +1169,7 @@ export function AppointmentMeetingContent({
 						{keepWaitingAfterNoShow ? (
 							<>
 								Use <span className="font-medium">Cancel appointment</span> when you are ready to
-								cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
-								quote; credited to your earnings when they pay).
+								cancel as a no-show ({cancellationFeeTokensForClient(CLIENT_CANCELLATION_FEE_PHP)} tokens / ₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next quote; credited to your earnings when they pay).
 							</>
 						) : (
 							<>
@@ -1480,8 +1480,10 @@ export function AppointmentMeetingContent({
 										the client no-show fee.
 									</p>
 									<p>
-										To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
-										next quote), wait for the grace prompt or use{" "}
+										To cancel as a no-show (
+										{cancellationFeeTokensForClient(CLIENT_CANCELLATION_FEE_PHP)} tokens / ₱
+										{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next quote), wait for the
+										grace prompt or use{" "}
 										<span className="text-foreground font-medium">Cancel appointment</span> after
 										choosing Keep waiting.
 									</p>
@@ -1547,9 +1549,10 @@ export function AppointmentMeetingContent({
 									</p>
 									<p>
 										<strong>Cancel appointment immediately</strong> applies the no-show cancel now.
-										A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
+										A {cancellationFeeTokensForClient(CLIENT_CANCELLATION_FEE_PHP)}-token (₱
+										{CLIENT_CANCELLATION_FEE_PHP}) fee is added to the client’s next booking quote
 										(credited to your earnings when they pay). Any held online payment is credited
-										in full to their wallet.
+										in full as client tokens.
 									</p>
 								</div>
 							</AlertDialogDescription>
@@ -1581,10 +1584,11 @@ export function AppointmentMeetingContent({
 							<AlertDialogDescription>
 								<div className="text-muted-foreground space-y-2 text-sm">
 									<p>
-										This cancels the appointment because the client never joined. A ₱
-										{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
+										This cancels the appointment because the client never joined. A{" "}
+										{cancellationFeeTokensForClient(CLIENT_CANCELLATION_FEE_PHP)}-token (₱
+										{CLIENT_CANCELLATION_FEE_PHP}) fee is added to their next booking quote and
 										credited to your earnings when they pay. Any held online payment is returned in
-										full to their wallet.
+										full as client tokens.
 									</p>
 								</div>
 							</AlertDialogDescription>
@@ -1646,9 +1650,7 @@ function ClientNoShowEndedPanel({
 							<li className="flex gap-3">
 								<span className="bg-primary mt-2 size-1.5 shrink-0 rounded-full" />
 								<span>
-									A ₱{CLIENT_CANCELLATION_FEE_PHP} no-show fee is added to the client’s next booking
-									quote. The notary is credited when that quote is paid. Any held online payment
-									from this booking goes in full to the client wallet.
+									A {cancellationFeeTokensForClient(CLIENT_CANCELLATION_FEE_PHP)}-token (₱{CLIENT_CANCELLATION_FEE_PHP}) no-show fee is added to the client’s next booking quote. The notary is credited when that quote is paid. Any held online payment from this booking goes in full to the client as tokens.
 								</span>
 							</li>
 							<li className="flex gap-3">

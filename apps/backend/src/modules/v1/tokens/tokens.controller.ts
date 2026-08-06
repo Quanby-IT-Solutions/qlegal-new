@@ -97,4 +97,20 @@ export class TokensController {
 			return runOrpcHandler(() => this.service.getSessionChargePreview(ctx, input.appointmentId))
 		})
 	}
+
+	@Implement(v1.tokens.applyToQuote)
+	async applyToQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.applyToQuote).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.applyToQuote(ctx, input))
+		})
+	}
+
+	@Implement(v1.tokens.removeFromQuote)
+	async removeFromQuote(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.tokens.removeFromQuote).handler(async ({ input, context }) => {
+			const ctx = resolveQlegalAuth(context, session, req)
+			return runOrpcHandler(() => this.service.removeFromQuote(ctx, input))
+		})
+	}
 }

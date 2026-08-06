@@ -6,11 +6,15 @@ import {
 	GetSessionTokenChargePreviewInputSchema,
 	GetTokenPurchaseStatusInputSchema,
 	SessionTokenChargePreviewSchema,
+	TokenApplyToQuoteInputSchema,
+	TokenApplyToQuoteResultSchema,
 	TokenBalanceSchema,
 	TokenListLedgerInputSchema,
 	TokenListLedgerResultSchema,
 	TokenPaymentBrandsSchema,
 	TokenPurchaseStatusSchema,
+	TokenRemoveFromQuoteInputSchema,
+	TokenRemoveFromQuoteResultSchema,
 } from "./tokens.schema.js"
 
 export const tokensContract = {
@@ -46,7 +50,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/purchase",
-			summary: "Create AltPayNet checkout to buy tokens (₱30 = 1 token)",
+			summary: "Create AltPayNet checkout to buy tokens (client ₱50 / ENP ₱30 = 1 token)",
 			tags: ["Tokens"],
 		})
 		.input(CreateTokenPurchaseInputSchema)
@@ -71,4 +75,24 @@ export const tokensContract = {
 		})
 		.input(GetSessionTokenChargePreviewInputSchema)
 		.output(SessionTokenChargePreviewSchema),
+
+	applyToQuote: oc
+		.route({
+			method: "POST",
+			path: "/tokens/apply-to-quote",
+			summary: "Apply token credit to a booking quote (client cancel credits)",
+			tags: ["Tokens"],
+		})
+		.input(TokenApplyToQuoteInputSchema)
+		.output(TokenApplyToQuoteResultSchema),
+
+	removeFromQuote: oc
+		.route({
+			method: "POST",
+			path: "/tokens/remove-from-quote",
+			summary: "Remove token credit previously applied to a booking quote",
+			tags: ["Tokens"],
+		})
+		.input(TokenRemoveFromQuoteInputSchema)
+		.output(TokenRemoveFromQuoteResultSchema),
 }
