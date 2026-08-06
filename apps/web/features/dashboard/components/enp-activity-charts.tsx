@@ -29,10 +29,10 @@ import {
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
 
-/** Explicit NotarioPH brand colors for Recharts (gold / red / white / navy / royal). */
+/** Explicit NotarioPH brand colors for Recharts (light gray / red / white / navy / royal). */
 const C = {
-	gold: "#f3b11c",
-	goldSoft: "#f7c84a",
+	gold: "#eef1f6",
+	goldSoft: "#f5f7fb",
 	red: "#ba1318",
 	redSoft: "#d43a3e",
 	royal: "#0346b4",
@@ -40,11 +40,11 @@ const C = {
 	navy: "#021a4a",
 	white: "#ffffff",
 	slate: "#94a3b8",
-	mutedTrack: "rgba(243, 177, 28, 0.14)",
+	mutedTrack: "rgba(238, 241, 246, 0.14)",
 	mutedTrackLight: "rgba(3, 70, 180, 0.12)",
 } as const
 
-/** Light → royal blue accents; dark → gold accents. */
+/** Light → royal blue accents; dark → light-gray accents. */
 function useBrandAccent() {
 	const { resolvedTheme } = useTheme()
 	const isLight = resolvedTheme === "light"

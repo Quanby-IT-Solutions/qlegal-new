@@ -156,7 +156,7 @@ export function ClientSavedPaymentCreditBanner({
 					/>
 					<div
 						aria-hidden
-						className="pointer-events-none absolute -bottom-20 -left-8 size-40 rounded-full bg-[#f3b11c]/20 blur-3xl"
+						className="pointer-events-none absolute -bottom-20 -left-8 size-40 rounded-full bg-[#eef1f6]/20 blur-3xl"
 					/>
 					<div
 						aria-hidden

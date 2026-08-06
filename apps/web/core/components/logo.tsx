@@ -16,9 +16,9 @@ export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 }
 
 const sizeMap = {
-	sm: { width: 28, height: 22 },
-	default: { width: 36, height: 28 },
-	lg: { width: 48, height: 37 },
+	sm: { width: 75, height: 28 },
+	default: { width: 96, height: 36 },
+	lg: { width: 128, height: 48 },
 }
 
 export const LogoIcon = React.memo(
@@ -62,30 +62,27 @@ export function Logo({
 	showIcon = true,
 	className,
 }: LogoProps) {
-	const showBrandWordmark = Boolean(text) && (text === "NotarioPH" || text === "NotarialPH")
+	const dims = sizeMap[size]
 	const content = (
 		<div className="flex items-center gap-2">
 			{showIcon ? (
-				<span className="relative inline-flex shrink-0">
+				<span
+					className="relative inline-flex shrink-0 items-center justify-center"
+					style={{ width: dims.width, height: dims.height }}
+				>
 					<LogoIcon
 						size={size}
-						src="/notarioph-logo-light.png?v=13"
-						alt={showBrandWordmark ? "" : "NotarioPH"}
-						className="dark:hidden"
+						src="/notarioph-logo-light.png?v=18"
+						alt="NotarioPH"
+						className="size-full dark:hidden"
 					/>
 					<LogoIcon
 						size={size}
-						src="/notarioph-logo.png?v=13"
+						src="/notarioph-logo.png?v=18"
 						alt=""
 						aria-hidden
-						className="hidden dark:block"
+						className="absolute inset-0 size-full hidden dark:block"
 					/>
-				</span>
-			) : null}
-			{showBrandWordmark ? (
-				<span className="text-foreground text-sm font-semibold tracking-tight">
-					Notario
-					<span className="text-[var(--brand-red,#ba1318)]">PH</span>
 				</span>
 			) : text ? (
 				<span className="font-semibold">{text}</span>

@@ -4,33 +4,31 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { Certificate01Icon, CheckmarkCircle02Icon, Shield01Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
+import { BrandWave } from "@/features/home/brand-wave"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 
 const AUTH_HOME_HREF = "/" as Route
-const NOTARIOPH_DARK = "/notarioph-logo.png?v=13"
+const NOTARIOPH_DARK = "/notarioph-logo.png?v=18"
 
-const TRUST_POINTS = [
+const BRAND_PILLARS = [
 	{
-		icon: Shield01Icon,
-		text: "Supreme Court-compliant e-notarization",
+		label: "Digital",
+		title: "Modern notarization without boundaries.",
+		body: "NotarioPH transforms traditional notarization into a seamless digital experience—making it easy to send, review, and notarize documents online, anytime, anywhere.",
 	},
 	{
-		icon: Certificate01Icon,
-		text: "DICT National PKI verified",
+		label: "Secure",
+		title: "Protection in every transaction.",
+		body: "Every document is handled with care and confidentiality through secure digital workflows and legally compliant processes.",
 	},
 	{
-		icon: CheckmarkCircle02Icon,
-		text: "Data Privacy Act aligned",
-	},
-	{
-		icon: CheckmarkCircle02Icon,
-		text: "Secure registry & archiving",
+		label: "Trusted",
+		title: "Built on legal integrity.",
+		body: "NotarioPH combines the authority of commissioned notaries with technology you can rely on—delivering notarizations that are valid, binding, and trusted.",
 	},
 ] as const
 
@@ -91,12 +89,19 @@ function BrandBackdrop() {
 			/>
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute -top-24 left-[15%] size-[20rem] rounded-full bg-[#f3b11c]/10 blur-[100px] sm:size-[28rem]"
+				className="pointer-events-none absolute -top-24 left-[15%] size-[20rem] rounded-full bg-[#eef1f6]/10 blur-[100px] sm:size-[28rem]"
 			/>
+			{/* Soft lift so the wave reads as a shoreline under the pillars, not a hard cut */}
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute right-[5%] -bottom-28 size-[22rem] rounded-full bg-[#5b8dff]/25 blur-[110px] sm:size-[32rem]"
+				className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(36vh,280px)] bg-linear-to-t from-[#010d28]/55 to-transparent"
 			/>
+			{/*
+			 * Brand wave: grounds the auth canvas (same language as landing) and
+			 * lifts pixels toward the Digital / Secure / Trusted pillars —
+			 * workflow flowing into trust, without competing with the form card.
+			 */}
+			<BrandWave tone="onDark" idPrefix="auth-wave" />
 		</>
 	)
 }
@@ -108,7 +113,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 	return (
 		<motion.aside
-			className="relative z-10 flex w-full max-w-md min-w-0 flex-col justify-center"
+			className="relative z-10 flex w-full max-w-xl min-w-0 flex-col justify-center"
 			variants={reduceMotion ? undefined : stagger}
 			{...motionProps}
 		>
@@ -116,22 +121,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 				variants={reduceMotion ? undefined : fadeRight}
 				className="flex flex-col gap-2.5 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:gap-4"
 			>
-				<Link
-					href={AUTH_HOME_HREF}
-					aria-label="NotarioPH home"
-					className="inline-block w-fit transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/50 focus-visible:outline-none"
-				>
-					<Image
-						src={NOTARIOPH_DARK}
-						alt="NotarioPH — Digital. Secure. Trusted."
-						width={220}
-						height={170}
-						priority
-						unoptimized
-						className="h-auto w-[7rem] object-contain drop-shadow-lg lg:w-[8rem] xl:w-[11rem] [@media(max-height:700px)]:w-[6rem] [@media(min-height:740px)]:lg:w-[10rem]"
-					/>
-				</Link>
-				<PoweredByQuanby tone="onDark" className="mt-1" />
+				<PoweredByQuanby tone="onDark" />
 
 				<div className="space-y-1.5 [@media(min-height:740px)]:space-y-2">
 					<h2 className="text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg">
@@ -143,26 +133,25 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 				</div>
 			</motion.div>
 
-			<motion.ul
+			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-4 flex flex-col gap-2.5 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:mt-6 [@media(min-height:740px)]:gap-3.5"
+				className="mt-5 grid grid-cols-1 gap-4 border-t border-white/20 pt-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/20 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:pt-3 [@media(min-height:740px)]:mt-7 [@media(min-height:740px)]:pt-6"
 			>
-				{TRUST_POINTS.map(point => (
-					<li
-						key={point.text}
-						className="flex items-center gap-2.5 text-sm text-white/90 lg:gap-3 lg:text-base [@media(max-height:700px)]:text-xs"
-					>
-						<span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white/10 backdrop-blur-sm lg:size-9 [@media(max-height:700px)]:size-6">
-							<HugeiconsIcon
-								icon={point.icon}
-								strokeWidth={2}
-								className="size-3.5 text-[#f3b11c] lg:size-5 [@media(max-height:700px)]:size-3"
-							/>
-						</span>
-						<span className="leading-snug">{point.text}</span>
-					</li>
+				{BRAND_PILLARS.map(pillar => (
+					<div key={pillar.label} className="sm:px-3 first:sm:pl-0 last:sm:pr-0">
+						<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/90 uppercase lg:text-xs">
+							{pillar.label}
+						</p>
+						<div className="mt-1.5 h-px w-8 bg-[#d71920]" aria-hidden />
+						<p className="mt-2 text-sm leading-snug font-semibold text-white lg:text-[0.95rem]">
+							{pillar.title}
+						</p>
+						<p className="mt-1.5 text-xs leading-relaxed text-white/70 lg:text-[0.8rem]">
+							{pillar.body}
+						</p>
+					</div>
 				))}
-			</motion.ul>
+			</motion.div>
 		</motion.aside>
 	)
 }
@@ -183,20 +172,20 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 
 			<div className="relative z-10 flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
 				{/*
-				 * Phone + tablet portrait: stacked form with trust strip.
+				 * Phone + tablet portrait: stacked form.
 				 * Tablet landscape + desktop (lg+ / ≥1024px): two columns.
 				 * Short viewports tighten spacing so content stays usable.
 				 */}
 				<div
 					className={cn(
 						"mx-auto flex min-h-full w-full max-w-5xl items-center justify-center",
-						"flex-col gap-4 px-4 py-4",
-						"sm:gap-5 sm:px-6 sm:py-5",
-						"max-lg:max-w-lg max-lg:portrait:py-6",
-						"lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10",
+						"flex-col gap-4 px-4 py-4 pb-24",
+						"sm:gap-5 sm:px-6 sm:py-5 sm:pb-28",
+						"max-lg:max-w-lg max-lg:portrait:py-6 max-lg:portrait:pb-28",
+						"lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pb-28",
 						"xl:max-w-6xl xl:gap-14",
-						"lg:landscape:gap-8 lg:landscape:py-4",
-						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3"
+						"lg:landscape:gap-8 lg:landscape:py-4 lg:landscape:pb-24",
+						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 [@media(max-height:700px)]:pb-20"
 					)}
 				>
 					{/* Form card — right-aligned in left column so the pair sits centered */}
@@ -217,30 +206,26 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 									<Link
 										href={AUTH_HOME_HREF}
 										aria-label="NotarioPH home"
-										className="inline-flex items-center gap-2.5"
+										className="inline-flex items-center"
 									>
 										<Image
-											src="/notarioph-logo-light.png?v=13"
+											src="/notarioph-logo-light.png?v=18"
 											alt="NotarioPH"
-											width={40}
-											height={31}
+											width={160}
+											height={60}
 											priority
 											unoptimized
-											className="h-10 w-auto object-contain sm:h-11 dark:hidden"
+											className="h-9 w-auto object-contain sm:h-10 dark:hidden"
 										/>
 										<Image
 											src={NOTARIOPH_DARK}
 											alt=""
-											width={40}
-											height={31}
+											width={160}
+											height={60}
 											priority
 											unoptimized
-											className="hidden h-10 w-auto object-contain sm:h-11 dark:block"
+											className="hidden h-9 w-auto object-contain sm:h-10 dark:block"
 										/>
-										<span className="text-sm font-semibold tracking-tight text-[#021a4a] dark:text-white">
-											Notario
-											<span className="text-[#ba1318]">PH</span>
-										</span>
 									</Link>
 								</div>
 
@@ -254,21 +239,25 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 							</div>
 						</motion.div>
 
-						{/* Compact trust strip — phones + tablet portrait only */}
-						<div className="mt-4 space-y-3 px-0.5 lg:hidden">
-							<ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-								{TRUST_POINTS.map(point => (
-									<li key={point.text} className="flex items-center gap-2 text-xs text-white/90">
-										<HugeiconsIcon
-											icon={point.icon}
-											strokeWidth={2}
-											className="size-3.5 shrink-0 text-[#f3b11c]"
-										/>
-										<span className="leading-snug">{point.text}</span>
-									</li>
+						{/* Pillars + back link — phones + tablet portrait only */}
+						<div className="mt-4 space-y-4 px-0.5 lg:hidden">
+							<div className="grid grid-cols-1 gap-4 border-t border-white/20 pt-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/20">
+								{BRAND_PILLARS.map(pillar => (
+									<div key={pillar.label} className="sm:px-2.5 first:sm:pl-0 last:sm:pr-0">
+										<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/90 uppercase">
+											{pillar.label}
+										</p>
+										<div className="mt-1.5 h-px w-7 bg-[#d71920]" aria-hidden />
+										<p className="mt-2 text-xs leading-snug font-semibold text-white">
+											{pillar.title}
+										</p>
+										<p className="mt-1 text-[0.7rem] leading-relaxed text-white/65">
+											{pillar.body}
+										</p>
+									</div>
 								))}
-							</ul>
-							<div className="flex justify-end border-t border-white/15 pt-3">
+							</div>
+							<div className="flex justify-end">
 								<Link
 									href={AUTH_HOME_HREF}
 									className="text-xs text-white/45 transition-colors hover:text-white/80"
@@ -286,10 +275,10 @@ export function AuthBrandShell({ children, footer }: AuthBrandShellProps) {
 				</div>
 			</div>
 
-			<div className="pointer-events-none absolute bottom-2 left-1/2 z-20 hidden -translate-x-1/2 lg:block">
+			<div className="pointer-events-none absolute bottom-6 left-1/2 z-20 hidden -translate-x-1/2 lg:block sm:bottom-8">
 				<Link
 					href={AUTH_HOME_HREF}
-					className="pointer-events-auto text-xs text-white/50 transition-colors hover:text-white/85"
+					className="pointer-events-auto text-xs text-white/70 transition-colors hover:text-white"
 				>
 					&larr; Back to NotarioPH
 				</Link>

@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
+import { Geist, Geist_Mono, Montserrat } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
 import { Toaster } from "@/core/components/ui/sonner"
@@ -15,7 +15,12 @@ import "@/core/styles/notarioph-theme.css"
 import "@livekit/components-styles"
 import "@/services/orpc/orpc-server"
 
-const figtree = Figtree({ subsets: ["latin"], variable: "--font-sans" })
+/** Brand typography: Montserrat Regular (400) + Bold (700); 500/600 for UI medium/semibold. */
+const montserrat = Montserrat({
+	variable: "--font-sans",
+	subsets: ["latin"],
+	weight: ["400", "500", "600", "700"],
+})
 
 const geistSans = Geist({
 	variable: "--font-geist-sans",
@@ -25,18 +30,6 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
 	variable: "--font-geist-mono",
 	subsets: ["latin"],
-})
-
-const poppins = Poppins({
-	variable: "--font-poppins",
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
-})
-
-const montserrat = Montserrat({
-	variable: "--font-montserrat",
-	subsets: ["latin"],
-	weight: ["400", "500", "600", "700"],
 })
 
 export const metadata: Metadata = {
@@ -60,10 +53,8 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en" className={figtree.variable} suppressHydrationWarning>
-			<body
-				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
-			>
+		<html lang="en" className={montserrat.variable} suppressHydrationWarning>
+			<body className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}>
 				<AuthProvider>
 					<QueryProvider>
 						<NavigationLayoutProvider>

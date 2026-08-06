@@ -296,7 +296,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 						>
 							<LogoIcon
 								size="sm"
-								src="/notarioph-logo.png?v=13"
+								src="/notarioph-logo.png?v=18"
 								alt="NotarioPH"
 								className="shrink-0"
 							/>

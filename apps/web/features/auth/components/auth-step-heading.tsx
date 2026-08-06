@@ -18,7 +18,7 @@ export function AuthStepHeading({ badge, title, subtitle }: AuthStepHeadingProps
 		<div className="space-y-1.5 text-left sm:space-y-2">
 			<span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--background)]/60 px-2 py-0.5 font-mono text-[10px] tracking-wide text-[var(--muted-foreground)] uppercase backdrop-blur sm:text-[11px]">
 				<span
-					className="inline-flex size-1.5 animate-pulse rounded-full bg-[#f3b11c]"
+					className="inline-flex size-1.5 animate-pulse rounded-full bg-[#eef1f6]"
 					aria-hidden="true"
 				/>
 				{badge}

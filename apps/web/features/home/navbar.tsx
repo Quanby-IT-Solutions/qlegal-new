@@ -14,7 +14,6 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const navItems = [
 	{ label: "Features", href: "#features" },
-	{ label: "Compliance", href: "#compliance" },
 	{ label: "Get started", href: "#get-started" },
 	{ label: "Contact", href: "#contact" },
 ]
@@ -43,7 +42,7 @@ export function Navbar({
 					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>
-				<NotarioPhLogo href={"/" as Route} size="default" showWordmark priority />
+				<NotarioPhLogo href={"/" as Route} size="default" priority />
 				<div className="ml-auto hidden items-center gap-0.5 md:flex">
 					{navItems.map(item => (
 						<a

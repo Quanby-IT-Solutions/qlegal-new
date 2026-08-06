@@ -6,10 +6,11 @@
 @theme inline {
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
+	/* Brand typeface: Montserrat (Regular 400 / Bold 700). Aliases keep existing utilities. */
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-geist-mono);
-	--font-poppins: var(--font-poppins);
-	--font-montserrat: var(--font-montserrat);
+	--font-poppins: var(--font-sans);
+	--font-montserrat: var(--font-sans);
 	--font-mono-accent: var(--font-mono-accent);
 	--color-sidebar-ring: var(--sidebar-ring);
 	--color-sidebar-border: var(--sidebar-border);
@@ -67,7 +68,7 @@
 .dark {
 	--background: #010d28;
 	--foreground: #ffffff;
-	--primary: #f3b11c;
+	--primary: #eef1f6;
 	--primary-foreground: #021a4a;
 	--secondary: #0a1a3d;
 	--secondary-foreground: #ffffff;
@@ -80,23 +81,23 @@
 	--popover: #0a1a3d;
 	--popover-foreground: #ffffff;
 	--destructive: #ba1318;
-	--border: color-mix(in srgb, #f3b11c 18%, #061433);
-	--input: color-mix(in srgb, #f3b11c 18%, #061433);
-	--ring: #f3b11c;
-	--chart-1: #f3b11c;
+	--border: color-mix(in srgb, #eef1f6 18%, #061433);
+	--input: color-mix(in srgb, #eef1f6 18%, #061433);
+	--ring: #eef1f6;
+	--chart-1: #eef1f6;
 	--chart-2: #ba1318;
 	--chart-3: #ffffff;
-	--chart-4: #f7c84a;
+	--chart-4: #f5f7fb;
 	--chart-5: color-mix(in srgb, #ba1318 70%, #ffffff);
 	--radius: 0.625rem;
 	--sidebar: #061433;
 	--sidebar-foreground: #ffffff;
-	--sidebar-primary: #f3b11c;
+	--sidebar-primary: #eef1f6;
 	--sidebar-primary-foreground: #021a4a;
-	--sidebar-accent: color-mix(in srgb, #f3b11c 14%, #061433);
+	--sidebar-accent: color-mix(in srgb, #eef1f6 14%, #061433);
 	--sidebar-accent-foreground: #ffffff;
-	--sidebar-border: color-mix(in srgb, #f3b11c 16%, #061433);
-	--sidebar-ring: #f3b11c;
+	--sidebar-border: color-mix(in srgb, #eef1f6 16%, #061433);
+	--sidebar-ring: #eef1f6;
 }
 
 .light {
@@ -106,9 +107,9 @@
 	--primary-foreground: #ffffff;
 	--secondary: #e8eef8;
 	--secondary-foreground: #021a4a;
-	--accent: #eef2f8;
+	--accent: #eef1f6;
 	--accent-foreground: #021a4a;
-	--muted: #eef2f8;
+	--muted: #eef1f6;
 	--muted-foreground: color-mix(in srgb, #2e2e2e 72%, #ffffff);
 	--card: #ffffff;
 	--card-foreground: #021a4a;
@@ -121,14 +122,14 @@
 	--chart-1: #0346b4;
 	--chart-2: #ba1318;
 	--chart-3: #021a4a;
-	--chart-4: #f3b11c;
+	--chart-4: #eef1f6;
 	--chart-5: color-mix(in srgb, #ba1318 75%, #7a0c10);
 	--radius: 0.625rem;
 	--sidebar: #ffffff;
 	--sidebar-foreground: #021a4a;
 	--sidebar-primary: #0346b4;
 	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #eef2f8;
+	--sidebar-accent: #eef1f6;
 	--sidebar-accent-foreground: #021a4a;
 	--sidebar-border: color-mix(in srgb, #021a4a 12%, #ffffff);
 	--sidebar-ring: #0346b4;
@@ -147,7 +148,16 @@
 		color-scheme: light;
 	}
 	body {
-		@apply bg-background text-foreground;
+		@apply bg-background font-sans text-foreground font-normal;
+	}
+
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		@apply font-bold;
 	}
 }
 

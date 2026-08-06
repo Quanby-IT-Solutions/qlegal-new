@@ -75,7 +75,7 @@ export function AuthOtpCard({
 					className="absolute inset-x-0 top-0 h-[3px]"
 					style={{
 						background:
-							"linear-gradient(90deg, #021a4a 0%, #0346b4 40%, #5b8dff 70%, #f3b11c 100%, #021a4a 200%)",
+							"linear-gradient(90deg, #021a4a 0%, #0346b4 40%, #5b8dff 70%, #eef1f6 100%, #021a4a 200%)",
 						backgroundSize: "200% 100%",
 					}}
 					animate={{

@@ -470,7 +470,7 @@ function MessageBubble({
 		return (
 			<div className={cn("mx-auto w-full max-w-md px-2", isFirst ? "mt-2" : "mt-1")}>
 				<div className="bg-muted/60 border-border/60 rounded-xl border px-3 py-2.5 shadow-xs">
-					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#f3b11c]">
+					<p className="text-center text-xs font-semibold text-[#0346b4] dark:text-[#eef1f6]">
 						{systemSenderDisplayName(message.senderName)}
 					</p>
 					{passwordNotice ? (

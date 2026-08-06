@@ -3,7 +3,6 @@ import type { Metadata } from "next"
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
-import { Compliance } from "@/features/home/compliance"
 import { ContactUs } from "@/features/home/contact-us"
 import { CTA } from "@/features/home/cta"
 import { FAQ } from "@/features/home/faq"
@@ -42,7 +41,6 @@ export default async function Page() {
 			/>
 			<TrustedBy />
 			<Features />
-			<Compliance />
 			<CTA />
 			<FAQ />
 			<ContactUs />
