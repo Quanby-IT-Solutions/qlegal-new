@@ -13,13 +13,17 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
 import type { Env } from "@/config/env.config"
 
+import { isTenantOwnedStorageKey } from "./document-storage-key"
 import type { QlegalFileBucket } from "./file-buckets"
 
 export const FILE_STORAGE_ADAPTER = Symbol("FILE_STORAGE_ADAPTER")
 
 export interface FileStoragePutParams {
 	bucket: QlegalFileBucket
-	/** Must start with `<sub_org_id>/` (enforced here). */
+	/**
+	 * Must be tenant-owned: legacy `<sub_org_id>/…` or
+	 * `QuanbyLegal/…/documents/<sub_org_id>/…` (enforced here).
+	 */
 	key: string
 	subOrgId: string
 	filePath: string
@@ -45,9 +49,10 @@ export interface FileStorageAdapter {
 }
 
 function assertTenantKeyPrefix(key: string, subOrgId: string): void {
-	const prefix = `${subOrgId}/`
-	if (!key.startsWith(prefix) || key.length <= prefix.length) {
-		throw new InternalServerErrorException("Storage key must use <sub_org_id>/ prefix")
+	if (!isTenantOwnedStorageKey(key, subOrgId)) {
+		throw new InternalServerErrorException(
+			"Storage key must be tenant-owned (legacy <sub_org_id>/… or QuanbyLegal/…/documents/<sub_org_id>/…)"
+		)
 	}
 }
 

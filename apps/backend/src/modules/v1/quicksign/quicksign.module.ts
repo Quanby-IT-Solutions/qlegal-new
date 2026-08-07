@@ -9,6 +9,7 @@ import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { MessagesModule } from "../messages/messages.module"
 import { RegistryModule } from "../registry/registry.module"
+import { TokensModule } from "../tokens/tokens.module"
 import { QuicksignNotarizedController } from "./quicksign-notarized.controller"
 import { QuicksignController } from "./quicksign.controller"
 import { QuicksignService } from "./quicksign.service"
@@ -25,6 +26,7 @@ import { QuicksignService } from "./quicksign.service"
 		NotarizedPdfArchiveModule,
 		forwardRef(() => require("../appointments/appointments.module").AppointmentsModule),
 		forwardRef(() => require("../sessions/sessions.module").SessionsModule),
+		TokensModule,
 	],
 	controllers: [QuicksignController, QuicksignNotarizedController],
 	providers: [QuicksignService, emailAdapterProvider],

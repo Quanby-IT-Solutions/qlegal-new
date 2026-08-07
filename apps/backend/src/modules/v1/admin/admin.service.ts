@@ -1,25 +1,46 @@
-import { Injectable, NotFoundException } from "@nestjs/common"
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, count, desc, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm"
+import {
+	and,
+	count,
+	desc,
+	eq,
+	gte,
+	ilike,
+	inArray,
+	isNull,
+	lte,
+	notInArray,
+	or,
+	sql,
+	type SQL,
+} from "drizzle-orm"
 
 import {
 	labelForCancelReasonCode,
+	type AdminListTicketsInput,
+	type AdminTicket,
 	resolveCancelReasonCodeFromStored,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminListTokenTransactionsInput,
+	type AdminListTokenTransactionsResult,
 } from "@repo/contracts"
 import {
 	appointments,
 	auditEvents,
 	clientProfiles,
+	clientTokenLedger,
 	enpProfiles,
 	hypervergeTransactions,
 	paymentIntents,
 	registryActs,
 	subOrgs,
+	tickets,
 	users,
 } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -27,7 +48,7 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
-import { softDeleteUserById } from "@/utils/user-soft-delete"
+import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
 	PaymentRefundService,
@@ -104,7 +125,8 @@ export class AdminService {
 	constructor(
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
-		private readonly wallet: WalletService
+		private readonly wallet: WalletService,
+		private readonly dc: DoconchainAdapterService
 	) {}
 
 	private async insertAudit(
@@ -560,8 +582,21 @@ export class AdminService {
 	async softDeleteUser(targetUserId: string, actorUserId: string) {
 		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
 		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
+		if (u.platformRole === "admin" || u.platformRole === "super_admin") {
+			throw new BadRequestException("Cannot deactivate platform operator accounts")
+		}
+		if (u.deletedAt) return { ok: true as const }
 		await softDeleteUserById(targetUserId)
 		await this.insertAudit(actorUserId, "admin_user_soft_deleted", "users", targetUserId, {})
+		return { ok: true as const }
+	}
+
+	async restoreUser(targetUserId: string, actorUserId: string) {
+		const [u] = await db.select().from(users).where(eq(users.id, targetUserId)).limit(1)
+		if (!u) throw new NotFoundException(`User ${targetUserId} not found`)
+		if (!u.deletedAt) return { ok: true as const }
+		await restoreUserById(targetUserId)
+		await this.insertAudit(actorUserId, "admin_user_restored", "users", targetUserId, {})
 		return { ok: true as const }
 	}
 
@@ -712,6 +747,168 @@ export class AdminService {
 		return this.payments.findAllForAdmin()
 	}
 
+	async listTokenTransactions(
+		input: AdminListTokenTransactionsInput
+	): Promise<AdminListTokenTransactionsResult> {
+		const limit = input.limit ?? 50
+		const offset = input.offset ?? 0
+		const filters: SQL[] = []
+		const entryFilter = input.entryType
+		if (entryFilter === "session_liveness") {
+			filters.push(inArray(clientTokenLedger.entryType, ["session_liveness", "session_fee"]))
+			filters.push(
+				sql`(
+					${clientTokenLedger.entryType} = 'session_liveness'
+					OR coalesce((${clientTokenLedger.metadata}->>'livenessTokens')::int, 0) > 0
+				)`
+			)
+		} else if (entryFilter === "session_documents") {
+			filters.push(inArray(clientTokenLedger.entryType, ["session_documents", "session_fee"]))
+			filters.push(
+				sql`(
+					${clientTokenLedger.entryType} = 'session_documents'
+					OR coalesce((${clientTokenLedger.metadata}->>'documentTokens')::int, 0) > 0
+				)`
+			)
+		} else if (entryFilter === "session_livekit") {
+			filters.push(eq(clientTokenLedger.entryType, "session_livekit"))
+		} else if (entryFilter) {
+			filters.push(eq(clientTokenLedger.entryType, entryFilter))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const pattern = `%${q}%`
+			const userMatch = or(ilike(users.name, pattern), ilike(users.email, pattern))
+			if (userMatch) filters.push(userMatch)
+		}
+		const whereClause = filters.length > 0 ? and(...filters) : undefined
+
+		const [totalRow] = await db
+			.select({ n: count() })
+			.from(clientTokenLedger)
+			.innerJoin(users, eq(clientTokenLedger.userId, users.id))
+			.where(whereClause)
+
+		const rows = await db
+			.select({
+				id: clientTokenLedger.id,
+				createdAt: clientTokenLedger.createdAt,
+				userId: clientTokenLedger.userId,
+				userName: users.name,
+				userEmail: users.email,
+				entryType: clientTokenLedger.entryType,
+				amountTokens: clientTokenLedger.amountTokens,
+				balanceAfterTokens: clientTokenLedger.balanceAfterTokens,
+				metadata: clientTokenLedger.metadata,
+				appointmentId: clientTokenLedger.appointmentId,
+				paymentIntentId: clientTokenLedger.paymentIntentId,
+				hypervergeTransactionId: clientTokenLedger.hypervergeTransactionId,
+			})
+			.from(clientTokenLedger)
+			.innerJoin(users, eq(clientTokenLedger.userId, users.id))
+			.where(whereClause)
+			.orderBy(desc(clientTokenLedger.createdAt))
+			.limit(limit)
+			.offset(offset)
+
+		const items: AdminListTokenTransactionsResult["items"] = []
+		for (const row of rows) {
+			const meta =
+				row.metadata && typeof row.metadata === "object"
+					? (row.metadata as Record<string, unknown>)
+					: null
+			const livenessTokens =
+				meta && typeof meta.livenessTokens === "number" && Number.isFinite(meta.livenessTokens)
+					? Math.max(0, Math.floor(meta.livenessTokens))
+					: null
+			const documentTokens =
+				meta && typeof meta.documentTokens === "number" && Number.isFinite(meta.documentTokens)
+					? Math.max(0, Math.floor(meta.documentTokens))
+					: null
+
+			const base = {
+				id: row.id,
+				createdAt: row.createdAt.toISOString(),
+				userId: row.userId,
+				userName: row.userName,
+				userEmail: row.userEmail,
+				entryType: row.entryType,
+				balanceAfterTokens: row.balanceAfterTokens,
+				livenessTokens,
+				documentTokens,
+				appointmentId: row.appointmentId ?? null,
+				paymentIntentId: row.paymentIntentId ?? null,
+				hypervergeTransactionId: row.hypervergeTransactionId ?? null,
+			}
+
+			if (row.entryType !== "session_fee") {
+				const sessionPart =
+					row.entryType === "session_liveness"
+						? ("liveness" as const)
+						: row.entryType === "session_documents"
+							? ("documents" as const)
+							: row.entryType === "session_livekit"
+								? ("livekit" as const)
+								: null
+				items.push({
+					...base,
+					sessionPart,
+					amountTokens: row.amountTokens,
+				})
+				continue
+			}
+
+			if (entryFilter === "session_liveness") {
+				items.push({
+					...base,
+					id: `${row.id}:liveness`,
+					sessionPart: "liveness",
+					amountTokens: -(livenessTokens ?? 0),
+				})
+				continue
+			}
+			if (entryFilter === "session_documents") {
+				items.push({
+					...base,
+					id: `${row.id}:documents`,
+					sessionPart: "documents",
+					amountTokens: -(documentTokens ?? 0),
+				})
+				continue
+			}
+
+			/** Unfiltered / other filters: split session fee into liveness + documents rows. */
+			if ((livenessTokens ?? 0) > 0) {
+				items.push({
+					...base,
+					id: `${row.id}:liveness`,
+					sessionPart: "liveness",
+					amountTokens: -(livenessTokens ?? 0),
+				})
+			}
+			if ((documentTokens ?? 0) > 0) {
+				items.push({
+					...base,
+					id: `${row.id}:documents`,
+					sessionPart: "documents",
+					amountTokens: -(documentTokens ?? 0),
+				})
+			}
+			if ((livenessTokens ?? 0) <= 0 && (documentTokens ?? 0) <= 0) {
+				items.push({
+					...base,
+					sessionPart: null,
+					amountTokens: row.amountTokens,
+				})
+			}
+		}
+
+		return {
+			total: Number(totalRow?.n ?? 0),
+			items,
+		}
+	}
+
 	async markPaymentPaid(paymentIntentId: string, actorUserId: string) {
 		const dto = await this.payments.markSucceededByAdmin(paymentIntentId, actorUserId)
 		await this.insertAudit(
@@ -797,6 +994,95 @@ export class AdminService {
 		}
 	}
 
+	private toAdminTicket(row: typeof tickets.$inferSelect): AdminTicket {
+		return {
+			id: row.id,
+			name: row.name,
+			email: row.email,
+			subject: row.subject,
+			priority: row.priority,
+			concern: row.concern,
+			status: row.status,
+			authorId: row.authorId,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listTickets(input: AdminListTicketsInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(tickets.status, input.status))
+		}
+
+		if (input.priority) {
+			filters.push(eq(tickets.priority, input.priority))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(tickets.name, like),
+					ilike(tickets.email, like),
+					ilike(tickets.subject, like),
+					ilike(tickets.concern, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(tickets).where(where)
+		const rows = await db
+			.select()
+			.from(tickets)
+			.where(where)
+			.orderBy(desc(tickets.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminTicket(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getTicket(id: number) {
+		const [row] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!row) {
+			throw new NotFoundException(`Ticket ${id} not found`)
+		}
+
+		return this.toAdminTicket(row)
+	}
+
+	async updateTicketStatus(id: number, status: AdminTicket["status"], actorUserId: string) {
+		const [existing] = await db.select().from(tickets).where(eq(tickets.id, id)).limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Ticket ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(tickets)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(tickets.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Ticket ${id} not found`)
+		}
+
+		await this.insertAudit(actorUserId, "admin_ticket_status_updated", "tickets", String(id), {
+			from: existing.status,
+			to: status,
+		})
+
+		return this.toAdminTicket(updated)
+	}
+
 	async listSubOrgs() {
 		const rows = await db
 			.select()
@@ -804,6 +1090,42 @@ export class AdminService {
 			.where(isNull(subOrgs.deletedAt))
 			.orderBy(subOrgs.name)
 		return Promise.all(rows.map(r => this.toSubOrgDto(r)))
+	}
+
+	async getDoconchainParentOrg() {
+		return this.dc.fetchParentOrganizationOverview()
+	}
+
+	async listDoconchainSubOrgs() {
+		return this.dc.fetchSubOrganizations()
+	}
+
+	async listDoconchainSubOrgTypes() {
+		return this.dc.fetchSubOrganizationTypes()
+	}
+
+	async createDoconchainSubOrg(
+		input: {
+			name: string
+			address: string
+			subOrganizationTypeName: string
+			photo?: { filename: string; contentType: string; base64: string }
+		},
+		actorUserId: string
+	) {
+		const created = await this.dc.createSubOrganization(input)
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_created",
+			"doconchain_sub_orgs",
+			created.id,
+			{
+				uuid: created.uuid,
+				name: created.name,
+				type: created.type,
+			}
+		)
+		return created
 	}
 
 	async createSubOrg(

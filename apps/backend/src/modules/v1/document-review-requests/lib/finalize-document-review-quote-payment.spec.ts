@@ -54,7 +54,7 @@ function createReview(overrides?: Record<string, unknown>) {
 		clientUserId: "client-1",
 		enpUserId: "enp-1",
 		sessionMode: "remote",
-		quoteProposedSlots: ["2030-01-01T10:00:00.000Z"],
+		quoteProposedSlots: [],
 		quoteScheduledAt: null,
 		...overrides,
 	}
@@ -97,36 +97,29 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		expect(emitUpdated).not.toHaveBeenCalled()
 	})
 
-	it("returns false for multi-slot quotes without a locked quoteScheduledAt", async () => {
-		mockSelectLimit([
-			createReview({
-				quoteProposedSlots: ["2030-01-01T10:00:00.000Z", "2030-01-02T10:00:00.000Z"],
-				quoteScheduledAt: null,
-			}),
-		])
-		mockSelectLimit([{ status: "confirmed" }])
-
-		await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
-			false
-		)
-		expect(emitUpdated).not.toHaveBeenCalled()
-	})
-
-	it("approves a single-slot remote quote after confirmed payment", async () => {
+	it("approves a remote quote immediately after confirmed payment (no timeslot required)", async () => {
 		mockSelectLimit([createReview()])
 		mockSelectLimit([{ status: "confirmed" }])
+		const appointmentUpdate = mockUpdateWhere()
 		const reviewUpdate = mockUpdateWhere()
 
 		await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
 			true
 		)
 
-		expect(db.update).toHaveBeenCalledTimes(1)
+		expect(db.update).toHaveBeenCalledTimes(2)
+		expect(appointmentUpdate.set).toHaveBeenCalledWith(
+			expect.objectContaining({
+				scheduledAt: expect.any(Date),
+				canStart: true,
+			})
+		)
 		expect(reviewUpdate.set).toHaveBeenCalledWith(
 			expect.objectContaining({
 				status: "approved",
 				approvedPath: "meeting",
 				approvedAppointmentId: "apt-1",
+				quoteScheduledAt: expect.any(Date),
 			})
 		)
 		expect(emitUpdated).toHaveBeenCalledWith("client-1", "enp-1", {
@@ -136,11 +129,10 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		})
 	})
 
-	it("locks scheduledAt from quoteScheduledAt before approving multi-slot quotes", async () => {
+	it("keeps an already-locked quoteScheduledAt when finalizing", async () => {
 		const locked = new Date("2030-03-15T14:00:00.000Z")
 		mockSelectLimit([
 			createReview({
-				quoteProposedSlots: ["2030-01-01T10:00:00.000Z", "2030-01-02T10:00:00.000Z"],
 				quoteScheduledAt: locked,
 			}),
 		])
@@ -154,10 +146,14 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 
 		expect(db.update).toHaveBeenCalledTimes(2)
 		expect(appointmentUpdate.set).toHaveBeenCalledWith(
-			expect.objectContaining({ scheduledAt: locked })
+			expect.objectContaining({ scheduledAt: locked, canStart: true })
 		)
 		expect(reviewUpdate.set).toHaveBeenCalledWith(
-			expect.objectContaining({ status: "approved", approvedAppointmentId: "apt-1" })
+			expect.objectContaining({
+				status: "approved",
+				approvedAppointmentId: "apt-1",
+				quoteScheduledAt: locked,
+			})
 		)
 		expect(emitUpdated).toHaveBeenCalled()
 	})

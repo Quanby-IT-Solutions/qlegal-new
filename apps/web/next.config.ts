@@ -8,11 +8,18 @@ import "./env"
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
 const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
 
+/** Monorepo root (pnpm-lock.yaml / workspace packages). Required so Turbopack does not
+ *  mis-infer `apps/web/app` as the project directory. */
+const monorepoRoot = path.resolve(import.meta.dirname, "../..")
+
 /** @type {import("next").NextConfig} */
 const config: NextConfig = {
 	typedRoutes: true,
 	output: "standalone",
-	outputFileTracingRoot: path.resolve(import.meta.dirname, "../../"),
+	outputFileTracingRoot: monorepoRoot,
+	turbopack: {
+		root: monorepoRoot,
+	},
 
 	/**
 	 * Proxy `/api/*` and `/socket.io/*` through Next so the browser stays same-origin (`:3001`).
@@ -35,26 +42,46 @@ const config: NextConfig = {
 		]
 	},
 
-	/** Enables hot reloading for local packages without a build step */
+	/** Enables hot reloading for local packages without a build step.
+	 *  Do not add unused workspace packages — each one expands Turbopack's graph. */
 	transpilePackages: [
 		"@repo/auth",
-		"@repo/backend",
 		"@repo/contracts",
-		"@repo/db",
 		"@t3-oss/env-core",
 		"@t3-oss/env-nextjs",
 		"nextstepjs",
 	],
 
+	/**
+	 * Tree-shake large barrel packages during compile. Speeds cold route
+	 * compiles that pull icon/date/chart libraries.
+	 */
+	experimental: {
+		optimizePackageImports: [
+			"@hugeicons/core-free-icons",
+			"@hugeicons/react",
+			"date-fns",
+			"recharts",
+			"motion",
+		],
+		/**
+		 * Windows + large monorepos: Turbopack's on-disk cache can spend 10–20s
+		 * compacting mid-request ("Finished filesystem cache database compaction"),
+		 * which shows up as 30–40s first-hit compiles. Disable until Next moves
+		 * compaction fully off the request path (16.3+ idle-loop fix).
+		 */
+		turbopackFileSystemCacheForDev: false,
+	},
+
 	images: {
 		localPatterns: [{ pathname: "/**" }],
 	},
 
-	reactCompiler: true,
+	/** React Compiler adds meaningful per-module cost in `next dev`; keep for production. */
+	reactCompiler: process.env.NODE_ENV === "production",
 
-	devIndicators: {
-		position: "bottom-right",
-	},
+	// Dev compile/route indicator. Set `false` for demos if it clashes with branding.
+	devIndicators: { position: "bottom-left" },
 }
 
 export default config

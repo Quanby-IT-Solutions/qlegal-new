@@ -24,7 +24,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			content:
 				"Your confirmed remote booking shows here in Book Appointment. Open the Appointments tab to reach the scheduled session.",
 			selector: `#${tourAnchors.renPrincipalGoToAppts}`,
-			side: "left",
+			side: "bottom",
 		},
 		{
 			...pageStepOptions,
@@ -33,7 +33,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			content:
 				"Once the session is live, join the encrypted meeting. This opens the lobby for your identity and location checks.",
 			selector: `#${tourAnchors.renPrincipalJoinBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...pageStepOptions,
@@ -60,7 +60,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			content:
 				"When it is your turn, open the document in DocOnChain and place your signature on the plotted fields.",
 			selector: `#${tourAnchors.renPrincipalSignBtn}`,
-			side: "left",
+			side: "top",
 		},
 		{
 			...dialogStepOptions,
@@ -96,7 +96,7 @@ export const ienLivePrincipalRenSessionTour: Tour = {
 			content:
 				"Once you have acknowledged and drawn your signature, submit the entry to complete your electronic notarial book record.",
 			selector: `#${tourAnchors.renPrincipalSignEntryBtn}`,
-			side: "bottom",
+			side: "top-right",
 		},
 	],
 }

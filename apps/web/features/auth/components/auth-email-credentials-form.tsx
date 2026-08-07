@@ -50,6 +50,9 @@ export function AuthEmailCredentialsForm({
 	privacyUrl,
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
+	const inputClassName =
+		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
+	const labelClassName = "dark:text-white/85"
 	const isConsentControlled =
 		typeof consented === "boolean" &&
 		(typeof onConsentChange === "function" || typeof onConsented === "function")
@@ -91,7 +94,7 @@ export function AuthEmailCredentialsForm({
 
 	return (
 		<form
-			className={cn("flex flex-col", isRegister ? "gap-2.5" : "gap-2", className)}
+			className={cn("flex flex-col", isRegister ? "gap-3" : "gap-3", className)}
 			onSubmit={e => {
 				e.preventDefault()
 				if (isRegister && !hasConsented) return
@@ -99,16 +102,18 @@ export function AuthEmailCredentialsForm({
 			}}
 		>
 			<AuthFormError error={error} isError={isError} />
-			<FieldGroup className={isRegister ? "gap-2.5" : "gap-2"}>
+			<FieldGroup className="gap-3">
 				{isRegister ? (
-					<div className="grid gap-2.5 sm:grid-cols-2">
+					<div className="grid gap-3 sm:grid-cols-2">
 						<form.Field
 							name="name"
 							children={field => {
 								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 								return (
 									<Field data-invalid={isInvalid}>
-										<FieldLabel htmlFor="auth-name">Full name</FieldLabel>
+										<FieldLabel htmlFor="auth-name" className={labelClassName}>
+											Full name
+										</FieldLabel>
 										<Input
 											id="auth-name"
 											name={field.name}
@@ -121,7 +126,7 @@ export function AuthEmailCredentialsForm({
 											placeholder="Juan Dela Cruz"
 											required
 											disabled={isPending}
-											className="h-9"
+											className={inputClassName}
 										/>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
@@ -134,7 +139,9 @@ export function AuthEmailCredentialsForm({
 								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 								return (
 									<Field data-invalid={isInvalid}>
-										<FieldLabel htmlFor="auth-email">Email</FieldLabel>
+										<FieldLabel htmlFor="auth-email" className={labelClassName}>
+											Email
+										</FieldLabel>
 										<Input
 											id="auth-email"
 											name={field.name}
@@ -147,7 +154,7 @@ export function AuthEmailCredentialsForm({
 											placeholder="you@example.com"
 											required
 											disabled={isPending}
-											className="h-9"
+											className={inputClassName}
 										/>
 										{isInvalid && <FieldError errors={field.state.meta.errors} />}
 									</Field>
@@ -162,7 +169,9 @@ export function AuthEmailCredentialsForm({
 							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 							return (
 								<Field data-invalid={isInvalid}>
-									<FieldLabel htmlFor="auth-email">Email</FieldLabel>
+									<FieldLabel htmlFor="auth-email" className={labelClassName}>
+										Email
+									</FieldLabel>
 									<Input
 										id="auth-email"
 										name={field.name}
@@ -175,7 +184,7 @@ export function AuthEmailCredentialsForm({
 										placeholder="you@example.com"
 										required
 										disabled={isPending}
-										className="h-9"
+										className={inputClassName}
 									/>
 									{isInvalid && <FieldError errors={field.state.meta.errors} />}
 								</Field>
@@ -190,7 +199,9 @@ export function AuthEmailCredentialsForm({
 						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 						return (
 							<Field data-invalid={isInvalid}>
-								<FieldLabel htmlFor="auth-password">Password</FieldLabel>
+								<FieldLabel htmlFor="auth-password" className={labelClassName}>
+									Password
+								</FieldLabel>
 								<PasswordInput
 									id="auth-password"
 									name={field.name}
@@ -199,10 +210,10 @@ export function AuthEmailCredentialsForm({
 									onChange={e => field.handleChange(e.target.value)}
 									aria-invalid={isInvalid}
 									autoComplete={isRegister ? "new-password" : "current-password"}
-									placeholder={isRegister ? "Min. 8 characters" : undefined}
+									placeholder={isRegister ? "Min. 8 characters" : "••••••••"}
 									required
 									disabled={isPending}
-									className="h-9"
+									className={inputClassName}
 								/>
 								{isInvalid && <FieldError errors={field.state.meta.errors} />}
 							</Field>
@@ -239,7 +250,7 @@ export function AuthEmailCredentialsForm({
 				<Button
 					type="submit"
 					disabled={isPending || (isRegister && !hasConsented)}
-					className={cn("h-9 w-full", isRegister && "mt-1")}
+					className={cn("h-11 w-full font-medium", isRegister && "mt-1")}
 				>
 					{isPending
 						? isRegister

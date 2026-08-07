@@ -2,6 +2,7 @@
 
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query"
 
+import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
 import { authClient } from "@/services/better-auth/auth-client"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
@@ -19,18 +20,27 @@ export const sessionKeys = {
  *
  * Session is cached for 5 minutes before becoming stale.
  * Uses Better Auth client which automatically handles cookies.
+ *
+ * Auth failures return null (logged out). Transient/network errors throw so
+ * TanStack can retry without treating a dead cookie as "still recovering".
  */
 export const sessionOptions = queryOptions({
 	queryKey: sessionKeys.all,
 	queryFn: async () => {
 		const result = await authClient.getSession()
 		if (result.error) {
-			return null
+			if (isUnauthorizedQueryError(result.error)) {
+				return null
+			}
+			throw new Error(result.error.message || "Failed to fetch session")
 		}
 		return result.data
 	},
 	staleTime: 5 * 60 * 1000, // 5 minutes
-	retry: 8,
+	retry: (failureCount, error) => {
+		if (isUnauthorizedQueryError(error)) return false
+		return failureCount < 8
+	},
 	retryDelay: attempt => Math.min(500 * attempt, 3_000),
 	refetchOnWindowFocus: true,
 	refetchOnReconnect: true,

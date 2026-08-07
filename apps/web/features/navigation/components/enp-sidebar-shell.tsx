@@ -16,7 +16,6 @@ import {
 	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
-	SparklesIcon,
 	UnfoldMoreIcon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
@@ -87,7 +86,8 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/enb-access": AccessIcon,
 	"/legal-templates": FileEditFreeIcons,
 	"/messages": Message01FreeIcons,
-	"/contract-copilot": SparklesIcon,
+	// Contract Agent is temporarily disabled on the public branch.
+	// "/contract-copilot": SparklesIcon,
 }
 
 const enpNavGroups = [
@@ -96,7 +96,8 @@ const enpNavGroups = [
 		label: "Work",
 		hrefs: ["/appointments", "/recordings", "/registry", "/enb-access", "/legal-templates"],
 	},
-	{ label: "Tools", hrefs: ["/messages", "/contract-copilot"] },
+	// Contract Agent is temporarily disabled on the public branch.
+	{ label: "Tools", hrefs: ["/messages"] },
 ] as const
 
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
@@ -110,7 +111,8 @@ const enpNavTourAnchorByHref: Record<string, string> = {
 	"/enb-access": tourAnchors.enpSidebarEnbAccess,
 	"/legal-templates": tourAnchors.enpSidebarLegalTemplates,
 	"/messages": tourAnchors.enpSidebarMessages,
-	"/contract-copilot": tourAnchors.enpSidebarContractCopilot,
+	// Contract Agent is temporarily disabled on the public branch.
+	// "/contract-copilot": tourAnchors.enpSidebarContractCopilot,
 }
 
 function EnpSectionLabel({ children }: { children: React.ReactNode }) {
@@ -214,6 +216,7 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 
 function EnpUserMenu({ user }: { user: { name: string; email: string; image?: string | null } }) {
 	const signOut = useSignOutMutation()
+	const { isMobile } = useSidebar()
 
 	return (
 		<DropdownMenu>
@@ -240,7 +243,11 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					strokeWidth={2}
 				/>
 			</DropdownMenuTrigger>
-			<DropdownMenuContent side="right" align="end" className="w-56">
+			<DropdownMenuContent
+				side={isMobile ? "top" : "right"}
+				align={isMobile ? "start" : "end"}
+				className="w-[min(14rem,calc(100vw-1rem))] sm:w-56"
+			>
 				<div className="px-2 py-1.5">
 					<p className="text-sm font-medium">{user.name}</p>
 					<p className="text-muted-foreground truncate text-xs">{user.email}</p>

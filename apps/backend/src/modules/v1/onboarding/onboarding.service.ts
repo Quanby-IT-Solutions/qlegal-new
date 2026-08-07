@@ -19,6 +19,7 @@ import {
 	expireIdentityIfGovernmentIdExpired,
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -75,7 +76,8 @@ export class OnboardingService {
 	constructor(
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
-		private readonly hypervergeKycLogs: HypervergeKycLogsService
+		private readonly hypervergeKycLogs: HypervergeKycLogsService,
+		private readonly tokens: TokensService
 	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
@@ -203,6 +205,11 @@ export class OnboardingService {
 			})
 		}
 
+		/** Gate start so users with 0 tokens cannot begin identity KYC; charge happens on success. */
+		if (workflow === "onboarding") {
+			await this.tokens.assertMinimumAvailableTokens(userId, 1)
+		}
+
 		const attempt = await this.hypervergeClient.startAttempt(userId, workflow)
 		const now = new Date()
 
@@ -262,6 +269,10 @@ export class OnboardingService {
 
 		if (txn.sdkCallbackAt && txn.status === dbStatus) {
 			if (dbStatus === "success" && workflowKind !== "liveness") {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			}
 			return { ok: true as const }
@@ -378,6 +389,10 @@ export class OnboardingService {
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
+			await this.tokens.chargeKycToken({
+				userId: txn.userId,
+				hypervergeTransactionId: txn.id,
+			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 		}
 

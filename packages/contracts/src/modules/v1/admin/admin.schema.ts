@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
+import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -9,6 +10,14 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+
+const AdminAssignableUserRoleEnum = z.enum([
+	"enp",
+	"client",
+	"admin",
+	"super_admin",
+	"sub_org_admin",
+])
 
 export const AdminUserSchema = z.object({
 	id: z.string(),
@@ -68,7 +77,7 @@ export const AdminScSyncStatusSchema = z.object({
 
 export const AdminUpdateUserRoleSchema = z.object({
 	userId: z.string(),
-	role: UserRoleEnum,
+	role: AdminAssignableUserRoleEnum,
 })
 
 export const AdminSetComplianceAccessSchema = z.object({
@@ -153,6 +162,60 @@ export const AdminSubOrgUpdateSchema = z.object({
 	name: z.string().min(1).max(255).optional(),
 })
 
+export const AdminDoconchainParentOrgSchema = z.object({
+	organization: z
+		.object({
+			id: z.string(),
+			name: z.string(),
+			type: z.string().nullable(),
+			createdAt: z.string().nullable(),
+			updatedAt: z.string().nullable(),
+		})
+		.nullable(),
+	credits: z
+		.object({
+			total: z.number(),
+			used: z.number(),
+			remaining: z.number(),
+		})
+		.nullable(),
+	error: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgSchema = z.object({
+	id: z.string(),
+	uuid: z.string(),
+	name: z.string(),
+	address: z.string().nullable(),
+	type: z.string().nullable(),
+	status: z.string().nullable(),
+	photoUrl: z.string().nullable(),
+	totalCredits: z.number().nullable(),
+	remainingCredits: z.number().nullable(),
+	createdAt: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgTypeSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	description: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgCreateSchema = z.object({
+	name: z.string().min(1).max(255),
+	address: z.string().min(1).max(500),
+	subOrganizationTypeName: z.string().min(1).max(100),
+	/** Optional branding image for DocOnChain (`photo` multipart field). */
+	photo: z
+		.object({
+			filename: z.string().min(1).max(255),
+			contentType: z.string().min(1).max(100),
+			base64: z.string().min(1),
+		})
+		.optional(),
+})
+
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
 
 export const AdminRegistryOversightEntrySchema = z.object({
@@ -210,14 +273,116 @@ export const AdminCancellationAnalyticsSchema = z.object({
 	recent: z.array(AdminCancellationRecentItemSchema),
 })
 
+export const AdminTicketSchema = z.object({
+	id: z.number().int().positive(),
+	name: z.string(),
+	email: z.string().email(),
+	subject: z.string(),
+	priority: TicketPrioritySchema,
+	concern: z.string(),
+	status: TicketStatusSchema,
+	authorId: z.string().nullable(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const AdminListTicketsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	status: TicketStatusSchema.optional(),
+	priority: TicketPrioritySchema.optional(),
+	q: z.string().trim().max(255).optional(),
+})
+
+export const AdminListTicketsResultSchema = z.object({
+	items: z.array(AdminTicketSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminTicketIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminUpdateTicketStatusSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	status: TicketStatusSchema,
+})
+
 export type AdminCancellationAnalyticsInput = z.infer<typeof AdminCancellationAnalyticsInputSchema>
 export type AdminCancellationAnalytics = z.infer<typeof AdminCancellationAnalyticsSchema>
 export type AdminCancellationReasonBreakdown = z.infer<
 	typeof AdminCancellationReasonBreakdownSchema
 >
 export type AdminCancellationRecentItem = z.infer<typeof AdminCancellationRecentItemSchema>
+export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
+export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
+export type AdminTicket = z.infer<typeof AdminTicketSchema>
+export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
+
+export const AdminTokenTransactionEntryTypeEnum = z.enum([
+	"purchase",
+	"signup_bonus",
+	"kyc",
+	"session_fee",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"debt_repay",
+])
+
+/** Admin list filter — session charges by kind (legacy session_fee still supported). */
+export const AdminTokenTransactionFilterEnum = z.enum([
+	"purchase",
+	"signup_bonus",
+	"kyc",
+	"session_liveness",
+	"session_documents",
+	"session_livekit",
+	"debt_repay",
+])
+
+export const AdminListTokenTransactionsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(50),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	entryType: AdminTokenTransactionFilterEnum.optional(),
+	/** Case-insensitive match on user name or email. */
+	q: z.string().trim().max(200).optional(),
+})
+
+export const AdminTokenTransactionSchema = z.object({
+	id: z.string(),
+	createdAt: z.string(),
+	userId: z.string(),
+	userName: z.string(),
+	userEmail: z.string(),
+	entryType: AdminTokenTransactionEntryTypeEnum,
+	/** Legacy session_fee rows may be expanded into parts in the admin UI. */
+	sessionPart: z.enum(["liveness", "documents", "livekit"]).nullable().optional(),
+	amountTokens: z.number().int(),
+	balanceAfterTokens: z.number().int(),
+	livenessTokens: z.number().int().nonnegative().nullable().optional(),
+	documentTokens: z.number().int().nonnegative().nullable().optional(),
+	appointmentId: z.string().nullable(),
+	paymentIntentId: z.string().nullable(),
+	hypervergeTransactionId: z.string().nullable(),
+})
+
+export const AdminListTokenTransactionsResultSchema = z.object({
+	items: z.array(AdminTokenTransactionSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export type AdminListTokenTransactionsInput = z.infer<typeof AdminListTokenTransactionsInputSchema>
+export type AdminTokenTransaction = z.infer<typeof AdminTokenTransactionSchema>
+export type AdminListTokenTransactionsResult = z.infer<
+	typeof AdminListTokenTransactionsResultSchema
+>
+export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFilterEnum>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
+export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
+export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
+export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>

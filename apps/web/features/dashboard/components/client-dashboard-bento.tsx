@@ -64,21 +64,6 @@ function ClientCardEmpty({ children }: { children: React.ReactNode }) {
 	)
 }
 
-function identityStatusLabel(status: UserProfile["identityStatus"]): string {
-	switch (status) {
-		case "verified":
-			return "Verified"
-		case "pending":
-			return "Under review"
-		case "rejected":
-			return "Declined"
-		case "expired":
-			return "Expired"
-		default:
-			return "Not verified"
-	}
-}
-
 function identityStatusTone(
 	status: UserProfile["identityStatus"]
 ): "default" | "secondary" | "destructive" | "outline" {
@@ -103,6 +88,21 @@ function identitySteps(profile: UserProfile) {
 		{ label: "Government ID upload", done: verified || pending },
 		{ label: "Identity verification", done: verified },
 	]
+}
+
+function identityStatusLabel(status: UserProfile["identityStatus"]): string {
+	switch (status) {
+		case "verified":
+			return "Verified"
+		case "pending":
+			return "Under review"
+		case "rejected":
+			return "Retry needed"
+		case "expired":
+			return "Expired"
+		default:
+			return "Action required"
+	}
 }
 
 type HugeIcon = React.ComponentProps<typeof HugeiconsIcon>["icon"]
@@ -187,8 +187,10 @@ export function ClientActivityBento({
 			["quote_sent", "confirmed", "in_session", "ended"].includes(appointment.status)
 		)
 		.reduce((sum, appointment) => sum + appointment.documentsCount, 0)
+	const identityVerificationRequired = profile.identityStatus !== "verified"
+	const identityStepsState = identitySteps(profile)
 	const actionItems = [
-		profile.identityStatus !== "verified"
+		identityVerificationRequired
 			? {
 					label: "Complete KYC",
 					detail: "Verify your identity before booking or joining sessions.",
@@ -220,14 +222,62 @@ export function ClientActivityBento({
 					<VizBentoTile fillHeight label="Action required" icon={Message01FreeIcons}>
 						{appointmentsLoading ? (
 							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
-						) : actionItems.length > 0 ? (
-							<div className="space-y-3">
-								{actionItems.slice(0, 3).map(item => (
-									<Link key={item.label} href={item.href} className="block rounded-lg">
-										<p className="text-sm font-semibold">{item.label}</p>
-										<p className="text-muted-foreground text-xs leading-relaxed">{item.detail}</p>
-									</Link>
-								))}
+						) : identityVerificationRequired ? (
+							<div className="from-primary/10 via-background to-background border-primary/20 space-y-3 rounded-xl border bg-linear-to-br p-4 shadow-sm">
+								<div className="flex items-start justify-between gap-3">
+									<div className="min-w-0">
+										<p className="text-primary text-[0.65rem] font-semibold tracking-[0.18em] uppercase">
+											{identityStatusLabel(profile.identityStatus)}
+										</p>
+										<p className="mt-2 text-base leading-tight font-semibold">
+											Verification pending in profile
+										</p>
+										<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+											Open your profile to continue KYC and unlock bookings, uploads, and sessions.
+										</p>
+									</div>
+									<span className="bg-background/80 text-primary flex size-10 shrink-0 items-center justify-center rounded-full border shadow-sm">
+										<HugeiconsIcon
+											icon={Shield01FreeIcons}
+											className="size-5"
+											strokeWidth={2}
+											aria-hidden
+										/>
+									</span>
+								</div>
+
+								<div className="flex flex-wrap gap-2">
+									{identityStepsState.map(step => (
+										<Badge
+											key={step.label}
+											variant={step.done ? "default" : "outline"}
+											className={cn(
+												"rounded-full px-2.5 py-1 text-[0.65rem] tracking-wide uppercase",
+												step.done
+													? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+													: "text-muted-foreground"
+											)}
+										>
+											{step.label}
+										</Badge>
+									))}
+								</div>
+
+								<Link
+									href={"/profile?focus=kyc" as Route}
+									className={cn(
+										buttonVariants({ size: "sm" }),
+										"w-full justify-between rounded-xl px-4 py-2.5 shadow-sm"
+									)}
+								>
+									<span>Continue verification</span>
+									<HugeiconsIcon
+										icon={ArrowRight01FreeIcons}
+										className="size-4"
+										strokeWidth={2}
+										aria-hidden
+									/>
+								</Link>
 							</div>
 						) : (
 							<ClientCardEmpty>No pending actions right now</ClientCardEmpty>
@@ -270,7 +320,7 @@ export function ClientActivityBento({
 									<div
 										className={cn(
 											"relative overflow-hidden rounded-xl p-3 text-white",
-											"bg-[linear-gradient(145deg,#3a015c_0%,#4a0173_45%,#8b30ec_100%)]"
+											"bg-[linear-gradient(145deg,#021a4a_0%,#0346b4_50%,#5b8dff_100%)]"
 										)}
 									>
 										<div
@@ -278,7 +328,7 @@ export function ClientActivityBento({
 											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
 										/>
 										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
-											QLegal Wallet
+											Quanby Legal Wallet
 										</p>
 										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
 											{formatPhp(savedPaymentCredit.amountPhp)}

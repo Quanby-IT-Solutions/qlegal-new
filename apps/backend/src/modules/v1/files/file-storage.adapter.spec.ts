@@ -54,6 +54,20 @@ describe("resolveS3ObjectLocation", () => {
 			key: "qlegal-documents/org/file.pdf",
 		})
 	})
+
+	it("prefixes organized QuanbyLegal keys under the logical bucket", () => {
+		const key = "QuanbyLegal/Montesor Lawfirm/Atty. Juan/documents/sub-1/file-1/deed.pdf"
+		expect(
+			resolveS3ObjectLocation({
+				logicalBucket: "qlegal-documents",
+				key,
+				physicalBucketName: "quanbylegal-prod-example",
+			})
+		).toEqual({
+			bucket: "quanbylegal-prod-example",
+			key: `qlegal-documents/${key}`,
+		})
+	})
 })
 
 describe("createFileStorageAdapter", () => {

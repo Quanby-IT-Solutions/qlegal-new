@@ -7,6 +7,7 @@ import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { resolveAdminUsernameEmail } from "@/features/auth/lib/admin-username"
+import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
 
 import type { AdminLogin } from "./admin-login.schema"
 
@@ -26,6 +27,9 @@ export function useAdminLoginMutation() {
 
 	return useMutation({
 		mutationFn: async (data: AdminLogin) => {
+			const canSignIn = await ensureGuestAuthOrNavigate(router)
+			if (!canSignIn) return { skipped: true as const }
+
 			const email = resolveAdminUsernameEmail(data.username)
 			if (!email) {
 				throw new Error("Invalid username or password.")
@@ -41,7 +45,9 @@ export function useAdminLoginMutation() {
 			await verifyAdminSession()
 			return result
 		},
-		onSuccess: async () => {
+		onSuccess: async result => {
+			if ("skipped" in result && result.skipped) return
+
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
 			router.replace("/admin")

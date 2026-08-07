@@ -6,7 +6,8 @@ import { tourIcon } from "@/features/guided-tours/lib/tour-step-icons"
 const navStepOptions = {
 	pointerPadding: 6,
 	pointerRadius: 10,
-	side: "right",
+	/** bottom works for desktop rail and mobile/tablet nav sheets */
+	side: "bottom",
 } as const
 
 export const clientDashboardTour: Tour = {
@@ -68,13 +69,14 @@ export const clientDashboardTour: Tour = {
 				"Chat directly with your notary to ask questions and follow up on documents. Unread messages show a badge on this item.",
 			selector: `#${tourAnchors.sidebarMessages}`,
 		},
-		{
-			...navStepOptions,
-			icon: tourIcon.sparkles,
-			title: "Contract Agent",
-			content:
-				"Get AI-powered help understanding and drafting contracts before you send them for notarization. Ask questions and refine your document in plain language.",
-			selector: `#${tourAnchors.sidebarContractCopilot}`,
-		},
+		// Contract Agent is temporarily disabled on the public branch.
+		// {
+		// 	...navStepOptions,
+		// 	icon: tourIcon.sparkles,
+		// 	title: "Contract Agent",
+		// 	content:
+		// 		"Get AI-powered help understanding and drafting contracts before you send them for notarization. Ask questions and refine your document in plain language.",
+		// 	selector: `#${tourAnchors.sidebarContractCopilot}`,
+		// },
 	],
 }

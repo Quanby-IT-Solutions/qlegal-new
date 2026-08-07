@@ -20,10 +20,10 @@ export function useDocumentReviewRequestsQuery() {
 	return useQuery<DocumentReviewRequest[]>({
 		...api.documentReviewRequest.list.queryOptions({
 			staleTime: 10 * 1000,
-			refetchInterval: 20 * 1000,
 			refetchIntervalInBackground: false,
 			refetchOnWindowFocus: true,
 		}),
+		refetchInterval: query => (query.state.error ? false : 20_000),
 	})
 }
 

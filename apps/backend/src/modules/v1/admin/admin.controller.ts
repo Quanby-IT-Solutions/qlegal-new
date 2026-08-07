@@ -37,6 +37,32 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.listTickets)
+	async listTickets() {
+		return implement(v1.admin.listTickets).handler(async ({ input }) => {
+			return this.service.listTickets(input)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.getTicket)
+	async getTicket() {
+		return implement(v1.admin.getTicket).handler(async ({ input }) => {
+			return this.service.getTicket(input.id)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.updateTicketStatus)
+	async updateTicketStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateTicketStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateTicketStatus(input.id, input.status, actorId)
+		})
+	}
+
 	@Implement(v1.admin.updateUserRole)
 	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {
@@ -111,6 +137,15 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.restoreUser)
+	async restoreUser(@Session() session: UserSession) {
+		return implement(v1.admin.restoreUser).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.restoreUser(input.userId, actorId)
+		})
+	}
+
 	@Implement(v1.admin.listUserAudits)
 	async listUserAudits() {
 		return implement(v1.admin.listUserAudits).handler(async ({ input }) => {
@@ -158,6 +193,14 @@ export class AdminController {
 	async listPayments() {
 		return implement(v1.admin.listPayments).handler(async () => {
 			return this.service.listPayments()
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.listTokenTransactions)
+	async listTokenTransactions() {
+		return implement(v1.admin.listTokenTransactions).handler(async ({ input }) => {
+			return this.service.listTokenTransactions(input)
 		})
 	}
 
@@ -211,6 +254,53 @@ export class AdminController {
 			if (scenario === "empty") return []
 			applyCommonScenario(scenario, "Sub-Organizations")
 			return this.service.listSubOrgs()
+		})
+	}
+
+	@Implement(v1.admin.doconchainParentOrg)
+	async doconchainParentOrg(@Req() req: Request) {
+		return implement(v1.admin.doconchainParentOrg).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") {
+				return { organization: null, credits: null, error: null }
+			}
+			applyCommonScenario(scenario, "DocOnChain parent organization")
+			return this.service.getDoconchainParentOrg()
+		})
+	}
+
+	@Implement(v1.admin.listDoconchainSubOrgs)
+	async listDoconchainSubOrgs(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgs).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organizations")
+			return this.service.listDoconchainSubOrgs()
+		})
+	}
+
+	@Implement(v1.admin.listDoconchainSubOrgTypes)
+	async listDoconchainSubOrgTypes(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgTypes).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organization types")
+			return this.service.listDoconchainSubOrgTypes()
+		})
+	}
+
+	@Implement(v1.admin.createDoconchainSubOrg)
+	async createDoconchainSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.createDoconchainSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.createDoconchainSubOrg(input, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to create DocOnChain sub-organization"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
 		})
 	}
 

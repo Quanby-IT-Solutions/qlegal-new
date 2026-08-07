@@ -9,10 +9,16 @@ export function extractTlpeTransactionIdFromCheckoutUrl(
 		const fromQuery =
 			parsed.searchParams.get("id")?.trim() ||
 			parsed.searchParams.get("transaction_id")?.trim() ||
-			parsed.searchParams.get("transactionId")?.trim()
+			parsed.searchParams.get("transactionId")?.trim() ||
+			parsed.searchParams.get("txnid")?.trim() ||
+			parsed.searchParams.get("payment_reference")?.trim() ||
+			parsed.searchParams.get("paymentReference")?.trim()
 		if (fromQuery) return fromQuery
 
-		const pathMatch = parsed.pathname.match(/\/transaction\/([^/]+)/i)
+		const pathMatch =
+			parsed.pathname.match(/\/transaction\/([^/]+)/i) ||
+			parsed.pathname.match(/\/checkout\/([^/]+)/i) ||
+			parsed.pathname.match(/\/pay\/([^/]+)/i)
 		return pathMatch?.[1]?.trim() || null
 	} catch {
 		return null

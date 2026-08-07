@@ -9,6 +9,8 @@ import { z } from "zod"
 import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
+import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
+
 /**
  * Type-safe environment variable validation for Auth package
  *
@@ -77,6 +79,71 @@ function resolveGoogleOAuthCredentials(): { clientId: string; clientSecret: stri
 	if (!clientId.endsWith(".apps.googleusercontent.com")) return null
 
 	return { clientId, clientSecret }
+}
+
+export type AuthUserCreatedPayload = {
+	id: string
+	email: string
+	name: string
+}
+
+export type AuthLifecycleHandlers = {
+	/**
+	 * @deprecated Prefer {@link AuthLifecycleHandlers.onAuthenticatedAccess}.
+	 * Kept so older backends that still register create-time side effects keep compiling.
+	 */
+	onUserCreated?: (user: AuthUserCreatedPayload) => void | Promise<void>
+	/**
+	 * Fired once the user has a fully usable session: after MFA OTP success, or
+	 * immediately on sign-in/sign-up when email MFA is disabled for that user.
+	 * Use for welcome email / first-login side effects (must be idempotent).
+	 */
+	onAuthenticatedAccess?: (user: AuthUserCreatedPayload) => void | Promise<void>
+}
+
+let authLifecycleHandlers: AuthLifecycleHandlers = {}
+
+/**
+ * Register side-effects for auth lifecycle events (e.g. welcome email from the backend).
+ * Handlers must not throw into Better Auth — callers should catch internally.
+ */
+export function setAuthLifecycleHandlers(handlers: AuthLifecycleHandlers): void {
+	authLifecycleHandlers = { ...handlers }
+}
+
+export function clearAuthLifecycleHandlers(): void {
+	authLifecycleHandlers = {}
+}
+
+async function loadAuthUserPayload(userId: string): Promise<AuthUserCreatedPayload | null> {
+	const db = createDBClient()
+	const [row] = await db
+		.select({ id: users.id, email: users.email, name: users.name })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	if (!row) return null
+	return {
+		id: row.id,
+		email: row.email,
+		name: row.name?.trim() || "",
+	}
+}
+
+/**
+ * Notify when the user has completed auth (MFA verified or MFA not required).
+ * Safe to call on every login — handlers should be idempotent (e.g. one-shot welcome).
+ */
+export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
+	const handler = authLifecycleHandlers.onAuthenticatedAccess
+	if (!handler) return
+	const user = await loadAuthUserPayload(userId)
+	if (!user) return
+	try {
+		await handler(user)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
 }
 
 function oauthStateCleanupPlugin() {
@@ -155,23 +222,33 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						},
 					}),
 					after: async user => {
-						if (user.emailVerified) return
-						await db
-							.update(users)
-							.set({ emailVerified: true, updatedAt: new Date() })
-							.where(eq(users.id, user.id))
+						if (!user.emailVerified) {
+							await db
+								.update(users)
+								.set({ emailVerified: true, updatedAt: new Date() })
+								.where(eq(users.id, user.id))
+						}
 					},
 				},
 			},
 			session: {
 				create: {
 					after: async (session, context) => {
+						// Only sign-in / sign-up / OAuth callback sessions.
 						if (!isMfaRequiredAuthPath(context?.path)) return
-						const now = new Date()
-						await db
-							.update(sessions)
-							.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
-							.where(eq(sessions.id, session.id))
+
+						if (await isEmailMfaRequiredForUser(session.userId)) {
+							const now = new Date()
+							await db
+								.update(sessions)
+								.set({ mfaRequiredAt: now, mfaVerifiedAt: null, updatedAt: now })
+								.where(eq(sessions.id, session.id))
+							// Welcome waits until MFA OTP succeeds (see EmailMfaService.verifyOtp).
+							return
+						}
+
+						// MFA disabled for this user — session is fully usable now.
+						void notifyAuthenticatedAccess(session.userId)
 					},
 				},
 			},
@@ -190,6 +267,12 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		session: {
+			/** Total session lifetime; extended on use after `updateAge`. */
+			expiresIn: 60 * 60 * 24 * 7,
+			/** Sliding refresh cadence (Better Auth session refresh — not a JWT refresh token). */
+			updateAge: 60 * 60 * 24,
+		},
 		advanced: {
 			useSecureCookies,
 			// IMPORTANT: our app calls non-auth API routes (e.g. /api/v1/email/*).

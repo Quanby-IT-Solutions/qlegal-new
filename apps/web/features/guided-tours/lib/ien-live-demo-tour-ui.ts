@@ -41,7 +41,7 @@ export function shouldShowEnpSendQuoteDialog(
 	if (isEnpSendQuoteOpen()) return true
 
 	const onEnpTour = isEnpLiveTourActive(currentTour, isNextStepVisible)
-	return onEnpTour && currentStep >= 5 && currentStep <= 9
+	return onEnpTour && currentStep >= 5 && currentStep <= 8
 }
 
 export function shouldShowPrincipalReviewQuoteDialog(
@@ -52,7 +52,7 @@ export function shouldShowPrincipalReviewQuoteDialog(
 	if (isPrincipalReviewQuoteOpen()) return true
 
 	const onPrincipalTour = isPrincipalQuoteTourActive(currentTour, isNextStepVisible)
-	return onPrincipalTour && currentStep >= 4 && currentStep <= 5
+	return onPrincipalTour && currentStep === 4
 }
 
 export function shouldShowPrincipalPaymentDialog(
@@ -63,5 +63,5 @@ export function shouldShowPrincipalPaymentDialog(
 	if (isPrincipalPaymentOpen()) return true
 
 	const onPrincipalTour = isPrincipalQuoteTourActive(currentTour, isNextStepVisible)
-	return onPrincipalTour && currentStep >= 6 && currentStep <= 7
+	return onPrincipalTour && currentStep >= 5 && currentStep <= 6
 }

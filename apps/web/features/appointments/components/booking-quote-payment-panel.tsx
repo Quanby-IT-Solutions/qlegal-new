@@ -129,7 +129,7 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 	}, [appointmentId, queryClient, selectedBrandLabel, statusQ])
 
-	useRefetchOnPaymentReturn(() => void statusQ.refetch(), enabled && !paid)
+	useRefetchOnPaymentReturn(() => void refetchStatus(), enabled && !paid)
 
 	React.useEffect(() => {
 		if (!enabled || paid) return
@@ -157,6 +157,15 @@ export function BookingQuotePaymentPanel({
 		if (paidNotifiedRef.current) return
 		paidNotifiedRef.current = true
 		onPaid?.()
+		if (status) {
+			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, {
+				...status,
+				paid: true,
+				outstandingCancellationFeePhp: undefined,
+				outstandingCancellationFeeCount: undefined,
+				amountDuePhp: 0,
+			})
+		}
 		void queryClient.invalidateQueries({
 			predicate: q => JSON.stringify(q.queryKey).includes("getBookingQuotePaymentStatus"),
 		})
@@ -167,7 +176,7 @@ export function BookingQuotePaymentPanel({
 		void queryClient.invalidateQueries({
 			queryKey: api.documentReviewRequest.list.key(),
 		})
-	}, [appointmentId, onPaid, paid, queryClient])
+	}, [appointmentId, onPaid, paid, queryClient, status])
 
 	const selectedBrand = React.useMemo(
 		() => brands?.find(brand => brand.label === selectedBrandLabel) ?? null,
@@ -239,16 +248,16 @@ export function BookingQuotePaymentPanel({
 		applyWallet.mutate(appointmentId, {
 			onSuccess: result => {
 				if (result?.fullyCovered || result?.remainingDuePhp === 0) {
-					toast.success("QLegal Wallet applied — your booking is confirmed")
+					toast.success("Quanby Legal Wallet applied — your booking is confirmed")
 					onPaid?.()
 				} else {
 					toast.success(
-						`Applied ₱${Number(result?.appliedPhp ?? 0).toLocaleString("en-PH")} from QLegal Wallet — pay the remaining difference`
+						`Applied ₱${Number(result?.appliedPhp ?? 0).toLocaleString("en-PH")} from Quanby Legal Wallet — pay the remaining difference`
 					)
 				}
 			},
 			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not apply QLegal Wallet balance"))
+				toast.error(getOrpcMutationErrorMessage(err, "Could not apply Quanby Legal Wallet balance"))
 			},
 		})
 	}
@@ -262,7 +271,9 @@ export function BookingQuotePaymentPanel({
 				)
 			},
 			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not remove QLegal Wallet balance"))
+				toast.error(
+					getOrpcMutationErrorMessage(err, "Could not remove Quanby Legal Wallet balance")
+				)
 			},
 		})
 	}
@@ -318,11 +329,13 @@ export function BookingQuotePaymentPanel({
 			{showAppliedWallet ? (
 				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet applied</AlertTitle>
+					<AlertTitle className="text-sky-900 dark:text-sky-100">
+						Quanby Legal Wallet applied
+					</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							₱{walletAppliedPhp.toLocaleString("en-PH")} from your QLegal Wallet is applied. Pay
-							the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
+							₱{walletAppliedPhp.toLocaleString("en-PH")} from your Quanby Legal Wallet is applied.
+							Pay the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
 						</p>
 						<Button
 							type="button"
@@ -339,10 +352,10 @@ export function BookingQuotePaymentPanel({
 			) : showWalletOffer ? (
 				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">QLegal Wallet</AlertTitle>
+					<AlertTitle className="text-sky-900 dark:text-sky-100">Quanby Legal Wallet</AlertTitle>
 					<AlertDescription className="space-y-3">
 						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} in your QLegal Wallet.
+							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} in your Quanby Legal Wallet.
 							{creditCoversQuote
 								? " Apply it to cover this quote with no new checkout."
 								: creditPartial
@@ -371,6 +384,24 @@ export function BookingQuotePaymentPanel({
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
+					{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							+ ₱{Number(status.outstandingCancellationFeePhp).toLocaleString("en-PH")} prior
+							cancellation
+							{(status.outstandingCancellationFeeCount ?? 0) > 1
+								? ` fees (${status.outstandingCancellationFeeCount})`
+								: " fee"}{" "}
+							— added to this quote (no MDR/VAT on this line).
+						</p>
+					) : null}
+					{totalFeePhp > 0 ? (
+						<p className="text-foreground text-sm font-medium">
+							Total due: ₱{amountDuePhp.toLocaleString("en-PH")}
+							{walletAppliedPhp > 0
+								? ` (₱${totalFeePhp.toLocaleString("en-PH")} − ₱${walletAppliedPhp.toLocaleString("en-PH")} wallet)`
+								: ""}
+						</p>
+					) : null}
 				</div>
 			) : null}
 

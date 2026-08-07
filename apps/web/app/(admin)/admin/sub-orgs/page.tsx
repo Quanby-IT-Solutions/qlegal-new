@@ -12,7 +12,7 @@ export default function AdminSubOrgsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Sub-Organizations"
-				description="Manage affiliated organizations and their members."
+				description="Manage DocOnChain sub-organizations under the parent organization."
 			/>
 			<AdminSubOrgsContent />
 		</div>

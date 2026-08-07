@@ -3,6 +3,8 @@
 import * as React from "react"
 
 import { cn } from "@/core/lib/utils"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useLegalTemplateFormsQuery } from "@/features/legal-templates/api/legal-templates.hooks"
 import { AffidavitOfDesistanceEditor } from "@/features/legal-templates/components/affidavit-of-desistance-editor"
 import { AffidavitOfDiscrepancyEditor } from "@/features/legal-templates/components/affidavit-of-discrepancy-editor"
 import { AffidavitOfLossEditor } from "@/features/legal-templates/components/affidavit-of-loss-editor"
@@ -12,8 +14,10 @@ import { AffidavitOfUndertakingWithMinorEditor } from "@/features/legal-template
 import { ContractOfLeaseEditor } from "@/features/legal-templates/components/contract-of-lease-editor"
 import { ContractOfServicesEditor } from "@/features/legal-templates/components/contract-of-services-editor"
 import { CopyCertificationEditor } from "@/features/legal-templates/components/copy-certification-editor"
+import { CustomTemplateCard } from "@/features/legal-templates/components/custom-template-card"
 import { DeedOfAbsoluteSaleEditor } from "@/features/legal-templates/components/deed-of-absolute-sale-editor"
 import { DeedOfDonationEditor } from "@/features/legal-templates/components/deed-of-donation-editor"
+import { EnpTemplateManager } from "@/features/legal-templates/components/enp-template-manager"
 import { GsisBoardOfTrusteesPetitionEditor } from "@/features/legal-templates/components/gsis-board-of-trustees-petition-editor"
 import { JudicialAffidavitEditor } from "@/features/legal-templates/components/judicial-affidavit-editor"
 import { OmnibusSwornStatementEditor } from "@/features/legal-templates/components/omnibus-sworn-statement-editor"
@@ -35,6 +39,21 @@ const AFFIDAVIT_TEMPLATE_IDS: TemplateId[] = [
 	"affidavit-of-undertaking-psa-birth-marriage-certificate",
 	"affidavit-of-desistance",
 ]
+
+type LegalTemplateForm = {
+	id: string
+	templateId?: TemplateId
+	source: "default" | "enp_upload" | "custom"
+	title: string
+	description?: string | null
+	fileName: string
+	contentType: string
+	sizeBytes: number
+	upload?: {
+		id: string
+	}
+	updatedAt: string
+}
 
 // ── SVG icon for document templates ──────────────────────────────────────────
 function TemplateIcon({ className }: { className?: string }) {
@@ -59,12 +78,12 @@ function TemplateIcon({ className }: { className?: string }) {
 function TemplateCard({
 	title,
 	description,
-	badge,
+	sourceLabel,
 	onClick,
 }: {
 	title: string
 	description: string
-	badge?: string
+	sourceLabel: "Default" | "My template"
 	onClick: () => void
 }) {
 	return (
@@ -81,11 +100,16 @@ function TemplateCard({
 				<div className="bg-primary/10 text-primary group-hover:bg-primary/15 flex size-12 items-center justify-center rounded-lg transition-colors">
 					<TemplateIcon className="size-6" />
 				</div>
-				{badge && (
-					<span className="bg-muted text-muted-foreground shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium">
-						{badge}
-					</span>
-				)}
+				<span
+					className={cn(
+						"shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium",
+						sourceLabel === "My template"
+							? "bg-primary/10 text-primary"
+							: "bg-muted text-muted-foreground"
+					)}
+				>
+					{sourceLabel}
+				</span>
 			</div>
 			<div>
 				<div className="mb-1.5 text-sm leading-snug font-semibold">{title}</div>
@@ -114,14 +138,33 @@ function TemplateCard({
 // ── Hub ───────────────────────────────────────────────────────────────────────
 export function LegalTemplatesHub() {
 	const [activeTemplate, setActiveTemplate] = React.useState<TemplateId | null>(null)
+	const profileQuery = useAuthProfileMeQuery()
+	const formsQuery = useLegalTemplateFormsQuery()
 	const affidavitTemplates = LEGAL_TEMPLATES.filter(template =>
 		AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
 	const otherTemplates = LEGAL_TEMPLATES.filter(
 		template => !AFFIDAVIT_TEMPLATE_IDS.includes(template.id)
 	)
+	const isEnp = profileQuery.data?.role === "enp"
+	const legalTemplateForms = (formsQuery.data ?? []) as LegalTemplateForm[]
+	const enpUploadedTemplateIds = React.useMemo(
+		() =>
+			new Set(
+				legalTemplateForms
+					.filter(form => form.source === "enp_upload" && form.templateId)
+					.map(form => form.templateId!)
+			),
+		[legalTemplateForms]
+	)
+	const customTemplates = React.useMemo(
+		() => legalTemplateForms.filter(form => form.source === "custom" && form.upload?.id),
+		[legalTemplateForms]
+	)
 
 	const handleBack = () => setActiveTemplate(null)
+	const getBuiltInSourceLabel = (templateId: TemplateId) =>
+		enpUploadedTemplateIds.has(templateId) ? "My template" : "Default"
 
 	if (activeTemplate === "affidavit-of-loss") {
 		return <AffidavitOfLossEditor onBack={handleBack} />
@@ -205,6 +248,8 @@ export function LegalTemplatesHub() {
 
 	return (
 		<div className="space-y-6">
+			{isEnp ? <EnpTemplateManager /> : null}
+
 			{/* Page header */}
 			<div>
 				<h1 className="text-xl font-semibold tracking-tight">Legal Document Templates</h1>
@@ -229,7 +274,7 @@ export function LegalTemplatesHub() {
 							key={template.id}
 							title={template.title}
 							description={template.description}
-							badge="Affidavit"
+							sourceLabel={getBuiltInSourceLabel(template.id)}
 							onClick={() => setActiveTemplate(template.id)}
 						/>
 					))}
@@ -252,11 +297,39 @@ export function LegalTemplatesHub() {
 							key={template.id}
 							title={template.title}
 							description={template.description}
+							sourceLabel={getBuiltInSourceLabel(template.id)}
 							onClick={() => setActiveTemplate(template.id)}
 						/>
 					))}
 				</div>
 			</div>
+
+			{isEnp && customTemplates.length > 0 ? (
+				<div className="space-y-3">
+					<div className="flex items-center gap-2">
+						<h2 className="text-muted-foreground text-sm font-semibold tracking-wide uppercase">
+							Custom Private Forms
+						</h2>
+						<span className="bg-muted text-muted-foreground rounded-full px-2 py-0.5 text-[10px] font-medium">
+							{customTemplates.length}
+						</span>
+					</div>
+					<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+						{customTemplates.map(template => (
+							<CustomTemplateCard
+								key={template.id}
+								uploadId={template.upload!.id}
+								title={template.title}
+								description={template.description}
+								fileName={template.fileName}
+								contentType={template.contentType}
+								sizeBytes={template.sizeBytes}
+								updatedAt={template.updatedAt}
+							/>
+						))}
+					</div>
+				</div>
+			) : null}
 
 			{/* Info note */}
 			<div className="bg-muted/30 text-muted-foreground rounded-lg border border-dashed p-4 text-xs">

@@ -2,11 +2,16 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import Link from "next/link"
 
 import type { Appointment, LobbyCheckResult, UserProfile } from "@repo/contracts"
 
+import { buttonVariants } from "@/core/components/ui/button"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
-import { useLobbyCheckQuery } from "@/features/appointments/api/session-guest.hooks"
+import {
+	lobbyCheckErrorMessage,
+	useLobbyCheckQuery,
+} from "@/features/appointments/api/session-guest.hooks"
 import {
 	RenSessionAttestationPanel,
 	useRenLobbyAttestationState,
@@ -52,17 +57,19 @@ export function GuestMeetingPrejoinChecks({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const ok = lobbyOk(lobbyQ.data)
-	const [localLivenessOk, setLocalLivenessOk] = React.useState(false)
 	const [localKycOk, setLocalKycOk] = React.useState(false)
+	/** Only true after LobbyHypervergeLivenessCheck reports verified for this visit. */
+	const [livenessOk, setLivenessOk] = React.useState(false)
+
+	const partyRole =
+		ok?.participantRole === "enp" || ok?.participantRole === "client" ? ok.participantRole : null
 
 	const intendedRole = ok?.guestIntendedRole
 	// Guest invites often omit/default intended role; treat unknown as witness so the
-	// lobby statement matches typical witness email invites. Signing role may still be
-	// assigned later — lobby ack is participant-scoped and skips the meeting re-prompt.
+	// lobby statement matches typical witness email invites.
 	const attestationRole = intendedRole === "principal" ? "principal" : "witness"
 	const witnessInvite = intendedRole !== "principal"
 	const kycComplete = ok?.guestKycComplete === true || localKycOk
-	const livenessComplete = ok?.guestLivenessComplete === true || localLivenessOk
 
 	const attestationNeeded = Boolean(
 		apt &&
@@ -82,15 +89,53 @@ export function GuestMeetingPrejoinChecks({
 
 	React.useEffect(() => {
 		if (ok?.guestKycComplete) setLocalKycOk(true)
-		if (ok?.guestLivenessComplete) setLocalLivenessOk(true)
-	}, [ok?.guestKycComplete, ok?.guestLivenessComplete])
+	}, [ok?.guestKycComplete])
 
 	React.useEffect(() => {
-		onAllStepsReady(kycComplete && livenessComplete && geoOk && attestationOk)
-	}, [attestationOk, kycComplete, geoOk, livenessComplete, onAllStepsReady])
+		// Parties must not complete the guest-signer pipeline.
+		if (partyRole) {
+			onAllStepsReady(false)
+			return
+		}
+		onAllStepsReady(kycComplete && livenessOk && geoOk && attestationOk)
+	}, [attestationOk, geoOk, kycComplete, livenessOk, onAllStepsReady, partyRole])
 
 	if (lobbyQ.isLoading || profileQ.isLoading || aptQ.isLoading) {
 		return <p className="text-muted-foreground text-sm">Loading session checks…</p>
+	}
+
+	if (partyRole) {
+		const lobbyHref = `/appointments/${appointmentId}/lobby` as Route
+		return (
+			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
+				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
+				<p className="text-sm leading-relaxed">
+					This guest invite link is only for outside witnesses and other non-party participants. You
+					are already the {partyRole === "enp" ? "notary" : "client"} on this appointment — join
+					from your session lobby instead.
+				</p>
+				<Link href={lobbyHref} className={buttonVariants()}>
+					Open session lobby
+				</Link>
+				{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}
+			</div>
+		)
+	}
+
+	const lobbyErr = lobbyCheckErrorMessage(lobbyQ.data)
+	const blockingLobby =
+		lobbyQ.data &&
+		lobbyQ.data.kind !== "ok" &&
+		lobbyQ.data.kind !== "identity_required" &&
+		lobbyQ.data.kind !== "unauthenticated"
+
+	if (blockingLobby && lobbyErr) {
+		return (
+			<div className="mx-auto max-w-lg space-y-4 px-4 py-8">
+				<h1 className="text-lg font-semibold tracking-tight">Join live session</h1>
+				<p className="text-destructive text-sm">{lobbyErr}</p>
+			</div>
+		)
 	}
 
 	if (!witnessInvite && !kycComplete && profile) {
@@ -127,18 +172,19 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			{kycComplete && !livenessComplete ? (
+			{/* Always show liveness after KYC — do not skip the card when a prior pass exists. */}
+			{kycComplete ? (
 				<LobbyHypervergeLivenessCheck
 					appointmentId={appointmentId}
 					guestInviteToken={guestInviteToken}
 					onVerifiedChange={verified => {
-						setLocalLivenessOk(verified)
+						setLivenessOk(verified)
 						if (verified) refreshLobby()
 					}}
 				/>
 			) : null}
 
-			{kycComplete && livenessComplete && attestationNeeded && apt ? (
+			{kycComplete && livenessOk && attestationNeeded && apt ? (
 				<RenSessionAttestationPanel
 					appointmentId={appointmentId}
 					role={attestationRole}
@@ -151,7 +197,7 @@ export function GuestMeetingPrejoinChecks({
 				/>
 			) : null}
 
-			{kycComplete && livenessComplete && attestationOk ? (
+			{kycComplete && livenessOk && attestationOk ? (
 				<LobbyLocationBlocker
 					appointmentId={appointmentId}
 					role="guest_signer"
@@ -161,6 +207,9 @@ export function GuestMeetingPrejoinChecks({
 			) : null}
 
 			{errorMessage ? <p className="text-destructive text-sm">{errorMessage}</p> : null}
+			{!errorMessage && lobbyQ.data?.kind === "identity_required" && !kycComplete ? (
+				<p className="text-muted-foreground text-sm">{lobbyErr}</p>
+			) : null}
 
 			{intendedRole === "witness" ? (
 				<p className="text-muted-foreground text-xs">

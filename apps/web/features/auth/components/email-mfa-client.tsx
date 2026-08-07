@@ -145,7 +145,7 @@ export function EmailMfaClient() {
 				title={
 					<>
 						Multi‑factor{" "}
-						<span className="bg-gradient-to-r from-[var(--primary)] via-[var(--accent)] to-[var(--secondary)] bg-clip-text text-transparent">
+						<span className="bg-linear-to-r from-[#021a4a] to-[#0346b4] bg-clip-text text-transparent dark:from-[#5b8dff] dark:to-white">
 							authentication
 						</span>
 					</>
@@ -189,7 +189,7 @@ export function EmailMfaClient() {
 						e.preventDefault()
 						void handleSignOut()
 					}}
-					className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[var(--primary)] hover:underline"
+					className="font-semibold text-[var(--foreground)] underline-offset-4 transition-colors hover:text-[#0346b4] hover:underline dark:hover:text-[#5b8dff]"
 				>
 					Sign out
 				</Link>

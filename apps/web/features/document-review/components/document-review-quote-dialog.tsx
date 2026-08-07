@@ -17,7 +17,6 @@ import {
 import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { cn } from "@/core/lib/utils"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentDialog } from "@/features/appointments/components/booking-quote-payment-dialog"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
@@ -27,13 +26,6 @@ import {
 	useDeclineDocumentReviewQuoteMutation,
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
-import { formatSlotIso } from "../lib/constants"
-
-const QUOTE_SLOT_STORAGE_PREFIX = "qlegal:doc-review-quote-slot:"
-
-function quoteSlotStorageKey(reviewId: string) {
-	return `${QUOTE_SLOT_STORAGE_PREFIX}${reviewId}`
-}
 
 interface DocumentReviewQuoteDialogProps {
 	request: DocumentReviewRequest | null
@@ -72,7 +64,6 @@ export function DocumentReviewQuoteDialog({
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
-	const [selectedSlot, setSelectedSlot] = React.useState("")
 	const openPaymentInitiallyHandledRef = React.useRef(false)
 
 	const aptQ = useAppointmentQuery(paymentOpen ? (quoteAppointmentId ?? undefined) : undefined)
@@ -81,14 +72,6 @@ export function DocumentReviewQuoteDialog({
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
 	const isRen = request?.sessionMode === "remote"
-	const scheduleLabel = isRen ? "meeting" : "visit"
-
-	const offeredSlots = React.useMemo(() => {
-		if (!request) return []
-		if (request.quoteProposedSlots.length > 0) return request.quoteProposedSlots
-		if (request.quoteScheduledAt) return [request.quoteScheduledAt]
-		return []
-	}, [request])
 
 	React.useEffect(() => {
 		if (!open) {
@@ -97,25 +80,10 @@ export function DocumentReviewQuoteDialog({
 			setPaymentOpen(false)
 			setQuoteAppointmentId(null)
 			setPaymentAppointment(null)
-			setSelectedSlot("")
 			openPaymentInitiallyHandledRef.current = false
 			return
 		}
-		if (request?.id) {
-			const stored = sessionStorage.getItem(quoteSlotStorageKey(request.id))
-			if (stored) {
-				setSelectedSlot(stored)
-			}
-		}
-		if (offeredSlots.length === 1) {
-			setSelectedSlot(prev => prev || offeredSlots[0] || "")
-		}
-	}, [open, offeredSlots, request?.id])
-
-	React.useEffect(() => {
-		if (!request?.id || !selectedSlot.trim()) return
-		sessionStorage.setItem(quoteSlotStorageKey(request.id), selectedSlot)
-	}, [request?.id, selectedSlot])
+	}, [open])
 
 	React.useEffect(() => {
 		if (!open || !openPaymentInitially || !request || !feeRequired) return
@@ -124,14 +92,7 @@ export function DocumentReviewQuoteDialog({
 		let cancelled = false
 		void (async () => {
 			try {
-				const stored =
-					(request.id ? sessionStorage.getItem(quoteSlotStorageKey(request.id)) : null) ?? ""
-				const slot =
-					stored.trim() ||
-					selectedSlot.trim() ||
-					(offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
-
-				if (request.quoteAppointmentId && !slot) {
+				if (request.quoteAppointmentId) {
 					if (!cancelled) {
 						setQuoteAppointmentId(request.quoteAppointmentId)
 						setPaymentOpen(true)
@@ -139,10 +100,7 @@ export function DocumentReviewQuoteDialog({
 					return
 				}
 
-				const result = await ensureQuoteAppointment.mutateAsync({
-					id: request.id,
-					...(slot ? { selectedSlot: slot } : {}),
-				})
+				const result = await ensureQuoteAppointment.mutateAsync({ id: request.id })
 				if (!cancelled) {
 					setQuoteAppointmentId(result.appointmentId)
 					setPaymentOpen(true)
@@ -161,8 +119,6 @@ export function DocumentReviewQuoteDialog({
 		request?.quoteAppointmentId,
 		feeRequired,
 		ensureQuoteAppointment,
-		offeredSlots,
-		selectedSlot,
 	])
 
 	React.useEffect(() => {
@@ -180,34 +136,10 @@ export function DocumentReviewQuoteDialog({
 		})
 	}, [aptQ.data])
 
-	const buildAcceptInput = React.useCallback(() => {
-		if (!request) return null
-		const slot =
-			selectedSlot.trim() || (offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
-		return {
-			id: request.id,
-			...(slot ? { selectedSlot: slot } : {}),
-		}
-	}, [request, selectedSlot, offeredSlots])
-
-	const validateSlotBeforeAccept = React.useCallback((): boolean => {
-		if (offeredSlots.length > 0 && !selectedSlot) {
-			toast.error("Choose one of the proposed times before accepting")
-			return false
-		}
-		return true
-	}, [offeredSlots, selectedSlot])
-
 	async function handlePayNow() {
 		if (!request) return
-		if (!validateSlotBeforeAccept()) return
 		try {
-			const slot =
-				selectedSlot.trim() || (offeredSlots.length === 1 ? (offeredSlots[0]?.trim() ?? "") : "")
-			const result = await ensureQuoteAppointment.mutateAsync({
-				id: request.id,
-				...(slot ? { selectedSlot: slot } : {}),
-			})
+			const result = await ensureQuoteAppointment.mutateAsync({ id: request.id })
 			setQuoteAppointmentId(result.appointmentId)
 			if (result.reviewRequest) {
 				setPaymentAppointment(null)
@@ -220,23 +152,23 @@ export function DocumentReviewQuoteDialog({
 
 	function handleAcceptZeroFee() {
 		if (!request || acceptQuote.isPending) return
-		if (!validateSlotBeforeAccept()) return
-		const input = buildAcceptInput()
-		if (!input) return
-		acceptQuote.mutate(input, {
-			onSuccess: () => {
-				toast.success(
-					isRen
-						? "Quote accepted — your REN meeting is scheduled"
-						: "Quote accepted — visit your notary for in-person signing"
-				)
-				onOpenChange(false)
-				onResponded?.()
-			},
-			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
-			},
-		})
+		acceptQuote.mutate(
+			{ id: request.id },
+			{
+				onSuccess: () => {
+					toast.success(
+						isRen
+							? "Quote accepted — your REN meeting is ready"
+							: "Quote accepted — visit your notary for in-person signing"
+					)
+					onOpenChange(false)
+					onResponded?.()
+				},
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
+				},
+			}
+		)
 	}
 
 	const acceptInFlightRef = React.useRef(false)
@@ -246,45 +178,35 @@ export function DocumentReviewQuoteDialog({
 		if (request.status === "approved") {
 			toast.success(
 				isRen
-					? "Quote accepted — your REN meeting is scheduled"
-					: "Quote accepted — visit your notary for in-person signing"
+					? "Payment confirmed — your REN meeting is ready"
+					: "Payment confirmed — visit your notary for in-person signing"
 			)
 			onOpenChange(false)
 			onResponded?.()
 			return
 		}
-		if (!validateSlotBeforeAccept()) return
-		const input = buildAcceptInput()
-		if (!input) return
-		const acceptPayload = { ...input, paymentMethod: "online" as const }
 		acceptInFlightRef.current = true
-		acceptQuote.mutate(acceptPayload, {
-			onSuccess: () => {
-				if (request.id) sessionStorage.removeItem(quoteSlotStorageKey(request.id))
-				toast.success(
-					isRen
-						? "Quote accepted — your REN meeting is scheduled"
-						: "Quote accepted — visit your notary for in-person signing"
-				)
-				onOpenChange(false)
-				onResponded?.()
-			},
-			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
-			},
-			onSettled: () => {
-				acceptInFlightRef.current = false
-			},
-		})
-	}, [
-		acceptQuote,
-		buildAcceptInput,
-		isRen,
-		onOpenChange,
-		onResponded,
-		request,
-		validateSlotBeforeAccept,
-	])
+		acceptQuote.mutate(
+			{ id: request.id, paymentMethod: "online" },
+			{
+				onSuccess: () => {
+					toast.success(
+						isRen
+							? "Payment confirmed — your REN meeting is ready"
+							: "Payment confirmed — visit your notary for in-person signing"
+					)
+					onOpenChange(false)
+					onResponded?.()
+				},
+				onError: err => {
+					toast.error(getOrpcMutationErrorMessage(err, "Could not accept quote"))
+				},
+				onSettled: () => {
+					acceptInFlightRef.current = false
+				},
+			}
+		)
+	}, [acceptQuote, isRen, onOpenChange, onResponded, request])
 
 	function handleDecline(e: React.FormEvent) {
 		e.preventDefault()
@@ -330,58 +252,24 @@ export function DocumentReviewQuoteDialog({
 						<DialogDescription>
 							{mode === "decline"
 								? "Tell your notary why you are declining this quote."
-								: `Your notary reviewed your document and proposed fees plus ${offeredSlots.length || "optional"} ${scheduleLabel} time${offeredSlots.length === 1 ? "" : "s"}.`}
+								: isRen
+									? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
+									: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
 						</DialogDescription>
 					</DialogHeader>
 
 					{mode === "review" ? (
 						<div className="space-y-4">
-							{offeredSlots.length > 0 ? (
-								<div className="space-y-2">
-									<p className="text-muted-foreground text-xs font-medium">
-										Choose your preferred {scheduleLabel} time
-									</p>
-									<div className="space-y-2">
-										{offeredSlots.map((slot, index) => {
-											const active = selectedSlot === slot
-											return (
-												<button
-													key={slot}
-													type="button"
-													onClick={() => setSelectedSlot(slot)}
-													className={cn(
-														"hover:bg-muted/60 flex w-full items-center gap-3 rounded-lg border p-3 text-left text-sm transition-colors",
-														active && "border-primary bg-primary/5 ring-primary/30 ring-1"
-													)}
-												>
-													<span
-														className={cn(
-															"flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-															active
-																? "border-primary bg-primary text-primary-foreground"
-																: "bg-background text-muted-foreground"
-														)}
-													>
-														{index + 1}
-													</span>
-													<span className="font-medium">{formatSlotIso(slot)}</span>
-												</button>
-											)
-										})}
-									</div>
-								</div>
-							) : (
-								<div className="bg-muted/50 rounded-lg p-3 text-sm">
-									<p className="text-muted-foreground mb-1 text-xs font-medium capitalize">
-										{scheduleLabel} time
-									</p>
-									<p>
-										{isRen
-											? "Your notary will coordinate the session after you pay and confirm."
-											: "Your notary will coordinate the in-person visit after you pay and confirm."}
-									</p>
-								</div>
-							)}
+							<div className="bg-muted/50 rounded-lg p-3 text-sm">
+								<p className="text-muted-foreground mb-1 text-xs font-medium">
+									{isRen ? "Meeting" : "Visit"}
+								</p>
+								<p>
+									{isRen
+										? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
+										: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
+								</p>
+							</div>
 
 							<ul className="space-y-2">
 								{quotedLines.map(line => (
@@ -450,7 +338,7 @@ export function DocumentReviewQuoteDialog({
 									value={declineReason}
 									onChange={e => setDeclineReason(e.target.value)}
 									rows={3}
-									placeholder="e.g. Fee too high, need a different time…"
+									placeholder="e.g. Fee too high, timing no longer works…"
 								/>
 							</div>
 							<DialogFooter>
@@ -475,11 +363,9 @@ export function DocumentReviewQuoteDialog({
 					onAcceptCash={
 						!isRen
 							? () => {
-									if (!request || !validateSlotBeforeAccept()) return
-									const input = buildAcceptInput()
-									if (!input) return
+									if (!request) return
 									acceptQuote.mutate(
-										{ ...input, paymentMethod: "cash" },
+										{ id: request.id, paymentMethod: "cash" },
 										{
 											onSuccess: () => {
 												toast.success("Quote accepted — pay your notary in person at the session")

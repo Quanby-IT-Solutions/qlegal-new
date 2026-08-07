@@ -29,3 +29,14 @@ export async function loadEmailMfaStatus(): Promise<{ mfaVerified: boolean } | n
 		return null
 	}
 }
+
+/**
+ * App-facing session is only valid after email MFA succeeds (when required).
+ * When platform MFA is off, status reports verified immediately.
+ * Better Auth may already have issued a cookie for the MFA step itself.
+ */
+export async function isEmailMfaComplete(): Promise<boolean> {
+	const mfa = await loadEmailMfaStatus()
+	// Fail closed for app session: unknown/unreachable MFA status ≠ signed in.
+	return mfa?.mfaVerified === true
+}

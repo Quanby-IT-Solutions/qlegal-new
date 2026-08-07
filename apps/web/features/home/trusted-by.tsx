@@ -1,51 +1,57 @@
 "use client"
 
-import {
-	Building05Icon,
-	Certificate01Icon,
-	GlobalIcon,
-	LegalDocument01Icon,
-	Shield01Icon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import Image from "next/image"
 
 const partners = [
 	{
-		icon: LegalDocument01Icon,
-		name: "Supreme Court of the Philippines",
-		url: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
+		name: "Gorriceta Africa Cauton & Saavedra",
+		url: "https://gorricetalaw.com/",
+		logo: "/partners/gorriceta-logo-clean.png",
 	},
-	{ icon: Certificate01Icon, name: "DICT National PKI", url: "https://dict.gov.ph/pnpki" },
 	{
-		icon: GlobalIcon,
-		name: "PropTech Consortium PH",
-		url: "https://facebook.com/PropTechConsortiumPH",
+		name: "NotarioPH",
+		url: "https://notario.ph/",
+		logo: "/partners/notarioph-logo-clean.png",
 	},
-	{ icon: Shield01Icon, name: "DOCONCHAIN Group", url: "https://doconchain.com" },
-	{ icon: Building05Icon, name: "Hyperledger Fabric", url: "https://ibm.com/topics/hyperledger" },
 ]
+
+function PartnerCard({ partner }: { partner: (typeof partners)[number] }) {
+	return (
+		<a
+			href={partner.url}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="bg-background hover:border-primary/40 focus-visible:ring-ring flex w-[15.5rem] shrink-0 flex-col items-center justify-center gap-3 rounded-xl border px-4 py-5 shadow-sm transition-colors focus-visible:ring-2 focus-visible:outline-none sm:w-[17rem]"
+		>
+			<span className="relative flex h-24 w-full items-center justify-center overflow-hidden rounded-lg bg-white px-3 py-2">
+				<Image
+					src={partner.logo}
+					alt={`${partner.name} logo`}
+					width={220}
+					height={96}
+					className="max-h-20 w-auto max-w-[92%] object-contain"
+				/>
+			</span>
+			<span className="text-foreground text-center text-sm leading-snug font-medium">
+				{partner.name}
+			</span>
+		</a>
+	)
+}
 
 export function TrustedBy() {
 	return (
 		<section className="bg-muted/20 relative overflow-hidden border-y py-12">
-			<div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
-				<h2 className="text-muted-foreground text-sm font-semibold tracking-wider uppercase">
+			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+				<h2 className="text-muted-foreground text-center text-sm font-semibold tracking-wider uppercase">
 					Aligned with trusted legal and technology standards
 				</h2>
-				<div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-					{partners.map(partner => (
-						<a
-							key={partner.name}
-							href={partner.url}
-							target="_blank"
-							rel="noopener noreferrer"
-							className="bg-background/70 hover:border-primary/40 flex items-center justify-center gap-2 rounded-lg border px-4 py-3 text-sm font-medium shadow-sm transition-colors"
-						>
-							<HugeiconsIcon icon={partner.icon} strokeWidth={2} className="text-primary size-5" />
-							<span>{partner.name}</span>
-						</a>
-					))}
-				</div>
+			</div>
+
+			<div className="mx-auto mt-8 flex max-w-7xl flex-wrap justify-center gap-3 px-4 sm:gap-4 sm:px-6 lg:px-8">
+				{partners.map(partner => (
+					<PartnerCard key={partner.name} partner={partner} />
+				))}
 			</div>
 		</section>
 	)

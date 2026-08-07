@@ -1205,11 +1205,12 @@ export function SessionDocumentsPanel({
 			displayName: p.displayName,
 			email: p.email,
 			role: p.role,
+			intendedSignerRole: p.intendedSignerRole,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(
-		() => participants.find(p => p.role === "enp")?.userId,
-		[participants]
+		() => participants.find(p => p.role === "enp")?.userId ?? appointment?.enpId,
+		[appointment?.enpId, participants]
 	)
 	const currentUserId = profile?.id
 	const currentUserEmail = profile?.email

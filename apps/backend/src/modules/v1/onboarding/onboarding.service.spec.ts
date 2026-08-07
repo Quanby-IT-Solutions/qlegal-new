@@ -76,7 +76,16 @@ describe("OnboardingService", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
 		mockDb = require("@/common/database/database.client").db
-		service = new OnboardingService(hypervergeClient as never, integration as never, {} as never)
+		const tokens = {
+			assertMinimumAvailableTokens: jest.fn(async () => undefined),
+			chargeKycToken: jest.fn(async () => ({ charged: true, availableTokens: 0, tokenDebt: 0 })),
+		}
+		service = new OnboardingService(
+			hypervergeClient as never,
+			integration as never,
+			{} as never,
+			tokens as never
+		)
 	})
 
 	describe("submitStep", () => {
@@ -131,7 +140,7 @@ describe("OnboardingService", () => {
 				sdkVersion: "1.2.3",
 			})
 
-			const valuesFn = jest.fn(() => ({}))
+			const valuesFn = jest.fn(async () => undefined)
 			mockDb.insert.mockReturnValueOnce({ values: valuesFn })
 
 			const out = await service.startHypervergeAttempt("u1", "onboarding")
@@ -145,6 +154,8 @@ describe("OnboardingService", () => {
 					status: "started",
 				})
 			)
+			expect((service as any).tokens.assertMinimumAvailableTokens).toHaveBeenCalledWith("u1", 1)
+			expect((service as any).tokens.chargeKycToken).not.toHaveBeenCalled()
 			expect(out).toEqual({
 				transactionId: "tid-1",
 				sdkToken: "sdk-token",
@@ -152,6 +163,148 @@ describe("OnboardingService", () => {
 				workflowId: "wf-id",
 				sdkVersion: "1.2.3",
 			})
+		})
+	})
+
+	describe("syncHypervergeSdkCallback", () => {
+		function mockProfileSelects() {
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ userId: "u1", subOrgId: "org-1" }],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [undefined],
+					}),
+				}),
+			})
+		}
+
+		it("charges 1 KYC token when identity verification succeeds", async () => {
+			mockProfileSelects()
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								id: "hv-row-1",
+								userId: "u1",
+								hvTransactionId: "tid-1",
+								status: "started",
+								sdkCallbackAt: null,
+								webhookReceivedAt: null,
+								rawResponseJson: { workflowKind: "onboarding" },
+							},
+						],
+					}),
+				}),
+			})
+			mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
+				const tx = {
+					update: () => ({ set: () => ({ where: async () => undefined }) }),
+					select: jest
+						.fn()
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [
+										{
+											userId: "u1",
+											subOrgId: "org-1",
+											identityStatus: "unverified",
+											identityVerifiedAt: null,
+											retakeCount: 0,
+										},
+									],
+								}),
+							}),
+						})
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [undefined],
+								}),
+							}),
+						}),
+					insert: () => ({ values: async () => undefined }),
+				}
+				await fn(tx)
+			})
+
+			const out = await service.syncHypervergeSdkCallback("u1", {
+				transactionId: "tid-1",
+				status: "success",
+			})
+
+			expect(out).toEqual({ ok: true })
+			expect((service as any).tokens.chargeKycToken).toHaveBeenCalledWith({
+				userId: "u1",
+				hypervergeTransactionId: "hv-row-1",
+			})
+		})
+
+		it("does not charge when identity verification fails", async () => {
+			mockProfileSelects()
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								id: "hv-row-1",
+								userId: "u1",
+								hvTransactionId: "tid-1",
+								status: "started",
+								sdkCallbackAt: null,
+								webhookReceivedAt: null,
+								rawResponseJson: { workflowKind: "onboarding" },
+							},
+						],
+					}),
+				}),
+			})
+			mockDb.transaction.mockImplementation(async (fn: (tx: unknown) => Promise<void>) => {
+				const tx = {
+					update: () => ({ set: () => ({ where: async () => undefined }) }),
+					select: jest
+						.fn()
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [
+										{
+											userId: "u1",
+											subOrgId: "org-1",
+											identityStatus: "unverified",
+											identityVerifiedAt: null,
+											retakeCount: 0,
+										},
+									],
+								}),
+							}),
+						})
+						.mockReturnValueOnce({
+							from: () => ({
+								where: () => ({
+									limit: async () => [undefined],
+								}),
+							}),
+						}),
+					insert: () => ({ values: async () => undefined }),
+				}
+				await fn(tx)
+			})
+
+			const out = await service.syncHypervergeSdkCallback("u1", {
+				transactionId: "tid-1",
+				status: "fail",
+			})
+
+			expect(out).toEqual({ ok: true })
+			expect((service as any).tokens.chargeKycToken).not.toHaveBeenCalled()
 		})
 	})
 })

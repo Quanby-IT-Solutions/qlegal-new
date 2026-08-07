@@ -59,6 +59,8 @@ function isMaintenanceBypass(pathname: string): boolean {
 }
 
 const MAINTENANCE_STATUS_TTL_MS = 15_000
+/** Keep this short — proxy runs on every navigation and a slow Nest round-trip freezes pages. */
+const MAINTENANCE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 400 : 1500
 let maintenanceStatusCache: { enabled: boolean; at: number } | null = null
 
 async function isDbMaintenanceOn(): Promise<boolean> {
@@ -72,7 +74,7 @@ async function isDbMaintenanceOn(): Promise<boolean> {
 		const res = await fetch(`${base}/${version}/maintenance/status`, {
 			headers: { accept: "application/json" },
 			cache: "no-store",
-			signal: AbortSignal.timeout(3000),
+			signal: AbortSignal.timeout(MAINTENANCE_FETCH_TIMEOUT_MS),
 		})
 		if (!res.ok) {
 			// Fail open — never lock the site on a transient API error.
@@ -128,7 +130,7 @@ export async function proxy(req: NextRequest) {
 		const res = await fetch(url, {
 			headers: cookie ? { cookie } : undefined,
 			cache: "no-store",
-			signal: AbortSignal.timeout(3000),
+			signal: AbortSignal.timeout(env.NODE_ENV === "development" ? 800 : 3000),
 		})
 		if (!res.ok) return NextResponse.next()
 		const data = (await res.json()) as { mfaVerified?: boolean } | null

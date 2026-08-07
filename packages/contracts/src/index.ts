@@ -52,7 +52,11 @@ export type {
 	LegalTemplateDraft,
 	TemplateId,
 } from "./modules/v1/legal-templates/legal-templates.schema.js"
-export { TemplateIdSchema } from "./modules/v1/legal-templates/legal-templates.schema.js"
+export {
+	LEGAL_TEMPLATE_FIELD_LIMIT,
+	LegalTemplateRenderRequestSchema,
+	TemplateIdSchema,
+} from "./modules/v1/legal-templates/legal-templates.schema.js"
 
 // Commonly used inferred DTOs for web + services
 export type {
@@ -60,6 +64,7 @@ export type {
 	AppointmentAttachment,
 	AppointmentBookedDocumentType,
 	AppointmentListResponse,
+	ClientPendingCancellationFee,
 	ClientSavedPaymentCredit,
 	AppointmentStatusCounts,
 	MeetingRecording,
@@ -209,6 +214,7 @@ export {
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
 	isCalendarYmd,
+	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
@@ -237,13 +243,25 @@ export type {
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
+	AdminDoconchainParentOrg,
+	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgType,
+	AdminListTicketsInput,
+	AdminListTicketsResult,
+	AdminListTokenTransactionsInput,
+	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminTicket,
+	AdminTokenTransaction,
+	AdminTokenTransactionFilter,
+	AdminUpdateTicketStatusInput,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
+	CLIENT_NO_SHOW_CANCEL_REASON,
 	ENP_CANCEL_REASON_OPTIONS,
 	ENP_DECLINE_REASON_OPTIONS,
 	labelForCancelReasonCode,
@@ -286,6 +304,11 @@ export type {
 	MaintenanceStatus,
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
+export type {
+	EmailMfaPreference,
+	EmailMfaStatus,
+	SetEmailMfaPreferenceInput,
+} from "./modules/v1/email-mfa/email-mfa.schema.js"
 export type {
 	IenAttestationEntry,
 	IenAttestationRole,
@@ -386,6 +409,8 @@ export type {
 export {
 	CLIENT_CANCELLATION_FEE_PHP,
 	ClientCancelPreviewSchema,
+	EnpWalletSchema,
+	WALLET_REFUND_MIN_PHP,
 	WalletApplyToQuoteInputSchema,
 	WalletApplyToQuoteResultSchema,
 	WalletListLedgerResultSchema,
@@ -397,12 +422,38 @@ export {
 } from "./modules/v1/wallet/wallet.schema.js"
 export type {
 	ClientCancelPreview,
+	EnpWallet,
+	EnpWalletLedgerEntry,
 	Wallet,
 	WalletApplyToQuoteInput,
 	WalletApplyToQuoteResult,
 	WalletLedgerEntry,
+	WalletListLedgerResult,
 	WalletRemoveFromQuoteInput,
 	WalletRemoveFromQuoteResult,
 	WalletRequestRefundInput,
 	WalletRequestRefundResult,
 } from "./modules/v1/wallet/wallet.schema.js"
+export {
+	CreateTokenPurchaseInputSchema,
+	CreateTokenPurchaseResultSchema,
+	SessionTokenChargePreviewSchema,
+	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_MAX_PHP,
+	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_SIGNUP_BONUS,
+	TokenBalanceSchema,
+	TokenListLedgerResultSchema,
+	TokenOutstandingDebtSchema,
+	TokenPurchaseStatusSchema,
+} from "./modules/v1/tokens/tokens.schema.js"
+export type {
+	CreateTokenPurchaseInput,
+	CreateTokenPurchaseResult,
+	SessionTokenChargePreview,
+	TokenBalance,
+	TokenLedgerEntry,
+	TokenListLedgerResult,
+	TokenOutstandingDebt,
+	TokenPurchaseStatus,
+} from "./modules/v1/tokens/tokens.schema.js"

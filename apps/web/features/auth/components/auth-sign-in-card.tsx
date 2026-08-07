@@ -3,23 +3,11 @@
 import * as React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
-import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
-import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -91,11 +79,11 @@ export function AuthSignInCard({
 			type="button"
 			variant="outline"
 			data-testid="continue-with-google"
-			className="h-9 w-full gap-2"
+			className="border-border/80 bg-background hover:bg-muted/60 h-11 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#3d2f55] dark:text-white dark:hover:bg-[#463560]"
 			disabled={isPending}
 			onClick={handleGoogleButtonClick}
 		>
-			<span className="size-4 shrink-0">
+			<span className="size-4.5 shrink-0">
 				<GoogleIcon />
 			</span>
 			{isPending ? "Redirecting…" : "Continue with Google"}
@@ -103,10 +91,10 @@ export function AuthSignInCard({
 	)
 
 	const divider = (
-		<div className="flex items-center gap-3">
+		<div className="flex items-center gap-3 py-0.5">
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-r from-transparent" />
-			<span className="text-muted-foreground text-[11px] tracking-wide uppercase">
-				{isRegister ? "or use email" : "or"}
+			<span className="text-muted-foreground text-[11px] tracking-wide uppercase dark:text-white/45">
+				or
 			</span>
 			<div className="via-border/80 to-border/40 h-px flex-1 bg-linear-to-l from-transparent" />
 		</div>
@@ -149,11 +137,9 @@ export function AuthSignInCard({
 		: { duration: 0.22, ease: "easeOut" as const }
 
 	return (
-		<Card className="border-primary/15 bg-card/95 shadow-primary/5 relative w-full overflow-hidden shadow-md backdrop-blur-sm">
-			<CardContent
-				className={cn("flex flex-col px-4 py-4 sm:px-5 sm:py-5", isRegister ? "gap-4" : "gap-3.5")}
-			>
-				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} />
+		<div className="w-full">
+			<div className={cn("flex flex-col", isRegister ? "gap-4" : "gap-3.5")}>
+				<AuthModeSegment mode={viewMode} onChange={onSwitchMode} className="w-full" />
 
 				<div className="overflow-hidden">
 					<AnimatePresence mode="wait" initial={false}>
@@ -170,52 +156,43 @@ export function AuthSignInCard({
 					</AnimatePresence>
 				</div>
 
-				<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
-					<AlertDialogContent className="sm:max-w-md">
-						<AlertDialogHeader>
-							<AlertDialogTitle>Data privacy consent</AlertDialogTitle>
-							<AlertDialogDescription className="text-sm leading-relaxed">
-								To register with Google you must acknowledge that your personal information will be
-								collected and processed under Philippine law.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-
-						<div className="border-border bg-muted/30 space-y-2 rounded-lg border p-3">
-							<div className="flex items-center gap-2 text-sm">
-								<span className="text-muted-foreground">1.</span>
-								<LegalDocumentSheet document="ra10173" />
-							</div>
-							<div className="flex items-center gap-2 text-sm">
-								<span className="text-muted-foreground">2.</span>
-								<LegalDocumentSheet document="enb-guidelines" />
-							</div>
-						</div>
-
-						<div className="-mt-1">
-							<TermsPrivacyNote
-								id="google-terms-privacy-consent"
-								consentRequired
-								consented={googleRegisterConsented}
-								onConsentChange={setGoogleRegisterConsented}
-								onConsented={() => setGoogleRegisterConsented(true)}
-							/>
-						</div>
-
-						<AlertDialogFooter>
-							<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								disabled={isPending || !googleRegisterConsented}
-								onClick={e => {
-									e.preventDefault()
-									handleConfirmGoogleConsent()
-								}}
+				<p className="text-muted-foreground border-border/60 border-t pt-3 text-center text-sm dark:border-white/10 dark:text-white/55">
+					{isRegister ? (
+						<>
+							Already have an account?{" "}
+							<button
+								type="button"
+								onClick={() => onSwitchMode("login")}
+								className="text-primary font-medium hover:underline dark:text-violet-200 dark:hover:text-white"
+								data-testid="switch-to-sign-in"
 							>
-								Continue with Google
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
-			</CardContent>
-		</Card>
+								Sign in
+							</button>
+						</>
+					) : (
+						<>
+							Don&apos;t have an account?{" "}
+							<button
+								type="button"
+								onClick={() => onSwitchMode("register")}
+								className="text-primary font-medium hover:underline dark:text-violet-200 dark:hover:text-white"
+								data-testid="switch-to-sign-up"
+							>
+								Sign up
+							</button>
+						</>
+					)}
+				</p>
+
+				<GooglePrivacyConsentDialog
+					open={googleConsentDialogOpen}
+					onOpenChange={setGoogleConsentDialogOpen}
+					consented={googleRegisterConsented}
+					onConsentChange={setGoogleRegisterConsented}
+					onConfirm={handleConfirmGoogleConsent}
+					isPending={isPending}
+				/>
+			</div>
+		</div>
 	)
 }

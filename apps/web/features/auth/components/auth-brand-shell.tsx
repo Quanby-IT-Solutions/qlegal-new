@@ -61,30 +61,35 @@ const formStaggerContainer = {
 
 const FORM_FLOATING_ORBS = [
 	{
-		className: "top-[6%] right-[8%] size-52 bg-primary/22",
+		className: "top-[4%] right-[4%] size-64 bg-primary/28",
 		duration: 16,
 		drift: { y: 22, x: 14 },
 	},
 	{
-		className: "top-[38%] -left-16 size-64 bg-fuchsia-500/14",
+		className: "top-[32%] -left-20 size-72 bg-fuchsia-500/18",
 		duration: 20,
 		drift: { y: -18, x: 16 },
 	},
 	{
-		className: "right-[18%] bottom-[12%] size-44 bg-violet-400/16",
+		className: "right-[12%] bottom-[8%] size-56 bg-violet-400/20",
 		duration: 18,
 		drift: { y: 16, x: -12 },
 	},
 	{
-		className: "bottom-[38%] left-[28%] size-36 bg-primary/12",
+		className: "bottom-[34%] left-[22%] size-40 bg-primary/14",
 		duration: 22,
 		drift: { y: -14, x: -10 },
+	},
+	{
+		className: "top-[58%] right-[36%] size-28 bg-rose-400/12",
+		duration: 14,
+		drift: { y: 12, x: 8 },
 	},
 ] as const
 
 function AuthFormFloatingOrbs({ paused }: { paused: boolean }) {
 	return (
-		<>
+		<div className="dark:hidden">
 			{FORM_FLOATING_ORBS.map((orb, index) => (
 				<motion.div
 					key={index}
@@ -109,27 +114,47 @@ function AuthFormFloatingOrbs({ paused }: { paused: boolean }) {
 					}
 				/>
 			))}
-		</>
+		</div>
 	)
 }
 
-export function AuthBrandShell({ children, footer, desktopAlign = "start" }: AuthBrandShellProps) {
+export function AuthBrandShell({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
 
 	return (
-		<div className="bg-background relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
-			{/* Brand panel — desktop left */}
+		<div className="auth-page bg-background relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
+			{/* Brand panel — desktop left: copy + features over blurred mark */}
 			<aside className="bg-foreground text-background relative hidden w-full flex-col justify-between overflow-hidden border-r px-8 py-10 lg:flex lg:min-h-dvh lg:w-[44%] lg:max-w-[34rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[42%]">
 				<div
-					className="pointer-events-none absolute inset-0 opacity-90"
+					className="pointer-events-none absolute inset-0"
 					style={{
 						background:
-							"linear-gradient(160deg, rgb(91 26 128 / 0.92) 0%, rgb(45 12 68 / 0.96) 45%, rgb(20 8 32) 100%)",
+							"radial-gradient(ellipse 85% 75% at 50% 48%, rgb(110 35 150 / 0.98) 0%, rgb(55 16 85 / 0.98) 42%, rgb(18 6 32) 100%)",
 					}}
 				/>
+				{/* Big blurred mark as background only */}
+				<div
+					aria-hidden="true"
+					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
+				>
+					<img
+						src="/qlegal-mark.png"
+						alt=""
+						width={800}
+						height={800}
+						className="size-[min(40rem,92%)] max-w-none object-contain opacity-45 blur-[10px] select-none"
+					/>
+					<img
+						src="/qlegal-mark.png"
+						alt=""
+						width={640}
+						height={640}
+						className="absolute size-[min(28rem,70%)] max-w-none object-contain opacity-40 blur-[6px] select-none xl:size-[32rem]"
+					/>
+				</div>
 				<div
 					aria-hidden="true"
 					className="pointer-events-none absolute inset-0 opacity-[0.14]"
@@ -141,12 +166,13 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 				/>
 				<div
 					aria-hidden="true"
-					className="pointer-events-none absolute -top-20 -right-16 size-72 rounded-full bg-fuchsia-400/20 blur-3xl"
+					className="pointer-events-none absolute top-1/2 left-1/2 size-[32rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-fuchsia-400/18 blur-3xl"
 				/>
 				<div
 					aria-hidden="true"
-					className="pointer-events-none absolute -bottom-24 left-8 size-64 rounded-full bg-violet-300/10 blur-3xl"
+					className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-linear-to-t from-black/30 to-transparent"
 				/>
+
 				<motion.div
 					className="relative z-10 flex flex-col gap-10"
 					variants={shouldReduceMotion ? undefined : staggerContainer}
@@ -213,20 +239,21 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 			</aside>
 
 			{/* Form column */}
-			<div className="relative flex w-full flex-1 flex-col overflow-hidden">
+			<div className="relative flex w-full flex-1 flex-col overflow-hidden dark:bg-[#14101c]">
 				<div aria-hidden="true" className="pointer-events-none absolute inset-0">
 					<AuthFormFloatingOrbs paused={shouldReduceMotion === true} />
 					<div
-						className="absolute inset-0 opacity-[0.22] dark:opacity-[0.14]"
+						className="absolute inset-0 opacity-[0.28] dark:opacity-[0.06]"
 						style={{
 							backgroundImage:
-								"radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--primary) 18%, transparent) 1px, transparent 0)",
-							backgroundSize: "32px 32px",
+								"radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--primary) 22%, transparent) 1px, transparent 0)",
+							backgroundSize: "28px 28px",
 						}}
 					/>
+					<div className="from-primary/[0.04] dark:from-primary/[0.02] absolute inset-0 bg-linear-to-br via-transparent to-fuchsia-500/[0.06] dark:to-fuchsia-500/[0.02]" />
 				</div>
 				<motion.div
-					className="absolute top-4 right-4 z-20 sm:top-6 sm:right-6"
+					className="dark:border-border/60 dark:bg-card/80 absolute top-4 right-4 z-20 rounded-full border border-transparent p-0.5 sm:top-6 sm:right-6 dark:backdrop-blur-sm"
 					initial={shouldReduceMotion ? false : { opacity: 0, y: -8 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.28, delay: 0.1 }}
@@ -244,39 +271,59 @@ export function AuthBrandShell({ children, footer, desktopAlign = "start" }: Aut
 				</motion.div>
 
 				<div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-14">
-					<motion.div
+					<div
 						className={cn(
-							"mx-auto flex w-full max-w-[28rem] flex-1 flex-col gap-4 sm:max-w-[26rem]",
-							desktopAlign === "center" ? "justify-center" : "justify-start lg:pt-4"
+							"flex flex-1 flex-col",
+							desktopAlign === "center" ? "justify-center" : "justify-start lg:pt-2"
 						)}
-						variants={shouldReduceMotion ? undefined : formStaggerContainer}
-						{...motionProps}
 					>
-						{React.Children.map(children, (child, index) => (
-							<motion.div
-								key={index}
-								variants={shouldReduceMotion ? undefined : fadeUpItem}
-								className="w-full"
-							>
-								{child}
-							</motion.div>
-						))}
-					</motion.div>
-
-					{footer ? (
 						<motion.div
-							className="mx-auto w-full max-w-[26rem] shrink-0 pt-4"
-							initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
-							animate={{ opacity: 1, y: 0 }}
-							transition={
-								shouldReduceMotion
-									? { duration: 0 }
-									: { duration: 0.3, delay: 0.28, ease: "easeOut" }
-							}
+							className="mx-auto flex w-full max-w-[28rem] flex-col gap-4 sm:max-w-[26rem]"
+							variants={shouldReduceMotion ? undefined : formStaggerContainer}
+							{...motionProps}
 						>
-							{footer}
+							<div className="auth-form-card border-border/70 bg-card ring-border/30 relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#2e2442] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
+								<div
+									aria-hidden="true"
+									className="bg-primary/10 pointer-events-none absolute -top-20 -right-16 size-44 rounded-full blur-3xl dark:hidden"
+								/>
+								<div
+									aria-hidden="true"
+									className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-fuchsia-500/10 blur-3xl dark:hidden"
+								/>
+								<div
+									aria-hidden="true"
+									className="via-primary/15 pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent to-transparent dark:via-white/10"
+								/>
+								<div className="relative flex flex-col gap-4">
+									{React.Children.map(children, (child, index) => (
+										<motion.div
+											key={index}
+											variants={shouldReduceMotion ? undefined : fadeUpItem}
+											className="w-full"
+										>
+											{child}
+										</motion.div>
+									))}
+								</div>
+							</div>
+
+							{footer ? (
+								<motion.div
+									className="w-full shrink-0"
+									initial={shouldReduceMotion ? false : { opacity: 0, y: 10 }}
+									animate={{ opacity: 1, y: 0 }}
+									transition={
+										shouldReduceMotion
+											? { duration: 0 }
+											: { duration: 0.3, delay: 0.28, ease: "easeOut" }
+									}
+								>
+									{footer}
+								</motion.div>
+							) : null}
 						</motion.div>
-					) : null}
+					</div>
 				</div>
 			</div>
 		</div>

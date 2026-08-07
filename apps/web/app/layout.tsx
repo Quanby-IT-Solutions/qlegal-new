@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
@@ -7,9 +7,9 @@ import { ThemeProvider } from "@/core/context/theme-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
 import { QueryProvider } from "@/services/tanstack-query/provider"
 import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
+import { env } from "@/env"
 
 import "@/core/styles/globals.css"
-import "@livekit/components-styles"
 import "@/services/orpc/orpc-server"
 
 const figtree = Figtree({ subsets: ["latin"], variable: "--font-sans" })
@@ -37,11 +37,27 @@ const montserrat = Montserrat({
 })
 
 export const metadata: Metadata = {
+	metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
 	title: {
 		default: "Quanby Legal",
 		template: "%s | Quanby Legal",
 	},
 	description: "Legal services platform — notarization, e-signatures, and document management.",
+	openGraph: {
+		type: "website",
+		siteName: "Quanby Legal",
+		locale: "en_PH",
+	},
+	twitter: {
+		card: "summary_large_image",
+	},
+}
+
+export const viewport: Viewport = {
+	themeColor: [
+		{ media: "(prefers-color-scheme: light)", color: "#ffffff" },
+		{ media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+	],
 }
 
 export default function RootLayout({

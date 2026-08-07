@@ -8,7 +8,11 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { CalendarYmdStringSchema, TimestampFields } from "../shared/schemas.js"
+import {
+	CalendarYmdStringSchema,
+	OptionalPhoneSchema,
+	TimestampFields,
+} from "../shared/schemas.js"
 import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
@@ -16,6 +20,9 @@ export const UserProfileSchema = z.object({
 	email: z.string().email(),
 	emailVerified: z.boolean(),
 	name: z.string(),
+	firstName: z.string().optional(),
+	middleName: z.string().optional(),
+	lastName: z.string().optional(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
@@ -72,13 +79,23 @@ export const UserProfileSchema = z.object({
 	/** True when backend QLearn LMS integration is configured (`LMS_INTEGRATION_BASE_URL`). */
 	lmsCertificationEnabled: z.boolean(),
 	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
-	termsAcceptedAt: z.string().datetime().nullable(),
+	termsAcceptedAt: z.string().nullable(),
 	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
 	commissionValidation: z
 		.object({
 			status: z.enum(["active", "expiring", "blocked"]),
 			blockCategory: z
-				.enum(["expired", "revoked", "cancelled", "disqualified", "inactive", "unknown"])
+				.enum([
+					"expired",
+					"revoked",
+					"cancelled",
+					"disqualified",
+					"inactive",
+					"unknown",
+					"accreditation_pending",
+					"pending_hearing",
+					"application_rejected",
+				])
 				.nullable(),
 			daysRemaining: z.number().int().nullable(),
 			warningTier: z
@@ -118,7 +135,12 @@ export const UserProfileSchema = z.object({
 			governmentIdExpiry: z.string().nullable(),
 		})
 		.nullable(),
-	...TimestampFields,
+	/**
+	 * ISO timestamp strings. Plain `z.string()` (no `.transform`) — Zod 4 unidirectional
+	 * transforms break oRPC output `encode` with "Output validation failed".
+	 */
+	createdAt: z.string(),
+	updatedAt: z.string(),
 })
 
 export const DismissCommissionExpiryWarningSchema = z.object({
@@ -161,7 +183,10 @@ export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdE
 export const UpdateProfileSchema = z
 	.object({
 		name: z.string().min(1).max(255).optional(),
-		phone: z.string().optional(),
+		firstName: z.string().max(255).optional(),
+		middleName: z.string().max(255).optional(),
+		lastName: z.string().max(255).optional(),
+		phone: OptionalPhoneSchema.optional(),
 		avatarUrl: z.string().url().optional(),
 		organization: z.string().max(500).optional(),
 		position: z.string().max(255).optional(),

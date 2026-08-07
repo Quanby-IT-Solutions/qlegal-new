@@ -141,12 +141,27 @@
 	html {
 		overflow-x: clip;
 		color-scheme: dark;
+		/* Landing navbar is fixed (12px offset + 56px tall). Without this, in-page anchors
+		   (#features, #faqs, …) scroll their heading underneath it. */
+		scroll-padding-top: 5rem;
 	}
 	html.light {
 		color-scheme: light;
 	}
 	body {
 		@apply bg-background text-foreground;
+	}
+	/* Headings wrap on meaning rather than leaving a single orphaned word on the last line. */
+	h1,
+	h2,
+	h3 {
+		text-wrap: balance;
+	}
+	/* Removes the 300ms double-tap delay on touch targets. */
+	button,
+	a,
+	[role="button"] {
+		touch-action: manipulation;
 	}
 }
 
@@ -190,7 +205,12 @@
 }
 
 [data-name="nextstep-card"] {
+	/* Override NextStep's maxWidth:100% (of the tiny spotlight) so cards stay readable */
+	width: min(16rem, calc(100vw - 2.5rem)) !important;
 	max-width: min(16rem, calc(100vw - 2.5rem)) !important;
+	min-width: 0 !important;
+	/* JS sets --tour-clamp-* so top/bottom cards don't slide off mobile edges */
+	translate: var(--tour-clamp-x, 0px) var(--tour-clamp-y, 0px);
 	z-index: 2001 !important;
 }
 
@@ -211,8 +231,46 @@
 		transform 0.3s ease;
 }
 
+/* Freeze page scroll while a guided tour is active (JS also blocks wheel/touch). */
+html[data-tour-scroll-lock="true"],
+html[data-tour-scroll-lock="true"] body {
+	overflow: hidden !important;
+	overscroll-behavior: none !important;
+}
+
 /* IEN demo dialogs — below NextStep overlay so the tour stays on top */
 [data-ien-demo-quote-dialog],
 [data-ien-demo-principal-quote-dialog] {
 	z-index: 1200 !important;
+}
+
+@keyframes partner-marquee {
+	from {
+		transform: translate3d(0, 0, 0);
+	}
+	to {
+		transform: translate3d(-50%, 0, 0);
+	}
+}
+
+.partner-marquee-track {
+	animation: partner-marquee 48s linear infinite;
+	will-change: transform;
+}
+
+.partner-marquee-track:hover {
+	animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.partner-marquee-track {
+		animation: none;
+	}
+}
+
+/* Legal template preview: keep long unbroken values inside page width. */
+#legal-template-print-area,
+#legal-template-print-area * {
+	overflow-wrap: anywhere;
+	word-break: break-word;
 }

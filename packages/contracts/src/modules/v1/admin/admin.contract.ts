@@ -8,10 +8,18 @@ import {
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminDashboardStatsSchema,
+	AdminDoconchainParentOrgSchema,
+	AdminDoconchainSubOrgCreateSchema,
+	AdminDoconchainSubOrgSchema,
+	AdminDoconchainSubOrgTypeSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminListTicketsInputSchema,
+	AdminListTicketsResultSchema,
 	AdminListRefundRequestsSchema,
+	AdminListTokenTransactionsInputSchema,
+	AdminListTokenTransactionsResultSchema,
 	AdminMarkPaymentPaidSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
@@ -23,6 +31,9 @@ import {
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
+	AdminTicketIdSchema,
+	AdminTicketSchema,
+	AdminUpdateTicketStatusSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
@@ -47,6 +58,36 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminUserSchema)),
+
+	listTickets: oc
+		.route({
+			method: "GET",
+			path: "/admin/tickets",
+			summary: "List support tickets (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListTicketsInputSchema)
+		.output(AdminListTicketsResultSchema),
+
+	getTicket: oc
+		.route({
+			method: "GET",
+			path: "/admin/tickets/{id}",
+			summary: "Get support ticket detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminTicketIdSchema)
+		.output(AdminTicketSchema),
+
+	updateTicketStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/tickets/status",
+			summary: "Update support ticket status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateTicketStatusSchema)
+		.output(AdminTicketSchema),
 
 	updateUserRole: oc
 		.route({
@@ -116,6 +157,16 @@ export const adminContract = {
 		.input(AdminUserIdParamSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
+	restoreUser: oc
+		.route({
+			method: "POST",
+			path: "/admin/users/restore",
+			summary: "Restore a soft-deleted user (clears deleted_at)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
 	listUserAudits: oc
 		.route({
 			method: "GET",
@@ -175,6 +226,16 @@ export const adminContract = {
 		})
 		.output(z.array(PaymentIntentSchema)),
 
+	listTokenTransactions: oc
+		.route({
+			method: "GET",
+			path: "/admin/token-transactions",
+			summary: "List token ledger transactions across users (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListTokenTransactionsInputSchema)
+		.output(AdminListTokenTransactionsResultSchema),
+
 	markPaymentPaid: oc
 		.route({
 			method: "POST",
@@ -233,6 +294,43 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(SubOrgSchema)),
+
+	doconchainParentOrg: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/parent-org",
+			summary: "Get DocOnChain parent organization and credit balance (admin)",
+			tags: ["Admin"],
+		})
+		.output(AdminDoconchainParentOrgSchema),
+
+	listDoconchainSubOrgs: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/doconchain",
+			summary: "List DocOnChain sub-organizations under the parent org (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminDoconchainSubOrgSchema)),
+
+	listDoconchainSubOrgTypes: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/doconchain/types",
+			summary: "List DocOnChain sub-organization types (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminDoconchainSubOrgTypeSchema)),
+
+	createDoconchainSubOrg: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain",
+			summary: "Create a DocOnChain sub-organization under the parent org (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgCreateSchema)
+		.output(AdminDoconchainSubOrgSchema),
 
 	createSubOrg: oc
 		.route({

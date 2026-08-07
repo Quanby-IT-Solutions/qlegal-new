@@ -151,7 +151,9 @@ export function AdminPaymentsContent() {
 										<TableCell className="text-sm">
 											{request.paymentCurrency}{" "}
 											{(request.amountPhp ?? request.paymentAmount).toLocaleString()}
-											{request.amountPhp != null && request.amountPhp < request.paymentAmount ? (
+											{request.amountPhp !== null &&
+											request.amountPhp !== undefined &&
+											request.amountPhp < request.paymentAmount ? (
 												<span className="text-muted-foreground ml-1 text-xs">
 													of {request.paymentAmount.toLocaleString()}
 												</span>

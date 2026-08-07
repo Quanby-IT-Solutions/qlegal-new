@@ -2,23 +2,24 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import {
+	Building02Icon,
+	File01Icon,
+	NoteIcon,
+	SignatureIcon,
+	Video01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { SigningMode, UserProfile } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
@@ -52,6 +53,82 @@ interface PrincipalUploadDocumentFormProps {
 	onSubmitted?: () => void
 }
 
+function SectionHeading({
+	icon,
+	title,
+	description,
+}: {
+	icon: typeof File01Icon
+	title: string
+	description: string
+}) {
+	return (
+		<div className="flex items-start gap-3">
+			<div className="border-primary/20 bg-primary/10 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border">
+				<HugeiconsIcon icon={icon} strokeWidth={1.75} className="size-4" />
+			</div>
+			<div className="min-w-0">
+				<h3 className="text-sm font-semibold tracking-tight">{title}</h3>
+				<p className="text-muted-foreground mt-0.5 text-xs leading-relaxed">{description}</p>
+			</div>
+		</div>
+	)
+}
+
+function ChoiceCard({
+	selected,
+	title,
+	description,
+	icon,
+	onClick,
+}: {
+	selected: boolean
+	title: string
+	description?: string
+	icon?: typeof File01Icon
+	onClick: () => void
+}) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			aria-pressed={selected}
+			className={cn(
+				"hover:bg-muted/50 flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors",
+				selected
+					? "border-primary bg-primary/5 ring-primary/25 shadow-sm ring-1"
+					: "border-border/80 bg-background"
+			)}
+		>
+			<span
+				className={cn(
+					"mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
+					selected
+						? "border-primary/40 bg-primary text-primary-foreground"
+						: "border-border bg-muted/40 text-muted-foreground"
+				)}
+			>
+				{icon ? (
+					<HugeiconsIcon icon={icon} strokeWidth={1.75} className="size-4" />
+				) : (
+					<span
+						className={cn(
+							"size-2.5 rounded-full",
+							selected ? "bg-primary-foreground" : "bg-muted-foreground/40"
+						)}
+					/>
+				)}
+			</span>
+			<span className="min-w-0 space-y-0.5">
+				<span className="block text-sm font-semibold tracking-tight">{title}</span>
+				{description ? (
+					<span className="text-muted-foreground block text-xs leading-relaxed">{description}</span>
+				) : null}
+			</span>
+		</button>
+	)
+}
+
 export function PrincipalUploadDocumentForm({
 	onCancel,
 	onSubmitted,
@@ -74,15 +151,7 @@ export function PrincipalUploadDocumentForm({
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
 	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
-	const selectedPurpose = appointmentPurpose
-		? (APPOINTMENT_PURPOSE_OPTIONS.find(o => o.value === appointmentPurpose) ?? null)
-		: null
-	const selectedMode = sessionMode
-		? (REVIEW_SESSION_MODES.find(option => option.value === sessionMode) ?? null)
-		: null
 	const isConsultation = appointmentPurpose === "consultation"
-	const modeLabel = isConsultation ? "Consultation mode" : "Notarization mode"
-	const modePlaceholder = isConsultation ? "Choose consultation mode" : "Choose notarization mode"
 	const isInPersonUpload = sessionMode === "in_person"
 	const isValid =
 		appointmentPurpose !== null &&
@@ -118,8 +187,8 @@ export function PrincipalUploadDocumentForm({
 			})
 			toast.success(
 				appointmentPurpose === "consultation"
-					? "Document uploaded. A certified lawyer will review it and contact you through QLegal."
-					: "Document uploaded. A certified notary will review it and contact you through QLegal."
+					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+					: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
 			if (onSubmitted) {
 				onSubmitted()
@@ -140,87 +209,92 @@ export function PrincipalUploadDocumentForm({
 	}
 
 	return (
-		<Card>
-			<CardHeader>
-				<CardTitle className="text-sm">Your document</CardTitle>
-			</CardHeader>
-			<CardContent>
-				<form onSubmit={handleSubmit} className="space-y-4">
-					<p className="text-muted-foreground text-sm leading-relaxed">
-						Upload your PDF and add a short description. Any available certified Electronic Notary
-						can claim your upload and reach out to you in Messages.
-					</p>
-
-					<div className="space-y-1.5">
-						<Label htmlFor="upload-appointment-purpose">Appointment type</Label>
-						<Select
-							value={appointmentPurpose}
-							onValueChange={v => {
-								const next = v as WizardAppointmentPurpose
-								setAppointmentPurpose(next)
-								if (next === "consultation") setSigningMode("live")
+		<form onSubmit={handleSubmit} className="space-y-6">
+			<section className="space-y-3">
+				<SectionHeading
+					icon={File01Icon}
+					title="Appointment details"
+					description="Choose what you need and how you want to complete the session."
+				/>
+				<div className="grid gap-2 sm:grid-cols-2">
+					{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
+						<ChoiceCard
+							key={option.value}
+							selected={appointmentPurpose === option.value}
+							title={option.label}
+							description={
+								option.value === "notarization"
+									? "Electronic notarization with an available notary."
+									: "Document review and legal consultation."
+							}
+							onClick={() => {
+								setAppointmentPurpose(option.value)
+								if (option.value === "consultation") setSigningMode("live")
 							}}
-						>
-							<SelectTrigger id="upload-appointment-purpose" className="w-full">
-								<SelectValue>{selectedPurpose?.label ?? "Choose appointment type"}</SelectValue>
-							</SelectTrigger>
-							<SelectContent>
-								{APPOINTMENT_PURPOSE_OPTIONS.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-					</div>
-
-					<div id={tourAnchors.notarizationMode} className="space-y-1.5">
-						<Label htmlFor="upload-session-mode">{modeLabel}</Label>
-						<Select value={sessionMode} onValueChange={v => setSessionMode(v as WizardSessionMode)}>
-							<SelectTrigger id="upload-session-mode" className="w-full">
-								<SelectValue>{selectedMode?.label ?? modePlaceholder}</SelectValue>
-							</SelectTrigger>
-							<SelectContent>
-								{REVIEW_SESSION_MODES.map(option => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
-						</Select>
-						{selectedMode ? (
-							<p className="text-muted-foreground text-xs leading-relaxed">
-								{selectedMode.description}
-							</p>
-						) : null}
-					</div>
-
-					<div id={tourAnchors.documentType}>
-						<DocumentInstrumentSelect
-							id="upload-instrument"
-							selected={instrumentSelected}
-							customTitle={instrumentCustomTitle}
-							onSelectedChange={setInstrumentSelected}
-							onCustomTitleChange={setInstrumentCustomTitle}
 						/>
-					</div>
+					))}
+				</div>
 
-					<div id={tourAnchors.notesOptional} className="space-y-1.5">
-						<Label htmlFor="upload-note">Notes (optional)</Label>
-						<Textarea
-							id="upload-note"
-							placeholder="Anything the notary should know when they contact you…"
-							value={note}
-							onChange={e => setNote(e.target.value)}
-							rows={2}
-						/>
+				<div id={tourAnchors.notarizationMode} className="space-y-2">
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						{isConsultation ? "Consultation mode" : "Notarization mode"}
+					</p>
+					<div className="grid gap-2">
+						{REVIEW_SESSION_MODES.map(option => (
+							<ChoiceCard
+								key={option.value}
+								selected={sessionMode === option.value}
+								title={option.label}
+								description={option.description}
+								icon={option.value === "remote" ? Video01Icon : Building02Icon}
+								onClick={() => setSessionMode(option.value)}
+							/>
+						))}
 					</div>
+				</div>
+			</section>
 
-					{!isConsultation ? (
-						<div
-							id={tourAnchors.preSignedCheckbox}
-							className="border-border space-y-2 rounded-md border p-3"
-						>
+			<section className="space-y-3">
+				<SectionHeading
+					icon={NoteIcon}
+					title="Document details"
+					description="Tell us what this file is and anything the lawyer should know."
+				/>
+				<div id={tourAnchors.documentType}>
+					<DocumentInstrumentSelect
+						id="upload-instrument"
+						selected={instrumentSelected}
+						customTitle={instrumentCustomTitle}
+						onSelectedChange={setInstrumentSelected}
+						onCustomTitleChange={setInstrumentCustomTitle}
+					/>
+				</div>
+				<div id={tourAnchors.notesOptional} className="space-y-1.5">
+					<Label htmlFor="upload-note">Notes (optional)</Label>
+					<Textarea
+						id="upload-note"
+						placeholder="Anything the notary should know when they contact you…"
+						value={note}
+						onChange={e => setNote(e.target.value)}
+						rows={3}
+						className="min-h-20 resize-y"
+					/>
+				</div>
+			</section>
+
+			{!isConsultation ? (
+				<section
+					id={tourAnchors.preSignedCheckbox}
+					className="via-background to-background space-y-3 rounded-xl border-2 border-amber-500/35 bg-linear-to-br from-amber-500/10 p-4"
+				>
+					<p className="inline-flex items-center rounded-md bg-amber-500/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-amber-950 uppercase dark:text-amber-100">
+						For pre-signed documents only
+					</p>
+					<div className="flex items-start gap-3">
+						<div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/15 text-amber-800 dark:text-amber-200">
+							<HugeiconsIcon icon={SignatureIcon} strokeWidth={1.75} className="size-4" />
+						</div>
+						<div className="min-w-0 space-y-2">
 							<div className="flex gap-3">
 								<Checkbox
 									id="upload-pre-signed"
@@ -228,46 +302,56 @@ export function PrincipalUploadDocumentForm({
 									onCheckedChange={checked =>
 										setSigningMode(checked === true ? "pre_signed" : "live")
 									}
+									className="mt-0.5"
 								/>
-								<Label htmlFor="upload-pre-signed" className="text-sm font-medium">
+								<Label htmlFor="upload-pre-signed" className="text-sm leading-snug font-semibold">
 									I am uploading a scanned copy of a document I already signed (pre-signed).
 								</Label>
 							</div>
 							<p className="text-muted-foreground text-xs leading-relaxed">
+								Only check this if the PDF already has your wet-ink or scanned signature. Do not use
+								this for documents you still need to sign live.{" "}
 								{isInPersonUpload
-									? "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Appointment. During the in-person session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."
-									: "I signed this document before upload and am submitting a scanned copy through Upload Document in Book Appointment. During the remote video session, my notary and I will confirm the signature already affixed on the document instead of signing live on screen."}{" "}
+									? "During the in-person session, your notary will confirm the signature already affixed instead of signing on screen."
+									: "During the remote video session, your notary will confirm the signature already affixed instead of signing on screen."}{" "}
 								By checking this box, I confirm that I signed voluntarily and was not coerced,
 								threatened, or unduly influenced to sign.
 							</p>
 						</div>
-					) : null}
-
-					<div id={tourAnchors.documentUpload} className="space-y-1.5">
-						<Label>Documents</Label>
-						<DocumentsUploadStep
-							uploaded={uploadedDocs}
-							onChange={setUploadedDocs}
-							onUploadingChange={setDocsUploading}
-						/>
 					</div>
+				</section>
+			) : null}
 
-					<div className="flex justify-end gap-2 pt-2">
-						{onCancel ? (
-							<Button type="button" variant="outline" onClick={onCancel}>
-								Cancel
-							</Button>
-						) : null}
-						<Button
-							id={tourAnchors.submitUpload}
-							type="submit"
-							disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
-						>
-							{createMutation.isPending ? "Submitting…" : docsUploading ? "Uploading…" : "Submit"}
-						</Button>
-					</div>
-				</form>
-			</CardContent>
-		</Card>
+			<section id={tourAnchors.documentUpload} className="space-y-3">
+				<SectionHeading
+					icon={File01Icon}
+					title="Attach documents"
+					description="Upload one or more PDFs. Max 20 MB each."
+				/>
+				<DocumentsUploadStep
+					uploaded={uploadedDocs}
+					onChange={setUploadedDocs}
+					onUploadingChange={setDocsUploading}
+				/>
+			</section>
+
+			<div
+				id={tourAnchors.submitUpload}
+				className="border-border/70 bg-background/95 sticky bottom-0 -mx-5 flex justify-end gap-2 border-t px-5 pt-4 pb-1 backdrop-blur-sm sm:-mx-6 sm:px-6"
+			>
+				{onCancel ? (
+					<Button type="button" variant="outline" onClick={onCancel}>
+						Cancel
+					</Button>
+				) : null}
+				<Button
+					type="submit"
+					disabled={!kycVerified || !isValid || createMutation.isPending || docsUploading}
+					className="min-w-28"
+				>
+					{createMutation.isPending ? "Submitting…" : docsUploading ? "Uploading…" : "Submit"}
+				</Button>
+			</div>
+		</form>
 	)
 }

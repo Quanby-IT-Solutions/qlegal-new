@@ -161,7 +161,7 @@ export function LegalDocumentSheet({ document, externalUrl, className }: LegalDo
 		<Sheet>
 			<SheetTrigger
 				className={cn(
-					"font-montserrat inline cursor-pointer border-b border-dashed border-[var(--primary)] text-[var(--primary)] transition-colors hover:border-solid hover:text-[var(--primary)]/80",
+					"font-montserrat inline cursor-pointer border-b border-dashed border-[var(--primary)] text-[var(--primary)] transition-colors hover:border-solid hover:text-[var(--primary)]/80 dark:border-violet-300 dark:text-violet-300 dark:hover:border-violet-200 dark:hover:text-violet-200",
 					className
 				)}
 				onPointerDown={e => e.stopPropagation()}

@@ -35,8 +35,7 @@ CREATE TABLE "commission_hearing_room_participants" (
 	CONSTRAINT "commission_hearing_room_participants_pkey" PRIMARY KEY("hearing_room_id","user_id")
 );
 --> statement-breakpoint
-ALTER TABLE "commission_hearing_rooms" ADD CONSTRAINT "commission_hearing_rooms_application_id_enp_commission_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "public"."enp_commission_applications"("id") ON DELETE cascade ON UPDATE no action;
---> statement-breakpoint
+-- application_id FK is deferred to 20260610052000 (enp_commission_applications is created in 20260610051813).
 ALTER TABLE "commission_hearing_rooms" ADD CONSTRAINT "commission_hearing_rooms_ena_user_id_users_id_fk" FOREIGN KEY ("ena_user_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "commission_hearing_rooms" ADD CONSTRAINT "commission_hearing_rooms_applicant_user_id_users_id_fk" FOREIGN KEY ("applicant_user_id") REFERENCES "public"."users"("id") ON DELETE restrict ON UPDATE no action;
