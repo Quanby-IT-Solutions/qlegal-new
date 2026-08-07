@@ -1,9 +1,11 @@
 "use client"
 
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 
 import { Logo } from "@/core/components/logo"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/core/components/ui/dialog"
 import { env } from "@/env"
 
 /** Legal links are env-driven (same pattern as settings) — rendered only when configured. */
@@ -48,7 +50,36 @@ export function Footer() {
 		<footer className="bg-muted/30 border-t px-4 py-16 sm:px-6 lg:px-8">
 			<div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-[1.2fr_2fr]">
 				<div className="space-y-4">
-					<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+					<div className="flex items-center gap-4">
+						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+						<Dialog>
+							<DialogTrigger
+								aria-label="View National Privacy Commission DPO/DPS registered seal"
+								className="inline-flex rounded-md transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+							>
+								<Image
+									src="/dpo-seal-v2.png"
+									alt="National Privacy Commission DPO/DPS registered seal"
+									width={72}
+									height={94}
+									className="h-auto w-14 sm:w-16"
+								/>
+							</DialogTrigger>
+							<DialogContent className="bg-background/95 max-w-[calc(100vw-2rem)] p-6 sm:max-w-lg">
+								<DialogTitle className="sr-only">
+									National Privacy Commission DPO/DPS registered seal
+								</DialogTitle>
+								<Image
+									src="/dpo-seal-v2.png"
+									alt="National Privacy Commission DPO/DPS registered seal"
+									width={621}
+									height={811}
+									className="mx-auto h-auto max-h-[80vh] w-auto max-w-full"
+									priority={false}
+								/>
+							</DialogContent>
+						</Dialog>
+					</div>
 					<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
 						Electronic notarization for the Philippines — verified identity, sealed documents, and
 						Supreme Court–aligned workflows.
@@ -73,7 +104,7 @@ export function Footer() {
 					) : null}
 				</div>
 
-				<div className="grid gap-8 sm:grid-cols-3">
+				<div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
 					{footerGroups.map(group => (
 						<div key={group.label}>
 							<h3 className="mb-4 text-sm font-semibold">{group.label}</h3>
@@ -104,6 +135,25 @@ export function Footer() {
 							</ul>
 						</div>
 					))}
+					<div>
+						<h3 className="mb-4 text-sm font-semibold">Contact Information</h3>
+						<ul className="text-muted-foreground space-y-3 text-sm">
+							<li>Quanby Solutions, Inc.</li>
+							<li>Quanby Legal</li>
+							<li>
+								Contact Support:{" "}
+								<a href="mailto:support@quanbyit.com" className="hover:text-foreground transition-colors">
+									support@quanbyit.com
+								</a>
+							</li>
+							<li>
+								Contact DPO:{" "}
+								<a href="mailto:dpo@quanbyit.com" className="hover:text-foreground transition-colors">
+									dpo@quanbyit.com
+								</a>
+							</li>
+						</ul>
+					</div>
 				</div>
 			</div>
 		</footer>
