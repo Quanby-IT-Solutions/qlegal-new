@@ -44,7 +44,7 @@ export function TrustedBy() {
 		<section className="bg-muted/20 relative overflow-hidden border-y py-12">
 			<div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<h2 className="text-muted-foreground text-center text-sm font-semibold tracking-wider uppercase">
-					Aligned with trusted legal and technology standards
+					Trusted by legal and technology partners
 				</h2>
 			</div>
 

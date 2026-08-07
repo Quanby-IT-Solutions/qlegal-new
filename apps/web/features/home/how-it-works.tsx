@@ -1,7 +1,5 @@
 "use client"
 
-import type { Route } from "next"
-import Link from "next/link"
 import {
 	Calendar03Icon,
 	CheckmarkBadge01Icon,
@@ -10,13 +8,11 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
  * Four steps, mirroring the client workflow described in the FAQ.
- * Visible on every breakpoint — the hero's animated card stack is decorative and desktop-only.
+ * CTA lives in pricing / final CTA — this section is the product story only.
  */
 const steps = [
 	{
@@ -61,7 +57,7 @@ export function HowItWorks() {
 						How it works
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Four steps from upload to notarized
+						A frictionless path to a sealed document
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
 						No office visit, no printing, no couriers. The whole workflow runs in your browser,
@@ -104,24 +100,6 @@ export function HowItWorks() {
 						</li>
 					))}
 				</ol>
-
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 20 }}
-					transition={{ duration: 0.45 }}
-					className="mt-12 flex flex-col items-center gap-3"
-				>
-					<Link
-						href={"/register" as Route}
-						className={cn(buttonVariants({ size: "lg" }), "h-12 px-6")}
-					>
-						Start my first notarization
-					</Link>
-					<p className="text-muted-foreground text-sm">
-						Free subscription · No credit card required
-					</p>
-				</MotionEffect>
 			</div>
 		</section>
 	)
