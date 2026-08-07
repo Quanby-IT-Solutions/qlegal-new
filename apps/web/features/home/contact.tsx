@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
 	Briefcase01Icon,
 	BubbleChatIcon,
@@ -9,6 +9,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { canUseGoogleMapsUi } from "@/core/lib/browser-capabilities"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
@@ -87,12 +88,91 @@ const offices = [
 	},
 ] as const
 
-function mapEmbedSrc(lat: number, lng: number) {
+type Office = (typeof offices)[number]
+
+function googleMapEmbedSrc(lat: number, lng: number) {
 	return `https://maps.google.com/maps?q=${lat},${lng}&z=17&output=embed`
 }
 
-function mapExternalHref(lat: number, lng: number) {
+function googleMapExternalHref(lat: number, lng: number) {
 	return `https://www.google.com/maps/search/?api=1&query=${lat}%2C${lng}`
+}
+
+/** OpenStreetMap — used when Google Maps UI is unsafe on the browser. */
+function openStreetMapExternalHref(lat: number, lng: number) {
+	return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`
+}
+
+function OfficeLocationPanel({ office }: { office: Office }) {
+	const [mapMode, setMapMode] = useState<"pending" | "google" | "fallback">("pending")
+
+	useEffect(() => {
+		setMapMode(canUseGoogleMapsUi() ? "google" : "fallback")
+	}, [])
+
+	const { lat, lng } = office.coords
+
+	if (mapMode !== "google") {
+		return (
+			<div className="bg-background flex min-h-80 flex-col overflow-hidden rounded-xl border shadow-sm lg:min-h-full">
+				<div className="flex flex-1 flex-col justify-center gap-4 px-6 py-8">
+					<span className="bg-primary/10 text-primary flex size-10 items-center justify-center rounded-md">
+						<HugeiconsIcon icon={Location01Icon} strokeWidth={2} className="size-5" aria-hidden />
+					</span>
+					<div>
+						<p className="text-foreground text-base font-semibold">{office.label}</p>
+						<p className="text-muted-foreground mt-2 text-sm leading-relaxed">{office.address}</p>
+					</div>
+					{mapMode === "fallback" ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							Interactive Google Maps is unavailable in this browser. Use the address above, or open
+							the location in OpenStreetMap.
+						</p>
+					) : null}
+				</div>
+				<div className="flex items-center justify-between gap-3 border-t px-4 py-3">
+					<p className="text-muted-foreground truncate text-sm">{office.label}</p>
+					{mapMode === "fallback" ? (
+						<a
+							href={openStreetMapExternalHref(lat, lng)}
+							target="_blank"
+							rel="noopener noreferrer"
+							className="text-primary hover:text-primary/80 shrink-0 text-sm font-medium transition-colors"
+						>
+							Open in OpenStreetMap
+						</a>
+					) : (
+						<span className="text-muted-foreground text-sm">Loading…</span>
+					)}
+				</div>
+			</div>
+		)
+	}
+
+	return (
+		<div className="bg-background flex min-h-80 flex-col overflow-hidden rounded-xl border shadow-sm lg:min-h-full">
+			<iframe
+				key={office.id}
+				title={`Map of ${office.label} office`}
+				src={googleMapEmbedSrc(lat, lng)}
+				className="min-h-80 w-full flex-1 border-0 lg:min-h-[28rem]"
+				loading="lazy"
+				referrerPolicy="no-referrer-when-downgrade"
+				allowFullScreen
+			/>
+			<div className="flex items-center justify-between gap-3 border-t px-4 py-3">
+				<p className="text-muted-foreground truncate text-sm">{office.label}</p>
+				<a
+					href={googleMapExternalHref(lat, lng)}
+					target="_blank"
+					rel="noopener noreferrer"
+					className="text-primary hover:text-primary/80 shrink-0 text-sm font-medium transition-colors"
+				>
+					Open in Maps
+				</a>
+			</div>
+		</div>
+	)
 }
 
 const organizationJsonLd = {
@@ -247,28 +327,7 @@ export function Contact() {
 							})}
 						</ul>
 
-						<div className="bg-background flex min-h-80 flex-col overflow-hidden rounded-xl border shadow-sm lg:min-h-full">
-							<iframe
-								key={selectedOffice.id}
-								title={`Map of ${selectedOffice.label} office`}
-								src={mapEmbedSrc(selectedOffice.coords.lat, selectedOffice.coords.lng)}
-								className="min-h-80 w-full flex-1 border-0 lg:min-h-[28rem]"
-								loading="lazy"
-								referrerPolicy="no-referrer-when-downgrade"
-								allowFullScreen
-							/>
-							<div className="flex items-center justify-between gap-3 border-t px-4 py-3">
-								<p className="text-muted-foreground truncate text-sm">{selectedOffice.label}</p>
-								<a
-									href={mapExternalHref(selectedOffice.coords.lat, selectedOffice.coords.lng)}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-primary hover:text-primary/80 shrink-0 text-sm font-medium transition-colors"
-								>
-									Open in Maps
-								</a>
-							</div>
-						</div>
+						<OfficeLocationPanel office={selectedOffice} />
 					</div>
 				</div>
 			</div>

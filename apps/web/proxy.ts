@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
+import { shouldBlockLegacySafari } from "@/core/lib/safari-version"
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -16,6 +17,7 @@ function isAllowedPath(pathname: string): boolean {
 	// Static/Next internals
 	if (pathname.startsWith("/_next/")) return true
 	if (pathname === "/favicon.ico") return true
+	if (pathname === "/unsupported-browser.html") return true
 
 	// Always allow API routes (backend guard handles MFA for API access).
 	if (pathname.startsWith("/api/")) return true
@@ -40,6 +42,7 @@ function isAllowedPath(pathname: string): boolean {
  */
 const MAINTENANCE_BYPASS_PREFIXES = [
 	"/maintenance",
+	"/unsupported-browser.html",
 	"/admin",
 	"/login",
 	"/register",
@@ -104,6 +107,20 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 
 export async function proxy(req: NextRequest) {
 	const { pathname } = req.nextUrl
+
+	// Safari / iOS WebKit below 15.1 cannot parse modern Next bundles (`#private`).
+	// Serve a static page instead of a broken white-screen / jumbled shell.
+	if (
+		pathname !== "/unsupported-browser.html" &&
+		!pathname.startsWith("/_next/") &&
+		!pathname.startsWith("/api/") &&
+		shouldBlockLegacySafari(req.headers.get("user-agent"))
+	) {
+		const next = req.nextUrl.clone()
+		next.pathname = "/unsupported-browser.html"
+		next.search = ""
+		return NextResponse.rewrite(next)
+	}
 
 	// Maintenance-mode gate (runs before MFA gating).
 	// In local dev, only honor MAINTENANCE_MODE env — skip the Nest poll so a

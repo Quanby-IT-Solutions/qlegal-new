@@ -96,5 +96,12 @@
 		"typescript": "catalog:",
 		"vitest": "^4.1.2"
 	},
-	"prettier": "@repo/prettier-config"
+	"prettier": "@repo/prettier-config",
+	"browserslist": [
+		"chrome >= 111",
+		"edge >= 111",
+		"firefox >= 111",
+		"safari >= 15.1",
+		"ios >= 15.1"
+	]
 }
