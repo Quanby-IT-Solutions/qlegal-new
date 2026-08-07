@@ -10,9 +10,9 @@ import type { Appointment } from "@repo/contracts"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
 import { formatTokensLabel, tokensCreditedFromPhp } from "@/features/tokens/lib/token-display"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 
 export function AppointmentEnpCancelledPaymentNotice({
 	appointment,

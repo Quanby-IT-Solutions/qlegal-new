@@ -41,8 +41,7 @@ export const OptionalPhoneSchema = z
 			return digits.length >= 10 && digits.length <= 15
 		},
 		{
-			message:
-				"Phone must use numbers only (optional + and spaces/dashes), with 10–15 digits",
+			message: "Phone must use numbers only (optional + and spaces/dashes), with 10–15 digits",
 		}
 	)
 

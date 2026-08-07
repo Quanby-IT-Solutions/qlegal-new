@@ -54,7 +54,8 @@ const offices = [
 		label: "Metro Manila",
 		phone: "+63 917 178 1290",
 		href: "tel:+639171781290",
-		address: "7F The Camden Place 2692 Dominga Street, Malate, Manila, 1004 Metro Manila, Philippines.",
+		address:
+			"7F The Camden Place 2692 Dominga Street, Malate, Manila, 1004 Metro Manila, Philippines.",
 		/** The Aston Place by DMCI Homes, Dominga St, Pasay */
 		coords: { lat: 14.55835, lng: 120.99785 },
 	},
@@ -246,7 +247,7 @@ export function Contact() {
 							})}
 						</ul>
 
-						<div className="flex min-h-80 flex-col overflow-hidden rounded-xl border bg-background shadow-sm lg:min-h-full">
+						<div className="bg-background flex min-h-80 flex-col overflow-hidden rounded-xl border shadow-sm lg:min-h-full">
 							<iframe
 								key={selectedOffice.id}
 								title={`Map of ${selectedOffice.label} office`}
@@ -257,14 +258,9 @@ export function Contact() {
 								allowFullScreen
 							/>
 							<div className="flex items-center justify-between gap-3 border-t px-4 py-3">
-								<p className="text-muted-foreground truncate text-sm">
-									{selectedOffice.label}
-								</p>
+								<p className="text-muted-foreground truncate text-sm">{selectedOffice.label}</p>
 								<a
-									href={mapExternalHref(
-										selectedOffice.coords.lat,
-										selectedOffice.coords.lng
-									)}
+									href={mapExternalHref(selectedOffice.coords.lat, selectedOffice.coords.lng)}
 									target="_blank"
 									rel="noopener noreferrer"
 									className="text-primary hover:text-primary/80 shrink-0 text-sm font-medium transition-colors"

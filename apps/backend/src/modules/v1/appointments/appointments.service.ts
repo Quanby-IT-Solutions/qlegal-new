@@ -23,6 +23,7 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
+	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
 	type Appointment,
 	type AppointmentAttachment,
@@ -46,7 +47,6 @@ import {
 	type NotaryDirectoryEntry,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
-	TOKEN_PHP_PER_TOKEN,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -3724,21 +3724,16 @@ export class AppointmentsService {
 					.limit(1)
 				const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 				return wrap(
-					this.shapeMeetingPaymentStatus(
-						appointmentId,
-						breakdown,
-						succeeded,
-						{
-							...this.meetingPaymentShapeContext(
-								fresh ?? row,
-								tokenCreditAppliedPhp,
-								tokenCreditAppliedTokens,
-								outstandingAfter
-							),
-							reusableTokenCreditPhp: reusableCredit.availablePhp,
-							reusableTokenCreditTokens: reusableCredit.availableTokens,
-						}
-					)
+					this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, {
+						...this.meetingPaymentShapeContext(
+							fresh ?? row,
+							tokenCreditAppliedPhp,
+							tokenCreditAppliedTokens,
+							outstandingAfter
+						),
+						reusableTokenCreditPhp: reusableCredit.availablePhp,
+						reusableTokenCreditTokens: reusableCredit.availableTokens,
+					})
 				)
 			}
 			if (active) {
@@ -3761,21 +3756,16 @@ export class AppointmentsService {
 						.limit(1)
 					const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 					return wrap(
-						this.shapeMeetingPaymentStatus(
-							appointmentId,
-							breakdown,
-							intent,
-							{
-								...this.meetingPaymentShapeContext(
-									fresh ?? row,
-									tokenCreditAppliedPhp,
-									tokenCreditAppliedTokens,
-									outstandingAfter
-								),
-								reusableTokenCreditPhp: reusableCredit.availablePhp,
-								reusableTokenCreditTokens: reusableCredit.availableTokens,
-							}
-						)
+						this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, {
+							...this.meetingPaymentShapeContext(
+								fresh ?? row,
+								tokenCreditAppliedPhp,
+								tokenCreditAppliedTokens,
+								outstandingAfter
+							),
+							reusableTokenCreditPhp: reusableCredit.availablePhp,
+							reusableTokenCreditTokens: reusableCredit.availableTokens,
+						})
 					)
 				}
 				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx))
@@ -4451,7 +4441,8 @@ export class AppointmentsService {
 			})
 		}
 
-		const tokenCreditAppliedPhp = await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
+		const tokenCreditAppliedPhp =
+			await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokens =
 			await this.tokens.quoteCreditAppliedTokensForAppointment(appointmentId)
 		const reusableCredit = await this.tokens.getReusableQuoteCredit(row.clientUserId)
@@ -4943,8 +4934,7 @@ export class AppointmentsService {
 
 		if (!succeeded) {
 			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Client must complete payment for session document fees before ending the meeting",
+				message: "Client must complete payment for session document fees before ending the meeting",
 			})
 		}
 	}
@@ -5126,8 +5116,7 @@ export class AppointmentsService {
 						}
 						if (!coveredByTokens && !coveredByCard) {
 							throw new ORPCError("FORBIDDEN", {
-								message:
-									"The client must complete payment before you can start this meeting",
+								message: "The client must complete payment before you can start this meeting",
 							})
 						}
 					}

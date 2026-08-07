@@ -9,8 +9,8 @@ import type {
 	TokenApplyToQuoteResult,
 	TokenBalance,
 	TokenLedgerEntry,
-	TokenRemoveFromQuoteResult,
 	TokenPurchaseStatus,
+	TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -40,12 +40,12 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {

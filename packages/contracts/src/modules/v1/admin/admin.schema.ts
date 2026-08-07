@@ -1,7 +1,6 @@
 import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
-import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -10,6 +9,7 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",

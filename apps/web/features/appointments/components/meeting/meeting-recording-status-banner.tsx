@@ -73,7 +73,7 @@ export function MeetingRecordingStatusBanner({
 
 	return (
 		<span
-			className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium tabular-nums text-red-600 dark:text-red-400"
+			className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-600 tabular-nums dark:text-red-400"
 			role="status"
 			aria-live="polite"
 			aria-label={`Recording ${elapsedLabel}`}
@@ -119,7 +119,7 @@ export function MeetingPausedOverlay({
 			role="status"
 			aria-live="polite"
 		>
-			<div className="max-w-md space-y-2 rounded-lg border bg-card px-5 py-4 text-center shadow-sm">
+			<div className="bg-card max-w-md space-y-2 rounded-lg border px-5 py-4 text-center shadow-sm">
 				<p className="text-sm font-semibold">Meeting paused</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					The notary has left temporarily. Please wait — the session recording continues in the

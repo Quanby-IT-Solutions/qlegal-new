@@ -141,9 +141,7 @@ export function AppointmentMeetingContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
 	const applyClientNoShow = useApplyClientNoShowMutation()
-	const recordingsQ = useMeetingRecordingsQuery(
-		payload?.sessionRoomId ? appointmentId : undefined
-	)
+	const recordingsQ = useMeetingRecordingsQuery(payload?.sessionRoomId ? appointmentId : undefined)
 	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
 	const startSessionRecording = useStartSessionRecordingMutation()
 	const pauseMeeting = usePauseMeetingMutation()

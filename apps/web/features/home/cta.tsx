@@ -54,9 +54,7 @@ export function CTA() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						Pricing
-					</p>
+					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">Pricing</p>
 					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						Start free. Scale when you need to.
 					</h2>

@@ -69,10 +69,7 @@ export function hasS3Credentials(
  * Strips a leading `<logicalBucket>/` from keys stored with a legacy prefix.
  * File object rows should store keys relative to the logical bucket only.
  */
-export function normalizeLogicalFileKey(
-	logicalBucket: QlegalFileBucket,
-	key: string
-): string {
+export function normalizeLogicalFileKey(logicalBucket: QlegalFileBucket, key: string): string {
 	const prefix = `${logicalBucket}/`
 	return key.startsWith(prefix) ? key.slice(prefix.length) : key
 }
@@ -162,9 +159,7 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 		const cmd = new GetObjectCommand({
 			Bucket: location.bucket,
 			Key: location.key,
-			...(params.responseContentType
-				? { ResponseContentType: params.responseContentType }
-				: {}),
+			...(params.responseContentType ? { ResponseContentType: params.responseContentType } : {}),
 		})
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}

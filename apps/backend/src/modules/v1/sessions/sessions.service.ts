@@ -499,9 +499,7 @@ export class SessionsService {
 			const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
 			const fileInfo = stopped.info.fileResults[0]
 			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
-			const s3Key = rawKey
-				? normalizeLogicalFileKey("qlegal-sessions", rawKey)
-				: ""
+			const s3Key = rawKey ? normalizeLogicalFileKey("qlegal-sessions", rawKey) : ""
 			if (s3Key) {
 				const [enp] = await db
 					.select({ subOrgId: enpProfiles.subOrgId })

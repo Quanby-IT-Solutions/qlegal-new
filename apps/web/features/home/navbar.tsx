@@ -63,8 +63,8 @@ export function Navbar({
 				className={cn(
 					"mx-auto flex h-14 items-center gap-4 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
 					isScrolled
-						? "max-w-full rounded-none border-x-0 border-t-0 border-b-border/40 bg-background/45 px-4 shadow-none backdrop-blur-xl sm:px-6"
-						: "max-w-7xl rounded-2xl border-border/60 bg-background/55 px-3 shadow-sm backdrop-blur-xl"
+						? "border-b-border/40 bg-background/45 max-w-full rounded-none border-x-0 border-t-0 px-4 shadow-none backdrop-blur-xl sm:px-6"
+						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
 				<Logo href={"/" as Route} text="Quanby Legal" size="default" />

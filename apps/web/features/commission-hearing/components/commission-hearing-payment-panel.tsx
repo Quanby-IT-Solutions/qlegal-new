@@ -22,14 +22,14 @@ import {
 import { useAutoSinglePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useApplyCommissionHearingPaymentWithTokensMutation,
 	useCommissionHearingPaymentStatusQuery,
 	useCreateCommissionHearingPaymentMutation,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
@@ -80,8 +80,7 @@ export function CommissionHearingPaymentPanel({
 			: amountPhp > 0
 				? Math.ceil(amountPhp / TOKEN_PHP_PER_TOKEN)
 				: 0
-	const tokensAvailable =
-		typeof status?.tokensAvailable === "number" ? status.tokensAvailable : 0
+	const tokensAvailable = typeof status?.tokensAvailable === "number" ? status.tokensAvailable : 0
 	const hasEnoughTokens = tokensAvailable >= tokensRequired && tokensRequired > 0
 	const tokenBusy = payWithTokens.isPending
 
@@ -126,9 +125,7 @@ export function CommissionHearingPaymentPanel({
 	if (!required) return null
 
 	const tokensProfileHref =
-		role === "client" || role === "enp"
-			? (profilePath(role, { focus: "tokens" }) as Route)
-			: null
+		role === "client" || role === "enp" ? (profilePath(role, { focus: "tokens" }) as Route) : null
 
 	return (
 		<Card className="border-primary/25 shadow-sm" id="commission-hearing-payment-panel">
@@ -188,9 +185,9 @@ export function CommissionHearingPaymentPanel({
 									</Button>
 								) : (
 									<div className="space-y-2">
-										<p className="text-amber-800 dark:text-amber-200 text-left text-xs leading-relaxed">
-											You need{" "}
-											{(tokensRequired - tokensAvailable).toLocaleString("en-PH")} more token
+										<p className="text-left text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+											You need {(tokensRequired - tokensAvailable).toLocaleString("en-PH")} more
+											token
 											{tokensRequired - tokensAvailable === 1 ? "" : "s"} before you can pay.
 										</p>
 										<div className="flex flex-wrap gap-2">

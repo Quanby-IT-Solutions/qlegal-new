@@ -1,10 +1,6 @@
 "use client"
 
-import {
-	FileValidationIcon,
-	SignatureIcon,
-	UserCheck01Icon,
-} from "@hugeicons/core-free-icons"
+import { FileValidationIcon, SignatureIcon, UserCheck01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -52,8 +48,8 @@ export function Problem() {
 						Every notarization tied to a verified identity
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						From the document you upload to the sealed file you download — each step is bound to
-						who signed, when, and under which notarial act.
+						From the document you upload to the sealed file you download — each step is bound to who
+						signed, when, and under which notarial act.
 					</p>
 				</MotionEffect>
 

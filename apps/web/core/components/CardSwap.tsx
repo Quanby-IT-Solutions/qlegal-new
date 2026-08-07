@@ -170,7 +170,12 @@ const CardSwap: React.FC<CardSwapProps> = ({
 				)
 			})
 
-			const backSlot = makeSlot(cardRefs.length - 1, cardDistance, verticalDistance, cardRefs.length)
+			const backSlot = makeSlot(
+				cardRefs.length - 1,
+				cardDistance,
+				verticalDistance,
+				cardRefs.length
+			)
 			tl.addLabel("return", `promote+=${cfg.durMove * cfg.returnDelay}`)
 			tl.call(
 				() => {

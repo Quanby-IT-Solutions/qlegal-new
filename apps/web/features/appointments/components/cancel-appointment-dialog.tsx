@@ -104,9 +104,7 @@ export function CancelAppointmentDialog({
 							{creditToTokenPhp > 0 ? (
 								<p>
 									Your online payment will become{" "}
-									<strong>
-										{Math.floor(creditToTokenTokens).toLocaleString("en-PH")} tokens
-									</strong>{" "}
+									<strong>{Math.floor(creditToTokenTokens).toLocaleString("en-PH")} tokens</strong>{" "}
 									in your Profile balance, ready for your next quote or session.
 								</p>
 							) : null}
