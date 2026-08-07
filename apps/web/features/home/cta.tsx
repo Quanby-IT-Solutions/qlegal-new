@@ -8,36 +8,46 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
+const businessCtas = [
+	{ label: "Join Quanby Legal for Business", href: "/register/business" as Route, primary: true },
+	{ label: "Talk to Sales", href: "/talk-to-sales" as Route, primary: false },
+	{ label: "Book an Enterprise Demo", href: "/talk-to-sales" as Route, primary: false },
+] as const
+
 const plans = [
 	{
-		name: "Individuals",
+		name: "Individual",
 		price: "Free",
 		priceNote: "Forever · no credit card",
 		tagline: "Great for getting started",
 		features: [
-			"Book notarization appointments",
+			"Online notarization",
 			"Upload and review documents",
 			"Client workspace tools",
 			"Supreme Court–aligned workflows",
+			"Personalized Templates",
 		],
-		href: "/register",
+		href: "/register" as Route,
 		cta: "Create free account",
 		featured: true,
+		ctas: null,
 	},
 	{
-		name: "Enterprise",
+		name: "Business",
 		price: "Custom",
-		priceNote: "For firms & organizations",
+		priceNote: "For Firms, ENPs and Government Enterprises",
 		tagline: "Built for teams that scale",
 		features: [
 			"Team workspaces and admin controls",
 			"Higher volume notarization capacity",
 			"Priority support and onboarding",
 			"Partnership and integration options",
+			"Customization and white labeling",
 		],
-		href: "/#contact",
-		cta: "Talk to sales",
+		href: null,
+		cta: null,
 		featured: false,
+		ctas: businessCtas,
 	},
 ] as const
 
@@ -56,7 +66,7 @@ export function CTA() {
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">Pricing</p>
 					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Start free. Scale when you need to.
+						Start Free. Scale When You Need To.
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
 						Create an account at no cost, then notarize with Supreme Court–aligned workflows.
@@ -115,17 +125,55 @@ export function CTA() {
 								))}
 							</ul>
 
-							<Link
-								href={plan.href as Route}
-								className={cn(
-									"mt-8 inline-flex h-12 w-full items-center justify-center rounded-full text-sm font-semibold transition-opacity hover:opacity-90",
-									plan.featured
-										? "bg-primary text-primary-foreground"
-										: "bg-foreground text-background"
-								)}
-							>
-								{plan.cta}
-							</Link>
+							{plan.ctas ? (
+								<div className="border-border/70 mt-6 space-y-2.5 border-t pt-5">
+									{plan.ctas[0].href.startsWith("/#") ? (
+										<a
+											href={plan.ctas[0].href}
+											className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
+										>
+											{plan.ctas[0].label}
+										</a>
+									) : (
+										<Link
+											href={plan.ctas[0].href as Route}
+											className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
+										>
+											{plan.ctas[0].label}
+										</Link>
+									)}
+									<div className="flex gap-2">
+										{plan.ctas.slice(1).map(cta => {
+											const className =
+												"border-border/80 bg-background text-foreground hover:bg-muted/60 inline-flex h-8 flex-1 items-center justify-center rounded-lg border px-2.5 text-center text-[0.7rem] font-medium transition-colors"
+
+											return cta.href.startsWith("/#") ? (
+												<a key={cta.label} href={cta.href} className={className}>
+													{cta.label}
+												</a>
+											) : (
+												<Link key={cta.label} href={cta.href as Route} className={className}>
+													{cta.label}
+												</Link>
+											)
+										})}
+									</div>
+								</div>
+							) : (
+								<div className="border-border/70 mt-6 border-t pt-5">
+									<Link
+										href={plan.href}
+										className={cn(
+											"inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90",
+											plan.featured
+												? "bg-primary text-primary-foreground"
+												: "bg-foreground text-background"
+										)}
+									>
+										{plan.cta}
+									</Link>
+								</div>
+							)}
 						</MotionEffect>
 					))}
 				</div>

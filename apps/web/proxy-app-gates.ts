@@ -21,6 +21,7 @@ function isAllowedPath(pathname: string): boolean {
 	if (pathname === "/") return true
 	if (pathname.startsWith("/login")) return true
 	if (pathname.startsWith("/register")) return true
+	if (pathname.startsWith("/talk-to-sales")) return true
 	if (pathname.startsWith("/oauth/callback")) return true
 	if (pathname.startsWith("/mfa")) return true
 	if (pathname.startsWith("/verify-email")) return true
@@ -36,6 +37,7 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/register",
 	"/mfa",
 	"/verify-email",
+	"/talk-to-sales",
 	"/oauth",
 	"/sso",
 	"/session",

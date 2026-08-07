@@ -32,8 +32,9 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
 	"Supreme Court–aligned workflows",
-	"Verified identity in every session",
-	"Sealed records ready for review",
+	"Verified Identity in Every Session",
+	"Secured and Encrypted Records",,
+  "24/7 Access",
 ]
 
 /**
@@ -153,7 +154,7 @@ export function Hero({
 								Accreditation
 							</p>
 							<p className="text-foreground text-xs font-semibold tracking-[0.04em] sm:text-[0.8125rem]">
-								Supreme Court accredited ENF
+								Supreme Court Accredited ENF
 							</p>
 						</div>
 					</div>
@@ -166,8 +167,7 @@ export function Hero({
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
-						Upload your document, verify your identity, and sign in a live session with a
-						commissioned Electronic Notary Public — any hour of the day, without leaving home.
+						Upload your document, verify your identity, and complete notarization in a secure session with a commissioned Electronic Notary Public — anytime from the comfort of your home.
 					</p>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">
@@ -191,7 +191,7 @@ export function Hero({
 									Notarize now
 								</Link>
 								<a
-									href="#contact"
+									href="/talk-to-sales"
 									className={cn(
 										buttonVariants({ variant: "outline", size: "lg" }),
 										"h-12 w-full px-6 sm:w-auto"
@@ -205,7 +205,7 @@ export function Hero({
 
 					{!isLoggedIn ? (
 						<p className="text-muted-foreground mt-3 text-sm">
-							Free account · No credit card to sign up
+							Free Account · No Credit Card to Sign Up
 						</p>
 					) : null}
 
