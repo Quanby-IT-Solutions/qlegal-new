@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server"
 
 import { shouldBlockLegacySafari } from "@/core/lib/safari-version"
+import { UNSUPPORTED_BROWSER_HTML } from "@/core/lib/unsupported-browser-html"
 import { env } from "@/env"
 
 function nestApiBase(): string {
@@ -109,17 +110,20 @@ export async function proxy(req: NextRequest) {
 	const { pathname } = req.nextUrl
 
 	// Safari / iOS WebKit below 15.1 cannot parse modern Next bundles (`#private`).
-	// Serve a static page instead of a broken white-screen / jumbled shell.
+	// Return HTML directly — rewriting to `public/*.html` can 500 in App Router / standalone.
 	if (
 		pathname !== "/unsupported-browser.html" &&
 		!pathname.startsWith("/_next/") &&
 		!pathname.startsWith("/api/") &&
 		shouldBlockLegacySafari(req.headers.get("user-agent"))
 	) {
-		const next = req.nextUrl.clone()
-		next.pathname = "/unsupported-browser.html"
-		next.search = ""
-		return NextResponse.rewrite(next)
+		return new NextResponse(UNSUPPORTED_BROWSER_HTML, {
+			status: 200,
+			headers: {
+				"content-type": "text/html; charset=utf-8",
+				"cache-control": "no-store",
+			},
+		})
 	}
 
 	// Maintenance-mode gate (runs before MFA gating).
@@ -169,7 +173,7 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
 	matcher: [
-		// Run on all pages except Next internals and common static assets.
-		"/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt|woff|woff2|ttf)$).*)",
+		// Run on all pages except Next internals and common static assets (incl. .html).
+		"/((?!_next/static|_next/image|favicon.ico|unsupported-browser\\.html|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|map|txt|html|woff|woff2|ttf)$).*)",
 	],
 }
