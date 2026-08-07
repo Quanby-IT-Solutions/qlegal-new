@@ -33,8 +33,9 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 const proofPoints = [
 	"Supreme Court–aligned workflows",
 	"Verified Identity in Every Session",
-	"Secured and Encrypted Records",,
-  "24/7 Access",
+	"Secured and Encrypted Records",
+	,
+	"24/7 Access",
 ]
 
 /**
@@ -167,7 +168,9 @@ export function Hero({
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
-						Upload your document, verify your identity, and complete notarization in a secure session with a commissioned Electronic Notary Public — anytime from the comfort of your home.
+						Upload your document, verify your identity, and complete notarization in a secure
+						session with a commissioned Electronic Notary Public — anytime from the comfort of your
+						home.
 					</p>
 
 					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start">

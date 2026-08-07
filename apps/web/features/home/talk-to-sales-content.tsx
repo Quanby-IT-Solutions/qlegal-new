@@ -143,7 +143,7 @@ export function TalkToSalesContent() {
 				<section className="relative flex w-full flex-1 flex-col lg:max-w-[52%] xl:max-w-[48%]">
 					<div className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-8 lg:px-10 xl:px-14">
 						<div className="mx-auto w-full max-w-[34rem] lg:mx-0">
-							<h1 className="text-foreground text-3xl font-semibold tracking-tight dark:text-white sm:text-4xl">
+							<h1 className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white">
 								Contact Sales
 							</h1>
 							<p className="text-muted-foreground mt-2 max-w-md text-sm leading-relaxed dark:text-white/55">

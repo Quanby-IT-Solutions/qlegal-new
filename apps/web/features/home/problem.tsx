@@ -53,8 +53,9 @@ export function Problem() {
 						Every notarization is securely linked to a verified identity
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						From document upload to the notarized file, every step is authenticated, timestamped, and
-						securely associated with the signers verified identity and corresponding notarial act.
+						From document upload to the notarized file, every step is authenticated, timestamped,
+						and securely associated with the signers verified identity and corresponding notarial
+						act.
 					</p>
 				</MotionEffect>
 

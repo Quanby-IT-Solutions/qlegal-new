@@ -60,7 +60,8 @@ export function HowItWorks() {
 						Get a legally secured document in minutes
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						No office visits No printing. No couriers. Complete the entire notarization process in your browser, anytime 24/7.
+						No office visits No printing. No couriers. Complete the entire notarization process in
+						your browser, anytime 24/7.
 					</p>
 				</MotionEffect>
 

@@ -201,7 +201,11 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 							Digital Notarization Made Secure, Simple, and Trusted.
 						</h1>
 						<p className="max-w-md text-sm leading-relaxed text-white/80 md:text-base">
-							Powering trusted digital notarization across every industry. From legal and real estate to banking, healthcare, energy, government and corporate sercivers. Our platform brings document preparation, electronic signing, notarization, registry and compliance together in one secure workspace–accessible anytime, anywhere, 24/7 or by appointment.
+							Powering trusted digital notarization across every industry. From legal and real
+							estate to banking, healthcare, energy, government and corporate sercivers. Our
+							platform brings document preparation, electronic signing, notarization, registry and
+							compliance together in one secure workspace–accessible anytime, anywhere, 24/7 or by
+							appointment.
 						</p>
 					</motion.div>
 

@@ -54,9 +54,9 @@ export function Availability() {
 						Built for time-sensitive notarizations, 24 hours a day
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
-						Whether you&apos;re closing a transaction, filing a legal document, or meeting a critical
-						deadline — Quanby Legal gives you secure access to electronic notarization whenever you
-						need it.
+						Whether you&apos;re closing a transaction, filing a legal document, or meeting a
+						critical deadline — Quanby Legal gives you secure access to electronic notarization
+						whenever you need it.
 					</p>
 				</MotionEffect>
 

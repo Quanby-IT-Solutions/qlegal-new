@@ -27,11 +27,11 @@ import {
 } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { cn, getAppUrl } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
-import { authClient } from "@/services/better-auth/auth-client"
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
@@ -527,9 +527,7 @@ export function BusinessRegisterForm() {
 						</ul>
 					</div>
 
-					<p className="text-xs text-white/45">
-						&copy; {new Date().getFullYear()} Quanby Legal
-					</p>
+					<p className="text-xs text-white/45">&copy; {new Date().getFullYear()} Quanby Legal</p>
 				</div>
 			</aside>
 
