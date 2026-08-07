@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm"
-import { ORPCError } from "@orpc/server"
 
 import { platformModuleFlags } from "@repo/db/schema"
 
@@ -20,9 +19,14 @@ export async function isCommissionApplicationsModuleEnabled(): Promise<boolean> 
 	return row?.enabled ?? false
 }
 
-/** Reject mutating commission/hearing flows when the module is off. */
+/**
+ * Reject mutating commission/hearing flows when the module is off.
+ * ORPCError is loaded lazily so Jest specs that only need
+ * {@link isCommissionApplicationsModuleEnabled} do not parse `@orpc/server` ESM.
+ */
 export async function assertCommissionApplicationsModuleEnabled(): Promise<void> {
 	if (!(await isCommissionApplicationsModuleEnabled())) {
+		const { ORPCError } = await import("@orpc/server")
 		throw new ORPCError("BAD_REQUEST", {
 			message: COMMISSION_APPLICATIONS_MODULE_DISABLED_MESSAGE,
 		})
