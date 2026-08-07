@@ -17,7 +17,7 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 
 /** Temporary gate — set to `false` to re-enable ENP apply CTAs. */
-export const ENP_APPLY_TEMPORARILY_DISABLED = true
+export const ENP_APPLY_TEMPORARILY_DISABLED = false
 
 export const ENP_APPLY_COMING_SOON_MESSAGE =
 	"ENP applications will be available soon. Thanks for your interest — we'll open applications shortly."

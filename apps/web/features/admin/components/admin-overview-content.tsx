@@ -1,38 +1,148 @@
 "use client"
 
+import type { Route } from "next"
+import Link from "next/link"
+import { useQuery } from "@tanstack/react-query"
+
+import type { AdminDashboardStats, AdminDoconchainParentOrg } from "@repo/contracts"
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import { env } from "@/env"
 import {
-	FIXTURE_IDENTITY_AUDIT,
-	FIXTURE_SC_SYNC_EVENTS,
-	getAdminUserKpis,
-	getPaymentKpis,
-} from "@/features/admin/lib/fixtures"
+	useAdminDashboardQuery,
+	useAdminDoconchainParentOrgQuery,
+} from "@/features/admin/api/admin.hooks"
+
+type HealthTone = "healthy" | "degraded" | "down" | "unknown"
+
+function healthLabel(tone: HealthTone): string {
+	switch (tone) {
+		case "healthy":
+			return "Healthy"
+		case "degraded":
+			return "Degraded"
+		case "down":
+			return "Down"
+		default:
+			return "Unknown"
+	}
+}
+
+function healthClass(tone: HealthTone): string {
+	switch (tone) {
+		case "healthy":
+			return "font-medium text-emerald-600"
+		case "degraded":
+			return "font-medium text-yellow-600"
+		case "down":
+			return "font-medium text-destructive"
+		default:
+			return "text-muted-foreground font-medium"
+	}
+}
+
+function useBackendHealthQuery() {
+	return useQuery({
+		queryKey: ["health", "ready"],
+		queryFn: async (): Promise<{ api: HealthTone; database: HealthTone }> => {
+			const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+			try {
+				const res = await fetch(`${base}/v1/health/ready`, { credentials: "include" })
+				if (!res.ok) {
+					return { api: "degraded", database: "unknown" }
+				}
+				const body = (await res.json()) as {
+					status?: string
+					checks?: { database?: { status?: string } }
+				}
+				const dbUp = body.checks?.database?.status === "up"
+				return {
+					api: body.status === "ok" ? "healthy" : "degraded",
+					database: dbUp ? "healthy" : "down",
+				}
+			} catch {
+				return { api: "down", database: "unknown" }
+			}
+		},
+		staleTime: 15 * 1000,
+		retry: 1,
+	})
+}
+
+const quickActions: { label: string; href: Route }[] = [
+	{ label: "Review pending identity verifications", href: "/admin/identity-audit" },
+	{ label: "Retry failed SC sync entries", href: "/admin/sc-sync-monitor" },
+	{ label: "Approve pending payments", href: "/admin/payments" },
+	{ label: "Review suspended user accounts", href: "/admin/users" },
+]
 
 export function AdminOverviewContent() {
-	const userKpis = getAdminUserKpis()
-	const paymentKpis = getPaymentKpis()
-	const syncFailed = FIXTURE_SC_SYNC_EVENTS.filter(e => e.status === "failed").length
-	const pendingVerifications = FIXTURE_IDENTITY_AUDIT.filter(e => e.result === "pending").length
+	const dashboardQ = useAdminDashboardQuery()
+	const healthQ = useBackendHealthQuery()
+	const vaultQ = useAdminDoconchainParentOrgQuery()
+
+	const stats = dashboardQ.data as AdminDashboardStats | undefined
+	const vault = vaultQ.data as AdminDoconchainParentOrg | undefined
+
+	const scSyncTone: HealthTone = dashboardQ.isError
+		? "unknown"
+		: (stats?.failedSyncs ?? 0) > 0
+			? "degraded"
+			: "healthy"
+
+	const vaultTone: HealthTone = vaultQ.isLoading
+		? "unknown"
+		: vaultQ.isError || vault?.error
+			? "degraded"
+			: vault?.organization
+				? "healthy"
+				: "degraded"
+
+	const backendTone: HealthTone = healthQ.data?.api ?? (healthQ.isLoading ? "unknown" : "down")
+	const databaseTone: HealthTone =
+		healthQ.data?.database ?? (healthQ.isLoading ? "unknown" : "unknown")
 
 	return (
 		<div className="space-y-6">
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-				<KpiCard
-					title="Total Users"
-					value={userKpis.total}
-					subtitle={`${userKpis.active} active`}
-				/>
-				<KpiCard
-					title="Revenue (PHP)"
-					value={paymentKpis.paid.toLocaleString()}
-					subtitle={`${paymentKpis.pending.toLocaleString()} pending`}
-				/>
-				<KpiCard title="Failed Syncs" value={syncFailed} subtitle="Requires attention" />
-				<KpiCard
-					title="Pending Verifications"
-					value={pendingVerifications}
-					subtitle="Identity audit"
-				/>
+				{dashboardQ.isLoading ? (
+					<>
+						<KpiSkeleton />
+						<KpiSkeleton />
+						<KpiSkeleton />
+						<KpiSkeleton />
+					</>
+				) : dashboardQ.isError ? (
+					<Card className="sm:col-span-2 lg:col-span-4">
+						<CardContent className="text-destructive pt-6 text-sm">
+							Could not load dashboard metrics. Refresh and try again.
+						</CardContent>
+					</Card>
+				) : (
+					<>
+						<KpiCard
+							title="Total Users"
+							value={stats?.totalUsers ?? 0}
+							subtitle={`${stats?.activeUsers ?? 0} active`}
+						/>
+						<KpiCard
+							title="Revenue (PHP)"
+							value={(stats?.revenuePaid ?? 0).toLocaleString()}
+							subtitle={`${(stats?.revenuePending ?? 0).toLocaleString()} pending`}
+						/>
+						<KpiCard
+							title="Failed Syncs"
+							value={stats?.failedSyncs ?? 0}
+							subtitle="Requires attention"
+						/>
+						<KpiCard
+							title="Pending Verifications"
+							value={stats?.pendingVerifications ?? 0}
+							subtitle="Identity audit"
+						/>
+					</>
+				)}
 			</div>
 
 			<div className="grid gap-6 lg:grid-cols-2">
@@ -42,10 +152,16 @@ export function AdminOverviewContent() {
 					</CardHeader>
 					<CardContent className="text-muted-foreground text-sm">
 						<ul className="list-inside list-disc space-y-1">
-							<li>Review pending identity verifications</li>
-							<li>Retry failed SC sync entries</li>
-							<li>Approve pending payments</li>
-							<li>Review suspended user accounts</li>
+							{quickActions.map(action => (
+								<li key={action.href}>
+									<Link
+										href={action.href}
+										className="text-foreground hover:text-primary underline-offset-4 hover:underline"
+									>
+										{action.label}
+									</Link>
+								</li>
+							))}
 						</ul>
 					</CardContent>
 				</Card>
@@ -57,19 +173,19 @@ export function AdminOverviewContent() {
 						<ul className="space-y-2">
 							<li className="flex items-center justify-between">
 								<span>Backend API</span>
-								<span className="font-medium text-emerald-600">Healthy</span>
+								<span className={healthClass(backendTone)}>{healthLabel(backendTone)}</span>
 							</li>
 							<li className="flex items-center justify-between">
 								<span>SC Sync Service</span>
-								<span className="font-medium text-yellow-600">Degraded</span>
+								<span className={healthClass(scSyncTone)}>{healthLabel(scSyncTone)}</span>
 							</li>
 							<li className="flex items-center justify-between">
 								<span>Document Vault</span>
-								<span className="font-medium text-emerald-600">Healthy</span>
+								<span className={healthClass(vaultTone)}>{healthLabel(vaultTone)}</span>
 							</li>
 							<li className="flex items-center justify-between">
 								<span>Database</span>
-								<span className="font-medium text-emerald-600">Healthy</span>
+								<span className={healthClass(databaseTone)}>{healthLabel(databaseTone)}</span>
 							</li>
 						</ul>
 					</CardContent>
@@ -96,6 +212,18 @@ function KpiCard({
 				</p>
 				<p className="mt-1 text-2xl font-bold">{value}</p>
 				<p className="text-muted-foreground mt-0.5 text-xs">{subtitle}</p>
+			</CardContent>
+		</Card>
+	)
+}
+
+function KpiSkeleton() {
+	return (
+		<Card>
+			<CardContent className="space-y-2 pt-6">
+				<Skeleton className="h-3 w-24" />
+				<Skeleton className="h-8 w-16" />
+				<Skeleton className="h-3 w-20" />
 			</CardContent>
 		</Card>
 	)

@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgType,
+	AdminIdentityAudit,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminScSyncStatus,
 	AdminTicket,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
@@ -28,6 +31,56 @@ const api = orpc as any
 export function useAdminUsersQuery() {
 	return useQuery<AdminUser[]>({
 		...api.admin.listUsers.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminDashboardQuery() {
+	return useQuery<AdminDashboardStats>({
+		...api.admin.dashboard.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminIdentityAuditsQuery() {
+	return useQuery<AdminIdentityAudit[]>({
+		...api.admin.identityAudits.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useReviewIdentityMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			auditId: string
+			decision: "approve" | "reject"
+			notes?: string
+		}) =>
+			(
+				orpcClient as {
+					admin: {
+						reviewIdentity: (input: {
+							auditId: string
+							decision: "approve" | "reject"
+							notes?: string
+						}) => Promise<AdminIdentityAudit>
+					}
+				}
+			).admin.reviewIdentity(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.dashboard.key() })
+		},
+	})
+}
+
+export function useAdminScSyncQuery() {
+	return useQuery<AdminScSyncStatus[]>({
+		...api.admin.scSyncStatus.queryOptions({
 			staleTime: 30 * 1000,
 		}),
 	})
