@@ -74,19 +74,19 @@ export function HowItWorks() {
 								slide={{ direction: "up", offset: 20 }}
 								delay={index * 0.06}
 								transition={{ duration: 0.45 }}
-								className="bg-background/80 w-full rounded-lg border p-6 shadow-sm backdrop-blur"
+								className="group bg-background/80 hover:border-primary/30 hover:shadow-primary/10 w-full rounded-lg border p-6 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
 							>
 								<div className="mb-5 flex items-center gap-3">
-									<div className="bg-primary/10 text-primary flex size-11 items-center justify-center rounded-lg">
+									<div className="bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-11 items-center justify-center rounded-lg transition-colors duration-300">
 										<HugeiconsIcon
 											icon={step.icon}
 											strokeWidth={2}
-											className="size-5"
+											className="size-5 transition-transform duration-300 group-hover:scale-110"
 											aria-hidden
 										/>
 									</div>
 									<span
-										className="text-muted-foreground/40 text-3xl font-bold tabular-nums"
+										className="text-muted-foreground/40 group-hover:text-primary/45 text-3xl font-bold tabular-nums transition-colors duration-300"
 										aria-hidden
 									>
 										{index + 1}

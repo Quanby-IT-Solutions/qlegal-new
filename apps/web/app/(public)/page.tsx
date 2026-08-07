@@ -76,7 +76,6 @@ export default async function Page() {
 				<FAQ />
 				<About />
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
-				<Contact />
 			</main>
 			<Footer />
 			<ChatbotWidget />
