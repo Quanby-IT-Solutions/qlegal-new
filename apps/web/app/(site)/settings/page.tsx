@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function SettingsPage() {
 	return (
-		<div className="w-full min-w-0 max-w-full space-y-6 overflow-x-hidden">
+		<div className="w-full max-w-full min-w-0 space-y-6 overflow-x-hidden">
 			<PageHeader
 				title="Settings"
 				description="Manage your account, security, appearance, and notification preferences."

@@ -16,9 +16,12 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { Skeleton } from "@/core/components/ui/skeleton"
 import { Separator } from "@/core/components/ui/separator"
-import { useAdminTicketQuery, useUpdateAdminTicketStatusMutation } from "@/features/admin/api/admin.hooks"
+import { Skeleton } from "@/core/components/ui/skeleton"
+import {
+	useAdminTicketQuery,
+	useUpdateAdminTicketStatusMutation,
+} from "@/features/admin/api/admin.hooks"
 
 type TicketStatus = AdminTicket["status"]
 
@@ -88,7 +91,10 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 	return (
 		<div className="space-y-6">
 			<div className="flex items-center justify-between gap-3">
-				<Link href={"/admin/tickets" as Route} className="text-muted-foreground text-sm hover:underline">
+				<Link
+					href={"/admin/tickets" as Route}
+					className="text-muted-foreground text-sm hover:underline"
+				>
 					{"<- Back to tickets"}
 				</Link>
 				<Badge variant={statusBadgeVariant(ticket.status)}>{prettyLabel(ticket.status)}</Badge>
@@ -104,17 +110,23 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 				<CardContent className="space-y-4">
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div>
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Priority</p>
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Priority
+							</p>
 							<p className="text-sm">{prettyLabel(ticket.priority)}</p>
 						</div>
 						<div>
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Submitted</p>
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Submitted
+							</p>
 							<p className="text-sm">{new Date(ticket.createdAt).toLocaleString()}</p>
 						</div>
 					</div>
 					<Separator />
 					<div>
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Concern</p>
+						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+							Concern
+						</p>
 						<p className="mt-2 text-sm leading-relaxed whitespace-pre-wrap">{ticket.concern}</p>
 					</div>
 				</CardContent>
@@ -158,7 +170,7 @@ export function AdminTicketDetailContent({ ticketId }: AdminTicketDetailContentP
 							</p>
 						) : null}
 						{updateStatus.isSuccess && !statusChanged ? (
-							<p className="text-emerald-700 text-sm">Status updated.</p>
+							<p className="text-sm text-emerald-700">Status updated.</p>
 						) : null}
 					</div>
 				</CardContent>

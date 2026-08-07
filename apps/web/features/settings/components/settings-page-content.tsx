@@ -246,7 +246,9 @@ export function SettingsPageContent() {
 	}, [profile])
 
 	React.useEffect(() => {
-		const nextSection = sections.some(section => section.id === initialSection) ? initialSection : "account"
+		const nextSection = sections.some(section => section.id === initialSection)
+			? initialSection
+			: "account"
 		setActiveSection(current => (current === nextSection ? current : nextSection))
 	}, [initialSection, sections])
 
@@ -342,7 +344,7 @@ export function SettingsPageContent() {
 	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
 
 	return (
-		<div className="grid w-full min-w-0 max-w-full gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
 			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
 				<p className="text-muted-foreground mb-2 hidden px-3 text-[11px] font-semibold tracking-wide uppercase lg:block">
 					Settings
@@ -361,7 +363,7 @@ export function SettingsPageContent() {
 				</div>
 			</nav>
 
-			<div className="min-w-0 max-w-full space-y-6">
+			<div className="max-w-full min-w-0 space-y-6">
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -371,8 +373,9 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-								Keep your name and contact details clean and readable. Phone numbers are stored as digits only.
+							<div className="border-border/60 bg-muted/30 text-muted-foreground rounded-xl border px-4 py-3 text-xs">
+								Keep your name and contact details clean and readable. Phone numbers are stored as
+								digits only.
 							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="space-y-2 sm:col-span-2">
@@ -386,7 +389,9 @@ export function SettingsPageContent() {
 										}}
 										autoComplete="name"
 										aria-invalid={accountErrors.name ? true : undefined}
-										aria-describedby={accountErrors.name ? getAccountFieldErrorId("name") : undefined}
+										aria-describedby={
+											accountErrors.name ? getAccountFieldErrorId("name") : undefined
+										}
 									/>
 									{accountErrors.name ? (
 										<p id={getAccountFieldErrorId("name")} className="text-destructive text-xs">
@@ -429,7 +434,9 @@ export function SettingsPageContent() {
 										pattern="^\+?[\d\s\-()]*$"
 										title="Use numbers only. Optional + and spaces or dashes are allowed."
 										aria-invalid={accountErrors.phone ? true : undefined}
-										aria-describedby={accountErrors.phone ? getAccountFieldErrorId("phone") : undefined}
+										aria-describedby={
+											accountErrors.phone ? getAccountFieldErrorId("phone") : undefined
+										}
 									/>
 									<p className="text-muted-foreground text-xs">
 										Numbers only. Optional + and spaces or dashes are allowed.
@@ -489,7 +496,10 @@ export function SettingsPageContent() {
 											}
 										/>
 										{accountErrors.namePrefix ? (
-											<p id={getAccountFieldErrorId("namePrefix")} className="text-destructive text-xs">
+											<p
+												id={getAccountFieldErrorId("namePrefix")}
+												className="text-destructive text-xs"
+											>
 												{accountErrors.namePrefix}
 											</p>
 										) : null}
@@ -497,7 +507,10 @@ export function SettingsPageContent() {
 								) : null}
 							</div>
 							<div className="flex justify-end">
-								<Button onClick={handleSaveAccount} disabled={updateProfile.isPending || accountHasErrors}>
+								<Button
+									onClick={handleSaveAccount}
+									disabled={updateProfile.isPending || accountHasErrors}
+								>
 									{updateProfile.isPending ? "Saving…" : "Save changes"}
 								</Button>
 							</div>
@@ -889,11 +902,13 @@ export function SettingsPageContent() {
 									</a>
 								) : null}
 								{!env.NEXT_PUBLIC_TERMS_URL && !env.NEXT_PUBLIC_PRIVACY_URL ? (
-									<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-3 text-xs text-muted-foreground">
-										<p className="font-medium text-foreground">Legal links are not configured yet.</p>
+									<div className="border-border/70 bg-muted/30 text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs">
+										<p className="text-foreground font-medium">
+											Legal links are not configured yet.
+										</p>
 										<p className="mt-1">
-											You can still submit a support ticket if you need help with policies,
-											terms, or privacy questions.
+											You can still submit a support ticket if you need help with policies, terms,
+											or privacy questions.
 										</p>
 									</div>
 								) : null}

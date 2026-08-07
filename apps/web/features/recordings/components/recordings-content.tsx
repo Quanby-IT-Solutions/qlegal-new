@@ -8,11 +8,11 @@ import { PageHeader } from "@/core/components/page-header"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
 } from "@/features/recordings/api/recordings.hooks"
-import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
 import { env } from "@/env"
 
 export function RecordingsContent() {

@@ -59,9 +59,9 @@ function roleDisplayLabel(role: string): string {
 
 function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
 	return (
-		<div id={id} className="scroll-mt-24 min-w-0 space-y-1">
+		<div id={id} className="min-w-0 scroll-mt-24 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
-			<p className="min-w-0 text-sm break-words [overflow-wrap:anywhere]">{value || "—"}</p>
+			<p className="min-w-0 text-sm [overflow-wrap:anywhere] break-words">{value || "—"}</p>
 		</div>
 	)
 }
@@ -247,7 +247,8 @@ export function ProfilePageContent({
 	const updateProfile = useUpdateAuthProfileMutation()
 	const profile = profileData as UserProfile | undefined
 	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
-	const [savedFormSnapshot, setSavedFormSnapshot] = React.useState<ProfileFormState>(emptyProfileForm)
+	const [savedFormSnapshot, setSavedFormSnapshot] =
+		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
 	const notarialFieldErrors = React.useMemo(() => getNotarialFormFieldErrors(form), [form])
 	const notarialFormHasErrors = Object.keys(notarialFieldErrors).length > 0

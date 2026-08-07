@@ -1,0 +1,12 @@
+# Vendored from pdfjs-dist via `pnpm sync:pdf-worker` — do not reformat.
+public/pdf.worker.min.mjs
+
+# Build / tooling outputs (previously covered via root .gitignore)
+.next
+.cache
+out
+coverage
+build
+dist
+*.tsbuildinfo
+next-env.d.ts

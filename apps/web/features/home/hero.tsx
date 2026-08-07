@@ -18,12 +18,12 @@ import CardSwap, { Card } from "@/core/components/CardSwap"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import {
-	type CarouselApi,
 	Carousel,
 	CarouselContent,
 	CarouselItem,
 	CarouselNext,
 	CarouselPrevious,
+	type CarouselApi,
 } from "@/core/components/ui/carousel"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
@@ -190,7 +190,6 @@ export function Hero({
 							</div>
 						))}
 					</div>
-
 				</MotionEffect>
 
 				{/* Mobile-first carousel for readability. */}
@@ -204,12 +203,16 @@ export function Hero({
 						<CarouselContent>
 							{swapCards.map(card => (
 								<CarouselItem key={card.step}>
-									<div className="overflow-hidden rounded-xl border-2 border-primary/35 bg-card shadow-lg shadow-primary/10 ring-1 ring-primary/15">
+									<div className="border-primary/35 bg-card shadow-primary/10 ring-primary/15 overflow-hidden rounded-xl border-2 shadow-lg ring-1">
 										<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-4 py-3">
 											<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
 												{card.step}
 											</span>
-											<HugeiconsIcon icon={card.icon} strokeWidth={2} className="text-primary size-4" />
+											<HugeiconsIcon
+												icon={card.icon}
+												strokeWidth={2}
+												className="text-primary size-4"
+											/>
 											<span className="text-foreground text-sm font-semibold sm:text-base">
 												{card.title}
 											</span>
@@ -228,11 +231,11 @@ export function Hero({
 							))}
 						</CarouselContent>
 						<CarouselPrevious
-							className="left-2 top-1/2 -translate-y-1/2"
+							className="top-1/2 left-2 -translate-y-1/2"
 							aria-label="Previous onboarding panel"
 						/>
 						<CarouselNext
-							className="right-2 top-1/2 -translate-y-1/2"
+							className="top-1/2 right-2 -translate-y-1/2"
 							aria-label="Next onboarding panel"
 						/>
 					</Carousel>
@@ -242,7 +245,7 @@ export function Hero({
 								key={card.step}
 								className={cn(
 									"bg-primary/25 h-1.5 rounded-full transition-all",
-									selectedSlide === index ? "w-6 bg-primary" : "w-2"
+									selectedSlide === index ? "bg-primary w-6" : "w-2"
 								)}
 							/>
 						))}
