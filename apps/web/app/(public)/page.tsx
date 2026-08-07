@@ -5,7 +5,6 @@ import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Availability } from "@/features/home/availability"
 import { Compliance } from "@/features/home/compliance"
-import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
@@ -73,7 +72,6 @@ export default async function Page() {
 				<CTA />
 				<FAQ />
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
-				<Contact />
 			</main>
 			<Footer />
 		</div>
