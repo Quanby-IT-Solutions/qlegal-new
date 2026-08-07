@@ -23,22 +23,17 @@ export const metadata: Metadata = {
 }
 
 export default async function Page() {
+	// getSession is MFA-gated: null until the 6-digit login code succeeds.
 	const session = await getSession()
 	const user = session?.user ?? null
 	const profile = user ? await loadDashboardProfile() : null
 	const homeHref = homeHrefForRole(profile?.role)
+	const landingUser = user ? { name: user.name, email: user.email, image: user.image } : null
 
 	return (
 		<div className="landing-brand relative min-h-dvh">
-			<Navbar
-				user={user ? { name: user.name, email: user.email, image: user.image } : null}
-				homeHref={homeHref}
-			/>
-			<Hero
-				isLoggedIn={Boolean(user)}
-				user={user ? { name: user.name, email: user.email, image: user.image } : null}
-				homeHref={homeHref}
-			/>
+			<Navbar user={landingUser} homeHref={homeHref} />
+			<Hero isLoggedIn={Boolean(user)} user={landingUser} homeHref={homeHref} />
 			<TrustedBy />
 			<Features />
 			<CTA />
