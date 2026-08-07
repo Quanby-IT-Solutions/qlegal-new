@@ -3,22 +3,11 @@
 import * as React from "react"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/core/components/ui/alert-dialog"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
-import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
-import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -195,51 +184,14 @@ export function AuthSignInCard({
 					)}
 				</p>
 
-				<AlertDialog open={googleConsentDialogOpen} onOpenChange={setGoogleConsentDialogOpen}>
-					<AlertDialogContent className="sm:max-w-md">
-						<AlertDialogHeader>
-							<AlertDialogTitle>Data privacy consent</AlertDialogTitle>
-							<AlertDialogDescription className="text-sm leading-relaxed">
-								To register with Google you must acknowledge that your personal information will be
-								collected and processed under Philippine law.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-
-						<div className="border-border bg-muted/30 space-y-2 rounded-lg border p-3">
-							<div className="flex items-center gap-2 text-sm">
-								<span className="text-muted-foreground">1.</span>
-								<LegalDocumentSheet document="ra10173" />
-							</div>
-							<div className="flex items-center gap-2 text-sm">
-								<span className="text-muted-foreground">2.</span>
-								<LegalDocumentSheet document="enb-guidelines" />
-							</div>
-						</div>
-
-						<div className="-mt-1">
-							<TermsPrivacyNote
-								id="google-terms-privacy-consent"
-								consentRequired
-								consented={googleRegisterConsented}
-								onConsentChange={setGoogleRegisterConsented}
-								onConsented={() => setGoogleRegisterConsented(true)}
-							/>
-						</div>
-
-						<AlertDialogFooter>
-							<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								disabled={isPending || !googleRegisterConsented}
-								onClick={e => {
-									e.preventDefault()
-									handleConfirmGoogleConsent()
-								}}
-							>
-								Continue with Google
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
+				<GooglePrivacyConsentDialog
+					open={googleConsentDialogOpen}
+					onOpenChange={setGoogleConsentDialogOpen}
+					consented={googleRegisterConsented}
+					onConsentChange={setGoogleRegisterConsented}
+					onConfirm={handleConfirmGoogleConsent}
+					isPending={isPending}
+				/>
 			</div>
 		</div>
 	)
