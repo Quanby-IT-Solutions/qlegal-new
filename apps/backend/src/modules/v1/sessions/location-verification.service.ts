@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, gte } from "drizzle-orm"
+import { and, desc, eq, gte, isNull } from "drizzle-orm"
 import type { Request } from "express"
 
 import type {
@@ -17,10 +17,12 @@ import {
 	commissionHearingOppositions,
 	commissionHearingRooms,
 	enpCommissionApplications,
+	subOrgs,
+	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 
 import { resolveEffectiveClientIp } from "./lib/get-client-ip"
@@ -73,7 +75,7 @@ export class LocationVerificationService {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
 
-		await this.assertAppointmentAccess(ctx.userId, input.appointmentId)
+		await this.assertAppointmentAccess(ctx.userId, input.appointmentId, ctx)
 
 		const { latitude, longitude, accuracyMeters, appointmentId } = input
 		const userId = ctx.userId
@@ -325,7 +327,7 @@ export class LocationVerificationService {
 			throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		}
 
-		await this.assertAppointmentAccess(ctx.userId, appointmentId)
+		await this.assertAppointmentAccess(ctx.userId, appointmentId, ctx)
 
 		const recent = await getRecentAllowedLocationAudit(ctx.userId, appointmentId)
 		if (!recent) {
@@ -402,7 +404,7 @@ export class LocationVerificationService {
 	}
 
 	/** Caller must be a party (or guest signer) for the appointment they claim to be verifying. */
-	private async assertAppointmentAccess(userId: string, appointmentId: string): Promise<void> {
+	private async assertAppointmentAccess(userId: string, appointmentId: string, ctx?: QlegalSessionContext): Promise<void> {
 		const [apt] = await db
 			.select({
 				enpUserId: appointments.enpUserId,
@@ -425,6 +427,7 @@ export class LocationVerificationService {
 				.select({
 					enaUserId: commissionHearingRooms.enaUserId,
 					applicantUserId: commissionHearingRooms.applicantUserId,
+					subOrgId: enpCommissionApplications.subOrgId,
 				})
 				.from(enpCommissionApplications)
 				.innerJoin(
@@ -436,6 +439,19 @@ export class LocationVerificationService {
 			if (
 				hearingParty &&
 				(hearingParty.enaUserId === userId || hearingParty.applicantUserId === userId)
+			) {
+				return
+			}
+
+			const access = await this.resolveHearingAdminAccess(userId, ctx)
+
+			if (access.role === "admin" || access.role === "super_admin") {
+				if (hearingParty) return
+			}
+			if (
+				access.role === "sub_org_admin" &&
+				hearingParty &&
+				access.subOrgIds.includes(hearingParty.subOrgId)
 			) {
 				return
 			}
@@ -459,11 +475,53 @@ export class LocationVerificationService {
 				)
 				.limit(1)
 			if (oppositor) return
+
+			throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 		}
 
 		// Guests still need a recent location audit row; we permit verification without
 		// matching them to the appointment row directly (the lobby gate already
 		// validates their guest invite token).
+	}
+
+	/** When oRPC omits hydrated `qlegal`, re-read platform_role for ENA-capable admins. */
+	private async resolveHearingAdminAccess(
+		userId: string,
+		ctx?: QlegalSessionContext
+	): Promise<{ role: QlegalRole; subOrgIds: string[] }> {
+		const role = ctx?.role
+		const subOrgIds = ctx?.subOrgIds ?? []
+		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
+			return { role, subOrgIds }
+		}
+
+		const [userRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const platformRole = userRow?.platformRole
+		if (
+			platformRole !== "admin" &&
+			platformRole !== "super_admin" &&
+			platformRole !== "sub_org_admin"
+		) {
+			return { role: role ?? "none", subOrgIds }
+		}
+
+		if (platformRole !== "sub_org_admin") {
+			return { role: platformRole, subOrgIds }
+		}
+
+		if (subOrgIds.length > 0) {
+			return { role: platformRole, subOrgIds }
+		}
+
+		const owned = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt)))
+		return { role: platformRole, subOrgIds: owned.map(row => row.id) }
 	}
 
 	private buildGeocodingErrorResult(args: {

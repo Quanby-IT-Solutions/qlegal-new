@@ -111,7 +111,13 @@ export function useScheduleEnpCommissionSummaryHearingMutation() {
 			(orpcClient as any).enpCommissionApplication.scheduleSummaryHearing(
 				input
 			) as Promise<EnpCommissionApplication>,
-		onSuccess: async () => {
+		onSuccess: async data => {
+			if (data?.id) {
+				queryClient.setQueryData(
+					api.enpCommissionApplication.get.key({ input: { id: data.id } }),
+					data
+				)
+			}
 			await queryClient.invalidateQueries()
 		},
 	})

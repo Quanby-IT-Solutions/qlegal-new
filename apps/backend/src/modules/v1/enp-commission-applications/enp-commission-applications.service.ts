@@ -376,6 +376,7 @@ export class EnpCommissionApplicationsService {
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
+		await this.assertSummaryHearingEnded(row)
 
 		const commissionDate = input.commissionDate ? new Date(input.commissionDate) : new Date()
 		if (Number.isNaN(commissionDate.getTime())) {
@@ -434,6 +435,7 @@ export class EnpCommissionApplicationsService {
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
+		await this.assertSummaryHearingEnded(row)
 
 		const now = new Date()
 		const [updated] = await db
@@ -492,6 +494,29 @@ export class EnpCommissionApplicationsService {
 	private assertNotFinalized(row: typeof enpCommissionApplications.$inferSelect): void {
 		if (row.status === "approved" || row.status === "rejected") {
 			throw new ORPCError("BAD_REQUEST", { message: "Application already has a final decision" })
+		}
+	}
+
+	/** Grant/deny only after the virtual summary hearing room has ended. */
+	private async assertSummaryHearingEnded(
+		row: typeof enpCommissionApplications.$inferSelect
+	): Promise<void> {
+		if (!row.summaryHearingRoomId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Schedule and complete the summary hearing before granting or denying this application.",
+			})
+		}
+		const [hearing] = await db
+			.select({ status: commissionHearingRooms.status })
+			.from(commissionHearingRooms)
+			.where(eq(commissionHearingRooms.id, row.summaryHearingRoomId))
+			.limit(1)
+		if (!hearing || hearing.status !== "ended") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"End the summary hearing before granting or denying this application.",
+			})
 		}
 	}
 

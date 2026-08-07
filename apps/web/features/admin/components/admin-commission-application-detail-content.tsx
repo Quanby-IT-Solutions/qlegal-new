@@ -40,18 +40,30 @@ function hearingAction(app: {
 	hearingStatus?: string | null
 	summaryHearing: { roomId?: string | null; lobbyPath?: string | null }
 }): { href: Route | null; label: string } {
+	const roomId = app.summaryHearing.roomId
+	const hearingLive =
+		app.hearingStatus === "scheduled" || app.hearingStatus === "in_session"
+
+	// Prefer lobby while the hearing is still live, even if the application was already decided.
+	if (roomId && hearingLive) {
+		return {
+			href: `/commission-hearings/${roomId}/lobby` as Route,
+			label: app.hearingStatus === "in_session" ? "Join hearing" : "Open hearing",
+		}
+	}
+
 	if (
-		app.summaryHearing.roomId &&
+		roomId &&
 		(app.hearingStatus === "ended" || app.status === "approved" || app.status === "rejected")
 	) {
 		return {
-			href: `/commission-hearings/${app.summaryHearing.roomId}/notice` as Route,
+			href: `/commission-hearings/${roomId}/notice` as Route,
 			label: "View hearing outcome",
 		}
 	}
-	if (app.summaryHearing.roomId) {
+	if (roomId) {
 		return {
-			href: `/commission-hearings/${app.summaryHearing.roomId}/lobby` as Route,
+			href: `/commission-hearings/${roomId}/lobby` as Route,
 			label: "Open hearing",
 		}
 	}
@@ -74,7 +86,30 @@ export function AdminCommissionApplicationDetailContent({
 			if (event.applicationId !== applicationId) return
 			void appQ.refetch()
 		})
-		return () => offDecision()
+		const offPayment = subscribeQlegalEvent("commission-hearing:payment-updated", event => {
+			const roomId = appQ.data?.summaryHearing.roomId
+			if (!roomId || event.hearingRoomId !== roomId) return
+			void appQ.refetch()
+			if (event.status === "succeeded") {
+				toast.success("Applicant paid the hearing fee — you can start the hearing from the lobby.")
+			}
+		})
+		const offOpened = subscribeQlegalEvent("commission-hearing:opened", event => {
+			const roomId = appQ.data?.summaryHearing.roomId
+			if (!roomId || event.hearingRoomId !== roomId) return
+			void appQ.refetch()
+		})
+		const offEnded = subscribeQlegalEvent("commission-hearing:ended", event => {
+			const roomId = appQ.data?.summaryHearing.roomId
+			if (!roomId || event.hearingRoomId !== roomId) return
+			void appQ.refetch()
+		})
+		return () => {
+			offDecision()
+			offPayment()
+			offOpened()
+			offEnded()
+		}
 	}, [appQ, applicationId])
 
 	if (appQ.isPending) {
@@ -118,8 +153,11 @@ export function AdminCommissionApplicationDetailContent({
 				>
 					← Back to queue
 				</Link>
-				<div className="flex flex-wrap items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 					<Badge variant="secondary">{app.status.replace(/_/g, " ")}</Badge>
+					{app.hearingStatus ? (
+						<Badge variant="outline">{app.hearingStatus.replace(/_/g, " ")}</Badge>
+					) : null}
 					{hearingLink.href ? (
 						<Link
 							href={hearingLink.href}
@@ -131,7 +169,20 @@ export function AdminCommissionApplicationDetailContent({
 				</div>
 			</div>
 
-			<CommissionSummaryHearingScheduleForm application={app} />
+			<CommissionSummaryHearingScheduleForm application={app} showHearingLink={false} />
+
+			{!hearingLink.href && app.status !== "approved" && app.status !== "rejected" ? (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-relaxed">
+					Schedule the virtual summary hearing above first. An{" "}
+					<span className="font-medium">Open hearing</span> button will appear in the header once
+					the room is created.
+				</p>
+			) : hearingLink.href && app.hearingStatus === "scheduled" ? (
+				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-relaxed">
+					After the applicant pays with tokens, use <span className="font-medium">Open hearing</span>{" "}
+					above, then Start hearing in the lobby.
+				</p>
+			) : null}
 
 			{app.status !== "approved" && app.status !== "rejected" ? (
 				<CommissionHearingDecisionPanel application={app} />

@@ -149,14 +149,28 @@ export class CommissionHearingsService {
 		if (row.status === "ended" || row.status === "cancelled") {
 			throw new ORPCError("BAD_REQUEST", { message: "Hearing is already closed" })
 		}
+		const paid = await this.findSucceededHearingPaymentIntent(row.id)
+		if (!paid) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Applicant must pay the hearing fee before the session can be opened",
+			})
+		}
 
 		const now = new Date()
 		let egressId = row.recordingEgressId
 		let recordingStartedAt = row.recordingStartedAt
 		if (!egressId && this.egress.isConfigured()) {
-			const started = await this.egress.startRoomRecording(row.livekitRoomName)
-			egressId = started.egressId
-			recordingStartedAt = now
+			try {
+				const started = await this.egress.startRoomRecording(row.livekitRoomName)
+				egressId = started.egressId
+				recordingStartedAt = now
+			} catch (e) {
+				// Room composite egress often fails before anyone has joined; opening must still succeed.
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.warn(
+					`Could not start LiveKit egress for hearing ${id} (${row.livekitRoomName}): ${msg}`
+				)
+			}
 		}
 
 		const [updated] = await db
@@ -264,21 +278,25 @@ export class CommissionHearingsService {
 			throw new ORPCError("BAD_REQUEST", { message: "Hearing is not open" })
 		}
 
+		const isHearingAdmin =
+			ctx.userId === row.enaUserId || (await this.canAdminHostHearing(ctx, row))
 		const oppositorAccess =
-			ctx.userId === row.enaUserId || ctx.userId === row.applicantUserId
+			isHearingAdmin || ctx.userId === row.applicantUserId
 				? null
 				: await this.resolveOppositorAccess(row.id, ctx.userId, input.oppositionToken)
-		const participantRole: "admin" | "applicant" | "hearing_oppositor" | null =
-			ctx.userId === row.enaUserId
-				? "admin"
-				: ctx.userId === row.applicantUserId
-					? "applicant"
-					: oppositorAccess
-						? "hearing_oppositor"
-						: null
+		const participantRole: "admin" | "applicant" | "hearing_oppositor" | null = isHearingAdmin
+			? "admin"
+			: ctx.userId === row.applicantUserId
+				? "applicant"
+				: oppositorAccess
+					? "hearing_oppositor"
+					: null
 		if (!participantRole) throw new ORPCError("FORBIDDEN", { message: "Not a hearing party" })
 		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
-		await this.assertHearingLobbyChecksOk(ctx.userId, verificationAppointmentId)
+		await this.assertHearingLobbyChecksOk(ctx.userId, verificationAppointmentId, {
+			// ENA / hosting admins do not need session liveness for the summary hearing.
+			requireLiveness: participantRole !== "admin",
+		})
 		if (participantRole === "applicant") {
 			await assertHearingPaymentSettled(db, row.id)
 		}
@@ -408,8 +426,10 @@ export class CommissionHearingsService {
 			.limit(1)
 		if (!row) return { kind: "not_found" as const }
 
+		const isHearingAdmin =
+			ctx.userId === row.enaUserId || (await this.canAdminHostHearing(ctx, row))
 		let oppositorAccess: OppositionRow | null = null
-		if (ctx.userId !== row.enaUserId && ctx.userId !== row.applicantUserId) {
+		if (!isHearingAdmin && ctx.userId !== row.applicantUserId) {
 			const resolved = await this.resolveOppositorAccess(row.id, ctx.userId, input.oppositionToken)
 			if (resolved) {
 				oppositorAccess = resolved
@@ -431,8 +451,11 @@ export class CommissionHearingsService {
 		if (row.status !== "in_session") return { kind: "wrong_status" as const, status: row.status }
 
 		const verificationAppointmentId = await this.ensureVerificationAppointmentForRoom(row)
-		const participantRole: "admin" | "applicant" | "hearing_oppositor" =
-			ctx.userId === row.enaUserId ? "admin" : oppositorAccess ? "hearing_oppositor" : "applicant"
+		const participantRole: "admin" | "applicant" | "hearing_oppositor" = isHearingAdmin
+			? "admin"
+			: oppositorAccess
+				? "hearing_oppositor"
+				: "applicant"
 		return {
 			kind: "ok" as const,
 			hearingRoomId: row.id,
@@ -1100,6 +1123,16 @@ export class CommissionHearingsService {
 			.limit(1)
 		if (row) return row
 
+		// Any ENA-capable admin may view hearings they can review (not only the scheduling host).
+		if (ctx.role === "admin" || ctx.role === "super_admin" || ctx.role === "sub_org_admin") {
+			const [adminRow] = await db
+				.select()
+				.from(commissionHearingRooms)
+				.where(eq(commissionHearingRooms.id, id))
+				.limit(1)
+			if (adminRow && (await this.canAdminHostHearing(ctx, adminRow))) return adminRow
+		}
+
 		const opposition = await this.resolveOppositorAccess(id, ctx.userId)
 		if (!opposition) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
 		const [oppositionRoom] = await db
@@ -1112,15 +1145,32 @@ export class CommissionHearingsService {
 	}
 
 	private async getRoomForEna(ctx: QlegalSessionContext, id: string): Promise<HearingRow> {
+		assertCommissionHearingAdminRole(ctx)
 		const [row] = await db
 			.select()
 			.from(commissionHearingRooms)
-			.where(
-				and(eq(commissionHearingRooms.id, id), eq(commissionHearingRooms.enaUserId, ctx.userId))
-			)
+			.where(eq(commissionHearingRooms.id, id))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
+		if (!(await this.canAdminHostHearing(ctx, row))) {
+			throw new ORPCError("NOT_FOUND", { message: "Hearing not found" })
+		}
 		return row
+	}
+
+	/** True when the session is an ENA-capable admin allowed to host this hearing. */
+	private async canAdminHostHearing(
+		ctx: QlegalSessionContext,
+		row: HearingRow
+	): Promise<boolean> {
+		if (ctx.role === "admin" || ctx.role === "super_admin") return true
+		if (ctx.role !== "sub_org_admin") return false
+		const [application] = await db
+			.select({ subOrgId: enpCommissionApplications.subOrgId })
+			.from(enpCommissionApplications)
+			.where(eq(enpCommissionApplications.id, row.applicationId))
+			.limit(1)
+		return Boolean(application && ctx.subOrgIds.includes(application.subOrgId))
 	}
 
 	private async findSucceededHearingPaymentIntent(hearingRoomId: string) {
@@ -1479,8 +1529,13 @@ export class CommissionHearingsService {
 		return id
 	}
 
-	private async assertHearingLobbyChecksOk(userId: string, verificationAppointmentId: string) {
-		if (!(await isDevSessionLivenessBypass(userId))) {
+	private async assertHearingLobbyChecksOk(
+		userId: string,
+		verificationAppointmentId: string,
+		options?: { requireLiveness?: boolean }
+	) {
+		const requireLiveness = options?.requireLiveness !== false
+		if (requireLiveness && !(await isDevSessionLivenessBypass(userId))) {
 			const [passedLiveness] = await db
 				.select({ id: livenessValidations.id })
 				.from(livenessValidations)
