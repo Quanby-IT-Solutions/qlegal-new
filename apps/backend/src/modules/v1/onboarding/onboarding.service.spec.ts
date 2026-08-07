@@ -24,6 +24,12 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
+/** Avoid loading TokensService → WalletService → @repo/contracts (ESM @orpc/contract breaks Jest). */
+jest.mock("@/modules/v1/tokens/tokens.service", () => ({
+	__esModule: true,
+	TokensService: class TokensService {},
+}))
+
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	auditEvents: {},

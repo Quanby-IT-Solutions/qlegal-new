@@ -2,6 +2,7 @@ import {
 	createFileStorageAdapter,
 	DiskFileStorageAdapter,
 	hasS3Credentials,
+	normalizeLogicalFileKey,
 	resolveS3ObjectLocation,
 	S3FileStorageAdapter,
 } from "./file-storage.adapter"
@@ -67,6 +68,36 @@ describe("resolveS3ObjectLocation", () => {
 			bucket: "quanbylegal-prod-example",
 			key: `qlegal-documents/${key}`,
 		})
+	})
+
+	it("strips a legacy logical-bucket prefix before resolving the physical key", () => {
+		expect(
+			resolveS3ObjectLocation({
+				logicalBucket: "qlegal-sessions",
+				key: "qlegal-sessions/commission-hearings/room-1/123.mp4",
+				physicalBucketName: "quanbylegal-prod-example",
+			})
+		).toEqual({
+			bucket: "quanbylegal-prod-example",
+			key: "qlegal-sessions/commission-hearings/room-1/123.mp4",
+		})
+	})
+})
+
+describe("normalizeLogicalFileKey", () => {
+	it("removes a leading logical bucket prefix", () => {
+		expect(
+			normalizeLogicalFileKey(
+				"qlegal-sessions",
+				"qlegal-sessions/commission-hearings/room-1/123.mp4"
+			)
+		).toBe("commission-hearings/room-1/123.mp4")
+	})
+
+	it("leaves keys without a duplicate prefix unchanged", () => {
+		expect(
+			normalizeLogicalFileKey("qlegal-sessions", "commission-hearings/room-1/123.mp4")
+		).toBe("commission-hearings/room-1/123.mp4")
 	})
 })
 

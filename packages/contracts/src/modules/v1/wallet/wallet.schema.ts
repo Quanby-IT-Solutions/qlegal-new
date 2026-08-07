@@ -123,9 +123,12 @@ export const ClientCancelPreviewSchema = z.object({
 	appointmentId: z.string(),
 	isFirstFreeCancellation: z.boolean(),
 	cancellationFeePhp: z.number().int().nonnegative(),
-	walletBalancePhp: z.number().int().nonnegative(),
-	/** Meeting payment that would be credited to the wallet (0 if unpaid/cash). */
-	creditToWalletPhp: z.number().int().nonnegative(),
+	/** Cancel-origin tokens still in the unified wallet. */
+	reusableTokenCreditTokens: z.number().int().nonnegative(),
+	reusableTokenCreditPhp: z.number().int().nonnegative(),
+	/** Meeting payment that would be converted into tokens at ₱30/token (0 if unpaid/cash). */
+	creditToTokenPhp: z.number().int().nonnegative(),
+	creditToTokenTokens: z.number().int().nonnegative(),
 	/**
 	 * Legacy: was true when 2nd+ cancel needed wallet balance / checkout.
 	 * Always false now — fee is deferred to the next quote.
@@ -133,7 +136,8 @@ export const ClientCancelPreviewSchema = z.object({
 	requiresCancellationFeePayment: z.boolean(),
 	/** ₱75 (or 0) that will be added to the client's next paid booking quote. */
 	deferFeeToNextQuotePhp: z.number().int().nonnegative(),
-	netWalletAfterCancelPhp: z.number().int(),
+	netTokenCreditAfterCancelPhp: z.number().int(),
+	netTokenCreditAfterCancelTokens: z.number().int().nonnegative(),
 })
 
 export type Wallet = z.infer<typeof WalletSchema>

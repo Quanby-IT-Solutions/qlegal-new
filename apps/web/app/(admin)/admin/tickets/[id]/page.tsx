@@ -33,7 +33,10 @@ export default async function AdminTicketDetailPage({
 
 	return (
 		<div className="space-y-6">
-			<PageHeader title={`Ticket #${ticketId}`} description="Review ticket details and update status." />
+			<PageHeader
+				title={`Ticket #${ticketId}`}
+				description="Review ticket details and update status."
+			/>
 			<AdminTicketDetailContent ticketId={ticketId} />
 		</div>
 	)

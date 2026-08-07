@@ -30,8 +30,7 @@ export function ScaledDocumentPreviewFrame({
 			const height = Math.max(content.scrollHeight, content.offsetHeight, 1)
 			const styles = getComputedStyle(viewport)
 			const padX =
-				(Number.parseFloat(styles.paddingLeft) || 0) +
-				(Number.parseFloat(styles.paddingRight) || 0)
+				(Number.parseFloat(styles.paddingLeft) || 0) + (Number.parseFloat(styles.paddingRight) || 0)
 			const available = Math.max(viewport.clientWidth - padX, 1)
 			setScale(Math.min(1, available / width))
 			setPageSize({ width, height })

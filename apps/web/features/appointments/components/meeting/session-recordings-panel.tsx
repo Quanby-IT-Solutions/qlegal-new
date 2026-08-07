@@ -13,6 +13,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { resolveRecordingPlaybackUrl } from "@/features/appointments/lib/resolve-recording-playback-url"
 
 function formatBytes(bytes: number): string {
 	if (!bytes || bytes <= 0) return "0 B"
@@ -33,19 +34,22 @@ function formatRecordedAt(iso: string): string {
 function RecordingCard({
 	recording,
 	variant,
-	getRecordingHref,
+	downloadHref,
 	onDeleteRecording,
 	isDeleting,
 	onView,
+	onDownload,
+	isPreparingDownload,
 }: {
 	recording: MeetingRecording
 	variant: "session" | "library"
-	getRecordingHref: (fileObjectId: string) => string
+	downloadHref?: string
 	onDeleteRecording?: (fileObjectId: string) => void
 	isDeleting?: boolean
 	onView: () => void
+	onDownload: () => void
+	isPreparingDownload?: boolean
 }) {
-	const href = getRecordingHref(recording.fileObjectId)
 	const title =
 		variant === "library" && recording.appointmentTitle
 			? recording.appointmentTitle
@@ -70,13 +74,25 @@ function RecordingCard({
 					<Button type="button" size="sm" variant="default" onClick={onView}>
 						View
 					</Button>
-					<a
-						href={href}
-						download={recording.fileName}
-						className={buttonVariants({ variant: "outline", size: "sm" })}
-					>
-						Download
-					</a>
+					{downloadHref ? (
+						<a
+							href={downloadHref}
+							download={recording.fileName}
+							className={buttonVariants({ variant: "outline", size: "sm" })}
+						>
+							Download
+						</a>
+					) : (
+						<Button
+							type="button"
+							size="sm"
+							variant="outline"
+							disabled={isPreparingDownload}
+							onClick={onDownload}
+						>
+							{isPreparingDownload ? "Preparing…" : "Download"}
+						</Button>
+					)}
 					{onDeleteRecording ? (
 						<Button
 							type="button"
@@ -103,6 +119,7 @@ export function SessionRecordingsPanel({
 	showHeader = true,
 }: {
 	recordings: MeetingRecording[]
+	/** Fallback API file URL (used only if signed URL resolution fails for download). */
 	getRecordingHref: (fileObjectId: string) => string
 	onDeleteRecording?: (fileObjectId: string) => void
 	isDeletingRecording?: (fileObjectId: string) => boolean
@@ -110,11 +127,105 @@ export function SessionRecordingsPanel({
 	showHeader?: boolean
 }) {
 	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
+	const [playbackUrl, setPlaybackUrl] = React.useState<string | null>(null)
+	const [playbackError, setPlaybackError] = React.useState<string | null>(null)
+	const [playbackLoading, setPlaybackLoading] = React.useState(false)
+	const [downloadUrls, setDownloadUrls] = React.useState<Record<string, string>>({})
+	const [preparingDownloadId, setPreparingDownloadId] = React.useState<string | null>(null)
+	const blobUrlsRef = React.useRef<Set<string>>(new Set())
+
+	const revokeBlobUrl = React.useCallback((url: string | null) => {
+		if (!url || !url.startsWith("blob:")) return
+		URL.revokeObjectURL(url)
+		blobUrlsRef.current.delete(url)
+	}, [])
+
+	const trackBlobUrl = React.useCallback((url: string) => {
+		if (url.startsWith("blob:")) blobUrlsRef.current.add(url)
+	}, [])
+
+	React.useEffect(() => {
+		return () => {
+			for (const url of blobUrlsRef.current) {
+				URL.revokeObjectURL(url)
+			}
+			blobUrlsRef.current.clear()
+		}
+	}, [])
+
+	React.useEffect(() => {
+		if (!preview) {
+			setPlaybackUrl(null)
+			setPlaybackError(null)
+			setPlaybackLoading(false)
+			return
+		}
+
+		let cancelled = false
+		setPlaybackLoading(true)
+		setPlaybackError(null)
+		setPlaybackUrl(null)
+
+		void resolveRecordingPlaybackUrl(preview.fileObjectId)
+			.then(url => {
+				if (cancelled) {
+					if (url.startsWith("blob:")) URL.revokeObjectURL(url)
+					return
+				}
+				trackBlobUrl(url)
+				setPlaybackUrl(url)
+				setDownloadUrls(prev => ({ ...prev, [preview.fileObjectId]: url }))
+			})
+			.catch(e => {
+				if (cancelled) return
+				setPlaybackError(e instanceof Error ? e.message : "Could not load recording.")
+			})
+			.finally(() => {
+				if (!cancelled) setPlaybackLoading(false)
+			})
+
+		return () => {
+			cancelled = true
+		}
+	}, [preview, trackBlobUrl])
+
+	React.useEffect(() => {
+		return () => {
+			if (playbackUrl?.startsWith("blob:")) {
+				revokeBlobUrl(playbackUrl)
+			}
+		}
+	}, [playbackUrl, revokeBlobUrl])
+
+	async function prepareDownload(recording: MeetingRecording) {
+		const cached = downloadUrls[recording.fileObjectId]
+		if (cached && !cached.startsWith("blob:")) {
+			window.open(cached, "_blank", "noopener,noreferrer")
+			return
+		}
+		setPreparingDownloadId(recording.fileObjectId)
+		try {
+			const url = await resolveRecordingPlaybackUrl(recording.fileObjectId)
+			trackBlobUrl(url)
+			setDownloadUrls(prev => ({ ...prev, [recording.fileObjectId]: url }))
+			const a = document.createElement("a")
+			a.href = url
+			a.download = recording.fileName
+			a.rel = "noopener"
+			document.body.appendChild(a)
+			a.click()
+			a.remove()
+		} catch {
+			window.open(getRecordingHref(recording.fileObjectId), "_blank", "noopener,noreferrer")
+		} finally {
+			setPreparingDownloadId(null)
+		}
+	}
 
 	const emptyMessage =
 		variant === "library"
-			? "No recordings yet. When you record a live session, it will appear here for playback and download."
-			: "No recordings yet. Click Record meeting above, then stop to add one here."
+			? "No recordings yet. When a live session ends, the session recording will appear here for playback and download."
+			: "No recording yet. One continuous session recording is saved when the notary ends the session."
 
 	return (
 		<>
@@ -125,7 +236,7 @@ export function SessionRecordingsPanel({
 						<p className="text-muted-foreground text-xs leading-relaxed">
 							{variant === "library"
 								? "Stored meeting recordings from your live sessions."
-								: "Meeting recordings saved to storage. A copy is also downloaded to your device when recording stops."}
+								: "One recording per appointment. It appears here after the notary ends the session."}
 						</p>
 					</div>
 				) : null}
@@ -143,10 +254,17 @@ export function SessionRecordingsPanel({
 								key={recording.id}
 								recording={recording}
 								variant={variant}
-								getRecordingHref={getRecordingHref}
+								downloadHref={
+									downloadUrls[recording.fileObjectId] &&
+									!downloadUrls[recording.fileObjectId]!.startsWith("blob:")
+										? downloadUrls[recording.fileObjectId]
+										: undefined
+								}
 								onDeleteRecording={onDeleteRecording}
 								isDeleting={Boolean(isDeletingRecording?.(recording.fileObjectId))}
 								onView={() => setPreview(recording)}
+								onDownload={() => void prepareDownload(recording)}
+								isPreparingDownload={preparingDownloadId === recording.fileObjectId}
 							/>
 						))}
 					</div>
@@ -166,11 +284,17 @@ export function SessionRecordingsPanel({
 							</DialogDescription>
 						) : null}
 					</DialogHeader>
-					{preview ? (
+					{playbackLoading ? (
+						<p className="text-muted-foreground text-sm">Loading recording…</p>
+					) : null}
+					{playbackError ? (
+						<p className="text-destructive text-sm leading-relaxed">{playbackError}</p>
+					) : null}
+					{playbackUrl ? (
 						<video
-							key={preview.fileObjectId}
+							key={playbackUrl}
 							className="bg-muted max-h-[min(80vh,720px)] w-full rounded-lg"
-							src={getRecordingHref(preview.fileObjectId)}
+							src={playbackUrl}
 							controls
 							autoPlay
 							playsInline

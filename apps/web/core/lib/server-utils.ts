@@ -4,24 +4,32 @@ import { cache } from "react"
 
 import { env } from "@/env"
 
-import { getApiUrl } from "./utils"
-
 const DEFAULT_API_VERSION = "v1"
 
 /**
- * Get the API URL for server-side fetches.
+ * Nest `/api` base for server-side fetches.
  *
- * Prefers the internal Docker network URL (INTERNAL_API_BASE_URL) for
- * fast, zero-latency requests that stay on the same machine.
- * Falls back to the public API URL for local development.
+ * Prefer INTERNAL_API_BASE_URL (Docker). In local dev, call Nest directly via
+ * BACKEND_PROXY_ORIGIN so SSR never self-fetches through Next (`:3001` → rewrite
+ * → `:3080`), which can hang the Turbopack/Webpack process for minutes.
+ */
+function nestApiBase(): string {
+	const internal = env.INTERNAL_API_BASE_URL?.replace(/\/$/, "")
+	if (internal) return internal
+	if (env.NODE_ENV === "development") {
+		const proxyOrigin = env.BACKEND_PROXY_ORIGIN?.replace(/\/$/, "") ?? "http://127.0.0.1:3080"
+		return `${proxyOrigin}/api`
+	}
+	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+}
+
+/**
+ * Get the versioned API URL for server-side fetches.
  */
 export const getServerApiUrl = cache(() => {
-	if (env.INTERNAL_API_BASE_URL) {
-		const baseUrl = env.INTERNAL_API_BASE_URL.replace(/\/$/, "")
-		const version = (env.NEXT_PUBLIC_API_VERSION || DEFAULT_API_VERSION).replace(/^\//, "")
-		return `${baseUrl}/${version}`
-	}
-	return getApiUrl()
+	const baseUrl = nestApiBase()
+	const version = (env.NEXT_PUBLIC_API_VERSION || DEFAULT_API_VERSION).replace(/^\//, "")
+	return `${baseUrl}/${version}`
 })
 
 /**

@@ -106,9 +106,12 @@ export async function proxy(req: NextRequest) {
 	const { pathname } = req.nextUrl
 
 	// Maintenance-mode gate (runs before MFA gating).
+	// In local dev, only honor MAINTENANCE_MODE env — skip the Nest poll so a
+	// slow/down backend cannot add multi-second latency on every navigation.
 	if (!isMaintenanceBypass(pathname)) {
 		const envOn = env.MAINTENANCE_MODE?.toLowerCase() === "true"
-		if (envOn || (await isDbMaintenanceOn())) {
+		const dbOn = env.NODE_ENV === "development" ? false : await isDbMaintenanceOn()
+		if (envOn || dbOn) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"
 			next.search = ""

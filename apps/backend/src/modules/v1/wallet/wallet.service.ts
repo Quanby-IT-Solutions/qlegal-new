@@ -18,6 +18,7 @@ import {
 	appointments,
 	clientCancellationFeeDebts,
 	clientProfiles,
+	clientTokenLedger,
 	clientWalletLedger,
 	clientWallets,
 	enpWalletLedger,
@@ -553,24 +554,63 @@ export class WalletService {
 			.orderBy(desc(paymentIntents.paidAt))
 			.limit(1)
 
-		const creditToWalletPhp = intent ? Math.floor(intent.amount) : 0
-		const walletAppliedPhp = await this.walletAppliedPhpForAppointment(appointmentId)
-		const walletBalancePhp = await this.loadAvailableBalancePhp(ctx.userId)
+		const creditToTokenPhp = intent ? Math.floor(intent.amount) : 0
+		const creditToTokenTokens = Math.floor(creditToTokenPhp / 30)
+		const tokenCreditRows = await db
+			.select({ remainingValuePhp: clientTokenLedger.remainingValuePhp })
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.userId, ctx.userId),
+					inArray(clientTokenLedger.entryType, ["cancel_credit", "cancel_credit_migration"]),
+					isNotNull(clientTokenLedger.remainingValuePhp),
+					gt(clientTokenLedger.remainingValuePhp, 0)
+				)
+			)
+		const reusableTokenCreditPhp = tokenCreditRows.reduce(
+			(sum, row) => sum + Math.max(0, row.remainingValuePhp ?? 0),
+			0
+		)
+		const reusableTokenCreditTokens = Math.floor(reusableTokenCreditPhp / 30)
+		const tokenCreditAppliedRows = await db
+			.select({
+				entryType: clientTokenLedger.entryType,
+				creditValuePhp: clientTokenLedger.creditValuePhp,
+				metadata: clientTokenLedger.metadata,
+			})
+			.from(clientTokenLedger)
+			.where(
+				and(
+					eq(clientTokenLedger.appointmentId, appointmentId),
+					inArray(clientTokenLedger.entryType, ["quote_apply", "quote_apply_reversal"])
+				)
+			)
+		const tokenCreditAppliedPhp = tokenCreditAppliedRows.reduce((sum, row) => {
+			const amount =
+				typeof row.creditValuePhp === "number"
+					? Math.abs(row.creditValuePhp)
+					: Math.abs(Number((row.metadata as Record<string, unknown> | null)?.appliedPhp ?? 0))
+			return row.entryType === "quote_apply" ? sum + amount : sum - amount
+		}, 0)
 		/** Applied funds are restored on cancel — fee is deferred to the next quote. */
-		const projectedBalance = walletBalancePhp + creditToWalletPhp + walletAppliedPhp
+		const projectedBalance =
+			reusableTokenCreditPhp + creditToTokenTokens * 30 + Math.max(0, tokenCreditAppliedPhp)
 		const deferFeeToNextQuotePhp = cancellationFeePhp
 		const requiresCancellationFeePayment = false
-		const netWalletAfterCancelPhp = projectedBalance
+		const netTokenCreditAfterCancelPhp = projectedBalance
 
 		return {
 			appointmentId,
 			isFirstFreeCancellation,
 			cancellationFeePhp,
-			walletBalancePhp,
-			creditToWalletPhp,
+			reusableTokenCreditTokens,
+			reusableTokenCreditPhp,
+			creditToTokenPhp,
+			creditToTokenTokens,
 			requiresCancellationFeePayment,
 			deferFeeToNextQuotePhp,
-			netWalletAfterCancelPhp,
+			netTokenCreditAfterCancelPhp,
+			netTokenCreditAfterCancelTokens: Math.floor(netTokenCreditAfterCancelPhp / 30),
 		}
 	}
 

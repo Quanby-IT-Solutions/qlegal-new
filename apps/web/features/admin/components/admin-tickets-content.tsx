@@ -121,9 +121,7 @@ export function AdminTicketsContent() {
 						}}
 					>
 						<SelectTrigger>
-							<SelectValue>
-								{status === "all" ? "All statuses" : prettyLabel(status)}
-							</SelectValue>
+							<SelectValue>{status === "all" ? "All statuses" : prettyLabel(status)}</SelectValue>
 						</SelectTrigger>
 						<SelectContent>
 							{STATUS_OPTIONS.map(option => (
@@ -186,7 +184,7 @@ export function AdminTicketsContent() {
 							<TableBody>
 								{items.map(ticket => (
 									<TableRow key={ticket.id}>
-										<TableCell className="whitespace-nowrap text-sm">
+										<TableCell className="text-sm whitespace-nowrap">
 											{new Date(ticket.createdAt).toLocaleString()}
 										</TableCell>
 										<TableCell className="max-w-[18rem]">

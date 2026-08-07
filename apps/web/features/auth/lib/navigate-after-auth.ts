@@ -54,7 +54,7 @@ export async function navigateToMfa(
 	} catch {
 		// If status cannot be read, send the user through MFA so the gate stays fail-closed.
 	}
-	router.replace("/mfa")
+	replaceRoute(router, "/mfa", options)
 }
 
 /**

@@ -7,8 +7,8 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
-import { exportAffidavitOfDesistance } from "@/features/legal-templates/lib/pdf-export"
 import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
+import { exportAffidavitOfDesistance } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultAffidavitOfDesistance,
 	type AffidavitOfDesistanceData,

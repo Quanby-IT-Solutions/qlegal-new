@@ -69,7 +69,7 @@ function BookNotarizationScreen() {
 								</Badge>
 							</div>
 							<p className="text-muted-foreground text-xs">
-								To {REN.enpName} · Jul 11, 2026, 12:28 PM · Remote (Online) · ₱{REN.feePhp} accepted
+								To {REN.enpName} · Jul 11, 2026, 12:28 PM · Remote (Online) · 4 tokens accepted
 							</p>
 						</div>
 						<Button id={tourAnchors.renPrincipalGoToAppts} tabIndex={-1}>

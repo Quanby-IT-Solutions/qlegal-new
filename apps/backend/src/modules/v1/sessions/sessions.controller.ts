@@ -131,7 +131,15 @@ export class SessionsController {
 		return implement(v1.session.issueJoinToken).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.issueJoinToken(qlegal, input.appointmentId)
+			try {
+				return await this.service.issueJoinToken(qlegal, input.appointmentId)
+			} catch (error) {
+				if (error instanceof ORPCError) throw error
+				const message = error instanceof Error ? error.message : String(error)
+				throw new ORPCError("BAD_REQUEST", {
+					message: message || "Failed to issue join token",
+				})
+			}
 		})
 	}
 
@@ -186,6 +194,33 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.startServerRecording(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.stopRecording)
+	async stopRecording(@Session() session: UserSession) {
+		return implement(v1.session.stopRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.stopServerRecording(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.pauseMeeting)
+	async pauseMeeting(@Session() session: UserSession) {
+		return implement(v1.session.pauseMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.pauseMeeting(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.resumeMeeting)
+	async resumeMeeting(@Session() session: UserSession) {
+		return implement(v1.session.resumeMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.resumeMeeting(qlegal, input.id)
 		})
 	}
 

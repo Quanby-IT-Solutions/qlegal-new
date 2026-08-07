@@ -144,10 +144,18 @@ export const AppointmentStatusCountsSchema = z.object({
 	cancelled: z.number().int().nonnegative(),
 })
 
-/** Client wallet: online payments on hold after ENP cancellation (reusable on next quote). */
+/** Cancel-origin segment of the client's unified token balance (for appointments UI). */
 export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSchema.extend({
-	/** Sum of all detached meeting payments on hold (when more than one ENP cancel). */
+	/** Cancel-origin tokens still remaining in the unified wallet. */
+	amountTokens: z.number().int().nonnegative(),
+	/** Same as amountTokens (total cancel-origin segment). */
+	totalAmountTokens: z.number().int().nonnegative(),
+	/** PHP value of cancel-origin tokens at ₱30/token. */
+	amountPhp: z.number().int().nonnegative(),
+	/** Same as amountPhp. */
 	totalAmountPhp: z.number().int().nonnegative(),
+	/** Full unified wallet balance (includes purchased + cancel-origin). */
+	availableTokens: z.number().int().nonnegative().optional(),
 })
 
 /** Deferred ₱75 cancel / no-show fees still owed by the client (billed on next paid quote). */
@@ -334,14 +342,25 @@ export const MeetingPaymentStatusSchema = z.object({
 		.nullable()
 		.optional(),
 	...PaymentSettlementFieldsSchema.shape,
-	/** Client credit from a prior ENP-cancelled booking (PHP), still on T+3 hold. */
-	reusablePaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
-	/** Set when payment succeeded via saved credit from a prior ENP cancellation. */
-	paidWithSavedPaymentCreditPhp: z.number().int().nonnegative().nullable().optional(),
-	/** QLegal Wallet amount already applied to this quote (partial pay-the-difference). */
-	walletAppliedPhp: z.number().int().nonnegative().nullable().optional(),
-	/** Remaining online amount due after wallet apply (equals totalFeePhp when no wallet applied). */
+	/** Reusable cancelled-booking token credit represented in token units. */
+	reusableTokenCreditTokens: z.number().nonnegative().nullable().optional(),
+	/** Exact PHP value reusable from cancelled bookings. */
+	reusableTokenCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Set when payment succeeded via cancelled-booking token credit. */
+	paidWithTokenCreditPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Cancelled-booking token credit already applied to this quote (token units). */
+	tokenCreditAppliedTokens: z.number().nonnegative().nullable().optional(),
+	/** Exact PHP reduction already applied from cancelled-booking token credit. */
+	tokenCreditAppliedPhp: z.number().int().nonnegative().nullable().optional(),
+	/** Remaining online amount due after token credit apply (equals totalFeePhp when no credit applied). */
 	amountDuePhp: z.number().int().nonnegative().optional(),
+	/**
+	 * Tokens required to fully cover `amountDuePhp` at ₱30/token (ceil).
+	 * Present on booking-quote status for the tokens-only checkout path.
+	 */
+	tokensRequired: z.number().int().nonnegative().optional(),
+	/** Client's current available token balance (same pool as Profile). */
+	tokensAvailable: z.number().int().nonnegative().optional(),
 	/**
 	 * Deferred client cancellation / no-show fees billed on this quote (flat add-on, no MDR/VAT).
 	 * Included in totalFeePhp / amountDuePhp for charging.

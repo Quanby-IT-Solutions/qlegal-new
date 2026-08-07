@@ -80,6 +80,32 @@ export function useStartSessionRecordingMutation() {
 	})
 }
 
+export function usePauseMeetingMutation() {
+	return useMutation({
+		mutationFn: async (sessionRoomId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.pauseMeeting({ id: sessionRoomId }) as Promise<{
+				sessionRoomId: string
+				paused: boolean
+				pausedAt: string | null
+				pausedByUserId: string | null
+			}>,
+	})
+}
+
+export function useResumeMeetingMutation() {
+	return useMutation({
+		mutationFn: async (sessionRoomId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.resumeMeeting({ id: sessionRoomId }) as Promise<{
+				sessionRoomId: string
+				paused: boolean
+				pausedAt: string | null
+				pausedByUserId: string | null
+			}>,
+	})
+}
+
 export function useMeetingPaymentStatusQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean; paymentOptionCode?: string }
@@ -233,6 +259,24 @@ async function invalidateMeetingPaymentQueries(
 }
 
 export function useMeetingRecordingsQuery(appointmentId: string | undefined) {
+	const queryClient = useQueryClient()
+
+	useEffect(() => {
+		if (!appointmentId) return
+		const invalidate = (payload: { appointmentId: string }) => {
+			if (payload.appointmentId !== appointmentId) return
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.listMeetingRecordings.key({ input: { id: appointmentId } }),
+			})
+		}
+		const offAdded = subscribeQlegalEvent("appointments:meeting-recording-added", invalidate)
+		const offRemoved = subscribeQlegalEvent("appointments:meeting-recording-removed", invalidate)
+		return () => {
+			offAdded()
+			offRemoved()
+		}
+	}, [appointmentId, queryClient])
+
 	return useQuery({
 		...api.appointment.listMeetingRecordings.queryOptions({
 			input: { id: appointmentId ?? "__skip__" },
@@ -255,6 +299,9 @@ export function useLinkMeetingRecordingMutation(appointmentId: string) {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: api.appointment.listMeetingRecordings.key({ input: { id: appointmentId } }),
+			})
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.listAllMeetingRecordings.key({ input: {} }),
 			})
 		},
 	})

@@ -43,14 +43,14 @@ export function GooglePrivacyConsentDialog({
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			<AlertDialogContent className="gap-5 sm:max-w-lg">
 				<AlertDialogHeader className="gap-3 sm:place-items-start sm:text-left">
-					<div className="bg-primary/15 text-primary dark:bg-violet-500/20 dark:text-violet-200 flex size-11 items-center justify-center rounded-xl">
+					<div className="bg-primary/15 text-primary flex size-11 items-center justify-center rounded-xl dark:bg-violet-500/20 dark:text-violet-200">
 						<HugeiconsIcon icon={ShieldUserIcon} className="size-5" strokeWidth={1.75} />
 					</div>
 					<div className="space-y-1.5">
 						<AlertDialogTitle className="text-lg font-semibold tracking-tight">
 							Data privacy consent
 						</AlertDialogTitle>
-						<AlertDialogDescription className="text-foreground/75 dark:text-white/70 text-sm leading-relaxed text-pretty">
+						<AlertDialogDescription className="text-foreground/75 text-sm leading-relaxed text-pretty dark:text-white/70">
 							To register with Google, acknowledge that your personal information will be collected
 							and processed under Philippine law.
 						</AlertDialogDescription>
@@ -58,25 +58,21 @@ export function GooglePrivacyConsentDialog({
 				</AlertDialogHeader>
 
 				<div className="space-y-2">
-					<p className="text-muted-foreground dark:text-white/50 text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase dark:text-white/50">
 						Required references
 					</p>
-					<div className="border-border/80 dark:border-white/10 divide-border/80 dark:divide-white/10 overflow-hidden rounded-xl border divide-y">
-						<div className="bg-muted/40 dark:bg-white/[0.04] flex items-start gap-3 px-3.5 py-3">
-							<span className="bg-primary/12 text-primary dark:bg-violet-400/15 dark:text-violet-200 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg">
+					<div className="border-border/80 divide-border/80 divide-y overflow-hidden rounded-xl border dark:divide-white/10 dark:border-white/10">
+						<div className="bg-muted/40 flex items-start gap-3 px-3.5 py-3 dark:bg-white/[0.04]">
+							<span className="bg-primary/12 text-primary mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg dark:bg-violet-400/15 dark:text-violet-200">
 								<HugeiconsIcon icon={BookOpen01Icon} className="size-3.5" strokeWidth={1.75} />
 							</span>
 							<div className="min-w-0 pt-0.5 text-sm leading-snug">
 								<LegalDocumentSheet document="ra10173" />
 							</div>
 						</div>
-						<div className="bg-muted/40 dark:bg-white/[0.04] flex items-start gap-3 px-3.5 py-3">
-							<span className="bg-primary/12 text-primary dark:bg-violet-400/15 dark:text-violet-200 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg">
-								<HugeiconsIcon
-									icon={LegalDocument01Icon}
-									className="size-3.5"
-									strokeWidth={1.75}
-								/>
+						<div className="bg-muted/40 flex items-start gap-3 px-3.5 py-3 dark:bg-white/[0.04]">
+							<span className="bg-primary/12 text-primary mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg dark:bg-violet-400/15 dark:text-violet-200">
+								<HugeiconsIcon icon={LegalDocument01Icon} className="size-3.5" strokeWidth={1.75} />
 							</span>
 							<div className="min-w-0 pt-0.5 text-sm leading-snug">
 								<LegalDocumentSheet document="enb-guidelines" />
@@ -107,10 +103,10 @@ export function GooglePrivacyConsentDialog({
 						)}
 					/>
 					<span className="min-w-0 space-y-1.5">
-						<span className="text-foreground dark:text-white block text-sm leading-snug font-semibold">
+						<span className="text-foreground block text-sm leading-snug font-semibold dark:text-white">
 							I agree to the data privacy terms
 						</span>
-						<span className="text-foreground/70 dark:text-white/65 block text-xs leading-relaxed">
+						<span className="text-foreground/70 block text-xs leading-relaxed dark:text-white/65">
 							Personal information will be collected and processed under{" "}
 							<span className="text-primary font-medium dark:text-violet-200">
 								RA 10173 (Data Privacy Act)

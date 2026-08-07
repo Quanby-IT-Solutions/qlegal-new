@@ -8,11 +8,11 @@ import { PageHeader } from "@/core/components/page-header"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
 import {
 	useAllMeetingRecordingsQuery,
 	useDeleteMeetingRecordingGlobalMutation,
 } from "@/features/recordings/api/recordings.hooks"
-import { SessionRecordingsPanel } from "@/features/appointments/components/meeting/session-recordings-panel"
 import { env } from "@/env"
 
 export function RecordingsContent() {
@@ -33,7 +33,7 @@ export function RecordingsContent() {
 		<div className="mx-auto w-full max-w-5xl space-y-6">
 			<PageHeader
 				title="Recordings"
-				description="Stored meeting recordings. You can play, download, or delete recordings here."
+				description="One continuous recording per appointment, saved when the notary ends the session."
 			/>
 
 			{recordingsQ.isLoading ? (

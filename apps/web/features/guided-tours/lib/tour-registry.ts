@@ -74,7 +74,11 @@ function validateTourRegistry() {
 				throw new Error(`Tour '${tourId}' step ${stepIndex} missing required field: content`)
 			}
 
-			if (step.icon == null || (typeof step.icon === "string" && step.icon.trim().length === 0)) {
+			if (
+				step.icon === null ||
+				step.icon === undefined ||
+				(typeof step.icon === "string" && step.icon.trim().length === 0)
+			) {
 				throw new Error(`Tour '${tourId}' step ${stepIndex} missing required field: icon`)
 			}
 		})
