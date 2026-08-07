@@ -34,6 +34,8 @@ export interface FileStorageGetSignedUrlParams {
 	bucket: QlegalFileBucket
 	key: string
 	expiresSeconds: number
+	/** Override response Content-Type on the presigned GET (e.g. video/mp4 for recordings). */
+	responseContentType?: string
 }
 
 export interface FileStorageOpenStreamResult {
@@ -64,6 +66,15 @@ export function hasS3Credentials(
 }
 
 /**
+ * Strips a leading `<logicalBucket>/` from keys stored with a legacy prefix.
+ * File object rows should store keys relative to the logical bucket only.
+ */
+export function normalizeLogicalFileKey(logicalBucket: QlegalFileBucket, key: string): string {
+	const prefix = `${logicalBucket}/`
+	return key.startsWith(prefix) ? key.slice(prefix.length) : key
+}
+
+/**
  * Maps a logical QLegal bucket + object key to the physical S3 location.
  * With `S3_BUCKET_NAME`, all logical buckets share one AWS bucket and use
  * `<logicalBucket>/<key>` object keys.
@@ -73,13 +84,14 @@ export function resolveS3ObjectLocation(args: {
 	key: string
 	physicalBucketName?: string | null
 }): { bucket: string; key: string } {
+	const normalizedKey = normalizeLogicalFileKey(args.logicalBucket, args.key)
 	const physical = args.physicalBucketName?.trim()
 	if (!physical) {
-		return { bucket: args.logicalBucket, key: args.key }
+		return { bucket: args.logicalBucket, key: normalizedKey }
 	}
 	return {
 		bucket: physical,
-		key: `${args.logicalBucket}/${args.key}`,
+		key: `${args.logicalBucket}/${normalizedKey}`,
 	}
 }
 
@@ -144,7 +156,11 @@ export class S3FileStorageAdapter implements FileStorageAdapter {
 
 	async getSignedGetUrl(params: FileStorageGetSignedUrlParams): Promise<string> {
 		const location = this.locate(params.bucket, params.key)
-		const cmd = new GetObjectCommand({ Bucket: location.bucket, Key: location.key })
+		const cmd = new GetObjectCommand({
+			Bucket: location.bucket,
+			Key: location.key,
+			...(params.responseContentType ? { ResponseContentType: params.responseContentType } : {}),
+		})
 		return getSignedUrl(this.client, cmd, { expiresIn: params.expiresSeconds })
 	}
 

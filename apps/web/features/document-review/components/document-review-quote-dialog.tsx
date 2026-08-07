@@ -20,6 +20,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentDialog } from "@/features/appointments/components/booking-quote-payment-dialog"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 import {
 	useAcceptDocumentReviewQuoteMutation,
@@ -287,7 +288,7 @@ export function DocumentReviewQuoteDialog({
 											</p>
 										</div>
 										<p className="shrink-0 font-medium">
-											₱{(line.feePhp ?? 0).toLocaleString("en-PH")}
+											{formatTokensLabel(tokensRequiredFromPhp(line.feePhp ?? 0))}
 										</p>
 									</li>
 								))}
@@ -302,7 +303,7 @@ export function DocumentReviewQuoteDialog({
 
 							{quoteTotalPhp > 0 ? (
 								<p className="text-sm font-semibold">
-									Total: ₱{quoteTotalPhp.toLocaleString("en-PH")}
+									Total: {formatTokensLabel(tokensRequiredFromPhp(quoteTotalPhp))}
 								</p>
 							) : null}
 

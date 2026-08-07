@@ -45,11 +45,7 @@ export const LegalTemplateFieldTypeSchema = z.enum([
 	"select",
 ])
 
-export const LegalTemplateFieldInputModeSchema = z.enum([
-	"default",
-	"middle_name",
-	"phone_number",
-])
+export const LegalTemplateFieldInputModeSchema = z.enum(["default", "middle_name", "phone_number"])
 
 export const LEGAL_TEMPLATE_FIELD_LIMIT = 200
 

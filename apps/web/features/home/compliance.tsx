@@ -47,12 +47,15 @@ export function Compliance() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
-					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
+					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+						Accreditation
+					</p>
+					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						Notarizations that hold up to scrutiny
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						QLegal brings legal operations, identity, signatures, and registry evidence into a
-						single electronic notarization workflow.
+						Identity, live sessions, sealed documents, and registry-ready records — in one Supreme
+						Court–aligned electronic notarization workflow.
 					</p>
 				</MotionEffect>
 

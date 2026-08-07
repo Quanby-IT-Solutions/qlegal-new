@@ -1,21 +1,69 @@
+const GENERIC_ORPC_MESSAGES = new Set([
+	"internal server error",
+	"internal server error.",
+	"something went wrong. please try again.",
+])
+
+function isGenericMessage(message: string): boolean {
+	return GENERIC_ORPC_MESSAGES.has(message.trim().toLowerCase())
+}
+
+function readNestedMessage(value: unknown): string | undefined {
+	if (!value || typeof value !== "object") return undefined
+	const o = value as Record<string, unknown>
+	if (typeof o.message === "string" && o.message.trim()) return o.message.trim()
+	const nestedError = o.error
+	if (nestedError && typeof nestedError === "object") {
+		const msg = (nestedError as Record<string, unknown>).message
+		if (typeof msg === "string" && msg.trim()) return msg.trim()
+	}
+	return undefined
+}
+
 /**
  * Best-effort message extraction from oRPC / OpenAPI fetch errors (shape varies by client).
+ * Nest's `{ success:false, error:{ message } }` body is often stuffed into `data.body` when
+ * the OpenAPI client cannot parse it as a native oRPC error JSON.
  */
 export function getOrpcMutationErrorMessage(
 	error: unknown,
 	fallback = "Something went wrong. Please try again."
 ): string {
-	if (error instanceof Error) {
-		const m = error.message.trim()
-		if (m.length > 0) return m
+	const candidates: string[] = []
+
+	if (error instanceof Error && error.message.trim()) {
+		candidates.push(error.message.trim())
 	}
+
 	if (error && typeof error === "object") {
 		const o = error as Record<string, unknown>
-		if (typeof o.message === "string" && o.message.trim()) return o.message.trim()
+		const top = readNestedMessage(o)
+		if (top) candidates.push(top)
+
 		const data = o.data as Record<string, unknown> | undefined
-		if (data && typeof data.message === "string" && data.message.trim()) return data.message.trim()
+		if (data) {
+			const fromData = readNestedMessage(data)
+			if (fromData) candidates.push(fromData)
+			const body = data.body
+			const fromBody = readNestedMessage(body)
+			if (fromBody) candidates.push(fromBody)
+			if (body && typeof body === "object") {
+				const nest = readNestedMessage((body as Record<string, unknown>).error)
+				if (nest) candidates.push(nest)
+			}
+		}
+
 		const body = o.body as Record<string, unknown> | undefined
-		if (body && typeof body.message === "string" && body.message.trim()) return body.message.trim()
+		if (body) {
+			const fromBody = readNestedMessage(body)
+			if (fromBody) candidates.push(fromBody)
+			const nest = readNestedMessage(body.error)
+			if (nest) candidates.push(nest)
+		}
 	}
+
+	const specific = candidates.find(m => !isGenericMessage(m))
+	if (specific) return specific
+	if (candidates[0]) return candidates[0]
 	return fallback
 }

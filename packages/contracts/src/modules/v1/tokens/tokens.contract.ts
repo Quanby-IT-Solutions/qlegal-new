@@ -6,11 +6,15 @@ import {
 	GetSessionTokenChargePreviewInputSchema,
 	GetTokenPurchaseStatusInputSchema,
 	SessionTokenChargePreviewSchema,
+	TokenApplyToQuoteInputSchema,
+	TokenApplyToQuoteResultSchema,
 	TokenBalanceSchema,
 	TokenListLedgerInputSchema,
 	TokenListLedgerResultSchema,
 	TokenPaymentBrandsSchema,
 	TokenPurchaseStatusSchema,
+	TokenRemoveFromQuoteInputSchema,
+	TokenRemoveFromQuoteResultSchema,
 } from "./tokens.schema.js"
 
 export const tokensContract = {
@@ -32,6 +36,26 @@ export const tokensContract = {
 		})
 		.input(TokenListLedgerInputSchema)
 		.output(TokenListLedgerResultSchema),
+
+	applyToQuote: oc
+		.route({
+			method: "POST",
+			path: "/tokens/apply-to-quote",
+			summary: "Apply cancelled-booking token credit toward a booking quote",
+			tags: ["Tokens"],
+		})
+		.input(TokenApplyToQuoteInputSchema)
+		.output(TokenApplyToQuoteResultSchema),
+
+	removeFromQuote: oc
+		.route({
+			method: "POST",
+			path: "/tokens/remove-from-quote",
+			summary: "Remove cancelled-booking token credit from a booking quote",
+			tags: ["Tokens"],
+		})
+		.input(TokenRemoveFromQuoteInputSchema)
+		.output(TokenRemoveFromQuoteResultSchema),
 
 	listPaymentBrands: oc
 		.route({

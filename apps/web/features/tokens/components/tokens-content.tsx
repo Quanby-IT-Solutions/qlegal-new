@@ -64,6 +64,7 @@ import {
 	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
 	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
 } from "../lib/token-purchase-gate"
+import { TokenCoinMark } from "./token-coin-mark"
 
 function formatTokens(n: number): string {
 	return n.toLocaleString("en-PH")
@@ -373,129 +374,44 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 
 	const availableTokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
+	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
 	const outstandingDebts = balanceQ.data?.outstandingDebts ?? []
 	const brandsErrorMessage = brandsQ.isError
 		? getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")
 		: null
+	const balanceErrorMessage = balanceQ.isError
+		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load token balance.")
+		: null
 
 	return (
 		<div id="profile-tokens" className="scroll-mt-24 space-y-6">
-			<section
-				className={cn(
-					"overflow-hidden rounded-2xl border",
-					"via-background bg-linear-to-br from-emerald-50 to-teal-50/60",
-					"dark:via-background dark:from-emerald-950/40 dark:to-teal-950/30"
-				)}
-			>
-				<div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-					<div className="min-w-0 flex-1">
-						<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-							Tokens
-						</p>
-						<p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">
-							{balanceQ.isLoading ? "…" : formatTokens(availableTokens)}
-						</p>
-						<ul className="text-muted-foreground mt-3 list-disc space-y-1.5 pl-4 text-sm leading-relaxed">
-							<li>
-								New accounts start with{" "}
-								<span className="text-foreground font-medium">
-									{TOKEN_SIGNUP_BONUS} free tokens
-								</span>
-								.
-							</li>
-							{role === "client" ? (
-								<>
-									<li>
-										When a session ends, you are charged{" "}
-										<span className="text-foreground font-medium">1 liveness</span> and{" "}
-										<span className="text-foreground font-medium">1 LiveKit</span> token, plus{" "}
-										<span className="text-foreground font-medium">
-											1 token per notarized document
-										</span>
-										.
-									</li>
-									<li>
-										1 token is also deducted when{" "}
-										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
-										succeeds in your profile.
-									</li>
-									<li>
-										Purchases credit your balance; if you have debt, purchases repay debt first.
-									</li>
-								</>
-							) : role === "enp" ? (
-								<>
-									<li>
-										When a session ends, you are charged{" "}
-										<span className="text-foreground font-medium">1 liveness</span> and{" "}
-										<span className="text-foreground font-medium">1 LiveKit</span> token.
-									</li>
-									<li>
-										Shortfall becomes <span className="text-foreground font-medium">debt</span> and
-										must be cleared (via purchase) before starting another session.
-									</li>
-									<li>
-										1 token also applies when{" "}
-										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
-										succeeds on this wallet.
-									</li>
-								</>
+			<section className="space-y-4">
+				<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+					<div className="flex min-w-0 items-center gap-4 sm:gap-5">
+						<TokenCoinMark />
+						<div className="min-w-0">
+							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+								Available tokens
+							</p>
+							{balanceQ.isPending ? (
+								<p className="text-muted-foreground mt-1 text-lg font-medium">Loading balance…</p>
+							) : balanceQ.isError ? (
+								<p className="text-destructive mt-1 text-sm" role="alert">
+									{balanceErrorMessage}
+								</p>
 							) : (
 								<>
-									<li>
-										When a session you joined ends, you are charged{" "}
-										<span className="text-foreground font-medium">1 liveness</span> and{" "}
-										<span className="text-foreground font-medium">1 LiveKit</span> token.
-									</li>
-									<li>
-										1 token is also deducted when{" "}
-										<span className="text-foreground font-medium">identity verification (KYC)</span>{" "}
-										succeeds in your profile.
-									</li>
-									<li>
-										Purchases credit your balance; if you have debt, purchases repay debt first.
-									</li>
+									<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+										{formatTokens(availableTokens)}
+									</p>
+									{fromCancellationTokens > 0 ? (
+										<p className="text-muted-foreground mt-1 text-sm">
+											{formatTokens(fromCancellationTokens)} from cancelled bookings
+										</p>
+									) : null}
 								</>
 							)}
-						</ul>
-						{tokenDebt > 0 ? (
-							<div className="mt-3 space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
-								<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
-									Outstanding debt: {formatTokens(tokenDebt)} token
-									{tokenDebt === 1 ? "" : "s"}
-								</p>
-								<p className="text-muted-foreground text-xs">
-									Purchases repay the oldest charges first.
-								</p>
-								{outstandingDebts.length > 0 ? (
-									<ul className="space-y-1.5 text-sm">
-										{outstandingDebts.map(debt => (
-											<li
-												key={debt.ledgerId}
-												className="flex items-start justify-between gap-3 text-amber-950 dark:text-amber-50"
-											>
-												<span className="min-w-0">
-													<span className="font-medium">{debt.label}</span>
-													{debt.appointmentTitle ? (
-														<span className="text-muted-foreground block truncate text-xs">
-															{debt.appointmentTitle}
-														</span>
-													) : null}
-													{debt.createdAt ? (
-														<span className="text-muted-foreground block text-xs tabular-nums">
-															{new Date(debt.createdAt).toLocaleString()}
-														</span>
-													) : null}
-												</span>
-												<span className="shrink-0 font-semibold tabular-nums">
-													{formatTokens(debt.amountTokens)}
-												</span>
-											</li>
-										))}
-									</ul>
-								) : null}
-							</div>
-						) : null}
+						</div>
 					</div>
 					{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
 						<TooltipProvider delay={200}>
@@ -533,6 +449,102 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 						</Button>
 					)}
 				</div>
+
+				<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-sm leading-relaxed">
+					<li>
+						New accounts start with{" "}
+						<span className="text-foreground font-medium">{TOKEN_SIGNUP_BONUS} free tokens</span>.
+					</li>
+					{role === "client" ? (
+						<>
+							<li>
+								When a session ends, you are charged{" "}
+								<span className="text-foreground font-medium">1 liveness</span> and{" "}
+								<span className="text-foreground font-medium">1 LiveKit</span> token, plus{" "}
+								<span className="text-foreground font-medium">1 token per notarized document</span>.
+							</li>
+							<li>
+								1 token is also deducted when you start{" "}
+								<span className="text-foreground font-medium">identity verification (KYC)</span> in
+								your profile.
+							</li>
+							<li>
+								Purchases credit your balance; if you have debt, purchases repay debt first.
+								Cancelled bookings credit this same balance (₱{TOKEN_PHP_PER_TOKEN} = 1 token).
+							</li>
+						</>
+					) : role === "enp" ? (
+						<>
+							<li>
+								When a session ends, you are charged{" "}
+								<span className="text-foreground font-medium">1 liveness</span> and{" "}
+								<span className="text-foreground font-medium">1 LiveKit</span> token.
+							</li>
+							<li>
+								Shortfall becomes <span className="text-foreground font-medium">debt</span> and must
+								be cleared (via purchase) before starting another session.
+							</li>
+							<li>
+								1 token also applies if you run{" "}
+								<span className="text-foreground font-medium">identity verification (KYC)</span> on
+								this wallet.
+							</li>
+						</>
+					) : (
+						<>
+							<li>
+								When a session you joined ends, you are charged{" "}
+								<span className="text-foreground font-medium">1 liveness</span> and{" "}
+								<span className="text-foreground font-medium">1 LiveKit</span> token.
+							</li>
+							<li>
+								1 token is also deducted when you start{" "}
+								<span className="text-foreground font-medium">identity verification (KYC)</span> in
+								your profile.
+							</li>
+							<li>Purchases credit your balance; if you have debt, purchases repay debt first.</li>
+						</>
+					)}
+				</ul>
+
+				{tokenDebt > 0 ? (
+					<div className="space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
+						<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
+							Outstanding debt: {formatTokens(tokenDebt)} token
+							{tokenDebt === 1 ? "" : "s"}
+						</p>
+						<p className="text-muted-foreground text-xs">
+							Purchases repay the oldest charges first.
+						</p>
+						{outstandingDebts.length > 0 ? (
+							<ul className="space-y-1.5 text-sm">
+								{outstandingDebts.map(debt => (
+									<li
+										key={debt.ledgerId}
+										className="flex items-start justify-between gap-3 text-amber-950 dark:text-amber-50"
+									>
+										<span className="min-w-0">
+											<span className="font-medium">{debt.label}</span>
+											{debt.appointmentTitle ? (
+												<span className="text-muted-foreground block truncate text-xs">
+													{debt.appointmentTitle}
+												</span>
+											) : null}
+											{debt.createdAt ? (
+												<span className="text-muted-foreground block text-xs tabular-nums">
+													{new Date(debt.createdAt).toLocaleString()}
+												</span>
+											) : null}
+										</span>
+										<span className="shrink-0 font-semibold tabular-nums">
+											{formatTokens(debt.amountTokens)}
+										</span>
+									</li>
+								))}
+							</ul>
+						) : null}
+					</div>
+				) : null}
 			</section>
 
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>

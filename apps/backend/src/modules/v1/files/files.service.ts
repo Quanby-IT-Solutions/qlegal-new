@@ -95,6 +95,12 @@ function parsePurpose(v: unknown): QlegalFilePurpose {
 	return v as QlegalFilePurpose
 }
 
+function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null }): boolean {
+	if (row.purpose === "session_recording") return true
+	const mime = typeof row.mime === "string" ? row.mime.trim().toLowerCase() : ""
+	return mime.startsWith("video/")
+}
+
 @Injectable()
 export class FilesService {
 	constructor(
@@ -572,9 +578,10 @@ export class FilesService {
 			throw new NotFoundException()
 		}
 		const url = await this.storage.getSignedGetUrl({
-			bucket: row.bucket,
+			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
+			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -585,9 +592,10 @@ export class FilesService {
 			throw new NotFoundException()
 		}
 		const url = await this.storage.getSignedGetUrl({
-			bucket: row.bucket,
+			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
+			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -602,9 +610,10 @@ export class FilesService {
 			throw new NotFoundException()
 		}
 		const url = await this.storage.getSignedGetUrl({
-			bucket: row.bucket,
+			bucket: row.bucket as QlegalFileBucket,
 			key: row.s3Key,
 			expiresSeconds,
+			...(shouldForceVideoMp4(row) ? { responseContentType: "video/mp4" } : {}),
 		})
 		return { url, expiresInSeconds: expiresSeconds }
 	}
@@ -614,7 +623,14 @@ export class FilesService {
 		if (!row) {
 			throw new NotFoundException()
 		}
-		return this.storage.openReadStream(row.bucket, row.s3Key)
+		const opened = await this.storage.openReadStream(row.bucket as QlegalFileBucket, row.s3Key)
+		if (shouldForceVideoMp4(row)) {
+			return { ...opened, contentType: "video/mp4" }
+		}
+		if (typeof row.mime === "string" && row.mime.trim().length > 0) {
+			return { ...opened, contentType: row.mime.trim() }
+		}
+		return opened
 	}
 
 	async openDownloadStreamForTenant(fileId: string, subOrgIds: string[]) {

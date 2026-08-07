@@ -17,6 +17,10 @@ interface MeetingRecorderButtonProps {
 	filenameSuffix?: string
 	autoStart?: boolean
 	onRecordingSaved?: (recording: { filename: string; blob: Blob; durationSeconds: number }) => void
+	/** Fired when local capture actually starts (after screen-share consent). */
+	onRecordingStarted?: () => void
+	/** Fired when local capture stops (button, browser stop-sharing, or unmount). */
+	onRecordingStopped?: () => void
 }
 
 function pad2(n: number) {
@@ -60,6 +64,8 @@ export function MeetingRecorderButton({
 	filenameSuffix,
 	autoStart = false,
 	onRecordingSaved,
+	onRecordingStarted,
+	onRecordingStopped,
 }: MeetingRecorderButtonProps) {
 	const [isRecording, setIsRecording] = React.useState(false)
 	const [isStarting, setIsStarting] = React.useState(false)
@@ -76,6 +82,7 @@ export function MeetingRecorderButton({
 	const mountedRef = React.useRef(true)
 	const continuingConsentRef = React.useRef(false)
 	const autoStartPromptedRef = React.useRef(false)
+	const stopNotifiedRef = React.useRef(false)
 
 	const cleanupStreams = React.useCallback(() => {
 		displayStreamRef.current?.getTracks().forEach(t => {
@@ -133,15 +140,24 @@ export function MeetingRecorderButton({
 		[broadcastRecordingStatus]
 	)
 
+	const notifyRecordingStopped = React.useCallback(() => {
+		if (stopNotifiedRef.current) return
+		stopNotifiedRef.current = true
+		broadcastRecordingStatusSafely("stopped")
+		onRecordingStopped?.()
+	}, [broadcastRecordingStatusSafely, onRecordingStopped])
+
 	const openRecordingPrompt = React.useCallback(() => {
 		setAutoConsent(false)
 		setConsentOpen(true)
+		stopNotifiedRef.current = false
 		broadcastRecordingStatusSafely("started")
 	}, [broadcastRecordingStatusSafely])
 
 	const openAutoRecordingPrompt = React.useCallback(() => {
 		setAutoConsent(true)
 		setConsentOpen(true)
+		stopNotifiedRef.current = false
 		broadcastRecordingStatusSafely("started")
 	}, [broadcastRecordingStatusSafely])
 
@@ -157,10 +173,10 @@ export function MeetingRecorderButton({
 
 	const stopAndNotify = React.useCallback(() => {
 		if (isRecording) {
-			broadcastRecordingStatusSafely("stopped")
+			notifyRecordingStopped()
 		}
 		stop()
-	}, [broadcastRecordingStatusSafely, isRecording, stop])
+	}, [isRecording, notifyRecordingStopped, stop])
 
 	const start = React.useCallback(async () => {
 		if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
@@ -269,6 +285,7 @@ export function MeetingRecorderButton({
 			const videoTrack = displayStream.getVideoTracks()[0]
 			if (videoTrack) {
 				videoTrack.addEventListener("ended", () => {
+					notifyRecordingStopped()
 					if (recorder.state !== "inactive") {
 						try {
 							recorder.stop()
@@ -281,7 +298,9 @@ export function MeetingRecorderButton({
 
 			recorder.start(1000) // gather data in 1-second chunks
 			recordingStartedAtRef.current = new Date().toISOString()
+			stopNotifiedRef.current = false
 			setIsRecording(true)
+			onRecordingStarted?.()
 			if (!hasAudio) {
 				toast.warning(
 					"Recording started without audio. To capture voices, share a tab with 'Share tab audio' enabled, or allow microphone access."
@@ -295,7 +314,7 @@ export function MeetingRecorderButton({
 			cleanupStreams()
 			recorderRef.current = null
 			chunksRef.current = []
-			broadcastRecordingStatusSafely("stopped")
+			notifyRecordingStopped()
 			const name = (e as DOMException | null)?.name
 			if (name === "NotAllowedError" || name === "SecurityError") {
 				toast.error("Screen capture permission was denied.")
@@ -313,7 +332,9 @@ export function MeetingRecorderButton({
 		broadcastRecordingStatusSafely,
 		cleanupStreams,
 		filenameSuffix,
+		notifyRecordingStopped,
 		onRecordingSaved,
+		onRecordingStarted,
 	])
 
 	React.useEffect(() => {
@@ -322,7 +343,7 @@ export function MeetingRecorderButton({
 			mountedRef.current = false
 			const rec = recorderRef.current
 			if (rec && rec.state !== "inactive") {
-				broadcastRecordingStatusSafely("stopped")
+				notifyRecordingStopped()
 				try {
 					rec.stop()
 				} catch {
@@ -332,7 +353,7 @@ export function MeetingRecorderButton({
 				cleanupStreams()
 			}
 		}
-	}, [broadcastRecordingStatusSafely, cleanupStreams])
+	}, [cleanupStreams, notifyRecordingStopped])
 
 	React.useEffect(() => {
 		autoStartPromptedRef.current = false

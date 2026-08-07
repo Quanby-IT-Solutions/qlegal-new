@@ -7,7 +7,6 @@ import Link from "next/link"
 import {
 	CheckmarkCircle02Icon,
 	Mail01Icon,
-	Shield01Icon,
 	UserAdd01Icon,
 	UserIcon,
 } from "@hugeicons/core-free-icons"
@@ -32,9 +31,9 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
-	"Supreme Court-aligned workflows",
-	"Guided steps from upload to completed notarization",
-	"Session records ready for compliance review",
+	"Supreme Court–aligned workflows",
+	"Verified identity in every session",
+	"Sealed records ready for review",
 ]
 
 /**
@@ -88,6 +87,16 @@ export function Hero({
 		}
 	}, [carouselApi])
 
+	React.useEffect(() => {
+		if (!carouselApi) return
+
+		const id = window.setInterval(() => {
+			carouselApi.scrollNext()
+		}, 5000)
+
+		return () => window.clearInterval(id)
+	}, [carouselApi])
+
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
@@ -98,7 +107,7 @@ export function Hero({
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="relative z-20 mx-auto max-w-xl text-center lg:mx-0 lg:max-w-none lg:-translate-y-10 lg:pr-2 lg:text-left"
+					className="relative z-20 mx-auto max-w-xl text-center lg:mx-0 lg:max-w-none lg:pr-2 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -115,12 +124,39 @@ export function Hero({
 								</p>
 							</div>
 						</div>
-					) : (
-						<div className="bg-background/70 mb-6 inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium shadow-sm backdrop-blur">
-							<HugeiconsIcon icon={Shield01Icon} strokeWidth={2} className="text-primary size-4" />
-							Supreme Court-compliant electronic notarization
+					) : null}
+
+					<div className="border-border/50 bg-background/60 mb-6 inline-flex max-w-full items-center gap-3 rounded-full border px-3 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-md sm:gap-3.5 sm:px-3.5 sm:py-2.5">
+						<div className="flex shrink-0 items-center -space-x-1.5">
+							<span className="bg-background ring-border/60 relative z-10 flex size-9 items-center justify-center rounded-full ring-1 sm:size-10">
+								<Image
+									src="/partners/sc-ens-seal.png"
+									alt="Supreme Court Electronic Notary Services seal"
+									width={36}
+									height={36}
+									className="size-7 object-contain sm:size-8"
+								/>
+							</span>
+							<span className="bg-background ring-border/60 relative flex size-9 items-center justify-center rounded-full ring-1 sm:size-10">
+								<Image
+									src="/partners/sc-seal.png"
+									alt="Supreme Court of the Philippines seal"
+									width={36}
+									height={36}
+									className="size-7 object-contain sm:size-8"
+								/>
+							</span>
 						</div>
-					)}
+						<span className="bg-border/70 hidden h-6 w-px shrink-0 sm:block" aria-hidden />
+						<div className="min-w-0 pr-1 text-left">
+							<p className="text-muted-foreground text-[0.65rem] font-medium tracking-[0.18em] uppercase">
+								Accreditation
+							</p>
+							<p className="text-foreground text-xs font-semibold tracking-[0.04em] sm:text-[0.8125rem]">
+								Supreme Court accredited ENF
+							</p>
+						</div>
+					</div>
 
 					<h1 className="text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl lg:text-5xl xl:text-6xl">
 						<span className="bg-linear-to-r from-[rgb(91,26,128)] to-[rgb(233,30,140)] bg-clip-text text-transparent">
@@ -152,25 +188,21 @@ export function Hero({
 									href={"/register" as Route}
 									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
 								>
-									Notarize my first document
+									Notarize now
 								</Link>
-								{/* Sign-in already lives in the navbar; this slot is worth more as a
-								    low-commitment path for a first-time visitor. */}
 								<a
-									href="#how-it-works"
+									href="#contact"
 									className={cn(
 										buttonVariants({ variant: "outline", size: "lg" }),
 										"h-12 w-full px-6 sm:w-auto"
 									)}
 								>
-									See how it works
+									Talk to sales
 								</a>
 							</>
 						)}
 					</div>
 
-					{/* Risk reversal at the point of decision. Says "account" deliberately — the
-					    notarization itself carries a fee the notary sets per document. */}
 					{!isLoggedIn ? (
 						<p className="text-muted-foreground mt-3 text-sm">
 							Free account · No credit card to sign up
@@ -269,8 +301,7 @@ export function Hero({
 								height={620}
 								cardDistance={100}
 								verticalDistance={115}
-								delay={10000}
-								pauseOnHover
+								delay={5000}
 								opticalCenter={false}
 							>
 								{swapCards.map(card => (
@@ -292,7 +323,6 @@ export function Hero({
 											</span>
 										</div>
 										<div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3e8f5]">
-											{/* Lazy by default so each card image only loads when needed in view. */}
 											<Image
 												src={card.image}
 												alt=""

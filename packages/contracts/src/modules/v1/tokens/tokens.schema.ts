@@ -20,6 +20,12 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"session_documents",
 	"session_livekit",
 	"debt_repay",
+	"wallet_migration",
+	"cancel_credit",
+	"cancel_credit_migration",
+	"quote_apply",
+	"quote_apply_reversal",
+	"hearing_apply",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
@@ -49,6 +55,11 @@ export const TokenOutstandingDebtSchema = z.object({
 export const TokenBalanceSchema = z.object({
 	availableTokens: z.number().int().nonnegative(),
 	tokenDebt: z.number().int().nonnegative().default(0),
+	/**
+	 * Portion of `availableTokens` that still originates from cancelled-booking credits.
+	 * Capped by current available balance (session spend can reduce this implicitly).
+	 */
+	fromCancellationTokens: z.number().int().nonnegative().default(0),
 	/** Line items that make up `tokenDebt` (FIFO after purchases / debt_repay). */
 	outstandingDebts: z.array(TokenOutstandingDebtSchema).default([]),
 	recentLedger: z.array(TokenLedgerEntrySchema),
@@ -61,6 +72,34 @@ export const TokenListLedgerInputSchema = z.object({
 
 export const TokenListLedgerResultSchema = z.object({
 	items: z.array(TokenLedgerEntrySchema),
+})
+
+export const TokenApplyToQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const TokenApplyToQuoteResultSchema = z.object({
+	appliedTokens: z.number().int().nonnegative(),
+	appliedPhp: z.number().int().nonnegative(),
+	remainingDuePhp: z.number().int().nonnegative(),
+	availableTokens: z.number().int().nonnegative(),
+	fromCancellationTokens: z.number().int().nonnegative(),
+	fullyCovered: z.boolean(),
+	appointmentId: z.string(),
+	appointmentStatus: z.string().optional(),
+})
+
+export const TokenRemoveFromQuoteInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const TokenRemoveFromQuoteResultSchema = z.object({
+	restoredTokens: z.number().int().nonnegative(),
+	restoredPhp: z.number().int().nonnegative(),
+	availableTokens: z.number().int().nonnegative(),
+	fromCancellationTokens: z.number().int().nonnegative(),
+	amountDuePhp: z.number().int().nonnegative(),
+	appointmentId: z.string(),
 })
 
 export const CreateTokenPurchaseInputSchema = z.object({
@@ -130,6 +169,10 @@ export type TokenBalance = z.infer<typeof TokenBalanceSchema>
 export type TokenLedgerEntry = z.infer<typeof TokenLedgerEntrySchema>
 export type TokenOutstandingDebt = z.infer<typeof TokenOutstandingDebtSchema>
 export type TokenListLedgerResult = z.infer<typeof TokenListLedgerResultSchema>
+export type TokenApplyToQuoteInput = z.infer<typeof TokenApplyToQuoteInputSchema>
+export type TokenApplyToQuoteResult = z.infer<typeof TokenApplyToQuoteResultSchema>
+export type TokenRemoveFromQuoteInput = z.infer<typeof TokenRemoveFromQuoteInputSchema>
+export type TokenRemoveFromQuoteResult = z.infer<typeof TokenRemoveFromQuoteResultSchema>
 export type CreateTokenPurchaseInput = z.infer<typeof CreateTokenPurchaseInputSchema>
 export type CreateTokenPurchaseResult = z.infer<typeof CreateTokenPurchaseResultSchema>
 export type TokenPurchaseStatus = z.infer<typeof TokenPurchaseStatusSchema>

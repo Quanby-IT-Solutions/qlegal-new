@@ -1,39 +1,38 @@
 "use client"
 
-import { Car01Icon, PrinterIcon, SearchVisualIcon } from "@hugeicons/core-free-icons"
+import { FileValidationIcon, SignatureIcon, UserCheck01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
- * Names the pain before "How it works" presents the fix, so the four steps read as relief
- * rather than instructions. No figures are quoted — these are recognisable frustrations,
- * not measured claims.
+ * Proof-style outcome pillars — what every notarization must get right —
+ * rather than pain-point cards about the old way.
  */
-const problems = [
+const pillars = [
 	{
-		icon: Car01Icon,
-		title: "You lose half a day to it",
+		icon: SignatureIcon,
+		title: "Everything you notarize",
 		description:
-			"Track down a notary, take time off, travel across town — then hope they are in and free when you arrive.",
+			"Remote or in-person sessions with a commissioned Electronic Notary Public — sealed so the act can’t be repudiated later.",
 	},
 	{
-		icon: PrinterIcon,
-		title: "Paper makes it worse",
+		icon: UserCheck01Icon,
+		title: "Everyone who signs",
 		description:
-			"Print, sign, scan, courier, repeat. One wrong detail and the whole round trip starts again.",
+			"Facial liveness, government IDs, and identity checks confirm a real person — not a stolen or synthetic credential.",
 	},
 	{
-		icon: SearchVisualIcon,
-		title: "Then you cannot prove it",
+		icon: FileValidationIcon,
+		title: "Every record that follows",
 		description:
-			"You are left holding a stamped copy with no practical way to show, later, exactly who signed it and when.",
+			"Tamper-evident seals, session evidence, and registry-ready entries so you can show exactly what happened and when.",
 	},
 ]
 
 export function Problem() {
 	return (
-		<section className="relative overflow-hidden py-20 lg:py-28">
+		<section id="pillars" className="relative overflow-hidden py-20 lg:py-28">
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
@@ -43,33 +42,34 @@ export function Problem() {
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						The old way
+						Built for moments that can&apos;t go wrong
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Getting one document notarized shouldn&apos;t cost you a day
+						Every notarization tied to a verified identity
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						For most people the document is the easy part. Everything around it is the problem.
+						From the document you upload to the sealed file you download — each step is bound to who
+						signed, when, and under which notarial act.
 					</p>
 				</MotionEffect>
 
-				<div className="grid gap-5 md:grid-cols-3">
-					{problems.map((problem, index) => (
+				<div className="grid gap-8 md:grid-cols-3 md:gap-10">
+					{pillars.map((pillar, index) => (
 						<MotionEffect
-							key={problem.title}
+							key={pillar.title}
 							inView
 							fade
 							slide={{ direction: "up", offset: 20 }}
 							delay={index * 0.06}
 							transition={{ duration: 0.45 }}
-							className="border-border/70 bg-muted/30 rounded-lg border border-dashed p-6"
+							className="border-border/60 border-t pt-6"
 						>
-							<div className="text-muted-foreground mb-4 flex size-11 items-center justify-center rounded-lg border border-dashed">
-								<HugeiconsIcon icon={problem.icon} strokeWidth={2} className="size-5" aria-hidden />
+							<div className="bg-primary/10 text-primary mb-5 flex size-11 items-center justify-center rounded-lg">
+								<HugeiconsIcon icon={pillar.icon} strokeWidth={2} className="size-5" aria-hidden />
 							</div>
-							<h3 className="text-lg font-semibold">{problem.title}</h3>
-							<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
-								{problem.description}
+							<h3 className="text-xl font-semibold tracking-tight">{pillar.title}</h3>
+							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
+								{pillar.description}
 							</p>
 						</MotionEffect>
 					))}

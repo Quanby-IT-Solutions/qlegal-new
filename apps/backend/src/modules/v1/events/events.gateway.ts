@@ -164,28 +164,26 @@ export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGate
 		}
 		await client.join(sessionRoom(parsed.data.roomId))
 		client.emit("ws:joined", { kind: "session", roomId: parsed.data.roomId })
+		// Only replay ENP local MediaRecorder notices — not silent LiveKit egress state.
 		const activeRecording = this.activeRecordingNotices.get(parsed.data.roomId)
 		if (activeRecording) {
 			client.emit("session:recording-notice", activeRecording)
-		} else {
-			const [room] = await db
-				.select({
-					recordingEgressId: sessionRooms.recordingEgressId,
-					recordingStartedAt: sessionRooms.recordingStartedAt,
-					recordingStoppedAt: sessionRooms.recordingStoppedAt,
-				})
-				.from(sessionRooms)
-				.where(eq(sessionRooms.id, parsed.data.roomId))
-				.limit(1)
-			if (room?.recordingEgressId && !room.recordingStoppedAt) {
-				client.emit("session:recording-notice", {
-					sessionRoomId: parsed.data.roomId,
-					status: "acknowledged",
-					startedAt: room.recordingStartedAt?.toISOString(),
-					senderRole: "enp",
-					senderDisplayName: "Electronic Notary Public",
-				} satisfies SessionRecordingNoticePayload)
-			}
+		}
+		const [pausedRoom] = await db
+			.select({
+				meetingPausedAt: sessionRooms.meetingPausedAt,
+				meetingPausedByUserId: sessionRooms.meetingPausedByUserId,
+			})
+			.from(sessionRooms)
+			.where(eq(sessionRooms.id, parsed.data.roomId))
+			.limit(1)
+		if (pausedRoom?.meetingPausedAt) {
+			client.emit("session:meeting-paused", {
+				sessionRoomId: parsed.data.roomId,
+				paused: true,
+				pausedAt: pausedRoom.meetingPausedAt.toISOString(),
+				pausedByUserId: pausedRoom.meetingPausedByUserId,
+			})
 		}
 	}
 

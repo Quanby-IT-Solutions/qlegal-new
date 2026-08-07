@@ -11,8 +11,10 @@ import {
 	type SessionFetchOutcome,
 } from "@/services/better-auth/lib/session-fetch-outcome"
 
-const SESSION_RETRY_ATTEMPTS = 10
-const SESSION_RETRY_DELAY_MS = 400
+const SESSION_RETRY_ATTEMPTS = 3
+const SESSION_RETRY_DELAY_MS = 250
+/** Fail fast when Nest is down instead of hanging on OS TCP timeouts. */
+const SESSION_FETCH_TIMEOUT_MS = 1500
 
 export type ProtectedSessionResult =
 	| { kind: "authenticated"; session: AuthSession }
@@ -32,6 +34,7 @@ async function fetchSessionOnce(cookieHeader: string): Promise<SessionFetchOutco
 				"cookie": cookieHeader,
 			},
 			cache: "no-store",
+			signal: AbortSignal.timeout(SESSION_FETCH_TIMEOUT_MS),
 		})
 
 		const data: unknown = response.ok ? await response.json().catch(() => null) : null
@@ -62,7 +65,8 @@ async function fetchSessionOutcome(cookieHeader: string): Promise<SessionFetchOu
  */
 export const getSession = cache(async (): Promise<AuthSession | null> => {
 	const cookieHeader = await getCookieHeader()
-	if (!cookieHeader.trim()) {
+	// Theme/analytics cookies must not trigger auth fetches (and retry storms).
+	if (!hasLikelyAuthSessionCookie(cookieHeader)) {
 		return null
 	}
 	const outcome = await fetchSessionOutcome(cookieHeader)
