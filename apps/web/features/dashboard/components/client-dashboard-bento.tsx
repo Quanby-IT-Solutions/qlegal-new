@@ -24,6 +24,7 @@ import type {
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
