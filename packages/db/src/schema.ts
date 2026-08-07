@@ -939,6 +939,7 @@ export type ClientTokenLedgerEntryType =
 	| "cancel_credit_migration"
 	| "quote_apply"
 	| "quote_apply_reversal"
+	| "hearing_apply"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(

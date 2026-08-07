@@ -51,6 +51,7 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	cancel_credit_migration: "Cancel credit migration",
 	quote_apply: "Quote apply",
 	quote_apply_reversal: "Quote apply reversal",
+	hearing_apply: "Hearing apply",
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
@@ -70,6 +71,7 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "cancel_credit_migration") return "Cancel credit migration"
 	if (row.entryType === "quote_apply") return "Quote apply"
 	if (row.entryType === "quote_apply_reversal") return "Quote apply reversal"
+	if (row.entryType === "hearing_apply") return "Hearing apply"
 	return row.entryType
 }
 

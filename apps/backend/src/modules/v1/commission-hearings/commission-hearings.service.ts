@@ -5,6 +5,8 @@ import { and, desc, eq, inArray, or } from "drizzle-orm"
 
 import {
 	appointments,
+	clientTokenLedger,
+	clientTokenWallets,
 	commissionHearingMessages,
 	commissionHearingOppositions,
 	commissionHearingRoomParticipants,
@@ -14,7 +16,9 @@ import {
 	livenessValidations,
 	paymentIntents,
 	users,
+	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
+import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 
 import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -99,6 +103,7 @@ type HearingRow = typeof commissionHearingRooms.$inferSelect
 type OppositionRow = typeof commissionHearingOppositions.$inferSelect
 type HearingPaymentIntent = typeof paymentIntents.$inferSelect
 const HEARING_FEE_PHP = 50
+const HEARING_FEE_TOKENS = Math.ceil(HEARING_FEE_PHP / TOKEN_PHP_PER_TOKEN)
 
 @Injectable()
 export class CommissionHearingsService {
@@ -499,19 +504,26 @@ export class CommissionHearingsService {
 	): Promise<HearingPaymentStatusDto> {
 		const row = await this.getVisibleRoom(ctx, id)
 		if (ctx.userId !== row.applicantUserId) {
-			return this.shapeHearingPaymentStatus(row.id, false, null)
+			return this.shapeHearingPaymentStatus(row.id, false, null, row.applicantUserId)
 		}
 
 		const succeeded = await this.findSucceededHearingPaymentIntent(row.id)
-		if (succeeded) return this.shapeHearingPaymentStatus(row.id, true, succeeded)
+		if (succeeded) {
+			return this.shapeHearingPaymentStatus(row.id, true, succeeded, row.applicantUserId)
+		}
 
 		const active = await this.findActiveHearingPaymentIntent(row.id)
 		if (active) {
 			const synced = await this.trySyncHearingPaymentFromHitpay(active, row)
-			return this.shapeHearingPaymentStatus(row.id, true, synced ?? active)
+			return this.shapeHearingPaymentStatus(
+				row.id,
+				true,
+				synced ?? active,
+				row.applicantUserId
+			)
 		}
 
-		return this.shapeHearingPaymentStatus(row.id, true, null)
+		return this.shapeHearingPaymentStatus(row.id, true, null, row.applicantUserId)
 	}
 
 	async createHearingPayment(
@@ -531,7 +543,9 @@ export class CommissionHearingsService {
 		}
 
 		const existingPaid = await this.findSucceededHearingPaymentIntent(row.id)
-		if (existingPaid) return this.shapeHearingPaymentStatus(row.id, true, existingPaid)
+		if (existingPaid) {
+			return this.shapeHearingPaymentStatus(row.id, true, existingPaid, row.applicantUserId)
+		}
 
 		if (!this.hitpay.isConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
@@ -600,7 +614,12 @@ export class CommissionHearingsService {
 				.where(eq(paymentIntents.id, intent.id))
 				.returning()
 
-			return this.shapeHearingPaymentStatus(row.id, true, updated ?? intent)
+			return this.shapeHearingPaymentStatus(
+				row.id,
+				true,
+				updated ?? intent,
+				row.applicantUserId
+			)
 		} catch (e) {
 			await db
 				.update(paymentIntents)
@@ -609,6 +628,117 @@ export class CommissionHearingsService {
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_GATEWAY", { message: `HitPay payment request failed: ${msg}` })
 		}
+	}
+
+	async applyHearingPaymentWithTokens(
+		ctx: QlegalSessionContext,
+		id: string
+	): Promise<HearingPaymentStatusDto> {
+		const row = await this.getVisibleRoom(ctx, id)
+		if (ctx.userId !== row.applicantUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the applicant can pay the commission hearing fee",
+			})
+		}
+		if (row.status !== "scheduled" && row.status !== "in_session") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Token payment is only available while the hearing is scheduled or in session",
+			})
+		}
+
+		const existingPaid = await this.findSucceededHearingPaymentIntent(row.id)
+		if (existingPaid) {
+			return this.shapeHearingPaymentStatus(row.id, true, existingPaid, row.applicantUserId)
+		}
+
+		const tokensRequired = HEARING_FEE_TOKENS
+		const finalIntent = await db.transaction(async tx => {
+			const now = new Date()
+			await tx
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(
+					and(
+						eq(paymentIntents.hearingRoomId, row.id),
+						eq(paymentIntents.purpose, "commission_hearing"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+
+			const [wallet] = await tx
+				.select()
+				.from(clientTokenWallets)
+				.where(eq(clientTokenWallets.userId, row.applicantUserId))
+				.limit(1)
+			const available = wallet?.availableTokens ?? 0
+			if (available < tokensRequired) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Insufficient tokens. Need ${tokensRequired}, have ${available}.`,
+				})
+			}
+
+			const availableTokens = available - tokensRequired
+			if (wallet) {
+				await tx
+					.update(clientTokenWallets)
+					.set({ availableTokens, updatedAt: now })
+					.where(eq(clientTokenWallets.userId, row.applicantUserId))
+			} else {
+				await tx.insert(clientTokenWallets).values({
+					userId: row.applicantUserId,
+					availableTokens,
+					tokenDebt: 0,
+					createdAt: now,
+					updatedAt: now,
+				})
+			}
+
+			const capture = buildPaymentCaptureUpdate({ provider: "stub" })
+			const [intent] = await tx
+				.insert(paymentIntents)
+				.values({
+					userId: row.applicantUserId,
+					hearingRoomId: row.id,
+					amount: HEARING_FEE_PHP,
+					currency: "PHP",
+					...capture,
+					description: "Commission hearing fee (tokens)",
+					purpose: "commission_hearing",
+					provider: "stub",
+					metadata: {
+						paidWithTokens: true,
+						tokensApplied: tokensRequired,
+						tokenPhpPerToken: TOKEN_PHP_PER_TOKEN,
+					},
+					createdAt: now,
+				})
+				.returning()
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not record token payment",
+				})
+			}
+
+			await tx.insert(clientTokenLedger).values({
+				userId: row.applicantUserId,
+				amountTokens: -tokensRequired,
+				balanceAfterTokens: availableTokens,
+				entryType: "hearing_apply" satisfies ClientTokenLedgerEntryType,
+				paymentIntentId: intent.id,
+				creditValuePhp: HEARING_FEE_PHP,
+				metadata: {
+					hearingRoomId: row.id,
+					appliedPhp: HEARING_FEE_PHP,
+					appliedTokens: tokensRequired,
+				},
+				createdAt: now,
+			})
+
+			return intent
+		})
+
+		this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
+		return this.shapeHearingPaymentStatus(row.id, true, finalIntent, row.applicantUserId)
 	}
 
 	async simulateHearingPayment(
@@ -628,7 +758,9 @@ export class CommissionHearingsService {
 		}
 
 		const succeeded = await this.findSucceededHearingPaymentIntent(row.id)
-		if (succeeded) return this.shapeHearingPaymentStatus(row.id, true, succeeded)
+		if (succeeded) {
+			return this.shapeHearingPaymentStatus(row.id, true, succeeded, row.applicantUserId)
+		}
 
 		const now = new Date()
 		const capture = buildPaymentCaptureUpdate({ provider: "hitpay" })
@@ -675,7 +807,7 @@ export class CommissionHearingsService {
 		}
 
 		this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
-		return this.shapeHearingPaymentStatus(row.id, true, finalIntent)
+		return this.shapeHearingPaymentStatus(row.id, true, finalIntent, row.applicantUserId)
 	}
 
 	async listChat(ctx: QlegalSessionContext, id: string): Promise<ChatMessageDto[]> {
@@ -1036,11 +1168,12 @@ export class CommissionHearingsService {
 		}
 	}
 
-	private shapeHearingPaymentStatus(
+	private async shapeHearingPaymentStatus(
 		hearingRoomId: string,
 		required: boolean,
-		intent: HearingPaymentIntent | null
-	): HearingPaymentStatusDto {
+		intent: HearingPaymentIntent | null,
+		applicantUserId?: string | null
+	): Promise<HearingPaymentStatusDto> {
 		const paid = !required || intent?.status === "succeeded"
 		const meta = intent ? this.hearingPaymentMetadata(intent) : { qrCode: null, checkoutUrl: null }
 		const status =
@@ -1050,6 +1183,16 @@ export class CommissionHearingsService {
 			intent?.status === "failed"
 				? intent.status
 				: "none"
+
+		let tokensAvailable = 0
+		if (applicantUserId) {
+			const [wallet] = await db
+				.select({ availableTokens: clientTokenWallets.availableTokens })
+				.from(clientTokenWallets)
+				.where(eq(clientTokenWallets.userId, applicantUserId))
+				.limit(1)
+			tokensAvailable = Math.max(0, wallet?.availableTokens ?? 0)
+		}
 
 		return {
 			hearingRoomId,
@@ -1062,6 +1205,8 @@ export class CommissionHearingsService {
 			checkoutUrl: paid ? null : meta.checkoutUrl,
 			sandboxTestMode: hitpayDevSandboxTestEnabled(),
 			paidAt: intent?.paidAt?.toISOString() ?? null,
+			tokensRequired: HEARING_FEE_TOKENS,
+			tokensAvailable,
 			...settlementFieldsForApi(intent),
 		}
 	}

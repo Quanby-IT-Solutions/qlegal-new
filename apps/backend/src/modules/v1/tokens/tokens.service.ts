@@ -83,6 +83,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"cancel_credit_migration",
 		"quote_apply",
 		"quote_apply_reversal",
+		"hearing_apply",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])

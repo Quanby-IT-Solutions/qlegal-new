@@ -333,6 +333,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"cancel_credit_migration",
 	"quote_apply",
 	"quote_apply_reversal",
+	"hearing_apply",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -349,6 +350,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"cancel_credit_migration",
 	"quote_apply",
 	"quote_apply_reversal",
+	"hearing_apply",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({

@@ -25,6 +25,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"cancel_credit_migration",
 	"quote_apply",
 	"quote_apply_reversal",
+	"hearing_apply",
 ])
 
 export const TokenLedgerEntrySchema = z.object({
