@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query"
 
 import { MaintenanceCacheSyncListener } from "@/core/lib/maintenance-cache-sync"
+import { env } from "@/env"
 
 import { getQueryClient } from "./query-client"
 
@@ -24,7 +25,7 @@ export function QueryProvider({ children }: Readonly<{ children: React.ReactNode
 		<QueryClientProvider client={queryClient}>
 			<MaintenanceCacheSyncListener />
 			{children}
-			{process.env.NODE_ENV === "development" ? <ReactQueryDevtools /> : null}
+			{env.NODE_ENV === "development" ? <ReactQueryDevtools /> : null}
 		</QueryClientProvider>
 	)
 }
