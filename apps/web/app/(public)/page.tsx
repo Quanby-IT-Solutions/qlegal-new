@@ -3,7 +3,9 @@ import type { Metadata } from "next"
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { About } from "@/features/home/about"
 import { Availability } from "@/features/home/availability"
+import { ChatbotWidget } from "@/features/home/chatbot/components/chatbot-widget"
 import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
@@ -72,10 +74,12 @@ export default async function Page() {
 				<Availability />
 				<CTA />
 				<FAQ />
+				<About />
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
 				<Contact />
 			</main>
 			<Footer />
+			<ChatbotWidget />
 		</div>
 	)
 }
