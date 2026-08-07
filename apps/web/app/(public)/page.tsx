@@ -6,7 +6,7 @@ import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard
 import { About } from "@/features/home/about"
 import { Availability } from "@/features/home/availability"
 import { ChatbotWidget } from "@/features/home/chatbot/components/chatbot-widget"
-import { Contact } from "@/features/home/contact"
+// import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
