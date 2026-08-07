@@ -8,7 +8,11 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { CalendarYmdStringSchema, TimestampFields } from "../shared/schemas.js"
+import {
+	CalendarYmdStringSchema,
+	OptionalPhoneSchema,
+	TimestampFields,
+} from "../shared/schemas.js"
 import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
@@ -16,6 +20,9 @@ export const UserProfileSchema = z.object({
 	email: z.string().email(),
 	emailVerified: z.boolean(),
 	name: z.string(),
+	firstName: z.string().optional(),
+	middleName: z.string().optional(),
+	lastName: z.string().optional(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
 	avatarUrl: z.string().nullable(),
@@ -176,7 +183,10 @@ export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdE
 export const UpdateProfileSchema = z
 	.object({
 		name: z.string().min(1).max(255).optional(),
-		phone: z.string().optional(),
+		firstName: z.string().max(255).optional(),
+		middleName: z.string().max(255).optional(),
+		lastName: z.string().max(255).optional(),
+		phone: OptionalPhoneSchema.optional(),
 		avatarUrl: z.string().url().optional(),
 		organization: z.string().max(500).optional(),
 		position: z.string().max(255).optional(),

@@ -267,3 +267,10 @@ html[data-tour-scroll-lock="true"] body {
 		animation: none;
 	}
 }
+
+/* Legal template preview: keep long unbroken values inside page width. */
+#legal-template-print-area,
+#legal-template-print-area * {
+	overflow-wrap: anywhere;
+	word-break: break-word;
+}

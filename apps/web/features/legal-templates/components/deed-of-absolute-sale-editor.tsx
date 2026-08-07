@@ -7,6 +7,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportDeedOfAbsoluteSale } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultDeedOfAbsoluteSale,
@@ -180,7 +181,7 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 
 	const set = (key: FieldKey) => (value: string) => {
 		setData(prev => {
-			const updated = { ...prev, [key]: value }
+			const updated = { ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }
 			if (typeof window !== "undefined") {
 				localStorage.setItem(DRAFT_KEY, JSON.stringify(updated))
 			}
@@ -220,8 +221,8 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					<div className="space-y-3">
 						<div className="font-semibold">Seller Information</div>
 						<Field
@@ -234,7 +235,7 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 							label="Seller Age"
 							id="sellerAge"
 							value={data.sellerAge}
-							onChange={set("sellerAge")}
+							onChange={value => set("sellerAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Seller Marital Status"
@@ -264,7 +265,7 @@ export function DeedOfAbsoluteSaleEditor({ onBack }: { onBack: () => void }) {
 							label="Buyer Age"
 							id="buyerAge"
 							value={data.buyerAge}
-							onChange={set("buyerAge")}
+							onChange={value => set("buyerAge")(value.replace(/\D+/g, ""))}
 						/>
 						<Field
 							label="Buyer Marital Status"

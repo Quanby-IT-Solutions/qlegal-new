@@ -11,6 +11,7 @@ interface EditableCardProps {
 	children: (editing: boolean) => React.ReactNode
 	/** Return `false` to keep edit mode open (e.g. validation failed). */
 	onSave?: () => boolean | void | Promise<boolean | void>
+	onCancel?: () => void
 	className?: string
 	saveDisabled?: boolean
 	/** Controlled edit mode — use with `onEditingChange` from a parent CTA. */
@@ -22,6 +23,7 @@ export function EditableCard({
 	title,
 	children,
 	onSave,
+	onCancel,
 	className,
 	saveDisabled = false,
 	editing: editingProp,
@@ -59,7 +61,10 @@ export function EditableCard({
 							<Button
 								variant="outline"
 								size="xs"
-								onClick={() => setEditing(false)}
+								onClick={() => {
+									onCancel?.()
+									setEditing(false)
+								}}
 								disabled={isSaving}
 							>
 								Cancel

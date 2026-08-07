@@ -294,6 +294,7 @@ export const clientProfiles = createTable("client_profiles", t => ({
 		.references(() => users.id, { onDelete: "restrict" }),
 	subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 	firstName: t.text("first_name").notNull(),
+	middleName: t.text("middle_name").notNull().default(""),
 	lastName: t.text("last_name").notNull(),
 	phoneE164: t.text("phone_e164"),
 	/** Principal home / mailing address */
@@ -337,6 +338,7 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.references(() => subOrgs.id, { onDelete: "restrict" }),
 	prefix: t.text("prefix"),
 	firstName: t.text("first_name").notNull(),
+	middleName: t.text("middle_name").notNull().default(""),
 	lastName: t.text("last_name").notNull(),
 	suffix: t.text("suffix"),
 	phoneE164: t.text("phone_e164"),
@@ -2715,6 +2717,9 @@ export const legalTemplateFields = createTable(
 		options: t.jsonb("options").$type<string[]>().default([]).notNull(),
 		defaultValue: t.text("default_value"),
 		helpText: t.text("help_text"),
+		inputMode: t
+			.text("input_mode")
+			.$type<"default" | "middle_name" | "phone_number" | null>(),
 		sortOrder: t.integer("sort_order").default(0).notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

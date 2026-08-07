@@ -4,8 +4,12 @@ import type {
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgType,
+	AdminListTicketsInput,
+	AdminListTicketsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminTicket,
+	AdminUpdateTicketStatusInput,
 	AdminUser,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
@@ -26,6 +30,43 @@ export function useAdminUsersQuery() {
 		...api.admin.listUsers.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminTicketsQuery(input: AdminListTicketsInput) {
+	return useQuery<AdminListTicketsResult>({
+		...api.admin.listTickets.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminTicketQuery(id: number) {
+	return useQuery<AdminTicket>({
+		...api.admin.getTicket.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminTicketStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateTicketStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateTicketStatus: (input: AdminUpdateTicketStatusInput) => Promise<AdminTicket>
+					}
+				}
+			).admin.updateTicketStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+		},
 	})
 }
 

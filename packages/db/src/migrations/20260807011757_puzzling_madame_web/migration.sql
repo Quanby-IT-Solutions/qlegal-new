@@ -1,0 +1,2 @@
+ALTER TABLE "client_profiles" ADD COLUMN "middle_name" text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE "enp_profiles" ADD COLUMN "middle_name" text DEFAULT '' NOT NULL;--> statement-breakpoint

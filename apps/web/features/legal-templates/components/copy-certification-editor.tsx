@@ -181,7 +181,7 @@ export function CopyCertificationEditor({ onBack }: { onBack: () => void }) {
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
 				<div className="w-96 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
 						<Field label="City" id="city" value={data.city} onChange={set("city")} />
@@ -314,7 +314,7 @@ export function CopyCertificationEditor({ onBack }: { onBack: () => void }) {
 					</div>
 				</div>
 
-				<div className="flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>

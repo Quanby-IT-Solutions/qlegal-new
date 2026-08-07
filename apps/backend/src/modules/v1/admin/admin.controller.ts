@@ -37,6 +37,32 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.listTickets)
+	async listTickets() {
+		return implement(v1.admin.listTickets).handler(async ({ input }) => {
+			return this.service.listTickets(input)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.getTicket)
+	async getTicket() {
+		return implement(v1.admin.getTicket).handler(async ({ input }) => {
+			return this.service.getTicket(input.id)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.updateTicketStatus)
+	async updateTicketStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateTicketStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateTicketStatus(input.id, input.status, actorId)
+		})
+	}
+
 	@Implement(v1.admin.updateUserRole)
 	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {

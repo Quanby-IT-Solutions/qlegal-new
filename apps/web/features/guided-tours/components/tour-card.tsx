@@ -20,15 +20,13 @@ export function TourCard({
 	skipTour,
 }: CardComponentProps) {
 	const { currentTour } = useNextStep()
-	if (!step) {
-		return null
-	}
-
+	const tourId = currentTour ?? ""
 	const isFirst = currentStep === 0
 	const isLast = currentStep === totalSteps - 1
-	const tourId = currentTour ?? ""
 
 	React.useLayoutEffect(() => {
+		if (!step) return
+
 		const runClamp = () => {
 			const card = findActiveTourCard()
 			if (card) clampTourCardToViewport(card)
@@ -52,7 +50,11 @@ export function TourCard({
 			window.removeEventListener("orientationchange", runClamp)
 			observer?.disconnect()
 		}
-	}, [currentStep, currentTour, step.title, totalSteps])
+	}, [currentStep, currentTour, step, step?.title, totalSteps])
+
+	if (!step) {
+		return null
+	}
 
 	function handleNext() {
 		if (!tourId) {

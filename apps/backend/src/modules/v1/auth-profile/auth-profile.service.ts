@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import {
 	accounts,
@@ -112,12 +112,31 @@ function mapCertificateFromEnp(db: "none" | "certified" | "revoked"): Certificat
 	}
 }
 
-function splitDisplayName(name: string): { firstName: string; lastName: string } {
+function splitDisplayName(name: string): {
+	firstName: string
+	middleName: string
+	lastName: string
+} {
 	const trimmed = name.trim()
 	const parts = trimmed.split(/\s+/).filter(Boolean)
-	if (parts.length === 0) return { firstName: "User", lastName: "." }
-	if (parts.length === 1) return { firstName: parts[0]!, lastName: "." }
-	return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+	if (parts.length === 0) return { firstName: "User", middleName: "", lastName: "." }
+	if (parts.length === 1) return { firstName: parts[0]!, middleName: "", lastName: "." }
+	if (parts.length === 2) return { firstName: parts[0]!, middleName: "", lastName: parts[1]! }
+	return {
+		firstName: parts[0]!,
+		middleName: parts.slice(1, -1).join(" "),
+		lastName: parts[parts.length - 1]!,
+	}
+}
+
+function composeDisplayName(parts: {
+	firstName: string
+	middleName?: string | null
+	lastName: string
+}): string {
+	return [parts.firstName.trim(), parts.middleName?.trim() ?? "", parts.lastName.trim()]
+		.filter(Boolean)
+		.join(" ")
 }
 
 async function mapCommissionValidation(
@@ -188,8 +207,21 @@ function readTxnMeta(raw: unknown): {
 @Injectable()
 export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
+	private middleNameColumnsEnsured = false
 
 	constructor(private readonly dc: DoconchainAdapterService) {}
+
+	private async ensureMiddleNameColumns(): Promise<void> {
+		if (this.middleNameColumnsEnsured) return
+		// Backward-compatible guard: allow upgraded app code to run before migration is applied.
+		await db.execute(
+			sql`ALTER TABLE "client_profiles" ADD COLUMN IF NOT EXISTS "middle_name" text DEFAULT '' NOT NULL`
+		)
+		await db.execute(
+			sql`ALTER TABLE "enp_profiles" ADD COLUMN IF NOT EXISTS "middle_name" text DEFAULT '' NOT NULL`
+		)
+		this.middleNameColumnsEnsured = true
+	}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
 		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
@@ -223,6 +255,7 @@ export class AuthProfileService {
 	}
 
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
+		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -232,11 +265,12 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		if (!existing) {
-			const { firstName, lastName } = splitDisplayName(userRow.name)
+			const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 			const now = new Date()
 			await db.insert(clientProfiles).values({
 				userId,
 				firstName,
+				middleName,
 				lastName,
 				createdAt: now,
 				updatedAt: now,
@@ -248,6 +282,7 @@ export class AuthProfileService {
 	}
 
 	async bootstrapRole(userId: string, input: BootstrapRoleInput): Promise<UserProfileDto> {
+		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -275,7 +310,7 @@ export class AuthProfileService {
 
 		await this.ensureClientProfile(userId)
 
-		const { firstName, lastName } = splitDisplayName(userRow.name)
+		const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 		const now = new Date()
 
 		await db.transaction(async tx => {
@@ -295,6 +330,7 @@ export class AuthProfileService {
 				userId,
 				subOrgId: sub.id,
 				firstName,
+				middleName,
 				lastName,
 				createdAt: now,
 				updatedAt: now,
@@ -366,6 +402,7 @@ export class AuthProfileService {
 	}
 
 	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
+		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -398,11 +435,12 @@ export class AuthProfileService {
 			.limit(1)
 
 		if (!enpRow && !clientRow) {
-			const { firstName, lastName } = splitDisplayName(userRow.name)
+			const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 			const now = new Date()
 			await db.insert(clientProfiles).values({
 				userId,
 				firstName,
+				middleName,
 				lastName,
 				createdAt: now,
 				updatedAt: now,
@@ -461,6 +499,9 @@ export class AuthProfileService {
 				email: userRow.email,
 				emailVerified,
 				name: userRow.name,
+				firstName: enpRow.firstName,
+				middleName: enpRow.middleName,
+				lastName: enpRow.lastName,
 				role,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
@@ -517,6 +558,9 @@ export class AuthProfileService {
 				email: userRow.email,
 				emailVerified,
 				name: userRow.name,
+				firstName: clientRow.firstName,
+				middleName: clientRow.middleName,
+				lastName: clientRow.lastName,
 				role,
 				complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 				avatarUrl: userRow.image ?? null,
@@ -559,11 +603,15 @@ export class AuthProfileService {
 			}
 		}
 
+		const fallbackNameParts = splitDisplayName(userRow.name)
 		return {
 			id: userRow.id,
 			email: userRow.email,
 			emailVerified,
 			name: userRow.name,
+			firstName: fallbackNameParts.firstName,
+			middleName: fallbackNameParts.middleName,
+			lastName: fallbackNameParts.lastName,
 			role: "client",
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
@@ -612,12 +660,36 @@ export class AuthProfileService {
 	}
 
 	async updateProfile(userId: string, data: UpdateProfileInput): Promise<UserProfileDto> {
+		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		const now = new Date()
 		const userPatch: Partial<typeof users.$inferInsert> = { updatedAt: now }
-		if (data.name !== undefined) userPatch.name = data.name
+		const hasSeparatedNamePatch =
+			data.firstName !== undefined || data.middleName !== undefined || data.lastName !== undefined
+		let normalizedNameParts:
+			| {
+					firstName: string
+					middleName: string
+					lastName: string
+			  }
+			| undefined
+
+		if (hasSeparatedNamePatch) {
+			const existingParts = splitDisplayName(userRow.name)
+			const firstName = (data.firstName ?? existingParts.firstName).trim()
+			const middleName = (data.middleName ?? existingParts.middleName).trim()
+			const lastName = (data.lastName ?? existingParts.lastName).trim()
+			if (!firstName || !lastName) {
+				throw new BadRequestException("First name and last name are required.")
+			}
+			normalizedNameParts = { firstName, middleName, lastName }
+			userPatch.name = composeDisplayName(normalizedNameParts)
+		} else if (data.name !== undefined) {
+			normalizedNameParts = splitDisplayName(data.name)
+			userPatch.name = composeDisplayName(normalizedNameParts)
+		}
 		if (data.avatarUrl !== undefined) userPatch.image = data.avatarUrl
 
 		if (Object.keys(userPatch).length > 1) {
@@ -635,18 +707,18 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 
-		if (data.name !== undefined) {
-			const { firstName, lastName } = splitDisplayName(data.name)
+		if (normalizedNameParts) {
+			const { firstName, middleName, lastName } = normalizedNameParts
 			if (enpRow) {
 				await db
 					.update(enpProfiles)
-					.set({ firstName, lastName, updatedAt: now })
+					.set({ firstName, middleName, lastName, updatedAt: now })
 					.where(eq(enpProfiles.userId, userId))
 			}
 			if (clientRow) {
 				await db
 					.update(clientProfiles)
-					.set({ firstName, lastName, updatedAt: now })
+					.set({ firstName, middleName, lastName, updatedAt: now })
 					.where(eq(clientProfiles.userId, userId))
 			}
 		}

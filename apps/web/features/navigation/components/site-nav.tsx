@@ -875,7 +875,7 @@ export function SiteNav({
 				<div
 					className={cn(
 						fullBleedContent
-							? "flex h-[calc(100dvh-4rem)] min-h-0 flex-1 flex-col overflow-hidden"
+							? "flex min-h-0 flex-1 flex-col overflow-hidden"
 							: "mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8"
 					)}
 				>

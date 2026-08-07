@@ -24,6 +24,28 @@ export const CalendarYmdStringSchema = z
 	.regex(CALENDAR_YMD_REGEX, "Use YYYY-MM-DD format")
 	.refine(isCalendarYmd, "Enter a valid calendar date")
 
+/**
+ * Optional phone for profile updates. Empty is allowed; non-empty values must be
+ * digits with optional leading `+` and common formatting (` `, `-`, `()`,).
+ * Digit count follows E.164 (10–15).
+ */
+export const OptionalPhoneSchema = z
+	.string()
+	.max(32)
+	.refine(
+		value => {
+			const trimmed = value.trim()
+			if (!trimmed) return true
+			if (!/^\+?[\d\s\-()]+$/.test(trimmed)) return false
+			const digits = trimmed.replace(/\D/g, "")
+			return digits.length >= 10 && digits.length <= 15
+		},
+		{
+			message:
+				"Phone must use numbers only (optional + and spaces/dashes), with 10–15 digits",
+		}
+	)
+
 export const IdParamSchema = z.object({
 	id: z.coerce.string(),
 })
