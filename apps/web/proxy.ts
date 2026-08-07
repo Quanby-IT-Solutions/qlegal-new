@@ -55,10 +55,7 @@ export async function proxy(req: NextRequest) {
 
 	try {
 		// Dedicated page / static file — never run maintenance or MFA gates.
-		if (
-			pathname === "/unsupported-browser" ||
-			pathname === "/unsupported-browser.html"
-		) {
+		if (pathname === "/unsupported-browser" || pathname === "/unsupported-browser.html") {
 			return unsupportedBrowserResponse()
 		}
 

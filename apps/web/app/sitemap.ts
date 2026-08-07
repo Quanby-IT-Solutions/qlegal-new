@@ -10,6 +10,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
 	return [
 		{ url: `${base}/`, lastModified, changeFrequency: "weekly", priority: 1 },
 		{ url: `${base}/register`, lastModified, changeFrequency: "monthly", priority: 0.8 },
+		{ url: `${base}/register/business`, lastModified, changeFrequency: "monthly", priority: 0.7 },
+		{ url: `${base}/talk-to-sales`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/verify`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/verify/document`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{

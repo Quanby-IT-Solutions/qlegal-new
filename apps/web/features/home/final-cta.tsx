@@ -52,7 +52,7 @@ export function FinalCTA({
 						</Link>
 						{!isLoggedIn ? (
 							<a
-								href="#contact"
+								href="/talk-to-sales"
 								className={cn(
 									buttonVariants({ variant: "outline", size: "lg" }),
 									"h-12 px-7 text-base"
