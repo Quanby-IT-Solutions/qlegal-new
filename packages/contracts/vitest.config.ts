@@ -6,6 +6,9 @@ export default defineConfig({
 		environment: "node",
 		globals: true,
 		passWithNoTests: true,
+		env: {
+			TZ: "UTC",
+		},
 		coverage: {
 			provider: "v8",
 			reporter: ["text", "json", "json-summary", "html"],

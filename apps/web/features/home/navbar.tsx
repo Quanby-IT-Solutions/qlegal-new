@@ -29,10 +29,8 @@ export type NavbarItem = {
 
 export const defaultNavItems: NavbarItem[] = [
 	{ label: "How it works", href: "#how-it-works" },
-	{ label: "Features", href: "#features" },
-	{ label: "Verify document", href: "/verify/document" },
-	{ label: "Compliance", href: "#compliance" },
-	{ label: "FAQs", href: "#faqs" },
+	{ label: "Solutions", href: "#solutions" },
+	{ label: "Pricing", href: "#get-started" },
 	{ label: "Contact", href: "#contact" },
 ]
 
@@ -55,11 +53,18 @@ export function Navbar({
 	}, [])
 
 	return (
-		<header className="fixed inset-x-0 top-0 z-50 px-3 pt-3">
+		<header
+			className={cn(
+				"fixed inset-x-0 top-0 z-50 transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+				isScrolled ? "px-0 pt-0" : "px-3 pt-3 sm:px-4 sm:pt-4"
+			)}
+		>
 			<nav
 				className={cn(
-					"mx-auto flex h-14 max-w-7xl items-center gap-4 rounded-lg border px-3 transition-all",
-					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
+					"mx-auto flex h-14 items-center gap-4 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
+					isScrolled
+						? "max-w-full rounded-none border-x-0 border-t-0 border-b-border/40 bg-background/45 px-4 shadow-none backdrop-blur-xl sm:px-6"
+						: "max-w-7xl rounded-2xl border-border/60 bg-background/55 px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
 				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
@@ -89,9 +94,20 @@ export function Navbar({
 					{user ? (
 						<LandingAccountMenu user={user} homeHref={homeHref} />
 					) : (
-						<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-							Get Started
-						</Link>
+						<>
+							<Link
+								href={"/login" as Route}
+								className={cn(
+									buttonVariants({ variant: "ghost", size: "sm" }),
+									"hidden font-medium sm:inline-flex"
+								)}
+							>
+								Log in
+							</Link>
+							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
+								Notarize now
+							</Link>
+						</>
 					)}
 
 					<Sheet>

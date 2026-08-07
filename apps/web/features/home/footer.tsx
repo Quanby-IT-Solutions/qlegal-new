@@ -1,12 +1,14 @@
 "use client"
 
 import type { Route } from "next"
+import Image from "next/image"
 import Link from "next/link"
 import { FacebookIcon, LinkedinIcon, Location01Icon, YoutubeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Logo } from "@/core/components/logo"
 import { cn } from "@/core/lib/utils"
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/core/components/ui/dialog"
 import { env } from "@/env"
 
 /** Legal links are env-driven (same pattern as settings) — rendered only when configured. */
@@ -19,17 +21,19 @@ const footerGroups = [
 	{
 		label: "Platform",
 		items: [
+			{ title: "How it works", href: "/#how-it-works" },
+			{ title: "Solutions", href: "/#solutions" },
 			{ title: "Book appointment", href: "/book-appointments" },
 			{ title: "Verify document", href: "/verify/document" },
-			{ title: "Contact us", href: "/#contact" },
 		],
 	},
 	{
-		label: "Account",
+		label: "Get started",
 		items: [
-			{ title: "Sign in", href: "/login" },
+			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
-			{ title: "Dashboard", href: "/dashboard" },
+			{ title: "Log in", href: "/login" },
+			{ title: "Contact sales", href: "/#contact" },
 		],
 	},
 	{
@@ -39,6 +43,7 @@ const footerGroups = [
 				title: "Supreme Court eNotary Rules",
 				href: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
 			},
+			{ title: "FAQs", href: "/#faqs" },
 		],
 	},
 ]

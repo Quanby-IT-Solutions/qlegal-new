@@ -61,16 +61,13 @@ export function CTA() {
 				>
 					<div className="text-center">
 						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-							Get started
+							Pricing
 						</p>
 						<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-							Notarize your document?
-							<span className="mt-2 block text-[0.85em] font-semibold lg:mt-3">
-								Start your workflow
-							</span>
+							Start free. Scale when you need to.
 						</h2>
 						<p className="text-muted-foreground mt-4 text-lg">
-							Pick a plan, then notarize online with Supreme Court–aligned workflows.
+							Create an account at no cost, then notarize with Supreme Court–aligned workflows.
 						</p>
 						{/* Stated up front: the account is free, the notarial act is not. Notaries set
 						    their own fee per document, so no single price can be quoted here. */}
