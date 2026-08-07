@@ -305,6 +305,10 @@ export type {
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
+	CommissionApplicationsModuleStatus,
+	SetCommissionApplicationsModuleInput,
+} from "./modules/v1/platform-modules/platform-modules.schema.js"
+export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
 	SetEmailMfaPreferenceInput,

@@ -15,6 +15,7 @@ import {
 	CarouselPrevious,
 } from "@/core/components/ui/carousel"
 import { cn } from "@/core/lib/utils"
+import { useCommissionApplicationsModuleEnabled } from "@/features/platform-modules/api/platform-modules.hooks"
 
 const slides = [
 	{ src: "/post/1.jpg", alt: "Supreme Court explanation of an Electronic Notary Public" },
@@ -36,6 +37,9 @@ const externalLinks = [
 ] as const
 
 export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?: boolean }) {
+	const moduleEnabled = useCommissionApplicationsModuleEnabled()
+	if (!moduleEnabled) return null
+
 	return (
 		<section
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"

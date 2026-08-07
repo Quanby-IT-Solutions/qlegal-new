@@ -22,9 +22,10 @@ export function useMyEnpCommissionApplicationsQuery(options?: { enabled?: boolea
 	})
 }
 
-export function useEnpCommissionApplicationsReviewQueueQuery() {
+export function useEnpCommissionApplicationsReviewQueueQuery(options?: { enabled?: boolean }) {
 	return useQuery<EnpCommissionApplication[]>({
 		...api.enpCommissionApplication.listForReview.queryOptions({ staleTime: 30 * 1000 }),
+		enabled: options?.enabled ?? true,
 	})
 }
 

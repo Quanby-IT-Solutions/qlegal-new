@@ -341,7 +341,7 @@ export function SettingsPageContent() {
 
 	const mfaStatus = mfaStatusQuery.data
 	const mfaVerified = mfaStatus?.mfaVerified ?? true
-	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
+	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? false
 
 	return (
 		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">

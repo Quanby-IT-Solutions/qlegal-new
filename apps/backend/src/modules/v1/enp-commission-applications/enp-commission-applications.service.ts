@@ -30,6 +30,7 @@ import { publicAppUrl } from "@/config/env.config"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { computeCommissionTermEnd } from "./lib/commission-term"
@@ -72,6 +73,7 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: SubmitEnpCommissionApplication
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		if (ctx.role !== "enp") {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts may submit applications" })
 		}
@@ -213,6 +215,7 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: ScheduleEnpCommissionSummaryHearing
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		if (!isReviewerRole(ctx.role)) {
 			throw new ORPCError("FORBIDDEN", { message: "ENA access required" })
 		}
@@ -373,6 +376,7 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: GrantEnpCommissionApplication
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
@@ -432,6 +436,7 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: DenyEnpCommissionApplication
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)

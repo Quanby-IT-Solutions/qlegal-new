@@ -28,6 +28,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
@@ -127,6 +128,12 @@ export class FilesService {
 	}): Promise<{ fileObjectId: string }> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
+
+		if (purpose === "commission_application" || purpose === "commission_opposition") {
+			if (!(await isCommissionApplicationsModuleEnabled())) {
+				throw new BadRequestException("The Commission Applications module is currently disabled.")
+			}
+		}
 
 		if (
 			args.bodySubOrgId !== undefined &&
@@ -395,6 +402,9 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ applicationId: string; fileObjectId: string }> {
+		if (!(await isCommissionApplicationsModuleEnabled())) {
+			throw new BadRequestException("The Commission Applications module is currently disabled.")
+		}
 		const [hearing] = await db
 			.select({
 				applicationId: commissionHearingRooms.applicationId,

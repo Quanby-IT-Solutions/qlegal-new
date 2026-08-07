@@ -7,13 +7,14 @@ import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { CommissionHearingCommissionCertificate } from "@/features/commission-hearing/components/commission-hearing-commission-certificate"
 import { CommissionHearingDecisionPanel } from "@/features/commission-hearing/components/commission-hearing-decision-panel"
 import { CommissionOppositionList } from "@/features/commission-hearing/components/commission-opposition-list"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpCommissionApplicationQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 import { CommissionSummaryHearingScheduleForm } from "@/features/enp-commission-application/components/commission-summary-hearing-schedule-form"
 import {
@@ -79,9 +80,12 @@ interface AdminCommissionApplicationDetailContentProps {
 export function AdminCommissionApplicationDetailContent({
 	applicationId,
 }: AdminCommissionApplicationDetailContentProps) {
-	const appQ = useEnpCommissionApplicationQuery(applicationId)
+	const profileQ = useAuthProfileMeQuery()
+	const moduleEnabled = profileQ.data?.commissionApplicationsModuleEnabled === true
+	const appQ = useEnpCommissionApplicationQuery(moduleEnabled ? applicationId : null)
 
 	React.useEffect(() => {
+		if (!moduleEnabled) return
 		const offDecision = subscribeQlegalEvent("commission-hearing:decided", event => {
 			if (event.applicationId !== applicationId) return
 			void appQ.refetch()
@@ -110,7 +114,25 @@ export function AdminCommissionApplicationDetailContent({
 			offOpened()
 			offEnded()
 		}
-	}, [appQ, applicationId])
+	}, [appQ, applicationId, moduleEnabled])
+
+	if (profileQ.isPending) {
+		return <p className="text-muted-foreground text-sm">Loading…</p>
+	}
+
+	if (!moduleEnabled) {
+		return (
+			<Card>
+				<CardHeader>
+					<CardTitle>Module disabled</CardTitle>
+					<CardDescription>
+						The Commission Applications module is currently off. A super admin can enable it under
+						Settings.
+					</CardDescription>
+				</CardHeader>
+			</Card>
+		)
+	}
 
 	if (appQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading application…</p>

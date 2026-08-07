@@ -13,4 +13,8 @@ describe("EnpCommissionApplicationsService source contract", () => {
 		expect(source).not.toContain("createdAt: row.createdAt")
 		expect(source).not.toContain("updatedAt: row.updatedAt")
 	})
+
+	it("rejects mutators when Commission Applications module is disabled", () => {
+		expect(source).toContain("assertCommissionApplicationsModuleEnabled")
+	})
 })

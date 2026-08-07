@@ -47,6 +47,7 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
@@ -492,6 +493,7 @@ export class AuthProfileService {
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const lmsCertificationEnabled = isLmsCertificationPath()
+		const commissionApplicationsModuleEnabled = await isCommissionApplicationsModuleEnabled()
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -531,6 +533,7 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				lmsCertificationEnabled,
+				commissionApplicationsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
@@ -593,6 +596,7 @@ export class AuthProfileService {
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
 				lmsCertificationEnabled,
+				commissionApplicationsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
@@ -644,6 +648,7 @@ export class AuthProfileService {
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
 			lmsCertificationEnabled,
+			commissionApplicationsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
 			governmentIdValidation: null,

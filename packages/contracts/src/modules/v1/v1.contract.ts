@@ -24,6 +24,7 @@ import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
+import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
@@ -44,6 +45,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		example: v1Example,
 		ticket: ticketContract,
 		maintenance: maintenanceContract,
+		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
 		emailMfa: emailMfaContract,
 		emailVerification: emailVerificationContract,
