@@ -57,9 +57,7 @@ export function NotarioPhWordmark({
 			<span
 				className={cn(
 					"leading-none font-bold tracking-tight text-[var(--brand-navy)] dark:text-white",
-					hero
-						? "text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-5xl"
-						: "text-xl sm:text-2xl"
+					hero ? "text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-5xl" : "text-xl sm:text-2xl"
 				)}
 			>
 				Notario
@@ -109,13 +107,8 @@ export function NotarioPhLogo({
 				? headerSizeMap[size]
 				: horizontalSizeMap[size]
 	const lightSrc =
-		variant === "orbit"
-			? ORBIT_LIGHT_LOGO
-			: variant === "header"
-				? HEADER_LOGO
-				: LIGHT_LOGO
-	const darkSrc =
-		variant === "orbit" ? ORBIT_LOGO : variant === "header" ? HEADER_DARK_LOGO : LOGO
+		variant === "orbit" ? ORBIT_LIGHT_LOGO : variant === "header" ? HEADER_LOGO : LIGHT_LOGO
+	const darkSrc = variant === "orbit" ? ORBIT_LOGO : variant === "header" ? HEADER_DARK_LOGO : LOGO
 
 	const image = (
 		<span
@@ -161,9 +154,7 @@ export function NotarioPhLogo({
 
 	if (!href) {
 		return (
-			<span className={cn("inline-flex items-center justify-center", className)}>
-				{content}
-			</span>
+			<span className={cn("inline-flex items-center justify-center", className)}>{content}</span>
 		)
 	}
 

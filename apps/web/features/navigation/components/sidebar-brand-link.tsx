@@ -17,13 +17,7 @@ const SIDEBAR_ICON = "/notarioph-icon.png?v=primary-21"
  * Sidebar header brand: horizontal NotarioPH lockup when expanded,
  * compact icon when the rail is collapsed.
  */
-export function SidebarBrandLink({
-	href,
-	portalLabel,
-}: {
-	href: Route
-	portalLabel: string
-}) {
+export function SidebarBrandLink({ href, portalLabel }: { href: Route; portalLabel: string }) {
 	const { state } = useSidebar()
 	const collapsed = state === "collapsed"
 

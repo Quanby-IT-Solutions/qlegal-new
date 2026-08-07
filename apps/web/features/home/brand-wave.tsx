@@ -104,11 +104,7 @@ export function BrandWave({
 				<path d={WAVE_LIGHT_BLUE} fill={`url(#${g("light-blue")})`} />
 
 				{/* Frost on left peak */}
-				<path
-					d={WAVE_FROST}
-					fill={`url(#${g("frost")})`}
-					opacity={onDark ? 0.7 : 0.85}
-				/>
+				<path d={WAVE_FROST} fill={`url(#${g("frost")})`} opacity={onDark ? 0.7 : 0.85} />
 
 				{/* Soft mist ribbon */}
 				<path d={WAVE_MIST} fill={`url(#${g("mist")})`} />
