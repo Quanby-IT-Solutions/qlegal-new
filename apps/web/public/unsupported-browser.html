@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Update your browser | Quanby Legal</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--bg: #f4f7fc;
+				--fg: #021a4a;
+				--muted: #44557a;
+				--card: #ffffff;
+				--accent: #0346b4;
+				--border: #d7deee;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				padding: 24px;
+				font-family: Georgia, "Times New Roman", serif;
+				background:
+					radial-gradient(circle at top, rgba(3, 70, 180, 0.12), transparent 42%),
+					var(--bg);
+				color: var(--fg);
+			}
+			main {
+				width: 100%;
+				max-width: 34rem;
+				background: var(--card);
+				border: 1px solid var(--border);
+				border-radius: 16px;
+				padding: 2rem;
+				box-shadow: 0 18px 40px rgba(2, 26, 74, 0.08);
+			}
+			p.eyebrow {
+				margin: 0 0 0.75rem;
+				font-family: system-ui, -apple-system, sans-serif;
+				font-size: 0.75rem;
+				font-weight: 700;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--accent);
+			}
+			h1 {
+				margin: 0 0 1rem;
+				font-size: 1.85rem;
+				line-height: 1.2;
+			}
+			p {
+				margin: 0 0 1rem;
+				font-family: system-ui, -apple-system, sans-serif;
+				font-size: 1rem;
+				line-height: 1.55;
+				color: var(--muted);
+			}
+			ul {
+				margin: 0 0 1.5rem;
+				padding-left: 1.2rem;
+				font-family: system-ui, -apple-system, sans-serif;
+				color: var(--muted);
+				line-height: 1.6;
+			}
+			a.button {
+				display: inline-block;
+				font-family: system-ui, -apple-system, sans-serif;
+				font-size: 0.95rem;
+				font-weight: 600;
+				color: #fff;
+				background: var(--accent);
+				text-decoration: none;
+				padding: 0.75rem 1.1rem;
+				border-radius: 10px;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<p class="eyebrow">Browser update needed</p>
+			<h1>This browser cannot run Quanby Legal</h1>
+			<p>
+				Your Safari version is too old for this site. Quanby Legal needs Safari 15.1 or newer (or
+				Chrome, Edge, or Firefox).
+			</p>
+			<p>Please do one of the following:</p>
+			<ul>
+				<li>Open <strong>quanbylegal.com</strong> in Chrome, Edge, or Firefox</li>
+				<li>Update Safari / macOS / iOS, then try again</li>
+			</ul>
+			<a class="button" href="https://www.google.com/chrome/">Get Chrome</a>
+		</main>
+	</body>
+</html>

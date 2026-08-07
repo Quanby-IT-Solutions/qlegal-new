@@ -3,17 +3,13 @@
 import { useEffect } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 
+import { canUseBroadcastChannel } from "@/core/lib/browser-capabilities"
 import { orpc } from "@/services/orpc/client"
 
 const MAINTENANCE_CACHE_CHANNEL = "qlegal-maintenance-cache"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
-
-/** Safari < 15.4 and some locked-down browsers lack BroadcastChannel. */
-function canUseBroadcastChannel(): boolean {
-	return typeof window !== "undefined" && typeof window.BroadcastChannel === "function"
-}
 
 export async function invalidateMaintenanceCacheQueries(queryClient: QueryClient) {
 	await Promise.all([

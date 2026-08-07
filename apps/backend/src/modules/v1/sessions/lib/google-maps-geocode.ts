@@ -2,6 +2,8 @@ import { Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
+import { getCountryFromCoordinatesViaOsm } from "./osm-nominatim-geocode"
+
 const log = new Logger("LocationGeocode")
 
 interface GeocodingResponse {
@@ -84,19 +86,13 @@ function parseAddressComponents(result: GeocodingResponse["results"][0]): Parsed
 	}
 }
 
-/**
- * Reverse-geocode coordinates to a country code + formatted address using the
- * Google Maps Geocoding API. Returns a discriminated error payload so callers
- * can map specific failure modes (quota, denied, zero results) to the right
- * user-visible reason.
- */
-export async function getCountryFromCoordinates(
+async function getCountryFromCoordinatesViaGoogle(
 	lat: number,
 	lng: number
 ): Promise<GeocodingLookupResult> {
 	const apiKey = env.GOOGLE_MAPS_API_KEY?.trim()
 	if (!apiKey) {
-		log.error("GOOGLE_MAPS_API_KEY is not configured; location verification cannot proceed")
+		log.warn("GOOGLE_MAPS_API_KEY is not configured; will try OpenStreetMap fallback")
 		return {
 			countryCode: null,
 			countryName: null,
@@ -189,4 +185,25 @@ export async function getCountryFromCoordinates(
 			},
 		}
 	}
+}
+
+/**
+ * Reverse-geocode coordinates to a country code + formatted address.
+ * Prefers Google Maps; falls back to OpenStreetMap Nominatim (non-Google) when
+ * Google is misconfigured, quota-blocked, or otherwise unavailable.
+ */
+export async function getCountryFromCoordinates(
+	lat: number,
+	lng: number
+): Promise<GeocodingLookupResult> {
+	const google = await getCountryFromCoordinatesViaGoogle(lat, lng)
+	if (google.countryCode) return google
+
+	log.warn(
+		`Google geocode failed (${google.error?.status ?? "unknown"}); trying OpenStreetMap Nominatim`
+	)
+	const osm = await getCountryFromCoordinatesViaOsm(lat, lng)
+	if (osm.countryCode) return osm
+
+	return google.error ? google : osm
 }
