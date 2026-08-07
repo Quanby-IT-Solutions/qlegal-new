@@ -287,14 +287,14 @@ export function SettingsPageContent() {
 		try {
 			await updateProfile.mutateAsync({
 				name: name.trim(),
-				phone: phone.trim() || undefined,
+				phone: phone.trim(),
 				...(profile?.role === "client"
 					? {
-							organization: organization.trim() || undefined,
-							position: position.trim() || undefined,
+							organization: organization.trim(),
+							position: position.trim(),
 						}
 					: {}),
-				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() || undefined } : {}),
+				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() } : {}),
 			})
 			setAccountErrors({})
 			toast.success("Account settings saved")

@@ -59,9 +59,9 @@ function roleDisplayLabel(role: string): string {
 
 function ReadOnlyField({ label, value, id }: { label: string; value: string; id?: string }) {
 	return (
-		<div id={id} className="scroll-mt-24 space-y-1">
+		<div id={id} className="scroll-mt-24 min-w-0 space-y-1">
 			<p className="text-muted-foreground text-xs font-medium">{label}</p>
-			<p className="text-sm">{value || "—"}</p>
+			<p className="min-w-0 text-sm break-words [overflow-wrap:anywhere]">{value || "—"}</p>
 		</div>
 	)
 }
@@ -144,10 +144,13 @@ function emptyProfileForm(): ProfileFormState {
 
 function profileToForm(profile: UserProfile): ProfileFormState {
 	const parts = profile.name.trim().split(/\s+/).filter(Boolean)
+	const firstNameFromApi = profile.firstName?.trim()
+	const middleNameFromApi = profile.middleName?.trim()
+	const lastNameFromApi = profile.lastName?.trim()
 	return {
-		firstName: parts[0] ?? "",
-		middleName: parts.length > 2 ? parts.slice(1, -1).join(" ") : "",
-		lastName: parts.length > 1 ? (parts[parts.length - 1] ?? "") : "",
+		firstName: firstNameFromApi ?? parts[0] ?? "",
+		middleName: middleNameFromApi ?? (parts.length > 2 ? parts.slice(1, -1).join(" ") : ""),
+		lastName: lastNameFromApi ?? (parts.length > 1 ? (parts[parts.length - 1] ?? "") : ""),
 		email: profile.email,
 		phone: profile.phone ?? "",
 		rollNumber: profile.rollNumber ?? "",
@@ -307,11 +310,14 @@ export function ProfilePageContent({
 	}, [profile])
 
 	const savePersonal = async (): Promise<boolean> => {
-		const name = [form.firstName, form.middleName, form.lastName].filter(Boolean).join(" ").trim()
-		if (!name) {
-			toast.error("Enter at least a first and last name.")
+		const firstName = form.firstName.trim()
+		const middleName = form.middleName.trim()
+		const lastName = form.lastName.trim()
+		if (!firstName || !lastName) {
+			toast.error("First name and last name are required.")
 			return false
 		}
+		const name = [firstName, middleName, lastName].filter(Boolean).join(" ").trim()
 		if (!isValidPhoneInput(form.phone)) {
 			toast.error("Enter a valid phone number before saving personal information.")
 			return false
@@ -320,14 +326,17 @@ export function ProfilePageContent({
 		try {
 			await updateProfile.mutateAsync({
 				name,
-				phone: form.phone.trim() || undefined,
-				...(showAddress ? { residentialAddress: form.residentialAddress.trim() || undefined } : {}),
+				firstName,
+				middleName,
+				lastName,
+				phone: form.phone.trim(),
+				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
-				firstName: form.firstName,
-				middleName: form.middleName,
-				lastName: form.lastName,
+				firstName,
+				middleName,
+				lastName,
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),

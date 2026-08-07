@@ -362,7 +362,7 @@ export function ClientAppointmentsCalendar({
 									<h3 className="text-base font-semibold tracking-tight sm:text-lg">
 										{selectedHeading}
 										{selectedYear ? (
-											<span className="text-muted-foreground font-normal"> {selectedYear}</span>
+											<span className="text-muted-foreground font-normal">, {selectedYear}</span>
 										) : null}
 									</h3>
 								</div>

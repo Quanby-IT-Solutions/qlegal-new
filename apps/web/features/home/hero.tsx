@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
@@ -16,6 +17,14 @@ import { motion } from "motion/react"
 import CardSwap, { Card } from "@/core/components/CardSwap"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
+import {
+	type CarouselApi,
+	Carousel,
+	CarouselContent,
+	CarouselItem,
+	CarouselNext,
+	CarouselPrevious,
+} from "@/core/components/ui/carousel"
 import { cn, getInitials } from "@/core/lib/utils"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -62,6 +71,23 @@ export function Hero({
 	user?: LandingAccountUser | null
 	homeHref?: LandingHomeHref
 }) {
+	const [carouselApi, setCarouselApi] = React.useState<CarouselApi>()
+	const [selectedSlide, setSelectedSlide] = React.useState(0)
+
+	React.useEffect(() => {
+		if (!carouselApi) return
+
+		const syncSelected = () => setSelectedSlide(carouselApi.selectedScrollSnap())
+		syncSelected()
+		carouselApi.on("select", syncSelected)
+		carouselApi.on("reInit", syncSelected)
+
+		return () => {
+			carouselApi.off("select", syncSelected)
+			carouselApi.off("reInit", syncSelected)
+		}
+	}, [carouselApi])
+
 	return (
 		<section className="relative isolate min-h-dvh overflow-hidden pt-28 pb-16">
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
@@ -165,21 +191,65 @@ export function Hero({
 						))}
 					</div>
 
-					{/* Mobile-only product glimpse — the animated stack is desktop-only, so phones had
-					    no visual at all. Anchored right to crop past the slide's baked-in caption and
-					    land on the client dashboard. Sits below the CTA so it never pushes it down. */}
-					<div className="border-primary/20 relative mt-10 aspect-16/10 w-full overflow-hidden rounded-xl border bg-[#f3e8f5] shadow-lg lg:hidden">
-						<Image
-							src="/home/onboarding/03-get-started.png"
-							alt="The Quanby Legal client dashboard, showing appointments, document progress, and identity verification status."
-							fill
-							sizes="(min-width: 640px) 600px, 100vw"
-							className="object-cover object-right"
-						/>
-					</div>
 				</MotionEffect>
 
-				{/* Right column reserves space; stack scales down on smaller desktops */}
+				{/* Mobile-first carousel for readability. */}
+				<div className="mt-2 w-full lg:hidden">
+					<Carousel
+						setApi={setCarouselApi}
+						opts={{ loop: true }}
+						className="mx-auto w-full max-w-xl"
+						aria-label="How onboarding works"
+					>
+						<CarouselContent>
+							{swapCards.map(card => (
+								<CarouselItem key={card.step}>
+									<div className="overflow-hidden rounded-xl border-2 border-primary/35 bg-card shadow-lg shadow-primary/10 ring-1 ring-primary/15">
+										<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-4 py-3">
+											<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
+												{card.step}
+											</span>
+											<HugeiconsIcon icon={card.icon} strokeWidth={2} className="text-primary size-4" />
+											<span className="text-foreground text-sm font-semibold sm:text-base">
+												{card.title}
+											</span>
+										</div>
+										<div className="relative aspect-16/10 w-full overflow-hidden bg-[#f3e8f5]">
+											<Image
+												src={card.image}
+												alt={card.title}
+												fill
+												sizes="(min-width: 640px) 600px, 100vw"
+												className="object-cover object-center"
+											/>
+										</div>
+									</div>
+								</CarouselItem>
+							))}
+						</CarouselContent>
+						<CarouselPrevious
+							className="left-2 top-1/2 -translate-y-1/2"
+							aria-label="Previous onboarding panel"
+						/>
+						<CarouselNext
+							className="right-2 top-1/2 -translate-y-1/2"
+							aria-label="Next onboarding panel"
+						/>
+					</Carousel>
+					<div className="mt-3 flex items-center justify-center gap-2" aria-hidden>
+						{swapCards.map((card, index) => (
+							<span
+								key={card.step}
+								className={cn(
+									"bg-primary/25 h-1.5 rounded-full transition-all",
+									selectedSlide === index ? "w-6 bg-primary" : "w-2"
+								)}
+							/>
+						))}
+					</div>
+				</div>
+
+				{/* Desktop visual stack remains unchanged. */}
 				<div
 					className="relative hidden h-[min(78vh,780px)] min-h-[460px] w-full lg:block"
 					aria-hidden
@@ -219,7 +289,7 @@ export function Hero({
 											</span>
 										</div>
 										<div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3e8f5]">
-											{/* Lazy by default, so phones (where this column is `display:none`) never fetch it. */}
+											{/* Lazy by default so each card image only loads when needed in view. */}
 											<Image
 												src={card.image}
 												alt=""

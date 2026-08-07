@@ -40,22 +40,64 @@ const SIZE_BODY = 10
 const SIZE_TITLE = 12
 
 // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-	const words = text.split(" ")
-	const lines: string[] = []
+function sanitizePdfText(value: string) {
+	return value
+		// Remove zero-width and word-joiner characters that can render as tofu boxes in PDFs.
+		.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+		// Keep newlines/tabs but strip other control chars.
+		.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+		.replace(/\t/g, " ")
+		.replace(/\r\n/g, "\n")
+}
+
+function splitLongToken(token: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	if (!token) return [""]
+	if (font.widthOfTextAtSize(token, size) <= maxWidth) return [token]
+
+	const chunks: string[] = []
 	let current = ""
 
-	for (const word of words) {
-		const test = current ? `${current} ${word}` : word
-		if (font.widthOfTextAtSize(test, size) > maxWidth && current) {
-			lines.push(current)
-			current = word
+	for (const char of token) {
+		const next = `${current}${char}`
+		if (current && font.widthOfTextAtSize(next, size) > maxWidth) {
+			chunks.push(current)
+			current = char
 		} else {
-			current = test
+			current = next
 		}
 	}
-	if (current) lines.push(current)
-	return lines.length ? lines : [""]
+
+	if (current) chunks.push(current)
+	return chunks.length > 0 ? chunks : [token]
+}
+
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
+	const normalized = sanitizePdfText(text)
+	const paragraphs = normalized.split("\n")
+	const wrapped: string[] = []
+
+	for (const paragraph of paragraphs) {
+		const words = paragraph.split(" ")
+		let current = ""
+
+		for (const word of words) {
+			const segments = splitLongToken(word, font, size, maxWidth)
+			for (const segment of segments) {
+				const test = current ? `${current} ${segment}` : segment
+				if (current && font.widthOfTextAtSize(test, size) > maxWidth) {
+					wrapped.push(current)
+					current = segment
+				} else {
+					current = test
+				}
+			}
+		}
+
+		if (current) wrapped.push(current)
+		else wrapped.push("")
+	}
+
+	return wrapped.length > 0 ? wrapped : [""]
 }
 
 /** Draws wrapped text and returns the new cursor y position. */
