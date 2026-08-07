@@ -15,8 +15,12 @@ export type EnpCommissionBlockCategory =
 	| "disqualified"
 	| "inactive"
 	| "unknown"
-	/** ENA scheduled a summary hearing; grant/deny accreditation not decided yet. */
+	/** No active ENA-granted electronic notarial commission yet. */
+	| "accreditation_pending"
+	/** ENA scheduled a summary hearing; grant/deny not decided yet. */
 	| "pending_hearing"
+	/** Latest commission application was denied. */
+	| "application_rejected"
 
 export type EnpCommissionValidationStatus = "active" | "expiring" | "blocked"
 
@@ -118,29 +122,41 @@ function blockReasonForCategory(category: EnpCommissionBlockCategory): string {
 			return "The Supreme Court reports your notarial commission as inactive. Update your commission before performing notarial acts."
 		case "unknown":
 			return "Your Supreme Court commission status is unknown. Sync or verify your commission before performing notarial acts."
+		case "accreditation_pending":
+			return "Notarial acts are blocked until the Electronic Notary Administrator grants your electronic notarial commission. Submit your commission application and complete accreditation."
 		case "pending_hearing":
-			return "Your electronic notarial commission application has a summary hearing scheduled. Notarial acts are blocked until the Electronic Notary Administrator grants or denies accreditation."
+			return "Your electronic notarial commission application has a summary hearing scheduled. Notarial acts are blocked until the Electronic Notary Administrator grants accreditation."
+		case "application_rejected":
+			return "Your electronic notarial commission application was denied. Notarial acts remain blocked until a new application is granted by the Electronic Notary Administrator."
 	}
 }
 
 /**
- * Once a summary hearing is scheduled, block notarial acts until ENA grant/deny
- * finalizes the application (`approved` / `rejected`). Stronger profile blocks
- * (expired, revoked, SC status) keep precedence.
+ * Block notarial acts until ENA has granted an active commission.
+ * Stronger profile blocks (expired, revoked, SC status) keep precedence.
  */
+export function applyAccreditationCommissionBlock(
+	validation: EnpCommissionValidation,
+	category: "accreditation_pending" | "pending_hearing" | "application_rejected"
+): EnpCommissionValidation {
+	if (validation.blocked) return validation
+	return {
+		...validation,
+		status: "blocked",
+		blockCategory: category,
+		warningTier: null,
+		blocked: true,
+		blockReason: blockReasonForCategory(category),
+	}
+}
+
+/** @deprecated Prefer applyAccreditationCommissionBlock — kept for older call sites/tests. */
 export function applyPendingHearingCommissionBlock(
 	validation: EnpCommissionValidation,
 	hasHearingScheduledApplication: boolean
 ): EnpCommissionValidation {
-	if (!hasHearingScheduledApplication || validation.blocked) return validation
-	return {
-		...validation,
-		status: "blocked",
-		blockCategory: "pending_hearing",
-		warningTier: null,
-		blocked: true,
-		blockReason: blockReasonForCategory("pending_hearing"),
-	}
+	if (!hasHearingScheduledApplication) return validation
+	return applyAccreditationCommissionBlock(validation, "pending_hearing")
 }
 
 export function deriveEnpCommissionValidation(

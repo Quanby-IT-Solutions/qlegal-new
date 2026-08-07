@@ -89,9 +89,37 @@ const contactItems = [
 	},
 ]
 
+/** Office locations, derived from the contact cards above so the two never drift apart. */
+const offices = contactItems.filter(item => item.icon === Location01Icon)
+
+const organizationJsonLd = {
+	"@context": "https://schema.org",
+	"@type": "Organization",
+	"name": "Quanby Solutions Inc.",
+	"alternateName": "Quanby Legal",
+	"email": "inquiries@quanbyit.com",
+	"sameAs": contactItems.filter(item => item.href.startsWith("http")).map(item => item.href),
+	"contactPoint": offices.map(office => ({
+		"@type": "ContactPoint",
+		"contactType": office.label,
+		"telephone": office.title,
+		"areaServed": office.label === "Las Vegas" ? "US" : "PH",
+	})),
+	"location": offices.map(office => ({
+		"@type": "Place",
+		"name": office.label,
+		"address": { "@type": "PostalAddress", "streetAddress": office.description },
+		"telephone": office.title,
+	})),
+}
+
 export function Contact() {
 	return (
 		<section id="contact" className="relative overflow-hidden py-20 lg:py-28">
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+			/>
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/6 to-[rgb(233,30,140)]/6" />
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect

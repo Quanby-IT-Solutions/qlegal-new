@@ -42,25 +42,46 @@ const config: NextConfig = {
 		]
 	},
 
-	/** Enables hot reloading for local packages without a build step */
+	/** Enables hot reloading for local packages without a build step.
+	 *  Do not add unused workspace packages — each one expands Turbopack's graph. */
 	transpilePackages: [
 		"@repo/auth",
-		"@repo/backend",
 		"@repo/contracts",
-		"@repo/db",
 		"@t3-oss/env-core",
 		"@t3-oss/env-nextjs",
 		"nextstepjs",
 	],
 
+	/**
+	 * Tree-shake large barrel packages during compile. Speeds cold route
+	 * compiles that pull icon/date/chart libraries.
+	 */
+	experimental: {
+		optimizePackageImports: [
+			"@hugeicons/core-free-icons",
+			"@hugeicons/react",
+			"date-fns",
+			"recharts",
+			"motion",
+		],
+		/**
+		 * Windows + large monorepos: Turbopack's on-disk cache can spend 10–20s
+		 * compacting mid-request ("Finished filesystem cache database compaction"),
+		 * which shows up as 30–40s first-hit compiles. Disable until Next moves
+		 * compaction fully off the request path (16.3+ idle-loop fix).
+		 */
+		turbopackFileSystemCacheForDev: false,
+	},
+
 	images: {
 		localPatterns: [{ pathname: "/**" }],
 	},
 
-	reactCompiler: true,
+	/** React Compiler adds meaningful per-module cost in `next dev`; keep for production. */
+	reactCompiler: process.env.NODE_ENV === "production",
 
-	// Hide the Next.js "N" badge — easy to mistake for NotarioPH branding during demos.
-	devIndicators: false,
+	// Dev compile/route indicator. Set `false` for demos if it clashes with branding.
+	devIndicators: { position: "bottom-left" },
 }
 
 export default config

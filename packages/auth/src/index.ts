@@ -5,6 +5,7 @@ export {
 	AUTH_BASE_PATH,
 	setAuthLifecycleHandlers,
 	clearAuthLifecycleHandlers,
+	notifyAuthenticatedAccess,
 	type AuthLifecycleHandlers,
 	type AuthUserCreatedPayload,
 	type Session as AuthSession,

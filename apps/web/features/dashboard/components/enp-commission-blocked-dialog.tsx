@@ -17,6 +17,7 @@ import {
 	enpCommissionBlockedAction,
 	enpCommissionBlockedBody,
 	enpCommissionGateContextLine,
+	isEnpAccreditationBlock,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
 
@@ -42,8 +43,8 @@ export function EnpCommissionBlockedDialog({
 							Notarial acts blocked
 						</p>
 						<DialogTitle className="text-destructive text-base">
-							{profile.commissionValidation?.blockCategory === "pending_hearing"
-								? "Accreditation pending"
+							{isEnpAccreditationBlock(profile)
+								? "Accreditation required"
 								: "Commission not active"}
 						</DialogTitle>
 						<DialogDescription className="text-foreground/85 text-sm leading-relaxed">

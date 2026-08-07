@@ -15,6 +15,7 @@ import {
 } from "@/core/components/ui/select"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportAffidavitOfUndertakingPsaBirthMarriageCertificate } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultAffidavitOfUndertakingPsaBirthMarriageCertificate,
@@ -270,7 +271,7 @@ export function AffidavitOfUndertakingPsaBirthMarriageCertificateEditor({
 
 	const set =
 		(key: keyof AffidavitOfUndertakingPsaBirthMarriageCertificateData) => (value: string) =>
-			setData(prev => ({ ...prev, [key]: value }))
+			setData(prev => ({ ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }))
 
 	const setCheckbox =
 		(key: "noBirthRecord" | "recentlyMarriedNoMarriageCertificate" | "needsCorrectionEntries") =>
@@ -335,7 +336,7 @@ export function AffidavitOfUndertakingPsaBirthMarriageCertificateEditor({
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
 				<div className="w-96 shrink-0 space-y-4 overflow-y-auto pr-2">
 					<div className="space-y-3">
 						<Field
@@ -380,7 +381,8 @@ export function AffidavitOfUndertakingPsaBirthMarriageCertificateEditor({
 							label="Legal Age"
 							id="affiantLegalAge"
 							value={data.affiantLegalAge}
-							onChange={set("affiantLegalAge")}
+							onChange={value => set("affiantLegalAge")(value.replace(/\D+/g, ""))}
+							placeholder="e.g. 35"
 						/>
 						<Field
 							label="Citizenship"
@@ -605,7 +607,7 @@ export function AffidavitOfUndertakingPsaBirthMarriageCertificateEditor({
 					</div>
 				</div>
 
-				<div className="flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>

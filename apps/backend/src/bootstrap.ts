@@ -24,21 +24,21 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const email = createEmailAdapter()
 	const messages = app.get(MessagesService)
 	setAuthLifecycleHandlers({
-		onUserCreated: async user => {
+		/**
+		 * After MFA OTP success, or immediately on sign-in when MFA is off.
+		 * DM insert is one-shot (content dedupe) and gates the welcome email so
+		 * returning logins do not re-send.
+		 */
+		onAuthenticatedAccess: async user => {
 			try {
+				const claimed = await messages.postWelcomeSystemMessage(user.id)
+				if (!claimed) return
 				await email.sendTransactional(user.email, "welcome", {
 					name: user.name,
 				})
 			} catch (error) {
 				logger.error(
-					`Welcome email failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
-				)
-			}
-			try {
-				await messages.postWelcomeSystemMessage(user.id)
-			} catch (error) {
-				logger.error(
-					`Welcome notification failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+					`Welcome delivery failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
 		},

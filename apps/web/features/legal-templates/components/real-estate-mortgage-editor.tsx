@@ -290,8 +290,8 @@ export function RealEstateMortgageEditor({ onBack }: { onBack: () => void }) {
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					<div className="space-y-3">
 						<div className="font-semibold">Mortgagor Details</div>
 						<Field

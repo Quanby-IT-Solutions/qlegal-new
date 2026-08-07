@@ -1,16 +1,22 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import {
 	dehydrate,
 	HydrationBoundary,
 	QueryClientProvider,
 	type QueryClient,
 } from "@tanstack/react-query"
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools"
 
 import { MaintenanceCacheSyncListener } from "@/core/lib/maintenance-cache-sync"
+import { env } from "@/env"
 
 import { getQueryClient } from "./query-client"
+
+const ReactQueryDevtools = dynamic(
+	() => import("@tanstack/react-query-devtools").then(m => m.ReactQueryDevtools),
+	{ ssr: false }
+)
 
 export function QueryProvider({ children }: Readonly<{ children: React.ReactNode }>) {
 	const queryClient = getQueryClient()
@@ -19,7 +25,7 @@ export function QueryProvider({ children }: Readonly<{ children: React.ReactNode
 		<QueryClientProvider client={queryClient}>
 			<MaintenanceCacheSyncListener />
 			{children}
-			<ReactQueryDevtools />
+			{env.NODE_ENV === "development" ? <ReactQueryDevtools /> : null}
 		</QueryClientProvider>
 	)
 }

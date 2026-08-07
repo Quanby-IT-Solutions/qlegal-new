@@ -65,6 +65,7 @@ import {
 	VizBentoTile,
 } from "@/features/dashboard/components/enp-dashboard-bento"
 import { EnpProfileReminder } from "@/features/dashboard/components/enp-profile-reminder"
+import { IdentityVerificationBanner } from "@/features/dashboard/components/identity-verification-banner"
 // import { EnpSessionUsageCard } from "@/features/dashboard/components/enp-session-usage-card"
 import { verifyDocumentPageHref } from "@/features/document-verification/lib/verify-document-url"
 import { useMyEnpCommissionApplicationsQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
@@ -507,6 +508,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
 
+			<IdentityVerificationBanner profile={profile} />
+
 			<ClientTokenBalanceBanner role={profile.role} />
 
 			{latestCommissionHearing?.scheduledAt ? (
@@ -780,6 +783,8 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 			<MaintenanceNoticesBanner
 				notices={(maintenanceQ.data as MaintenanceWindow[] | undefined) ?? []}
 			/>
+
+			<IdentityVerificationBanner profile={profile} />
 
 			<ClientTokenBalanceBanner role={profile.role} />
 

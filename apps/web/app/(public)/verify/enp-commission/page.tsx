@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function VerifyEnpCommissionPage() {
 	return (
-		<div className="flex min-h-[60vh] flex-col items-center justify-center px-4 py-12">
+		<div className="py-4 sm:py-6 lg:py-8">
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<VerifyEnpCommissionContent />
 			</Suspense>

@@ -1,6 +1,7 @@
 import { Controller } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement } from "@orpc/server"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 
 import { v1 } from "@/config/api-versions.config"
 
@@ -25,6 +26,7 @@ export class TicketsController {
 	}
 
 	@Implement(v1.ticket.submit)
+	@AllowAnonymous()
 	async submitTicket() {
 		return implement(v1.ticket.submit).handler(async ({ input }) => {
 			return this.ticketsService.submit({ payload: input })

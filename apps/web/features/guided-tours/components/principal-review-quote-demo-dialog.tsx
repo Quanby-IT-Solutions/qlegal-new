@@ -100,11 +100,14 @@ export function PrincipalReviewQuoteDemoDialog() {
 					</div>
 				</div>
 
-				<div className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-6 py-4">
+				<div
+					id={tourAnchors.principalPayNowBtn}
+					className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-6 py-4"
+				>
 					<Button type="button" variant="outline" tabIndex={-1}>
 						Decline
 					</Button>
-					<Button type="button" id={tourAnchors.principalPayNowBtn} tabIndex={-1}>
+					<Button type="button" tabIndex={-1}>
 						Pay now
 					</Button>
 				</div>
@@ -229,7 +232,10 @@ export function PrincipalPayQuoteDemoDialog() {
 					</div>
 				</div>
 
-				<div className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-6 py-4">
+				<div
+					id={tourAnchors.principalConfirmPaymentBtn}
+					className="bg-background flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-6 py-4"
+				>
 					<Button type="button" variant="outline" tabIndex={-1}>
 						Back
 					</Button>
@@ -238,7 +244,7 @@ export function PrincipalPayQuoteDemoDialog() {
 							Complete checkout above to confirm
 						</p>
 					) : null}
-					<Button type="button" id={tourAnchors.principalConfirmPaymentBtn} tabIndex={-1}>
+					<Button type="button" tabIndex={-1}>
 						{showOnlineFlow ? "Complete demo payment" : "Confirm (pay cash)"}
 					</Button>
 				</div>

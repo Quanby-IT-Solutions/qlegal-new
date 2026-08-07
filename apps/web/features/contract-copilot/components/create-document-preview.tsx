@@ -1,5 +1,6 @@
 "use client"
 
+import { ScaledDocumentPreviewFrame } from "@/core/components/scaled-document-preview-frame"
 import { Button } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import type { DraftStreamState } from "@/features/contract-copilot/api/contract-copilot.hooks"
@@ -40,24 +41,15 @@ export function CreateDocumentPreview({
 
 	return (
 		<div className="flex h-full flex-col gap-3">
-			<div className="flex-1 overflow-auto rounded-lg border bg-gray-100 p-6">
+			<ScaledDocumentPreviewFrame className="min-h-0 flex-1">
 				<div
-					style={{
-						transform: "scale(0.75)",
-						transformOrigin: "top left",
-						width: "612pt",
-						marginBottom: "-25%",
-					}}
+					id={printAreaId}
+					className="min-h-[792pt] w-[612pt] bg-white px-[72pt] py-[72pt] font-serif text-[10pt] leading-relaxed text-black shadow-lg"
+					style={{ fontFamily: "Times New Roman, Times, serif" }}
 				>
-					<div
-						id={printAreaId}
-						className="min-h-[792pt] w-[612pt] bg-white px-[72pt] py-[72pt] font-serif text-[10pt] leading-relaxed text-black shadow-lg"
-						style={{ fontFamily: "Times New Roman, Times, serif" }}
-					>
-						<DocumentText text={draftText} isStreaming={state.status === "streaming"} />
-					</div>
+					<DocumentText text={draftText} isStreaming={state.status === "streaming"} />
 				</div>
-			</div>
+			</ScaledDocumentPreviewFrame>
 
 			{isDone && (
 				<div className="bg-background shrink-0 space-y-3 rounded-lg border p-4">

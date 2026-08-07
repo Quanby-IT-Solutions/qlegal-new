@@ -5,6 +5,7 @@ import { NextStep, NextStepProvider } from "nextstepjs"
 
 import { IenLiveDemoOrchestrator } from "@/features/guided-tours/components/ien-live-demo-orchestrator"
 import { TourCard } from "@/features/guided-tours/components/tour-card"
+import { TourScrollLock } from "@/features/guided-tours/components/tour-scroll-lock"
 import {
 	prepareTourStep,
 	scrollTourTargetIntoView,
@@ -122,6 +123,7 @@ export function GuidedToursProvider({ children }: { children: React.ReactNode })
 				onSkip={(_, tourName) => persistTourCompletion(tourName)}
 			>
 				{children}
+				<TourScrollLock />
 				<IenLiveDemoOrchestrator />
 			</NextStep>
 		</NextStepProvider>

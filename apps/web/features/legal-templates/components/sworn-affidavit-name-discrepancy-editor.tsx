@@ -280,9 +280,9 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
 				{/* Form */}
-				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					<div>
 						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Venue
@@ -523,7 +523,7 @@ export function SwornAffidavitNameDiscrepancyEditor({ onBack }: { onBack: () => 
 				</div>
 
 				{/* Document preview */}
-				<div className="flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>

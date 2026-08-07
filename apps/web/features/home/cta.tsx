@@ -7,13 +7,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { AccreditationBanner } from "@/features/home/trusted-by"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const plans = [
 	{
 		icon: UserAdd01Icon,
-		title: "Free subscription",
+		title: "Free account",
 		priceLabel: "Free forever",
 		badge: "Best for getting started",
 		description: "Create an account at no cost and start using core notarization workflows.",
@@ -21,7 +20,7 @@ const plans = [
 			"Book notarization appointments",
 			"Upload and review documents",
 			"Access client workspace tools",
-			"No credit card required",
+			"No credit card to sign up",
 		],
 		href: "/register",
 		label: "Create free account",
@@ -60,7 +59,6 @@ export function CTA() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-10 max-w-3xl"
 				>
-					<AccreditationBanner className="mb-10" />
 					<div className="text-center">
 						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
 							Get started
@@ -72,7 +70,14 @@ export function CTA() {
 							</span>
 						</h2>
 						<p className="text-muted-foreground mt-4 text-lg">
-							Pick a subscription, then notarize online with Supreme Court–aligned workflows.
+							Pick a plan, then notarize online with Supreme Court–aligned workflows.
+						</p>
+						{/* Stated up front: the account is free, the notarial act is not. Notaries set
+						    their own fee per document, so no single price can be quoted here. */}
+						<p className="text-muted-foreground/90 border-primary/30 mx-auto mt-5 max-w-xl border-l-2 pl-4 text-left text-sm leading-relaxed">
+							Creating an account is free. Each notarization carries a fee in pesos, set by the
+							Electronic Notary Public handling your document — you&apos;ll see it before you
+							confirm anything.
 						</p>
 					</div>
 				</MotionEffect>

@@ -2,14 +2,29 @@ import type { UserProfile } from "@repo/contracts"
 
 export type EnpCommissionGateContext = "confirm" | "join" | "generic"
 
+const ACCREDITATION_BLOCK_CATEGORIES = new Set([
+	"accreditation_pending",
+	"pending_hearing",
+	"application_rejected",
+])
+
 export function isEnpCommissionBlocked(profile: UserProfile | undefined): boolean {
 	return profile?.role === "enp" && profile.commissionValidation?.blocked === true
 }
 
-export function isEnpPendingHearingBlock(profile: UserProfile | undefined): boolean {
+export function isEnpAccreditationBlock(profile: UserProfile | undefined): boolean {
+	const category = profile?.commissionValidation?.blockCategory
 	return (
-		profile?.role === "enp" && profile.commissionValidation?.blockCategory === "pending_hearing"
+		profile?.role === "enp" &&
+		category !== undefined &&
+		category !== null &&
+		ACCREDITATION_BLOCK_CATEGORIES.has(category)
 	)
+}
+
+/** @deprecated Use isEnpAccreditationBlock */
+export function isEnpPendingHearingBlock(profile: UserProfile | undefined): boolean {
+	return isEnpAccreditationBlock(profile)
 }
 
 export function enpCommissionBlockedBody(profile: UserProfile): string {
@@ -23,7 +38,7 @@ export function enpCommissionBlockedAction(profile: UserProfile): {
 	href: string
 	label: string
 } {
-	if (isEnpPendingHearingBlock(profile)) {
+	if (isEnpAccreditationBlock(profile)) {
 		return {
 			href: "/enp-commission-application",
 			label: "View application",

@@ -7,6 +7,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Textarea } from "@/core/components/ui/textarea"
+import { sanitizeNumericLikeFieldValue } from "@/features/legal-templates/lib/input-sanitizers"
 import { exportAffidavitOfUndertaking } from "@/features/legal-templates/lib/pdf-export"
 import {
 	defaultAffidavitOfUndertaking,
@@ -280,7 +281,7 @@ export function AffidavitOfUndertakingEditor({ onBack }: { onBack: () => void })
 	const [saved, setSaved] = React.useState(false)
 
 	const set = (key: UndertakingFieldKey) => (value: string) =>
-		setData(prev => ({ ...prev, [key]: value }))
+		setData(prev => ({ ...prev, [key]: sanitizeNumericLikeFieldValue(key, value) }))
 
 	const setPersonsMode = (mode: "none" | "with-persons") =>
 		setData(prev => ({ ...prev, personsMode: mode }))
@@ -353,8 +354,8 @@ export function AffidavitOfUndertakingEditor({ onBack }: { onBack: () => void })
 				</Button>
 			</div>
 
-			<div className="flex gap-6" style={{ height: "calc(100vh - 140px)" }}>
-				<div className="w-80 shrink-0 space-y-4 overflow-y-auto pr-2">
+			<div className="flex min-w-0 flex-col gap-4 lg:h-[calc(100vh-140px)] lg:flex-row lg:gap-6">
+				<div className="w-full shrink-0 space-y-4 lg:w-80 lg:overflow-y-auto lg:pr-2">
 					<div>
 						<p className="text-muted-foreground mb-3 text-xs font-semibold tracking-wide uppercase">
 							Venue
@@ -395,7 +396,7 @@ export function AffidavitOfUndertakingEditor({ onBack }: { onBack: () => void })
 								label="Legal Age"
 								id="legalAge"
 								value={data.legalAge}
-								onChange={set("legalAge")}
+								onChange={value => set("legalAge")(value.replace(/\D+/g, ""))}
 								placeholder="e.g. 45"
 							/>
 							<Field
@@ -659,7 +660,7 @@ export function AffidavitOfUndertakingEditor({ onBack }: { onBack: () => void })
 					</div>
 				</div>
 
-				<div className="flex-1 overflow-auto">
+				<div className="min-w-0 flex-1 overflow-x-auto lg:overflow-auto">
 					<div className="mb-3 flex items-center gap-2">
 						<span className="text-muted-foreground text-xs">Document Preview</span>
 						<span className="bg-muted rounded px-1.5 py-0.5 text-xs">Live</span>

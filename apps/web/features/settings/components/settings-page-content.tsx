@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
 	ArrowRight01Icon,
 	HelpCircleFreeIcons,
@@ -35,6 +35,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Separator } from "@/core/components/ui/separator"
 import { Switch } from "@/core/components/ui/switch"
+import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { PasswordInput } from "@/features/auth/components/password-input"
@@ -67,6 +68,10 @@ type SettingsSection =
 	| "practice"
 	| "support"
 
+type SettingsAccountField = "name" | "phone" | "organization" | "position" | "namePrefix"
+
+type SettingsAccountErrors = Partial<Record<SettingsAccountField, string>>
+
 const BASE_SECTIONS: { id: SettingsSection; label: string; icon: typeof UserCircleFreeIcons }[] = [
 	{ id: "account", label: "Account", icon: UserCircleFreeIcons },
 	{ id: "security", label: "Security", icon: Shield01FreeIcons },
@@ -74,6 +79,34 @@ const BASE_SECTIONS: { id: SettingsSection; label: string; icon: typeof UserCirc
 	{ id: "notifications", label: "Notifications", icon: Notification03FreeIcons },
 	{ id: "support", label: "Support", icon: HelpCircleFreeIcons },
 ]
+
+const ACCOUNT_FIELD_IDS: Record<SettingsAccountField, string> = {
+	name: "settings-name",
+	phone: "settings-phone",
+	organization: "settings-organization",
+	position: "settings-position",
+	namePrefix: "settings-p refix",
+}
+
+function getAccountFieldErrorId(field: SettingsAccountField) {
+	return `${ACCOUNT_FIELD_IDS[field]}-error`
+}
+
+function validateAccountForm({ name, phone }: { name: string; phone: string }) {
+	const errors: SettingsAccountErrors = {}
+	const trimmedName = name.trim()
+
+	if (!trimmedName) {
+		errors.name = "Name is required."
+	}
+
+	if (!isValidPhoneInput(phone)) {
+		errors.phone =
+			"Enter a valid phone number using digits only (optional + and spaces/dashes, 10–15 digits)."
+	}
+
+	return errors
+}
 
 function roleLabel(role: UserProfile["role"]): string {
 	switch (role) {
@@ -110,7 +143,7 @@ function SettingsNavLink({
 			type="button"
 			onClick={() => onSelect(section)}
 			className={cn(
-				"flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors",
+				"flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm whitespace-nowrap transition-colors lg:w-full",
 				active
 					? "bg-primary/10 text-primary font-medium"
 					: "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -145,6 +178,8 @@ function PreferenceRow({
 }
 
 export function SettingsPageContent() {
+	const router = useRouter()
+	const pathname = usePathname()
 	const searchParams = useSearchParams()
 	const profileQuery = useAuthProfileMeQuery()
 	const updateProfile = useUpdateAuthProfileMutation()
@@ -186,6 +221,16 @@ export function SettingsPageContent() {
 	const [notificationPrefs, setNotificationPrefs] = React.useState<NotificationPreferences>(
 		defaultNotificationPreferences
 	)
+	const [accountErrors, setAccountErrors] = React.useState<SettingsAccountErrors>({})
+
+	function clearAccountError(field: SettingsAccountField) {
+		setAccountErrors(previous => {
+			if (!previous[field]) return previous
+			const next = { ...previous }
+			delete next[field]
+			return next
+		})
+	}
 
 	React.useEffect(() => {
 		setNotificationPrefs(loadNotificationPreferences())
@@ -194,16 +239,25 @@ export function SettingsPageContent() {
 	React.useEffect(() => {
 		if (!profile) return
 		setName(profile.name)
-		setPhone(profile.phone ?? "")
+		setPhone(sanitizePhoneInput(profile.phone ?? ""))
 		setOrganization(profile.organization ?? "")
 		setPosition(profile.position ?? "")
 		setNamePrefix(profile.namePrefix ?? "")
 	}, [profile])
 
+	React.useEffect(() => {
+		const nextSection = sections.some(section => section.id === initialSection)
+			? initialSection
+			: "account"
+		setActiveSection(current => (current === nextSection ? current : nextSection))
+	}, [initialSection, sections])
+
 	const hasCredentialAccount =
 		linkedAccountsQuery.data?.some(
 			account => account.providerId === "credential" || account.providerId === "email"
 		) ?? false
+
+	const accountHasErrors = Object.keys(accountErrors).length > 0
 
 	function updateNotificationPref<K extends keyof NotificationPreferences>(
 		key: K,
@@ -215,26 +269,39 @@ export function SettingsPageContent() {
 		toast.success("Notification preference saved")
 	}
 
+	function handleSectionChange(section: SettingsSection) {
+		setActiveSection(section)
+		const params = new URLSearchParams(searchParams.toString())
+		params.set("section", section)
+		router.replace(`${pathname}?${params.toString()}`, { scroll: false })
+	}
+
 	async function handleSaveAccount() {
-		if (!name.trim()) {
-			toast.error("Name is required")
+		const nextErrors = validateAccountForm({ name, phone })
+		setAccountErrors(nextErrors)
+
+		if (Object.keys(nextErrors).length > 0) {
+			const firstField = Object.keys(nextErrors)[0] as SettingsAccountField
+			document.getElementById(ACCOUNT_FIELD_IDS[firstField])?.focus()
+			toast.error(nextErrors[firstField] ?? "Please fix the highlighted fields.")
 			return
 		}
 		try {
 			await updateProfile.mutateAsync({
 				name: name.trim(),
-				phone: phone.trim() || undefined,
+				phone: phone.trim(),
 				...(profile?.role === "client"
 					? {
-							organization: organization.trim() || undefined,
-							position: position.trim() || undefined,
+							organization: organization.trim(),
+							position: position.trim(),
 						}
 					: {}),
-				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() || undefined } : {}),
+				...(profile?.role === "enp" ? { namePrefix: namePrefix.trim() } : {}),
 			})
+			setAccountErrors({})
 			toast.success("Account settings saved")
-		} catch {
-			toast.error("Could not save account settings")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not save account settings")
 		}
 	}
 
@@ -277,12 +344,12 @@ export function SettingsPageContent() {
 	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
 
 	return (
-		<div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
-			<nav className="lg:sticky lg:top-20 lg:self-start">
+		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
 				<p className="text-muted-foreground mb-2 hidden px-3 text-[11px] font-semibold tracking-wide uppercase lg:block">
 					Settings
 				</p>
-				<div className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+				<div className="flex w-full max-w-full gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
 					{sections.map(section => (
 						<SettingsNavLink
 							key={section.id}
@@ -290,13 +357,13 @@ export function SettingsPageContent() {
 							label={section.label}
 							icon={section.icon}
 							active={activeSection === section.id}
-							onSelect={setActiveSection}
+							onSelect={handleSectionChange}
 						/>
 					))}
 				</div>
 			</nav>
 
-			<div className="min-w-0 space-y-6">
+			<div className="max-w-full min-w-0 space-y-6">
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -306,24 +373,40 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
+							<div className="border-border/60 bg-muted/30 text-muted-foreground rounded-xl border px-4 py-3 text-xs">
+								Keep your name and contact details clean and readable. Phone numbers are stored as
+								digits only.
+							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="space-y-2 sm:col-span-2">
 									<Label htmlFor="settings-name">Full name</Label>
 									<Input
 										id="settings-name"
 										value={name}
-										onChange={e => setName(e.target.value)}
+										onChange={e => {
+											setName(e.target.value)
+											clearAccountError("name")
+										}}
 										autoComplete="name"
+										aria-invalid={accountErrors.name ? true : undefined}
+										aria-describedby={
+											accountErrors.name ? getAccountFieldErrorId("name") : undefined
+										}
 									/>
+									{accountErrors.name ? (
+										<p id={getAccountFieldErrorId("name")} className="text-destructive text-xs">
+											{accountErrors.name}
+										</p>
+									) : null}
 								</div>
 								<div className="space-y-2 sm:col-span-2">
 									<Label htmlFor="settings-email">Email</Label>
-									<div className="flex items-center gap-2">
+									<div className="flex min-w-0 items-center gap-2">
 										<Input
 											id="settings-email"
 											value={profile.email}
 											readOnly
-											className="bg-muted/50"
+											className="bg-muted/50 min-w-0"
 										/>
 										<Badge variant={profile.emailVerified ? "default" : "outline"}>
 											{profile.emailVerified ? "Verified" : "Unverified"}
@@ -338,11 +421,31 @@ export function SettingsPageContent() {
 									<Label htmlFor="settings-phone">Phone</Label>
 									<Input
 										id="settings-phone"
-										value={phone}
-										onChange={e => setPhone(e.target.value)}
+										type="tel"
+										inputMode="tel"
 										autoComplete="tel"
+										value={phone}
+										maxLength={32}
+										onChange={e => {
+											setPhone(sanitizePhoneInput(e.target.value))
+											clearAccountError("phone")
+										}}
 										placeholder="+63 9XX XXX XXXX"
+										pattern="^\+?[\d\s\-()]*$"
+										title="Use numbers only. Optional + and spaces or dashes are allowed."
+										aria-invalid={accountErrors.phone ? true : undefined}
+										aria-describedby={
+											accountErrors.phone ? getAccountFieldErrorId("phone") : undefined
+										}
 									/>
+									<p className="text-muted-foreground text-xs">
+										Numbers only. Optional + and spaces or dashes are allowed.
+									</p>
+									{accountErrors.phone ? (
+										<p id={getAccountFieldErrorId("phone")} className="text-destructive text-xs">
+											{accountErrors.phone}
+										</p>
+									) : null}
 								</div>
 								<div className="space-y-2">
 									<Label>Account type</Label>
@@ -355,7 +458,10 @@ export function SettingsPageContent() {
 											<Input
 												id="settings-organization"
 												value={organization}
-												onChange={e => setOrganization(e.target.value)}
+												onChange={e => {
+													setOrganization(e.target.value)
+													clearAccountError("organization")
+												}}
 												placeholder="Company or institution"
 											/>
 										</div>
@@ -364,7 +470,10 @@ export function SettingsPageContent() {
 											<Input
 												id="settings-position"
 												value={position}
-												onChange={e => setPosition(e.target.value)}
+												onChange={e => {
+													setPosition(e.target.value)
+													clearAccountError("position")
+												}}
 												placeholder="Your role or title"
 											/>
 										</div>
@@ -376,14 +485,32 @@ export function SettingsPageContent() {
 										<Input
 											id="settings-prefix"
 											value={namePrefix}
-											onChange={e => setNamePrefix(e.target.value)}
+											onChange={e => {
+												setNamePrefix(e.target.value)
+												clearAccountError("namePrefix")
+											}}
 											placeholder="Atty."
+											aria-invalid={accountErrors.namePrefix ? true : undefined}
+											aria-describedby={
+												accountErrors.namePrefix ? getAccountFieldErrorId("namePrefix") : undefined
+											}
 										/>
+										{accountErrors.namePrefix ? (
+											<p
+												id={getAccountFieldErrorId("namePrefix")}
+												className="text-destructive text-xs"
+											>
+												{accountErrors.namePrefix}
+											</p>
+										) : null}
 									</div>
 								) : null}
 							</div>
 							<div className="flex justify-end">
-								<Button onClick={handleSaveAccount} disabled={updateProfile.isPending}>
+								<Button
+									onClick={handleSaveAccount}
+									disabled={updateProfile.isPending || accountHasErrors}
+								>
 									{updateProfile.isPending ? "Saving…" : "Save changes"}
 								</Button>
 							</div>
@@ -401,8 +528,8 @@ export function SettingsPageContent() {
 								</CardDescription>
 							</CardHeader>
 							<CardContent className="space-y-4">
-								<div className="flex items-center justify-between gap-4 rounded-md border p-3">
-									<div className="space-y-0.5">
+								<div className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+									<div className="min-w-0 space-y-0.5">
 										<p className="text-sm font-semibold">
 											{mfaEnabled ? "Email MFA is on" : "Email MFA is off"}
 										</p>
@@ -426,6 +553,7 @@ export function SettingsPageContent() {
 												})
 										}}
 										aria-label="Toggle email MFA"
+										className="self-start sm:self-auto"
 									/>
 								</div>
 								{mfaEnabled ? (
@@ -442,10 +570,11 @@ export function SettingsPageContent() {
 											If you were redirected to MFA during login, complete verification there. You
 											can request a new code from this page if needed.
 										</p>
-										<div className="flex flex-wrap gap-2">
+										<div className="grid gap-2 sm:flex sm:flex-wrap">
 											<Button
 												variant="outline"
 												size="sm"
+												className="w-full sm:w-auto"
 												disabled={requestMfaOtp.isPending}
 												onClick={() => {
 													requestMfaOtp.mutate(undefined, {
@@ -459,6 +588,7 @@ export function SettingsPageContent() {
 											<Button
 												variant="outline"
 												size="sm"
+												className="w-full sm:w-auto"
 												nativeButton={false}
 												render={<Link href="/mfa" />}
 											>
@@ -533,10 +663,11 @@ export function SettingsPageContent() {
 									Manage government ID verification and compliance details on your profile.
 								</CardDescription>
 							</CardHeader>
-							<CardContent className="flex flex-wrap gap-2">
+							<CardContent className="grid gap-2 sm:flex sm:flex-wrap">
 								<Button
 									variant="outline"
 									size="sm"
+									className="w-full sm:w-auto"
 									nativeButton={false}
 									render={<Link href={profilePath(profile.role, { focus: "kyc" })} />}
 								>
@@ -546,6 +677,7 @@ export function SettingsPageContent() {
 									<Button
 										variant="outline"
 										size="sm"
+										className="w-full sm:w-auto"
 										nativeButton={false}
 										render={<Link href={profilePath(profile.role, { focus: "notarial" })} />}
 									>
@@ -562,10 +694,11 @@ export function SettingsPageContent() {
 									Sign out of other devices or end your current session.
 								</CardDescription>
 							</CardHeader>
-							<CardContent className="flex flex-wrap gap-2">
+							<CardContent className="grid gap-2 sm:flex sm:flex-wrap">
 								<Button
 									variant="outline"
 									size="sm"
+									className="w-full sm:w-auto"
 									disabled={revokeSessions.isPending}
 									onClick={() => {
 										revokeSessions.mutate(undefined, {
@@ -579,6 +712,7 @@ export function SettingsPageContent() {
 								<Button
 									variant="destructive"
 									size="sm"
+									className="w-full sm:w-auto"
 									disabled={signOut.isPending}
 									onClick={() => signOut.mutate()}
 								>
@@ -599,7 +733,7 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+							<div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 								<div className="flex items-center gap-3">
 									<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
 										<HugeiconsIcon icon={Sun01Icon} className="size-5" strokeWidth={2} />
@@ -611,11 +745,13 @@ export function SettingsPageContent() {
 										</p>
 									</div>
 								</div>
-								<ThemeSwitcher />
+								<div className="self-start sm:self-auto">
+									<ThemeSwitcher />
+								</div>
 							</div>
 
 							{isEnp || isClient ? (
-								<div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+								<div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 									<div className="flex items-center gap-3">
 										<div className="bg-muted flex size-10 items-center justify-center rounded-lg">
 											<HugeiconsIcon icon={SidebarLeftIcon} className="size-5" strokeWidth={2} />
@@ -628,7 +764,9 @@ export function SettingsPageContent() {
 											</p>
 										</div>
 									</div>
-									<NavigationLayoutSwitcher />
+									<div className="self-start sm:self-auto">
+										<NavigationLayoutSwitcher />
+									</div>
 								</div>
 							) : null}
 						</CardContent>
@@ -724,7 +862,7 @@ export function SettingsPageContent() {
 					<Card>
 						<CardHeader>
 							<CardTitle>Support & legal</CardTitle>
-							<CardDescription>Get help or review platform policies.</CardDescription>
+							<CardDescription>Get help or review our platform policies.</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
 							<div className="flex flex-wrap gap-2">
@@ -764,10 +902,15 @@ export function SettingsPageContent() {
 									</a>
 								) : null}
 								{!env.NEXT_PUBLIC_TERMS_URL && !env.NEXT_PUBLIC_PRIVACY_URL ? (
-									<p className="text-muted-foreground text-xs">
-										Configure NEXT_PUBLIC_TERMS_URL and NEXT_PUBLIC_PRIVACY_URL to show legal links
-										here.
-									</p>
+									<div className="border-border/70 bg-muted/30 text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs">
+										<p className="text-foreground font-medium">
+											Legal links are not configured yet.
+										</p>
+										<p className="mt-1">
+											You can still submit a support ticket if you need help with policies, terms,
+											or privacy questions.
+										</p>
+									</div>
 								) : null}
 							</div>
 						</CardContent>

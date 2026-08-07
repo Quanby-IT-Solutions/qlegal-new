@@ -28,6 +28,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { useUpsertLegalTemplateFieldsMutation } from "@/features/legal-templates/api/legal-templates.hooks"
 
 type LegalTemplateFieldType = "text" | "textarea" | "date" | "number" | "checkbox" | "select"
+type LegalTemplateFieldInputMode = "default" | "middle_name" | "phone_number"
 
 type FieldDraft = {
 	key: string
@@ -35,6 +36,7 @@ type FieldDraft = {
 	type: LegalTemplateFieldType
 	required: boolean
 	helpText: string
+	inputMode: LegalTemplateFieldInputMode
 	options: string
 }
 
@@ -47,6 +49,12 @@ const FIELD_TYPES: Array<{ value: LegalTemplateFieldType; label: string }> = [
 	{ value: "select", label: "Select" },
 ]
 
+const FIELD_INPUT_MODES: Array<{ value: LegalTemplateFieldInputMode; label: string }> = [
+	{ value: "default", label: "Default" },
+	{ value: "middle_name", label: "Middle name" },
+	{ value: "phone_number", label: "Phone number" },
+]
+
 type FieldUpsertInput = {
 	formId: string
 	fields: Array<{
@@ -57,6 +65,7 @@ type FieldUpsertInput = {
 		options: string[]
 		defaultValue: null
 		helpText: string | null
+		inputMode: LegalTemplateFieldInputMode | null
 		sortOrder: number
 	}>
 }
@@ -72,6 +81,7 @@ function createFieldDrafts(placeholderKeys: string[]): FieldDraft[] {
 		type: "text",
 		required: false,
 		helpText: "",
+		inputMode: "default",
 		options: "",
 	}))
 }
@@ -130,6 +140,7 @@ export function LegalTemplateFieldConfigDialog({
 					options: field.type === "select" ? parseOptions(field.options) : [],
 					defaultValue: null,
 					helpText: field.helpText.trim() || null,
+					inputMode: field.inputMode === "default" ? null : field.inputMode,
 					sortOrder,
 				})),
 			})
@@ -217,6 +228,28 @@ export function LegalTemplateFieldConfigDialog({
 												{FIELD_TYPES.map(type => (
 													<SelectItem key={type.value} value={type.value}>
 														{type.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+									</div>
+
+									<div className="grid gap-2">
+										<Label htmlFor={`legal-field-input-mode-${field.key}`}>Input rule</Label>
+										<Select
+											value={field.inputMode}
+											disabled={upsertFields.isPending || field.type !== "text"}
+											onValueChange={value =>
+												updateField(index, { inputMode: value as LegalTemplateFieldInputMode })
+											}
+										>
+											<SelectTrigger id={`legal-field-input-mode-${field.key}`} className="w-full">
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												{FIELD_INPUT_MODES.map(mode => (
+													<SelectItem key={mode.value} value={mode.value}>
+														{mode.label}
 													</SelectItem>
 												))}
 											</SelectContent>

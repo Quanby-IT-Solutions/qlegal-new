@@ -15,6 +15,8 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminListTicketsInputSchema,
+	AdminListTicketsResultSchema,
 	AdminListRefundRequestsSchema,
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
@@ -29,6 +31,9 @@ import {
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
+	AdminTicketIdSchema,
+	AdminTicketSchema,
+	AdminUpdateTicketStatusSchema,
 	AdminSubOrgUpdateSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
@@ -53,6 +58,36 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminUserSchema)),
+
+	listTickets: oc
+		.route({
+			method: "GET",
+			path: "/admin/tickets",
+			summary: "List support tickets (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListTicketsInputSchema)
+		.output(AdminListTicketsResultSchema),
+
+	getTicket: oc
+		.route({
+			method: "GET",
+			path: "/admin/tickets/{id}",
+			summary: "Get support ticket detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminTicketIdSchema)
+		.output(AdminTicketSchema),
+
+	updateTicketStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/tickets/status",
+			summary: "Update support ticket status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateTicketStatusSchema)
+		.output(AdminTicketSchema),
 
 	updateUserRole: oc
 		.route({

@@ -214,6 +214,7 @@ export {
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
 	isCalendarYmd,
+	OptionalPhoneSchema,
 } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,
@@ -245,12 +246,16 @@ export type {
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgType,
+	AdminListTicketsInput,
+	AdminListTicketsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminTicket,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
+	AdminUpdateTicketStatusInput,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {

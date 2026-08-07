@@ -45,9 +45,16 @@ export const LegalTemplateFieldTypeSchema = z.enum([
 	"select",
 ])
 
+export const LegalTemplateFieldInputModeSchema = z.enum([
+	"default",
+	"middle_name",
+	"phone_number",
+])
+
 export const LEGAL_TEMPLATE_FIELD_LIMIT = 200
 
 export type LegalTemplateFieldType = z.infer<typeof LegalTemplateFieldTypeSchema>
+export type LegalTemplateFieldInputMode = z.infer<typeof LegalTemplateFieldInputModeSchema>
 
 export const LegalTemplateExportFormatSchema = z.enum(["docx", "pdf"])
 
@@ -172,6 +179,7 @@ export const LegalTemplateFieldSchema = z.object({
 	options: z.array(z.string().min(1).max(120)).max(50),
 	defaultValue: z.string().nullable(),
 	helpText: z.string().max(240).nullable(),
+	inputMode: LegalTemplateFieldInputModeSchema.nullable(),
 	sortOrder: z.number().int().min(0),
 	createdAt: DateLikeSchema,
 	updatedAt: DateLikeSchema,
@@ -188,6 +196,8 @@ export const LegalTemplateFieldUpsertSchema = LegalTemplateFieldSchema.pick({
 	defaultValue: true,
 	helpText: true,
 	sortOrder: true,
+}).extend({
+	inputMode: LegalTemplateFieldInputModeSchema.nullable().optional(),
 })
 
 export type LegalTemplateFieldUpsert = z.infer<typeof LegalTemplateFieldUpsertSchema>

@@ -139,6 +139,7 @@ describe("legal template placeholder schemas", () => {
 			options: [],
 			defaultValue: null,
 			helpText: null,
+			inputMode: null,
 			sortOrder: 0,
 			createdAt: new Date().toISOString(),
 			updatedAt: new Date().toISOString(),

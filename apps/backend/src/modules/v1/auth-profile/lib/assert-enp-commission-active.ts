@@ -1,29 +1,53 @@
-import { and, eq } from "drizzle-orm"
+import { and, desc, eq, gte } from "drizzle-orm"
 
-import { enpCommissionApplications, enpProfiles } from "@repo/db/schema"
+import { enpCommissionApplications, enpCommissions, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
 import {
-	applyPendingHearingCommissionBlock,
+	applyAccreditationCommissionBlock,
 	deriveEnpCommissionValidation,
 	type EnpCommissionValidation,
 	type EnpCommissionValidationInput,
 } from "./enp-commission-validation"
 
-/** True while an application is `hearing_scheduled` (pending hearing or pending decision). */
-export async function hasHearingScheduledCommissionApplication(userId: string): Promise<boolean> {
+/** True when ENA has granted an active electronic notarial commission that has not ended. */
+export async function hasActiveEnpCommissionGrant(
+	userId: string,
+	now = new Date()
+): Promise<boolean> {
+	const startOfToday = new Date(now)
+	startOfToday.setUTCHours(0, 0, 0, 0)
+
 	const [row] = await db
-		.select({ id: enpCommissionApplications.id })
-		.from(enpCommissionApplications)
+		.select({ id: enpCommissions.id })
+		.from(enpCommissions)
 		.where(
 			and(
-				eq(enpCommissionApplications.applicantUserId, userId),
-				eq(enpCommissionApplications.status, "hearing_scheduled")
+				eq(enpCommissions.enpUserId, userId),
+				eq(enpCommissions.status, "active"),
+				gte(enpCommissions.termEndDate, startOfToday)
 			)
 		)
+		.orderBy(desc(enpCommissions.termEndDate))
 		.limit(1)
+
 	return Boolean(row)
+}
+
+export async function resolveAccreditationBlockCategory(
+	userId: string
+): Promise<"accreditation_pending" | "pending_hearing" | "application_rejected"> {
+	const [app] = await db
+		.select({ status: enpCommissionApplications.status })
+		.from(enpCommissionApplications)
+		.where(eq(enpCommissionApplications.applicantUserId, userId))
+		.orderBy(desc(enpCommissionApplications.submittedAt))
+		.limit(1)
+
+	if (app?.status === "rejected") return "application_rejected"
+	if (app?.status === "hearing_scheduled") return "pending_hearing"
+	return "accreditation_pending"
 }
 
 export async function resolveEnpCommissionValidation(
@@ -32,8 +56,11 @@ export async function resolveEnpCommissionValidation(
 	now = new Date()
 ): Promise<EnpCommissionValidation> {
 	const base = deriveEnpCommissionValidation(enp, now)
-	const pendingHearing = await hasHearingScheduledCommissionApplication(userId)
-	return applyPendingHearingCommissionBlock(base, pendingHearing)
+	const hasGrant = await hasActiveEnpCommissionGrant(userId, now)
+	if (hasGrant) return base
+
+	const category = await resolveAccreditationBlockCategory(userId)
+	return applyAccreditationCommissionBlock(base, category)
 }
 
 export async function assertEnpCommissionAllowsNotarialActs(
