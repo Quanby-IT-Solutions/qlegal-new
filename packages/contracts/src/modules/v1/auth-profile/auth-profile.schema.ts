@@ -8,11 +8,7 @@ import {
 	OnboardingStepEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import {
-	CalendarYmdStringSchema,
-	OptionalPhoneSchema,
-	TimestampFields,
-} from "../shared/schemas.js"
+import { CalendarYmdStringSchema, OptionalPhoneSchema, TimestampFields } from "../shared/schemas.js"
 import { collectNotarialCredentialIssues } from "./notarial-credential-patterns.js"
 
 export const UserProfileSchema = z.object({
