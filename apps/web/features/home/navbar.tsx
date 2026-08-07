@@ -38,7 +38,7 @@ export function Navbar({
 		<header className="fixed inset-x-0 top-0 z-50 px-3 pt-3">
 			<nav
 				className={cn(
-					"mx-auto flex h-14 max-w-7xl items-center gap-4 rounded-lg border px-3 transition-all",
+					"mx-auto flex h-14 max-w-7xl items-center gap-3 rounded-lg border px-3 transition-all sm:gap-4",
 					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>

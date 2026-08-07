@@ -17,7 +17,7 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
-import { NotarioPhLogo, NotarioPhWordmark } from "@/features/home/notarioph-logo"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
@@ -102,20 +102,18 @@ export function Hero({
 						</div>
 					) : null}
 
-					<NotarioPhWordmark className="mx-auto mb-5 lg:mx-0" size="hero" />
-
-					<h1 className="text-4xl leading-[1.08] font-bold tracking-tight text-[var(--brand-navy)] sm:text-5xl lg:text-5xl xl:text-6xl dark:text-white">
+					<h1 className="text-4xl leading-[1.2] font-bold tracking-tight text-[var(--brand-navy)] sm:text-5xl sm:leading-[1.18] lg:text-5xl xl:text-6xl xl:leading-[1.15] dark:text-white">
 						Making Notarization Simple, Secure, and Trusted.
 					</h1>
 
-					<p className="text-muted-foreground mx-auto mt-5 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
+					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
 						NotarioPH by QLegal brings the authority of notarial services online—safe, legally
 						valid, and accessible anywhere in the Philippines.
 					</p>
 
-					<PoweredByQuanby className="mt-6 justify-center lg:justify-start" />
+					<PoweredByQuanby className="mt-8 justify-center lg:justify-start" />
 
-					<div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
+					<div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
 						{isLoggedIn ? (
 							<Link
 								href={homeHref as Route}

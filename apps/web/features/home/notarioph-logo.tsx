@@ -14,13 +14,16 @@ const horizontalSizeMap = {
 	hero: { width: 320, height: 120 },
 } as const
 
-/** Landing-page header lockup (icon + wordmark). Aspect ≈ 591∶160. */
-const headerSizeMap = {
-	sm: { width: 118, height: 32 },
-	default: { width: 148, height: 40 },
-	lg: { width: 192, height: 52 },
-	hero: { width: 266, height: 72 },
+/** Landing-page header: display size of the opaque lockup (after padding crop). */
+const headerWidthMap = {
+	sm: 120,
+	default: 148,
+	lg: 176,
+	hero: 210,
 } as const
+
+/** Opaque content bounds inside the header lockup canvas. */
+const HEADER_CONTENT = { x: 54, y: 119, w: 568, h: 147, canvasW: 666, canvasH: 375 } as const
 
 /** Stacked square lockup for the hero orbit. */
 const orbitSizeMap = {
@@ -32,49 +35,12 @@ const orbitSizeMap = {
 
 const LOGO = "/notarioph-logo.png?v=18"
 const LIGHT_LOGO = "/notarioph-logo-light.png?v=18"
-const HEADER_LOGO = "/notarioph-logo-header.png?v=20"
-const HEADER_DARK_LOGO = "/notarioph-logo-header-dark.png?v=20"
-const ORBIT_LOGO = "/notarioph-logo-orbit.png?v=31"
-const ORBIT_LIGHT_LOGO = "/notarioph-logo-orbit-light.png?v=31"
-
-/**
- * Text-only lockup: NotarioPH + BY QLEGAL (matches brand wordmark art).
- * Use above hero headlines when the brand must lead the first viewport.
- */
-export function NotarioPhWordmark({
-	className,
-	size = "hero",
-}: {
-	className?: string
-	size?: "default" | "hero"
-}) {
-	const hero = size === "hero"
-	return (
-		<div
-			className={cn("inline-flex flex-col items-end", hero ? "gap-0.5" : "gap-px", className)}
-			aria-label="NotarioPH by QLegal"
-		>
-			<span
-				className={cn(
-					"leading-none font-bold tracking-tight text-[var(--brand-navy)] dark:text-white",
-					hero ? "text-3xl sm:text-4xl lg:text-[2.75rem] xl:text-5xl" : "text-xl sm:text-2xl"
-				)}
-			>
-				Notario
-				<span className="text-[var(--brand-red)]">PH</span>
-			</span>
-			<span
-				className={cn(
-					"leading-none tracking-[0.16em] text-[var(--brand-dark-gray)] uppercase dark:text-white/85",
-					hero ? "text-[0.625rem] sm:text-[0.7rem]" : "text-[0.55rem]"
-				)}
-			>
-				<span className="font-normal">BY </span>
-				<span className="font-bold">QLEGAL</span>
-			</span>
-		</div>
-	)
-}
+/** Horizontal lockup for landing nav (icon + wordmark). */
+const HEADER_LOGO = "/notarioph-logo-header.png?v=1"
+/** Primary stacked logo for hero orbit (light). */
+const PRIMARY_LOGO = "/notarioph-primary-logo.png?v=5"
+/** White outline primary logo for hero orbit (dark). */
+const PRIMARY_LOGO_DARK = "/notarioph-primary-logo-dark.png?v=2"
 
 /**
  * NotarioPH mark. Pass `showWordmark` only when the image mark alone is too
@@ -95,20 +61,61 @@ export function NotarioPhLogo({
 	size?: keyof typeof horizontalSizeMap
 	className?: string
 	priority?: boolean
-	/** Nav/footer: optional CSS wordmark if the lockup is too small to read */
+	/** Nav/footer: optional text label if the lockup is too small to read */
 	showWordmark?: boolean
-	/** `orbit` = stacked square mark used in the hero orbit; `header` = landing nav */
+	/** `orbit` = stacked square mark used in the hero orbit; `header` = landing nav lockup */
 	variant?: "horizontal" | "orbit" | "header"
 }) {
-	const dims =
-		variant === "orbit"
-			? orbitSizeMap[size]
-			: variant === "header"
-				? headerSizeMap[size]
-				: horizontalSizeMap[size]
-	const lightSrc =
-		variant === "orbit" ? ORBIT_LIGHT_LOGO : variant === "header" ? HEADER_LOGO : LIGHT_LOGO
-	const darkSrc = variant === "orbit" ? ORBIT_LOGO : variant === "header" ? HEADER_DARK_LOGO : LOGO
+	if (variant === "header") {
+		const width = headerWidthMap[size]
+		const scale = width / HEADER_CONTENT.w
+		const height = Math.round(HEADER_CONTENT.h * scale)
+		const imgW = Math.round(HEADER_CONTENT.canvasW * scale)
+		const imgH = Math.round(HEADER_CONTENT.canvasH * scale)
+		const offsetX = -Math.round(HEADER_CONTENT.x * scale)
+		const offsetY = -Math.round(HEADER_CONTENT.y * scale)
+
+		const headerImage = (
+			<span
+				className="relative inline-block shrink-0 overflow-hidden"
+				style={{ width, height }}
+			>
+				<Image
+					src={HEADER_LOGO}
+					alt={showWordmark ? "" : "NotarioPH"}
+					width={imgW}
+					height={imgH}
+					priority={priority}
+					unoptimized
+					className="pointer-events-none absolute max-w-none"
+					style={{ width: imgW, height: imgH, left: offsetX, top: offsetY }}
+				/>
+			</span>
+		)
+
+		if (!href) {
+			return (
+				<span className={cn("inline-flex shrink-0 items-center", className)}>{headerImage}</span>
+			)
+		}
+
+		return (
+			<Link
+				href={href}
+				className={cn(
+					"inline-flex shrink-0 items-center rounded-md transition-opacity hover:opacity-90",
+					className
+				)}
+				aria-label="NotarioPH home"
+			>
+				{headerImage}
+			</Link>
+		)
+	}
+
+	const dims = variant === "orbit" ? orbitSizeMap[size] : horizontalSizeMap[size]
+	const lightSrc = variant === "orbit" ? PRIMARY_LOGO : LIGHT_LOGO
+	const darkSrc = variant === "orbit" ? PRIMARY_LOGO_DARK : LOGO
 
 	const image = (
 		<span
