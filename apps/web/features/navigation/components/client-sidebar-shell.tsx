@@ -24,7 +24,6 @@ import { motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -59,6 +58,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import {
 	HeaderExpiryWarningIndicator,
@@ -122,48 +122,6 @@ function ClientSectionLabel({ children }: { children: React.ReactNode }) {
 		<SidebarGroupLabel className="text-muted-foreground/80 px-2 text-[10px] font-semibold tracking-widest uppercase">
 			{children}
 		</SidebarGroupLabel>
-	)
-}
-
-function ClientBrandLink() {
-	const { state } = useSidebar()
-	const collapsed = state === "collapsed"
-
-	return (
-		<Link
-			href={"/dashboard" as Route}
-			className={cn(
-				"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
-				"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-			)}
-		>
-			<span className="relative size-7 shrink-0">
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrcDark}
-					alt={LANDING_BRAND.logoAlt}
-					className="size-7 dark:hidden"
-				/>
-				<LogoIcon
-					size="sm"
-					src={LANDING_BRAND.logoSrc}
-					alt=""
-					aria-hidden
-					className="hidden size-7 dark:block"
-				/>
-			</span>
-			{collapsed ? null : (
-				<div className="grid min-w-0 flex-1 text-left leading-tight">
-					<span className="truncate text-sm font-semibold tracking-tight">
-						Notario
-						<span className="text-[var(--brand-red,#ba1318)]">PH</span>
-					</span>
-					<span className="text-primary truncate text-[11px] font-medium">
-						{LANDING_BRAND.portalLabel.client}
-					</span>
-				</div>
-			)}
-		</Link>
 	)
 }
 
@@ -357,7 +315,10 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<ClientBrandLink />
+						<SidebarBrandLink
+							href={"/dashboard" as Route}
+							portalLabel={LANDING_BRAND.portalLabel.client}
+						/>
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">

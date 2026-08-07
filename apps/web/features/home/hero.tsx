@@ -17,7 +17,7 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
-import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { NotarioPhLogo, NotarioPhWordmark } from "@/features/home/notarioph-logo"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
@@ -102,6 +102,8 @@ export function Hero({
 						</div>
 					) : null}
 
+					<NotarioPhWordmark className="mx-auto mb-5 lg:mx-0" size="hero" />
+
 					<h1 className="text-4xl leading-[1.08] font-bold tracking-tight text-[var(--brand-navy)] sm:text-5xl lg:text-5xl xl:text-6xl dark:text-white">
 						Making Notarization Simple, Secure, and Trusted.
 					</h1>
@@ -150,8 +152,8 @@ export function Hero({
 					animate={{ opacity: 1, scale: 1 }}
 					transition={{ duration: 0.7, delay: 0.1 }}
 					className={cn(
-						"relative mx-auto flex aspect-square w-full max-w-[360px] items-center justify-center",
-						"hidden md:flex",
+						"relative mx-auto aspect-square w-full max-w-[360px]",
+						"hidden md:block",
 						"[--orbit-r:10rem]",
 						"lg:max-w-[440px] lg:justify-self-end lg:[--orbit-r:11.5rem]",
 						"xl:max-w-[500px] xl:[--orbit-r:12.5rem]"
@@ -159,14 +161,17 @@ export function Hero({
 				>
 					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />
 					<div className="border-primary/35 absolute inset-16 rounded-full border lg:inset-20 dark:border-[var(--brand-gold)]/60" />
-					<div className="relative z-10 flex w-[8.5rem] items-center justify-center sm:w-[9.5rem] lg:w-[11rem] xl:w-[12.5rem]">
-						<NotarioPhLogo
-							href={null}
-							size="hero"
-							variant="orbit"
-							priority
-							className="[&_img]:h-auto [&_img]:w-full [&_img]:max-w-full"
-						/>
+					{/* Logo centered in the orbit rings */}
+					<div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+						<div className="grid size-[56%] place-items-center">
+							<NotarioPhLogo
+								href={null}
+								size="hero"
+								variant="orbit"
+								priority
+								className="size-full"
+							/>
+						</div>
 					</div>
 					<div className="absolute inset-0 z-20" aria-hidden>
 						{orbitItems.map(item => (

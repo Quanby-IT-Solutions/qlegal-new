@@ -1,6 +1,6 @@
 "use client"
 
-import { motion } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
 
@@ -9,6 +9,20 @@ const NOTARIO_BLUE = "#0B2A68"
 const NOTARIO_RED = "#D71920"
 const LIGHT_BLUE = "#2F6BFF"
 const LIGHT_GRAY = "#EEF1F6"
+
+/**
+ * Single-line path data — multiline JSX string literals keep Windows `\r\n`
+ * and tabs on the client while SSR may normalize whitespace, causing hydration mismatches.
+ */
+const WAVE_NAVY =
+	"M0 72 C140 28 240 110 380 88 C520 66 620 140 760 158 C900 176 1020 120 1180 95 C1280 80 1360 88 1440 78 L1440 240 L0 240 Z"
+const WAVE_LIGHT_BLUE =
+	"M0 105 C150 65 260 125 400 108 C540 90 640 155 780 168 C920 180 1040 135 1200 115 C1300 102 1370 110 1440 100 L1440 240 L0 240 Z"
+const WAVE_FROST =
+	"M0 85 C110 45 200 100 310 88 C420 76 500 125 580 142 C640 154 700 160 760 168 L720 240 L0 240 Z"
+const WAVE_MIST =
+	"M0 118 C160 90 280 135 420 122 C560 108 650 155 780 165 C900 174 1020 145 1160 128 C1260 116 1350 122 1440 115 L1440 155 C1340 160 1250 155 1160 148 C1020 138 900 168 780 185 C640 200 540 155 400 148 C260 140 140 120 0 148 Z"
+const WAVE_RED_ACCENT = "M640 155 C780 172 920 130 1080 105 C1200 90 1320 98 1440 90"
 
 /**
  * Brand wave + pixel scatter.
@@ -29,6 +43,7 @@ export function BrandWave({
 }) {
 	const onDark = tone === "onDark"
 	const g = (name: string) => `${idPrefix}-${name}`
+	const reduceMotion = useReducedMotion()
 
 	return (
 		<div
@@ -83,59 +98,24 @@ export function BrandWave({
 				</defs>
 
 				{/* Deep base — high left, trough, right rise */}
-				<path
-					d="M0 72
-						C140 28 240 110 380 88
-						C520 66 620 140 760 158
-						C900 176 1020 120 1180 95
-						C1280 80 1360 88 1440 78
-						L1440 240 L0 240 Z"
-					fill={`url(#${g("navy")})`}
-				/>
+				<path d={WAVE_NAVY} fill={`url(#${g("navy")})`} />
 
 				{/* Light Blue mid layer */}
-				<path
-					d="M0 105
-						C150 65 260 125 400 108
-						C540 90 640 155 780 168
-						C920 180 1040 135 1200 115
-						C1300 102 1370 110 1440 100
-						L1440 240 L0 240 Z"
-					fill={`url(#${g("light-blue")})`}
-				/>
+				<path d={WAVE_LIGHT_BLUE} fill={`url(#${g("light-blue")})`} />
 
 				{/* Frost on left peak */}
 				<path
-					d="M0 85
-						C110 45 200 100 310 88
-						C420 76 500 125 580 142
-						C640 154 700 160 760 168
-						L720 240 L0 240 Z"
+					d={WAVE_FROST}
 					fill={`url(#${g("frost")})`}
 					opacity={onDark ? 0.7 : 0.85}
 				/>
 
 				{/* Soft mist ribbon */}
-				<path
-					d="M0 118
-						C160 90 280 135 420 122
-						C560 108 650 155 780 165
-						C900 174 1020 145 1160 128
-						C1260 116 1350 122 1440 115
-						L1440 155
-						C1340 160 1250 155 1160 148
-						C1020 138 900 168 780 185
-						C640 200 540 155 400 148
-						C260 140 140 120 0 148
-						Z"
-					fill={`url(#${g("mist")})`}
-				/>
+				<path d={WAVE_MIST} fill={`url(#${g("mist")})`} />
 
 				{/* Notario Red accent along right crest */}
 				<path
-					d="M640 155
-						C780 172 920 130 1080 105
-						C1200 90 1320 98 1440 90"
+					d={WAVE_RED_ACCENT}
 					stroke={NOTARIO_RED}
 					strokeWidth="3"
 					strokeLinecap="round"
@@ -185,11 +165,15 @@ export function BrandWave({
 							fill={fill}
 							opacity={onDark ? pixel.opacity * 0.9 : pixel.opacity}
 							filter={pixel.size >= 10 ? `url(#${g("pixel-glow")})` : undefined}
-							initial={{ opacity: 0, y: pixel.y + 10 }}
-							animate={{
-								opacity: [pixel.opacity * 0.8, pixel.opacity, pixel.opacity * 0.85],
-								y: [pixel.y, pixel.y - 5, pixel.y],
-							}}
+							initial={reduceMotion ? false : { opacity: 0, y: pixel.y + 10 }}
+							animate={
+								reduceMotion
+									? undefined
+									: {
+											opacity: [pixel.opacity * 0.8, pixel.opacity, pixel.opacity * 0.85],
+											y: [pixel.y, pixel.y - 5, pixel.y],
+										}
+							}
 							transition={{
 								duration: 3.5 + (i % 5) * 0.35,
 								delay: 0.2 + i * 0.04,

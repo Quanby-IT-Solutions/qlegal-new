@@ -40,10 +40,10 @@ export const metadata: Metadata = {
 	description: "NotarioPH — Supreme Court-compliant electronic notarization for the Philippines.",
 	icons: {
 		icon: [
-			{ url: "/favicon.ico?v=notarioph-mark", sizes: "any" },
-			{ url: "/notarioph-icon.png?v=notarioph-mark", type: "image/png", sizes: "512x512" },
+			{ url: "/favicon.ico?v=primary-21", sizes: "any" },
+			{ url: "/notarioph-icon.png?v=primary-21", type: "image/png", sizes: "512x512" },
 		],
-		apple: [{ url: "/apple-touch-icon.png?v=notarioph-mark", sizes: "180x180" }],
+		apple: [{ url: "/apple-touch-icon.png?v=primary-21", sizes: "180x180" }],
 	},
 }
 
@@ -58,7 +58,7 @@ export default function RootLayout({
 				<AuthProvider>
 					<QueryProvider>
 						<NavigationLayoutProvider>
-							<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+							<ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
 								<BreakpointIndicator />
 								{children}
 								<Toaster richColors closeButton />

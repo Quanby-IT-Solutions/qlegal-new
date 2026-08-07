@@ -22,7 +22,6 @@ import { motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { LogoIcon } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -54,6 +53,7 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	adminNavItems,
@@ -287,24 +287,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<Link
-							href="/admin"
-							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
-								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-							)}
-						>
-							<LogoIcon
-								size="sm"
-								src="/notarioph-logo.png?v=18"
-								alt="NotarioPH"
-								className="shrink-0"
-							/>
-							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-								<span className="truncate text-sm font-semibold tracking-tight">NotarioPH</span>
-								<span className="text-primary truncate text-[11px] font-medium">Admin Portal</span>
-							</div>
-						</Link>
+						<SidebarBrandLink href={"/admin" as Route} portalLabel="Admin Portal" />
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">

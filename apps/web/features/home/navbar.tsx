@@ -42,7 +42,7 @@ export function Navbar({
 					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>
-				<NotarioPhLogo href={"/" as Route} size="default" priority />
+				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
 				<div className="ml-auto hidden items-center gap-0.5 md:flex">
 					{navItems.map(item => (
 						<a
