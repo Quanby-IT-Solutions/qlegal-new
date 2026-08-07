@@ -38,8 +38,7 @@ function parseNominatimAddress(
 		}
 	}
 
-	const homeStreet =
-		[address.house_number, address.road].filter(Boolean).join(" ").trim() || null
+	const homeStreet = [address.house_number, address.road].filter(Boolean).join(" ").trim() || null
 	const barangay = address.suburb || address.neighbourhood || address.village || null
 	const city = address.city || address.town || address.municipality || address.county || ""
 	const province = address.state || ""
@@ -70,7 +69,7 @@ export async function getCountryFromCoordinatesViaOsm(
 
 		const response = await fetch(url, {
 			headers: {
-				Accept: "application/json",
+				"Accept": "application/json",
 				"User-Agent": "QuanbyLegal/1.0 (location-verification; https://quanbylegal.com)",
 			},
 			signal: AbortSignal.timeout(8_000),

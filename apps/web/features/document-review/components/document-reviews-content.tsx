@@ -305,9 +305,7 @@ export function DocumentReviewsContent({
 									isEnp={isEnp}
 									layout={layout}
 									onCancel={id => void cancelRequest(id)}
-									cancelPending={
-										cancelMutation.isPending && cancelMutation.variables === r.id
-									}
+									cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
 									onClaim={id => void claimRequest(id)}
 									claimPending={claimMutation.isPending && claimMutation.variables === r.id}
 									onReviewQuote={setReviewQuoteTarget}

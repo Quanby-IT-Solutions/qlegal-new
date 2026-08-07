@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-	isSafariVersionBelow,
-	parseSafariVersion,
-	shouldBlockLegacySafari,
-} from "./safari-version"
+import { isSafariVersionBelow, parseSafariVersion, shouldBlockLegacySafari } from "./safari-version"
 
 describe("safari-version", () => {
 	it("parses desktop Safari 14.1", () => {
