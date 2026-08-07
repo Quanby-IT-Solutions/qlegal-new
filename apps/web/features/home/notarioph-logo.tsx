@@ -76,10 +76,7 @@ export function NotarioPhLogo({
 		const offsetY = -Math.round(HEADER_CONTENT.y * scale)
 
 		const headerImage = (
-			<span
-				className="relative inline-block shrink-0 overflow-hidden"
-				style={{ width, height }}
-			>
+			<span className="relative inline-block shrink-0 overflow-hidden" style={{ width, height }}>
 				<Image
 					src={HEADER_LOGO}
 					alt={showWordmark ? "" : "NotarioPH"}
