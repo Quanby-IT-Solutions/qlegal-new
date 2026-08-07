@@ -16,6 +16,7 @@ import {
 } from "@/features/guided-tours/lib/ien-live-demo-bridge"
 import { ienLiveDemo } from "@/features/guided-tours/lib/ien-live-demo-data"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 import { IenDemoPreviewBadge } from "./ien-demo-preview-badge"
 
@@ -57,7 +58,7 @@ export function EnpIenSessionApprovedCard() {
 							<p className="text-muted-foreground text-xs leading-snug">
 								From {session.principalName} · {session.acceptedAtLabel} · In-Person ·{" "}
 								<span className="text-foreground font-medium">
-									₱{session.quotedTotalPhp.toLocaleString("en-PH")} accepted
+									{formatTokensLabel(tokensRequiredFromPhp(session.quotedTotalPhp))} accepted
 								</span>
 							</p>
 						</div>

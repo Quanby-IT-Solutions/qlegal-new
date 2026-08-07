@@ -277,7 +277,10 @@ export function CommissionHearingLobbyContent({
 			{error ? <p className="text-destructive text-sm">{error}</p> : null}
 
 			{isApplicantParticipant ? (
-				<CommissionHearingPaymentPanel hearingRoomId={hearingRoomId} />
+				<CommissionHearingPaymentPanel
+					hearingRoomId={hearingRoomId}
+					hearingStatus={hearingStatus}
+				/>
 			) : null}
 
 			{verificationAppointmentId ? (

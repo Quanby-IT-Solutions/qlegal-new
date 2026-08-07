@@ -26,6 +26,24 @@ const tokensApi = () => (orpcClient as any).tokens
 
 export const LAST_TOKEN_PURCHASE_INTENT_KEY = "qlegal:token-purchase:last-intent-id"
 
+function invalidateTokenRelatedQueries(queryClient: ReturnType<typeof useQueryClient>) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: ["tokens"] }),
+		queryClient.invalidateQueries({
+			predicate: query => {
+				const key = JSON.stringify(query.queryKey)
+				return (
+					key.includes("getBookingQuotePaymentStatus") ||
+					key.includes("getMeetingPaymentStatus") ||
+					key.includes("appointment.get") ||
+					key.includes("appointment.list") ||
+					key.includes("documentReviewRequest.list")
+				)
+			},
+		}),
+	])
+}
+
 export function tokenPurchaseStatusQueryKey(paymentIntentId: string): unknown[] {
 	return ["tokens", "purchase", paymentIntentId]
 }
@@ -84,6 +102,7 @@ export function patchTokenBalanceCache(
 			: {
 					availableTokens,
 					tokenDebt: typeof tokenDebt === "number" ? tokenDebt : 0,
+					fromCancellationTokens: 0,
 					outstandingDebts: [],
 					recentLedger: [],
 				}
@@ -125,6 +144,44 @@ export function useTokenLedgerQuery(enabled = true, limit = 50) {
 		queryKey: ["tokens", "ledger", limit],
 		enabled,
 		queryFn: async () => tokensApi().listLedger({ limit }) as Promise<TokenListLedgerResult>,
+	})
+}
+
+export function useApplyTokenCreditToQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			tokensApi().applyToQuote({ appointmentId }) as Promise<{
+				appliedTokens: number
+				appliedPhp: number
+				remainingDuePhp: number
+				availableTokens: number
+				fromCancellationTokens: number
+				fullyCovered: boolean
+				appointmentId: string
+				appointmentStatus?: string
+			}>,
+		onSuccess: async () => {
+			await invalidateTokenRelatedQueries(queryClient)
+		},
+	})
+}
+
+export function useRemoveTokenCreditFromQuoteMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			tokensApi().removeFromQuote({ appointmentId }) as Promise<{
+				restoredTokens: number
+				restoredPhp: number
+				availableTokens: number
+				fromCancellationTokens: number
+				amountDuePhp: number
+				appointmentId: string
+			}>,
+		onSuccess: async () => {
+			await invalidateTokenRelatedQueries(queryClient)
+		},
 	})
 }
 

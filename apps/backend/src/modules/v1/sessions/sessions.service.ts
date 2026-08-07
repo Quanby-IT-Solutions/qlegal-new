@@ -42,6 +42,7 @@ import { AppointmentsService } from "../appointments/appointments.service"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
+import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
@@ -111,64 +112,23 @@ export class SessionsService {
 			.limit(1)
 		if (!room) return
 
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
 		let recordingFileObjectId = room.recordingFileObjectId
 		let recordingStoppedAt = room.recordingStoppedAt
+		const hadActiveEgress = Boolean(room.recordingEgressId && !room.recordingStoppedAt)
 
-		if (room.recordingEgressId && !recordingFileObjectId) {
-			try {
-				const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
-				const fileInfo = stopped.info.fileResults[0]
-				const s3Key = stopped.s3Key ?? fileInfo?.filename ?? ""
-				if (s3Key) {
-					const [apt] = await db
-						.select({ enpUserId: appointments.enpUserId })
-						.from(appointments)
-						.where(eq(appointments.id, appointmentId))
-						.limit(1)
-					const [enp] = apt
-						? await db
-								.select({ subOrgId: enpProfiles.subOrgId })
-								.from(enpProfiles)
-								.where(eq(enpProfiles.userId, apt.enpUserId))
-								.limit(1)
-						: []
-					if (apt?.enpUserId && enp?.subOrgId) {
-						const [file] = await db
-							.insert(fileObjects)
-							.values({
-								subOrgId: enp.subOrgId,
-								ownerUserId: apt.enpUserId,
-								bucket: "qlegal-sessions",
-								s3Key,
-								mime: "video/mp4",
-								sizeBytes: Number(fileInfo?.size ?? 0n),
-								sha256: createHash("sha256")
-									.update(`${room.recordingEgressId}:${s3Key}`)
-									.digest("hex"),
-								purpose: "session_recording",
-								virusScanStatus: "skipped",
-							})
-							.returning({ id: fileObjects.id })
-						recordingFileObjectId = file?.id ?? null
-						if (recordingFileObjectId) {
-							await db
-								.insert(appointmentDocuments)
-								.values({
-									appointmentId,
-									fileObjectId: recordingFileObjectId,
-									displayName: `Session recording ${now.toISOString()}`,
-									documentType: "SESSION_RECORDING",
-									createdAt: now,
-								})
-								.onConflictDoNothing()
-						}
-					}
-				}
-				recordingStoppedAt = now
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.warn(`Could not stop LiveKit egress for appointment ${appointmentId}: ${msg}`)
-			}
+		if (apt && hadActiveEgress) {
+			recordingFileObjectId = await this.finalizeActiveEgressRecording(room, apt)
+			recordingStoppedAt = now
 		}
 
 		await db
@@ -176,7 +136,7 @@ export class SessionsService {
 			.set({ endedAt: now, recordingFileObjectId, recordingStoppedAt, updatedAt: now })
 			.where(eq(sessionRooms.id, room.id))
 
-		if (room.recordingEgressId) {
+		if (hadActiveEgress) {
 			this.events.emitToSession(room.id, "session:recording-notice", {
 				sessionRoomId: room.id,
 				status: "stopped",
@@ -216,10 +176,22 @@ export class SessionsService {
 		if (apt.status !== "in_session") {
 			return { kind: "wrong_status", status: apt.status }
 		}
-		if (!room) {
+
+		/** Recover if status flipped to in_session but room insert failed/was skipped. */
+		let sessionRoom = room
+		if (!sessionRoom) {
+			await this.ensureRoomForAppointment(input.appointmentId)
+			const [created] = await db
+				.select()
+				.from(sessionRooms)
+				.where(eq(sessionRooms.appointmentId, input.appointmentId))
+				.limit(1)
+			sessionRoom = created
+		}
+		if (!sessionRoom) {
 			return { kind: "wrong_status", status: apt.status }
 		}
-		if (room.endedAt) {
+		if (sessionRoom.endedAt) {
 			return { kind: "session_ended" }
 		}
 
@@ -246,8 +218,8 @@ export class SessionsService {
 			const displayName = await this.loadDisplayName(ctx.userId)
 			return {
 				kind: "ok",
-				sessionRoomId: room.id,
-				livekitRoomName: room.livekitRoomName,
+				sessionRoomId: sessionRoom.id,
+				livekitRoomName: sessionRoom.livekitRoomName,
 				participantRole: role,
 				displayName,
 				...lobbyMeta,
@@ -258,7 +230,7 @@ export class SessionsService {
 			return { kind: "forbidden" }
 		}
 
-		const guestOk = await this.verifyGuestInvite(room, input.guestInviteToken.trim())
+		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
 		if (guestOk === "invalid") return { kind: "guest_invite_invalid" }
 		if (guestOk === "expired") return { kind: "guest_invite_expired" }
 
@@ -281,12 +253,12 @@ export class SessionsService {
 		const guestLivenessComplete = (
 			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
 		).ok
-		const guestIntendedRole = room.guestInviteIntendedRole ?? undefined
+		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
-			sessionRoomId: room.id,
-			livekitRoomName: room.livekitRoomName,
+			sessionRoomId: sessionRoom.id,
+			livekitRoomName: sessionRoom.livekitRoomName,
 			participantRole: "guest_signer",
 			displayName,
 			guestIntendedRole,
@@ -300,20 +272,31 @@ export class SessionsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<JoinTokenPayload> {
-		const lobby = await this.lobbyCheck(ctx, { appointmentId })
-		if (lobby.kind !== "ok") {
-			const detail = "detail" in lobby ? lobby.detail : undefined
-			throw new ORPCError("FORBIDDEN", {
-				message: `Lobby check failed: ${lobby.kind}${detail ? ` - ${detail}` : ""}`,
+		try {
+			const lobby = await this.lobbyCheck(ctx, { appointmentId })
+			if (lobby.kind !== "ok") {
+				const detail = "detail" in lobby ? lobby.detail : undefined
+				throw new ORPCError("FORBIDDEN", {
+					message: `Lobby check failed: ${lobby.kind}${detail ? ` - ${detail}` : ""}`,
+				})
+			}
+			if (lobby.participantRole === "guest_signer") {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Use the guest join-token endpoint for guest signers",
+				})
+			}
+			await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
+			return await this.mintJoinPayload(ctx!.userId, lobby)
+		} catch (error) {
+			if (error instanceof ORPCError) throw error
+			const message = error instanceof Error ? error.message : String(error)
+			this.log.error(`issueJoinToken failed for appointment ${appointmentId}: ${message}`, error)
+			// Prefer BAD_REQUEST so the OpenAPI client keeps the real message (undefined
+			// INTERNAL_SERVER_ERROR responses are often shown as a generic "Internal server error").
+			throw new ORPCError("BAD_REQUEST", {
+				message: message || "Failed to issue join token",
 			})
 		}
-		if (lobby.participantRole === "guest_signer") {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Use the guest join-token endpoint for guest signers",
-			})
-		}
-		await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
-		return this.mintJoinPayload(ctx!.userId, lobby)
 	}
 
 	async issueGuestJoinToken(
@@ -371,7 +354,9 @@ export class SessionsService {
 			.where(eq(sessionRooms.id, sessionRoomId))
 			.limit(1)
 		if (!room || room.endedAt) return false
-		if (room.recordingEgressId && !room.recordingStoppedAt) return true
+		// One recording per appointment: never start again after finalize.
+		if (room.recordingStoppedAt) return false
+		if (room.recordingEgressId) return true
 
 		try {
 			const now = new Date()
@@ -381,22 +366,234 @@ export class SessionsService {
 				.set({
 					recordingEgressId: started.egressId,
 					recordingStartedAt: now,
+					recordingStoppedAt: null,
 					updatedAt: now,
 				})
-				.where(and(eq(sessionRooms.id, sessionRoomId), isNull(sessionRooms.recordingEgressId)))
-			this.events.emitToSession(sessionRoomId, "session:recording-notice", {
-				sessionRoomId,
-				status: "acknowledged",
-				startedAt: now.toISOString(),
-				senderRole: "enp",
-				senderDisplayName: "Electronic Notary Public",
-			})
+				.where(
+					and(
+						eq(sessionRooms.id, sessionRoomId),
+						isNull(sessionRooms.recordingEgressId),
+						isNull(sessionRooms.recordingStoppedAt)
+					)
+				)
 			return true
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Could not start LiveKit egress for session ${sessionRoomId}: ${msg}`)
 			return false
 		}
+	}
+
+	/**
+	 * Mid-session stop is disabled — one continuous recording is finalized only when
+	 * the ENP ends the session (`endRoomForAppointment`).
+	 */
+	async stopServerRecording(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<{ recordingActive: boolean; fileObjectId: string | null }> {
+		await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Session recording cannot be stopped mid-meeting. It finalizes when you end the session.",
+		})
+	}
+
+	async pauseMeeting(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<{
+		sessionRoomId: string
+		paused: boolean
+		pausedAt: string | null
+		pausedByUserId: string | null
+	}> {
+		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
+		const now = new Date()
+		const pausedAt = room.meetingPausedAt ?? now
+		const pausedByUserId = room.meetingPausedByUserId ?? ctx!.userId
+
+		if (!room.meetingPausedAt) {
+			await db
+				.update(sessionRooms)
+				.set({
+					meetingPausedAt: pausedAt,
+					meetingPausedByUserId: pausedByUserId,
+					updatedAt: now,
+				})
+				.where(eq(sessionRooms.id, room.id))
+		}
+
+		const payload = {
+			sessionRoomId: room.id,
+			paused: true as const,
+			pausedAt: pausedAt.toISOString(),
+			pausedByUserId,
+		}
+		this.events.emitToSession(room.id, "session:meeting-paused", payload)
+		this.events.emitToUser(apt.clientUserId, "session:meeting-paused", payload)
+		this.events.emitToUser(apt.enpUserId, "session:meeting-paused", payload)
+		return {
+			sessionRoomId: room.id,
+			paused: true,
+			pausedAt: pausedAt.toISOString(),
+			pausedByUserId,
+		}
+	}
+
+	async resumeMeeting(
+		ctx: QlegalSessionContext | null,
+		sessionRoomId: string
+	): Promise<{
+		sessionRoomId: string
+		paused: boolean
+		pausedAt: string | null
+		pausedByUserId: string | null
+	}> {
+		const { room, apt } = await this.assertEnpActiveSessionRoom(ctx, sessionRoomId)
+		const now = new Date()
+
+		if (room.meetingPausedAt) {
+			await db
+				.update(sessionRooms)
+				.set({
+					meetingPausedAt: null,
+					meetingPausedByUserId: null,
+					updatedAt: now,
+				})
+				.where(eq(sessionRooms.id, room.id))
+		}
+
+		const payload = {
+			sessionRoomId: room.id,
+			paused: false as const,
+			pausedAt: null,
+			pausedByUserId: null,
+		}
+		this.events.emitToSession(room.id, "session:meeting-resumed", payload)
+		this.events.emitToUser(apt.clientUserId, "session:meeting-resumed", payload)
+		this.events.emitToUser(apt.enpUserId, "session:meeting-resumed", payload)
+		return {
+			sessionRoomId: room.id,
+			paused: false,
+			pausedAt: null,
+			pausedByUserId: null,
+		}
+	}
+
+	/**
+	 * Stop active LiveKit egress (if any) and persist the single meeting recording.
+	 * Called only from end-session. Does not clear state in a way that allows a second start.
+	 */
+	private async finalizeActiveEgressRecording(
+		room: typeof sessionRooms.$inferSelect,
+		apt: { id: string; enpUserId: string; clientUserId: string }
+	): Promise<string | null> {
+		const now = new Date()
+		if (!room.recordingEgressId || room.recordingStoppedAt) {
+			return room.recordingFileObjectId
+		}
+
+		let recordingFileObjectId = room.recordingFileObjectId
+		try {
+			const stopped = await this.egress.stopRoomRecording(room.recordingEgressId)
+			const fileInfo = stopped.info.fileResults[0]
+			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
+			const s3Key = rawKey
+				? normalizeLogicalFileKey("qlegal-sessions", rawKey)
+				: ""
+			if (s3Key) {
+				const [enp] = await db
+					.select({ subOrgId: enpProfiles.subOrgId })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, apt.enpUserId))
+					.limit(1)
+				if (enp?.subOrgId) {
+					const existingRecording = await db
+						.select({ fileObjectId: appointmentDocuments.fileObjectId })
+						.from(appointmentDocuments)
+						.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+						.where(
+							and(
+								eq(appointmentDocuments.appointmentId, apt.id),
+								eq(fileObjects.purpose, "session_recording"),
+								isNull(fileObjects.deletedAt)
+							)
+						)
+						.limit(1)
+
+					if (existingRecording[0]?.fileObjectId) {
+						recordingFileObjectId = existingRecording[0].fileObjectId
+					} else {
+						const [file] = await db
+							.insert(fileObjects)
+							.values({
+								subOrgId: enp.subOrgId,
+								ownerUserId: apt.enpUserId,
+								bucket: "qlegal-sessions",
+								s3Key,
+								mime: "video/mp4",
+								sizeBytes: Number(fileInfo?.size ?? 0n),
+								sha256: createHash("sha256")
+									.update(`${room.recordingEgressId}:${s3Key}`)
+									.digest("hex"),
+								purpose: "session_recording",
+								virusScanStatus: "skipped",
+							})
+							.returning({ id: fileObjects.id })
+						recordingFileObjectId = file?.id ?? recordingFileObjectId
+						if (file?.id) {
+							await db
+								.insert(appointmentDocuments)
+								.values({
+									appointmentId: apt.id,
+									fileObjectId: file.id,
+									displayName: `Session recording ${now.toISOString()}`,
+									documentType: "SESSION_RECORDING",
+									createdAt: now,
+								})
+								.onConflictDoNothing()
+							const recordingPayload = {
+								appointmentId: apt.id,
+								fileObjectId: file.id,
+							}
+							this.events.emitToUser(
+								apt.clientUserId,
+								"appointments:meeting-recording-added",
+								recordingPayload
+							)
+							this.events.emitToUser(
+								apt.enpUserId,
+								"appointments:meeting-recording-added",
+								recordingPayload
+							)
+							this.events.emitToSession(
+								room.id,
+								"appointments:meeting-recording-added",
+								recordingPayload
+							)
+						}
+					}
+				}
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.warn(`Could not stop LiveKit egress for room ${room.id}: ${msg}`)
+		}
+
+		await db
+			.update(sessionRooms)
+			.set({
+				recordingFileObjectId,
+				recordingStoppedAt: now,
+				meetingPausedAt: null,
+				meetingPausedByUserId: null,
+				// Keep egress id for audit; recordingStoppedAt blocks ensureServerRecording restart.
+				updatedAt: now,
+			})
+			.where(eq(sessionRooms.id, room.id))
+
+		return recordingFileObjectId
 	}
 
 	/**

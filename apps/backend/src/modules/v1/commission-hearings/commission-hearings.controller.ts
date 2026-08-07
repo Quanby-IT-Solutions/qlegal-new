@@ -153,6 +153,19 @@ export class CommissionHearingsController {
 		})
 	}
 
+	@Implement(v1.commissionHearing.applyPaymentWithTokens)
+	async applyPaymentWithTokens(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.commissionHearing.applyPaymentWithTokens).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				return this.service.applyHearingPaymentWithTokens(
+					resolveQlegalContext(context, session, req),
+					input.id
+				)
+			}
+		)
+	}
+
 	@Implement(v1.commissionHearing.simulatePayment)
 	async simulatePayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.commissionHearing.simulatePayment).handler(async ({ input, context }) => {

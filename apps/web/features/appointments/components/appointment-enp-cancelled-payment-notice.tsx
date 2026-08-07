@@ -7,14 +7,12 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment } from "@repo/contracts"
 
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
-}
+import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
+import { formatTokensLabel, tokensCreditedFromPhp } from "@/features/tokens/lib/token-display"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 export function AppointmentEnpCancelledPaymentNotice({
 	appointment,
@@ -43,7 +41,7 @@ export function AppointmentEnpCancelledPaymentNotice({
 		(typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
 			? appointment.quoteTotalPhp
 			: null)
-
+	const amountTokens = amountPhp !== null ? tokensCreditedFromPhp(amountPhp) : null
 	const creditUsed = credit?.status === "applied"
 
 	if (creditUsed) {
@@ -57,13 +55,15 @@ export function AppointmentEnpCancelledPaymentNotice({
 					className="text-emerald-600 dark:text-emerald-400"
 				/>
 				<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-					{amountPhp !== null ? (
+					{amountTokens !== null && amountTokens > 0 ? (
 						<>
-							<span className="text-lg font-bold tabular-nums">{formatPhp(amountPhp)}</span>
+							<span className="text-lg font-bold tabular-nums">
+								{formatTokensLabel(amountTokens)}
+							</span>
 							<span className="mt-0.5 block text-sm font-medium">used on your next booking</span>
 						</>
 					) : (
-						"Saved payment used on your next booking"
+						"Token credit used on your next booking"
 					)}
 				</AlertTitle>
 				<AlertDescription className="space-y-2 text-left">
@@ -76,25 +76,18 @@ export function AppointmentEnpCancelledPaymentNotice({
 							</>
 						) : null}
 						.{" "}
-						{amountPhp !== null ? (
+						{amountTokens !== null && amountTokens > 0 ? (
 							<>
-								Your <strong>{formatPhp(amountPhp)}</strong> payment was applied to{" "}
-								<strong>{appliedTitle}</strong> instead of being refunded.
+								Your <strong>{formatTokensLabel(amountTokens)}</strong> were applied to{" "}
+								<strong>{appliedTitle}</strong> instead of a cash refund.
 							</>
 						) : (
 							<>
-								Your saved online payment was applied to <strong>{appliedTitle}</strong> instead of
-								being refunded.
+								Your token credit was applied to <strong>{appliedTitle}</strong> instead of a cash
+								refund.
 							</>
 						)}
 					</p>
-					<PaymentSettlementHint
-						variant="quote"
-						settlementStatus={credit.settlementStatus}
-						settlementDueAt={credit.settlementDueAt}
-						settledAt={credit.settledAt}
-						className="text-muted-foreground text-left text-xs leading-relaxed"
-					/>
 				</AlertDescription>
 			</Alert>
 		)
@@ -104,13 +97,20 @@ export function AppointmentEnpCancelledPaymentNotice({
 		<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 			<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
 			<AlertTitle className="text-sky-900 dark:text-sky-100">
-				{amountPhp !== null ? (
-					<>
-						<span className="text-lg font-bold tabular-nums">{formatPhp(amountPhp)}</span>
-						<span className="mt-0.5 block text-sm font-medium">on hold for your next booking</span>
-					</>
+				{amountTokens !== null && amountTokens > 0 ? (
+					<span className="flex items-center gap-3">
+						<TokenCoinMark size="md" className="size-12 sm:size-14" />
+						<span>
+							<span className="text-lg font-bold tabular-nums">
+								{formatTokensLabel(amountTokens)}
+							</span>
+							<span className="mt-0.5 block text-sm font-medium">
+								credited to your token balance
+							</span>
+						</span>
+					</span>
 				) : (
-					"Payment on hold for your next booking"
+					"Tokens credited for your next booking"
 				)}
 			</AlertTitle>
 			<AlertDescription className="space-y-3 text-left">
@@ -123,56 +123,43 @@ export function AppointmentEnpCancelledPaymentNotice({
 						</>
 					) : null}
 					.{" "}
-					{amountPhp !== null ? (
+					{amountTokens !== null && amountTokens > 0 ? (
 						<>
-							This <strong>{formatPhp(amountPhp)}</strong> payment was <strong>not refunded</strong>
-							. It stays on hold until you apply it to another quote.
+							This <strong>{formatTokensLabel(amountTokens)}</strong> payment was{" "}
+							<strong>not refunded as cash</strong>. It was added to your token balance on Profile —
+							use it on your next quote or session.
 						</>
 					) : (
 						<>
-							Your online payment was <strong>not refunded</strong>. It stays on hold until you
-							apply it to another quote.
+							Your online payment was <strong>not refunded as cash</strong>. Tokens were added to
+							your balance on Profile for your next quote or session.
 						</>
 					)}
 				</p>
 
-				{credit ? (
-					<PaymentSettlementHint
-						variant="reusable"
-						settlementStatus={credit.settlementStatus}
-						settlementDueAt={credit.settlementDueAt}
-						settledAt={credit.settledAt}
-						className="text-muted-foreground text-left text-xs leading-relaxed"
-					/>
-				) : (
-					<p className="text-muted-foreground text-xs leading-relaxed">
-						Funds stay on hold during the T+3 settlement period (about 3 business days) before they
-						can settle to a notary. Until then, your saved balance can be applied to a new quote.
-					</p>
-				)}
-
 				<div className="space-y-1.5">
-					<p className="text-foreground text-xs font-medium">How to use your saved payment</p>
+					<p className="text-foreground text-xs font-medium">How to use your tokens</p>
 					<ol className="text-muted-foreground list-decimal space-y-1 pl-4 text-xs leading-relaxed">
+						<li>Check your balance under Profile → Tokens.</li>
 						<li>Book a notary or open a new quote under Book Appointment.</li>
-						<li>When you review the quote, open Pay session fees.</li>
-						<li>
-							If your saved balance covers the new quote total, tap{" "}
-							<strong>Apply saved payment</strong> — no new checkout is needed.
-						</li>
-						<li>
-							If the new quote costs more than your saved balance, you will need to pay the
-							difference separately.
-						</li>
+						<li>When you pay the quote, apply tokens from your balance.</li>
 					</ol>
 				</div>
 
-				<Link
-					href={"/book-appointments" as Route}
-					className={cn(buttonVariants({ size: "sm", variant: "outline" }), "w-full sm:w-auto")}
-				>
-					Book appointment
-				</Link>
+				<div className="flex flex-wrap gap-2">
+					<Link
+						href={profilePath("client", { focus: "tokens" }) as Route}
+						className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
+					>
+						View tokens on Profile
+					</Link>
+					<Link
+						href={"/book-appointments" as Route}
+						className={cn(buttonVariants({ size: "sm", variant: "outline" }), "w-full sm:w-auto")}
+					>
+						Book appointment
+					</Link>
+				</div>
 			</AlertDescription>
 		</Alert>
 	)

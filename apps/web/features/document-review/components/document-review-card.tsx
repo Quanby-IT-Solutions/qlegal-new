@@ -18,6 +18,7 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 import type { DocumentReviewRequest } from "../api/document-review.hooks"
 import {
@@ -130,7 +131,7 @@ function ReviewRequestFilesList({
 										</Badge>
 										<span aria-hidden>·</span>
 										<span className="text-foreground font-medium">
-											₱{f.feePhp!.toLocaleString("en-PH")}
+											{formatTokensLabel(tokensRequiredFromPhp(f.feePhp!))}
 										</span>
 									</>
 								) : null}
@@ -381,7 +382,7 @@ export function DocumentReviewCard({
 							<>
 								<span aria-hidden>·</span>
 								<span className="text-foreground font-medium">
-									₱{quotedTotal.toLocaleString("en-PH")}
+									{formatTokensLabel(tokensRequiredFromPhp(quotedTotal))}
 								</span>
 							</>
 						) : null}
@@ -454,7 +455,7 @@ export function DocumentReviewCard({
 								<>
 									{" · "}
 									<span className="text-foreground font-medium">
-										₱{quotedTotal.toLocaleString("en-PH")}
+										{formatTokensLabel(tokensRequiredFromPhp(quotedTotal))}
 										{r.status === "approved" ? " accepted" : " quoted"}
 									</span>
 								</>
