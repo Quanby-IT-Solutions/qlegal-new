@@ -56,7 +56,8 @@ export function ClientCancelAppointmentButton({ appointment }: { appointment: Ap
 				isPending={cancel.isPending || previewQuery.isLoading}
 				isFirstFreeCancellation={preview?.isFirstFreeCancellation ?? true}
 				cancellationFeePhp={preview?.cancellationFeePhp ?? 0}
-				creditToWalletPhp={preview?.creditToWalletPhp ?? 0}
+				creditToTokenPhp={preview?.creditToTokenPhp ?? 0}
+				creditToTokenTokens={preview?.creditToTokenTokens ?? 0}
 				deferFeeToNextQuotePhp={preview?.deferFeeToNextQuotePhp ?? 0}
 				onConfirm={handleConfirm}
 			/>

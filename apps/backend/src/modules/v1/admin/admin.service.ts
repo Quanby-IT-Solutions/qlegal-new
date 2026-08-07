@@ -204,7 +204,8 @@ export class AdminService {
 		const now = new Date()
 		const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
 
-		const [userTotal] = await db.select({ n: count() }).from(users).where(isNull(users.deletedAt))
+		const [userAll] = await db.select({ n: count() }).from(users)
+		const [userActive] = await db.select({ n: count() }).from(users).where(isNull(users.deletedAt))
 		const [enpTotal] = await db.select({ n: count() }).from(enpProfiles)
 		const [clientTotal] = await db.select({ n: count() }).from(clientProfiles)
 		const [hvPending] = await db
@@ -221,24 +222,48 @@ export class AdminService {
 			.from(subOrgs)
 			.where(isNull(subOrgs.deletedAt))
 		const [payTotal] = await db.select({ n: count() }).from(paymentIntents)
+		const [failedSyncRow] = await db
+			.select({ n: count() })
+			.from(registryActs)
+			.where(eq(registryActs.scStatus, "sync_failed"))
+
 		const succeededPayments = await db
-			.select()
+			.select({
+				amount: paymentIntents.amount,
+				paidAt: paymentIntents.paidAt,
+				createdAt: paymentIntents.createdAt,
+			})
 			.from(paymentIntents)
 			.where(eq(paymentIntents.status, "succeeded"))
 		let revenueThisMonth = 0
+		let revenuePaid = 0
 		for (const p of succeededPayments) {
+			revenuePaid += p.amount
 			const d = p.paidAt ?? p.createdAt
 			if (d >= monthStart) revenueThisMonth += p.amount
 		}
 
+		const pendingPayments = await db
+			.select({ amount: paymentIntents.amount })
+			.from(paymentIntents)
+			.where(inArray(paymentIntents.status, ["pending", "processing"]))
+		let revenuePending = 0
+		for (const p of pendingPayments) {
+			revenuePending += p.amount
+		}
+
 		return {
-			totalUsers: Number(userTotal?.n ?? 0),
+			totalUsers: Number(userAll?.n ?? 0),
+			activeUsers: Number(userActive?.n ?? 0),
 			totalEnps: Number(enpTotal?.n ?? 0),
 			totalClients: Number(clientTotal?.n ?? 0),
 			pendingVerifications: Number(hvPending?.n ?? 0),
 			activeSubOrgs: Number(orgActive?.n ?? 0),
 			totalPayments: Number(payTotal?.n ?? 0),
 			revenueThisMonth,
+			revenuePaid,
+			revenuePending,
+			failedSyncs: Number(failedSyncRow?.n ?? 0),
 		}
 	}
 

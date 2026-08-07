@@ -42,7 +42,8 @@ interface CancelAppointmentDialogProps {
 	isPending?: boolean
 	isFirstFreeCancellation?: boolean
 	cancellationFeePhp?: number
-	creditToWalletPhp?: number
+	creditToTokenPhp?: number
+	creditToTokenTokens?: number
 	/** @deprecated Fee is always deferred to next quote; kept for call-site compat. */
 	requiresCancellationFeePayment?: boolean
 	deferFeeToNextQuotePhp?: number
@@ -56,7 +57,8 @@ export function CancelAppointmentDialog({
 	isPending = false,
 	isFirstFreeCancellation = true,
 	cancellationFeePhp = 0,
-	creditToWalletPhp = 0,
+	creditToTokenPhp = 0,
+	creditToTokenTokens = 0,
 	deferFeeToNextQuotePhp = 0,
 }: CancelAppointmentDialogProps) {
 	const deferredFeePhp = deferFeeToNextQuotePhp > 0 ? deferFeeToNextQuotePhp : cancellationFeePhp
@@ -99,11 +101,11 @@ export function CancelAppointmentDialog({
 									"You are about to cancel this appointment."
 								)}
 							</p>
-							{creditToWalletPhp > 0 ? (
+							{creditToTokenPhp > 0 ? (
 								<p>
-									Your online payment of ₱{creditToWalletPhp.toLocaleString("en-PH")} will be
-									credited to your <strong>Quanby Legal Wallet</strong>. You can use it on your next
-									quote or request a refund.
+									Your online payment will become{" "}
+									<strong>{Math.floor(creditToTokenTokens).toLocaleString("en-PH")} tokens</strong>{" "}
+									in your Profile balance, ready for your next quote or session.
 								</p>
 							) : null}
 							{isFirstFreeCancellation ? (
@@ -111,7 +113,7 @@ export function CancelAppointmentDialog({
 							) : deferredFeePhp > 0 ? (
 								<p>
 									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
-									your next booking quote. It is not deducted from your wallet now.
+									your next booking quote. It is not deducted from your token credit now.
 								</p>
 							) : null}
 							<p>This cannot be undone.</p>

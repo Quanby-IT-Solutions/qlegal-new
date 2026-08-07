@@ -4,21 +4,19 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
+import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 
 const AUTH_HOME_HREF = "/" as Route
 
-const TRUST_POINTS = [
-	"Court-compliant electronic notarization",
-	"Data Privacy Act aligned processing",
-	"Verified identity workflows",
-	"Secure document archiving",
+const BRAND_CTAS = [
+	{ label: "Book a Demo", href: "/talk-to-sales" as Route },
+	{ label: "Talk to Sales", href: "/talk-to-sales" as Route },
+	{ label: "Get Quanby Legal", href: "/register" as Route },
 ] as const
 
 interface AuthBrandShellProps {
@@ -200,32 +198,38 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 						variants={shouldReduceMotion ? undefined : fadeLeftItem}
 					>
 						<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
-							Digital notarization made secure, simple, and trusted.
+							Digital Notarization Made Secure, Simple, and Trusted.
 						</h1>
 						<p className="max-w-md text-sm leading-relaxed text-white/80 md:text-base">
-							One platform for remote and in-person electronic notarization — appointments, signing,
-							registry, and compliance in a single workspace.
+							Powering trusted digital notarization across every industry. From legal and real
+							estate to banking, healthcare, energy, government and corporate sercivers. Our
+							platform brings document preparation, electronic signing, notarization, registry and
+							compliance together in one secure workspace–accessible anytime, anywhere, 24/7 or by
+							appointment.
 						</p>
 					</motion.div>
 
-					<motion.ul
-						className="grid max-w-md gap-2 sm:grid-cols-2 sm:gap-2.5"
+					<motion.div
+						className="flex max-w-lg flex-wrap items-center gap-2"
 						variants={shouldReduceMotion ? undefined : fadeLeftItem}
 					>
-						{TRUST_POINTS.map(point => (
-							<li
-								key={point}
-								className="flex items-start gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-white/90 backdrop-blur-sm"
-							>
-								<HugeiconsIcon
-									icon={CheckmarkCircle02Icon}
-									strokeWidth={2}
-									className="mt-0.5 size-4 shrink-0 text-emerald-300"
-								/>
-								<span className="leading-snug">{point}</span>
-							</li>
-						))}
-					</motion.ul>
+						{BRAND_CTAS.map((cta, index) => {
+							const isPrimary = index === BRAND_CTAS.length - 1
+							const className = cn(
+								buttonVariants({ size: "sm" }),
+								"h-8 px-3 text-[0.75rem] font-medium tracking-wide",
+								isPrimary
+									? "bg-white text-[rgb(55,16,85)] shadow-sm hover:bg-white/90"
+									: "border-white/20 bg-transparent text-white/95 hover:border-white/40 hover:bg-white/10"
+							)
+
+							return (
+								<Link key={cta.label} href={cta.href} className={className}>
+									{cta.label}
+								</Link>
+							)
+						})}
+					</motion.div>
 				</motion.div>
 
 				<motion.p

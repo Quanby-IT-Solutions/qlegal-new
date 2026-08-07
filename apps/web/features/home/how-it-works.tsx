@@ -1,7 +1,5 @@
 "use client"
 
-import type { Route } from "next"
-import Link from "next/link"
 import {
 	Calendar03Icon,
 	CheckmarkBadge01Icon,
@@ -10,38 +8,36 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { buttonVariants } from "@/core/components/ui/button"
-import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
  * Four steps, mirroring the client workflow described in the FAQ.
- * Visible on every breakpoint — the hero's animated card stack is decorative and desktop-only.
+ * CTA lives in pricing / final CTA — this section is the product story only.
  */
 const steps = [
 	{
 		icon: File02Icon,
-		title: "Upload your document",
+		title: "Upload Your Document",
 		description:
-			"Submit your file for review first, so the notary can check it before anything is scheduled.",
+			"Upload your signed or unsigned document. Select if In Person Electronic Notary Public (IEN) or Remote Electronic Notary Public (REN). Select the type of document for notarization. Click submit and an available Electronic Notary Public will review the document and provide you a quote.",
 	},
 	{
 		icon: Calendar03Icon,
-		title: "Book your appointment",
+		title: "Review and Pay",
 		description:
-			"Find an Electronic Notary Public and set the details for a remote (REN) or in-person (IEN) session.",
+			"Review the quotation provided by the Electronic Notary Public. If you have any questions, send a message to the Electronic Notary Public. Once you are satisfied with the quoted fees, accept the quotation and proceed to payment. Fund your transaction by cash or online payment options.",
 	},
 	{
 		icon: SignatureIcon,
-		title: "Verify and sign",
+		title: "Verify and Sign",
 		description:
-			"Complete the identity checks, then sign your assigned fields in a live notarization session.",
+			"Once your payment is confirmed, complete the identity verification process including eKTC and a liveness check. After verification, you'll recieve a link to sign the designated fields during your In Person Electronic Notary Public (IEN) or Remote Electronic Notary Public (REN) session. Before signing, ensure you have read, understood and agree to the contents of the document.",
 	},
 	{
 		icon: CheckmarkBadge01Icon,
-		title: "Get your notarized file",
+		title: "Recieve Your Notarized Document",
 		description:
-			"Download the sealed document from your workspace once the notarization workflow is complete.",
+			"After your document has been signed and your identity verified, the Electronic Notary Public will complete the notarization. The notarized document will be securely sync to the SCP registry. once notarization is complete, you can download your notarized document anytime from your account.",
 	},
 ]
 
@@ -61,11 +57,11 @@ export function HowItWorks() {
 						How it works
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Four steps from upload to notarized
+						Get a legally secured document in minutes
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						No office visit, no printing, no couriers. The whole workflow runs in your browser,
-						24/7.
+						No office visits No printing. No couriers. Complete the entire notarization process in
+						your browser, anytime 24/7.
 					</p>
 				</MotionEffect>
 
@@ -104,24 +100,6 @@ export function HowItWorks() {
 						</li>
 					))}
 				</ol>
-
-				<MotionEffect
-					inView
-					fade
-					slide={{ direction: "up", offset: 20 }}
-					transition={{ duration: 0.45 }}
-					className="mt-12 flex flex-col items-center gap-3"
-				>
-					<Link
-						href={"/register" as Route}
-						className={cn(buttonVariants({ size: "lg" }), "h-12 px-6")}
-					>
-						Start my first notarization
-					</Link>
-					<p className="text-muted-foreground text-sm">
-						Free subscription · No credit card required
-					</p>
-				</MotionEffect>
 			</div>
 		</section>
 	)

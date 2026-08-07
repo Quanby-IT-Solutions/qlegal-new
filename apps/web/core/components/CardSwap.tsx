@@ -6,7 +6,7 @@ import React, {
 	forwardRef,
 	isValidElement,
 	useEffect,
-	useMemo,
+	useLayoutEffect,
 	useRef,
 	type ReactElement,
 	type ReactNode,
@@ -102,28 +102,35 @@ const CardSwap: React.FC<CardSwapProps> = ({
 					returnDelay: 0.2,
 				}
 
-	const childArr = useMemo(
-		() => Children.toArray(children) as ReactElement<CardProps>[],
-		[children]
-	)
-	const refs = useMemo<CardRef[]>(
-		() => childArr.map(() => React.createRef<HTMLDivElement>()),
-		[childArr]
-	)
+	const childArr = Children.toArray(children) as ReactElement<CardProps>[]
 
-	const order = useRef<number[]>(Array.from({ length: childArr.length }, (_, i) => i))
+	// Keep the same RefObjects across re-renders. Recreating refs on every parent
+	// render left the swap interval holding detached refs (current === null).
+	const refs = useRef<CardRef[]>([])
+	if (refs.current.length !== childArr.length) {
+		refs.current = childArr.map((_, i) => refs.current[i] ?? React.createRef<HTMLDivElement>())
+	}
 
+	const order = useRef<number[]>([])
 	const tlRef = useRef<gsap.core.Timeline | null>(null)
 	const intervalRef = useRef<number>(0)
 	const container = useRef<HTMLDivElement>(null)
+	const configRef = useRef(config)
+	configRef.current = config
+
+	useLayoutEffect(() => {
+		const total = refs.current.length
+		order.current = Array.from({ length: total }, (_, i) => i)
+
+		for (let i = 0; i < total; i++) {
+			const el = refs.current[i]?.current
+			if (!el) continue
+			placeNow(el, makeSlot(i, cardDistance, verticalDistance, total), skewAmount)
+		}
+	}, [cardDistance, verticalDistance, skewAmount, childArr.length])
 
 	useEffect(() => {
-		const total = refs.length
-		for (let i = 0; i < refs.length; i++) {
-			const r = refs[i]
-			if (!r?.current) continue
-			placeNow(r.current, makeSlot(i, cardDistance, verticalDistance, total), skewAmount)
-		}
+		const cardRefs = refs.current
 
 		const swap = () => {
 			if (order.current.length < 2) return
@@ -131,22 +138,24 @@ const CardSwap: React.FC<CardSwapProps> = ({
 			const [front, ...rest] = order.current
 			if (front === undefined) return
 
-			const elFront = refs[front]?.current
+			const elFront = cardRefs[front]?.current
 			if (!elFront) return
+
+			const cfg = configRef.current
 			const tl = gsap.timeline()
 			tlRef.current = tl
 
 			tl.to(elFront, {
 				y: "+=500",
-				duration: config.durDrop,
-				ease: config.ease,
+				duration: cfg.durDrop,
+				ease: cfg.ease,
 			})
 
-			tl.addLabel("promote", `-=${config.durDrop * config.promoteOverlap}`)
+			tl.addLabel("promote", `-=${cfg.durDrop * cfg.promoteOverlap}`)
 			rest.forEach((idx, i) => {
-				const el = refs[idx]?.current
+				const el = cardRefs[idx]?.current
 				if (!el) return
-				const slot = makeSlot(i, cardDistance, verticalDistance, refs.length)
+				const slot = makeSlot(i, cardDistance, verticalDistance, cardRefs.length)
 				tl.set(el, { zIndex: slot.zIndex }, "promote")
 				tl.to(
 					el,
@@ -154,15 +163,20 @@ const CardSwap: React.FC<CardSwapProps> = ({
 						x: slot.x,
 						y: slot.y,
 						z: slot.z,
-						duration: config.durMove,
-						ease: config.ease,
+						duration: cfg.durMove,
+						ease: cfg.ease,
 					},
 					`promote+=${i * 0.15}`
 				)
 			})
 
-			const backSlot = makeSlot(refs.length - 1, cardDistance, verticalDistance, refs.length)
-			tl.addLabel("return", `promote+=${config.durMove * config.returnDelay}`)
+			const backSlot = makeSlot(
+				cardRefs.length - 1,
+				cardDistance,
+				verticalDistance,
+				cardRefs.length
+			)
+			tl.addLabel("return", `promote+=${cfg.durMove * cfg.returnDelay}`)
 			tl.call(
 				() => {
 					gsap.set(elFront, { zIndex: backSlot.zIndex })
@@ -176,8 +190,8 @@ const CardSwap: React.FC<CardSwapProps> = ({
 					x: backSlot.x,
 					y: backSlot.y,
 					z: backSlot.z,
-					duration: config.durReturn,
-					ease: config.ease,
+					duration: cfg.durReturn,
+					ease: cfg.ease,
 				},
 				"return"
 			)
@@ -187,35 +201,42 @@ const CardSwap: React.FC<CardSwapProps> = ({
 			})
 		}
 
-		// Wait for `delay` before the first swap so slide 1 stays in front on load.
 		intervalRef.current = window.setInterval(swap, delay)
 
-		if (pauseOnHover) {
-			const node = container.current!
-			const pause = () => {
-				tlRef.current?.pause()
-				clearInterval(intervalRef.current)
-			}
-			const resume = () => {
-				tlRef.current?.play()
-				intervalRef.current = window.setInterval(swap, delay)
-			}
-			node.addEventListener("mouseenter", pause)
-			node.addEventListener("mouseleave", resume)
-			return () => {
-				node.removeEventListener("mouseenter", pause)
-				node.removeEventListener("mouseleave", resume)
-				clearInterval(intervalRef.current)
-			}
+		if (!pauseOnHover) {
+			return () => clearInterval(intervalRef.current)
 		}
-		return () => clearInterval(intervalRef.current)
-	}, [cardDistance, verticalDistance, delay, pauseOnHover, skewAmount, easing])
+
+		const node = container.current
+		if (!node) {
+			return () => clearInterval(intervalRef.current)
+		}
+
+		const pause = () => {
+			tlRef.current?.pause()
+			clearInterval(intervalRef.current)
+		}
+		const resume = () => {
+			tlRef.current?.play()
+			clearInterval(intervalRef.current)
+			intervalRef.current = window.setInterval(swap, delay)
+		}
+
+		node.addEventListener("mouseenter", pause)
+		node.addEventListener("mouseleave", resume)
+		return () => {
+			node.removeEventListener("mouseenter", pause)
+			node.removeEventListener("mouseleave", resume)
+			clearInterval(intervalRef.current)
+			tlRef.current?.kill()
+		}
+	}, [cardDistance, verticalDistance, delay, pauseOnHover, childArr.length])
 
 	const rendered = childArr.map((child, i) =>
 		isValidElement<CardProps>(child)
 			? cloneElement(child, {
 					key: i,
-					ref: refs[i],
+					ref: refs.current[i],
 					style: { width, height, ...(child.props.style ?? {}) },
 					onClick: e => {
 						child.props.onClick?.(e as React.MouseEvent<HTMLDivElement>)

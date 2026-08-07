@@ -32,6 +32,17 @@ export type QlegalServerToClientEvents = {
 		appointmentId: string
 		status: "succeeded" | string
 	}) => void
+	/** Meeting session: ENP (or principal) linked a session recording */
+	"appointments:meeting-recording-added": (payload: {
+		appointmentId: string
+		fileObjectId: string
+		uploadedByUserId?: string
+	}) => void
+	/** Meeting session: ENP deleted a session recording */
+	"appointments:meeting-recording-removed": (payload: {
+		appointmentId: string
+		fileObjectId: string
+	}) => void
 	"tokens:balance-updated": (payload: {
 		availableTokens: number
 		tokenDebt?: number
@@ -64,6 +75,20 @@ export type QlegalServerToClientEvents = {
 	"session:chat": (payload: SessionChatMessage) => void
 	/** LiveKit session room: ENP started or stopped local session recording */
 	"session:recording-notice": (payload: SessionRecordingNotice) => void
+	/** Live session: ENP left — meeting paused (egress keeps running) */
+	"session:meeting-paused": (payload: {
+		sessionRoomId: string
+		paused: boolean
+		pausedAt?: string | null
+		pausedByUserId?: string | null
+	}) => void
+	/** Live session: ENP rejoined — meeting resumed */
+	"session:meeting-resumed": (payload: {
+		sessionRoomId: string
+		paused: boolean
+		pausedAt?: string | null
+		pausedByUserId?: string | null
+	}) => void
 	/** LiveKit session room: ENB principal e-sign phase updated */
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
 	/** Live session: document signing order or signer status changed */
@@ -204,6 +229,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("appointments:pending")
 	forward("appointments:updated")
 	forward("appointments:payment-updated")
+	forward("appointments:meeting-recording-added")
+	forward("appointments:meeting-recording-removed")
 	forward("tokens:balance-updated")
 	forward("signed:ctc-payment-updated")
 	forward("enb-access:payment-updated")
@@ -212,6 +239,8 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("document-review:updated")
 	forward("session:chat")
 	forward("session:recording-notice")
+	forward("session:meeting-paused")
+	forward("session:meeting-resumed")
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
 	forward("commission-hearing:opened")

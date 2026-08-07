@@ -182,6 +182,25 @@ export const StartSessionRecordingResultSchema = z.object({
 	recordingActive: z.boolean(),
 })
 
+export const StopSessionRecordingResultSchema = z.object({
+	recordingActive: z.boolean(),
+	fileObjectId: z.string().nullable(),
+})
+
+export const SessionMeetingPauseStateSchema = z.object({
+	sessionRoomId: z.string(),
+	paused: z.boolean(),
+	pausedAt: z.string().datetime().nullable(),
+	pausedByUserId: z.string().nullable(),
+})
+
+export const SessionMeetingPauseNoticeSchema = z.object({
+	sessionRoomId: z.string(),
+	paused: z.boolean(),
+	pausedAt: z.string().datetime().nullable().optional(),
+	pausedByUserId: z.string().nullable().optional(),
+})
+
 export const MeetingNotarizationTypeSchema = z.enum([
 	"ACKNOWLEDGMENT",
 	"AFFIRMATION",
@@ -417,6 +436,9 @@ export type JoinTokenPayload = z.infer<typeof JoinTokenPayloadSchema>
 export type SessionChatMessage = z.infer<typeof SessionChatMessageSchema>
 export type SessionRecordingNotice = z.infer<typeof SessionRecordingNoticeSchema>
 export type StartSessionRecordingResult = z.infer<typeof StartSessionRecordingResultSchema>
+export type StopSessionRecordingResult = z.infer<typeof StopSessionRecordingResultSchema>
+export type SessionMeetingPauseState = z.infer<typeof SessionMeetingPauseStateSchema>
+export type SessionMeetingPauseNotice = z.infer<typeof SessionMeetingPauseNoticeSchema>
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema

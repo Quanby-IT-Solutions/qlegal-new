@@ -46,6 +46,12 @@ const FILTER_LABELS: Record<EntryTypeFilter, string> = {
 	session_documents: "Documents",
 	session_livekit: "LiveKit",
 	debt_repay: "Debt repay",
+	wallet_migration: "Wallet migration",
+	cancel_credit: "Cancel credit",
+	cancel_credit_migration: "Cancel credit migration",
+	quote_apply: "Quote apply",
+	quote_apply_reversal: "Quote apply reversal",
+	hearing_apply: "Hearing apply",
 }
 
 function typeLabel(row: AdminTokenTransaction): string {
@@ -56,10 +62,16 @@ function typeLabel(row: AdminTokenTransaction): string {
 	if (row.entryType === "signup_bonus") return "Signup bonus"
 	if (row.entryType === "kyc") return "KYC"
 	if (row.entryType === "debt_repay") return "Debt repay"
+	if (row.entryType === "wallet_migration") return "Wallet migration"
 	if (row.entryType === "session_liveness") return "Liveness"
 	if (row.entryType === "session_documents") return "Documents"
 	if (row.entryType === "session_livekit") return "LiveKit"
 	if (row.entryType === "session_fee") return "Session fee"
+	if (row.entryType === "cancel_credit") return "Cancel credit"
+	if (row.entryType === "cancel_credit_migration") return "Cancel credit migration"
+	if (row.entryType === "quote_apply") return "Quote apply"
+	if (row.entryType === "quote_apply_reversal") return "Quote apply reversal"
+	if (row.entryType === "hearing_apply") return "Hearing apply"
 	return row.entryType
 }
 
