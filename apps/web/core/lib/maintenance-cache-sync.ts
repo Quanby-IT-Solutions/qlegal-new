@@ -10,6 +10,11 @@ const MAINTENANCE_CACHE_CHANNEL = "qlegal-maintenance-cache"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
+/** Safari < 15.4 and some locked-down browsers lack BroadcastChannel. */
+function canUseBroadcastChannel(): boolean {
+	return typeof window !== "undefined" && typeof window.BroadcastChannel === "function"
+}
+
 export async function invalidateMaintenanceCacheQueries(queryClient: QueryClient) {
 	await Promise.all([
 		queryClient.invalidateQueries({
@@ -24,8 +29,12 @@ export async function invalidateMaintenanceCacheQueries(queryClient: QueryClient
 }
 
 export function broadcastMaintenanceCacheInvalidation() {
-	if (typeof window === "undefined") return
-	new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL).postMessage({ type: "invalidated" })
+	if (!canUseBroadcastChannel()) return
+	try {
+		new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL).postMessage({ type: "invalidated" })
+	} catch {
+		// Cross-tab sync is best-effort; never break the app for it.
+	}
 }
 
 /** Invalidate in this tab and notify other open tabs (e.g. user dashboard). */
@@ -38,8 +47,15 @@ export function MaintenanceCacheSyncListener() {
 	const queryClient = useQueryClient()
 
 	useEffect(() => {
-		if (typeof window === "undefined") return
-		const channel = new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL)
+		if (!canUseBroadcastChannel()) return
+
+		let channel: BroadcastChannel
+		try {
+			channel = new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL)
+		} catch {
+			return
+		}
+
 		channel.onmessage = () => {
 			void invalidateMaintenanceCacheQueries(queryClient)
 		}
