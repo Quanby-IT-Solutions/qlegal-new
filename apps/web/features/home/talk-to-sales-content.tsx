@@ -342,7 +342,7 @@ export function TalkToSalesContent() {
 															id={field.name}
 															className={cn(fieldClass, "w-full justify-between")}
 														>
-															<SelectValue placeholder="Please select" />
+															<SelectValue>Please select</SelectValue>
 														</SelectTrigger>
 														<SelectContent>
 															<SelectItem value="__unset__">Please select</SelectItem>

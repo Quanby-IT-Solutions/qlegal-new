@@ -14,7 +14,7 @@ export const TalkToSalesSchema = z.object({
 	companyName: z.string().min(1, "Company name is required"),
 	title: z.string().min(1, "Title is required"),
 	email: z.email("Please enter a valid email"),
-	phone: z.string().optional(),
+	phone: z.string(),
 	helpTopic: z.string().min(1, "Please select how we can help"),
 })
 
