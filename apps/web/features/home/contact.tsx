@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useState, useSyncExternalStore } from "react"
 import {
 	Briefcase01Icon,
 	BubbleChatIcon,
@@ -104,11 +104,11 @@ function openStreetMapExternalHref(lat: number, lng: number) {
 }
 
 function OfficeLocationPanel({ office }: { office: Office }) {
-	const [mapMode, setMapMode] = useState<"pending" | "google" | "fallback">("pending")
-
-	useEffect(() => {
-		setMapMode(canUseGoogleMapsUi() ? "google" : "fallback")
-	}, [])
+	const mapMode = useSyncExternalStore(
+		() => () => {},
+		() => (canUseGoogleMapsUi() ? "google" : "fallback"),
+		() => "pending" as const
+	)
 
 	const { lat, lng } = office.coords
 

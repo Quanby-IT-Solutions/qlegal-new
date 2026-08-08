@@ -39,32 +39,25 @@ export function AuthSignInCard({
 	const isRegister = viewMode === "register"
 	const shouldReduceMotion = useReducedMotion()
 	const [emailRegisterConsented, setEmailRegisterConsented] = React.useState(false)
-	const [googleRegisterConsented, setGoogleRegisterConsented] = React.useState(false)
+	const [googleConsented, setGoogleConsented] = React.useState(false)
 	const [googleConsentDialogOpen, setGoogleConsentDialogOpen] = React.useState(false)
 
 	React.useEffect(() => {
-		if (!isRegister) {
-			setEmailRegisterConsented(false)
-			setGoogleRegisterConsented(false)
-			setGoogleConsentDialogOpen(false)
-		}
+		setEmailRegisterConsented(false)
+		setGoogleConsented(false)
+		setGoogleConsentDialogOpen(false)
 	}, [isRegister])
 
 	const handleGoogleButtonClick = React.useCallback(() => {
-		if (!isRegister) {
-			onGoogleSignIn()
-			return
-		}
-
-		if (googleRegisterConsented) {
+		if (googleConsented) {
 			onGoogleSignIn()
 			return
 		}
 		setGoogleConsentDialogOpen(true)
-	}, [googleRegisterConsented, isRegister, onGoogleSignIn])
+	}, [googleConsented, onGoogleSignIn])
 
 	const handleConfirmGoogleConsent = React.useCallback(() => {
-		setGoogleRegisterConsented(true)
+		setGoogleConsented(true)
 		setGoogleConsentDialogOpen(false)
 		try {
 			sessionStorage.setItem("ql-terms-consented", "1")
@@ -187,10 +180,11 @@ export function AuthSignInCard({
 				<GooglePrivacyConsentDialog
 					open={googleConsentDialogOpen}
 					onOpenChange={setGoogleConsentDialogOpen}
-					consented={googleRegisterConsented}
-					onConsentChange={setGoogleRegisterConsented}
+					consented={googleConsented}
+					onConsentChange={setGoogleConsented}
 					onConfirm={handleConfirmGoogleConsent}
 					isPending={isPending}
+					mode={viewMode}
 				/>
 			</div>
 		</div>

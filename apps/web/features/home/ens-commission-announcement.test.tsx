@@ -12,6 +12,10 @@ vi.mock("next/image", async () => {
 	}
 })
 
+vi.mock("@/features/platform-modules/api/platform-modules.hooks", () => ({
+	useCommissionApplicationsModuleEnabled: vi.fn(() => true),
+}))
+
 describe("EnsCommissionAnnouncement", () => {
 	it("shows the commissioning details, images, and official resources", () => {
 		render(<EnsCommissionAnnouncement isLoggedIn={false} />)
@@ -43,7 +47,7 @@ describe("EnsCommissionAnnouncement", () => {
 			"href",
 			"https://www.facebook.com/share/p/1GHaTh6BD8/"
 		)
-		expect(screen.getByRole("link", { name: /create an account to apply/i })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: /apply as an enp/i })).toHaveAttribute(
 			"href",
 			"/register"
 		)
@@ -59,5 +63,15 @@ describe("EnsCommissionAnnouncement", () => {
 		)
 		await user.click(screen.getByRole("button", { name: /next announcement graphic/i }))
 		expect(screen.getByRole("img", { name: /required documents/i })).toBeInTheDocument()
+	})
+
+	it("hides the announcement when the Commission Applications module is off", async () => {
+		const { useCommissionApplicationsModuleEnabled } = await import(
+			"@/features/platform-modules/api/platform-modules.hooks"
+		)
+		vi.mocked(useCommissionApplicationsModuleEnabled).mockReturnValueOnce(false)
+
+		const { container } = render(<EnsCommissionAnnouncement isLoggedIn={false} />)
+		expect(container).toBeEmptyDOMElement()
 	})
 })

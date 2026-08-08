@@ -10,6 +10,7 @@ import {
 	type EnpCommissionValidation,
 	type EnpCommissionValidationInput,
 } from "./enp-commission-validation"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 /** True when ENA has granted an active electronic notarial commission that has not ended. */
 export async function hasActiveEnpCommissionGrant(
@@ -58,6 +59,12 @@ export async function resolveEnpCommissionValidation(
 	const base = deriveEnpCommissionValidation(enp, now)
 	const hasGrant = await hasActiveEnpCommissionGrant(userId, now)
 	if (hasGrant) return base
+
+	// When the Commission Applications module is off, do not require ENPs to apply /
+	// finish a hearing — but still honour expiry / SC status from `base`.
+	if (!(await isCommissionApplicationsModuleEnabled())) {
+		return base
+	}
 
 	const category = await resolveAccreditationBlockCategory(userId)
 	return applyAccreditationCommissionBlock(base, category)

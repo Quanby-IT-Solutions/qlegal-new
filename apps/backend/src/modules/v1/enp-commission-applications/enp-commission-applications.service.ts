@@ -30,6 +30,7 @@ import { publicAppUrl } from "@/config/env.config"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
+import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { computeCommissionTermEnd } from "./lib/commission-term"
@@ -72,6 +73,7 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: SubmitEnpCommissionApplication
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		if (ctx.role !== "enp") {
 			throw new ORPCError("FORBIDDEN", { message: "Only ENP accounts may submit applications" })
 		}
@@ -213,6 +215,7 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: ScheduleEnpCommissionSummaryHearing
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		if (!isReviewerRole(ctx.role)) {
 			throw new ORPCError("FORBIDDEN", { message: "ENA access required" })
 		}
@@ -373,9 +376,11 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: GrantEnpCommissionApplication
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
+		await this.assertSummaryHearingEnded(row)
 
 		const commissionDate = input.commissionDate ? new Date(input.commissionDate) : new Date()
 		if (Number.isNaN(commissionDate.getTime())) {
@@ -431,9 +436,11 @@ export class EnpCommissionApplicationsService {
 		ctx: QlegalSessionContext,
 		input: DenyEnpCommissionApplication
 	): Promise<EnpCommissionApplicationDto> {
+		await assertCommissionApplicationsModuleEnabled()
 		const row = await this.getApplicationRow(input.id)
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
+		await this.assertSummaryHearingEnded(row)
 
 		const now = new Date()
 		const [updated] = await db
@@ -492,6 +499,29 @@ export class EnpCommissionApplicationsService {
 	private assertNotFinalized(row: typeof enpCommissionApplications.$inferSelect): void {
 		if (row.status === "approved" || row.status === "rejected") {
 			throw new ORPCError("BAD_REQUEST", { message: "Application already has a final decision" })
+		}
+	}
+
+	/** Grant/deny only after the virtual summary hearing room has ended. */
+	private async assertSummaryHearingEnded(
+		row: typeof enpCommissionApplications.$inferSelect
+	): Promise<void> {
+		if (!row.summaryHearingRoomId) {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Schedule and complete the summary hearing before granting or denying this application.",
+			})
+		}
+		const [hearing] = await db
+			.select({ status: commissionHearingRooms.status })
+			.from(commissionHearingRooms)
+			.where(eq(commissionHearingRooms.id, row.summaryHearingRoomId))
+			.limit(1)
+		if (!hearing || hearing.status !== "ended") {
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"End the summary hearing before granting or denying this application.",
+			})
 		}
 	}
 

@@ -4,6 +4,7 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { toast } from "sonner"
 
 import type { CommissionHearingLobbyCheckResult } from "@repo/contracts"
 
@@ -19,6 +20,7 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { LobbyHypervergeLivenessCheck } from "@/features/appointments/components/lobby-hyperverge-liveness-check"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import {
@@ -28,6 +30,7 @@ import {
 	useIssueHearingJoinTokenMutation,
 	useOpenHearingMutation,
 } from "@/features/commission-hearing/api/commission-hearing.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-location-blocker"
 
 import { storeCommissionHearingJoinPayload } from "./commission-hearing-join-storage"
@@ -57,6 +60,7 @@ export function CommissionHearingLobbyContent({
 	const router = useRouter()
 	const [hydrated, setHydrated] = React.useState(false)
 	const { data: session, isPending: sessionPending } = authClient.useSession()
+	const profileQ = useAuthProfileMeQuery()
 	const hasTokenAccess = Boolean(inviteToken || oppositionToken)
 	const hearingQ = useCommissionHearingQuery(
 		hydrated && session?.user?.id && !hasTokenAccess ? hearingRoomId : null
@@ -71,8 +75,18 @@ export function CommissionHearingLobbyContent({
 	const isApplicantUser = Boolean(
 		session?.user?.id && hearingQ.data?.applicantUserId === session.user.id
 	)
+	const isEnaUser = Boolean(session?.user?.id && hearingQ.data?.enaUserId === session.user.id)
+	const isAdminRole =
+		profileQ.data?.role === "admin" ||
+		profileQ.data?.role === "super_admin" ||
+		profileQ.data?.role === "sub_org_admin"
 	const isApplicantParticipant =
 		isApplicantUser || (checkResult?.kind === "ok" && checkResult.participantRole === "applicant")
+	const isEnaParticipant =
+		!isApplicantUser &&
+		(isEnaUser ||
+			isAdminRole ||
+			(checkResult?.kind === "ok" && checkResult.participantRole === "admin"))
 	const paymentStatusQ = useCommissionHearingPaymentStatusQuery(
 		isApplicantParticipant ? hearingRoomId : null
 	)
@@ -80,6 +94,7 @@ export function CommissionHearingLobbyContent({
 	const [geoOk, setGeoOk] = React.useState(false)
 	const [identityOk, setIdentityOk] = React.useState(false)
 	const redirectedRef = React.useRef(false)
+	const paidToastShownRef = React.useRef(false)
 
 	React.useEffect(() => {
 		setHydrated(true)
@@ -107,6 +122,42 @@ export function CommissionHearingLobbyContent({
 		sessionPending,
 	])
 
+	React.useEffect(() => {
+		const offOpened = subscribeQlegalEvent("commission-hearing:opened", event => {
+			if (event.hearingRoomId !== hearingRoomId) return
+			void hearingQ.refetch()
+		})
+		const offPayment = subscribeQlegalEvent("commission-hearing:payment-updated", event => {
+			if (event.hearingRoomId !== hearingRoomId) return
+			void hearingQ.refetch()
+			void paymentStatusQ.refetch()
+			if (isEnaParticipant && event.status === "succeeded" && !paidToastShownRef.current) {
+				paidToastShownRef.current = true
+				toast.success("Applicant paid — you can start the hearing.")
+			}
+		})
+		return () => {
+			offOpened()
+			offPayment()
+		}
+	}, [hearingQ, hearingRoomId, isEnaParticipant, paymentStatusQ])
+
+	async function startHearingAsEna() {
+		try {
+			setError(null)
+			await openHearing.mutateAsync({ id: hearingRoomId })
+			await hearingQ.refetch()
+			toast.success("Hearing started")
+		} catch (e) {
+			setError(
+				getOrpcMutationErrorMessage(
+					e,
+					"Could not start this hearing. Confirm the applicant has paid the fee."
+				)
+			)
+		}
+	}
+
 	async function joinHearing() {
 		try {
 			setError(null)
@@ -115,12 +166,7 @@ export function CommissionHearingLobbyContent({
 				...(inviteToken ? { inviteToken } : {}),
 				...(oppositionToken ? { oppositionToken } : {}),
 			}
-			let result = await lobbyCheck.mutateAsync(input)
-
-			if (result.kind === "wrong_status" && hearingQ.data?.status === "scheduled") {
-				await openHearing.mutateAsync({ id: hearingRoomId })
-				result = await lobbyCheck.mutateAsync(input)
-			}
+			const result = await lobbyCheck.mutateAsync(input)
 
 			setCheckResult(result)
 			if (result.kind === "session_ended") {
@@ -128,7 +174,16 @@ export function CommissionHearingLobbyContent({
 				return
 			}
 			if (result.kind !== "ok") return
-			if (!identityOk || !geoOk) return
+			// ENA / hosting admins skip liveness; applicants and oppositors still require it.
+			const identityReady = isEnaParticipant || identityOk
+			if (!identityReady || !geoOk) {
+				setError(
+					!identityReady
+						? "Complete the liveness check before joining this hearing."
+						: "Complete the location verification before joining this hearing."
+				)
+				return
+			}
 
 			const join = await issueJoinToken.mutateAsync(input)
 			storeCommissionHearingJoinPayload(hearingRoomId, join)
@@ -174,34 +229,102 @@ export function CommissionHearingLobbyContent({
 	const hearingStatus = hearing?.status ?? okCheckResult?.status ?? null
 	const checkMessage = lobbyCheckMessage(checkResult)
 	const busy = lobbyCheck.isPending || issueJoinToken.isPending || openHearing.isPending
+
 	const applicantPaymentPaid =
 		(paymentStatusQ.data?.paid ?? hearing?.paymentStatus === "succeeded") ||
 		(paymentStatusQ.data?.required === false && Boolean(paymentStatusQ.data))
+	const hearingFeePaid = hearing?.paymentStatus === "succeeded" || applicantPaymentPaid
 	const applicantPaymentLoading =
 		isApplicantParticipant && !paymentStatusQ.data && paymentStatusQ.isLoading
 	const needsTokenAccessCheck = hasTokenAccess && !okCheckResult
-	const joinBlockedReason = needsTokenAccessCheck
-		? null
-		: !verificationAppointmentId
-			? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
-			: applicantPaymentLoading
-				? "Loading hearing payment status."
-				: isApplicantParticipant && !applicantPaymentPaid
-					? "Pay the ₱50 hearing fee to continue."
-					: !identityOk
-						? "Complete the liveness check before joining this hearing."
-						: !geoOk
-							? "Complete the location verification before joining this hearing."
-							: null
-	const cta = needsTokenAccessCheck
-		? busy
-			? "Checking..."
-			: "Check access"
-		: hearing?.status === "scheduled"
-			? "Open and join hearing"
-			: busy
-				? "Joining..."
-				: "Join hearing"
+
+	// ENA / hosting admins skip identity liveness; applicants and oppositors still require it.
+	const identityRequired = !isEnaParticipant
+	const identityGateOk = !identityRequired || identityOk
+	const verificationBlockedReason = !verificationAppointmentId
+		? "The hearing verification scope is not ready yet. Refresh the lobby and try again."
+		: !identityGateOk
+			? "Complete the liveness check before joining this hearing."
+			: !geoOk
+				? "Complete the location verification before joining this hearing."
+				: null
+
+	let statusHint: string | null = null
+	let primaryCta: string | null = null
+	let primaryDisabled = busy
+	let primaryAction: (() => void) | null = null
+
+	if (needsTokenAccessCheck) {
+		primaryCta = busy ? "Checking..." : "Check access"
+		primaryDisabled = busy
+		primaryAction = () => void joinHearing()
+	} else if (isEnaParticipant) {
+		if (hearingStatus === "scheduled") {
+			if (!hearingFeePaid) {
+				statusHint = "Waiting for applicant payment. You can start the hearing after the fee is paid."
+				primaryCta = "Start hearing"
+				primaryDisabled = true
+			} else {
+				primaryCta = busy ? "Starting..." : "Start hearing"
+				primaryDisabled = busy
+				primaryAction = () => void startHearingAsEna()
+			}
+		} else if (hearingStatus === "in_session") {
+			if (verificationBlockedReason) {
+				statusHint = verificationBlockedReason
+				primaryCta = "Join hearing"
+				primaryDisabled = true
+			} else {
+				primaryCta = busy ? "Joining..." : "Join hearing"
+				primaryDisabled = busy
+				primaryAction = () => void joinHearing()
+			}
+		}
+	} else if (isApplicantParticipant) {
+		if (applicantPaymentLoading) {
+			statusHint = "Loading hearing payment status."
+			primaryCta = "Join hearing"
+			primaryDisabled = true
+		} else if (!hearingFeePaid) {
+			statusHint = "Pay the ₱50 hearing fee to continue."
+			primaryCta = "Join hearing"
+			primaryDisabled = true
+		} else if (hearingStatus === "scheduled") {
+			statusHint = "Waiting for the ENA to start this hearing."
+			primaryCta = "Waiting for ENA"
+			primaryDisabled = true
+		} else if (hearingStatus === "in_session") {
+			if (verificationBlockedReason) {
+				statusHint = verificationBlockedReason
+				primaryCta = "Join hearing"
+				primaryDisabled = true
+			} else {
+				primaryCta = busy ? "Joining..." : "Join hearing"
+				primaryDisabled = busy
+				primaryAction = () => void joinHearing()
+			}
+		}
+	} else {
+		if (hearingStatus === "scheduled") {
+			statusHint = "Waiting for the ENA to start this hearing."
+			primaryCta = "Waiting for ENA"
+			primaryDisabled = true
+		} else if (hearingStatus === "in_session") {
+			if (verificationBlockedReason) {
+				statusHint = verificationBlockedReason
+				primaryCta = "Join hearing"
+				primaryDisabled = true
+			} else {
+				primaryCta = busy ? "Joining..." : "Join hearing"
+				primaryDisabled = busy
+				primaryAction = () => void joinHearing()
+			}
+		}
+	}
+
+	const adminBackHref = isEnaParticipant
+		? (`/admin/commission-applications/${hearing?.applicationId ?? ""}` as Route)
+		: ("/dashboard" as Route)
 
 	if (hearingStatus === "ended") {
 		return (
@@ -223,19 +346,26 @@ export function CommissionHearingLobbyContent({
 		<div className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6">
 			<div>
 				<Link
-					href={"/dashboard" as Route}
+					href={isEnaParticipant ? adminBackHref : ("/dashboard" as Route)}
 					className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "-ms-2 mb-2")}
 				>
-					← Dashboard
+					{isEnaParticipant ? "← Commission application" : "← Dashboard"}
 				</Link>
 				<div className="flex flex-wrap items-center gap-3">
 					<h1 className="text-lg font-semibold tracking-tight">Commission hearing lobby</h1>
 					<Badge variant={hearingStatus === "in_session" ? "default" : "secondary"}>
 						{(hearingStatus ?? "pending").replace("_", " ")}
 					</Badge>
+					{isEnaParticipant ? (
+						<Badge variant={hearingFeePaid ? "default" : "outline"}>
+							{hearingFeePaid ? "Fee paid" : "Fee unpaid"}
+						</Badge>
+					) : null}
 				</div>
 				<p className="text-muted-foreground text-sm">
-					Join the ENA-controlled summary hearing for this commission application.
+					{isEnaParticipant
+						? "Start the summary hearing after the applicant pays, then join the meeting room."
+						: "Pay the hearing fee, complete checks, then join after the ENA starts the session."}
 				</p>
 			</div>
 
@@ -265,6 +395,14 @@ export function CommissionHearingLobbyContent({
 							{checkResult?.kind === "ok" ? checkResult.displayName : session.user.name}
 						</span>
 					</div>
+					{isEnaParticipant ? (
+						<div className="flex justify-between gap-4">
+							<span className="text-muted-foreground">Hearing fee</span>
+							<span className="text-end font-medium">
+								{hearingFeePaid ? "Paid" : "Awaiting applicant payment"}
+							</span>
+						</div>
+					) : null}
 					{hearing?.instructions?.trim() ? (
 						<p className="bg-muted/45 rounded-md p-3 text-sm leading-relaxed">
 							{hearing.instructions.trim()}
@@ -277,30 +415,30 @@ export function CommissionHearingLobbyContent({
 			{error ? <p className="text-destructive text-sm">{error}</p> : null}
 
 			{isApplicantParticipant ? (
-				<CommissionHearingPaymentPanel
-					hearingRoomId={hearingRoomId}
-					hearingStatus={hearingStatus}
-				/>
+				<CommissionHearingPaymentPanel hearingRoomId={hearingRoomId} />
 			) : null}
 
 			{verificationAppointmentId ? (
 				<>
-					<LobbyHypervergeLivenessCheck
-						appointmentId={verificationAppointmentId}
-						returnShell={isApplicantParticipant ? "site" : "admin"}
-						returnPath={`/commission-hearings/${hearingRoomId}/lobby${
-							inviteToken
-								? `?invite=${encodeURIComponent(inviteToken)}`
-								: oppositionToken
-									? `?oppositionToken=${encodeURIComponent(oppositionToken)}`
-									: ""
-						}`}
-						onVerifiedChange={setIdentityOk}
-					/>
+					{identityRequired ? (
+						<LobbyHypervergeLivenessCheck
+							appointmentId={verificationAppointmentId}
+							returnShell={isApplicantParticipant ? "site" : "admin"}
+							returnPath={`/commission-hearings/${hearingRoomId}/lobby${
+								inviteToken
+									? `?invite=${encodeURIComponent(inviteToken)}`
+									: oppositionToken
+										? `?oppositionToken=${encodeURIComponent(oppositionToken)}`
+										: ""
+							}`}
+							onVerifiedChange={setIdentityOk}
+						/>
+					) : null}
 					<LobbyLocationBlocker
 						appointmentId={verificationAppointmentId}
 						role={isApplicantParticipant ? "enp" : oppositionToken ? "client" : "admin"}
-						livenessVerified={identityOk}
+						livenessVerified={identityGateOk}
+						requiresPriorLiveness={identityRequired}
 						onVerifiedChange={setGeoOk}
 					/>
 				</>
@@ -310,20 +448,22 @@ export function CommissionHearingLobbyContent({
 				</p>
 			)}
 
-			{joinBlockedReason ? (
+			{statusHint ? (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-snug">
-					{joinBlockedReason}
+					{statusHint}
 				</p>
 			) : null}
 
 			<div className="flex flex-wrap gap-3">
-				<Button
-					type="button"
-					disabled={busy || Boolean(joinBlockedReason)}
-					onClick={() => void joinHearing()}
-				>
-					{cta}
-				</Button>
+				{primaryCta ? (
+					<Button
+						type="button"
+						disabled={primaryDisabled || !primaryAction}
+						onClick={() => primaryAction?.()}
+					>
+						{primaryCta}
+					</Button>
+				) : null}
 				<Button type="button" variant="outline" onClick={() => void hearingQ.refetch()}>
 					Refresh status
 				</Button>

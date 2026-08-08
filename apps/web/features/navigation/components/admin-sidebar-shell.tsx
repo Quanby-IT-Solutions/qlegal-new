@@ -169,13 +169,24 @@ function AdminNavLink({
 	)
 }
 
-function AdminSidebarNav({ role }: { role: SiteRole | null }) {
+function AdminSidebarNav({
+	role,
+	commissionApplicationsEnabled,
+}: {
+	role: SiteRole | null
+	commissionApplicationsEnabled: boolean
+}) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
-	const navItemsByHref = React.useMemo(
-		() => new Map(sidebarNavItemsForRole(role).map(item => [item.href, item])),
-		[role]
-	)
+	const navItemsByHref = React.useMemo(() => {
+		const items = sidebarNavItemsForRole(role).filter(item => {
+			if (item.href === "/admin/commission-applications") {
+				return commissionApplicationsEnabled
+			}
+			return true
+		})
+		return new Map(items.map(item => [item.href, item]))
+	}, [role, commissionApplicationsEnabled])
 
 	const closeMobile = React.useCallback(() => {
 		if (isMobile) setOpenMobile(false)
@@ -296,7 +307,12 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
-						<AdminSidebarNav role={role} />
+						<AdminSidebarNav
+							role={role}
+							commissionApplicationsEnabled={
+								profile?.commissionApplicationsModuleEnabled === true
+							}
+						/>
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">
