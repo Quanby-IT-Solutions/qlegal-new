@@ -6,12 +6,21 @@ import { motion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
 
-export function Conversation({ children }: { children: React.ReactNode }) {
+export function Conversation({
+	children,
+	scrollDep = 0,
+}: {
+	children: React.ReactNode
+	/** Only auto-scrolls when this changes and is > 0 — keeps the initial empty state showing from the top instead of jumping past the greeting. */
+	scrollDep?: number
+}) {
 	const endRef = useRef<HTMLDivElement>(null)
 
 	useEffect(() => {
-		endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
-	})
+		if (scrollDep > 0) {
+			endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+		}
+	}, [scrollDep])
 
 	return (
 		<div

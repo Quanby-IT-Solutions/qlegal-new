@@ -9,6 +9,7 @@ export const CHATBOT_SCOPE_SECTIONS = [
 	"contact",
 	"enp-commission",
 	"partners",
+	"about",
 ] as const
 
 export const ChatbotSectionSchema = z.enum(CHATBOT_SCOPE_SECTIONS)

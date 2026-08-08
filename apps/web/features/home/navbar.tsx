@@ -31,7 +31,6 @@ export const defaultNavItems: NavbarItem[] = [
 	{ label: "How it works", href: "#how-it-works" },
 	{ label: "Solutions", href: "#solutions" },
 	{ label: "Pricing", href: "#get-started" },
-	{ label: "About", href: "#about" },
 	{ label: "Contact", href: "#contact" },
 ]
 

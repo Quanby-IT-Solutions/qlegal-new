@@ -31,11 +31,8 @@ type ChatMessage = {
 
 const SUGGESTED_QUESTIONS = [
 	"What is QLegal used for?",
-	"Who can use QLegal?",
-	"Do I need an account to start?",
 	"Is creating an account free?",
 	"How much does a notarization cost?",
-	"Is a document notarized through QLegal legally valid?",
 ]
 
 function newId() {
@@ -202,7 +199,7 @@ export function ChatbotWidget() {
 							</div>
 						</div>
 
-						<Conversation>
+						<Conversation scrollDep={messages.length + (pending ? 1 : 0)}>
 							{messages.length === 0 ? (
 								<div className="bg-primary/5 border-primary/10 relative mt-2 ml-1 rounded-2xl border px-4 py-3 text-base leading-relaxed">
 									{/* <span className="bg-primary/5 border-primary/10 absolute -top-1.5 left-6 size-3 rotate-45 border-t border-l" /> */}

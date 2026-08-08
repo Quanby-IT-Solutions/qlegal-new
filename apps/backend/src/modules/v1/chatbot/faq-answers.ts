@@ -53,7 +53,8 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "Where do clients access completed documents?",
-		answer: "Completed files are available from the client workspace after the signing and notarization workflow is finished.",
+		answer:
+			"Completed files are available from the client workspace after the signing and notarization workflow is finished.",
 	},
 	{
 		question: "What can an Electronic Notary Public manage in QLegal?",
@@ -82,7 +83,8 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "What happens if a principal misses a required field?",
-		answer: "The signing workflow tracks assigned fields so incomplete principal actions can be identified before the session is completed.",
+		answer:
+			"The signing workflow tracks assigned fields so incomplete principal actions can be identified before the session is completed.",
 	},
 	{
 		question: "Can witnesses be included in a notarization workflow?",
@@ -91,11 +93,13 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "Do witnesses need separate signing fields?",
-		answer: "Witness fields can be assigned separately so the system can distinguish witness signatures from principal and notary actions.",
+		answer:
+			"Witness fields can be assigned separately so the system can distinguish witness signatures from principal and notary actions.",
 	},
 	{
 		question: "Can witnesses join the same session?",
-		answer: "Witnesses can be included in the notarization flow and guided through the actions required for their role.",
+		answer:
+			"Witnesses can be included in the notarization flow and guided through the actions required for their role.",
 	},
 	{
 		question: "What is the Electronic Notarial Book used for?",
@@ -104,11 +108,13 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "Who can inspect ENB records?",
-		answer: "Access is role-aware. ENPs and authorized compliance users can review the records they are permitted to inspect.",
+		answer:
+			"Access is role-aware. ENPs and authorized compliance users can review the records they are permitted to inspect.",
 	},
 	{
 		question: "Does the ENB connect to appointments?",
-		answer: "Yes. ENB records can be associated with notarization sessions, documents, participants, and register details from the workflow.",
+		answer:
+			"Yes. ENB records can be associated with notarization sessions, documents, participants, and register details from the workflow.",
 	},
 	{
 		question: "Is the platform designed around Supreme Court eNotary rules?",
@@ -117,11 +123,13 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "Does QLegal replace legal judgment?",
-		answer: "No. QLegal organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
+		answer:
+			"No. QLegal organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
 	},
 	{
 		question: "Can commission information be verified?",
-		answer: "Public verification pages can expose supported commission or document verification details without requiring access to internal dashboards.",
+		answer:
+			"Public verification pages can expose supported commission or document verification details without requiring access to internal dashboards.",
 	},
 	{
 		question: "How does QLegal protect notarization evidence?",
@@ -135,7 +143,8 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "Is session evidence retained?",
-		answer: "The platform is designed to keep notarization evidence such as records, signing activity, and recordings available for authorized review.",
+		answer:
+			"The platform is designed to keep notarization evidence such as records, signing activity, and recordings available for authorized review.",
 	},
 	{
 		question: "Which tools are available inside the platform?",
@@ -144,25 +153,29 @@ export const FAQ_ENTRIES: FaqEntry[] = [
 	},
 	{
 		question: "Can users verify completed documents?",
-		answer: "Yes. Public verification pages allow users to check notarized documents or ENP commission information without entering an internal dashboard.",
+		answer:
+			"Yes. Public verification pages allow users to check notarized documents or ENP commission information without entering an internal dashboard.",
 	},
 	{
 		question: "What is QuickSign for?",
-		answer: "QuickSign helps ENPs and participants move approved documents through signer assignment, field placement, signing, and completion.",
+		answer:
+			"QuickSign helps ENPs and participants move approved documents through signer assignment, field placement, signing, and completion.",
 	},
 ]
 
 /**
- * Mirror of apps/web/features/home/contact.tsx. Kept separate from FAQ_ENTRIES
- * (which mirrors the visible FAQ accordion) since these aren't shown as FAQ
- * items on the page — they're canned answers for common contact questions so
- * they resolve instantly instead of depending on retrieval + the LLM.
+ * Mirror of the office/contact data in apps/web/features/home/footer.tsx
+ * (contact.tsx was removed — the footer now owns this content and the
+ * "#contact" anchor). Kept separate from FAQ_ENTRIES (which mirrors the
+ * visible FAQ accordion) since these aren't shown as FAQ items on the page —
+ * they're canned answers for common contact questions so they resolve
+ * instantly instead of depending on retrieval + the LLM.
  */
 export const CONTACT_QUICK_ANSWERS: FaqEntry[] = [
 	{
 		question: "How do I contact QLegal?",
 		answer:
-			"Email inquiries@quanbyit.com for demos, support, and partnerships, or visit one of our offices in Metro Manila, Quezon City, Legazpi, or Las Vegas, USA.",
+			"Email inquiries@quanbyit.com for demos, support, and partnerships, or visit one of our offices in Metro Manila, Quezon City, or Legazpi (DOSC or Cabangan).",
 	},
 	{
 		question: "What is your email address?",
@@ -171,7 +184,7 @@ export const CONTACT_QUICK_ANSWERS: FaqEntry[] = [
 	{
 		question: "Where are your offices located?",
 		answer:
-			"QLegal (Quanby Solutions Inc.) has offices in Metro Manila, Quezon City, and Legazpi in the Philippines, plus Las Vegas, USA.",
+			"QLegal (Quanby Solutions Inc.) has offices in Metro Manila, Quezon City, and two locations in Legazpi (DOSC and Cabangan), all in the Philippines.",
 	},
 	{
 		question: "Do you have an office in Metro Manila?",
@@ -184,17 +197,78 @@ export const CONTACT_QUICK_ANSWERS: FaqEntry[] = [
 			"Yes — Karlmed Bldg GF, 46 Sct. Madriñan St, Diliman, Quezon City, 1103 Metro Manila, Philippines. Phone: +63 917 178 1391.",
 	},
 	{
-		question: "Do you have an office in Legazpi?",
-		answer: "Yes — 4F DOSC Bldg, Landco Kapantawan, Legazpi City, 4500 Albay, Philippines. Phone: +63 52 201 1127.",
+		question: "Do you have an office in Legazpi, DOSC?",
+		answer:
+			"Yes — 4F DOSC Bldg, Landco Kapantawan, Legazpi City, 4500 Albay, Philippines. Phone: +63 52 201 1127.",
 	},
 	{
-		question: "Do you have an office in the United States?",
-		answer: "Yes — 732 S 6th St. Ste R, Las Vegas, NV 89101, USA. Phone: +1 775 242 4442.",
+		question: "Do you have an office in Legazpi, Cabangan?",
+		answer: "Yes — 3rd Floor Jonil's Bldg., Cabangan East, Legazpi City. Phone: +63 981 101 3843.",
 	},
 	{
 		question: "Are you on social media?",
 		answer:
 			"Yes — YouTube (@QuanbySolutions), Facebook (Quanby Solutions Inc. and Quanby Legal), and LinkedIn (Quanby Solutions Inc.).",
+	},
+]
+
+/**
+ * Short identity answers for "what is QLegal" style questions — mirrors the
+ * hero.tsx tagline, kept short on purpose rather than pulling in longer
+ * descriptive copy.
+ */
+export const ABOUT_QUICK_ANSWERS: FaqEntry[] = [
+	{
+		question: "What is QLegal?",
+		answer: "24/7 Electronic Notarization — Anywhere in the Philippines",
+	},
+	{
+		question: "What is Quanby Legal?",
+		answer: "24/7 Electronic Notarization — Anywhere in the Philippines",
+	},
+	{
+		question: "Is QLegal a platform?",
+		answer:
+			"No — QLegal (Quanby Legal) is an Electronic Notarization Facility (ENF), not a platform. It's Supreme Court–accredited and supports electronic notarization workflows — client intake, document review, appointments, and signing sessions — available 24/7, anywhere in the Philippines.",
+	},
+	{
+		question: "Is Quanby Legal a platform?",
+		answer:
+			"No — QLegal (Quanby Legal) is an Electronic Notarization Facility (ENF), not a platform. It's Supreme Court–accredited and supports electronic notarization workflows — client intake, document review, appointments, and signing sessions — available 24/7, anywhere in the Philippines.",
+	},
+]
+
+/** The full client notarization workflow, from upload to receiving the notarized file. */
+export const HOW_IT_WORKS_QUICK_ANSWERS: FaqEntry[] = [
+	{
+		question: "How does notarization work?",
+		answer: [
+			"Here's how it works:",
+			"1. Upload your document — upload your signed or unsigned document, select In Person (IEN) or Remote (REN) Electronic Notary Public, and select the document type. Submit it and an available ENP will review it and send you a quote.",
+			"2. Review and pay — review the quotation from the ENP. Message them if you have questions. Once satisfied, accept the quotation and pay by cash or online payment options.",
+			"3. Verify and sign — once payment is confirmed, complete identity verification (eKYC and a liveness check). You'll then receive a link to sign the designated fields during your IEN or REN session. Read and agree to the document before signing.",
+			"4. Receive your notarized document — once signed and verified, the ENP completes the notarization. The notarized document syncs securely to the SC registry, and you can download it anytime from your account.",
+		].join("\n"),
+	},
+	{
+		question: "How do I upload a document for notarization?",
+		answer:
+			"Upload your signed or unsigned document, select In Person (IEN) or Remote (REN) Electronic Notary Public, and select the document type. Submit it and an available Electronic Notary Public will review the document and send you a quote.",
+	},
+	{
+		question: "How does the quote and payment process work?",
+		answer:
+			"Review the quotation from the Electronic Notary Public — message them if you have questions. Once you're satisfied, accept the quotation and pay by cash or online payment options.",
+	},
+	{
+		question: "How does identity verification work for notarization?",
+		answer:
+			"Once payment is confirmed, you complete identity verification, including eKYC and a liveness check. You'll then receive a link to sign the designated fields during your In Person (IEN) or Remote (REN) session. Read and agree to the document before signing.",
+	},
+	{
+		question: "How do I receive my notarized document?",
+		answer:
+			"After your document is signed and your identity verified, the Electronic Notary Public completes the notarization. It syncs securely to the SC registry, and you can download it anytime from your account.",
 	},
 ]
 
@@ -301,6 +375,8 @@ function keywordsOf(text: string): Set<string> {
 
 const QUICK_ANSWER_POOL: { entry: FaqEntry; section: ChatbotSection }[] = [
 	...FAQ_ENTRIES.map(entry => ({ entry, section: "faqs" as const })),
+	...ABOUT_QUICK_ANSWERS.map(entry => ({ entry, section: "about" as const })),
+	...HOW_IT_WORKS_QUICK_ANSWERS.map(entry => ({ entry, section: "how-it-works" as const })),
 	...CONTACT_QUICK_ANSWERS.map(entry => ({ entry, section: "contact" as const })),
 	...ENP_COMMISSION_QUICK_ANSWERS.map(entry => ({ entry, section: "enp-commission" as const })),
 	...PARTNER_QUICK_ANSWERS.map(entry => ({ entry, section: "partners" as const })),

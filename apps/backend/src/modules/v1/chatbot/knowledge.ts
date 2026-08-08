@@ -1,9 +1,11 @@
 import type { ChatbotSection } from "@repo/contracts"
 
 import {
+	ABOUT_QUICK_ANSWERS,
 	CONTACT_QUICK_ANSWERS,
 	ENP_COMMISSION_QUICK_ANSWERS,
 	FAQ_ENTRIES,
+	HOW_IT_WORKS_QUICK_ANSWERS,
 	PARTNER_QUICK_ANSWERS,
 } from "./faq-answers"
 
@@ -11,7 +13,7 @@ import {
  * Hand-authored mirror of the public marketing copy (landing page sections +
  * the /verify route). Kept separate from the frontend source files on purpose
  * — the backend can't import .tsx from apps/web. Update alongside
- * apps/web/features/home/{how-it-works,features,faq,contact,compliance,ens-commission-announcement,trusted-by}.tsx
+ * apps/web/features/home/{how-it-works,features,faq,footer,compliance,ens-commission-announcement,trusted-by,hero}.tsx
  * and apps/web/app/(public)/verify when that copy changes.
  */
 export type KnowledgeChunk = {
@@ -24,35 +26,37 @@ export type KnowledgeChunk = {
 export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
 	// how-it-works
 	{
-		id: "how-it-works-overview",
-		section: "how-it-works",
-		heading: "A frictionless path to a sealed document",
-		text: "QLegal's notarization workflow runs entirely in your browser, 24/7 — no office visit, no printing, no couriers.",
-	},
-	{
 		id: "how-it-works-step-1",
 		section: "how-it-works",
 		heading: "Step 1: Upload your document",
-		text: "Submit your file for review first, so the notary can check it before anything is scheduled.",
+		text: "Upload your signed or unsigned document, select In Person (IEN) or Remote (REN) Electronic Notary Public, and select the document type. Submit it and an available ENP will review it and send you a quote.",
 	},
 	{
 		id: "how-it-works-step-2",
 		section: "how-it-works",
-		heading: "Step 2: Book your appointment",
-		text: "Find an Electronic Notary Public and set the details for a remote (REN) or in-person (IEN) session.",
+		heading: "Step 2: Review and pay",
+		text: "Review the quotation from the Electronic Notary Public — message them if you have questions. Once satisfied, accept the quotation and pay by cash or online payment options.",
 	},
 	{
 		id: "how-it-works-step-3",
 		section: "how-it-works",
 		heading: "Step 3: Verify and sign",
-		text: "Complete the identity checks, then sign your assigned fields in a live notarization session.",
+		text: "Once payment is confirmed, complete identity verification (eKYC and a liveness check). You'll then receive a link to sign the designated fields during your IEN or REN session. Read and agree to the document before signing.",
 	},
 	{
 		id: "how-it-works-step-4",
 		section: "how-it-works",
-		heading: "Step 4: Get your notarized file",
-		text: "Download the sealed document from your workspace once the notarization workflow is complete.",
+		heading: "Step 4: Receive your notarized document",
+		text: "Once signed and verified, the ENP completes the notarization. The notarized document syncs securely to the SC registry, and you can download it anytime from your account.",
 	},
+	...HOW_IT_WORKS_QUICK_ANSWERS.map(
+		(entry, index): KnowledgeChunk => ({
+			id: `how-it-works-quick-${index}`,
+			section: "how-it-works",
+			heading: entry.question,
+			text: entry.answer,
+		})
+	),
 
 	// features (solutions grid)
 	{
@@ -98,6 +102,22 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
 		text: "Clients upload documents first so the notary can approve the file before anything is scheduled.",
 	},
 
+	// about
+	{
+		id: "about-overview",
+		section: "about",
+		heading: "About Quanby Legal",
+		text: "Quanby Legal is Quanby Solutions Inc.'s Electronic Notarization Facility (ENF) for the Philippines. It's built around one idea: a notarial act performed online should carry the same trust as one performed in person — verified identity, a live commissioned notary, and a sealed record that holds up under scrutiny.",
+	},
+	...ABOUT_QUICK_ANSWERS.map(
+		(entry, index): KnowledgeChunk => ({
+			id: `about-quick-${index}`,
+			section: "about",
+			heading: entry.question,
+			text: entry.answer,
+		})
+	),
+
 	// verify
 	{
 		id: "verify-overview",
@@ -125,7 +145,7 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
 		id: "contact-offices",
 		section: "contact",
 		heading: "Office locations",
-		text: "QLegal (Quanby Solutions Inc.) has offices in Metro Manila (+63 917 178 1290), Quezon City (+63 917 178 1391), Legazpi (+63 52 201 1127), and Las Vegas, USA (+1 775 242 4442).",
+		text: "QLegal (Quanby Solutions Inc.) has offices in Metro Manila (+63 917 178 1290), Quezon City (+63 917 178 1391), Legazpi, DOSC (+63 52 201 1127), and Legazpi, Cabangan (+63 981 101 3843).",
 	},
 	{
 		id: "contact-social",
