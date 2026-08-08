@@ -58,6 +58,14 @@ describe("commission-applications-module", () => {
 		await expect(isCommissionApplicationsModuleEnabled()).resolves.toBe(false)
 	})
 
+	it("isCommissionApplicationsModuleEnabled returns false when table is missing", async () => {
+		const limit = jest.fn().mockRejectedValue(new Error('relation "platform_module_flags" does not exist'))
+		const where = jest.fn().mockReturnValue({ limit })
+		const from = jest.fn().mockReturnValue({ where })
+		;(db.select as jest.Mock).mockReturnValue({ from })
+		await expect(isCommissionApplicationsModuleEnabled()).resolves.toBe(false)
+	})
+
 	it("assertCommissionApplicationsModuleEnabled throws when disabled", async () => {
 		mockEnabledRow(false)
 		await expect(assertCommissionApplicationsModuleEnabled()).rejects.toMatchObject({

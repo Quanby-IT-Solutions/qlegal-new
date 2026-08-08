@@ -9,14 +9,30 @@ export const PLATFORM_MODULE_FLAGS_ROW_ID = "singleton"
 export const COMMISSION_APPLICATIONS_MODULE_DISABLED_MESSAGE =
 	"The Commission Applications module is currently disabled."
 
+function isMissingRelationError(error: unknown): boolean {
+	const msg = error instanceof Error ? error.message : String(error)
+	return (
+		msg.includes("platform_module_flags") ||
+		msg.includes("does not exist") ||
+		// Postgres undefined_table
+		msg.includes("42P01")
+	)
+}
+
 /** True when super_admin has enabled commission apply / hearing / accreditation gates. */
 export async function isCommissionApplicationsModuleEnabled(): Promise<boolean> {
-	const [row] = await db
-		.select({ enabled: platformModuleFlags.commissionApplicationsEnabled })
-		.from(platformModuleFlags)
-		.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
-		.limit(1)
-	return row?.enabled ?? false
+	try {
+		const [row] = await db
+			.select({ enabled: platformModuleFlags.commissionApplicationsEnabled })
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return row?.enabled ?? false
+	} catch (error) {
+		// Staging/prod may deploy app code before migrations; never take down profile/me.
+		if (isMissingRelationError(error)) return false
+		throw error
+	}
 }
 
 /**
