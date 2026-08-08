@@ -173,7 +173,7 @@ export function SendReviewQuoteDialog({
 			<DialogContent className="flex max-h-[90vh] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 					<DialogHeader className="space-y-2 pb-1 text-left">
-						<DialogTitle className="text-lg">Send review quote</DialogTitle>
+						<DialogTitle className="text-lg">Send quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
 							Validate the document and set per-document fees. When the client pays, the{" "}
 							{isRen ? "meeting" : "visit"} is created immediately — no timeslot selection.
