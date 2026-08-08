@@ -193,6 +193,7 @@ export const salesLeads = createTable("sales_leads", t => ({
 		.text("help_topic")
 		.notNull()
 		.$type<"demo" | "enterprise" | "integration" | "partnership" | "other">(),
+	helpDetails: t.text("help_details"),
 	status: t
 		.text("status")
 		.notNull()

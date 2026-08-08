@@ -1121,6 +1121,7 @@ export class AdminService {
 			email: row.email,
 			phone: row.phone,
 			helpTopic: row.helpTopic,
+			helpDetails: row.helpDetails,
 			status: row.status,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
@@ -1148,7 +1149,8 @@ export class AdminService {
 					ilike(salesLeads.companyName, like),
 					ilike(salesLeads.email, like),
 					ilike(salesLeads.title, like),
-					ilike(salesLeads.phone, like)
+					ilike(salesLeads.phone, like),
+					ilike(salesLeads.helpDetails, like)
 				)!
 			)
 		}

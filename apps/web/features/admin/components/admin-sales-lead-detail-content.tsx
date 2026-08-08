@@ -147,6 +147,17 @@ export function AdminSalesLeadDetailContent({ leadId }: AdminSalesLeadDetailCont
 							<p className="text-sm">{new Date(lead.createdAt).toLocaleString()}</p>
 						</div>
 					</div>
+					{lead.helpDetails?.trim() ? (
+						<>
+							<Separator />
+							<div>
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									How they can be helped
+								</p>
+								<p className="mt-1 text-sm whitespace-pre-wrap">{lead.helpDetails}</p>
+							</div>
+						</>
+					) : null}
 					<Separator />
 					<div className="grid gap-3 sm:grid-cols-2">
 						<div>

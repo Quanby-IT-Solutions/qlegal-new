@@ -27,6 +27,7 @@ const baseSalesLeadSchema = z.object({
 	email: z.string().email("Please enter a valid email"),
 	phone: z.string().max(50).nullable(),
 	helpTopic: SalesLeadHelpTopicSchema,
+	helpDetails: z.string().max(2000).nullable(),
 	status: SalesLeadStatusSchema.default("new"),
 	createdAt: z
 		.union([z.date(), z.string()])
@@ -49,9 +50,20 @@ export const CreateSalesLeadSchema = SalesLeadSchema.pick({
 	title: true,
 	email: true,
 	helpTopic: true,
-}).extend({
-	phone: z.string().max(50).optional().default(""),
 })
+	.extend({
+		phone: z.string().max(50).optional().default(""),
+		helpDetails: z.string().max(2000).optional().default(""),
+	})
+	.superRefine((data, ctx) => {
+		if (data.helpTopic === "other" && !data.helpDetails.trim()) {
+			ctx.addIssue({
+				code: "custom",
+				message: "Please tell us how we can help",
+				path: ["helpDetails"],
+			})
+		}
+	})
 
 export type SalesLead = z.infer<typeof SalesLeadSchema>
 export type CreateSalesLeadInput = z.infer<typeof CreateSalesLeadSchema>

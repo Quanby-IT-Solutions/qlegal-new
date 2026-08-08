@@ -204,7 +204,14 @@ export function AdminSalesLeadsContent() {
 											<p className="text-muted-foreground truncate text-xs">{lead.title}</p>
 										</TableCell>
 										<TableCell>
-											<Badge variant="secondary">{helpTopicLabel(lead.helpTopic)}</Badge>
+											<div className="max-w-[14rem]">
+												<Badge variant="secondary">{helpTopicLabel(lead.helpTopic)}</Badge>
+												{lead.helpDetails?.trim() ? (
+													<p className="text-muted-foreground mt-1 line-clamp-2 text-xs">
+														{lead.helpDetails}
+													</p>
+												) : null}
+											</div>
 										</TableCell>
 										<TableCell>
 											<Badge variant={statusBadgeVariant(lead.status)}>

@@ -11,6 +11,7 @@ type CreateSalesLeadInput = V1Inputs["salesLead"]["submit"]
 export class SalesLeadsService {
 	async submit({ payload }: { payload: CreateSalesLeadInput }) {
 		const phone = payload.phone?.trim() || null
+		const helpDetails = payload.helpDetails?.trim() || null
 
 		const [lead] = await db
 			.insert(salesLeads)
@@ -22,6 +23,7 @@ export class SalesLeadsService {
 				email: payload.email.trim().toLowerCase(),
 				phone,
 				helpTopic: payload.helpTopic,
+				helpDetails,
 			})
 			.returning()
 

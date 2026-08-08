@@ -340,6 +340,7 @@ export const AdminSalesLeadSchema = z.object({
 	email: z.string().email(),
 	phone: z.string().nullable(),
 	helpTopic: SalesLeadHelpTopicSchema,
+	helpDetails: z.string().nullable(),
 	status: SalesLeadStatusSchema,
 	createdAt: z.string(),
 	updatedAt: z.string(),

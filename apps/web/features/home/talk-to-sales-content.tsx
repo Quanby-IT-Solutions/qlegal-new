@@ -29,6 +29,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
@@ -81,6 +82,7 @@ interface SalesLeadSubmitInput {
 	email: string
 	phone?: string
 	helpTopic: SalesLeadHelpTopic
+	helpDetails?: string
 }
 
 interface SalesLeadApiClient {
@@ -125,6 +127,7 @@ export function TalkToSalesContent() {
 			email: "",
 			phone: "",
 			helpTopic: "",
+			helpDetails: "",
 		},
 		validators: {
 			onSubmit: TalkToSalesSchema,
@@ -146,6 +149,7 @@ export function TalkToSalesContent() {
 					email: value.email.trim(),
 					phone: value.phone.trim(),
 					helpTopic,
+					helpDetails: value.helpDetails.trim(),
 				})
 				setSubmitted(true)
 				form.reset()
@@ -463,6 +467,46 @@ export function TalkToSalesContent() {
 												)
 											}}
 										/>
+
+										<form.Subscribe selector={state => state.values.helpTopic}>
+											{helpTopic => (
+												<form.Field
+													name="helpDetails"
+													children={field => {
+														const isInvalid =
+															field.state.meta.isTouched && !field.state.meta.isValid
+														const isRequired = helpTopic === "other"
+														return (
+															<Field data-invalid={isInvalid} className="gap-1.5">
+																<FieldLabel
+																	htmlFor={field.name}
+																	className="text-xs font-semibold"
+																>
+																	{isRequired
+																		? "Tell us how we can help*"
+																		: "Tell us more (optional)"}
+																</FieldLabel>
+																<Textarea
+																	id={field.name}
+																	name={field.name}
+																	value={field.state.value}
+																	onBlur={field.handleBlur}
+																	onChange={e => field.handleChange(e.target.value)}
+																	aria-invalid={isInvalid}
+																	disabled={isSubmitting}
+																	placeholder="Describe your needs, timeline, or any questions…"
+																	rows={4}
+																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+																/>
+																{isInvalid ? (
+																	<FieldError errors={field.state.meta.errors} />
+																) : null}
+															</Field>
+														)
+													}}
+												/>
+											)}
+										</form.Subscribe>
 
 										<FieldDescription className="text-muted-foreground text-[11px] leading-relaxed dark:text-white/45">
 											By submitting this form you agree to our{" "}
