@@ -267,6 +267,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		/**
+		 * OAuth/state failures (e.g. `state_mismatch`) redirect here instead of
+		 * Better Auth's default HTML error page at `/api/v1/auth/error`.
+		 */
+		onAPIError: {
+			errorURL: baseURL ? `${baseURL.replace(/\/$/, "")}/oauth/error` : "/oauth/error",
+		},
 		session: {
 			/** Total session lifetime; extended on use after `updateAge`. */
 			expiresIn: 60 * 60 * 24 * 7,
