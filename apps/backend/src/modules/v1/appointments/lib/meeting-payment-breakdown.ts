@@ -43,14 +43,13 @@ export function computeMeetingPaymentBreakdown(
 	}
 }
 
-/** Online tokens path: notarial + platform fee + VAT — no AltPayNet MDR. */
+/** Online tokens path: notarial + VAT only — no platform convenience fee or AltPayNet MDR. */
 export function computeTokensMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))
-	const convenienceFeePhp = feeFromBps(notarial, env.MEETING_CONVENIENCE_FEE_BPS)
-	const preProcessing = notarial + convenienceFeePhp
+	const convenienceFeePhp = 0
 	const processingFeePhp = 0
-	const vatPhp = feeFromBps(preProcessing, env.MEETING_VAT_BPS)
-	const totalPhp = preProcessing + vatPhp
+	const vatPhp = feeFromBps(notarial, env.MEETING_VAT_BPS)
+	const totalPhp = notarial + vatPhp
 
 	return {
 		notarialFeePhp: notarial,

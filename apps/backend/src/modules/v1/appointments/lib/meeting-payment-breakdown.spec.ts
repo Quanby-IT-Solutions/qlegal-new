@@ -2,6 +2,7 @@ import { formatAltPayNetMdrHint, resolveAltPayNetMdr } from "./altpaynet-mdr"
 import {
 	computeCashMeetingPaymentBreakdown,
 	computeMeetingPaymentBreakdown,
+	computeTokensMeetingPaymentBreakdown,
 } from "./meeting-payment-breakdown"
 
 jest.mock("@/config/env.config", () => ({
@@ -98,5 +99,17 @@ describe("computeCashMeetingPaymentBreakdown", () => {
 			totalPhp: 100,
 			processingFeeLabel: "Cash",
 		})
+	})
+})
+
+describe("computeTokensMeetingPaymentBreakdown", () => {
+	it("skips convenience fee and applies VAT on the notarial fee only", () => {
+		const breakdown = computeTokensMeetingPaymentBreakdown(60)
+		expect(breakdown.notarialFeePhp).toBe(60)
+		expect(breakdown.convenienceFeePhp).toBe(0)
+		expect(breakdown.processingFeePhp).toBe(0)
+		expect(breakdown.vatPhp).toBe(7)
+		expect(breakdown.totalPhp).toBe(67)
+		expect(breakdown.processingFeeLabel).toBe("Tokens")
 	})
 })

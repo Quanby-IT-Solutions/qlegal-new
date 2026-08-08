@@ -5,7 +5,7 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { DocumentReviewRequest } from "@repo/contracts"
+import { TOKEN_PHP_PER_TOKEN, type DocumentReviewRequest } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -23,6 +23,10 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
+import {
+	formatTokensLabel,
+	tokensRequiredFromPhp,
+} from "@/features/tokens/lib/token-display"
 
 import {
 	useSendDocumentReviewQuoteMutation,
@@ -37,7 +41,8 @@ interface QuoteLineDraft {
 	fileObjectId: string
 	label: string
 	notarizationType: NotarizationType
-	feePhp: string
+	/** Whole-token fee entered by the ENP (converted to PHP on submit). */
+	feeTokens: string
 	enpDocumentTypeId: string
 }
 
@@ -80,7 +85,7 @@ export function SendReviewQuoteDialog({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
 				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
-				feePhp: defaultType ? String(defaultType.pricePhp) : "",
+				feeTokens: defaultType ? String(tokensRequiredFromPhp(defaultType.pricePhp)) : "",
 				enpDocumentTypeId: defaultType?.id ?? "",
 			}))
 		)
@@ -121,15 +126,15 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const fee = Number.parseInt(line.feePhp, 10)
-			if (!Number.isFinite(fee) || fee <= 0) {
-				toast.error(`Enter a valid fee for ${line.label}`)
+			const tokens = Number.parseInt(line.feeTokens, 10)
+			if (!Number.isFinite(tokens) || tokens <= 0) {
+				toast.error(`Enter a valid token fee for ${line.label}`)
 				return
 			}
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
-				feePhp: fee,
+				feePhp: tokens * TOKEN_PHP_PER_TOKEN,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -157,9 +162,9 @@ export function SendReviewQuoteDialog({
 		)
 	}
 
-	const totalPhp = lines.reduce((sum, line) => {
-		const fee = Number.parseInt(line.feePhp, 10)
-		return sum + (Number.isFinite(fee) && fee > 0 ? fee : 0)
+	const totalTokens = lines.reduce((sum, line) => {
+		const tokens = Number.parseInt(line.feeTokens, 10)
+		return sum + (Number.isFinite(tokens) && tokens > 0 ? tokens : 0)
 	}, 0)
 
 	const isRen = request?.sessionMode === "remote"
@@ -303,15 +308,17 @@ export function SendReviewQuoteDialog({
 														</Select>
 													</div>
 													<div className="space-y-2">
-														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>Fee (PHP)</Label>
+														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>Fee (tokens)</Label>
 														<Input
 															id={`rq-fee-${line.fileObjectId}`}
 															type="number"
 															min={1}
+															step={1}
 															className="w-full"
-															value={line.feePhp}
+															placeholder="e.g. 50"
+															value={line.feeTokens}
 															onChange={e =>
-																patchLine(line.fileObjectId, { feePhp: e.target.value })
+																patchLine(line.fileObjectId, { feeTokens: e.target.value })
 															}
 														/>
 													</div>
@@ -324,7 +331,11 @@ export function SendReviewQuoteDialog({
 																	const t = bookedTypes.find(bt => bt.id === v)
 																	patchLine(line.fileObjectId, {
 																		enpDocumentTypeId: v ?? "",
-																		...(t ? { feePhp: String(t.pricePhp) } : {}),
+																		...(t
+																			? {
+																					feeTokens: String(tokensRequiredFromPhp(t.pricePhp)),
+																				}
+																			: {}),
 																	})
 																}}
 															>
@@ -335,7 +346,8 @@ export function SendReviewQuoteDialog({
 																<SelectContent>
 																	{bookedTypes.map(t => (
 																		<SelectItem key={t.id} value={t.id}>
-																			{t.name} · ₱{t.pricePhp.toLocaleString("en-PH")}
+																			{t.name} ·{" "}
+																			{formatTokensLabel(tokensRequiredFromPhp(t.pricePhp))}
 																		</SelectItem>
 																	))}
 																</SelectContent>
@@ -367,9 +379,8 @@ export function SendReviewQuoteDialog({
 				<div className="bg-background flex shrink-0 flex-col gap-4 border-t px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
 					<p className="text-muted-foreground text-sm leading-none">
 						Total quoted{" "}
-						<span className="text-foreground inline-flex items-baseline gap-1 text-base font-semibold tabular-nums">
-							<span>₱</span>
-							<span>{totalPhp.toLocaleString("en-PH")}</span>
+						<span className="text-foreground text-base font-semibold tabular-nums">
+							{formatTokensLabel(totalTokens)}
 						</span>
 					</p>
 					<div className="flex shrink-0 flex-row justify-end gap-2">

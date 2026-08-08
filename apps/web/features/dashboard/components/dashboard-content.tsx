@@ -512,7 +512,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 
 			<ClientTokenBalanceBanner role={profile.role} />
 
-			{latestCommissionHearing?.scheduledAt ? (
+			{profile.commissionApplicationsModuleEnabled && latestCommissionHearing?.scheduledAt ? (
 				<CommissionSummaryHearingNotice hearing={latestCommissionHearing} />
 			) : null}
 
@@ -563,7 +563,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			{/* ENP profile completeness reminder for Supreme Court sync */}
 			<EnpProfileReminder profile={profile} />
 
-			{certified ? (
+			{certified && profile.commissionApplicationsModuleEnabled ? (
 				<Card className="border-border shadow-sm">
 					<CardHeader className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
 						<div className="space-y-1">
