@@ -37,19 +37,30 @@ export function FinalCTA({
 					transition={{ duration: 0.5 }}
 				>
 					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">
-						Ready to notarize your first document?
+						Protect your documents with Quanby Legal
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						Create an account and notarize online 24/7 with Supreme Court–aligned workflows.
+						Verify identity, notarize online, and start a trusted workflow in minutes.
 					</p>
 
-					<div className="mt-8 flex justify-center">
+					<div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
 						<Link
 							href={(isLoggedIn ? homeHref : "/register") as Route}
 							className={cn(buttonVariants({ size: "lg" }), "h-12 px-7 text-base")}
 						>
-							{isLoggedIn ? "Go to dashboard" : "Create your free account"}
+							{isLoggedIn ? "Go to dashboard" : "Notarize now"}
 						</Link>
+						{!isLoggedIn ? (
+							<a
+								href="/talk-to-sales"
+								className={cn(
+									buttonVariants({ variant: "outline", size: "lg" }),
+									"h-12 px-7 text-base"
+								)}
+							>
+								Talk to sales
+							</a>
+						) : null}
 					</div>
 
 					{!isLoggedIn ? (

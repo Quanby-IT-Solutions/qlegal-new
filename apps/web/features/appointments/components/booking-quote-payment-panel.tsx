@@ -7,18 +7,17 @@ import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-fr
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { BookingQuotePaymentStatus } from "@repo/contracts"
-import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
+import { TOKEN_PHP_PER_TOKEN, type BookingQuotePaymentStatus } from "@repo/contracts"
 
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { useBookingQuotePaymentStatusQuery } from "@/features/appointments/api/appointments.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { useApplyTokenCreditToQuoteMutation } from "@/features/tokens/api/tokens.hooks"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 interface BookingQuotePaymentPanelProps {
 	appointmentId: string
@@ -120,9 +119,7 @@ export function BookingQuotePaymentPanel({
 	}
 
 	const tokensProfileHref =
-		role === "client" || role === "enp"
-			? (profilePath(role, { focus: "tokens" }) as Route)
-			: null
+		role === "client" || role === "enp" ? (profilePath(role, { focus: "tokens" }) as Route) : null
 
 	return (
 		<div className="space-y-3">
@@ -154,9 +151,8 @@ export function BookingQuotePaymentPanel({
 						</Button>
 					) : (
 						<div className="space-y-2">
-							<p className="text-amber-800 dark:text-amber-200 text-left text-xs leading-relaxed">
-								You need{" "}
-								{(tokensRequired - tokensAvailable).toLocaleString("en-PH")} more token
+							<p className="text-left text-xs leading-relaxed text-amber-800 dark:text-amber-200">
+								You need {(tokensRequired - tokensAvailable).toLocaleString("en-PH")} more token
 								{tokensRequired - tokensAvailable === 1 ? "" : "s"} before you can confirm.
 							</p>
 							<div className="flex flex-wrap gap-2">

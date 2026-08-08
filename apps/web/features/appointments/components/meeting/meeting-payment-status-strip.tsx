@@ -51,9 +51,7 @@ export function MeetingPaymentStatusStrip({
 								the session when ready.
 							</>
 						) : (
-							<>
-								Client payment received. You can end the session when ready.
-							</>
+							<>Client payment received. You can end the session when ready.</>
 						)
 					) : tokenPaid ? (
 						<>Payment complete ({formatTokensLabel(tokensApplied)} applied).</>

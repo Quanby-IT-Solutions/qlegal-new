@@ -196,7 +196,7 @@ export class LocationVerificationService {
 				const status = error?.status ?? "UNKNOWN"
 				const message = error?.message ?? "Unable to determine country from coordinates"
 				this.log.error(
-					`GOOGLE_MAPS_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} appointmentId=${appointmentId}`
+					`GEOCODE_LOOKUP_FAILED status=${status} statusCode=${error?.statusCode ?? "n/a"} userId=${userId} appointmentId=${appointmentId}`
 				)
 
 				const result = this.buildGeocodingErrorResult({

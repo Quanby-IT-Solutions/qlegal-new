@@ -2735,9 +2735,7 @@ export const legalTemplateFields = createTable(
 		options: t.jsonb("options").$type<string[]>().default([]).notNull(),
 		defaultValue: t.text("default_value"),
 		helpText: t.text("help_text"),
-		inputMode: t
-			.text("input_mode")
-			.$type<"default" | "middle_name" | "phone_number" | null>(),
+		inputMode: t.text("input_mode").$type<"default" | "middle_name" | "phone_number" | null>(),
 		sortOrder: t.integer("sort_order").default(0).notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

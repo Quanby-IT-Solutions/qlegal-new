@@ -1,7 +1,6 @@
 import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
-import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
@@ -10,6 +9,7 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
 	"enp",
@@ -46,12 +46,20 @@ export const AdminSetEnpScCommissionStatusSchema = z.object({
 
 export const AdminDashboardStatsSchema = z.object({
 	totalUsers: z.number(),
+	/** Non-deleted accounts. */
+	activeUsers: z.number(),
 	totalEnps: z.number(),
 	totalClients: z.number(),
 	pendingVerifications: z.number(),
 	activeSubOrgs: z.number(),
 	totalPayments: z.number(),
 	revenueThisMonth: z.number(),
+	/** Sum of succeeded payment amounts (PHP, all time). */
+	revenuePaid: z.number(),
+	/** Sum of pending/processing payment amounts (PHP). */
+	revenuePending: z.number(),
+	/** Registry acts with `scStatus === sync_failed`. */
+	failedSyncs: z.number(),
 })
 
 export const AdminIdentityAuditSchema = z.object({

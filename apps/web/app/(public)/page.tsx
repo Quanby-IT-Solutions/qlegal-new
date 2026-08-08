@@ -4,7 +4,6 @@ import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Availability } from "@/features/home/availability"
-import { Compliance } from "@/features/home/compliance"
 import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
@@ -56,20 +55,21 @@ export default async function Page() {
 				homeHref={homeHref}
 			/>
 			<main id="main">
+				{/* Proof-style information order: hero → trust → outcomes → product →
+				    platform → credibility → pricing → FAQ → close → contact */}
 				<Hero
 					isLoggedIn={Boolean(user)}
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
 				/>
-				{/* Time-sensitive ENS commission notice is promoted near the top while applications
-				    are about to open, then the regular client funnel continues below. */}
+				{/* Time-sensitive ENS commission notice stays near the top while applications
+				    are about to open — Quanby-specific; Proof has no equivalent. */}
 				<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
-				<Availability />
 				<TrustedBy />
 				<Problem />
 				<HowItWorks />
 				<Features />
-				<Compliance />
+				<Availability />
 				<CTA />
 				<FAQ />
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />

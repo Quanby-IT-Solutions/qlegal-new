@@ -502,9 +502,7 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 								<span className="text-foreground font-medium">identity verification (KYC)</span> in
 								your profile.
 							</li>
-							<li>
-								Purchases credit your balance; if you have debt, purchases repay debt first.
-							</li>
+							<li>Purchases credit your balance; if you have debt, purchases repay debt first.</li>
 						</>
 					)}
 				</ul>

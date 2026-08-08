@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, or } from "drizzle-orm"
 
+import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 import {
 	appointments,
 	clientTokenLedger,
@@ -18,7 +19,6 @@ import {
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
-import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 
 import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -27,12 +27,12 @@ import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
 import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
-import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { publicAppUrl } from "@/config/env.config"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { normalizeLogicalFileKey } from "@/modules/v1/files/file-storage.adapter"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
 import {
 	buildPaymentCaptureUpdate,
@@ -215,9 +215,7 @@ export class CommissionHearingsService {
 			const stopped = await this.egress.stopRoomRecording(row.recordingEgressId)
 			const fileInfo = stopped.info.fileResults[0]
 			const rawKey = stopped.s3Key ?? fileInfo?.filename ?? ""
-			const s3Key = rawKey
-				? normalizeLogicalFileKey("qlegal-sessions", rawKey)
-				: ""
+			const s3Key = rawKey ? normalizeLogicalFileKey("qlegal-sessions", rawKey) : ""
 			if (s3Key) {
 				const [application] = await db
 					.select({ subOrgId: enpCommissionApplications.subOrgId })
@@ -545,12 +543,7 @@ export class CommissionHearingsService {
 		const active = await this.findActiveHearingPaymentIntent(row.id)
 		if (active) {
 			const synced = await this.trySyncHearingPaymentFromHitpay(active, row)
-			return this.shapeHearingPaymentStatus(
-				row.id,
-				true,
-				synced ?? active,
-				row.applicantUserId
-			)
+			return this.shapeHearingPaymentStatus(row.id, true, synced ?? active, row.applicantUserId)
 		}
 
 		return this.shapeHearingPaymentStatus(row.id, true, null, row.applicantUserId)
@@ -645,12 +638,7 @@ export class CommissionHearingsService {
 				.where(eq(paymentIntents.id, intent.id))
 				.returning()
 
-			return this.shapeHearingPaymentStatus(
-				row.id,
-				true,
-				updated ?? intent,
-				row.applicantUserId
-			)
+			return this.shapeHearingPaymentStatus(row.id, true, updated ?? intent, row.applicantUserId)
 		} catch (e) {
 			await db
 				.update(paymentIntents)

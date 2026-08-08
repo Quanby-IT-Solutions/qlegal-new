@@ -96,10 +96,7 @@ function parsePurpose(v: unknown): QlegalFilePurpose {
 	return v as QlegalFilePurpose
 }
 
-function shouldForceVideoMp4(row: {
-	purpose: string | null
-	mime: string | null
-}): boolean {
+function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null }): boolean {
 	if (row.purpose === "session_recording") return true
 	const mime = typeof row.mime === "string" ? row.mime.trim().toLowerCase() : ""
 	return mime.startsWith("video/")

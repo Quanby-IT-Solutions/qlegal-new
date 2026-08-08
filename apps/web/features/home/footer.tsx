@@ -16,17 +16,19 @@ const footerGroups = [
 	{
 		label: "Platform",
 		items: [
+			{ title: "How it works", href: "/#how-it-works" },
+			{ title: "Solutions", href: "/#solutions" },
 			{ title: "Book appointment", href: "/book-appointments" },
 			{ title: "Verify document", href: "/verify/document" },
-			{ title: "Contact us", href: "/#contact" },
 		],
 	},
 	{
-		label: "Account",
+		label: "Get started",
 		items: [
-			{ title: "Sign in", href: "/login" },
+			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
-			{ title: "Dashboard", href: "/dashboard" },
+			{ title: "Log in", href: "/login" },
+			{ title: "Contact sales", href: "/talk-to-sales" },
 		],
 	},
 	{
@@ -36,6 +38,7 @@ const footerGroups = [
 				title: "Supreme Court eNotary Rules",
 				href: "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/",
 			},
+			{ title: "FAQs", href: "/#faqs" },
 		],
 	},
 ]
@@ -47,8 +50,8 @@ export function Footer() {
 				<div className="space-y-4">
 					<Logo href={"/" as Route} text="Quanby Legal" size="default" />
 					<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-						Certified legal consultation and electronic notarization workflows for secure, compliant
-						online service.
+						Electronic notarization for the Philippines — verified identity, sealed documents, and
+						Supreme Court–aligned workflows.
 					</p>
 					<p className="text-muted-foreground text-xs">
 						&copy; {new Date().getFullYear()} Quanby Legal. All rights reserved.

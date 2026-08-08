@@ -1,7 +1,8 @@
 "use client"
 
+import type { AdminScSyncStatus } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
-import { Button } from "@/core/components/ui/button"
 import {
 	Card,
 	CardContent,
@@ -9,6 +10,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
+import { Skeleton } from "@/core/components/ui/skeleton"
 import {
 	Table,
 	TableBody,
@@ -17,94 +19,134 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { FIXTURE_SC_SYNC_EVENTS } from "@/features/admin/lib/fixtures"
+import { useAdminScSyncQuery } from "@/features/admin/api/admin.hooks"
 
-const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive"> = {
+const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
 	synced: "default",
-	pending: "secondary",
-	failed: "destructive",
-	retrying: "secondary",
+	approved: "default",
+	draft: "secondary",
+	pending_upload: "secondary",
+	uploaded: "secondary",
+	pending_review: "secondary",
+	rejected: "destructive",
+	sync_failed: "destructive",
+}
+
+function formatStatus(status: string): string {
+	return status.replaceAll("_", " ")
+}
+
+function formatDate(value: string | null): string {
+	if (!value) return "—"
+	return new Date(value).toLocaleString()
 }
 
 export function AdminScSyncContent() {
-	const failed = FIXTURE_SC_SYNC_EVENTS.filter(e => e.status === "failed").length
-	const pending = FIXTURE_SC_SYNC_EVENTS.filter(
-		e => e.status === "pending" || e.status === "retrying"
-	).length
+	const syncQ = useAdminScSyncQuery()
+	const events = (syncQ.data ?? []) as AdminScSyncStatus[]
+
+	const failed = events.filter(e => e.scStatus === "sync_failed").length
+	const pending = events.filter(e => e.scStatus !== "sync_failed").length
 
 	return (
 		<div className="space-y-6">
 			<div className="grid gap-4 sm:grid-cols-3">
-				<Card>
-					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Total Events</p>
-						<p className="text-2xl font-bold">{FIXTURE_SC_SYNC_EVENTS.length}</p>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">
-							Pending / Retrying
-						</p>
-						<p className="text-2xl font-bold">{pending}</p>
-					</CardContent>
-				</Card>
-				<Card>
-					<CardContent className="pt-6">
-						<p className="text-muted-foreground text-xs font-medium uppercase">Failed</p>
-						<p className="text-destructive text-2xl font-bold">{failed}</p>
-					</CardContent>
-				</Card>
+				{syncQ.isLoading ? (
+					<>
+						<KpiSkeleton />
+						<KpiSkeleton />
+						<KpiSkeleton />
+					</>
+				) : (
+					<>
+						<Card>
+							<CardContent className="pt-6">
+								<p className="text-muted-foreground text-xs font-medium uppercase">Open Items</p>
+								<p className="text-2xl font-bold">{events.length}</p>
+							</CardContent>
+						</Card>
+						<Card>
+							<CardContent className="pt-6">
+								<p className="text-muted-foreground text-xs font-medium uppercase">
+									Pending / In Progress
+								</p>
+								<p className="text-2xl font-bold">{pending}</p>
+							</CardContent>
+						</Card>
+						<Card>
+							<CardContent className="pt-6">
+								<p className="text-muted-foreground text-xs font-medium uppercase">Failed</p>
+								<p className="text-destructive text-2xl font-bold">{failed}</p>
+							</CardContent>
+						</Card>
+					</>
+				)}
 			</div>
 
 			<Card>
 				<CardHeader>
 					<CardTitle>SC Sync Events</CardTitle>
 					<CardDescription>
-						Monitor Supreme Court e-Notarial registry synchronization status.
+						Monitor Supreme Court e-Notarial registry synchronization status. Open items exclude
+						already synced or rejected acts.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
-					<Table>
-						<TableHeader>
-							<TableRow>
-								<TableHead>Registry No.</TableHead>
-								<TableHead>Notary</TableHead>
-								<TableHead>Status</TableHead>
-								<TableHead>Attempts</TableHead>
-								<TableHead>Last Attempt</TableHead>
-								<TableHead>Error</TableHead>
-								<TableHead className="text-right">Actions</TableHead>
-							</TableRow>
-						</TableHeader>
-						<TableBody>
-							{FIXTURE_SC_SYNC_EVENTS.map(event => (
-								<TableRow key={event.id}>
-									<TableCell className="font-medium">{event.registryNo}</TableCell>
-									<TableCell className="text-sm">{event.notaryName}</TableCell>
-									<TableCell>
-										<Badge variant={STATUS_VARIANT[event.status]}>{event.status}</Badge>
-									</TableCell>
-									<TableCell className="text-sm">{event.attemptCount}</TableCell>
-									<TableCell className="text-muted-foreground text-sm">
-										{event.lastAttempt}
-									</TableCell>
-									<TableCell className="max-w-[200px] truncate text-xs text-red-600">
-										{event.errorMessage ?? "—"}
-									</TableCell>
-									<TableCell className="text-right">
-										{(event.status === "failed" || event.status === "retrying") && (
-											<Button variant="outline" size="sm">
-												Retry
-											</Button>
-										)}
-									</TableCell>
+					{syncQ.isLoading ? (
+						<div className="space-y-2">
+							<Skeleton className="h-10 w-full" />
+							<Skeleton className="h-10 w-full" />
+							<Skeleton className="h-10 w-full" />
+						</div>
+					) : syncQ.isError ? (
+						<p className="text-destructive text-sm">Could not load SC sync status.</p>
+					) : events.length === 0 ? (
+						<p className="text-muted-foreground text-sm">No open SC sync items.</p>
+					) : (
+						<Table>
+							<TableHeader>
+								<TableRow>
+									<TableHead>Registry No.</TableHead>
+									<TableHead>Notary</TableHead>
+									<TableHead>Status</TableHead>
+									<TableHead>Last Attempt</TableHead>
+									<TableHead>Error</TableHead>
 								</TableRow>
-							))}
-						</TableBody>
-					</Table>
+							</TableHeader>
+							<TableBody>
+								{events.map(event => (
+									<TableRow key={event.id}>
+										<TableCell className="font-medium">{event.actNumber}</TableCell>
+										<TableCell className="text-sm">{event.enpName}</TableCell>
+										<TableCell>
+											<Badge variant={STATUS_VARIANT[event.scStatus] ?? "outline"}>
+												{formatStatus(event.scStatus)}
+											</Badge>
+										</TableCell>
+										<TableCell className="text-muted-foreground text-sm">
+											{formatDate(event.lastAttemptAt)}
+										</TableCell>
+										<TableCell className="max-w-[240px] truncate text-xs text-red-600">
+											{event.errorMessage ?? "—"}
+										</TableCell>
+									</TableRow>
+								))}
+							</TableBody>
+						</Table>
+					)}
 				</CardContent>
 			</Card>
 		</div>
+	)
+}
+
+function KpiSkeleton() {
+	return (
+		<Card>
+			<CardContent className="space-y-2 pt-6">
+				<Skeleton className="h-3 w-24" />
+				<Skeleton className="h-8 w-12" />
+			</CardContent>
+		</Card>
 	)
 }
