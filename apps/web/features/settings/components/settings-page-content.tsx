@@ -881,37 +881,22 @@ export function SettingsPageContent() {
 							</div>
 							<Separator />
 							<div className="space-y-2 text-sm">
-								{env.NEXT_PUBLIC_TERMS_URL ? (
-									<a
-										href={env.NEXT_PUBLIC_TERMS_URL}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="text-primary hover:underline"
-									>
-										Terms of service
-									</a>
-								) : null}
-								{env.NEXT_PUBLIC_PRIVACY_URL ? (
-									<a
-										href={env.NEXT_PUBLIC_PRIVACY_URL}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="text-primary block hover:underline"
-									>
-										Privacy policy
-									</a>
-								) : null}
-								{!env.NEXT_PUBLIC_TERMS_URL && !env.NEXT_PUBLIC_PRIVACY_URL ? (
-									<div className="border-border/70 bg-muted/30 text-muted-foreground rounded-lg border border-dashed px-3 py-3 text-xs">
-										<p className="text-foreground font-medium">
-											Legal links are not configured yet.
-										</p>
-										<p className="mt-1">
-											You can still submit a support ticket if you need help with policies, terms,
-											or privacy questions.
-										</p>
-									</div>
-								) : null}
+								<a
+									href={env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use"}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-primary hover:underline"
+								>
+									Terms of use
+								</a>
+								<a
+									href={env.NEXT_PUBLIC_PRIVACY_URL || "/privacy-policy"}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-primary block hover:underline"
+								>
+									Privacy policy
+								</a>
 							</div>
 						</CardContent>
 					</Card>

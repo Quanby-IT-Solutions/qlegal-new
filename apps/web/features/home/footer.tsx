@@ -6,11 +6,19 @@ import Link from "next/link"
 import { Logo } from "@/core/components/logo"
 import { env } from "@/env"
 
-/** Legal links are env-driven (same pattern as settings) — rendered only when configured. */
+/** Prefer in-app policy pages; allow env overrides for external hosting. */
 const legalLinks = [
-	{ title: "Privacy policy", href: env.NEXT_PUBLIC_PRIVACY_URL },
-	{ title: "Terms of service", href: env.NEXT_PUBLIC_TERMS_URL },
-].filter((link): link is { title: string; href: string } => Boolean(link.href))
+	{
+		title: "Privacy policy",
+		href: (env.NEXT_PUBLIC_PRIVACY_URL || "/privacy-policy") as Route | string,
+		external: Boolean(env.NEXT_PUBLIC_PRIVACY_URL),
+	},
+	{
+		title: "Terms of use",
+		href: (env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use") as Route | string,
+		external: Boolean(env.NEXT_PUBLIC_TERMS_URL),
+	},
+]
 
 const footerGroups = [
 	{
@@ -58,17 +66,27 @@ export function Footer() {
 					</p>
 					{legalLinks.length > 0 ? (
 						<div className="flex flex-wrap gap-x-4 gap-y-2">
-							{legalLinks.map(link => (
-								<a
-									key={link.title}
-									href={link.href}
-									target="_blank"
-									rel="noopener noreferrer"
-									className="text-muted-foreground hover:text-foreground text-xs transition-colors"
-								>
-									{link.title}
-								</a>
-							))}
+							{legalLinks.map(link =>
+								link.external ? (
+									<a
+										key={link.title}
+										href={link.href}
+										target="_blank"
+										rel="noopener noreferrer"
+										className="text-muted-foreground hover:text-foreground text-xs transition-colors"
+									>
+										{link.title}
+									</a>
+								) : (
+									<Link
+										key={link.title}
+										href={link.href as Route}
+										className="text-muted-foreground hover:text-foreground text-xs transition-colors"
+									>
+										{link.title}
+									</Link>
+								)
+							)}
 						</div>
 					) : null}
 				</div>
