@@ -200,7 +200,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 						<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
 							Digital Notarization Made Secure, Simple, and Trusted.
 						</h1>
-						<p className="max-w-md text-sm leading-relaxed text-white/80 md:text-base">
+						<p className="max-w-md text-justify text-sm leading-relaxed text-white/80 md:text-base">
 							Powering trusted digital notarization across every industry. From legal and real
 							estate to banking, healthcare, energy, government and corporate sercivers. Our
 							platform brings document preparation, electronic signing, notarization, registry and

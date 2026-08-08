@@ -6,15 +6,17 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type {
-	Appointment,
-	AppointmentAttachment,
-	AppointmentBookedDocumentType,
-	ListMeetingDocumentSignerAssignmentsResult,
-	ListMeetingDocumentSignersResult,
-	MeetingPaymentStatus,
-	MeetingSignerParticipant,
-	UserProfile,
+import {
+	TOKEN_PHP_PER_TOKEN,
+	type Appointment,
+	type AppointmentAttachment,
+	type AppointmentBookedDocumentType,
+	type IenAttestationRole,
+	type ListMeetingDocumentSignerAssignmentsResult,
+	type ListMeetingDocumentSignersResult,
+	type MeetingPaymentStatus,
+	type MeetingSignerParticipant,
+	type UserProfile,
 } from "@repo/contracts"
 
 import {
@@ -72,6 +74,7 @@ import {
 import { uploadAppointmentAttachmentFile } from "@/features/appointments/lib/upload-appointment-file"
 import { useNotarizedViewReadyDelay } from "@/features/appointments/lib/use-notarized-view-ready-delay"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 import { env } from "@/env"
 
 import {
@@ -117,12 +120,22 @@ function mimeLabel(mime: string): string {
 	return mime.split("/").pop()?.toUpperCase() ?? "File"
 }
 
-function parseFeePhpInput(raw: string): number | null {
+/** Parse token fee input; API still stores PHP via TOKEN_PHP_PER_TOKEN. */
+function parseFeeTokensInput(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
-	const n = Number.parseFloat(trimmed)
+	const n = Number.parseInt(trimmed, 10)
 	if (!Number.isFinite(n) || n <= 0) return null
-	return Math.round(n)
+	return n
+}
+
+function feePhpFromTokens(tokens: number): number {
+	return tokens * TOKEN_PHP_PER_TOKEN
+}
+
+function tokensDraftFromFeePhp(feePhp: number | null | undefined): string {
+	if (feePhp === null || feePhp === undefined || feePhp <= 0) return ""
+	return String(tokensRequiredFromPhp(feePhp))
 }
 
 function attachmentNeedsSigningProjectInitiation(att: AppointmentAttachment): boolean {
@@ -201,7 +214,7 @@ function InitiateAllSigningDialog({
 									inputMode="numeric"
 									value={feeDrafts[doc.fileObjectId] ?? ""}
 									onChange={e => onFeeChange(doc.fileObjectId, e.target.value)}
-									placeholder="Fee (PHP)"
+									placeholder="Fee (tokens)"
 									disabled={isSubmitting}
 								/>
 								{feeErrors[doc.fileObjectId] ? (
@@ -238,8 +251,8 @@ function InitiateAllSigningDialog({
 	)
 }
 
-function formatFeePhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
+function formatFeeTokens(amountPhp: number): string {
+	return formatTokensLabel(tokensRequiredFromPhp(amountPhp))
 }
 
 function summarizeDocumentFees(items: AppointmentAttachment[]): {
@@ -312,7 +325,7 @@ function MeetingDocumentsPosTotal({
 					<div className="min-w-0 flex-1">
 						<p className="text-[10px] font-semibold tracking-[0.2em] uppercase">Session charges</p>
 						<p className="mt-0.5 text-sm font-semibold tabular-nums">
-							{formatFeePhp(headerTotalPhp)}
+							{formatFeeTokens(headerTotalPhp)}
 							{paymentStatus?.paid ? (
 								<span className="text-muted-foreground ml-2 text-xs font-normal">· Paid</span>
 							) : null}
@@ -365,7 +378,7 @@ function MeetingDocumentsPosTotal({
 											fee !== null ? "text-foreground font-medium" : "text-muted-foreground"
 										)}
 									>
-										{fee !== null ? formatFeePhp(fee) : isEnp ? "—" : "Pending"}
+										{fee !== null ? formatFeeTokens(fee) : isEnp ? "—" : "Pending"}
 									</span>
 								</li>
 							)
@@ -399,7 +412,7 @@ function MeetingDocumentsPosTotal({
 								Notarial subtotal
 							</span>
 							<span className="text-base font-semibold tabular-nums">
-								{formatFeePhp(feeSummary.totalFeePhp)}
+								{formatFeeTokens(feeSummary.totalFeePhp)}
 							</span>
 						</div>
 					)}
@@ -462,11 +475,7 @@ function DocumentInstrumentCard({
 	currentUserId: string | undefined
 	currentUserEmail: string | undefined
 	documentSigning: Omit<ReturnType<typeof useDocumentSigning>, "handleSignClick"> & {
-		handleSignClick: (
-			email: string,
-			documentId: string,
-			role?: import("@repo/contracts").IenAttestationRole
-		) => void
+		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
 	createProject: ReturnType<typeof useCreateMeetingDocumentProjectMutation>
@@ -540,9 +549,7 @@ function DocumentInstrumentCard({
 	const [feeDialogOpen, setFeeDialogOpen] = React.useState(false)
 	const [feeInput, setFeeInput] = React.useState("")
 	const [feeInputError, setFeeInputError] = React.useState<string | null>(null)
-	const [feeDraft, setFeeDraft] = React.useState(
-		attachment.feePhp !== null && attachment.feePhp !== undefined ? String(attachment.feePhp) : ""
-	)
+	const [feeDraft, setFeeDraft] = React.useState(() => tokensDraftFromFeePhp(attachment.feePhp))
 	const [feeDraftError, setFeeDraftError] = React.useState<string | null>(null)
 	const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false)
 	const isCreatingProjectThis =
@@ -555,22 +562,16 @@ function DocumentInstrumentCard({
 	const isDeletingThis =
 		deleteDocument.isPending && deleteDocument.variables?.fileObjectId === attachment.fileObjectId
 
-	function parseFeePhp(raw: string): number | null {
-		const trimmed = raw.trim().replace(/,/g, "")
-		if (!trimmed) return null
-		const n = Number.parseFloat(trimmed)
-		if (!Number.isFinite(n) || n <= 0) return null
-		return Math.round(n)
-	}
-
 	const savedFeePhp = attachment.feePhp ?? null
-	const draftFeePhp = parseFeePhp(feeDraft)
-	const feeIsDirty = draftFeePhp !== null && draftFeePhp !== savedFeePhp
+	const savedFeeTokens =
+		savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0
+			? tokensRequiredFromPhp(savedFeePhp)
+			: null
+	const draftFeeTokens = parseFeeTokensInput(feeDraft)
+	const feeIsDirty = draftFeeTokens !== null && draftFeeTokens !== savedFeeTokens
 
 	React.useEffect(() => {
-		setFeeDraft(
-			attachment.feePhp !== null && attachment.feePhp !== undefined ? String(attachment.feePhp) : ""
-		)
+		setFeeDraft(tokensDraftFromFeePhp(attachment.feePhp))
 		setFeeDraftError(null)
 	}, [attachment.feePhp])
 
@@ -598,25 +599,25 @@ function DocumentInstrumentCard({
 	}
 
 	async function confirmFeeAndCreateProject() {
-		const feePhp = parseFeePhp(feeInput)
-		if (feePhp === null) {
-			setFeeInputError("Enter a fee greater than zero (PHP).")
+		const tokens = parseFeeTokensInput(feeInput)
+		if (tokens === null) {
+			setFeeInputError("Enter a fee greater than zero (tokens).")
 			return
 		}
-		await submitCreateProject(feePhp)
+		await submitCreateProject(feePhpFromTokens(tokens))
 	}
 
 	async function saveDocumentFee() {
-		const feePhp = parseFeePhp(feeDraft)
-		if (feePhp === null) {
-			setFeeDraftError("Enter a fee greater than zero (PHP).")
+		const tokens = parseFeeTokensInput(feeDraft)
+		if (tokens === null) {
+			setFeeDraftError("Enter a fee greater than zero (tokens).")
 			return
 		}
 		setFeeDraftError(null)
 		try {
 			await updateFee.mutateAsync({
 				fileObjectId: attachment.fileObjectId,
-				feePhp,
+				feePhp: feePhpFromTokens(tokens),
 			})
 			toast.success("Notarization fee updated.")
 		} catch (e) {
@@ -729,7 +730,7 @@ function DocumentInstrumentCard({
 				{!isConsultationViewOnly && showFeeEditor ? (
 					<div className="space-y-2 rounded-md border border-dashed p-2.5">
 						<Label htmlFor={`fee-edit-${attachment.fileObjectId}`} className="text-xs">
-							Notarization fee (PHP)
+							Notarization fee (tokens)
 						</Label>
 						<div className="flex flex-wrap items-center gap-2">
 							<Input
@@ -761,14 +762,16 @@ function DocumentInstrumentCard({
 							<p className="text-destructive text-xs" role="alert">
 								{feeDraftError}
 							</p>
-						) : savedFeePhp !== null && savedFeePhp !== undefined && savedFeePhp > 0 ? (
+						) : savedFeeTokens !== null ? (
 							<p className="text-muted-foreground text-[11px]">
-								Saved: ₱{savedFeePhp.toLocaleString()}
+								Saved: {formatTokensLabel(savedFeeTokens)}
 							</p>
 						) : null}
 					</div>
 				) : showFeeReadOnly ? (
-					<p className="text-muted-foreground text-xs">Fee: ₱{savedFeePhp.toLocaleString()}</p>
+					<p className="text-muted-foreground text-xs">
+						Fee: {savedFeeTokens !== null ? formatTokensLabel(savedFeeTokens) : "—"}
+					</p>
 				) : null}
 				{!isConsultationViewOnly && needsDcProjectInitiation ? (
 					isEnp ? (
@@ -1007,7 +1010,7 @@ function DocumentInstrumentCard({
 									</DialogDescription>
 								</DialogHeader>
 								<div className="space-y-1.5">
-									<Label htmlFor={`fee-php-${attachment.fileObjectId}`}>Fee (PHP)</Label>
+									<Label htmlFor={`fee-php-${attachment.fileObjectId}`}>Fee (tokens)</Label>
 									<Input
 										id={`fee-php-${attachment.fileObjectId}`}
 										type="number"
@@ -1019,7 +1022,7 @@ function DocumentInstrumentCard({
 											setFeeInput(e.target.value)
 											setFeeInputError(null)
 										}}
-										placeholder="e.g. 500"
+										placeholder="e.g. 2"
 									/>
 									{feeInputError ? (
 										<p className="text-destructive text-xs" role="alert">
@@ -1133,11 +1136,7 @@ export function SessionDocumentsPanel({
 	isGuestParticipant?: boolean
 	paymentStatus?: MeetingPaymentStatus
 	documentSigning: Omit<ReturnType<typeof useDocumentSigning>, "handleSignClick"> & {
-		handleSignClick: (
-			email: string,
-			documentId: string,
-			role?: import("@repo/contracts").IenAttestationRole
-		) => void
+		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
 }) {
@@ -1271,7 +1270,7 @@ export function SessionDocumentsPanel({
 		const fees: Record<string, string> = {}
 		for (const att of pendingInitiationDocs) {
 			const resolved = resolveInitiationFeePhp(att, bookedTypes)
-			fees[att.fileObjectId] = resolved !== null ? String(resolved) : ""
+			fees[att.fileObjectId] = tokensDraftFromFeePhp(resolved)
 		}
 		setInitiateAllFees(fees)
 		setInitiateAllFeeErrors({})
@@ -1297,12 +1296,12 @@ export function SessionDocumentsPanel({
 		const docs: { fileObjectId: string; feePhp: number }[] = []
 
 		for (const att of pendingInitiationDocs) {
-			const feePhp = parseFeePhpInput(initiateAllFees[att.fileObjectId] ?? "")
-			if (feePhp === null) {
-				errors[att.fileObjectId] = "Enter a fee greater than zero (PHP)."
+			const tokens = parseFeeTokensInput(initiateAllFees[att.fileObjectId] ?? "")
+			if (tokens === null) {
+				errors[att.fileObjectId] = "Enter a fee greater than zero (tokens)."
 				continue
 			}
-			docs.push({ fileObjectId: att.fileObjectId, feePhp })
+			docs.push({ fileObjectId: att.fileObjectId, feePhp: feePhpFromTokens(tokens) })
 		}
 
 		if (Object.keys(errors).length > 0) {
@@ -1340,7 +1339,7 @@ export function SessionDocumentsPanel({
 					return
 				}
 				if (payload.feePhp === null || payload.feePhp === undefined || payload.feePhp <= 0) {
-					toast.error("Enter a notarization fee greater than zero (PHP).")
+					toast.error("Enter a notarization fee greater than zero (tokens).")
 					return
 				}
 				const { fileObjectId } = await uploadAppointmentAttachmentFile({
@@ -1533,7 +1532,8 @@ export function SessionDocumentsPanel({
 										<div className="min-w-0">
 											<h4 className="text-sm font-semibold">{section.type.name}</h4>
 											<p className="text-muted-foreground text-xs">
-												Booked at ₱{section.type.pricePhpSnapshot.toLocaleString()}
+												Booked at{" "}
+												{formatTokensLabel(tokensRequiredFromPhp(section.type.pricePhpSnapshot))}
 												{section.items.length > 0
 													? " — attached from the approved booking."
 													: " — document from the approved booking will appear here."}

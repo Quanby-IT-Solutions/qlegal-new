@@ -76,6 +76,11 @@ export const UserProfileSchema = z.object({
 	lmsCertificationEnabled: z.boolean(),
 	/** ISO timestamp when the user accepted the T&C / Data Privacy Act consent. Null = not yet accepted. */
 	termsAcceptedAt: z.string().nullable(),
+	/**
+	 * Whether the Commission Applications module is enabled platform-wide.
+	 * When false, accreditation/application ENP blocks are lifted and apply/queue UIs should hide.
+	 */
+	commissionApplicationsModuleEnabled: z.boolean(),
 	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
 	commissionValidation: z
 		.object({

@@ -5,7 +5,13 @@ import type { Route } from "next"
 import Link from "next/link"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Table,
 	TableBody,
@@ -15,6 +21,7 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpCommissionApplicationsReviewQueueQuery } from "@/features/enp-commission-application/api/enp-commission-application.hooks"
 
 const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -26,14 +33,35 @@ const STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "
 }
 
 export function AdminCommissionApplicationsContent() {
-	const queueQ = useEnpCommissionApplicationsReviewQueueQuery()
+	const profileQ = useAuthProfileMeQuery()
+	const moduleEnabled = profileQ.data?.commissionApplicationsModuleEnabled === true
+	const queueQ = useEnpCommissionApplicationsReviewQueueQuery({ enabled: moduleEnabled })
 
 	React.useEffect(() => {
+		if (!moduleEnabled) return
 		const offDecision = subscribeQlegalEvent("commission-hearing:decided", () => {
 			void queueQ.refetch()
 		})
 		return () => offDecision()
-	}, [queueQ])
+	}, [moduleEnabled, queueQ])
+
+	if (profileQ.isPending) {
+		return <p className="text-muted-foreground text-sm">Loading…</p>
+	}
+
+	if (!moduleEnabled) {
+		return (
+			<Card>
+				<CardHeader>
+					<CardTitle>Module disabled</CardTitle>
+					<CardDescription>
+						The Commission Applications module is currently off. A super admin can enable it under
+						Settings.
+					</CardDescription>
+				</CardHeader>
+			</Card>
+		)
+	}
 
 	if (queueQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading applications…</p>

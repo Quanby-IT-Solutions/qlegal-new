@@ -52,7 +52,7 @@ function isMaintenanceBypass(pathname: string): boolean {
 }
 
 const MAINTENANCE_STATUS_TTL_MS = 15_000
-const MAINTENANCE_FETCH_TIMEOUT_MS = process.env.NODE_ENV === "development" ? 400 : 1500
+const MAINTENANCE_FETCH_TIMEOUT_MS = env.NODE_ENV === "development" ? 400 : 1500
 let maintenanceStatusCache: { enabled: boolean; at: number } | null = null
 
 async function isDbMaintenanceOn(): Promise<boolean> {

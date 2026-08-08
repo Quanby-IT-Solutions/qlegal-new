@@ -74,7 +74,7 @@ export function Problem() {
 								<HugeiconsIcon icon={pillar.icon} strokeWidth={2} className="size-5" aria-hidden />
 							</div>
 							<h3 className="text-xl font-semibold tracking-tight">{pillar.title}</h3>
-							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
+							<p className="text-muted-foreground mt-3 text-justify text-sm leading-relaxed">
 								{pillar.description}{" "}
 								{pillar.cta === "getStarted" ? (
 									<Link

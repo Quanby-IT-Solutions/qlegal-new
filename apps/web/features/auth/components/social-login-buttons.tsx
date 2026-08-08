@@ -3,6 +3,8 @@
 import { Button } from "@/core/components/ui/button"
 import { Field } from "@/core/components/ui/field"
 import { authClient } from "@/services/better-auth/auth-client"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 
 import { AppleIcon, GoogleIcon, MetaIcon } from "./social-icons"
 
@@ -24,8 +26,11 @@ export function SocialLoginButtons({
 	const actionText = action === "login" ? "Login" : "Sign up"
 
 	const handleGoogleClick = async () => {
+		clearBetterAuthBrowserCookies()
 		await authClient.signIn.social({
 			provider: "google",
+			callbackURL: getOAuthCallbackUrl(),
+			errorCallbackURL: getOAuthErrorUrl(),
 		})
 	}
 

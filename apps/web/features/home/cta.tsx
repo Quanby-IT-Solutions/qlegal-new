@@ -78,7 +78,7 @@ export function CTA() {
 					</p>
 				</MotionEffect>
 
-				<div className="mx-auto grid max-w-4xl gap-5 md:grid-cols-2">
+				<div className="mx-auto grid max-w-4xl items-stretch gap-5 md:grid-cols-2">
 					{plans.map((plan, index) => (
 						<MotionEffect
 							key={plan.name}
@@ -88,7 +88,7 @@ export function CTA() {
 							delay={index * 0.06}
 							transition={{ duration: 0.45 }}
 							className={cn(
-								"relative flex flex-col rounded-2xl border p-7 sm:p-8",
+								"relative flex h-full flex-col rounded-2xl border p-7 sm:p-8",
 								plan.featured
 									? "border-primary/40 bg-background shadow-[0_0_0_1px_rgba(91,26,128,0.08),0_24px_50px_-28px_rgba(91,26,128,0.35)]"
 									: "border-border bg-muted/40"
@@ -104,7 +104,7 @@ export function CTA() {
 
 							<div className="mt-5">
 								<p className="text-foreground text-5xl font-bold tracking-tight">{plan.price}</p>
-								<p className="text-muted-foreground mt-2 text-sm">{plan.priceNote}</p>
+								<p className="text-muted-foreground mt-2 min-h-10 text-sm">{plan.priceNote}</p>
 							</div>
 
 							<p className="text-foreground mt-6 text-sm font-semibold">{plan.tagline}</p>
@@ -125,55 +125,62 @@ export function CTA() {
 								))}
 							</ul>
 
-							{plan.ctas ? (
-								<div className="border-border/70 mt-6 space-y-2.5 border-t pt-5">
-									{plan.ctas[0].href.startsWith("/#") ? (
-										<a
-											href={plan.ctas[0].href}
-											className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
-										>
-											{plan.ctas[0].label}
-										</a>
-									) : (
-										<Link
-											href={plan.ctas[0].href as Route}
-											className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
-										>
-											{plan.ctas[0].label}
-										</Link>
-									)}
-									<div className="flex gap-2">
-										{plan.ctas.slice(1).map(cta => {
-											const className =
-												"border-border/80 bg-background text-foreground hover:bg-muted/60 inline-flex h-8 flex-1 items-center justify-center rounded-lg border px-2.5 text-center text-[0.7rem] font-medium transition-colors"
-
-											return cta.href.startsWith("/#") ? (
-												<a key={cta.label} href={cta.href} className={className}>
-													{cta.label}
-												</a>
-											) : (
-												<Link key={cta.label} href={cta.href as Route} className={className}>
-													{cta.label}
-												</Link>
-											)
-										})}
-									</div>
-								</div>
-							) : (
-								<div className="border-border/70 mt-6 border-t pt-5">
-									<Link
-										href={plan.href}
-										className={cn(
-											"inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90",
-											plan.featured
-												? "bg-primary text-primary-foreground"
-												: "bg-foreground text-background"
+							<div className="border-border/70 mt-6 space-y-2.5 border-t pt-5">
+								{plan.ctas ? (
+									<>
+										{plan.ctas[0].href.startsWith("/#") ? (
+											<a
+												href={plan.ctas[0].href}
+												className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
+											>
+												{plan.ctas[0].label}
+											</a>
+										) : (
+											<Link
+												href={plan.ctas[0].href as Route}
+												className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
+											>
+												{plan.ctas[0].label}
+											</Link>
 										)}
-									>
-										{plan.cta}
-									</Link>
-								</div>
-							)}
+										<div className="flex gap-2">
+											{plan.ctas.slice(1).map(cta => {
+												const className =
+													"border-border/80 bg-background text-foreground hover:bg-muted/60 inline-flex h-8 flex-1 items-center justify-center rounded-lg border px-2.5 text-center text-[0.7rem] font-medium transition-colors"
+
+												return cta.href.startsWith("/#") ? (
+													<a key={cta.label} href={cta.href} className={className}>
+														{cta.label}
+													</a>
+												) : (
+													<Link key={cta.label} href={cta.href as Route} className={className}>
+														{cta.label}
+													</Link>
+												)
+											})}
+										</div>
+									</>
+								) : (
+									<>
+										<Link
+											href={plan.href}
+											className={cn(
+												"inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90",
+												plan.featured
+													? "bg-primary text-primary-foreground"
+													: "bg-foreground text-background"
+											)}
+										>
+											{plan.cta}
+										</Link>
+										{/* Keep primary CTA tops aligned with the Business card’s two-row actions. */}
+										<div className="invisible flex h-8 gap-2" aria-hidden>
+											<span className="flex-1" />
+											<span className="flex-1" />
+										</div>
+									</>
+								)}
+							</div>
 						</MotionEffect>
 					))}
 				</div>

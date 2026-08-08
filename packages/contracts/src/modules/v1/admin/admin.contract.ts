@@ -16,6 +16,8 @@ import {
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
 	AdminListRefundRequestsSchema,
+	AdminListSalesLeadsInputSchema,
+	AdminListSalesLeadsResultSchema,
 	AdminListTicketsInputSchema,
 	AdminListTicketsResultSchema,
 	AdminListTokenTransactionsInputSchema,
@@ -27,6 +29,8 @@ import {
 	AdminRegistryOversightEntrySchema,
 	AdminRejectRefundRequestSchema,
 	AdminReviewIdentitySchema,
+	AdminSalesLeadIdSchema,
+	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
@@ -34,6 +38,7 @@ import {
 	AdminSubOrgUpdateSchema,
 	AdminTicketIdSchema,
 	AdminTicketSchema,
+	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
@@ -88,6 +93,36 @@ export const adminContract = {
 		})
 		.input(AdminUpdateTicketStatusSchema)
 		.output(AdminTicketSchema),
+
+	listSalesLeads: oc
+		.route({
+			method: "GET",
+			path: "/admin/sales-leads",
+			summary: "List Talk to Sales submissions (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListSalesLeadsInputSchema)
+		.output(AdminListSalesLeadsResultSchema),
+
+	getSalesLead: oc
+		.route({
+			method: "GET",
+			path: "/admin/sales-leads/{id}",
+			summary: "Get Talk to Sales submission detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminSalesLeadIdSchema)
+		.output(AdminSalesLeadSchema),
+
+	updateSalesLeadStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/sales-leads/status",
+			summary: "Update Talk to Sales submission status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateSalesLeadStatusSchema)
+		.output(AdminSalesLeadSchema),
 
 	updateUserRole: oc
 		.route({

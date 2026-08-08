@@ -250,15 +250,19 @@ export type {
 	AdminIdentityAudit,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminListSalesLeadsInput,
+	AdminListSalesLeadsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminTicket,
+	AdminSalesLead,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
 	AdminUpdateTicketStatusInput,
+	AdminUpdateSalesLeadStatusInput,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {
@@ -307,6 +311,10 @@ export type {
 	MaintenanceStatus,
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
+export type {
+	CommissionApplicationsModuleStatus,
+	SetCommissionApplicationsModuleInput,
+} from "./modules/v1/platform-modules/platform-modules.schema.js"
 export type {
 	EmailMfaPreference,
 	EmailMfaStatus,

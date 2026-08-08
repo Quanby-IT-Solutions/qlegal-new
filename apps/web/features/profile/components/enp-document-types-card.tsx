@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { EnpDocumentType } from "@repo/contracts"
+import { type EnpDocumentType } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -25,16 +25,17 @@ import {
 	useUpdateEnpDocumentTypeMutation,
 } from "@/features/enp-document-types/api/enp-document-types.hooks"
 
-function parsePricePhp(raw: string): number | null {
+/** Positive whole-peso amount from an input field. */
+function parsePhpPrice(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
-	const n = Number.parseFloat(trimmed)
+	const n = Number.parseInt(trimmed, 10)
 	if (!Number.isFinite(n) || n <= 0) return null
-	return Math.round(n)
+	return n
 }
 
-function formatPricePhp(n: number): string {
-	return `₱${Math.round(n).toLocaleString()}`
+function formatPhpLabel(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
 }
 
 function mutationErrorMessage(error: unknown): string {
@@ -77,9 +78,9 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 
 	async function submitCreate() {
 		const name = newName.trim()
-		const pricePhp = parsePricePhp(newPrice)
+		const pricePhp = parsePhpPrice(newPrice)
 		if (!name) return toast.error("Enter a document type name.")
-		if (pricePhp === null) return toast.error("Enter a valid price.")
+		if (pricePhp === null) return toast.error("Enter a valid price in PHP (whole pesos only).")
 		try {
 			await createMut.mutateAsync({ name, pricePhp })
 			toast.success("Document type added")
@@ -93,9 +94,9 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 	async function submitEdit() {
 		if (!editing) return
 		const name = editName.trim()
-		const pricePhp = parsePricePhp(editPrice)
+		const pricePhp = parsePhpPrice(editPrice)
 		if (!name) return toast.error("Enter a document type name.")
-		if (pricePhp === null) return toast.error("Enter a valid price.")
+		if (pricePhp === null) return toast.error("Enter a valid price in PHP (whole pesos only).")
 		try {
 			await updateMut.mutateAsync({ id: editing.id, name, pricePhp })
 			toast.success("Document type updated")
@@ -125,8 +126,8 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 					</Button>
 				</div>
 				<p className="text-muted-foreground text-sm">
-					Clients must pick at least one of these during booking. Types without a price block
-					booking.
+					Clients must pick at least one of these during booking. Set fees in PHP. Types without a
+					price block booking.
 				</p>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -147,7 +148,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 							<li key={t.id} className="flex items-center justify-between gap-3 p-3">
 								<div className="min-w-0">
 									<p className="truncate text-sm font-medium">{t.name}</p>
-									<p className="text-muted-foreground text-xs">{formatPricePhp(t.pricePhp)}</p>
+									<p className="text-muted-foreground text-xs">{formatPhpLabel(t.pricePhp)}</p>
 								</div>
 								<div className="flex items-center gap-2">
 									<Button
@@ -183,7 +184,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 					<DialogHeader>
 						<DialogTitle>Add document type</DialogTitle>
 						<DialogDescription>
-							Clients will be able to select this during booking.
+							Clients will be able to select this during booking. Price is in PHP.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-4">
@@ -198,7 +199,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="edt-price">Price (PHP)</Label>
+							<Label htmlFor="edt-price">Price</Label>
 							<Input
 								id="edt-price"
 								placeholder="e.g. 1500"
@@ -232,6 +233,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Edit document type</DialogTitle>
+						<DialogDescription>Price is in PHP.</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-4">
 						<div className="space-y-1.5">
@@ -244,9 +246,10 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="edt-edit-price">Price (PHP)</Label>
+							<Label htmlFor="edt-edit-price">Price</Label>
 							<Input
 								id="edt-edit-price"
+								placeholder="e.g. 1500"
 								inputMode="numeric"
 								value={editPrice}
 								onChange={e => setEditPrice(e.target.value)}

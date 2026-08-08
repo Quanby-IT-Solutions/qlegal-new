@@ -17,21 +17,16 @@ import { useForm } from "@tanstack/react-form"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Checkbox } from "@/core/components/ui/checkbox"
-import {
-	Field,
-	FieldDescription,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/core/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
-import { cn, getAppUrl } from "@/core/lib/utils"
+import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
-import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
+import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
+import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
@@ -94,9 +89,11 @@ export function BusinessRegisterForm() {
 	const startGoogleSignUp = React.useCallback(async () => {
 		setGooglePending(true)
 		try {
+			clearBetterAuthBrowserCookies()
 			const result = await authClient.signIn.social({
 				provider: "google",
-				callbackURL: `${getAppUrl()}/oauth/callback`,
+				callbackURL: getOAuthCallbackUrl(),
+				errorCallbackURL: getOAuthErrorUrl(),
 			})
 			if (result?.error) {
 				setGooglePending(false)
@@ -363,26 +360,17 @@ export function BusinessRegisterForm() {
 									}}
 								/>
 
-								<FieldDescription className="text-muted-foreground pt-0.5 text-left text-[11px] leading-snug dark:text-white/45">
-									<span className="inline-flex items-start gap-2">
-										<Checkbox
-											id="business-register-consent"
-											className="mt-0.5 shrink-0 after:content-none dark:border-white/25"
-											checked={hasConsented}
-											disabled={busy}
-											onCheckedChange={checked => setHasConsented(checked === true)}
-											aria-label="Agree to terms and privacy"
-										/>
-										<label
-											htmlFor="business-register-consent"
-											className="cursor-pointer select-none"
-										>
-											By signing up you agree to our{" "}
-											<LegalDocumentSheet document="enb-guidelines" /> and processing under{" "}
-											<LegalDocumentSheet document="ra10173" />.
-										</label>
-									</span>
-								</FieldDescription>
+								<div className="pt-0.5">
+									<TermsPrivacyNote
+										id="business-register-consent"
+										compact
+										consentRequired
+										consented={hasConsented}
+										onConsentChange={next => {
+											if (!busy) setHasConsented(next)
+										}}
+									/>
+								</div>
 
 								<div className="space-y-2.5 pt-1">
 									<Button

@@ -1,10 +1,9 @@
-import {
-	inferQlearnCertificatePdfUrl,
-	isQlearnCertificateId,
-} from "@/features/integration/lib/lms-certificate-download"
+import { isQlearnCertificateId } from "@/features/integration/lib/lms-certificate-download"
 
+/** Admin certificate open URL — prefer stored files, else qLegal admin proxy (not raw S3). */
 export function adminCertificateViewHref({
 	apiBase,
+	userId,
 	certificateId,
 	fileObjectId,
 }: {
@@ -17,6 +16,6 @@ export function adminCertificateViewHref({
 	if (fileObjectId?.trim()) {
 		return `${base}/v1/files/${encodeURIComponent(fileObjectId)}`
 	}
-	if (!isQlearnCertificateId(certificateId)) return undefined
-	return inferQlearnCertificatePdfUrl(certificateId)
+	if (!userId.trim() || !isQlearnCertificateId(certificateId)) return undefined
+	return `${base}/v1/integration/lms/training/certificate/admin/${encodeURIComponent(userId)}/download`
 }

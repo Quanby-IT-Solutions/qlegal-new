@@ -664,6 +664,50 @@ export class MessagesService {
 		}))
 	}
 
+	async listSupportPeers(viewerUserId: string) {
+		const peers = await db
+			.select({
+				id: users.id,
+				name: users.name,
+				email: users.email,
+				clientIdentityStatus: clientProfiles.identityStatus,
+				enpIdentityStatus: enpProfiles.identityStatus,
+			})
+			.from(users)
+			.leftJoin(clientProfiles, eq(clientProfiles.userId, users.id))
+			.leftJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(
+				and(
+					isNull(users.deletedAt),
+					ne(users.id, viewerUserId),
+					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
+					inArray(users.platformRole, ["admin", "super_admin"])
+				)
+			)
+			.orderBy(users.name)
+			.limit(20)
+
+		if (peers.length === 0) return []
+
+		const keys = peers.map(peer => convKeyFor(viewerUserId, peer.id))
+		const existingConversations = await db
+			.select({ id: dmConversations.id, key: dmConversations.convKey })
+			.from(dmConversations)
+			.where(inArray(dmConversations.convKey, keys))
+
+		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
+
+		return peers.map(peer => ({
+			id: peer.id,
+			name: peer.name,
+			email: peer.email,
+			isVerified: Boolean(
+				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
+			),
+			existingConversationId: conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null,
+		}))
+	}
+
 	async getPeerProfile(viewerUserId: string, peerUserId: string) {
 		if (peerUserId === viewerUserId) return null
 
@@ -704,7 +748,9 @@ export class MessagesService {
 		if (!peer) return null
 
 		const role: "ENP" | "Client" | "Admin" | "User" =
-			peer.platformRole === "admin" || peer.platformRole === "sub_org_admin"
+			peer.platformRole === "admin" ||
+			peer.platformRole === "super_admin" ||
+			peer.platformRole === "sub_org_admin"
 				? "Admin"
 				: peer.hasEnpProfile
 					? "ENP"

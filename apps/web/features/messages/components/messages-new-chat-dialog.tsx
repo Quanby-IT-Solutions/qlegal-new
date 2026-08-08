@@ -18,8 +18,58 @@ import {
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { getInitials } from "@/core/lib/utils"
-import { useSearchDmPeersQuery, type DmPeer } from "@/features/messages/api/messages.hooks"
+import {
+	useSearchDmPeersQuery,
+	useSupportPeersQuery,
+	type DmPeer,
+} from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+
+function PeerRow({
+	peer,
+	badge,
+	disabled,
+	onPick,
+}: {
+	peer: DmPeer
+	badge?: string
+	disabled: boolean
+	onPick: (peer: DmPeer) => void
+}) {
+	return (
+		<button
+			type="button"
+			onClick={() => onPick(peer)}
+			disabled={disabled}
+			className="hover:bg-muted flex w-full items-center gap-3 rounded-md px-2 py-2 text-left disabled:opacity-60"
+		>
+			<Avatar size="sm">
+				<AvatarFallback>{getInitials(peer.name)}</AvatarFallback>
+			</Avatar>
+			<div className="min-w-0 flex-1">
+				<div className="flex items-center gap-1">
+					<p className="truncate text-sm font-medium">{peer.name}</p>
+					{badge ? (
+						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							{badge}
+						</Badge>
+					) : null}
+					{peer.isVerified ? (
+						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							Verified
+						</Badge>
+					) : null}
+				</div>
+				<p className="text-muted-foreground truncate text-xs">{peer.email}</p>
+			</div>
+			{peer.existingConversationId ? (
+				<span className="text-muted-foreground text-[10px]">Open</span>
+			) : (
+				<span className="text-muted-foreground text-[10px]">Start</span>
+			)}
+		</button>
+	)
+}
 
 export function MessagesNewChatDialog() {
 	const { startConversationWithPeer, isOpeningConversation } = useMessagesContext()
@@ -27,7 +77,9 @@ export function MessagesNewChatDialog() {
 	const [query, setQuery] = React.useState("")
 	const trimmed = query.trim()
 	const peerSearch = useSearchDmPeersQuery(trimmed)
+	const supportPeers = useSupportPeersQuery(open)
 	const peers = (peerSearch.data as DmPeer[] | undefined) ?? []
+	const enaPeers = (supportPeers.data as DmPeer[] | undefined) ?? []
 
 	React.useEffect(() => {
 		if (!open) setQuery("")
@@ -62,7 +114,7 @@ export function MessagesNewChatDialog() {
 				<DialogHeader>
 					<DialogTitle>Start a new conversation</DialogTitle>
 					<DialogDescription>
-						Search for someone by name or email to start chatting.
+						Message the ENA or search for someone by name or email.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="relative">
@@ -80,7 +132,36 @@ export function MessagesNewChatDialog() {
 				</div>
 				<div className="max-h-72 overflow-y-auto">
 					{trimmed.length < 2 ? (
-						<p className="text-muted-foreground px-1 py-2 text-xs">Enter at least 2 characters.</p>
+						enaPeers.length === 0 ? (
+							supportPeers.isLoading ? (
+								<p className="text-muted-foreground px-1 py-2 text-xs">Loading contacts…</p>
+							) : (
+								<p className="text-muted-foreground px-1 py-2 text-xs">
+									Enter at least 2 characters to search for someone.
+								</p>
+							)
+						) : (
+							<div className="space-y-2">
+								<p className="text-muted-foreground px-1 text-[11px] font-medium tracking-wide uppercase">
+									ENA / Admin
+								</p>
+								<ul className="space-y-1">
+									{enaPeers.map(peer => (
+										<li key={peer.id}>
+											<PeerRow
+												peer={peer}
+												badge="ENA"
+												disabled={isOpeningConversation}
+												onPick={peer => void handlePick(peer)}
+											/>
+										</li>
+									))}
+								</ul>
+								<p className="text-muted-foreground px-1 pt-1 text-xs">
+									Or search by name or email above.
+								</p>
+							</div>
+						)
 					) : peerSearch.isLoading ? (
 						<p className="text-muted-foreground px-1 py-2 text-xs">Searching…</p>
 					) : peerSearch.isError ? (
@@ -91,32 +172,11 @@ export function MessagesNewChatDialog() {
 						<ul className="space-y-1">
 							{peers.map(peer => (
 								<li key={peer.id}>
-									<button
-										type="button"
-										onClick={() => void handlePick(peer)}
+									<PeerRow
+										peer={peer}
 										disabled={isOpeningConversation}
-										className="hover:bg-muted flex w-full items-center gap-3 rounded-md px-2 py-2 text-left disabled:opacity-60"
-									>
-										<Avatar size="sm">
-											<AvatarFallback>{getInitials(peer.name)}</AvatarFallback>
-										</Avatar>
-										<div className="min-w-0 flex-1">
-											<div className="flex items-center gap-1">
-												<p className="truncate text-sm font-medium">{peer.name}</p>
-												{peer.isVerified ? (
-													<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-														Verified
-													</Badge>
-												) : null}
-											</div>
-											<p className="text-muted-foreground truncate text-xs">{peer.email}</p>
-										</div>
-										{peer.existingConversationId ? (
-											<span className="text-muted-foreground text-[10px]">Open</span>
-										) : (
-											<span className="text-muted-foreground text-[10px]">Start</span>
-										)}
-									</button>
+										onPick={peer => void handlePick(peer)}
+									/>
 								</li>
 							))}
 						</ul>

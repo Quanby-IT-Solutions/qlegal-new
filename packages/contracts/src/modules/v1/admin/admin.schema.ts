@@ -2,6 +2,10 @@ import { z } from "zod"
 
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import {
+	SalesLeadHelpTopicSchema,
+	SalesLeadStatusSchema,
+} from "../sales-leads/sales-leads.schema.js"
+import {
 	CertificateStatusEnum,
 	HypervergeStatusEnum,
 	IdentityStatusEnum,
@@ -326,6 +330,48 @@ export type AdminListTicketsInput = z.infer<typeof AdminListTicketsInputSchema>
 export type AdminListTicketsResult = z.infer<typeof AdminListTicketsResultSchema>
 export type AdminTicket = z.infer<typeof AdminTicketSchema>
 export type AdminUpdateTicketStatusInput = z.infer<typeof AdminUpdateTicketStatusSchema>
+
+export const AdminSalesLeadSchema = z.object({
+	id: z.number().int().positive(),
+	firstName: z.string(),
+	lastName: z.string(),
+	companyName: z.string(),
+	title: z.string(),
+	email: z.string().email(),
+	phone: z.string().nullable(),
+	helpTopic: SalesLeadHelpTopicSchema,
+	helpDetails: z.string().nullable(),
+	status: SalesLeadStatusSchema,
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const AdminListSalesLeadsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	status: SalesLeadStatusSchema.optional(),
+	helpTopic: SalesLeadHelpTopicSchema.optional(),
+	q: z.string().trim().max(255).optional(),
+})
+
+export const AdminListSalesLeadsResultSchema = z.object({
+	items: z.array(AdminSalesLeadSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminSalesLeadIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminUpdateSalesLeadStatusSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	status: SalesLeadStatusSchema,
+})
+
+export type AdminListSalesLeadsInput = z.infer<typeof AdminListSalesLeadsInputSchema>
+export type AdminListSalesLeadsResult = z.infer<typeof AdminListSalesLeadsResultSchema>
+export type AdminSalesLead = z.infer<typeof AdminSalesLeadSchema>
+export type AdminUpdateSalesLeadStatusInput = z.infer<typeof AdminUpdateSalesLeadStatusSchema>
 
 export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"purchase",
