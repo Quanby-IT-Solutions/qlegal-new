@@ -84,9 +84,9 @@ import {
 	useLmsTrainingCertificateQuery,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
+import { isLmsOnboardingEnabled } from "@/features/onboarding/lib/lms-onboarding-enabled"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 import { ClientTokenBalanceBanner } from "@/features/tokens/components/client-token-balance-banner"
-import { env } from "@/env"
 
 function maintenanceNoticeCopy(window: MaintenanceWindow): string {
 	const starts = format(new Date(window.startsAt), "PPp")
@@ -401,7 +401,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const ob = onboardingCopy(profile.onboardingStep)
 	const kyc = kycCopy(profile.identityStatus)
 	const cert = certificationCopy(profile.certificateStatus)
-	const lmsEnabled = env.NEXT_PUBLIC_ENABLE_LMS_INTEGRATION === "true"
+	const lmsEnabled = isLmsOnboardingEnabled(profile)
 	const certified = profile.certificateStatus === "active"
 	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled)
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
@@ -615,33 +615,58 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 									Issued by QLearn after you pass the Final Quiz on{" "}
 									<strong>Mastering Quanby Legal</strong>.
 								</p>
+							) : certified && !canViewCertificate ? (
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									This is a reference ID only — there is no PDF to view for local{" "}
+									<code className="text-xs">QL-ENP</code> certificates. Use QLearn for a
+									downloadable certificate when LMS is enabled.
+								</p>
 							) : null}
 							<div className="mt-auto grid gap-2">
-								<Button
-									type="button"
-									size="sm"
-									disabled={certificateViewDisabled}
-									onClick={() => setCertificateModalOpen(true)}
-									className="w-full"
-								>
-									<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
-									View
-								</Button>
-								<Button
-									type="button"
-									variant="outline"
-									size="sm"
-									disabled={certificateViewDisabled}
-									onClick={onDownloadCertificate}
-									className="w-full"
-								>
-									<HugeiconsIcon
-										icon={Download04FreeIcons}
-										className="mr-2 size-4"
-										strokeWidth={2}
-									/>
-									Download
-								</Button>
+								{canViewCertificate || lmsEnabled ? (
+									<>
+										<Button
+											type="button"
+											size="sm"
+											disabled={certificateViewDisabled}
+											onClick={() => {
+												if (certificateViewDisabled) {
+													toast.message("Certificate PDF not ready", {
+														description: lmsEnabled
+															? "Finish the Final Quiz on QLearn, then click Refresh."
+															: "This certificate ID has no PDF attached.",
+													})
+													return
+												}
+												setCertificateModalOpen(true)
+											}}
+											className="w-full"
+										>
+											<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
+											View
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={certificateViewDisabled}
+											onClick={onDownloadCertificate}
+											className="w-full"
+										>
+											<HugeiconsIcon
+												icon={Download04FreeIcons}
+												className="mr-2 size-4"
+												strokeWidth={2}
+											/>
+											Download
+										</Button>
+									</>
+								) : (
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										View / Download are unavailable until a QLearn certificate (<code>QLRN-…</code>)
+										is issued.
+									</p>
+								)}
 								{lmsEnabled || qlearnCert?.publicVerifyUrl ? (
 									<div className="flex flex-wrap gap-2">
 										{lmsEnabled ? (

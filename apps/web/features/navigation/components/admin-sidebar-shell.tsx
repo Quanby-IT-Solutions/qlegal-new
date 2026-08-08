@@ -11,6 +11,7 @@ import {
 	FileEditIcon,
 	Home01Icon,
 	Logout01FreeIcons,
+	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	UserCircleFreeIcons,
@@ -53,7 +54,9 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
+import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
 	adminNavItems,
 	isNavItemActive,
@@ -71,6 +74,7 @@ interface AdminSidebarShellProps {
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin": Home01Icon,
+	"/admin/messages": Message01FreeIcons,
 	"/admin/commission-applications": FileEditIcon,
 	"/admin/users": UserGroupIcon,
 	"/admin/content-filter": Shield01FreeIcons,
@@ -89,6 +93,7 @@ const adminNavGroups = [
 	{
 		label: "Operations",
 		hrefs: [
+			"/admin/messages",
 			"/admin/commission-applications",
 			"/admin/users",
 			"/admin/tickets",
@@ -133,10 +138,12 @@ function AdminNavLink({
 	item,
 	isActive,
 	onNavigate,
+	unreadCount = 0,
 }: {
 	item: NavItem
 	isActive: boolean
 	onNavigate?: () => void
+	unreadCount?: number
 }) {
 	const icon = navIconByHref[item.href] ?? Home01Icon
 
@@ -163,7 +170,17 @@ function AdminNavLink({
 					)}
 					strokeWidth={isActive ? 2.25 : 2}
 				/>
-				<span>{item.label}</span>
+				<span className="flex min-w-0 flex-1 items-center gap-2">
+					<span className="truncate">{item.label}</span>
+					{item.href === "/admin/messages" && unreadCount > 0 ? (
+						<Badge
+							variant="secondary"
+							className="bg-primary text-primary-foreground ml-auto h-5 min-w-5 justify-center rounded-full px-1.5 text-[10px]"
+						>
+							{unreadCount > 9 ? "9+" : unreadCount}
+						</Badge>
+					) : null}
+				</span>
 			</SidebarMenuButton>
 		</SidebarMenuItem>
 	)
@@ -178,6 +195,11 @@ function AdminSidebarNav({
 }) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
+	const conversationsQuery = useConversationsQuery()
+	const unreadMsgCount = ((conversationsQuery.data as Conversation[] | undefined) ?? []).reduce(
+		(sum, conversation) => sum + conversation.unreadCount,
+		0
+	)
 	const navItemsByHref = React.useMemo(() => {
 		const items = sidebarNavItemsForRole(role).filter(item => {
 			if (item.href === "/admin/commission-applications") {
@@ -214,6 +236,7 @@ function AdminSidebarNav({
 											item={item}
 											isActive={isNavItemActive(pathname, item.href)}
 											onNavigate={closeMobile}
+											unreadCount={item.href === "/admin/messages" ? unreadMsgCount : 0}
 										/>
 									))}
 								</SidebarMenu>
@@ -284,10 +307,17 @@ function AdminAccountMenu({
 
 export function AdminSidebarShell({ user, profile, role, children }: AdminSidebarShellProps) {
 	const pathname = usePathname()
+	const fullBleedContent = isMessagesPath(pathname)
 
 	return (
 		<TooltipProvider delay={0}>
-			<SidebarProvider defaultOpen className="bg-background relative">
+			<SidebarProvider
+				defaultOpen
+				className={cn(
+					"bg-background relative",
+					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
+				)}
+			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
@@ -319,7 +349,9 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<SidebarRail />
 				</Sidebar>
 
-				<SidebarInset className="relative min-w-0">
+				<SidebarInset
+					className={cn("relative min-w-0", fullBleedContent && "min-h-0 flex-1 overflow-hidden")}
+				>
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
@@ -330,14 +362,29 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 						</div>
 					</header>
 
-					<main className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
-						<div className="w-full min-w-0 px-4 py-4 sm:px-5 lg:px-6">
+					<main
+						className={cn(
+							"flex min-w-0 flex-1 flex-col overflow-x-hidden",
+							fullBleedContent && "min-h-0 overflow-hidden"
+						)}
+					>
+						<div
+							className={cn(
+								"w-full min-w-0",
+								fullBleedContent
+									? "flex min-h-0 flex-1 flex-col overflow-hidden"
+									: "px-4 py-4 sm:px-5 lg:px-6"
+							)}
+						>
 							<motion.div
 								key={pathname}
 								initial={{ opacity: 0, y: 6 }}
 								animate={{ opacity: 1, y: 0 }}
 								transition={{ duration: 0.15, ease: "easeOut" }}
-								className="min-w-0 space-y-4"
+								className={cn(
+									"min-w-0",
+									fullBleedContent ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"
+								)}
 							>
 								{children}
 							</motion.div>

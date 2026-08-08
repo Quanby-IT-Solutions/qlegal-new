@@ -18,14 +18,13 @@ import { cn } from "@/core/lib/utils"
 import {
 	downloadLmsCertificate,
 	fetchLmsCertificatePdf,
-	isDirectQlearnCertificatePdfUrl,
 } from "@/features/integration/lib/lms-certificate-download"
 
 type EnpCertificateViewModalProps = {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	certificateId: string
-	/** S3 PDF from QLearn certificates/query — preferred over qLegal proxy. */
+	/** Hint from certificates/query — proxy still loads the PDF (S3 CORS blocks browser fetch). */
 	pdfDownloadUrl?: string | null
 	/** QLearn student certificates page — shown when PDF proxy is unavailable. */
 	viewOnQlearnUrl?: string | null
@@ -54,21 +53,18 @@ export function EnpCertificateViewModal({
 		}
 
 		let cancelled = false
+		let createdBlobUrl: string | null = null
 		setLoading(true)
 		setError(null)
 
-		if (isDirectQlearnCertificatePdfUrl(pdfDownloadUrl)) {
-			setPdfUrl(pdfDownloadUrl!.trim())
-			setLoading(false)
-			return () => {
-				cancelled = true
-			}
-		}
-
 		void fetchLmsCertificatePdf(pdfDownloadUrl)
 			.then(({ blob }) => {
-				if (cancelled) return
 				const url = URL.createObjectURL(blob)
+				if (cancelled) {
+					URL.revokeObjectURL(url)
+					return
+				}
+				createdBlobUrl = url
 				setPdfUrl(url)
 			})
 			.catch((e: unknown) => {
@@ -81,6 +77,7 @@ export function EnpCertificateViewModal({
 
 		return () => {
 			cancelled = true
+			if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
 		}
 	}, [open, pdfDownloadUrl])
 

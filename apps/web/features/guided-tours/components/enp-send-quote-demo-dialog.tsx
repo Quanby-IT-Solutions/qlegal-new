@@ -50,7 +50,7 @@ export function EnpSendQuoteDemoDialog() {
 			>
 				<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-6 py-5">
 					<div className="space-y-2 pb-1 text-left">
-						<h2 className="text-lg font-medium">Send review quote</h2>
+						<h2 className="text-lg font-medium">Send quote</h2>
 						<p className="text-muted-foreground leading-relaxed">
 							Validate the document and set per-document fees. When the client pays, the visit is
 							confirmed immediately — no timeslot selection.

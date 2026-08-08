@@ -87,6 +87,15 @@ export const messagesContract = {
 		.input(SearchDmPeersSchema)
 		.output(z.array(DmPeerSchema)),
 
+	listSupportPeers: oc
+		.route({
+			method: "GET",
+			path: "/messages/peers/support",
+			summary: "List ENA and admin contacts available for direct messaging",
+			tags: ["Messages"],
+		})
+		.output(z.array(DmPeerSchema)),
+
 	getPeerProfile: oc
 		.route({
 			method: "POST",

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { TOKEN_PHP_PER_TOKEN, type EnpDocumentType } from "@repo/contracts"
+import { type EnpDocumentType } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -24,10 +24,9 @@ import {
 	useMyEnpDocumentTypesQuery,
 	useUpdateEnpDocumentTypeMutation,
 } from "@/features/enp-document-types/api/enp-document-types.hooks"
-import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
-/** Positive whole-token count from an input field. */
-function parseTokenPrice(raw: string): number | null {
+/** Positive whole-peso amount from an input field. */
+function parsePhpPrice(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
 	const n = Number.parseInt(trimmed, 10)
@@ -35,8 +34,8 @@ function parseTokenPrice(raw: string): number | null {
 	return n
 }
 
-function tokensToPricePhp(tokens: number): number {
-	return tokens * TOKEN_PHP_PER_TOKEN
+function formatPhpLabel(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
 }
 
 function mutationErrorMessage(error: unknown): string {
@@ -74,16 +73,16 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 	function openEdit(row: EnpDocumentType) {
 		setEditing(row)
 		setEditName(row.name)
-		setEditPrice(String(tokensRequiredFromPhp(row.pricePhp)))
+		setEditPrice(String(row.pricePhp))
 	}
 
 	async function submitCreate() {
 		const name = newName.trim()
-		const tokens = parseTokenPrice(newPrice)
+		const pricePhp = parsePhpPrice(newPrice)
 		if (!name) return toast.error("Enter a document type name.")
-		if (tokens === null) return toast.error("Enter a valid token price (whole tokens only).")
+		if (pricePhp === null) return toast.error("Enter a valid price in PHP (whole pesos only).")
 		try {
-			await createMut.mutateAsync({ name, pricePhp: tokensToPricePhp(tokens) })
+			await createMut.mutateAsync({ name, pricePhp })
 			toast.success("Document type added")
 			resetCreate()
 			setOpenCreate(false)
@@ -95,11 +94,11 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 	async function submitEdit() {
 		if (!editing) return
 		const name = editName.trim()
-		const tokens = parseTokenPrice(editPrice)
+		const pricePhp = parsePhpPrice(editPrice)
 		if (!name) return toast.error("Enter a document type name.")
-		if (tokens === null) return toast.error("Enter a valid token price (whole tokens only).")
+		if (pricePhp === null) return toast.error("Enter a valid price in PHP (whole pesos only).")
 		try {
-			await updateMut.mutateAsync({ id: editing.id, name, pricePhp: tokensToPricePhp(tokens) })
+			await updateMut.mutateAsync({ id: editing.id, name, pricePhp })
 			toast.success("Document type updated")
 			setEditing(null)
 		} catch (error) {
@@ -127,8 +126,8 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 					</Button>
 				</div>
 				<p className="text-muted-foreground text-sm">
-					Clients must pick at least one of these during booking. Fees are charged in tokens (₱
-					{TOKEN_PHP_PER_TOKEN} = 1 token). Types without a price block booking.
+					Clients must pick at least one of these during booking. Set fees in PHP. Types without a
+					price block booking.
 				</p>
 			</CardHeader>
 			<CardContent className="space-y-3">
@@ -149,9 +148,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 							<li key={t.id} className="flex items-center justify-between gap-3 p-3">
 								<div className="min-w-0">
 									<p className="truncate text-sm font-medium">{t.name}</p>
-									<p className="text-muted-foreground text-xs">
-										{formatTokensLabel(tokensRequiredFromPhp(t.pricePhp))}
-									</p>
+									<p className="text-muted-foreground text-xs">{formatPhpLabel(t.pricePhp)}</p>
 								</div>
 								<div className="flex items-center gap-2">
 									<Button
@@ -187,8 +184,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 					<DialogHeader>
 						<DialogTitle>Add document type</DialogTitle>
 						<DialogDescription>
-							Clients will be able to select this during booking. Price is in tokens (₱
-							{TOKEN_PHP_PER_TOKEN} each).
+							Clients will be able to select this during booking. Price is in PHP.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-4">
@@ -203,10 +199,10 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="edt-price">Price (tokens)</Label>
+							<Label htmlFor="edt-price">Price</Label>
 							<Input
 								id="edt-price"
-								placeholder="e.g. 50"
+								placeholder="e.g. 1500"
 								inputMode="numeric"
 								value={newPrice}
 								onChange={e => setNewPrice(e.target.value)}
@@ -237,7 +233,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Edit document type</DialogTitle>
-						<DialogDescription>Price is in tokens (₱{TOKEN_PHP_PER_TOKEN} each).</DialogDescription>
+						<DialogDescription>Price is in PHP.</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-4">
 						<div className="space-y-1.5">
@@ -250,10 +246,10 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 							/>
 						</div>
 						<div className="space-y-1.5">
-							<Label htmlFor="edt-edit-price">Price (tokens)</Label>
+							<Label htmlFor="edt-edit-price">Price</Label>
 							<Input
 								id="edt-edit-price"
-								placeholder="e.g. 50"
+								placeholder="e.g. 1500"
 								inputMode="numeric"
 								value={editPrice}
 								onChange={e => setEditPrice(e.target.value)}
