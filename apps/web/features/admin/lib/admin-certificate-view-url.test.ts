@@ -14,14 +14,16 @@ describe("adminCertificateViewHref", () => {
 		).toBe("http://localhost:3000/api/v1/files/file-1")
 	})
 
-	it("uses the inferred QLearn PDF URL for QLearn certificate numbers", () => {
+	it("uses the admin session proxy for QLearn certificate numbers", () => {
 		expect(
 			adminCertificateViewHref({
 				apiBase: "http://localhost:3000/api",
 				userId: "user-1",
 				certificateId: "QLRN-2026-ABC123",
 			})
-		).toBe("https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-2026-ABC123.pdf")
+		).toBe(
+			"http://localhost:3000/api/v1/integration/lms/training/certificate/admin/user-1/download"
+		)
 	})
 
 	it("does not offer a QLearn link for non-QLearn certificate IDs", () => {

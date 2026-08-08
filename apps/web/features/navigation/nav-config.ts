@@ -49,6 +49,7 @@ export const enpNavItems: NavItem[] = [
 
 export const adminNavItems: NavItem[] = [
 	{ label: "System", href: "/admin" as Route },
+	{ label: "Messages", href: "/admin/messages" as Route },
 	{
 		label: "Commission Applications",
 		shortLabel: "Commission",

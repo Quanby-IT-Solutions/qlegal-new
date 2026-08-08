@@ -93,6 +93,18 @@ export class MessagesController {
 		})
 	}
 
+	@Implement(v1.message.listSupportPeers)
+	async listSupportPeers(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.message.listSupportPeers).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Conversation")
+			return this.service.listSupportPeers(userId)
+		})
+	}
+
 	@Implement(v1.message.getPeerProfile)
 	async getPeerProfile(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.message.getPeerProfile).handler(async ({ input }) => {
