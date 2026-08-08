@@ -305,7 +305,7 @@ export function Hero({
 							transition={{ duration: 0.7, delay: 0.1 }}
 							className="absolute top-0 right-0 origin-top-right scale-[0.68] xl:scale-[0.86] 2xl:scale-[1.02]"
 						>
-							<div className="translate-x-[8%] pt-16 xl:translate-x-[10%] xl:pt-20">
+							<div className="translate-x-[8%] pt-6 xl:translate-x-[10%] xl:pt-8">
 								<CardSwap
 									width={860}
 									height={620}
