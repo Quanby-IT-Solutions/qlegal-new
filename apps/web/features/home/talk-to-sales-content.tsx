@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useForm } from "@tanstack/react-form"
+import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
 import { Logo } from "@/core/components/logo"
@@ -37,6 +38,39 @@ const SALES_EMAIL = "inquiries@quanbyit.com"
 const fieldClass =
 	"h-10 w-full bg-background dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
 
+const fadeUp = {
+	hidden: { opacity: 0, y: 16 },
+	visible: {
+		opacity: 1,
+		y: 0,
+		transition: { duration: 0.4, ease: "easeOut" as const },
+	},
+}
+
+const fadeIn = {
+	hidden: { opacity: 0 },
+	visible: {
+		opacity: 1,
+		transition: { duration: 0.45, ease: "easeOut" as const },
+	},
+}
+
+const slideInRight = {
+	hidden: { opacity: 0, x: 28 },
+	visible: {
+		opacity: 1,
+		x: 0,
+		transition: { duration: 0.5, ease: "easeOut" as const, delay: 0.08 },
+	},
+}
+
+const stagger = {
+	hidden: {},
+	visible: {
+		transition: { staggerChildren: 0.08, delayChildren: 0.06 },
+	},
+}
+
 function buildMailto(values: {
 	firstName: string
 	lastName: string
@@ -65,6 +99,10 @@ function buildMailto(values: {
 export function TalkToSalesContent() {
 	const router = useRouter()
 	const [isSubmitting, setIsSubmitting] = React.useState(false)
+	const shouldReduceMotion = useReducedMotion()
+	const motionProps = shouldReduceMotion
+		? { initial: false as const, animate: undefined }
+		: { initial: "hidden" as const, animate: "visible" as const }
 
 	const form = useForm({
 		defaultValues: {
@@ -102,7 +140,11 @@ export function TalkToSalesContent() {
 
 	return (
 		<div className="bg-background flex min-h-dvh w-full flex-col dark:bg-[#121018]">
-			<header className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6 lg:px-8 dark:border-white/8">
+			<motion.header
+				className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 sm:px-6 lg:px-8 dark:border-white/8"
+				variants={shouldReduceMotion ? undefined : fadeIn}
+				{...motionProps}
+			>
 				<div className="flex min-w-0 items-center gap-2 sm:gap-3">
 					<button
 						type="button"
@@ -137,22 +179,33 @@ export function TalkToSalesContent() {
 						<ThemeSwitcher />
 					</div>
 				</div>
-			</header>
+			</motion.header>
 
 			<div className="flex flex-1 flex-col lg:flex-row">
 				<section className="relative flex w-full flex-1 flex-col lg:max-w-[52%] xl:max-w-[48%]">
 					<div className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-8 lg:px-10 xl:px-14">
-						<div className="mx-auto w-full max-w-[34rem] lg:mx-0">
-							<h1 className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white">
+						<motion.div
+							className="mx-auto w-full max-w-[34rem] lg:mx-0"
+							variants={shouldReduceMotion ? undefined : stagger}
+							{...motionProps}
+						>
+							<motion.h1
+								className="text-foreground text-3xl font-semibold tracking-tight sm:text-4xl dark:text-white"
+								variants={shouldReduceMotion ? undefined : fadeUp}
+							>
 								Contact Sales
-							</h1>
-							<p className="text-muted-foreground mt-2 max-w-md text-sm leading-relaxed dark:text-white/55">
+							</motion.h1>
+							<motion.p
+								className="text-muted-foreground mt-2 max-w-md text-sm leading-relaxed dark:text-white/55"
+								variants={shouldReduceMotion ? undefined : fadeUp}
+							>
 								Tell us about your firm and we&apos;ll help with demos, enterprise plans, and
 								integrations.
-							</p>
+							</motion.p>
 
-							<form
+							<motion.form
 								className="mt-8"
+								variants={shouldReduceMotion ? undefined : fadeUp}
 								onSubmit={e => {
 									e.preventDefault()
 									form.handleSubmit()
@@ -373,19 +426,23 @@ export function TalkToSalesContent() {
 										{isSubmitting ? "Submitting…" : "Submit"}
 									</Button>
 								</FieldGroup>
-							</form>
-						</div>
+							</motion.form>
+						</motion.div>
 					</div>
 				</section>
 
-				<aside className="relative hidden min-h-[28rem] overflow-hidden lg:block lg:min-h-auto lg:w-[48%] xl:w-[52%]">
+				<motion.aside
+					className="relative hidden min-h-[28rem] overflow-hidden lg:block lg:min-h-auto lg:w-[48%] xl:w-[52%]"
+					variants={shouldReduceMotion ? undefined : slideInRight}
+					{...motionProps}
+				>
 					<Image
-						src="/home/talk-to-sales.jpg"
-						alt="Professional reviewing documents on a laptop"
+						src="/home/talk-to-sales-meeting.png"
+						alt="Enterprise sales meeting room with proposal materials and laptop"
 						fill
 						priority
 						sizes="(min-width: 1024px) 52vw, 100vw"
-						className="object-cover object-[center_20%]"
+						className="object-cover object-center"
 					/>
 					<div
 						aria-hidden
@@ -397,7 +454,7 @@ export function TalkToSalesContent() {
 							integrations for your organization.
 						</p>
 					</div>
-				</aside>
+				</motion.aside>
 			</div>
 		</div>
 	)

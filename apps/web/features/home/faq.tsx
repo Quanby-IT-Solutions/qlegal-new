@@ -1,7 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { HelpCircleFreeIcons } from "@hugeicons/core-free-icons"
+import type { Route } from "next"
+import Link from "next/link"
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -10,25 +12,19 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
-import { Button } from "@/core/components/ui/button"
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 const categories = [
-	"General",
+	"Overview",
 	"Clients",
-	"ENP",
-	"Principal",
+	"Notaries",
+	"Principals",
 	"Witnesses",
-	"ENB",
-	"Supreme Court",
+	"Records",
+	"Compliance",
 	"Security",
-	"Tools",
+	"Platform",
 ] as const
 
 type FaqCategory = (typeof categories)[number]
@@ -39,186 +35,190 @@ const faqs: {
 	answer: string
 }[] = [
 	{
-		category: "General",
-		question: "What is QLegal used for?",
+		category: "Overview",
+		question: "What is Quanby Legal?",
 		answer:
-			"QLegal supports electronic notarization workflows from client intake and document review to appointments, signing sessions, notarial registers, recordings, and final document access.",
+			"Quanby Legal is an electronic notarization platform for the Philippines. It covers the full workflow—from document intake and identity verification to appointments, remote or in-person sessions, notarial registers, session evidence, and secure delivery of the completed document.",
 	},
 	{
-		category: "General",
-		question: "Who can use QLegal?",
+		category: "Overview",
+		question: "Who is Quanby Legal for?",
 		answer:
-			"The platform is built for clients, principals, witnesses, Electronic Notaries Public, compliance reviewers, and administrators who need a structured notarization workspace.",
+			"It serves clients seeking notarization, principals and witnesses in a signing session, commissioned Electronic Notaries Public, compliance reviewers, and organizations that need structured, audit-ready notarization at scale.",
 	},
 	{
-		category: "General",
-		question: "Do I need an account to start?",
+		category: "Overview",
+		question: "Do I need an account to get started?",
 		answer:
-			"Most workflows require an account so documents, bookings, messages, identity checks, and signed files stay tied to the right user and role.",
+			"Yes for most workflows. An account keeps documents, appointments, identity checks, messages, and completed files tied to the correct person and role so nothing is lost between steps.",
 	},
 	{
-		category: "General",
+		category: "Overview",
 		question: "Is creating an account free?",
 		answer:
-			"Yes. Creating a Quanby Legal account is free and needs no credit card, so you can explore the platform, upload documents, and get a quote before committing to anything.",
+			"Yes. Creating a Quanby Legal account is free and does not require a credit card. You can explore the platform, upload documents, and review a quotation before you commit.",
 	},
 	{
-		category: "General",
+		category: "Overview",
 		question: "How much does a notarization cost?",
 		answer:
-			"The account is free, but each notarial act carries a fee in Philippine pesos set by the Electronic Notary Public handling your document. Fees vary by notary and document type, and you will see the amount before you confirm or pay.",
+			"Your account is free. Each notarial act carries a fee in Philippine pesos set by the Electronic Notary Public handling your document. Fees vary by notary and document type, and you always see the amount before you confirm or pay.",
 	},
 	{
-		category: "General",
-		question: "Is a document notarized through QLegal legally valid?",
+		category: "Overview",
+		question: "Are documents notarized through Quanby Legal legally valid?",
 		answer:
-			"Quanby Legal is built around the Supreme Court's electronic notarization rules, and notarial acts are performed by commissioned Electronic Notaries Public. The notary remains responsible for the legal sufficiency of each act, and completed documents can be checked through the public verification pages.",
+			"Quanby Legal is built around the Supreme Court’s electronic notarization framework. Notarial acts are performed by commissioned Electronic Notaries Public, who remain responsible for the legal sufficiency of each act. Completed documents can be checked through public verification pages.",
 	},
 	{
 		category: "Clients",
-		question: "How do clients start a notarization request?",
+		question: "How do I start a notarization request?",
 		answer:
-			"Clients can find an ENP, upload documents for review, provide appointment details, complete identity checks when required, and follow the status of their request from their workspace.",
+			"Create an account, upload your document for review, choose in-person or remote electronic notarization, and share the details your notary needs. Once reviewed, you receive a quotation, complete payment, verify your identity, and proceed to the signing session.",
 	},
 	{
 		category: "Clients",
-		question: "Can clients upload documents before booking?",
+		question: "Can I upload documents before booking a session?",
 		answer:
-			"Yes. Clients can submit documents for review first, then continue to scheduling once the notary is ready to proceed.",
+			"Yes. You can submit documents for review first. Scheduling and payment continue once the Electronic Notary Public is ready to proceed and you accept the quotation.",
 	},
 	{
 		category: "Clients",
-		question: "Where do clients access completed documents?",
+		question: "Where do I find completed documents?",
 		answer:
-			"Completed files are available from the client workspace after the signing and notarization workflow is finished.",
+			"After signing and notarization are finished, completed files are available from your client workspace whenever you need to download or share them.",
 	},
 	{
-		category: "ENP",
-		question: "What can an Electronic Notary Public manage in QLegal?",
+		category: "Notaries",
+		question: "What can an Electronic Notary Public manage in Quanby Legal?",
 		answer:
-			"ENPs can review documents, manage appointments, run in-person or remote electronic notarization sessions, assign signers, record required evidence, and maintain notarial register entries.",
+			"ENPs can review documents, issue quotations, manage appointments, run in-person or remote sessions, assign signers, capture required evidence, apply seals and signatures, and maintain notarial register entries in one workspace.",
 	},
 	{
-		category: "ENP",
-		question: "Can ENPs handle both IEN and REN sessions?",
+		category: "Notaries",
+		question: "Does Quanby Legal support both IEN and REN?",
 		answer:
-			"Yes. QLegal supports in-person and remote electronic notarization paths with role-aware meeting, review, signing, and record workflows.",
+			"Yes. The platform supports In-Person Electronic Notarization (IEN) and Remote Electronic Notarization (REN), with role-aware meeting, review, signing, and record workflows for each path.",
 	},
 	{
-		category: "ENP",
-		question: "Can ENPs review documents before a session?",
+		category: "Notaries",
+		question: "Can I review documents before the session?",
 		answer:
-			"Yes. ENPs can review uploaded files, coordinate with the client, and move approved documents into the proper signing or appointment flow.",
+			"Yes. You can review uploaded files, message the client, refine requirements, and move approved documents into the proper signing or appointment flow before the session begins.",
 	},
 	{
-		category: "Principal",
+		category: "Principals",
 		question: "What does a principal do during a signing session?",
 		answer:
-			"The principal joins the session, verifies identity when prompted, reviews the document, signs assigned fields, and receives access to the completed notarized document after the workflow is finished.",
+			"The principal joins the session, completes identity checks when prompted, reviews the document, signs assigned fields, and receives access to the notarized document after the workflow is complete.",
 	},
 	{
-		category: "Principal",
+		category: "Principals",
 		question: "Can a principal sign remotely?",
 		answer:
-			"Remote signing is supported when the notarization workflow allows it and the principal completes the required access, identity, and session steps.",
+			"Yes, when the workflow is set up for remote electronic notarization and the principal completes the required access, identity, and session steps.",
 	},
 	{
-		category: "Principal",
-		question: "What happens if a principal misses a required field?",
+		category: "Principals",
+		question: "What if a required signature field is missed?",
 		answer:
-			"The signing workflow tracks assigned fields so incomplete principal actions can be identified before the session is completed.",
+			"Assigned fields are tracked in the signing workflow so incomplete principal actions are visible before the session can be finalized.",
 	},
 	{
 		category: "Witnesses",
-		question: "Can witnesses be included in a notarization workflow?",
+		question: "Can witnesses be included in a notarization?",
 		answer:
-			"Yes. Witnesses can be assigned to documents, invited into the signing process, and tracked separately from the principal and ENP so each required participant completes the right action.",
+			"Yes. Witnesses can be assigned to a document, invited into the signing process, and tracked separately from the principal and notary so each participant completes the correct action.",
 	},
 	{
 		category: "Witnesses",
-		question: "Do witnesses need separate signing fields?",
+		question: "Do witnesses need their own signature fields?",
 		answer:
-			"Witness fields can be assigned separately so the system can distinguish witness signatures from principal and notary actions.",
+			"Yes when the document requires it. Witness fields can be assigned separately so the system distinguishes witness signatures from principal and notary actions.",
 	},
 	{
 		category: "Witnesses",
-		question: "Can witnesses join the same session?",
+		question: "Can witnesses join the same session as the principal?",
 		answer:
-			"Witnesses can be included in the notarization flow and guided through the actions required for their role.",
+			"Yes. Witnesses can be included in the same notarization flow and guided through the steps required for their role.",
 	},
 	{
-		category: "ENB",
-		question: "What is the Electronic Notarial Book used for?",
+		category: "Records",
+		question: "What is the Electronic Notarial Book (ENB)?",
 		answer:
-			"The ENB keeps notarization records organized with document details, participant activity, evidence, signing status, and register entries that authorized users can inspect later.",
+			"The ENB organizes notarization records—document details, participant activity, evidence, signing status, and register entries—so authorized users can inspect them later with a clear audit trail.",
 	},
 	{
-		category: "ENB",
+		category: "Records",
 		question: "Who can inspect ENB records?",
 		answer:
-			"Access is role-aware. ENPs and authorized compliance users can review the records they are permitted to inspect.",
+			"Access is role-aware. Electronic Notaries Public and authorized compliance users can review only the records they are permitted to inspect.",
 	},
 	{
-		category: "ENB",
-		question: "Does the ENB connect to appointments?",
+		category: "Records",
+		question: "How does the ENB relate to appointments and sessions?",
 		answer:
-			"Yes. ENB records can be associated with notarization sessions, documents, participants, and register details from the workflow.",
+			"ENB entries can be linked to notarization sessions, documents, participants, and register details captured during the workflow, keeping evidence connected to the act itself.",
 	},
 	{
-		category: "Supreme Court",
-		question: "Is the platform designed around Supreme Court eNotary rules?",
+		category: "Compliance",
+		question: "Is Quanby Legal aligned with Supreme Court eNotary rules?",
 		answer:
-			"Yes. The landing workflows are structured around Philippine electronic notarization requirements, including official roles, session evidence, document handling, and compliance records.",
+			"Yes. Workflows are structured around Philippine electronic notarization requirements, including official roles, session evidence, document handling, and compliance records.",
 	},
 	{
-		category: "Supreme Court",
-		question: "Does QLegal replace legal judgment?",
+		category: "Compliance",
+		question: "Does Quanby Legal replace a notary’s legal judgment?",
 		answer:
-			"No. QLegal organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
+			"No. The platform organizes the workflow and records. Commissioned notaries and authorized users remain responsible for legal review and compliance decisions.",
 	},
 	{
-		category: "Supreme Court",
-		question: "Can commission information be verified?",
+		category: "Compliance",
+		question: "Can commission or document details be verified publicly?",
 		answer:
-			"Public verification pages can expose supported commission or document verification details without requiring access to internal dashboards.",
+			"Yes. Public verification pages can surface supported commission and document verification details without requiring access to internal dashboards.",
 	},
 	{
 		category: "Security",
-		question: "How does QLegal protect notarization evidence?",
+		question: "How does Quanby Legal protect notarization evidence?",
 		answer:
-			"The system centralizes authenticated access, role-aware workspaces, document-level signing, recordings, registry records, and audit history so notarization activity can be reviewed consistently.",
+			"Authenticated access, role-aware workspaces, document-level signing, session recordings, registry records, and audit history are centralized so notarization activity can be reviewed consistently and securely.",
 	},
 	{
 		category: "Security",
 		question: "Are users separated by role?",
 		answer:
-			"Yes. Client, principal, witness, ENP, administrator, and compliance workflows are separated so users only see the workspaces and actions relevant to them.",
+			"Yes. Client, principal, witness, ENP, administrator, and compliance experiences are separated so each user only sees the workspaces and actions relevant to their role.",
 	},
 	{
 		category: "Security",
 		question: "Is session evidence retained?",
 		answer:
-			"The platform is designed to keep notarization evidence such as records, signing activity, and recordings available for authorized review.",
+			"The platform is designed to retain notarization evidence—including records, signing activity, and recordings—for authorized review in line with workflow requirements.",
 	},
 	{
-		category: "Tools",
-		question: "Which tools are available inside the platform?",
+		category: "Platform",
+		question: "What tools are included?",
 		answer:
-			"QLegal includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, verification pages, messaging, recordings, and compliance dashboards.",
+			"Quanby Legal includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, public verification pages, messaging, session recordings, and compliance dashboards.",
 	},
 	{
-		category: "Tools",
-		question: "Can users verify completed documents?",
+		category: "Platform",
+		question: "Can completed documents be verified outside the dashboard?",
 		answer:
-			"Yes. Public verification pages allow users to check notarized documents or ENP commission information without entering an internal dashboard.",
+			"Yes. Public verification pages let anyone check supported notarized documents or ENP commission information without signing into an internal workspace.",
 	},
 	{
-		category: "Tools",
-		question: "What is QuickSign for?",
+		category: "Platform",
+		question: "What is QuickSign?",
 		answer:
-			"QuickSign helps ENPs and participants move approved documents through signer assignment, field placement, signing, and completion.",
+			"QuickSign helps notaries and participants move approved documents through signer assignment, field placement, signing, and completion in a focused flow.",
 	},
 ]
+
+const categoryCounts = Object.fromEntries(
+	categories.map(category => [category, faqs.filter(faq => faq.category === category).length])
+) as Record<FaqCategory, number>
 
 /**
  * FAQPage structured data covering every question — not just the visible category.
@@ -237,108 +237,169 @@ const faqJsonLd = {
 	})),
 }
 
-export function FAQ() {
-	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("General")
+function FaqSupportLinks({ className }: { className?: string }) {
+	return (
+		<div className={className}>
+			<p className="text-foreground text-sm font-semibold tracking-tight">Still have questions?</p>
+			<p className="text-muted-foreground mt-1.5 text-sm leading-relaxed">
+				Talk with our team about demos, enterprise plans, or integrations.
+			</p>
+			<div className="mt-4 flex flex-wrap gap-3">
+				<Link
+					href={"/talk-to-sales" as Route}
+					className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold hover:opacity-90"
+				>
+					Talk to Sales
+					<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
+				</Link>
+				<Link
+					href={"/register" as Route}
+					className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm font-medium transition-colors"
+				>
+					Create free account
+				</Link>
+			</div>
+		</div>
+	)
+}
 
-	const firstQuestion = React.useMemo(
-		() => faqs.find(faq => faq.category === activeCategory)?.question ?? "",
+export function FAQ() {
+	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Overview")
+
+	const visibleFaqs = React.useMemo(
+		() => faqs.filter(faq => faq.category === activeCategory),
 		[activeCategory]
 	)
 
+	const firstQuestion = visibleFaqs[0]?.question ?? ""
+
 	return (
-		<section id="faqs" className="relative overflow-hidden py-12 lg:py-16">
+		<section id="faqs" className="relative overflow-hidden py-20 lg:py-28">
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
 			/>
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
-			<div className="relative z-10 mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.65fr_1fr] lg:gap-12 lg:px-8">
-				<div className="lg:sticky lg:top-28 lg:self-start">
-					<p className="text-primary bg-primary/10 mb-3 inline-flex rounded-md px-3 py-1 text-xs font-bold tracking-wide uppercase">
-						FAQs
-					</p>
-					<h2 className="max-w-xl text-4xl leading-tight font-bold tracking-tight sm:text-5xl lg:text-6xl">
-						Electronic notarization FAQs
-					</h2>
-					<p className="text-muted-foreground mt-4 max-w-lg text-base leading-relaxed">
-						Filter by role or workflow area to quickly find the answers that match how you use
-						QLegal.
-					</p>
 
-					<TooltipProvider delay={200}>
-						<div className="mt-5 flex flex-wrap gap-2" aria-label="FAQ categories">
-							{categories.map(category => (
-								<Tooltip key={category}>
-									<TooltipTrigger
-										render={
-											<Button
-												type="button"
-												variant={activeCategory === category ? "default" : "outline"}
-												size="sm"
-												aria-pressed={activeCategory === category}
-												onClick={() => setActiveCategory(category)}
-												className={cn(
-													"rounded-full px-4",
-													activeCategory !== category && "bg-background/70 backdrop-blur"
-												)}
-											>
-												{category}
-											</Button>
-										}
-									/>
-									<TooltipContent>Show {category} answers</TooltipContent>
-								</Tooltip>
-							))}
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<button
-											type="button"
-											className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-full border"
-											aria-label="How FAQ filters work"
+			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/5 to-[rgb(233,30,140)]/5" />
+			<div
+				aria-hidden
+				className="pointer-events-none absolute -top-24 right-0 size-[28rem] rounded-full bg-[rgb(91,26,128)]/8 blur-3xl"
+			/>
+			<div
+				aria-hidden
+				className="pointer-events-none absolute bottom-0 left-0 size-[22rem] rounded-full bg-[rgb(233,30,140)]/6 blur-3xl"
+			/>
+
+			<div className="relative z-10 mx-auto grid max-w-7xl items-start gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)] lg:gap-16 lg:px-8">
+				<div className="lg:sticky lg:top-28 lg:self-start">
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 20 }}
+						transition={{ duration: 0.5 }}
+					>
+						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">FAQs</p>
+						<h2 className="text-foreground mt-3 max-w-xl text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+							Answers for every role in the notarization workflow
+						</h2>
+						<p className="text-muted-foreground mt-4 max-w-md text-base leading-relaxed lg:text-lg">
+							Browse by audience or topic—from getting started and fees to ENP sessions, records,
+							and compliance.
+						</p>
+
+						<div className="mt-8 flex flex-wrap gap-2" role="tablist" aria-label="FAQ categories">
+							{categories.map(category => {
+								const isActive = activeCategory === category
+								return (
+									<button
+										key={category}
+										type="button"
+										role="tab"
+										aria-selected={isActive}
+										aria-controls="faq-panel"
+										onClick={() => setActiveCategory(category)}
+										className={cn(
+											"inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium tracking-wide transition-colors",
+											isActive
+												? "bg-primary text-primary-foreground shadow-[0_8px_24px_-12px_rgba(91,26,128,0.65)]"
+												: "border-border/80 bg-background/80 text-muted-foreground hover:border-primary/25 hover:text-foreground border backdrop-blur-sm"
+										)}
+									>
+										{category}
+										<span
+											className={cn(
+												"tabular-nums",
+												isActive ? "text-primary-foreground/75" : "text-muted-foreground/70"
+											)}
 										>
-											<HugeiconsIcon
-												icon={HelpCircleFreeIcons}
-												className="size-4"
-												strokeWidth={2}
-											/>
-										</button>
-									}
-								/>
-								<TooltipContent className="max-w-[14rem] text-left">
-									Click a category to switch the questions.
-								</TooltipContent>
-							</Tooltip>
+											{categoryCounts[category]}
+										</span>
+									</button>
+								)
+							})}
 						</div>
-					</TooltipProvider>
+
+						<FaqSupportLinks className="border-border/70 mt-10 hidden border-t pt-8 lg:block" />
+					</MotionEffect>
 				</div>
 
 				{/* Every question stays mounted; non-active categories are hidden with CSS so the
 				    answers remain in the DOM and crawlable. */}
-				<Accordion
-					key={activeCategory}
-					defaultValue={[firstQuestion]}
-					hiddenUntilFound
-					className="gap-3"
-				>
-					{faqs.map(faq => (
-						<AccordionItem
-							key={faq.question}
-							value={faq.question}
-							className={cn(
-								"bg-muted/40 hover:bg-muted/60 rounded-lg border px-5 shadow-sm transition-colors not-last:border-b-0 sm:px-7",
-								faq.category !== activeCategory && "hidden"
-							)}
+				<div className="min-w-0 self-start">
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 24 }}
+						delay={0.06}
+						transition={{ duration: 0.5 }}
+					>
+						<div
+							id="faq-panel"
+							role="tabpanel"
+							aria-label={`${activeCategory} questions`}
+							className="border-border/70 bg-background/85 overflow-hidden rounded-2xl border shadow-[0_24px_60px_-36px_rgba(18,6,32,0.35)] backdrop-blur-sm"
 						>
-							<AccordionTrigger className="min-h-16 gap-4 py-4 text-base font-bold hover:no-underline sm:text-lg">
-								{faq.question}
-							</AccordionTrigger>
-							<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed ease-out data-closed:duration-350 data-open:duration-500 sm:pr-10">
-								<p>{faq.answer}</p>
-							</AccordionContent>
-						</AccordionItem>
-					))}
-				</Accordion>
+							<div className="border-border/60 flex items-center justify-between gap-3 border-b px-5 py-4 sm:px-7">
+								<div>
+									<p className="text-foreground text-sm font-semibold tracking-tight">
+										{activeCategory}
+									</p>
+									<p className="text-muted-foreground mt-0.5 text-xs">
+										{visibleFaqs.length}{" "}
+										{visibleFaqs.length === 1 ? "question" : "questions"} in this topic
+									</p>
+								</div>
+							</div>
+
+							<Accordion
+								key={activeCategory}
+								defaultValue={[firstQuestion]}
+								hiddenUntilFound
+								className="divide-border/60 divide-y px-2 sm:px-3"
+							>
+								{faqs.map(faq => (
+									<AccordionItem
+										key={faq.question}
+										value={faq.question}
+										className={cn(
+											"border-0 not-last:border-b-0",
+											faq.category !== activeCategory && "hidden"
+										)}
+									>
+										<AccordionTrigger className="hover:text-primary min-h-14 gap-4 px-3 py-4 text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:px-4 sm:text-base">
+											{faq.question}
+										</AccordionTrigger>
+										<AccordionContent className="text-muted-foreground px-3 pb-5 text-sm leading-relaxed sm:px-4 sm:pr-12">
+											<p>{faq.answer}</p>
+										</AccordionContent>
+									</AccordionItem>
+								))}
+							</Accordion>
+						</div>
+
+						<FaqSupportLinks className="border-border/70 mt-10 border-t pt-6 lg:hidden" />
+					</MotionEffect>
+				</div>
 			</div>
 		</section>
 	)
