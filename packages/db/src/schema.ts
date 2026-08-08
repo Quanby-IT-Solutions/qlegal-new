@@ -178,6 +178,31 @@ export const tickets = createTable("tickets", t => ({
 }))
 
 // ============================================================================
+// SALES LEADS (Talk to Sales)
+// ============================================================================
+
+export const salesLeads = createTable("sales_leads", t => ({
+	id: t.serial("id").primaryKey(),
+	firstName: t.text("first_name").notNull(),
+	lastName: t.text("last_name").notNull(),
+	companyName: t.text("company_name").notNull(),
+	title: t.text("title").notNull(),
+	email: t.text("email").notNull(),
+	phone: t.text("phone"),
+	helpTopic: t
+		.text("help_topic")
+		.notNull()
+		.$type<"demo" | "enterprise" | "integration" | "partnership" | "other">(),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "contacted" | "qualified" | "closed">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
@@ -2813,6 +2838,7 @@ export const relations = defineRelations(
 		emailVerificationOtps,
 		todos,
 		tickets,
+		salesLeads,
 		subOrgs,
 		fileObjects,
 		hypervergeTransactions,
@@ -3668,6 +3694,7 @@ export const schema = Object.assign(
 		emailVerificationOtps,
 		todos,
 		tickets,
+		salesLeads,
 		subOrgs,
 		fileObjects,
 		hypervergeTransactions,

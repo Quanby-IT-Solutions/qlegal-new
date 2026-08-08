@@ -99,6 +99,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Sales Inquiries",
+		shortLabel: "Sales",
+		href: "/admin/sales-leads" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Cancellation Analysis",
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,

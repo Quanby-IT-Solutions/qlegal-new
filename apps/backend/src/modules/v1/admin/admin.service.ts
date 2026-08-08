@@ -24,7 +24,9 @@ import {
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
+	type AdminListSalesLeadsInput,
 	type AdminTicket,
+	type AdminSalesLead,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -35,6 +37,7 @@ import {
 	hypervergeTransactions,
 	paymentIntents,
 	registryActs,
+	salesLeads,
 	subOrgs,
 	tickets,
 	users,
@@ -1106,6 +1109,108 @@ export class AdminService {
 		})
 
 		return this.toAdminTicket(updated)
+	}
+
+	private toAdminSalesLead(row: typeof salesLeads.$inferSelect): AdminSalesLead {
+		return {
+			id: row.id,
+			firstName: row.firstName,
+			lastName: row.lastName,
+			companyName: row.companyName,
+			title: row.title,
+			email: row.email,
+			phone: row.phone,
+			helpTopic: row.helpTopic,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listSalesLeads(input: AdminListSalesLeadsInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(salesLeads.status, input.status))
+		}
+
+		if (input.helpTopic) {
+			filters.push(eq(salesLeads.helpTopic, input.helpTopic))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(salesLeads.firstName, like),
+					ilike(salesLeads.lastName, like),
+					ilike(salesLeads.companyName, like),
+					ilike(salesLeads.email, like),
+					ilike(salesLeads.title, like),
+					ilike(salesLeads.phone, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(salesLeads).where(where)
+		const rows = await db
+			.select()
+			.from(salesLeads)
+			.where(where)
+			.orderBy(desc(salesLeads.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminSalesLead(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getSalesLead(id: number) {
+		const [row] = await db.select().from(salesLeads).where(eq(salesLeads.id, id)).limit(1)
+		if (!row) {
+			throw new NotFoundException(`Sales lead ${id} not found`)
+		}
+
+		return this.toAdminSalesLead(row)
+	}
+
+	async updateSalesLeadStatus(
+		id: number,
+		status: AdminSalesLead["status"],
+		actorUserId: string
+	) {
+		const [existing] = await db.select().from(salesLeads).where(eq(salesLeads.id, id)).limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Sales lead ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(salesLeads)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(salesLeads.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Sales lead ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_sales_lead_status_updated",
+			"sales_leads",
+			String(id),
+			{
+				from: existing.status,
+				to: status,
+			}
+		)
+
+		return this.toAdminSalesLead(updated)
 	}
 
 	async listSubOrgs() {

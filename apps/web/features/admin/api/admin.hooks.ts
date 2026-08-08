@@ -8,11 +8,15 @@ import type {
 	AdminIdentityAudit,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminListSalesLeadsInput,
+	AdminListSalesLeadsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminTicket,
+	AdminSalesLead,
 	AdminUpdateTicketStatusInput,
+	AdminUpdateSalesLeadStatusInput,
 	AdminUser,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
@@ -119,6 +123,45 @@ export function useUpdateAdminTicketStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+		},
+	})
+}
+
+export function useAdminSalesLeadsQuery(input: AdminListSalesLeadsInput) {
+	return useQuery<AdminListSalesLeadsResult>({
+		...api.admin.listSalesLeads.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminSalesLeadQuery(id: number) {
+	return useQuery<AdminSalesLead>({
+		...api.admin.getSalesLead.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminSalesLeadStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateSalesLeadStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateSalesLeadStatus: (
+							input: AdminUpdateSalesLeadStatusInput
+						) => Promise<AdminSalesLead>
+					}
+				}
+			).admin.updateSalesLeadStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSalesLeads.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getSalesLead.key() })
 		},
 	})
 }

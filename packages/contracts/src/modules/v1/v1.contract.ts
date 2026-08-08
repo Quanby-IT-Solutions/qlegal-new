@@ -31,6 +31,7 @@ import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
+import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
@@ -44,6 +45,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		health: healthContract,
 		example: v1Example,
 		ticket: ticketContract,
+		salesLead: salesLeadContract,
 		maintenance: maintenanceContract,
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,
