@@ -23,7 +23,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		"Welcome! Thank you for choosing Quanby Legal.",
 		'Please read these Terms of Use carefully. They govern your access to and use of the Quanby Legal electronic notarization platform of Quanby Solutions Inc., including the Quanby Legal website, dashboard, mobile applications, APIs, electronic notarization services, identity verification services, electronic document management, video conferencing features, electronic signatures, audit trails, and related services (collectively, the "Platform").',
 		'These General Terms of Use ("General Terms") constitute a legally binding agreement between Quanby Solutions, Inc., doing business as Quanby Legal ("Quanby Legal," "Quanby," "we," "our," or "us") and every person or entity accessing or using the Quanby Legal electronic notarization platform (the "Platform").',
-		"These General Terms govern the use of the Platform, including electronic notarization services; electronic signature services; identity verification services; Know Your Customer (KYC) procedures; document preparation and management; video conferencing for remote notarization; electronic notarial books; audit trails; timestamping; Digital notarial certificates; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered by Quanby Legal (collectively, the \"Services\").",
+		'These General Terms govern the use of the Platform, including electronic notarization services; electronic signature services; identity verification services; Know Your Customer (KYC) procedures; document preparation and management; video conferencing for remote notarization; electronic notarial books; audit trails; timestamping; Digital notarial certificates; APIs; integrations; dashboards; mobile applications; cloud storage; and all related products and services offered by Quanby Legal (collectively, the "Services").',
 		'By creating an account, clicking "I Agree," electronically signing these General Terms, or otherwise accessing or using the Platform, you acknowledge that you have read, understood, and agree to be legally bound by these General Terms.',
 	],
 	sections: [
@@ -45,9 +45,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		},
 		{
 			title: "PART II — SUPPLEMENTAL TERMS",
-			paragraphs: [
-				"Certain Services are governed by additional policies, including:",
-			],
+			paragraphs: ["Certain Services are governed by additional policies, including:"],
 			bullets: [
 				"Privacy Policy",
 				"Electronic Notary Public Supplement",
@@ -103,10 +101,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		},
 		{
 			title: "PART IV — ACCOUNT REGISTRATION",
-			paragraphs: [
-				"To access certain Services, Users must create an account.",
-				"You agree that:",
-			],
+			paragraphs: ["To access certain Services, Users must create an account.", "You agree that:"],
 			bullets: [
 				"all information submitted is true, complete, and accurate;",
 				"all identification documents are genuine and valid;",
@@ -245,10 +240,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		},
 		{
 			title: "PART X — FEES AND PAYMENT",
-			paragraphs: [
-				"Certain Services require payment.",
-				"Applicable fees may include:",
-			],
+			paragraphs: ["Certain Services require payment.", "Applicable fees may include:"],
 			bullets: [
 				"subscription fees;",
 				"transaction fees;",
@@ -295,9 +287,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 				},
 				{
 					title: "Further details",
-					paragraphs: [
-						"Further details are contained in the Quanby Legal Privacy Notice.",
-					],
+					paragraphs: ["Further details are contained in the Quanby Legal Privacy Notice."],
 				},
 			],
 		},
@@ -375,9 +365,7 @@ export const TERMS_OF_USE: LegalPolicyDocument = {
 		},
 		{
 			title: "PART XV — SUSPENSION AND TERMINATION",
-			paragraphs: [
-				"Quanby Legal may suspend or terminate access to the Platform if a User:",
-			],
+			paragraphs: ["Quanby Legal may suspend or terminate access to the Platform if a User:"],
 			bullets: [
 				"violates these General Terms;",
 				"submits fraudulent information;",

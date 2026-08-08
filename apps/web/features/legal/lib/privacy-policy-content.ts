@@ -190,9 +190,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				},
 				{
 					title: "5.4 Legal Compliance",
-					paragraphs: [
-						"Assist the Business in complying with obligations under:",
-					],
+					paragraphs: ["Assist the Business in complying with obligations under:"],
 					bullets: [
 						"Data Privacy Act;",
 						"NPC Circulars;",
@@ -203,9 +201,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 				},
 				{
 					title: "5.5 Notification",
-					paragraphs: [
-						"Notify the Business without unreasonable delay if:",
-					],
+					paragraphs: ["Notify the Business without unreasonable delay if:"],
 					bullets: [
 						"an instruction violates applicable law;",
 						"unauthorized Processing is detected;",
@@ -418,9 +414,7 @@ export const PRIVACY_POLICY: LegalPolicyDocument = {
 			subsections: [
 				{
 					title: "Condition",
-					paragraphs: [
-						"provided that such information cannot reasonably identify any individual.",
-					],
+					paragraphs: ["provided that such information cannot reasonably identify any individual."],
 				},
 			],
 		},

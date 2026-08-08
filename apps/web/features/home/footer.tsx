@@ -68,7 +68,7 @@ const footerGroups = [
 ]
 
 const legalLinkClassName = cn(
-	"inline-flex items-center rounded-md border border-primary/20 bg-primary/10 px-2.5 py-1",
+	"border-primary/20 bg-primary/10 inline-flex items-center rounded-md border px-2.5 py-1",
 	"text-primary text-xs font-medium transition-colors",
 	"hover:border-primary/35 hover:bg-primary/15"
 )
@@ -193,11 +193,7 @@ export function Footer() {
 										{link.title}
 									</a>
 								) : (
-									<Link
-										key={link.title}
-										href={link.href as Route}
-										className={legalLinkClassName}
-									>
+									<Link key={link.title} href={link.href as Route} className={legalLinkClassName}>
 										{link.title}
 									</Link>
 								)

@@ -17,12 +17,7 @@ import { useForm } from "@tanstack/react-form"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/core/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { cn, getAppUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"

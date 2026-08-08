@@ -46,10 +46,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 					<div className="flex items-center gap-2">
 						<Link
 							href={relatedHref}
-							className={cn(
-								buttonVariants({ variant: "outline", size: "sm" }),
-								"h-8 text-xs"
-							)}
+							className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 text-xs")}
 						>
 							{relatedLabel}
 						</Link>
@@ -124,10 +121,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 							support@quanbyit.com
 						</a>{" "}
 						or our Data Protection Officer at{" "}
-						<a
-							href="mailto:dpo@quanbyit.com"
-							className="text-primary underline underline-offset-2"
-						>
+						<a href="mailto:dpo@quanbyit.com" className="text-primary underline underline-offset-2">
 							dpo@quanbyit.com
 						</a>
 						.

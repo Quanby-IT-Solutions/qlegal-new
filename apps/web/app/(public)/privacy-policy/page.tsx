@@ -1,5 +1,4 @@
-import type { Metadata } from "next"
-import type { Route } from "next"
+import type { Metadata, Route } from "next"
 
 import { LegalPolicyPage } from "@/features/legal/components/legal-policy-page"
 import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"

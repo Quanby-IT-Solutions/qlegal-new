@@ -20,13 +20,7 @@ export interface TermsPrivacyNoteProps {
 	compact?: boolean
 }
 
-function PolicyLink({
-	href,
-	children,
-}: {
-	href: Route | string
-	children: React.ReactNode
-}) {
+function PolicyLink({ href, children }: { href: Route | string; children: React.ReactNode }) {
 	const className = "text-primary underline underline-offset-2"
 	if (typeof href === "string" && href.startsWith("http")) {
 		return (
@@ -59,9 +53,10 @@ export function TermsPrivacyNote({
 
 	const consentCopy = (
 		<>
-			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing to
-			the <PolicyLink href={termsHref}>General Terms</PolicyLink>. For information on our privacy and
-			data use practices please see our <PolicyLink href={privacyHref}>Privacy Policy</PolicyLink>.
+			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing
+			to the <PolicyLink href={termsHref}>General Terms</PolicyLink>. For information on our privacy
+			and data use practices please see our{" "}
+			<PolicyLink href={privacyHref}>Privacy Policy</PolicyLink>.
 		</>
 	)
 
