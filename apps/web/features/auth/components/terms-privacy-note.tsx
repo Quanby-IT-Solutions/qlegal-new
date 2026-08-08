@@ -1,10 +1,13 @@
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { FieldDescription } from "@/core/components/ui/field"
 import { cn } from "@/core/lib/utils"
 
-import { LegalDocumentSheet } from "./legal-document-sheet"
+const TERMS_HREF = "/terms-of-use" as Route
+const PRIVACY_HREF = "/privacy-policy" as Route
 
 export interface TermsPrivacyNoteProps {
 	id?: string
@@ -15,6 +18,22 @@ export interface TermsPrivacyNoteProps {
 	onConsentChange?: (next: boolean) => void
 	onConsented?: () => void
 	compact?: boolean
+}
+
+function PolicyLink({ href, children }: { href: Route | string; children: React.ReactNode }) {
+	const className = "text-primary underline underline-offset-2"
+	if (typeof href === "string" && href.startsWith("http")) {
+		return (
+			<a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+				{children}
+			</a>
+		)
+	}
+	return (
+		<Link href={href as Route} target="_blank" rel="noopener noreferrer" className={className}>
+			{children}
+		</Link>
+	)
 }
 
 export function TermsPrivacyNote({
@@ -29,6 +48,17 @@ export function TermsPrivacyNote({
 }: TermsPrivacyNoteProps) {
 	const showConsent =
 		consentRequired && (typeof onConsentChange === "function" || typeof onConsented === "function")
+	const termsHref = termsUrl || TERMS_HREF
+	const privacyHref = privacyUrl || PRIVACY_HREF
+
+	const consentCopy = (
+		<>
+			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing
+			to the <PolicyLink href={termsHref}>General Terms</PolicyLink>. For information on our privacy
+			and data use practices please see our{" "}
+			<PolicyLink href={privacyHref}>Privacy Policy</PolicyLink>.
+		</>
+	)
 
 	return (
 		<FieldDescription
@@ -48,32 +78,14 @@ export function TermsPrivacyNote({
 							onConsentChange?.(next)
 							if (next && typeof onConsented === "function") onConsented()
 						}}
-						aria-label="Agree to Data Privacy terms"
+						aria-label="Agree to General Terms and Privacy Policy"
 					/>
 					<label htmlFor={id} className="text-muted-foreground cursor-pointer select-none">
-						{compact ? (
-							<>
-								I agree to processing under{" "}
-								<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and the{" "}
-								<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />.
-							</>
-						) : (
-							<>
-								All parties and their personal information shall be collected and processed in
-								accordance with <LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and
-								shall be shared with the Supreme Court in accordance with the{" "}
-								<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />; check
-								storage of video recording to AWS account.
-							</>
-						)}
+						{consentCopy}
 					</label>
 				</span>
 			) : (
-				<span className="text-muted-foreground">
-					By clicking continue, your information is processed per{" "}
-					<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and the{" "}
-					<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />.
-				</span>
+				<span className="text-muted-foreground">{consentCopy}</span>
 			)}
 		</FieldDescription>
 	)
