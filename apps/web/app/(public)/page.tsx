@@ -19,7 +19,7 @@ import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
 	// 57 chars with the "| Quanby Legal" template applied.
-	
+
 	// 154 chars — benefit + CTA, per the landing-page SEO target.
 	description:
 		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",

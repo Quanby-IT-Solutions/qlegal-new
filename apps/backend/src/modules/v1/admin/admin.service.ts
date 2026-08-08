@@ -21,12 +21,12 @@ import {
 	resolveCancelReasonCodeFromStored,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
-	type AdminListSalesLeadsInput,
-	type AdminTicket,
 	type AdminSalesLead,
+	type AdminTicket,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -1179,11 +1179,7 @@ export class AdminService {
 		return this.toAdminSalesLead(row)
 	}
 
-	async updateSalesLeadStatus(
-		id: number,
-		status: AdminSalesLead["status"],
-		actorUserId: string
-	) {
+	async updateSalesLeadStatus(id: number, status: AdminSalesLead["status"], actorUserId: string) {
 		const [existing] = await db.select().from(salesLeads).where(eq(salesLeads.id, id)).limit(1)
 		if (!existing) {
 			throw new NotFoundException(`Sales lead ${id} not found`)

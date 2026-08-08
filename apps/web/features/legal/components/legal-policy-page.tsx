@@ -49,7 +49,7 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 			{section.paragraphs?.map(paragraph => (
 				<p
 					key={paragraph.slice(0, 64)}
-					className="text-muted-foreground text-sm leading-snug text-justify"
+					className="text-muted-foreground text-justify text-sm leading-snug"
 				>
 					{paragraph}
 				</p>
@@ -61,7 +61,7 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 					{subsection.paragraphs?.map(paragraph => (
 						<p
 							key={paragraph.slice(0, 64)}
-							className="text-muted-foreground text-sm leading-snug text-justify"
+							className="text-muted-foreground text-justify text-sm leading-snug"
 						>
 							{paragraph}
 						</p>
@@ -141,7 +141,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 						{introPreview.map(paragraph => (
 							<p
 								key={paragraph.slice(0, 48)}
-								className="text-muted-foreground text-sm leading-snug text-justify"
+								className="text-muted-foreground text-justify text-sm leading-snug"
 							>
 								{paragraph}
 							</p>
@@ -156,7 +156,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 										{introRest.map(paragraph => (
 											<p
 												key={paragraph.slice(0, 48)}
-												className="text-muted-foreground text-sm leading-snug text-justify"
+												className="text-muted-foreground text-justify text-sm leading-snug"
 											>
 												{paragraph}
 											</p>

@@ -112,12 +112,12 @@ export function Hero({
 			<div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800d_1px,transparent_1px),linear-gradient(to_bottom,#8080800d_1px,transparent_1px)] bg-size-[24px_24px]" />
 			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/8 to-[rgb(233,30,140)]/8" />
 
-			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] w-full min-w-0 max-w-full items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pr-10 xl:pl-20 2xl:pl-28">
+			<div className="relative z-10 mx-auto grid min-h-[calc(100dvh-7rem)] w-full max-w-full min-w-0 items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,min(34rem,42%))_minmax(0,1fr)] lg:gap-6 lg:px-10 xl:grid-cols-[minmax(0,min(36rem,38%))_minmax(0,1fr)] xl:pr-10 xl:pl-20 2xl:pl-28">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
-					className="relative z-20 mx-auto w-full min-w-0 max-w-xl text-center lg:mx-0 lg:max-w-none lg:pr-2 lg:text-left"
+					className="relative z-20 mx-auto w-full max-w-xl min-w-0 text-center lg:mx-0 lg:max-w-none lg:pr-2 lg:text-left"
 				>
 					{isLoggedIn && user ? (
 						<div className="bg-background/80 mb-6 inline-flex max-w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left shadow-sm backdrop-blur">
@@ -236,11 +236,11 @@ export function Hero({
 				</MotionEffect>
 
 				{/* Mobile-first carousel for readability. */}
-				<div className="mt-2 w-full min-w-0 max-w-full lg:hidden">
+				<div className="mt-2 w-full max-w-full min-w-0 lg:hidden">
 					<Carousel
 						setApi={setCarouselApi}
 						opts={{ loop: true }}
-						className="mx-auto w-full min-w-0 max-w-xl"
+						className="mx-auto w-full max-w-xl min-w-0"
 						aria-label="How onboarding works"
 					>
 						<CarouselContent>
@@ -298,10 +298,7 @@ export function Hero({
 				{/* Desktop visual stack — only mounted at lg+ so the fixed 860px cards
 				    cannot widen the page and clip the headline on phones. */}
 				{showDesktopStack ? (
-					<div
-						className="relative h-[min(78vh,780px)] min-h-[460px] w-full min-w-0"
-						aria-hidden
-					>
+					<div className="relative h-[min(78vh,780px)] min-h-[460px] w-full min-w-0" aria-hidden>
 						<motion.div
 							initial={{ opacity: 0, scale: 0.94 }}
 							animate={{ opacity: 1, scale: 1 }}
