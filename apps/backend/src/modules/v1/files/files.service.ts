@@ -27,8 +27,8 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {

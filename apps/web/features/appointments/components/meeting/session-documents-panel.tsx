@@ -1533,9 +1533,7 @@ export function SessionDocumentsPanel({
 											<h4 className="text-sm font-semibold">{section.type.name}</h4>
 											<p className="text-muted-foreground text-xs">
 												Booked at{" "}
-												{formatTokensLabel(
-													tokensRequiredFromPhp(section.type.pricePhpSnapshot)
-												)}
+												{formatTokensLabel(tokensRequiredFromPhp(section.type.pricePhpSnapshot))}
 												{section.items.length > 0
 													? " — attached from the approved booking."
 													: " — document from the approved booking will appear here."}

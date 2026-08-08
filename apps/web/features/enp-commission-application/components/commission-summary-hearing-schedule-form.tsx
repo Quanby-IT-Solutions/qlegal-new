@@ -138,9 +138,7 @@ export function CommissionSummaryHearingScheduleForm({
 								{hearingLink.label}
 							</Link>
 						) : null}
-						{showHearingLink &&
-						application.status === "approved" &&
-						application.commission ? (
+						{showHearingLink && application.status === "approved" && application.commission ? (
 							<CommissionHearingCommissionCertificate commission={application.commission} />
 						) : null}
 					</div>

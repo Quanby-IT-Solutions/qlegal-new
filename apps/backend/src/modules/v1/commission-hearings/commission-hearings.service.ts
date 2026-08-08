@@ -38,9 +38,9 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
+import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 import { hasRecentAllowedLocationAudit } from "@/modules/v1/sessions/location-verification.service"
-import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 import { assertCommissionHearingAdminRole } from "./lib/assert-commission-hearing-admin"
 import { assertHearingPaymentSettled } from "./lib/commission-hearing-payment-gate"
@@ -1162,10 +1162,7 @@ export class CommissionHearingsService {
 	}
 
 	/** True when the session is an ENA-capable admin allowed to host this hearing. */
-	private async canAdminHostHearing(
-		ctx: QlegalSessionContext,
-		row: HearingRow
-	): Promise<boolean> {
+	private async canAdminHostHearing(ctx: QlegalSessionContext, row: HearingRow): Promise<boolean> {
 		if (ctx.role === "admin" || ctx.role === "super_admin") return true
 		if (ctx.role !== "sub_org_admin") return false
 		const [application] = await db

@@ -1,8 +1,8 @@
 import { db } from "@/common/database/database.client"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 import { assertEnpCommissionAllowsNotarialActs } from "./assert-enp-commission-active"
 import { deriveEnpCommissionValidation } from "./enp-commission-validation"
-import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: {

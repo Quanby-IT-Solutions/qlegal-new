@@ -66,9 +66,8 @@ describe("EnsCommissionAnnouncement", () => {
 	})
 
 	it("hides the announcement when the Commission Applications module is off", async () => {
-		const { useCommissionApplicationsModuleEnabled } = await import(
-			"@/features/platform-modules/api/platform-modules.hooks"
-		)
+		const { useCommissionApplicationsModuleEnabled } =
+			await import("@/features/platform-modules/api/platform-modules.hooks")
 		vi.mocked(useCommissionApplicationsModuleEnabled).mockReturnValueOnce(false)
 
 		const { container } = render(<EnsCommissionAnnouncement isLoggedIn={false} />)

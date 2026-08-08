@@ -261,7 +261,8 @@ export function CommissionHearingLobbyContent({
 	} else if (isEnaParticipant) {
 		if (hearingStatus === "scheduled") {
 			if (!hearingFeePaid) {
-				statusHint = "Waiting for applicant payment. You can start the hearing after the fee is paid."
+				statusHint =
+					"Waiting for applicant payment. You can start the hearing after the fee is paid."
 				primaryCta = "Start hearing"
 				primaryDisabled = true
 			} else {

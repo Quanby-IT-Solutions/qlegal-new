@@ -309,9 +309,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<SidebarContent className="gap-0 px-1 py-2">
 						<AdminSidebarNav
 							role={role}
-							commissionApplicationsEnabled={
-								profile?.commissionApplicationsModuleEnabled === true
-							}
+							commissionApplicationsEnabled={profile?.commissionApplicationsModuleEnabled === true}
 						/>
 					</SidebarContent>
 

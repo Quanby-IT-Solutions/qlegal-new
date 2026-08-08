@@ -3,7 +3,13 @@ import Link from "next/link"
 
 import { PageHeader } from "@/core/components/page-header"
 import { buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { EnpCommissionApplicationContent } from "@/features/enp-commission-application/components/enp-commission-application-content"
 

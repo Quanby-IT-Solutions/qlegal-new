@@ -5,7 +5,13 @@ import type { Route } from "next"
 import Link from "next/link"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Table,
 	TableBody,

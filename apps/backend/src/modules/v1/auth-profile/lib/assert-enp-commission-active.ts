@@ -3,6 +3,7 @@ import { and, desc, eq, gte } from "drizzle-orm"
 import { enpCommissionApplications, enpCommissions, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 import {
 	applyAccreditationCommissionBlock,
@@ -10,7 +11,6 @@ import {
 	type EnpCommissionValidation,
 	type EnpCommissionValidationInput,
 } from "./enp-commission-validation"
-import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 /** True when ENA has granted an active electronic notarial commission that has not ended. */
 export async function hasActiveEnpCommissionGrant(

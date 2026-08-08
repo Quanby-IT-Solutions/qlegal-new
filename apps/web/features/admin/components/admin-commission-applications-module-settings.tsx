@@ -11,11 +11,11 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Switch } from "@/core/components/ui/switch"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
 	useCommissionApplicationsModuleStatusQuery,
 	useSetCommissionApplicationsModuleMutation,
 } from "@/features/platform-modules/api/platform-modules.hooks"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 export function AdminCommissionApplicationsModuleSettings() {
 	const profileQ = useAuthProfileMeQuery()
@@ -50,9 +50,7 @@ export function AdminCommissionApplicationsModuleSettings() {
 			<CardHeader>
 				<div className="flex items-center justify-between gap-3">
 					<CardTitle>Commission Applications module</CardTitle>
-					<Badge variant={enabled ? "default" : "secondary"}>
-						{enabled ? "ON" : "OFF"}
-					</Badge>
+					<Badge variant={enabled ? "default" : "secondary"}>{enabled ? "ON" : "OFF"}</Badge>
 				</div>
 				<CardDescription>
 					When disabled, ENPs are not required to apply for electronic notarial accreditation, and
@@ -64,9 +62,7 @@ export function AdminCommissionApplicationsModuleSettings() {
 				<div className="flex items-center justify-between gap-4 rounded-md border p-3">
 					<div className="space-y-0.5">
 						<p className="text-sm font-semibold">
-							{enabled
-								? "Commission Applications is ON"
-								: "Commission Applications is OFF"}
+							{enabled ? "Commission Applications is ON" : "Commission Applications is OFF"}
 						</p>
 						<p className="text-muted-foreground text-xs">
 							{enabled

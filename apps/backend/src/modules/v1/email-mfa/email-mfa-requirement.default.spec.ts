@@ -1,3 +1,9 @@
+import {
+	invalidateEmailMfaPreferenceCache,
+	isEmailMfaRequired,
+	isEmailMfaRequiredForUser,
+} from "@repo/auth/mfa-requirement"
+
 const mockLimit = jest.fn()
 const mockWhere = jest.fn(() => ({ limit: mockLimit }))
 const mockFrom = jest.fn(() => ({ where: mockWhere }))
@@ -19,12 +25,6 @@ jest.mock("@repo/db/schema", () => ({
 jest.mock("drizzle-orm", () => ({
 	eq: jest.fn((...args: unknown[]) => args),
 }))
-
-import {
-	invalidateEmailMfaPreferenceCache,
-	isEmailMfaRequired,
-	isEmailMfaRequiredForUser,
-} from "@repo/auth/mfa-requirement"
 
 describe("isEmailMfaRequiredForUser default-off", () => {
 	beforeEach(() => {

@@ -404,7 +404,11 @@ export class LocationVerificationService {
 	}
 
 	/** Caller must be a party (or guest signer) for the appointment they claim to be verifying. */
-	private async assertAppointmentAccess(userId: string, appointmentId: string, ctx?: QlegalSessionContext): Promise<void> {
+	private async assertAppointmentAccess(
+		userId: string,
+		appointmentId: string,
+		ctx?: QlegalSessionContext
+	): Promise<void> {
 		const [apt] = await db
 			.select({
 				enpUserId: appointments.enpUserId,

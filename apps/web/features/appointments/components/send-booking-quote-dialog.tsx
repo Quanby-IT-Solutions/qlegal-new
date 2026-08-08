@@ -37,10 +37,7 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
-import {
-	formatTokensLabel,
-	tokensRequiredFromPhp,
-} from "@/features/tokens/lib/token-display"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -93,9 +90,7 @@ export function SendBookingQuoteDialog({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feeTokens: defaultType
-					? String(tokensRequiredFromPhp(defaultType.pricePhpSnapshot))
-					: "",
+				feeTokens: defaultType ? String(tokensRequiredFromPhp(defaultType.pricePhpSnapshot)) : "",
 				enpDocumentTypeId: defaultType?.id ?? "",
 			}))
 		)
@@ -314,10 +309,7 @@ export function SendBookingQuoteDialog({
 															{bookedTypes?.map(type => (
 																<SelectItem key={type.id} value={type.id}>
 																	{type.name} (
-																	{formatTokensLabel(
-																		tokensRequiredFromPhp(type.pricePhpSnapshot)
-																	)}
-																	)
+																	{formatTokensLabel(tokensRequiredFromPhp(type.pricePhpSnapshot))})
 																</SelectItem>
 															))}
 														</SelectContent>
@@ -340,9 +332,7 @@ export function SendBookingQuoteDialog({
 								/>
 							</div>
 
-							<p className="text-sm font-medium">
-								Total quoted: {formatTokensLabel(totalTokens)}
-							</p>
+							<p className="text-sm font-medium">Total quoted: {formatTokensLabel(totalTokens)}</p>
 						</form>
 					)}
 				</div>

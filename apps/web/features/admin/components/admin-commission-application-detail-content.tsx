@@ -7,7 +7,13 @@ import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Separator } from "@/core/components/ui/separator"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -42,8 +48,7 @@ function hearingAction(app: {
 	summaryHearing: { roomId?: string | null; lobbyPath?: string | null }
 }): { href: Route | null; label: string } {
 	const roomId = app.summaryHearing.roomId
-	const hearingLive =
-		app.hearingStatus === "scheduled" || app.hearingStatus === "in_session"
+	const hearingLive = app.hearingStatus === "scheduled" || app.hearingStatus === "in_session"
 
 	// Prefer lobby while the hearing is still live, even if the application was already decided.
 	if (roomId && hearingLive) {
@@ -175,7 +180,7 @@ export function AdminCommissionApplicationDetailContent({
 				>
 					← Back to queue
 				</Link>
-			<div className="flex flex-wrap items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2">
 					<Badge variant="secondary">{app.status.replace(/_/g, " ")}</Badge>
 					{app.hearingStatus ? (
 						<Badge variant="outline">{app.hearingStatus.replace(/_/g, " ")}</Badge>
@@ -201,8 +206,8 @@ export function AdminCommissionApplicationDetailContent({
 				</p>
 			) : hearingLink.href && app.hearingStatus === "scheduled" ? (
 				<p className="text-muted-foreground bg-muted/40 rounded-md p-3 text-sm leading-relaxed">
-					After the applicant pays with tokens, use <span className="font-medium">Open hearing</span>{" "}
-					above, then Start hearing in the lobby.
+					After the applicant pays with tokens, use{" "}
+					<span className="font-medium">Open hearing</span> above, then Start hearing in the lobby.
 				</p>
 			) : null}
 

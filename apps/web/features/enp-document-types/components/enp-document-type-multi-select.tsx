@@ -10,10 +10,7 @@ import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
-import {
-	formatTokensLabel,
-	tokensRequiredFromPhp,
-} from "@/features/tokens/lib/token-display"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 function triggerLabel(
 	types: EnpDocumentType[],

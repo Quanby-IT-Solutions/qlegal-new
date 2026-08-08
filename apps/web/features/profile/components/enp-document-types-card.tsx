@@ -24,10 +24,7 @@ import {
 	useMyEnpDocumentTypesQuery,
 	useUpdateEnpDocumentTypeMutation,
 } from "@/features/enp-document-types/api/enp-document-types.hooks"
-import {
-	formatTokensLabel,
-	tokensRequiredFromPhp,
-} from "@/features/tokens/lib/token-display"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 /** Positive whole-token count from an input field. */
 function parseTokenPrice(raw: string): number | null {
@@ -240,9 +237,7 @@ export function EnpDocumentTypesCard({ className }: { className?: string }) {
 				<DialogContent>
 					<DialogHeader>
 						<DialogTitle>Edit document type</DialogTitle>
-						<DialogDescription>
-							Price is in tokens (₱{TOKEN_PHP_PER_TOKEN} each).
-						</DialogDescription>
+						<DialogDescription>Price is in tokens (₱{TOKEN_PHP_PER_TOKEN} each).</DialogDescription>
 					</DialogHeader>
 					<div className="grid gap-4">
 						<div className="space-y-1.5">

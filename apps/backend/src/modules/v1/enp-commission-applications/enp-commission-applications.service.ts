@@ -519,8 +519,7 @@ export class EnpCommissionApplicationsService {
 			.limit(1)
 		if (!hearing || hearing.status !== "ended") {
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"End the summary hearing before granting or denying this application.",
+				message: "End the summary hearing before granting or denying this application.",
 			})
 		}
 	}
