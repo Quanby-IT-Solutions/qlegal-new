@@ -152,7 +152,7 @@ export const enpProfileTour: Tour = {
 			icon: tourIcon.creditCard,
 			title: "Document types & fees",
 			content:
-				"Define the notarial document types you offer and their prices. Clients pick from these when booking — types without a price can't be booked. Use “Add type” to create more.",
+				"Define the notarial document types you offer and their token fees. Clients pick from these when booking — types without a price can't be booked. Use “Add type” to create more.",
 			selector: `#${tourAnchors.profileDocumentTypes}`,
 		},
 	],
