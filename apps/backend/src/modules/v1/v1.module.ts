@@ -27,6 +27,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PaymentsModule } from "./payments/payments.module"
+import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SessionsModule } from "./sessions/sessions.module"
@@ -58,6 +59,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		SignedModule,
 		MessagesModule,
 		MaintenanceModule,
+		PlatformModulesModule,
 		ContractAiModule,
 		// Contract Agent is temporarily disabled on the public branch.
 		// ContractCopilotModule,

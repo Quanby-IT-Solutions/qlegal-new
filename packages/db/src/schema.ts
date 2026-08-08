@@ -25,9 +25,9 @@ export const users = createTable("users", t => ({
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
 	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security.
+	 * Toggleable from Settings → Security. Defaults to off for new users.
 	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -593,6 +593,23 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 	id: t.text("id").primaryKey().default("singleton"),
 	enabled: t.boolean("enabled").notNull().default(false),
 	message: t.text("message"),
+	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+/**
+ * Runtime platform module kill-switches (super_admin).
+ * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
+ */
+export const platformModuleFlags = createTable("platform_module_flags", t => ({
+	id: t.text("id").primaryKey().default("singleton"),
+	/** When false, commission apply/queue/hearing mutators are off and accreditation ENP blocks are lifted. */
+	commissionApplicationsEnabled: t
+		.boolean("commission_applications_enabled")
+		.notNull()
+		.default(false),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -2807,6 +2824,7 @@ export const relations = defineRelations(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
 		paymentRefundAttempts,
@@ -3661,6 +3679,7 @@ export const schema = Object.assign(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
 		paymentRefundAttempts,

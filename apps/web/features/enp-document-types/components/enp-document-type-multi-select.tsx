@@ -10,6 +10,7 @@ import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 function triggerLabel(
 	types: EnpDocumentType[],
@@ -113,7 +114,7 @@ export function EnpDocumentTypeMultiSelect({
 										<span className="min-w-0 flex-1">
 											<span className="truncate font-medium">{t.name}</span>
 											<span className="text-muted-foreground ml-2 text-xs">
-												₱{t.pricePhp.toLocaleString()}
+												{formatTokensLabel(tokensRequiredFromPhp(t.pricePhp))}
 											</span>
 										</span>
 									</label>

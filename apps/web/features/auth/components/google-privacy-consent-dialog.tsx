@@ -27,6 +27,8 @@ interface GooglePrivacyConsentDialogProps {
 	onConsentChange: (next: boolean) => void
 	onConfirm: () => void
 	isPending?: boolean
+	/** Sign-in vs sign-up copy; defaults to register wording. */
+	mode?: "login" | "register"
 }
 
 export function GooglePrivacyConsentDialog({
@@ -36,8 +38,13 @@ export function GooglePrivacyConsentDialog({
 	onConsentChange,
 	onConfirm,
 	isPending = false,
+	mode = "register",
 }: GooglePrivacyConsentDialogProps) {
 	const consentId = "google-privacy-consent-checkbox"
+	const description =
+		mode === "login"
+			? "To sign in with Google, acknowledge that your personal information will be collected and processed under Philippine law."
+			: "To register with Google, acknowledge that your personal information will be collected and processed under Philippine law."
 
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -51,8 +58,7 @@ export function GooglePrivacyConsentDialog({
 							Data privacy consent
 						</AlertDialogTitle>
 						<AlertDialogDescription className="text-foreground/75 text-sm leading-relaxed text-pretty dark:text-white/70">
-							To register with Google, acknowledge that your personal information will be collected
-							and processed under Philippine law.
+							{description}
 						</AlertDialogDescription>
 					</div>
 				</AlertDialogHeader>

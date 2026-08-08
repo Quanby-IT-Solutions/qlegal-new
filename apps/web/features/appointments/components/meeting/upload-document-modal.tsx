@@ -2,7 +2,11 @@
 
 import * as React from "react"
 
-import type { Appointment, AppointmentBookedDocumentType } from "@repo/contracts"
+import {
+	TOKEN_PHP_PER_TOKEN,
+	type Appointment,
+	type AppointmentBookedDocumentType,
+} from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
@@ -26,22 +30,23 @@ import {
 	isDocumentInstrumentSelectionValid,
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
+import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
-function parseFeePhpInput(raw: string): number | null {
+function parseFeeTokensInput(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
-	const n = Number.parseFloat(trimmed)
+	const n = Number.parseInt(trimmed, 10)
 	if (!Number.isFinite(n) || n <= 0) return null
-	return Math.round(n)
+	return n
 }
 
 interface UploadDocumentModalProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	isSubmitting: boolean
-	/** When true, ENP must enter an editable notarization fee (PHP). */
+	/** When true, ENP must enter an editable notarization fee (tokens). */
 	isEnp?: boolean
-	/** Suggested default fee when the ENP opens the modal (e.g. directory base fee). */
+	/** Suggested default fee in PHP when the ENP opens the modal (converted to tokens in UI). */
 	defaultFeePhp?: number
 	/** Booked ENP service type section this upload belongs to. */
 	bookedDocumentType?: AppointmentBookedDocumentType
@@ -92,6 +97,10 @@ export function UploadDocumentModal({
 	}, [open])
 
 	const suggestedFeePhp = bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
+	const bookedTokens =
+		bookedDocumentType && bookedDocumentType.pricePhpSnapshot > 0
+			? tokensRequiredFromPhp(bookedDocumentType.pricePhpSnapshot)
+			: null
 
 	React.useEffect(() => {
 		if (!open || !isEnp || !bookedDocumentType?.name) return
@@ -110,7 +119,7 @@ export function UploadDocumentModal({
 	React.useEffect(() => {
 		if (!open || !isEnp) return
 		if (suggestedFeePhp !== null && suggestedFeePhp !== undefined && suggestedFeePhp > 0) {
-			setFees(String(suggestedFeePhp))
+			setFees(String(tokensRequiredFromPhp(suggestedFeePhp)))
 		}
 	}, [open, isEnp, suggestedFeePhp])
 
@@ -159,14 +168,14 @@ export function UploadDocumentModal({
 		}
 		let feePhp: number | undefined
 		if (isEnp) {
-			const parsed = parseFeePhpInput(fees)
-			if (parsed === null) {
+			const tokens = parseFeeTokensInput(fees)
+			if (tokens === null) {
 				setFeesError(
-					"Enter the notarization fee in PHP (greater than zero). This is required for the notarial book."
+					"Enter the notarization fee in tokens (greater than zero). This is required for the notarial book."
 				)
 				return
 			}
-			feePhp = parsed
+			feePhp = tokens * TOKEN_PHP_PER_TOKEN
 		}
 
 		await onSubmit({
@@ -178,11 +187,11 @@ export function UploadDocumentModal({
 		})
 	}
 
-	const feePhpValid = !isEnp || parseFeePhpInput(fees) !== null
+	const feeTokensValid = !isEnp || parseFeeTokensInput(fees) !== null
 	const nameValid = isEnp
 		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
 		: documentName.trim().length > 0
-	const canSubmit = Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting
+	const canSubmit = Boolean(file) && nameValid && feeTokensValid && !fileError && !isSubmitting
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -192,8 +201,8 @@ export function UploadDocumentModal({
 						{bookedDocumentType ? `Upload — ${bookedDocumentType.name}` : "Upload document"}
 					</DialogTitle>
 					<DialogDescription>
-						{bookedDocumentType
-							? `Add a PDF for ${bookedDocumentType.name} (booked at ₱${bookedDocumentType.pricePhpSnapshot.toLocaleString()}).`
+						{bookedDocumentType && bookedTokens !== null
+							? `Add a PDF for ${bookedDocumentType.name} (booked at ${formatTokensLabel(bookedTokens)}).`
 							: "Add an instrument for this session. Participants will see it in the Docs panel."}{" "}
 						Notarization for this session: {NOTARIZATION_TYPE_LABELS[notarizationType]}.
 					</DialogDescription>
@@ -261,12 +270,10 @@ export function UploadDocumentModal({
 						</div>
 					)}
 
-					{!isEnp && bookedDocumentType ? (
+					{!isEnp && bookedDocumentType && bookedTokens !== null ? (
 						<div className="space-y-1.5">
-							<Label>Notarization fee (PHP)</Label>
-							<p className="text-sm font-medium">
-								₱{bookedDocumentType.pricePhpSnapshot.toLocaleString()}
-							</p>
+							<Label>Notarization fee (tokens)</Label>
+							<p className="text-sm font-medium">{formatTokensLabel(bookedTokens)}</p>
 							<p className="text-muted-foreground text-xs">
 								Based on the notary&apos;s price for this document type at booking.
 							</p>
@@ -276,7 +283,7 @@ export function UploadDocumentModal({
 					{isEnp ? (
 						<div className="space-y-1.5">
 							<Label htmlFor="meeting-doc-fees">
-								Notarization fee (PHP) <span className="text-destructive">*</span>
+								Notarization fee (tokens) <span className="text-destructive">*</span>
 							</Label>
 							<Input
 								id="meeting-doc-fees"
@@ -284,7 +291,7 @@ export function UploadDocumentModal({
 								step="1"
 								min={1}
 								inputMode="numeric"
-								placeholder="e.g. 500"
+								placeholder="e.g. 2"
 								value={fees}
 								onChange={e => {
 									setFees(e.target.value)
@@ -327,8 +334,14 @@ export function UploadDocumentModal({
 							Cancel
 						</Button>
 						<Button type="submit" disabled={!canSubmit}>
-							{isSubmitting ? <Spinner className="mr-2" /> : null}
-							Upload
+							{isSubmitting ? (
+								<>
+									<Spinner className="size-4" />
+									Uploading…
+								</>
+							) : (
+								"Upload"
+							)}
 						</Button>
 					</DialogFooter>
 				</form>

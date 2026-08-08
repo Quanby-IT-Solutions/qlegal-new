@@ -67,6 +67,8 @@ interface LobbyLocationBlockerProps {
 	className?: string
 	/** Denser card for bento / side-by-side gates. */
 	compact?: boolean
+	/** When false, copy omits the liveness prerequisite (e.g. ENA hearing lobby). Default true. */
+	requiresPriorLiveness?: boolean
 }
 
 interface VpnInfo {
@@ -121,6 +123,7 @@ export function LobbyLocationBlocker({
 	onVerifiedChange,
 	className,
 	compact = false,
+	requiresPriorLiveness = true,
 }: LobbyLocationBlockerProps) {
 	const { verifyLocation } = useLocationVerification()
 	const {
@@ -491,8 +494,12 @@ export function LobbyLocationBlocker({
 						</CardTitle>
 						<CardDescription className={compact ? "text-xs leading-snug" : undefined}>
 							{compact
-								? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
-								: "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."}
+								? requiresPriorLiveness
+									? "After liveness, we check for VPN/proxy, then verify GPS in the Philippines."
+									: "We check for VPN/proxy, then verify GPS in the Philippines."
+								: requiresPriorLiveness
+									? "After identity liveness is complete, we check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."
+									: "We check for VPN or proxy first. Only when your network is clear do we request GPS and verify you are in the Philippines."}
 						</CardDescription>
 					</CardHeader>
 					<CardContent className={cn(compact ? "mt-auto px-3 pt-0 pb-3" : undefined)}>

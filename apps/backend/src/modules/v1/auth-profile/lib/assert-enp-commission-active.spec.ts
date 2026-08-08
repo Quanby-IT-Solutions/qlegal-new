@@ -1,4 +1,5 @@
 import { db } from "@/common/database/database.client"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 import { assertEnpCommissionAllowsNotarialActs } from "./assert-enp-commission-active"
 import { deriveEnpCommissionValidation } from "./enp-commission-validation"
@@ -37,6 +38,10 @@ jest.mock("drizzle-orm", () => ({
 	and: jest.fn((...args: unknown[]) => args),
 	desc: jest.fn((...args: unknown[]) => args),
 	gte: jest.fn((...args: unknown[]) => args),
+}))
+
+jest.mock("@/modules/v1/platform-modules/lib/commission-applications-module", () => ({
+	isCommissionApplicationsModuleEnabled: jest.fn().mockResolvedValue(true),
 }))
 
 jest.mock("./enp-commission-validation", () => {
@@ -82,8 +87,13 @@ function mockSelectSequence(results: unknown[][]) {
 }
 
 describe("assertEnpCommissionAllowsNotarialActs", () => {
+	const moduleEnabledMock = isCommissionApplicationsModuleEnabled as jest.MockedFunction<
+		typeof isCommissionApplicationsModuleEnabled
+	>
+
 	beforeEach(() => {
 		jest.clearAllMocks()
+		moduleEnabledMock.mockResolvedValue(true)
 		;(deriveEnpCommissionValidation as jest.Mock).mockImplementation(
 			(
 				jest.requireActual(
@@ -125,6 +135,32 @@ describe("assertEnpCommissionAllowsNotarialActs", () => {
 		expect(result).toEqual({
 			ok: false,
 			detail: expect.stringContaining("summary hearing scheduled"),
+		})
+	})
+
+	it("skips accreditation blocks when Commission Applications module is disabled", async () => {
+		moduleEnabledMock.mockResolvedValue(false)
+		// profile + no grant; must not query applications when module is off
+		mockSelectSequence([[createCommissionRow()], []])
+
+		await expect(assertEnpCommissionAllowsNotarialActs("enp-1")).resolves.toEqual({ ok: true })
+	})
+
+	it("still blocks expired commissions when Commission Applications module is disabled", async () => {
+		moduleEnabledMock.mockResolvedValue(false)
+		mockSelectSequence([
+			[
+				createCommissionRow({
+					commissionValidUntil: new Date("2020-01-01T12:00:00.000Z"),
+				}),
+			],
+			[],
+		])
+
+		const result = await assertEnpCommissionAllowsNotarialActs("enp-1")
+		expect(result).toEqual({
+			ok: false,
+			detail: expect.stringContaining("expired"),
 		})
 	})
 

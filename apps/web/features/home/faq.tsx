@@ -365,8 +365,8 @@ export function FAQ() {
 										{activeCategory}
 									</p>
 									<p className="text-muted-foreground mt-0.5 text-xs">
-										{visibleFaqs.length}{" "}
-										{visibleFaqs.length === 1 ? "question" : "questions"} in this topic
+										{visibleFaqs.length} {visibleFaqs.length === 1 ? "question" : "questions"} in
+										this topic
 									</p>
 								</div>
 							</div>

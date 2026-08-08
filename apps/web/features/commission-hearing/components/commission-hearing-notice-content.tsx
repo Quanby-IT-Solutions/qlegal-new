@@ -122,7 +122,7 @@ export function CommissionHearingNoticeContent({ id }: { id: string }) {
 						<p className="text-muted-foreground">
 							{hearing.status === "ended"
 								? "The hearing has ended and the application is pending final decision."
-								: "The application is pending a grant or deny decision. A summary hearing may still be held."}
+								: "Complete and end the summary hearing before a grant or deny decision is available."}
 						</p>
 					)}
 				</CardContent>

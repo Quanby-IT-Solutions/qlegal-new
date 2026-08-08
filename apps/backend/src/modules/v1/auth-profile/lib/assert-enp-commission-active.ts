@@ -3,6 +3,7 @@ import { and, desc, eq, gte } from "drizzle-orm"
 import { enpCommissionApplications, enpCommissions, enpProfiles } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 
 import {
 	applyAccreditationCommissionBlock,
@@ -58,6 +59,12 @@ export async function resolveEnpCommissionValidation(
 	const base = deriveEnpCommissionValidation(enp, now)
 	const hasGrant = await hasActiveEnpCommissionGrant(userId, now)
 	if (hasGrant) return base
+
+	// When the Commission Applications module is off, do not require ENPs to apply /
+	// finish a hearing — but still honour expiry / SC status from `base`.
+	if (!(await isCommissionApplicationsModuleEnabled())) {
+		return base
+	}
 
 	const category = await resolveAccreditationBlockCategory(userId)
 	return applyAccreditationCommissionBlock(base, category)

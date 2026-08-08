@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	appointments,
@@ -14,6 +14,7 @@ import {
 	livenessValidations,
 	sessionRoomGuests,
 	sessionRooms,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -27,6 +28,7 @@ import {
 } from "@/services/hyperverge/hyperverge-liveness.service"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
 import { db } from "@/common/database/database.client"
+import type { QlegalRole, QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Outputs } from "@/config/contract-types"
 import { env, publicAppUrl } from "@/config/env.config"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
@@ -67,7 +69,9 @@ export class SessionLivenessService {
 	private async assertLobbyLivenessAccess(
 		userId: string,
 		appointmentId: string,
-		guestInviteToken?: string
+		guestInviteToken?: string,
+		role?: QlegalRole,
+		subOrgIds: string[] = []
 	) {
 		const [apt] = await db
 			.select()
@@ -82,6 +86,7 @@ export class SessionLivenessService {
 				.select({
 					enaUserId: commissionHearingRooms.enaUserId,
 					applicantUserId: commissionHearingRooms.applicantUserId,
+					subOrgId: enpCommissionApplications.subOrgId,
 				})
 				.from(enpCommissionApplications)
 				.innerJoin(
@@ -93,6 +98,20 @@ export class SessionLivenessService {
 			if (
 				hearingParty &&
 				(hearingParty.enaUserId === userId || hearingParty.applicantUserId === userId)
+			) {
+				return apt
+			}
+
+			const access = await this.resolveHearingAdminAccess(userId, role, subOrgIds)
+
+			// Any ENA-capable admin may complete lobby checks for a commission hearing they can review.
+			if (access.role === "admin" || access.role === "super_admin") {
+				if (hearingParty) return apt
+			}
+			if (
+				access.role === "sub_org_admin" &&
+				hearingParty &&
+				access.subOrgIds.includes(hearingParty.subOrgId)
 			) {
 				return apt
 			}
@@ -141,6 +160,48 @@ export class SessionLivenessService {
 		}
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
+	}
+
+	/**
+	 * When oRPC omits hydrated `qlegal`, controllers may pass role "none".
+	 * Re-read platform_role so ENA-capable admins can still run lobby checks.
+	 */
+	private async resolveHearingAdminAccess(
+		userId: string,
+		role?: QlegalRole,
+		subOrgIds: string[] = []
+	): Promise<{ role: QlegalRole; subOrgIds: string[] }> {
+		if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
+			return { role, subOrgIds }
+		}
+
+		const [userRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const platformRole = userRow?.platformRole
+		if (
+			platformRole !== "admin" &&
+			platformRole !== "super_admin" &&
+			platformRole !== "sub_org_admin"
+		) {
+			return { role: role ?? "none", subOrgIds }
+		}
+
+		if (platformRole !== "sub_org_admin") {
+			return { role: platformRole, subOrgIds }
+		}
+
+		if (subOrgIds.length > 0) {
+			return { role: platformRole, subOrgIds }
+		}
+
+		const owned = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt)))
+		return { role: platformRole, subOrgIds: owned.map(row => row.id) }
 	}
 
 	private async verifyGuestInviteToken(sessionRoomId: string, plaintext: string): Promise<boolean> {
@@ -283,9 +344,16 @@ export class SessionLivenessService {
 		appointmentId: string,
 		guestInviteToken?: string,
 		returnShell: "site" | "admin" = "site",
-		returnPathOverride?: string
+		returnPathOverride?: string,
+		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<StartDto> {
-		const apt = await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
+		const apt = await this.assertLobbyLivenessAccess(
+			userId,
+			appointmentId,
+			guestInviteToken,
+			access?.role,
+			access?.subOrgIds
+		)
 
 		if (await isDevSessionLivenessBypass(userId)) {
 			const transactionId = generateLivenessTransactionId(userId)
@@ -470,9 +538,16 @@ export class SessionLivenessService {
 	async getSessionLivenessStatus(
 		userId: string,
 		appointmentId: string,
-		guestInviteToken?: string
+		guestInviteToken?: string,
+		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<StatusDto> {
-		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
+		await this.assertLobbyLivenessAccess(
+			userId,
+			appointmentId,
+			guestInviteToken,
+			access?.role,
+			access?.subOrgIds
+		)
 
 		if (await isDevSessionLivenessBypass(userId)) {
 			return {
@@ -506,9 +581,16 @@ export class SessionLivenessService {
 		userId: string,
 		appointmentId: string,
 		transactionId: string,
-		guestInviteToken?: string
+		guestInviteToken?: string,
+		access?: Pick<QlegalSessionContext, "role" | "subOrgIds">
 	): Promise<CompleteDto> {
-		await this.assertLobbyLivenessAccess(userId, appointmentId, guestInviteToken)
+		await this.assertLobbyLivenessAccess(
+			userId,
+			appointmentId,
+			guestInviteToken,
+			access?.role,
+			access?.subOrgIds
+		)
 
 		const tid = transactionId.trim()
 		const [existing] = await db
