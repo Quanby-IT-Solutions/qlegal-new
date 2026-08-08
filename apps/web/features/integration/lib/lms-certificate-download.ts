@@ -130,7 +130,10 @@ export async function fetchLmsCertificatePdf(
 				"Certificate PDF is not ready yet. Finish the Final Quiz on QLearn, wait a minute, then click Refresh."
 			)
 		}
-		if (res.status === 502 || /not on QLearn storage|not return a valid certificate PDF|qlearn-cert\.png/i.test(message)) {
+		if (
+			res.status === 502 ||
+			/not on QLearn storage|not return a valid certificate PDF|qlearn-cert\.png/i.test(message)
+		) {
 			throw new Error(
 				"Certificate PDF is not available from QLearn yet. Open it on QLearn (Student → Certificates), or wait a minute and click Refresh."
 			)

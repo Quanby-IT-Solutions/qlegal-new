@@ -1,5 +1,5 @@
-import type { Metadata } from "next"
 import { Suspense } from "react"
+import type { Metadata } from "next"
 
 import { OAuthErrorClient } from "@/features/auth/components/oauth-error-client"
 

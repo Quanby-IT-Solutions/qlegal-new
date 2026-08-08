@@ -54,18 +54,15 @@ import {
 import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
-import {
-	useConversationsQuery,
-	type Conversation,
-} from "@/features/messages/api/messages.hooks"
+import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
+import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import {
 	adminNavItems,
 	isNavItemActive,
 	type NavItem,
 	type SiteRole,
 } from "@/features/navigation/nav-config"
-import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
 
 interface AdminSidebarShellProps {
@@ -199,9 +196,10 @@ function AdminSidebarNav({
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
 	const conversationsQuery = useConversationsQuery()
-	const unreadMsgCount = (
-		(conversationsQuery.data as Conversation[] | undefined) ?? []
-	).reduce((sum, conversation) => sum + conversation.unreadCount, 0)
+	const unreadMsgCount = ((conversationsQuery.data as Conversation[] | undefined) ?? []).reduce(
+		(sum, conversation) => sum + conversation.unreadCount,
+		0
+	)
 	const navItemsByHref = React.useMemo(() => {
 		const items = sidebarNavItemsForRole(role).filter(item => {
 			if (item.href === "/admin/commission-applications") {

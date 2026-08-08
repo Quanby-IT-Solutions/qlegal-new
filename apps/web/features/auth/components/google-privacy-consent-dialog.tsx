@@ -202,8 +202,7 @@ export function GooglePrivacyConsentDialog({
 							agreeing to the{" "}
 							<span className="text-primary font-medium dark:text-violet-200">General Terms</span>.
 							For information on our privacy and data use practices please see our{" "}
-							<span className="text-primary font-medium dark:text-violet-200">Privacy Policy</span>
-							.
+							<span className="text-primary font-medium dark:text-violet-200">Privacy Policy</span>.
 						</span>
 						<span className="text-muted-foreground block text-xs leading-snug dark:text-white/55">
 							{hasOpenedRequired

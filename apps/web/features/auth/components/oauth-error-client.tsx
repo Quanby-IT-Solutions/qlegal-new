@@ -87,9 +87,7 @@ export function OAuthErrorClient() {
 				</div>
 
 				{code ? (
-					<p className="text-muted-foreground font-mono text-xs dark:text-white/45">
-						Code: {code}
-					</p>
+					<p className="text-muted-foreground font-mono text-xs dark:text-white/45">Code: {code}</p>
 				) : null}
 
 				{retryError ? (

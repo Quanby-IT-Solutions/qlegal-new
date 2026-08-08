@@ -642,11 +642,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 											}}
 											className="w-full"
 										>
-											<HugeiconsIcon
-												icon={ViewFreeIcons}
-												className="mr-2 size-4"
-												strokeWidth={2}
-											/>
+											<HugeiconsIcon icon={ViewFreeIcons} className="mr-2 size-4" strokeWidth={2} />
 											View
 										</Button>
 										<Button
@@ -667,8 +663,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 									</>
 								) : (
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										View / Download are unavailable until a QLearn certificate (
-										<code>QLRN-…</code>) is issued.
+										View / Download are unavailable until a QLearn certificate (<code>QLRN-…</code>)
+										is issued.
 									</p>
 								)}
 								{lmsEnabled || qlearnCert?.publicVerifyUrl ? (

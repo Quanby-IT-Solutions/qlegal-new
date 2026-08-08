@@ -133,7 +133,10 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 
 					<div className="mt-5 space-y-2.5">
 						{introPreview.map(paragraph => (
-							<p key={paragraph.slice(0, 48)} className="text-muted-foreground text-sm leading-snug">
+							<p
+								key={paragraph.slice(0, 48)}
+								className="text-muted-foreground text-sm leading-snug"
+							>
 								{paragraph}
 							</p>
 						))}
