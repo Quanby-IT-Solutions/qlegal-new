@@ -34,7 +34,6 @@ const proofPoints = [
 	"Supreme Court–aligned workflows",
 	"Verified Identity in Every Session",
 	"Secured and Encrypted Records",
-	,
 	"24/7 Access",
 ]
 
@@ -212,19 +211,19 @@ export function Hero({
 						</p>
 					) : null}
 
-					<div className="text-muted-foreground mt-8 flex flex-wrap justify-center gap-x-6 gap-y-3 text-sm lg:justify-start">
+					<ul className="text-muted-foreground mx-auto mt-8 grid w-full max-w-md grid-cols-1 gap-x-8 gap-y-3 text-sm sm:max-w-lg sm:grid-cols-2 lg:mx-0">
 						{proofPoints.map(point => (
-							<div key={point} className="flex items-center gap-2">
+							<li key={point} className="flex items-center justify-center gap-2 sm:justify-start">
 								<HugeiconsIcon
 									icon={CheckmarkCircle02Icon}
 									strokeWidth={2}
-									className="size-4 text-emerald-600"
+									className="size-4 shrink-0 text-emerald-600"
 									aria-hidden
 								/>
-								<span>{point}</span>
-							</div>
+								<span className="text-left leading-snug">{point}</span>
+							</li>
 						))}
-					</div>
+					</ul>
 				</MotionEffect>
 
 				{/* Mobile-first carousel for readability. */}

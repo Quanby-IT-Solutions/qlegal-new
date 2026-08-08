@@ -283,7 +283,8 @@ export function Contact() {
 									>
 										<button
 											type="button"
-											onClick={() => setSelectedOfficeId(office.id)}
+											onMouseEnter={() => setSelectedOfficeId(office.id)}
+											onFocus={() => setSelectedOfficeId(office.id)}
 											aria-pressed={selected}
 											className="flex min-w-0 flex-1 gap-3 text-left"
 										>

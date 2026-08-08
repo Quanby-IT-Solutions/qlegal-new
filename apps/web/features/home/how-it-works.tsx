@@ -93,7 +93,7 @@ export function HowItWorks() {
 									</span>
 								</div>
 								<h3 className="text-lg font-semibold">{step.title}</h3>
-								<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+								<p className="text-muted-foreground mt-2 text-sm leading-relaxed text-justify">
 									{step.description}
 								</p>
 							</MotionEffect>
