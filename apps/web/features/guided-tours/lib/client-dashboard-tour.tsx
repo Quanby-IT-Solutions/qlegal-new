@@ -24,7 +24,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.note,
-			title: "Legal Templates",
+			title: "Templates",
 			content:
 				"Browse ready-made legal document templates. Pick one, fill in your details, and download it so it's ready to send for notarization.",
 			selector: `#${tourAnchors.sidebarLegalTemplates}`,
@@ -32,7 +32,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.pen,
-			title: "Book Appointment",
+			title: "Notarize",
 			content:
 				"Start a new notarization here. Upload documents, review quotes, and open the Appointments tab to view, join, and track your sessions.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,
@@ -48,7 +48,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.signature,
-			title: "Signed",
+			title: "Registry",
 			content:
 				"Find and download your finished, notarized documents along with their certificates once signing is complete.",
 			selector: `#${tourAnchors.sidebarSigned}`,
@@ -56,7 +56,7 @@ export const clientDashboardTour: Tour = {
 		{
 			...navStepOptions,
 			icon: tourIcon.shield,
-			title: "ENB Access",
+			title: "Request ENB",
 			content:
 				"Request and manage access to your Electronic Notarial Book entries — the official record of each notarization performed for you.",
 			selector: `#${tourAnchors.sidebarEnbAccess}`,

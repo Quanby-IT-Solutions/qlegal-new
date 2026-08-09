@@ -976,6 +976,7 @@ export type ClientTokenLedgerEntryType =
 	| "session_liveness"
 	| "session_documents"
 	| "session_livekit"
+	| "session_kyc"
 	| "debt_repay"
 	| "wallet_migration"
 	| "cancel_credit"
@@ -1026,7 +1027,7 @@ export const clientTokenLedger = createTable(
 		uniqueIndex("client_token_ledger_appt_user_type_uidx")
 			.on(t.appointmentId, t.userId, t.entryType)
 			.where(
-				sql`${t.appointmentId} is not null and ${t.entryType} in ('session_fee', 'session_liveness', 'session_documents', 'session_livekit')`
+				sql`${t.appointmentId} is not null and ${t.entryType} in ('session_fee', 'session_liveness', 'session_documents', 'session_livekit', 'session_kyc')`
 			),
 		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")

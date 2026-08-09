@@ -222,7 +222,7 @@ export function syncEnpDemoTourStep(stepIndex: number) {
 	} else if (stepIndex === 4) {
 		enpPhase = "pending"
 		enpSendQuoteOpen = false
-	} else if (stepIndex >= 5 && stepIndex <= 9) {
+	} else if (stepIndex >= 5 && stepIndex <= 7) {
 		enpPhase = "pending"
 		enpSendQuoteOpen = true
 	} else {

@@ -64,14 +64,6 @@ export const ienLiveEnpTour: Tour = {
 		},
 		{
 			...dialogStepOptions,
-			icon: tourIcon.note,
-			title: "Session details",
-			content: "Set optional session duration and a primary notarial act for the IEN visit.",
-			selector: `#${tourAnchors.enpSendQuoteSessionDetails}`,
-			side: "bottom",
-		},
-		{
-			...dialogStepOptions,
 			icon: tourIcon.money,
 			title: "Documents and fees",
 			content: "Confirm the notarial act and fee for each document before sending the quote.",

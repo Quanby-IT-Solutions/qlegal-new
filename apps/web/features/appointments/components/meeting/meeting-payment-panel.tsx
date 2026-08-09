@@ -30,7 +30,6 @@ import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { buildSessionChargesExportInput } from "@/features/appointments/lib/export-session-charges"
-import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 import {
 	useAppointmentAttachmentsQuery,
@@ -53,8 +52,8 @@ import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-function formatFeeTokens(amountPhp: number): string {
-	return formatTokensLabel(tokensRequiredFromPhp(amountPhp))
+function formatFeePhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
 }
 
 export function MeetingPaymentLinkDisplay({
@@ -371,7 +370,7 @@ export function MeetingPaymentPanel({
 						<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 						{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
 							<p className="text-muted-foreground text-xs leading-relaxed">
-								+ {formatFeeTokens(status.outstandingCancellationFeePhp!)} prior cancellation
+								+ {formatFeePhp(status.outstandingCancellationFeePhp!)} prior cancellation
 								{(status.outstandingCancellationFeeCount ?? 0) > 1
 									? ` fees (${status.outstandingCancellationFeeCount})`
 									: " fee"}{" "}
@@ -381,7 +380,7 @@ export function MeetingPaymentPanel({
 					</div>
 				) : (
 					<p className="text-center text-xl font-semibold tabular-nums">
-						{formatFeeTokens(totalFeePhp)}
+						{formatFeePhp(totalFeePhp)}
 					</p>
 				)}
 
@@ -471,7 +470,7 @@ export function MeetingPaymentPanel({
 						{!isClient && !paid && legacyPaymentUrl ? (
 							<p className="text-muted-foreground text-center text-xs leading-relaxed">
 								Payment QR is shown only to the client. Ask them to open the Payment tab to pay{" "}
-								{formatFeeTokens(totalFeePhp)}
+								{formatFeePhp(totalFeePhp)}
 								{activeBrandLabel ? ` via ${activeBrandLabel}` : ""}.
 							</p>
 						) : null}

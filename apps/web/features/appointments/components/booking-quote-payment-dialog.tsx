@@ -68,7 +68,7 @@ export function BookingQuotePaymentDialog({
 	const handlePaid = React.useCallback(() => {
 		if (paidHandledRef.current) return
 		paidHandledRef.current = true
-		toast.success("Paid with tokens — booking confirmed")
+		toast.success("Payment received — booking confirmed")
 		onOpenChange(false)
 		onConfirmed?.()
 	}, [onConfirmed, onOpenChange])
@@ -107,7 +107,7 @@ export function BookingQuotePaymentDialog({
 					<DialogDescription>
 						{isInPerson
 							? "Choose how you will pay, then confirm your appointment."
-							: "Pay with tokens to confirm your appointment. Buy tokens on Profile if you need more."}
+							: "Pay online to confirm your appointment."}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -123,7 +123,7 @@ export function BookingQuotePaymentDialog({
 								<div className="flex items-center gap-2 rounded-lg border p-3">
 									<RadioGroupItem value="online" id="quote-pay-online" />
 									<Label htmlFor="quote-pay-online" className="cursor-pointer font-normal">
-										Pay with tokens
+										Pay online
 									</Label>
 								</div>
 								<div className="flex items-center gap-2 rounded-lg border p-3">

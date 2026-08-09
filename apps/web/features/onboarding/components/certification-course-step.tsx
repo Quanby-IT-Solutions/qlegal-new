@@ -20,22 +20,18 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
-import { Separator } from "@/core/components/ui/separator"
 import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import {
 	useLmsTrainingProgressQuery,
-	useSimulateLmsCompletionMutation,
 	useStartQLearnCourseMutation,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
 import { CERTIFICATION_MODULES } from "@/features/onboarding/lib/certification-course-content"
-import { verifyOnboardingManualUnlock } from "@/features/onboarding/server/verify-manual-unlock"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = orpc as any
-const MANUAL_UNLOCK_SESSION_KEY = "onboarding-manual-complete-unlocked"
 
 function errMessage(e: unknown): string {
 	if (
@@ -49,120 +45,12 @@ function errMessage(e: unknown): string {
 	return "Could not open QLearn. Please try again."
 }
 
-function ManualCompletionUnlockPanel({
-	completePending,
-	simulatePending,
-	onMarkComplete,
-	onSimulatePass,
-}: {
-	completePending: boolean
-	simulatePending: boolean
-	onMarkComplete: () => void
-	onSimulatePass: () => void
-}) {
-	const [unlocked, setUnlocked] = React.useState(false)
-	const [password, setPassword] = React.useState("")
-	const [checking, setChecking] = React.useState(false)
-
-	React.useEffect(() => {
-		try {
-			if (sessionStorage.getItem(MANUAL_UNLOCK_SESSION_KEY) === "1") {
-				setUnlocked(true)
-			}
-		} catch {
-			// sessionStorage unavailable
-		}
-	}, [])
-
-	const onUnlock = () => {
-		if (!password.trim()) return
-		setChecking(true)
-		void verifyOnboardingManualUnlock(password)
-			.then(ok => {
-				if (!ok) {
-					toast.error("Incorrect password")
-					return
-				}
-				setUnlocked(true)
-				setPassword("")
-				try {
-					sessionStorage.setItem(MANUAL_UNLOCK_SESSION_KEY, "1")
-				} catch {
-					// ignore
-				}
-			})
-			.finally(() => setChecking(false))
-	}
-
-	return (
-		<details className="group">
-			<summary className="text-muted-foreground marker:text-muted-foreground cursor-pointer text-xs font-medium outline-none">
-				Advanced / manual completion
-			</summary>
-			{unlocked ? (
-				<div className="mt-3 flex flex-wrap gap-2">
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={completePending}
-						onClick={onMarkComplete}
-					>
-						Mark course complete manually
-					</Button>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={simulatePending}
-						onClick={onSimulatePass}
-					>
-						Dev: simulate QLearn pass
-					</Button>
-				</div>
-			) : (
-				<div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-					<div className="min-w-0 flex-1 space-y-1">
-						<label htmlFor="manual-unlock-password" className="text-muted-foreground text-xs">
-							Authorized access only
-						</label>
-						<Input
-							id="manual-unlock-password"
-							type="password"
-							autoComplete="off"
-							placeholder="Enter unlock password"
-							value={password}
-							disabled={checking}
-							onChange={e => setPassword(e.target.value)}
-							onKeyDown={e => {
-								if (e.key === "Enter") onUnlock()
-							}}
-						/>
-					</div>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="shrink-0"
-						disabled={checking || !password.trim()}
-						onClick={onUnlock}
-					>
-						{checking ? "Checking…" : "Unlock"}
-					</Button>
-				</div>
-			)}
-		</details>
-	)
-}
-
 function QLearnCertificationCourseStep() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const progressQ = useLmsTrainingProgressQuery()
 	const start = useStartQLearnCourseMutation()
 	const syncCompletion = useSyncLmsCourseCompletionMutation()
-	const complete = useCompleteCertificationCourseMutation()
-	const simulate = useSimulateLmsCompletionMutation()
 	const [demoCreds, setDemoCreds] = React.useState<LmsDemoCredentials | null>(null)
 
 	const pendingTab = React.useRef<Window | null>(null)
@@ -433,28 +321,6 @@ function QLearnCertificationCourseStep() {
 						</div>
 					</div>
 				) : null}
-
-				<Separator />
-
-				<ManualCompletionUnlockPanel
-					completePending={complete.isPending}
-					simulatePending={simulate.isPending}
-					onMarkComplete={() =>
-						void complete
-							.mutateAsync(undefined)
-							.then(() => toast.success("Course marked complete"))
-							.catch(() => toast.error("Could not update course status"))
-					}
-					onSimulatePass={() =>
-						void simulate
-							.mutateAsync(undefined)
-							.then(() => {
-								toast.success("Dev: training marked complete")
-								router.refresh()
-							})
-							.catch((e: unknown) => toast.error(errMessage(e)))
-					}
-				/>
 			</CardContent>
 		</Card>
 	)
