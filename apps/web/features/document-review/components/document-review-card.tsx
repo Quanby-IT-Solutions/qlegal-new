@@ -31,6 +31,10 @@ import {
 } from "../lib/constants"
 import type { DocumentReviewLayout } from "../lib/document-review-layout"
 import { prepareReviewQuicksignSession } from "../lib/launch-review-quicksign"
+import {
+	consumePrincipalReviewApprovedGlow,
+	subscribePrincipalReviewAttention,
+} from "../lib/principal-review-approved-signal"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 
 interface DocumentReviewCardProps {
@@ -190,7 +194,35 @@ export function DocumentReviewCard({
 		action: "view" | "download"
 	} | null>(null)
 	const [quicksignLaunchBusy, setQuicksignLaunchBusy] = React.useState(false)
+	const [approvalGlow, setApprovalGlow] = React.useState(false)
 	const isNotarizationComplete = r.notarizationComplete === true
+
+	React.useEffect(() => {
+		if (isEnp) return
+
+		let timeoutId: number | undefined
+		const startGlow = () => {
+			setApprovalGlow(true)
+			window.clearTimeout(timeoutId)
+			timeoutId = window.setTimeout(() => setApprovalGlow(false), 2300)
+		}
+
+		// Remount after tab switch: event may have already fired while this card was unmounted.
+		if (consumePrincipalReviewApprovedGlow(r.id)) {
+			startGlow()
+		}
+
+		const unsubscribe = subscribePrincipalReviewAttention(reviewRequestId => {
+			if (reviewRequestId !== r.id) return
+			startGlow()
+		})
+
+		return () => {
+			unsubscribe()
+			window.clearTimeout(timeoutId)
+		}
+	}, [isEnp, r.id])
+
 	const isApprovedIenQuicksign =
 		!isNotarizationComplete &&
 		r.status === "approved" &&
@@ -351,9 +383,14 @@ export function DocumentReviewCard({
 			</ReviewCallout>
 		) : null
 
+	const cardClassName = cn(
+		approvalGlow &&
+			"animate-document-approved-glow border-primary ring-primary/40 z-10 ring-2 transition-[box-shadow,border-color]"
+	)
+
 	if (layout === "grid") {
 		return (
-			<Card size="sm" className="flex h-full flex-col">
+			<Card size="sm" className={cn("flex h-full flex-col", cardClassName)}>
 				<CardHeader className="border-b pb-3">
 					<div className="flex items-start justify-between gap-2">
 						<CardTitle className="line-clamp-2 text-sm leading-snug">{r.title}</CardTitle>
@@ -434,7 +471,7 @@ export function DocumentReviewCard({
 	}
 
 	return (
-		<Card size="sm" className="w-full">
+		<Card size="sm" className={cn("w-full", cardClassName)}>
 			<CardContent className="flex flex-col gap-3">
 				<div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
 					<div className="min-w-0 flex-1 space-y-1">

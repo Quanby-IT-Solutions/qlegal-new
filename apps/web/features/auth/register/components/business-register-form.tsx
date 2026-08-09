@@ -25,8 +25,8 @@ import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-pr
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
+import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
@@ -89,7 +89,7 @@ export function BusinessRegisterForm() {
 	const startGoogleSignUp = React.useCallback(async () => {
 		setGooglePending(true)
 		try {
-			clearBetterAuthBrowserCookies()
+			await prepareFreshOAuthSignIn()
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),

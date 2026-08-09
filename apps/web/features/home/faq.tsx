@@ -516,7 +516,7 @@ export function FAQ() {
 									<AccordionTrigger className="hover:text-primary gap-4 py-5 text-left text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
 										{faq.question}
 									</AccordionTrigger>
-									<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed text-justify sm:pr-10">
+									<AccordionContent className="text-muted-foreground pb-5 text-justify text-sm leading-relaxed sm:pr-10">
 										{isSearching ? (
 											<p className="text-primary/80 mb-2 text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
 												{faq.category}

@@ -10,15 +10,19 @@ import { cn } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
+import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
+/** Cookie/state sync failures — recoverable with a fresh OAuth start. */
 const STATE_RELATED_CODES = new Set([
 	"state_mismatch",
 	"state_security_mismatch",
 	"state_invalid",
+	"state_not_found",
 	"please_restart_the_process",
 	"state_generation_error",
+	/** Better Auth maps unexpected callback failures here; often stale session/state. */
+	"internal_server_error",
 ])
 
 function normalizeErrorCode(raw: string | null): string | null {
@@ -35,7 +39,7 @@ function copyForError(code: string | null): { title: string; body: string } {
 	}
 	return {
 		title: "Something went wrong signing in",
-		body: "We couldn’t finish Google sign-in. Clear any leftover session data below and try again, or return to the login page.",
+		body: "We couldn’t finish Google sign-in. Try Google again for a fresh session, or return to the login page.",
 	}
 }
 
@@ -50,14 +54,14 @@ export function OAuthErrorClient() {
 	React.useEffect(() => {
 		if (clearedRef.current) return
 		clearedRef.current = true
-		clearBetterAuthBrowserCookies()
+		void prepareFreshOAuthSignIn()
 	}, [])
 
 	const handleTryGoogleAgain = React.useCallback(async () => {
 		setIsPending(true)
 		setRetryError(null)
-		clearBetterAuthBrowserCookies()
 		try {
+			await prepareFreshOAuthSignIn()
 			const result = await authClient.signIn.social({
 				provider: "google",
 				callbackURL: getOAuthCallbackUrl(),

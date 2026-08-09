@@ -33,6 +33,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Separator } from "@/core/components/ui/separator"
 import { Switch } from "@/core/components/ui/switch"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
@@ -53,9 +54,15 @@ import {
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
 import {
+	getDesktopNotificationPermission,
+	requestDesktopNotificationPermission,
+	showTestDesktopNotification,
+} from "@/features/settings/lib/desktop-notifications"
+import {
 	defaultNotificationPreferences,
 	loadNotificationPreferences,
 	saveNotificationPreferences,
+	type DocumentUploadAlertMode,
 	type NotificationPreferences,
 } from "@/features/settings/lib/notification-preferences"
 import { env } from "@/env"
@@ -160,11 +167,13 @@ function PreferenceRow({
 	description,
 	checked,
 	onCheckedChange,
+	disabled,
 }: {
 	label: string
 	description: string
 	checked: boolean
 	onCheckedChange: (checked: boolean) => void
+	disabled?: boolean
 }) {
 	return (
 		<div className="flex items-start justify-between gap-4 py-3">
@@ -172,7 +181,7 @@ function PreferenceRow({
 				<p className="text-sm font-medium">{label}</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
 			</div>
-			<Switch checked={checked} onCheckedChange={onCheckedChange} />
+			<Switch checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
 		</div>
 	)
 }
@@ -221,6 +230,9 @@ export function SettingsPageContent() {
 	const [notificationPrefs, setNotificationPrefs] = React.useState<NotificationPreferences>(
 		defaultNotificationPreferences
 	)
+	const [desktopPermission, setDesktopPermission] = React.useState<
+		NotificationPermission | "unsupported"
+	>("default")
 	const [accountErrors, setAccountErrors] = React.useState<SettingsAccountErrors>({})
 
 	function clearAccountError(field: SettingsAccountField) {
@@ -234,6 +246,7 @@ export function SettingsPageContent() {
 
 	React.useEffect(() => {
 		setNotificationPrefs(loadNotificationPreferences())
+		setDesktopPermission(getDesktopNotificationPermission())
 	}, [])
 
 	React.useEffect(() => {
@@ -259,6 +272,56 @@ export function SettingsPageContent() {
 
 	const accountHasErrors = Object.keys(accountErrors).length > 0
 
+	async function ensureDesktopNotificationPermission() {
+		const permission = await requestDesktopNotificationPermission()
+		setDesktopPermission(permission)
+		if (permission === "granted") {
+			toast.success("Desktop notifications enabled")
+		} else if (permission === "denied") {
+			toast.error("Desktop notifications blocked — allow them in your browser settings.")
+		} else if (permission === "unsupported") {
+			toast.error("This browser does not support desktop notifications.")
+		}
+		return permission
+	}
+
+	async function handleTestDesktopNotification() {
+		const result = await showTestDesktopNotification()
+		setDesktopPermission(getDesktopNotificationPermission())
+		if (result.ok) {
+			toast.success("Test notification sent — check near the Windows system tray (bottom-right).")
+			return
+		}
+
+		switch (result.reason) {
+			case "denied":
+				toast.error(
+					"Notifications are blocked for this site. Click the lock icon in the address bar → Site settings → Notifications → Allow, then try again."
+				)
+				break
+			case "dismissed":
+				toast.error(
+					"Permission was not granted. Click Allow (or the browser prompt), choose Allow, then Send test again."
+				)
+				break
+			case "insecure":
+				toast.error(
+					result.detail ??
+						"Use http://localhost or https — desktop notifications are blocked on insecure origins."
+				)
+				break
+			case "unsupported":
+				toast.error("This browser does not support desktop notifications.")
+				break
+			default:
+				toast.error(
+					result.detail
+						? `Desktop notification failed: ${result.detail}`
+						: "Could not show a desktop notification. Check Windows notification settings for this browser."
+				)
+		}
+	}
+
 	function updateNotificationPref<K extends keyof NotificationPreferences>(
 		key: K,
 		value: NotificationPreferences[K]
@@ -267,6 +330,10 @@ export function SettingsPageContent() {
 		setNotificationPrefs(next)
 		saveNotificationPreferences(next)
 		toast.success("Notification preference saved")
+
+		if (key === "documentUpdates" && value === true) {
+			void ensureDesktopNotificationPermission()
+		}
 	}
 
 	function handleSectionChange(section: SettingsSection) {
@@ -791,10 +858,105 @@ export function SettingsPageContent() {
 							/>
 							<PreferenceRow
 								label="Document updates"
-								description="Reviews, signatures, and notarized document availability."
+								description="In-app toast, desktop notification (bottom-right), and bell alerts when a client uploads documents."
 								checked={notificationPrefs.documentUpdates}
 								onCheckedChange={checked => updateNotificationPref("documentUpdates", checked)}
 							/>
+							{isEnp && notificationPrefs.documentUpdates ? (
+								<div className="flex flex-wrap items-center justify-between gap-3 py-3">
+									<div className="space-y-0.5">
+										<p className="text-sm font-medium">Desktop notifications</p>
+										<p className="text-muted-foreground text-xs">
+											{desktopPermission === "granted"
+												? "Allowed — Windows will show alerts near the system tray."
+												: desktopPermission === "denied"
+													? "Blocked in this browser. Enable notifications for this site to see desktop alerts."
+													: desktopPermission === "unsupported"
+														? "Not supported in this browser."
+														: "Allow browser permission so alerts appear on your desktop."}
+										</p>
+									</div>
+									<div className="flex flex-wrap gap-2">
+										{desktopPermission !== "granted" && desktopPermission !== "unsupported" ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onClick={() => void ensureDesktopNotificationPermission()}
+											>
+												Allow
+											</Button>
+										) : null}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => void handleTestDesktopNotification()}
+										>
+											Send test
+										</Button>
+									</div>
+								</div>
+							) : null}
+							{isEnp ? (
+								<div className="space-y-3 py-3">
+									<div className="space-y-0.5">
+										<p className="text-sm font-medium">Upload audio alert</p>
+										<p className="text-muted-foreground text-xs">
+											Play a sound or short voice with the toast when a principal uploads a
+											document.
+										</p>
+									</div>
+									<RadioGroup
+										value={notificationPrefs.documentUploadAlert}
+										disabled={!notificationPrefs.documentUpdates}
+										onValueChange={value =>
+											updateNotificationPref(
+												"documentUploadAlert",
+												value as DocumentUploadAlertMode
+											)
+										}
+										className="gap-2"
+									>
+										{(
+											[
+												{
+													value: "sound",
+													label: "Notification sound",
+													description: "Loud chime (default).",
+												},
+												{
+													value: "voice",
+													label: "Voice",
+													description: 'Says "New upload."',
+												},
+												{
+													value: "off",
+													label: "Off",
+													description: "Toast and bell only — no audio.",
+												},
+											] as const
+										).map(option => (
+											<div
+												key={option.value}
+												className="flex items-start gap-3 rounded-lg border px-3 py-2.5"
+											>
+												<RadioGroupItem
+													value={option.value}
+													id={`upload-alert-${option.value}`}
+													aria-label={option.label}
+													disabled={!notificationPrefs.documentUpdates}
+													className="mt-0.5"
+												/>
+												<div className="space-y-0.5">
+													<Label htmlFor={`upload-alert-${option.value}`}>{option.label}</Label>
+													<p className="text-muted-foreground text-xs">{option.description}</p>
+												</div>
+											</div>
+										))}
+									</RadioGroup>
+								</div>
+							) : null}
 							<PreferenceRow
 								label="Session alerts"
 								description="Lobby invites, witness joins, and live session events."
