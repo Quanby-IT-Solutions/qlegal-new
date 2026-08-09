@@ -16,21 +16,21 @@ const pillars = [
 		icon: SignatureIcon,
 		title: "Notarize in Minutes",
 		description:
-			"Wether online online or in-person, every notarization is linked to a verified idnetity, securely recorded and encrypted with a complete audit trail.",
+			"Whether online or in person, every notarization is linked to a verified identity, securely recorded, and supported by a complete audit trail.",
 		cta: "getStarted" as const,
 	},
 	{
 		icon: UserCheck01Icon,
-		title: "Build for High Volume Notarization",
+		title: "Built for High-Volume Notarization",
 		description:
-			"Wether your an ENP managing daily notarizations or an organization processing thousands of documents, Quanby Legal provides the secire infrastracture to notarize with confidence, maintain compliance and scale your operations.",
+			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, Quanby Legal gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
 		cta: "enterprise" as const,
 	},
 	{
 		icon: FileValidationIcon,
-		title: "Enterprise Ready Integration",
+		title: "Enterprise-Ready Integration",
 		description:
-			"Connect Quanby Legal to your ERP, case management or document management system through secure APIs. Automate notarization workflows while generating verifiable records, tamper evident documents, and audit ready transactions at scale.",
+			"Connect Quanby Legal with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
 		cta: "api" as const,
 	},
 ]
@@ -82,7 +82,7 @@ export function Problem() {
 										className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 										style={{ textDecorationLine: "underline" }}
 									>
-										Lets get started
+										Let's Get Started
 									</Link>
 								) : null}
 								{pillar.cta === "enterprise" ? (
@@ -100,7 +100,7 @@ export function Problem() {
 											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 											style={{ textDecorationLine: "underline" }}
 										>
-											Join Quanby Legal For Enterprise
+											Explore Quanby Legal for Enterprise
 										</a>
 									</>
 								) : null}
@@ -110,7 +110,7 @@ export function Problem() {
 										className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 										style={{ textDecorationLine: "underline" }}
 									>
-										Explore with out Quanby Legal API Team
+										Talk to Our API Team
 									</a>
 								) : null}
 							</p>
