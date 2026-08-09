@@ -63,8 +63,6 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
-	const [duration, setDuration] = React.useState("")
-	const [primaryAct, setPrimaryAct] = React.useState<NotarizationType | "">("")
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -90,8 +88,6 @@ export function SendReviewQuoteDialog({
 			}))
 		)
 		setNotes("")
-		setDuration("")
-		setPrimaryAct(request.notarizationType ?? "")
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
@@ -139,13 +135,10 @@ export function SendReviewQuoteDialog({
 			})
 		}
 
-		const durationMinutes = Number.parseInt(duration, 10)
 		sendQuote.mutate(
 			{
 				id: request.id,
 				quoteProposedSlots: [],
-				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
-				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
 				lineItems,
 			},
@@ -185,51 +178,6 @@ export function SendReviewQuoteDialog({
 
 					{request && (
 						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-							<section className="space-y-3">
-								<h3 className="text-sm font-medium">Session details</h3>
-								<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-									<div className="space-y-2">
-										<Label htmlFor="rq-duration">Duration in minutes (optional)</Label>
-										<Input
-											id="rq-duration"
-											type="number"
-											min={15}
-											max={240}
-											className="w-full"
-											placeholder="60"
-											value={duration}
-											onChange={e => setDuration(e.target.value)}
-										/>
-									</div>
-									<div className="space-y-2">
-										<Label htmlFor="rq-primary-act">Primary notarial act (optional)</Label>
-										<Select
-											value={primaryAct || "__unset__"}
-											onValueChange={v =>
-												setPrimaryAct(v === "__unset__" ? "" : (v as NotarizationType))
-											}
-										>
-											<SelectTrigger id="rq-primary-act" className="w-full">
-												{primaryAct
-													? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)?.label ??
-														primaryAct)
-													: "Use per-document acts"}
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="__unset__">Use per-document acts</SelectItem>
-												{NOTARIZATION_TYPE_OPTIONS.filter(o => actOptions.includes(o.value)).map(
-													t => (
-														<SelectItem key={t.value} value={t.value}>
-															{t.label}
-														</SelectItem>
-													)
-												)}
-											</SelectContent>
-										</Select>
-									</div>
-								</div>
-							</section>
-
 							<section className="space-y-3">
 								<div className="flex items-baseline justify-between gap-3">
 									<h3 className="text-sm font-medium">Documents &amp; fees</h3>

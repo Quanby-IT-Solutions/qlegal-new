@@ -1,0 +1,71 @@
+import {
+	enpIdentitySeedFromClient,
+	isIdentityVerificationStillEffective,
+} from "./sync-enp-identity-from-client"
+
+jest.mock("@/config/env.config", () => ({
+	env: { KYC_VERIFICATION_VALIDITY_DAYS: 14 },
+}))
+
+describe("sync ENP identity from client KYC", () => {
+	const now = new Date("2026-08-10T00:00:00.000Z")
+
+	it("treats recent verified client KYC as still effective", () => {
+		expect(
+			isIdentityVerificationStillEffective(
+				{
+					identityStatus: "verified",
+					identityVerifiedAt: new Date("2026-08-07T14:44:52.000Z"),
+					identityLastExpiredAt: null,
+					governmentIdValidUntil: null,
+					governmentIdExpiryNoticeDismissals: [],
+					governmentIdExpiryNoticeSnoozeUntil: null,
+					latestHypervergeTxnId: "txn-1",
+				},
+				now
+			)
+		).toBe(true)
+	})
+
+	it("seeds ENP identity from a still-valid client KYC", () => {
+		const verifiedAt = new Date("2026-08-07T14:44:52.000Z")
+		expect(
+			enpIdentitySeedFromClient(
+				{
+					identityStatus: "verified",
+					identityVerifiedAt: verifiedAt,
+					identityLastExpiredAt: null,
+					governmentIdValidUntil: null,
+					governmentIdExpiryNoticeDismissals: [],
+					governmentIdExpiryNoticeSnoozeUntil: null,
+					latestHypervergeTxnId: "txn-1",
+				},
+				now
+			)
+		).toEqual({
+			identityStatus: "verified",
+			identityVerifiedAt: verifiedAt,
+			identityLastExpiredAt: null,
+			governmentIdValidUntil: null,
+			latestHypervergeTxnId: "txn-1",
+		})
+	})
+
+	it("does not seed when client KYC is missing or not verified", () => {
+		expect(enpIdentitySeedFromClient(null, now)).toBeNull()
+		expect(
+			enpIdentitySeedFromClient(
+				{
+					identityStatus: "pending",
+					identityVerifiedAt: null,
+					identityLastExpiredAt: null,
+					governmentIdValidUntil: null,
+					governmentIdExpiryNoticeDismissals: [],
+					governmentIdExpiryNoticeSnoozeUntil: null,
+					latestHypervergeTxnId: null,
+				},
+				now
+			)
+		).toBeNull()
+	})
+})

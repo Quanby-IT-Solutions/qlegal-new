@@ -48,6 +48,7 @@ export type SessionTokenDebitEntryType =
 	| "session_liveness"
 	| "session_documents"
 	| "session_livekit"
+	| "session_kyc"
 
 export type SessionTokenDebit = {
 	userId: string
@@ -56,10 +57,11 @@ export type SessionTokenDebit = {
 }
 
 /**
- * Build per-user session debits:
- * - Each registered payer (client, ENP, witnesses / room guests with userId): 1 liveness + 1 LiveKit
- * - Client only: 1 token per notarized document
- * - Guests without a userId are never included (callers must only pass registered ids)
+ * Build session debits charged only to the ENP wallet after a meeting ends.
+ * Totals still count every registered participant (client, ENP, witnesses) for
+ * liveness + LiveKit, and document count for session_documents — but all rows
+ * debit `enpUserId`. Always includes 1 flat session_kyc. Guests without a
+ * userId are never included.
  */
 export function buildSessionTokenDebits(input: {
 	enpUserId: string
@@ -67,29 +69,45 @@ export function buildSessionTokenDebits(input: {
 	witnessUserIds: string[]
 	documentCount: number
 }): SessionTokenDebit[] {
+	const enpId = input.enpUserId.trim()
+	if (!enpId) return []
+
 	const payers = new Set<string>()
-	if (input.enpUserId.trim()) payers.add(input.enpUserId.trim())
+	payers.add(enpId)
 	if (input.clientUserId.trim()) payers.add(input.clientUserId.trim())
 	for (const id of input.witnessUserIds) {
 		const trimmed = id.trim()
 		if (trimmed) payers.add(trimmed)
 	}
 
-	const debits: SessionTokenDebit[] = []
-	for (const userId of payers) {
-		debits.push({ userId, entryType: "session_liveness", amountTokens: 1 })
-		debits.push({ userId, entryType: "session_livekit", amountTokens: 1 })
-	}
-
+	const participantCount = payers.size
 	const docs = Math.max(0, Math.floor(input.documentCount))
-	const clientId = input.clientUserId.trim()
-	if (clientId && docs > 0) {
+	const debits: SessionTokenDebit[] = []
+
+	if (participantCount > 0) {
 		debits.push({
-			userId: clientId,
+			userId: enpId,
+			entryType: "session_liveness",
+			amountTokens: participantCount,
+		})
+		debits.push({
+			userId: enpId,
+			entryType: "session_livekit",
+			amountTokens: participantCount,
+		})
+	}
+	if (docs > 0) {
+		debits.push({
+			userId: enpId,
 			entryType: "session_documents",
 			amountTokens: docs,
 		})
 	}
+	debits.push({
+		userId: enpId,
+		entryType: "session_kyc",
+		amountTokens: 1,
+	})
 
 	return debits
 }
@@ -99,24 +117,28 @@ export function summarizeSessionTokenDebits(debits: SessionTokenDebit[]): {
 	livenessTokens: number
 	documentTokens: number
 	livekitTokens: number
+	kycTokens: number
 	totalTokens: number
 	payerCount: number
 } {
 	let livenessTokens = 0
 	let documentTokens = 0
 	let livekitTokens = 0
+	let kycTokens = 0
 	const payers = new Set<string>()
 	for (const d of debits) {
 		payers.add(d.userId)
 		if (d.entryType === "session_liveness") livenessTokens += d.amountTokens
 		else if (d.entryType === "session_documents") documentTokens += d.amountTokens
 		else if (d.entryType === "session_livekit") livekitTokens += d.amountTokens
+		else if (d.entryType === "session_kyc") kycTokens += d.amountTokens
 	}
 	return {
 		livenessTokens,
 		documentTokens,
 		livekitTokens,
-		totalTokens: livenessTokens + documentTokens + livekitTokens,
+		kycTokens,
+		totalTokens: livenessTokens + documentTokens + livekitTokens + kycTokens,
 		payerCount: payers.size,
 	}
 }

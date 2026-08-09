@@ -811,8 +811,6 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 			<IdentityVerificationBanner profile={profile} />
 
-			<ClientTokenBalanceBanner role={profile.role} />
-
 			<ClientActivityBento
 				profile={profile}
 				appointments={appointments}

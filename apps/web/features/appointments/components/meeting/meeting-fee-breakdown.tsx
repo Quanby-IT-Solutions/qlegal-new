@@ -3,7 +3,10 @@
 import type { MeetingFeeBreakdown } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
-import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
+
+function formatPhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
+}
 
 function BreakdownRow({
 	label,
@@ -22,9 +25,7 @@ function BreakdownRow({
 				{label}
 				{hint ? <span className="mt-0.5 block text-[10px]">{hint}</span> : null}
 			</span>
-			<span className="shrink-0 text-right tabular-nums">
-				{formatTokensLabel(tokensRequiredFromPhp(amountPhp))}
-			</span>
+			<span className="shrink-0 text-right tabular-nums">{formatPhp(amountPhp)}</span>
 		</div>
 	)
 }
@@ -76,7 +77,7 @@ export function MeetingFeeBreakdownView({
 				<span
 					className={cn("text-right font-semibold tabular-nums", compact ? "text-sm" : "text-base")}
 				>
-					{formatTokensLabel(tokensRequiredFromPhp(breakdown.totalPhp))}
+					{formatPhp(breakdown.totalPhp)}
 				</span>
 			</div>
 		</div>

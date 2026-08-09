@@ -23,7 +23,7 @@ export function ClientTokenBalanceBanner({
 }) {
 	const profileQ = useAuthProfileMeQuery()
 	const role = roleProp ?? profileQ.data?.role
-	const canUseTokens = role === "client" || role === "enp"
+	const canUseTokens = role === "enp"
 	const balanceQ = useTokenBalanceQuery(enabled && canUseTokens)
 	const tokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0

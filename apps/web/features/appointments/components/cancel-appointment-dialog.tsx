@@ -58,7 +58,7 @@ export function CancelAppointmentDialog({
 	isFirstFreeCancellation = true,
 	cancellationFeePhp = 0,
 	creditToTokenPhp = 0,
-	creditToTokenTokens = 0,
+	creditToTokenTokens: _creditToTokenTokens = 0,
 	deferFeeToNextQuotePhp = 0,
 }: CancelAppointmentDialogProps) {
 	const deferredFeePhp = deferFeeToNextQuotePhp > 0 ? deferFeeToNextQuotePhp : cancellationFeePhp
@@ -103,9 +103,9 @@ export function CancelAppointmentDialog({
 							</p>
 							{creditToTokenPhp > 0 ? (
 								<p>
-									Your online payment will become{" "}
-									<strong>{Math.floor(creditToTokenTokens).toLocaleString("en-PH")} tokens</strong>{" "}
-									in your Profile balance, ready for your next quote or session.
+									Your online payment of{" "}
+									<strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong> will be saved as a
+									credit toward your next booking quote.
 								</p>
 							) : null}
 							{isFirstFreeCancellation ? (
@@ -113,7 +113,7 @@ export function CancelAppointmentDialog({
 							) : deferredFeePhp > 0 ? (
 								<p>
 									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
-									your next booking quote. It is not deducted from your token credit now.
+									your next booking quote. It is not deducted from your saved credit now.
 								</p>
 							) : null}
 							<p>This cannot be undone.</p>

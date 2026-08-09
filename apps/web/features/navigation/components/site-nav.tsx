@@ -30,6 +30,7 @@ import { Separator } from "@/core/components/ui/separator"
 import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { BookNotarizationTourLauncher } from "@/features/guided-tours/components/book-notarization-tour-launcher"
 import { ClientDashboardTourLauncher } from "@/features/guided-tours/components/client-dashboard-tour-launcher"
 import { EnpDashboardTourLauncher } from "@/features/guided-tours/components/enp-dashboard-tour-launcher"
@@ -276,7 +277,7 @@ function DesktopNavLink({
 export function SiteNav({
 	user,
 	role,
-	profile,
+	profile: initialProfile,
 	complianceAuditAccess: _complianceAuditAccess = false,
 	children,
 }: SiteNavProps & { children?: React.ReactNode }) {
@@ -288,6 +289,8 @@ export function SiteNav({
 	const { resolvedTheme, setTheme } = useThemeTransition()
 	const signOut = useSignOutMutation()
 	const conversationsQuery = useConversationsQuery()
+	const profileQ = useAuthProfileMeQuery(initialProfile)
+	const profile = profileQ.data ?? initialProfile ?? null
 
 	React.useEffect(() => {
 		setMounted(true)

@@ -3872,7 +3872,7 @@ export class AppointmentsService {
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
 			syncFromRemote,
 			tlpeTransactionId,
-			feeMode: "tokens",
+			feeMode: "card",
 		})
 		return this.withMeetingPaymentDevSimulateFlag(status, row)
 	}
@@ -3881,19 +3881,64 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentBrands> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		return { integrationProcess: "easy_payment_link", brands: [] }
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can view payment brands",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment brands are only available while a quote is open",
+			})
+		}
+
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
+		}
+
+		const provider = getMeetingPaymentProvider()
+		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+
+		try {
+			const tlpeBrands = await this.tlpe.listPaymentBrands()
+			return {
+				...tlpeBrands,
+				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
+			}
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
 	}
 
 	async createBookingQuotePayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		_paymentOptionCode?: string
+		paymentOptionCode?: string
 	): Promise<CreateBookingQuotePaymentResult> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		throw new ORPCError("BAD_REQUEST", {
-			message:
-				"Booking quotes are paid with tokens. Buy tokens on Profile, then use Pay with tokens on the quote.",
+		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
+			allowedStatuses: ["quote_sent"],
+			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
+			statusErrorMessage: "Payment is only available while a quote is open",
 		})
 	}
 
