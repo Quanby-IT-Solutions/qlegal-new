@@ -1,6 +1,4 @@
-import {
-	prepareMeetingDocumentPdf,
-} from "@/features/appointments/lib/upload-appointment-file"
+import { prepareMeetingDocumentPdf } from "@/features/appointments/lib/upload-appointment-file"
 import { env } from "@/env"
 
 export async function uploadQuicksignOriginalFile(args: {

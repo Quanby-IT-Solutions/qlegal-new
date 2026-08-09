@@ -9,9 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/c
 import { Progress } from "@/core/components/ui/progress"
 import { Spinner } from "@/core/components/ui/spinner"
 import {
+	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 	MEETING_DOCUMENT_HINT,
-	ensureMeetingDocumentPdf,
 	validateMeetingDocumentSourceFile,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"

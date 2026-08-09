@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
@@ -57,7 +57,7 @@ function toExportRows(users: AdminUser[]): ExportRow[] {
 			user.role === "enp"
 				? `${user.scCommissionStatus ?? "Not synced"}${user.scCommissionStatusAdminOverride ? " (override)" : ""}`
 				: "—",
-		certificateId: user.role === "enp" ? (user.certificateId?.trim() || "No certificate ID") : "—",
+		certificateId: user.role === "enp" ? user.certificateId?.trim() || "No certificate ID" : "—",
 	}))
 }
 

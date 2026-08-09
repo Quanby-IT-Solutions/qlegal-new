@@ -7,9 +7,9 @@ import { Button } from "@/core/components/ui/button"
 import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
 import {
+	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 	MEETING_DOCUMENT_HINT,
-	ensureMeetingDocumentPdf,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import {
 	uploadDocumentReviewFile,

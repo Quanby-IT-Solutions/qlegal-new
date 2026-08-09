@@ -227,41 +227,31 @@ describe("SiteNav account controls", () => {
 		})
 	})
 
-	it(
-		"shows an ENP application button for non-ENP users and account details in the dialog",
-		async () => {
-			const user = userEvent.setup()
-			renderSiteNav(profile())
+	it("shows an ENP application button for non-ENP users and account details in the dialog", async () => {
+		const user = userEvent.setup()
+		renderSiteNav(profile())
 
-			expect(screen.getByRole("button", { name: /apply as enp/i })).toBeInTheDocument()
+		expect(screen.getByRole("button", { name: /apply as enp/i })).toBeInTheDocument()
 
-			await user.click(screen.getByRole("button", { name: /open account menu/i }))
+		await user.click(screen.getByRole("button", { name: /open account menu/i }))
 
-			expect(screen.getByRole("dialog", { name: /account/i })).toBeInTheDocument()
-			expect(screen.getByText("Maya Cruz")).toBeInTheDocument()
-			expect(screen.getByText("maya@example.com")).toBeInTheDocument()
-			expect(screen.getByText("Client")).toBeInTheDocument()
-			expect(screen.getByText("KYC verified")).toBeInTheDocument()
-			expect(screen.getByRole("link", { name: /my profile/i })).toHaveAttribute(
-				"href",
-				"/profile"
-			)
-			expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute(
-				"href",
-				"/settings"
-			)
-			expect(screen.getByRole("link", { name: /compliance & privacy/i })).toHaveAttribute(
-				"href",
-				"/profile?focus=kyc"
-			)
-			expect(screen.getByRole("link", { name: /help & support/i })).toHaveAttribute(
-				"href",
-				"/submit-ticket"
-			)
-			expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
-		},
-		15_000
-	)
+		expect(screen.getByRole("dialog", { name: /account/i })).toBeInTheDocument()
+		expect(screen.getByText("Maya Cruz")).toBeInTheDocument()
+		expect(screen.getByText("maya@example.com")).toBeInTheDocument()
+		expect(screen.getByText("Client")).toBeInTheDocument()
+		expect(screen.getByText("KYC verified")).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /my profile/i })).toHaveAttribute("href", "/profile")
+		expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute("href", "/settings")
+		expect(screen.getByRole("link", { name: /compliance & privacy/i })).toHaveAttribute(
+			"href",
+			"/profile?focus=kyc"
+		)
+		expect(screen.getByRole("link", { name: /help & support/i })).toHaveAttribute(
+			"href",
+			"/submit-ticket"
+		)
+		expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
+	}, 15_000)
 
 	it("shows an ENP certified badge instead of the application button for ENPs", () => {
 		renderSiteNav(profile({ role: "enp" }))

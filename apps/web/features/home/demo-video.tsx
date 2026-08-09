@@ -1,7 +1,7 @@
 "use client"
 
-import { env } from "@/env"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+import { env } from "@/env"
 
 /**
  * Product demo on the landing page (`#demo`).

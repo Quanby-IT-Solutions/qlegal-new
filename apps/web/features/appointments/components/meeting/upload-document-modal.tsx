@@ -23,9 +23,9 @@ import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 import {
+	ensureMeetingDocumentPdf,
 	MEETING_DOCUMENT_ACCEPT,
 	MEETING_DOCUMENT_HINT,
-	ensureMeetingDocumentPdf,
 	validateMeetingDocumentSourceFile,
 } from "@/features/appointments/lib/convert-file-to-pdf"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
