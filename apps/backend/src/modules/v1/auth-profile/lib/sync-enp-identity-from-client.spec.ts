@@ -1,11 +1,27 @@
-import {
-	enpIdentitySeedFromClient,
-	isIdentityVerificationStillEffective,
-} from "./sync-enp-identity-from-client"
+jest.mock("@repo/db/schema", () => ({
+	enpProfiles: { userId: "userId" },
+	clientProfiles: { userId: "userId" },
+}))
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: jest.fn(),
+		update: jest.fn(),
+	},
+}))
+
+jest.mock("drizzle-orm", () => ({
+	eq: jest.fn((...args: unknown[]) => args),
+}))
 
 jest.mock("@/config/env.config", () => ({
 	env: { KYC_VERIFICATION_VALIDITY_DAYS: 14 },
 }))
+
+import {
+	enpIdentitySeedFromClient,
+	isIdentityVerificationStillEffective,
+} from "./sync-enp-identity-from-client"
 
 describe("sync ENP identity from client KYC", () => {
 	const now = new Date("2026-08-10T00:00:00.000Z")
