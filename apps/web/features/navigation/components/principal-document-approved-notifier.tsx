@@ -7,11 +7,11 @@ import { toast } from "sonner"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { notifyPrincipalReviewAttention } from "@/features/document-review/lib/notify-principal-review-attention"
 import type { PrincipalReviewAttentionStatus } from "@/features/document-review/lib/principal-review-approved-signal"
 import { ensureNotificationServiceWorker } from "@/features/settings/lib/desktop-notifications"
-import { orpc, orpcClient } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -60,10 +60,7 @@ export function PrincipalDocumentApprovedNotifier() {
 			router.push("/book-appointments")
 		}
 
-		const alertPrincipal = (
-			reviewRequestId: string,
-			status: PrincipalReviewAttentionStatus
-		) => {
+		const alertPrincipal = (reviewRequestId: string, status: PrincipalReviewAttentionStatus) => {
 			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 
 			const shown = notifyPrincipalReviewAttention({

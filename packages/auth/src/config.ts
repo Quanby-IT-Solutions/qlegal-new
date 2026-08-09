@@ -147,7 +147,9 @@ export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
 }
 
 function clearOAuthStateCookies(ctx: {
-	context: { createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> } }
+	context: {
+		createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
+	}
 	setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
 }) {
 	for (const cookieKey of ["state", "oauth_state"] as const) {

@@ -7,6 +7,8 @@ import { toast } from "sonner"
 
 import type { DocumentReviewRequest } from "@repo/contracts"
 
+import { orpc, orpcClient } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	ensureNotificationServiceWorker,
 	showDocumentUploadDesktopNotification,
@@ -16,8 +18,6 @@ import {
 	playDocumentUploadNotificationSound,
 	playDocumentUploadNotificationVoice,
 } from "@/features/settings/lib/play-notification-sound"
-import { orpc, orpcClient } from "@/services/orpc/client"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap

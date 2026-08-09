@@ -12,8 +12,8 @@ import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
-import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route

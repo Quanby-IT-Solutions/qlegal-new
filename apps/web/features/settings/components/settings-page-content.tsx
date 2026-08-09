@@ -949,9 +949,7 @@ export function SettingsPageContent() {
 													className="mt-0.5"
 												/>
 												<div className="space-y-0.5">
-													<Label htmlFor={`upload-alert-${option.value}`}>
-														{option.label}
-													</Label>
+													<Label htmlFor={`upload-alert-${option.value}`}>{option.label}</Label>
 													<p className="text-muted-foreground text-xs">{option.description}</p>
 												</div>
 											</div>

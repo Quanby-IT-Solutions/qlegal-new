@@ -180,7 +180,8 @@ export async function showTestDesktopNotification(): Promise<DesktopNotification
 		return {
 			ok: false,
 			reason: "insecure",
-			detail: "Open the app on http://localhost (or https) — desktop notifications are blocked on plain http IPs.",
+			detail:
+				"Open the app on http://localhost (or https) — desktop notifications are blocked on plain http IPs.",
 		}
 	}
 

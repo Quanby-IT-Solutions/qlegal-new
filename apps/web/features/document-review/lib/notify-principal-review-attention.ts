@@ -1,7 +1,9 @@
 import { toast } from "sonner"
 
-import type { PrincipalReviewAttentionStatus } from "@/features/document-review/lib/principal-review-approved-signal"
-import { emitPrincipalReviewAttention } from "@/features/document-review/lib/principal-review-approved-signal"
+import {
+	emitPrincipalReviewAttention,
+	type PrincipalReviewAttentionStatus,
+} from "@/features/document-review/lib/principal-review-approved-signal"
 import { showDocumentUploadDesktopNotification } from "@/features/settings/lib/desktop-notifications"
 import { loadNotificationPreferences } from "@/features/settings/lib/notification-preferences"
 import {

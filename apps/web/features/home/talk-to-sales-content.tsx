@@ -478,10 +478,7 @@ export function TalkToSalesContent() {
 														const isRequired = helpTopic === "other"
 														return (
 															<Field data-invalid={isInvalid} className="gap-1.5">
-																<FieldLabel
-																	htmlFor={field.name}
-																	className="text-xs font-semibold"
-																>
+																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
 																	{isRequired
 																		? "Tell us how we can help*"
 																		: "Tell us more (optional)"}
@@ -498,9 +495,7 @@ export function TalkToSalesContent() {
 																	rows={4}
 																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
 																/>
-																{isInvalid ? (
-																	<FieldError errors={field.state.meta.errors} />
-																) : null}
+																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 															</Field>
 														)
 													}}

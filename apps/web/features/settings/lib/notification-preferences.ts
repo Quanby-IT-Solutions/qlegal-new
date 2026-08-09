@@ -19,10 +19,12 @@ export const defaultNotificationPreferences: NotificationPreferences = {
 	emailDigest: false,
 }
 
-function normalizeDocumentUploadAlert(parsed: Partial<NotificationPreferences> & {
-	/** @deprecated Migrated from boolean toggle. */
-	documentUploadSound?: boolean
-}): DocumentUploadAlertMode {
+function normalizeDocumentUploadAlert(
+	parsed: Partial<NotificationPreferences> & {
+		/** @deprecated Migrated from boolean toggle. */
+		documentUploadSound?: boolean
+	}
+): DocumentUploadAlertMode {
 	if (
 		parsed.documentUploadAlert === "sound" ||
 		parsed.documentUploadAlert === "voice" ||
