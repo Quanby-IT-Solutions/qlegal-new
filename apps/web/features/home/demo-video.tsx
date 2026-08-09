@@ -1,16 +1,18 @@
 "use client"
 
+import { env } from "@/env"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
  * Product demo on the landing page (`#demo`).
  *
- * To go live, either:
- * 1. Drop an MP4 at `apps/web/public/home/demo.mp4` and optional `demo-poster.jpg`, or
- * 2. Set `YOUTUBE_DEMO_ID` to a YouTube video id (MP4 is ignored when set).
+ * Hosting: upload a public-read `demo.mp4` to the S3 bucket root, or override
+ * `NEXT_PUBLIC_HOME_DEMO_VIDEO_URL`. Set `YOUTUBE_DEMO_ID` to use YouTube instead.
  */
 const YOUTUBE_DEMO_ID = ""
-const DEMO_VIDEO_SRC = "/home/demo.mp4"
+const DEFAULT_S3_DEMO_VIDEO_SRC =
+	"https://quanbylegal-prod-226640898957-ap-southeast-1-an.s3.ap-southeast-1.amazonaws.com/demo.mp4"
+const DEMO_VIDEO_SRC = env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL ?? DEFAULT_S3_DEMO_VIDEO_SRC
 /** Prefer `public/home/demo-poster.jpg` when you have one; this is a temporary stand-in. */
 const DEMO_POSTER_SRC = "/home/onboarding/01-create-account.png"
 
