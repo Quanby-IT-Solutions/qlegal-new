@@ -8,6 +8,13 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Progress } from "@/core/components/ui/progress"
 import { Spinner } from "@/core/components/ui/spinner"
+import {
+	MEETING_DOCUMENT_ACCEPT,
+	MEETING_DOCUMENT_HINT,
+	ensureMeetingDocumentPdf,
+	validateMeetingDocumentSourceFile,
+} from "@/features/appointments/lib/convert-file-to-pdf"
+import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 
 import type { UploadPayload } from "../lib/fixtures"
 
@@ -17,6 +24,12 @@ function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
 	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function needsClientPdfConversion(file: File): boolean {
+	const mime = file.type.toLowerCase()
+	if (mime === "application/pdf" || /\.pdf$/i.test(file.name)) return false
+	return true
 }
 
 interface StepUploadProps {
@@ -47,12 +60,17 @@ export function StepUpload({
 	const inputRef = React.useRef<HTMLInputElement | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [isDraggingOver, setIsDraggingOver] = React.useState(false)
+	const [isConverting, setIsConverting] = React.useState(false)
+	const [convertedFrom, setConvertedFrom] = React.useState<string | null>(null)
+	const convertGenRef = React.useRef(0)
 
-	function applyFiles(fileList: FileList | null) {
+	async function applyFiles(fileList: FileList | null) {
+		const gen = ++convertGenRef.current
 		setFileError(null)
+		setConvertedFrom(null)
 		if (!fileList || fileList.length === 0) return
 		if (fileList.length > 1) {
-			setFileError("QuickSign supports one PDF at a time.")
+			setFileError("QuickSign supports one document at a time.")
 			if (inputRef.current) inputRef.current.value = ""
 			return
 		}
@@ -63,8 +81,10 @@ export function StepUpload({
 		}
 		const file = fileList[0]
 		if (!file) return
-		if (file.type !== "application/pdf") {
-			setFileError("Only PDF files are allowed.")
+
+		const sourceErr = validateMeetingDocumentSourceFile(file)
+		if (sourceErr) {
+			setFileError(sourceErr)
 			if (inputRef.current) inputRef.current.value = ""
 			return
 		}
@@ -73,25 +93,48 @@ export function StepUpload({
 			if (inputRef.current) inputRef.current.value = ""
 			return
 		}
-		onUpdate({
-			file,
-			fileName: file.name.replace(/\.pdf$/i, ""),
-		})
-		if (inputRef.current) inputRef.current.value = ""
+
+		const converting = needsClientPdfConversion(file)
+		setIsConverting(converting)
+		try {
+			const pdf = await ensureMeetingDocumentPdf(file)
+			if (gen !== convertGenRef.current) return
+			const err = validateMeetingDocumentFile(pdf)
+			if (err) {
+				setFileError(err)
+				if (inputRef.current) inputRef.current.value = ""
+				return
+			}
+			onUpdate({
+				file: pdf,
+				fileName: pdf.name.replace(/\.pdf$/i, ""),
+			})
+			if (converting) setConvertedFrom(file.name)
+		} catch (e) {
+			if (gen !== convertGenRef.current) return
+			setFileError(e instanceof Error ? e.message : "Could not convert file to PDF.")
+		} finally {
+			if (gen === convertGenRef.current) setIsConverting(false)
+			if (inputRef.current) inputRef.current.value = ""
+		}
 	}
 
 	function removeFile() {
 		if (hasCreatedProject) return
+		convertGenRef.current += 1
 		onUpdate({
 			file: null,
 			fileName: "",
 		})
 		setFileError(null)
+		setConvertedFrom(null)
+		setIsConverting(false)
 		if (inputRef.current) inputRef.current.value = ""
 	}
 
 	const attachedFileName = upload.file?.name ?? savedDocumentName
 	const attachedFileSize = upload.file ? formatBytes(upload.file.size) : "Saved to QuickSign"
+	const pickDisabled = isLoading || isConverting || Boolean(upload.file) || hasCreatedProject
 
 	return (
 		<Card className="mx-auto w-full max-w-lg">
@@ -108,37 +151,55 @@ export function StepUpload({
 					onDrop={e => {
 						e.preventDefault()
 						setIsDraggingOver(false)
-						applyFiles(e.dataTransfer.files)
+						void applyFiles(e.dataTransfer.files)
 					}}
 					className={`flex flex-col items-center justify-center rounded-lg border-2 border-dashed p-10 text-center transition-colors ${
 						isDraggingOver ? "border-primary bg-primary/5" : "border-border"
 					}`}
 				>
-					<p className="text-muted-foreground mb-1 text-sm">Drag and drop your document here, or</p>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={() => inputRef.current?.click()}
-						disabled={isLoading || Boolean(upload.file) || hasCreatedProject}
-					>
-						Select file
-					</Button>
-					<p className="text-muted-foreground mt-2 text-xs">
-						PDF only, up to {MAX_FILE_SIZE_MB} MB.
-					</p>
+					{isConverting ? (
+						<>
+							<Spinner className="mb-2 size-5" />
+							<p className="text-sm font-medium">Converting to PDF…</p>
+							<p className="text-muted-foreground mt-1 text-xs">
+								This runs on your device before upload.
+							</p>
+						</>
+					) : (
+						<>
+							<p className="text-muted-foreground mb-1 text-sm">
+								Drag and drop your document here, or
+							</p>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								onClick={() => inputRef.current?.click()}
+								disabled={pickDisabled}
+							>
+								Select file
+							</Button>
+							<p className="text-muted-foreground mt-2 text-xs">{MEETING_DOCUMENT_HINT}</p>
+						</>
+					)}
 					<input
 						ref={inputRef}
 						type="file"
-						accept="application/pdf"
+						accept={MEETING_DOCUMENT_ACCEPT}
 						className="hidden"
-						onChange={e => applyFiles(e.target.files)}
+						onChange={e => void applyFiles(e.target.files)}
 					/>
 				</div>
 
 				{fileError ? (
 					<p className="text-destructive text-sm" role="alert">
 						{fileError}
+					</p>
+				) : null}
+
+				{convertedFrom && upload.file ? (
+					<p className="text-muted-foreground text-xs">
+						Converted from {convertedFrom} on your device.
 					</p>
 				) : null}
 
@@ -165,7 +226,7 @@ export function StepUpload({
 									variant="ghost"
 									size="sm"
 									onClick={removeFile}
-									disabled={isLoading}
+									disabled={isLoading || isConverting}
 								>
 									Remove
 								</Button>

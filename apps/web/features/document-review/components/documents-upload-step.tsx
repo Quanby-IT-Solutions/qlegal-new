@@ -7,6 +7,11 @@ import { Button } from "@/core/components/ui/button"
 import { Progress } from "@/core/components/ui/progress"
 import { cn } from "@/core/lib/utils"
 import {
+	MEETING_DOCUMENT_ACCEPT,
+	MEETING_DOCUMENT_HINT,
+	ensureMeetingDocumentPdf,
+} from "@/features/appointments/lib/convert-file-to-pdf"
+import {
 	uploadDocumentReviewFile,
 	uploadOpenDocumentFile,
 } from "@/features/appointments/lib/upload-appointment-file"
@@ -121,25 +126,31 @@ export function DocumentsUploadStep({
 		const files = Array.from(fileList).slice(0, remaining)
 
 		for (const file of files) {
-			setBusy({ name: file.name, progress: 10 })
+			const sourceName = file.name
+			setBusy({ name: sourceName, progress: 5 })
 			try {
-				// Coarse progress bump while the request is in flight; the underlying fetch is a single roundtrip.
+				const pdf = await ensureMeetingDocumentPdf(file)
+				setBusy({ name: pdf.name, progress: 15 })
 				const bump = setInterval(() => {
 					setBusy(prev => (prev ? { ...prev, progress: Math.min(prev.progress + 7, 85) } : null))
 				}, 200)
 				const { fileObjectId } = notaryId
-					? await uploadDocumentReviewFile({ file, notaryId })
-					: await uploadOpenDocumentFile({ file })
+					? await uploadDocumentReviewFile({ file: pdf, notaryId })
+					: await uploadOpenDocumentFile({ file: pdf })
 				clearInterval(bump)
-				setBusy({ name: file.name, progress: 100 })
+				setBusy({ name: pdf.name, progress: 100 })
 				const next: UploadedDocument = {
 					fileObjectId,
-					displayName: file.name,
-					sizeBytes: file.size,
-					mimeType: file.type || "application/octet-stream",
+					displayName: pdf.name,
+					sizeBytes: pdf.size,
+					mimeType: "application/pdf",
 				}
 				onChange(prev => [...prev, next])
-				toast.success(`Uploaded ${file.name}`)
+				toast.success(
+					pdf.name !== sourceName
+						? `Converted ${sourceName} → PDF and uploaded`
+						: `Uploaded ${pdf.name}`
+				)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
 				toast.error(msg)
@@ -177,7 +188,7 @@ export function DocumentsUploadStep({
 				)}
 			>
 				<p className="text-muted-foreground mb-1 text-sm">
-					{hasAttachments ? "Add more PDFs" : "Drag and drop your document(s) here, or"}
+					{hasAttachments ? "Add more documents" : "Drag and drop your document(s) here, or"}
 				</p>
 				<Button
 					type="button"
@@ -189,13 +200,13 @@ export function DocumentsUploadStep({
 					Select files
 				</Button>
 				<p className="text-muted-foreground mt-2 text-xs">
-					PDF only, up to 20 MB each — max {MAX_DOCUMENT_FILES} files
+					{MEETING_DOCUMENT_HINT} Max {MAX_DOCUMENT_FILES} files
 					{hasAttachments ? ` (${uploaded.length}/${MAX_DOCUMENT_FILES} attached)` : ""}.
 				</p>
 				<input
 					ref={inputRef}
 					type="file"
-					accept="application/pdf"
+					accept={MEETING_DOCUMENT_ACCEPT}
 					multiple
 					className="hidden"
 					onChange={e => void handleFiles(e.target.files)}
@@ -207,7 +218,9 @@ export function DocumentsUploadStep({
 					<div className="flex items-center gap-2">
 						<PdfFileIcon className="text-muted-foreground size-4" />
 						<p className="min-w-0 flex-1 truncate text-xs font-medium">{busy.name}</p>
-						<span className="text-muted-foreground text-xs">Uploading…</span>
+						<span className="text-muted-foreground text-xs">
+							{busy.progress < 15 ? "Converting…" : "Uploading…"}
+						</span>
 					</div>
 					<Progress value={busy.progress} />
 				</div>

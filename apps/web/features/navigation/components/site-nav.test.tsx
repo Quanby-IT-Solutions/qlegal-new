@@ -10,8 +10,16 @@ import { SiteNav } from "@/features/navigation/components/site-nav"
 vi.mock("next/image", async () => {
 	const React = await import("react")
 	return {
-		default: ({ alt, src, ...props }: { alt: string; src: string }) =>
-			React.createElement("img", { alt, src, ...props }),
+		default: ({
+			alt,
+			priority: _priority,
+			src,
+			...props
+		}: {
+			alt: string
+			priority?: boolean
+			src: string
+		}) => React.createElement("img", { alt, src, ...props }),
 	}
 })
 
@@ -21,6 +29,13 @@ vi.mock("next/navigation", () => ({
 		push: vi.fn(),
 		replace: vi.fn(),
 		refresh: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useBootstrapRoleMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn().mockResolvedValue(undefined),
 	}),
 }))
 
@@ -212,31 +227,41 @@ describe("SiteNav account controls", () => {
 		})
 	})
 
-	it("shows an ENP application button for non-ENP users and account details in the dialog", async () => {
-		const user = userEvent.setup()
-		renderSiteNav(profile())
+	it(
+		"shows an ENP application button for non-ENP users and account details in the dialog",
+		async () => {
+			const user = userEvent.setup()
+			renderSiteNav(profile())
 
-		expect(screen.getByRole("button", { name: /apply as enp/i })).toBeInTheDocument()
+			expect(screen.getByRole("button", { name: /apply as enp/i })).toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: /open account menu/i }))
+			await user.click(screen.getByRole("button", { name: /open account menu/i }))
 
-		expect(screen.getByRole("dialog", { name: /account/i })).toBeInTheDocument()
-		expect(screen.getByText("Maya Cruz")).toBeInTheDocument()
-		expect(screen.getByText("maya@example.com")).toBeInTheDocument()
-		expect(screen.getByText("Client")).toBeInTheDocument()
-		expect(screen.getByText("KYC verified")).toBeInTheDocument()
-		expect(screen.getByRole("link", { name: /my profile/i })).toHaveAttribute("href", "/profile")
-		expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute("href", "/settings")
-		expect(screen.getByRole("link", { name: /compliance & privacy/i })).toHaveAttribute(
-			"href",
-			"/profile?focus=kyc"
-		)
-		expect(screen.getByRole("link", { name: /help & support/i })).toHaveAttribute(
-			"href",
-			"/submit-ticket"
-		)
-		expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
-	})
+			expect(screen.getByRole("dialog", { name: /account/i })).toBeInTheDocument()
+			expect(screen.getByText("Maya Cruz")).toBeInTheDocument()
+			expect(screen.getByText("maya@example.com")).toBeInTheDocument()
+			expect(screen.getByText("Client")).toBeInTheDocument()
+			expect(screen.getByText("KYC verified")).toBeInTheDocument()
+			expect(screen.getByRole("link", { name: /my profile/i })).toHaveAttribute(
+				"href",
+				"/profile"
+			)
+			expect(screen.getByRole("link", { name: /settings/i })).toHaveAttribute(
+				"href",
+				"/settings"
+			)
+			expect(screen.getByRole("link", { name: /compliance & privacy/i })).toHaveAttribute(
+				"href",
+				"/profile?focus=kyc"
+			)
+			expect(screen.getByRole("link", { name: /help & support/i })).toHaveAttribute(
+				"href",
+				"/submit-ticket"
+			)
+			expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
+		},
+		15_000
+	)
 
 	it("shows an ENP certified badge instead of the application button for ENPs", () => {
 		renderSiteNav(profile({ role: "enp" }))

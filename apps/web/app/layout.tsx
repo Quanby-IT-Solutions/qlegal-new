@@ -67,7 +67,7 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en" className={figtree.variable} suppressHydrationWarning>
+		<html lang="en" className={`${figtree.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
 			>

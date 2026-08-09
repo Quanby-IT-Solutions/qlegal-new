@@ -1,15 +1,16 @@
-import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
+import {
+	prepareMeetingDocumentPdf,
+} from "@/features/appointments/lib/upload-appointment-file"
 import { env } from "@/env"
 
 export async function uploadQuicksignOriginalFile(args: {
 	file: File
 	subOrgId: string
 }): Promise<{ fileObjectId: string }> {
-	const err = validateMeetingDocumentFile(args.file)
-	if (err) throw new Error(err)
+	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
-	form.append("file", args.file)
+	form.append("file", file)
 	form.append("bucket", "qlegal-documents")
 	form.append("purpose", "qs_original")
 	form.append("sub_org_id", args.subOrgId)

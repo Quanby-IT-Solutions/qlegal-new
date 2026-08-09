@@ -1,10 +1,16 @@
 import { env } from "@/env"
 
+import {
+	ensureMeetingDocumentPdf,
+	validateMeetingDocumentSourceFile,
+} from "@/features/appointments/lib/convert-file-to-pdf"
+
 const MAX_BYTES = 20 * 1024 * 1024
 
 /** Keep in sync with `SESSION_RECORDING_MAX_BYTES` in apps/backend file-buckets.ts */
 const MAX_RECORDING_BYTES = 4 * 1024 * 1024 * 1024
 
+/** Validates a PDF ready for DocOnChain signing (post client-side conversion). */
 export function validateMeetingDocumentFile(file: File): string | null {
 	const mime = file.type.toLowerCase()
 	if (mime !== "application/pdf") {
@@ -17,6 +23,15 @@ export function validateMeetingDocumentFile(file: File): string | null {
 		return "File is empty."
 	}
 	return null
+}
+
+export async function prepareMeetingDocumentPdf(file: File): Promise<File> {
+	const sourceError = validateMeetingDocumentSourceFile(file)
+	if (sourceError) throw new Error(sourceError)
+	const pdf = await ensureMeetingDocumentPdf(file)
+	const err = validateMeetingDocumentFile(pdf)
+	if (err) throw new Error(err)
+	return pdf
 }
 
 function formatUploadMiB(bytes: number): string {
@@ -53,11 +68,10 @@ export async function uploadAppointmentAttachmentFile(args: {
 	file: File
 	subOrgId: string
 }): Promise<{ fileObjectId: string }> {
-	const err = validateMeetingDocumentFile(args.file)
-	if (err) throw new Error(err)
+	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
-	form.append("file", args.file)
+	form.append("file", file)
 	form.append("bucket", "qlegal-documents")
 	form.append("purpose", "appointment_attachment")
 	form.append("sub_org_id", args.subOrgId)
@@ -140,11 +154,10 @@ export async function uploadDocumentReviewFile(args: {
 	file: File
 	notaryId: string
 }): Promise<{ fileObjectId: string }> {
-	const err = validateMeetingDocumentFile(args.file)
-	if (err) throw new Error(err)
+	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
-	form.append("file", args.file)
+	form.append("file", file)
 	form.append("notary_id", args.notaryId)
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
@@ -170,11 +183,10 @@ export async function uploadDocumentReviewFile(args: {
 export async function uploadOpenDocumentFile(args: {
 	file: File
 }): Promise<{ fileObjectId: string }> {
-	const err = validateMeetingDocumentFile(args.file)
-	if (err) throw new Error(err)
+	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
-	form.append("file", args.file)
+	form.append("file", file)
 
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const url = `${base}/v1/files/for-open-upload`
@@ -207,11 +219,10 @@ export async function uploadPrincipalMeetingDocumentFile(args: {
 	documentType: string
 	enpDocumentTypeId?: string
 }): Promise<unknown> {
-	const err = validateMeetingDocumentFile(args.file)
-	if (err) throw new Error(err)
+	const file = await prepareMeetingDocumentPdf(args.file)
 
 	const form = new FormData()
-	form.append("file", args.file)
+	form.append("file", file)
 	form.append("document_name", args.documentName)
 	form.append("document_type", args.documentType)
 	if (args.enpDocumentTypeId) {

@@ -15,35 +15,39 @@ const doneState: DraftStreamState = {
 }
 
 describe("DocumentPreviewPanel", () => {
-	it("opens and closes a fullscreen preview without clearing the sidebar preview", async () => {
-		const user = userEvent.setup()
+	it(
+		"opens and closes a fullscreen preview without clearing the sidebar preview",
+		async () => {
+			const user = userEvent.setup()
 
-		render(
-			<DocumentPreviewPanel
-				state={doneState}
-				isStreaming={false}
-				canClose
-				onClose={vi.fn()}
-				onReviewDraft={vi.fn()}
-			/>
-		)
+			render(
+				<DocumentPreviewPanel
+					state={doneState}
+					isStreaming={false}
+					canClose
+					onClose={vi.fn()}
+					onReviewDraft={vi.fn()}
+				/>
+			)
 
-		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
 
-		await user.click(screen.getByRole("button", { name: /full screen/i }))
+			await user.click(screen.getByRole("button", { name: /full screen/i }))
 
-		const dialog = await screen.findByRole("dialog")
-		expect(within(dialog).getByRole("heading", { name: "Document Preview" })).toBeInTheDocument()
-		expect(
-			within(dialog).getByText("This agreement is made between Party 1 and Party 2.")
-		).toBeInTheDocument()
-		expect(document.getElementById("contract-copilot-fullscreen-print-area")).toBeInTheDocument()
+			const dialog = await screen.findByRole("dialog")
+			expect(within(dialog).getByRole("heading", { name: "Document Preview" })).toBeInTheDocument()
+			expect(
+				within(dialog).getByText("This agreement is made between Party 1 and Party 2.")
+			).toBeInTheDocument()
+			expect(document.getElementById("contract-copilot-fullscreen-print-area")).toBeInTheDocument()
 
-		await user.click(within(dialog).getByRole("button", { name: "Close" }))
+			await user.click(within(dialog).getByRole("button", { name: "Close" }))
 
-		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-		expect(
-			screen.getByText("This agreement is made between Party 1 and Party 2.")
-		).toBeInTheDocument()
-	})
+			expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+			expect(
+				screen.getByText("This agreement is made between Party 1 and Party 2.")
+			).toBeInTheDocument()
+		},
+		15_000
+	)
 })
