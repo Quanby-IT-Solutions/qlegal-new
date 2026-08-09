@@ -48,6 +48,14 @@ vi.mock("@/features/guided-tours/components/notarial-book-tour-launcher", () => 
 	NotarialBookTourLauncher: () => null,
 }))
 
+vi.mock("@/features/navigation/components/enp-document-upload-notifier", () => ({
+	EnpDocumentUploadNotifier: () => null,
+}))
+
+vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
+	PrincipalDocumentApprovedNotifier: () => null,
+}))
+
 vi.mock("motion/react", async () => {
 	const React = await import("react")
 	const createMotion = (tag: "button" | "div") => {
