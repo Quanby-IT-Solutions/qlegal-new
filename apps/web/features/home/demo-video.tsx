@@ -6,13 +6,13 @@ import { env } from "@/env"
 /**
  * Product demo on the landing page (`#demo`).
  *
- * Hosting: upload a public-read `demo.mp4` to the S3 bucket root, or override
- * `NEXT_PUBLIC_HOME_DEMO_VIDEO_URL`. Set `YOUTUBE_DEMO_ID` to use YouTube instead.
+ * Default: `apps/web/public/home/demo.mp4` (gitignored; keep a local copy for dev).
+ * Production: set `NEXT_PUBLIC_HOME_DEMO_VIDEO_URL` to a public-read MP4 (e.g. S3/CDN).
+ * Optional: set `YOUTUBE_DEMO_ID` to embed YouTube instead of `<video>`.
  */
 const YOUTUBE_DEMO_ID = ""
-const DEFAULT_S3_DEMO_VIDEO_SRC =
-	"https://quanbylegal-prod-226640898957-ap-southeast-1-an.s3.ap-southeast-1.amazonaws.com/demo.mp4"
-const DEMO_VIDEO_SRC = env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL ?? DEFAULT_S3_DEMO_VIDEO_SRC
+const LOCAL_DEMO_VIDEO_SRC = "/home/demo.mp4"
+const DEMO_VIDEO_SRC = env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL ?? LOCAL_DEMO_VIDEO_SRC
 /** Prefer `public/home/demo-poster.jpg` when you have one; this is a temporary stand-in. */
 const DEMO_POSTER_SRC = "/home/onboarding/01-create-account.png"
 

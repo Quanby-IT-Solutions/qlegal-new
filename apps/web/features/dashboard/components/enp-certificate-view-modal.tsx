@@ -26,6 +26,8 @@ type EnpCertificateViewModalProps = {
 	certificateId: string
 	/** Hint from certificates/query — proxy still loads the PDF (S3 CORS blocks browser fetch). */
 	pdfDownloadUrl?: string | null
+	/** Override session proxy URL (e.g. admin fetch of another ENP's certificate). */
+	proxyDownloadHref?: string | null
 	/** QLearn student certificates page — shown when PDF proxy is unavailable. */
 	viewOnQlearnUrl?: string | null
 }
@@ -35,6 +37,7 @@ export function EnpCertificateViewModal({
 	onOpenChange,
 	certificateId,
 	pdfDownloadUrl,
+	proxyDownloadHref,
 	viewOnQlearnUrl,
 }: EnpCertificateViewModalProps) {
 	const [pdfUrl, setPdfUrl] = React.useState<string | null>(null)
@@ -57,7 +60,7 @@ export function EnpCertificateViewModal({
 		setLoading(true)
 		setError(null)
 
-		void fetchLmsCertificatePdf(pdfDownloadUrl)
+		void fetchLmsCertificatePdf(pdfDownloadUrl, { proxyHref: proxyDownloadHref })
 			.then(({ blob }) => {
 				const url = URL.createObjectURL(blob)
 				if (cancelled) {
@@ -79,10 +82,10 @@ export function EnpCertificateViewModal({
 			cancelled = true
 			if (createdBlobUrl) URL.revokeObjectURL(createdBlobUrl)
 		}
-	}, [open, pdfDownloadUrl])
+	}, [open, pdfDownloadUrl, proxyDownloadHref])
 
 	const onDownload = () => {
-		void downloadLmsCertificate(pdfDownloadUrl)
+		void downloadLmsCertificate(pdfDownloadUrl, { proxyHref: proxyDownloadHref })
 	}
 
 	return (

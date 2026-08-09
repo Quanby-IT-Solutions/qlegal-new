@@ -38,7 +38,10 @@ const externalLinks = [
 
 export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?: boolean }) {
 	const moduleEnabled = useCommissionApplicationsModuleEnabled()
-	if (!moduleEnabled) return null
+	// Landing guide + carousel always stay visible; only the in-app apply route is gated.
+	const canApplyInApp = isLoggedIn && moduleEnabled
+	const applyHref = (canApplyInApp ? "/enp-commission-application" : "/register") as Route
+	const applyLabel = canApplyInApp ? "Apply through QLegal" : "Apply as an ENP"
 
 	return (
 		<section
@@ -66,11 +69,8 @@ export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?:
 						the official requirements and process before applying.
 					</p>
 					<div className="mt-7 flex flex-wrap gap-3">
-						<Link
-							href={(isLoggedIn ? "/enp-commission-application" : "/register") as Route}
-							className={cn(buttonVariants({ size: "lg" }), "gap-2")}
-						>
-							{isLoggedIn ? "Apply through QLegal" : "Apply as an ENP"}
+						<Link href={applyHref} className={cn(buttonVariants({ size: "lg" }), "gap-2")}>
+							{applyLabel}
 						</Link>
 						<a
 							href="https://www.facebook.com/share/p/1GHaTh6BD8/"

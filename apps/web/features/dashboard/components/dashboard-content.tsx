@@ -417,11 +417,12 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	}, [lmsEnabled, qlearnCert?.certificateNumber, queryClient])
 
 	React.useEffect(() => {
-		if (!lmsEnabled || certified || syncFromQlearn.isPending) return
+		if (!lmsEnabled || syncFromQlearn.isPending) return
+		// Always re-check QLearn (even when already certified) so certificate_id can reconcile.
 		void syncFromQlearn.mutateAsync(undefined).then(() => {
 			void qlearnCertQ.refetch()
 		})
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync when dashboard loads for uncertified ENPs
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync when dashboard loads
 	}, [lmsEnabled])
 	const profileCertId =
 		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
@@ -435,36 +436,34 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		? (resolvedCertNumber ??
 			(qlearnCertQ.isLoading || qlearnCertQ.isFetching
 				? "Loading from QLearn…"
-				: "Not issued by QLearn yet"))
+				: certified
+					? "Certified — use View to load PDF from QLearn"
+					: "Not issued by QLearn yet"))
 		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
+	/** Match admin: session download proxy is the source of truth, not only the metadata query. */
 	const canViewCertificate = lmsEnabled
-		? hasQlearnCertificate || isQlearnCertificateId(profileCertId) || Boolean(certificatePdfUrl)
+		? hasQlearnCertificate ||
+			isQlearnCertificateId(profileCertId) ||
+			Boolean(certificatePdfUrl) ||
+			certified
 		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
 
 	const certificateViewDisabled =
-		!canViewCertificate ||
-		(lmsEnabled && !hasQlearnCertificate && (qlearnCertQ.isLoading || qlearnCertQ.isFetching))
+		qlearnCertQ.isLoading || qlearnCertQ.isFetching
+			? !hasQlearnCertificate && !certified && !isQlearnCertificateId(profileCertId)
+			: !canViewCertificate
 
 	const onDownloadCertificate = () => {
-		if (!canViewCertificate) {
+		if (certificateViewDisabled) {
 			toast.message("Certificate not ready", {
 				description: "Finish the Final Quiz on QLearn, then click Refresh on this page.",
 			})
 			return
 		}
-		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
-			void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
-			return
-		}
-		if (isLmsCertificateDownloadAvailable(profileCertId)) {
-			void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
-			return
-		}
-		toast.message("Certificate PDF", {
-			description: "Download will be available from your certification record.",
-		})
+		// Always use the session PDF proxy (same path admin uses for ENPs).
+		void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
 	}
 
 	const onRefreshQlearnCertificate = () => {
@@ -607,8 +606,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								</p>
 							) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
-									Certificate not available yet. Finish the Final Quiz on QLearn, then click
-									Refresh.
+									{certified
+										? "QLearn metadata is not cached yet. Click View to load the PDF, or Refresh to sync."
+										: "Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh."}
 								</p>
 							) : lmsEnabled ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
