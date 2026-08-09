@@ -21,15 +21,14 @@ export interface NavItem {
 
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
-	{ label: "Legal Templates", shortLabel: "Templates", href: "/legal-templates" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Book Appointment",
-		shortLabel: "Book",
+		label: "Notarize",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Signed", href: "/signed" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Registry", href: "/signed" as Route },
+	{ label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },

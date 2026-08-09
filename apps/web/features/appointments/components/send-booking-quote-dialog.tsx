@@ -6,7 +6,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
-	TOKEN_PHP_PER_TOKEN,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -37,16 +36,19 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
-import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 type NotarizationType = Appointment["notarizationType"]
+
+function formatPhpLabel(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
 
 interface QuoteLineDraft {
 	fileObjectId: string
 	label: string
 	notarizationType: NotarizationType
-	/** Whole-token fee entered by the ENP (converted to PHP on submit). */
-	feeTokens: string
+	/** Whole-peso fee entered by the ENP. */
+	feePhp: string
 	enpDocumentTypeId: string
 }
 
@@ -90,7 +92,7 @@ export function SendBookingQuoteDialog({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feeTokens: defaultType ? String(tokensRequiredFromPhp(defaultType.pricePhpSnapshot)) : "",
+				feePhp: defaultType ? String(defaultType.pricePhpSnapshot) : "",
 				enpDocumentTypeId: defaultType?.id ?? "",
 			}))
 		)
@@ -110,9 +112,7 @@ export function SendBookingQuoteDialog({
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
-			feeTokens: match
-				? String(tokensRequiredFromPhp(match.pricePhpSnapshot))
-				: (line?.feeTokens ?? ""),
+			feePhp: match ? String(match.pricePhpSnapshot) : (line?.feePhp ?? ""),
 		})
 	}
 
@@ -145,15 +145,15 @@ export function SendBookingQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const tokens = Number.parseInt(line.feeTokens, 10)
-			if (!Number.isFinite(tokens) || tokens <= 0) {
-				toast.error(`Enter a valid token fee for ${line.label}`)
+			const feePhp = Number.parseInt(line.feePhp, 10)
+			if (!Number.isFinite(feePhp) || feePhp <= 0) {
+				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
-				feePhp: tokens * TOKEN_PHP_PER_TOKEN,
+				feePhp,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -178,9 +178,9 @@ export function SendBookingQuoteDialog({
 		)
 	}
 
-	const totalTokens = lines.reduce((sum, line) => {
-		const tokens = Number.parseInt(line.feeTokens, 10)
-		return sum + (Number.isFinite(tokens) && tokens > 0 ? tokens : 0)
+	const totalPhp = lines.reduce((sum, line) => {
+		const feePhp = Number.parseInt(line.feePhp, 10)
+		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
 
 	return (
@@ -277,16 +277,16 @@ export function SendBookingQuoteDialog({
 													</Select>
 												</div>
 												<div className="space-y-1">
-													<Label className="text-xs">Fee (tokens)</Label>
+													<Label className="text-xs">Fee (PHP)</Label>
 													<Input
 														type="number"
 														min={1}
 														step={1}
 														inputMode="numeric"
-														placeholder="e.g. 50"
-														value={line.feeTokens}
+														placeholder="e.g. 1500"
+														value={line.feePhp}
 														onChange={e =>
-															patchLine(line.fileObjectId, { feeTokens: e.target.value })
+															patchLine(line.fileObjectId, { feePhp: e.target.value })
 														}
 													/>
 												</div>
@@ -301,15 +301,14 @@ export function SendBookingQuoteDialog({
 														<SelectTrigger className="w-full min-w-0">
 															<span className="truncate text-left">
 																{selectedBookedType
-																	? `${selectedBookedType.name} (${formatTokensLabel(tokensRequiredFromPhp(selectedBookedType.pricePhpSnapshot))})`
+																	? `${selectedBookedType.name} (${formatPhpLabel(selectedBookedType.pricePhpSnapshot)})`
 																	: "Select type"}
 															</span>
 														</SelectTrigger>
 														<SelectContent>
 															{bookedTypes?.map(type => (
 																<SelectItem key={type.id} value={type.id}>
-																	{type.name} (
-																	{formatTokensLabel(tokensRequiredFromPhp(type.pricePhpSnapshot))})
+																	{type.name} ({formatPhpLabel(type.pricePhpSnapshot)})
 																</SelectItem>
 															))}
 														</SelectContent>
@@ -332,7 +331,7 @@ export function SendBookingQuoteDialog({
 								/>
 							</div>
 
-							<p className="text-sm font-medium">Total quoted: {formatTokensLabel(totalTokens)}</p>
+							<p className="text-sm font-medium">Total quoted: {formatPhpLabel(totalPhp)}</p>
 						</form>
 					)}
 				</div>

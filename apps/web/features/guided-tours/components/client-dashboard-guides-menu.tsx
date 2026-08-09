@@ -20,7 +20,7 @@ export function ClientDashboardGuidesMenu() {
 				render={
 					<Button type="button" variant="outline" size="sm">
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
-						Guides
+						Take a Tour
 					</Button>
 				}
 			/>

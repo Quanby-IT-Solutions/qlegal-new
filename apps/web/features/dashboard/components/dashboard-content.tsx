@@ -817,7 +817,6 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 				profile={profile}
 				appointments={appointments}
 				appointmentStatusCounts={appointmentList?.statusCounts}
-				savedPaymentCredit={appointmentList?.savedPaymentCredit}
 				appointmentsLoading={apptQ.isPending}
 			/>
 		</div>
