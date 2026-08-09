@@ -56,6 +56,7 @@ export function useLmsTrainingCertificateQuery(enabled = true) {
 		enabled,
 		staleTime: 60 * 1000,
 		refetchOnWindowFocus: true,
+		retry: 1,
 	})
 }
 

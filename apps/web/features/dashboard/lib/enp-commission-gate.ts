@@ -40,7 +40,7 @@ export function enpCommissionBlockedAction(profile: UserProfile): {
 } {
 	if (isEnpAccreditationBlock(profile)) {
 		return {
-			href: "/enp-commission-application",
+			href: "/enp-commission-application/apply",
 			label: "View application",
 		}
 	}

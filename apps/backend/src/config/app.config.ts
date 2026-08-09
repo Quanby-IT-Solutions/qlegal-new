@@ -36,7 +36,13 @@ export function configureCors(app: INestApplication): void {
 	app.enableCors({
 		origin: origins,
 		credentials: true,
-		exposedHeaders: ["X-Qlegal-Document-Password"],
+		exposedHeaders: [
+			"X-Qlegal-Document-Password",
+			"Accept-Ranges",
+			"Content-Range",
+			"Content-Length",
+			"Content-Type",
+		],
 	})
 	logger.log(`CORS enabled for origins: ${origins.join(", ")}`)
 }

@@ -267,3 +267,79 @@ export function createFileStorageAdapter(e: Env): FileStorageAdapter {
 	const rootDir = e.LOCAL_FILE_STORAGE_DIR ?? path.resolve(process.cwd(), ".local-storage")
 	return new DiskFileStorageAdapter(rootDir)
 }
+
+/**
+ * Presign a GET for a key at the physical bucket root (e.g. marketing `assets/Qlegal Onboarding.mp4`).
+ * Unlike `FileStorageAdapter.getSignedGetUrl`, this does not add a logical-bucket prefix.
+ */
+export async function createPhysicalObjectSignedGetUrl(args: {
+	env: Env
+	key: string
+	expiresSeconds: number
+	responseContentType?: string
+}): Promise<string> {
+	const { bucket, key } = resolvePhysicalObjectLocation(args.env, args.key)
+	const client = s3ClientFromEnv(args.env)
+	const cmd = new GetObjectCommand({
+		Bucket: bucket,
+		Key: key,
+		...(args.responseContentType ? { ResponseContentType: args.responseContentType } : {}),
+	})
+	return getSignedUrl(client, cmd, { expiresIn: args.expiresSeconds })
+}
+
+export interface PhysicalObjectReadStreamResult extends FileStorageOpenStreamResult {
+	/** Present when a byte range was requested and S3 returned a partial object. */
+	contentRange?: string
+	statusCode: 200 | 206
+}
+
+function resolvePhysicalObjectLocation(e: Env, rawKey: string): { bucket: string; key: string } {
+	const bucket = e.S3_BUCKET_NAME?.trim()
+	if (!hasS3Credentials(e) || !bucket) {
+		throw new InternalServerErrorException(
+			"S3_BUCKET_NAME and S3 credentials are required for physical object access"
+		)
+	}
+	const key = rawKey.replace(/^\/+/, "").trim()
+	if (!key || key.includes("..")) {
+		throw new InternalServerErrorException("Invalid S3 object key")
+	}
+	return { bucket, key }
+}
+
+/**
+ * Stream a physical-bucket object (no logical-bucket prefix) using server S3 credentials.
+ * Supports HTTP Range requests so `<video>` can seek.
+ */
+export async function openPhysicalObjectReadStream(args: {
+	env: Env
+	key: string
+	rangeHeader?: string | null
+}): Promise<PhysicalObjectReadStreamResult> {
+	const { bucket, key } = resolvePhysicalObjectLocation(args.env, args.key)
+	const client = s3ClientFromEnv(args.env)
+	const range = args.rangeHeader?.trim() || undefined
+	let out
+	try {
+		out = await client.send(
+			new GetObjectCommand({
+				Bucket: bucket,
+				Key: key,
+				...(range ? { Range: range } : {}),
+			})
+		)
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err)
+		throw new BadGatewayException(`Object storage read failed: ${message}`)
+	}
+	const stream = out.Body
+	if (!stream || !(stream instanceof Readable)) {
+		throw new BadGatewayException("Object storage returned empty body")
+	}
+	const contentLength = Number(out.ContentLength ?? 0)
+	const contentType = out.ContentType ?? "application/octet-stream"
+	const contentRange = typeof out.ContentRange === "string" ? out.ContentRange : undefined
+	const statusCode: 200 | 206 = contentRange || range ? 206 : 200
+	return { stream, contentType, contentLength, contentRange, statusCode }
+}

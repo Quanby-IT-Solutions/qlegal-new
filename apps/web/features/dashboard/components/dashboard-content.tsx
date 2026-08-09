@@ -76,6 +76,7 @@ import {
 	isLmsCertificateDownloadAvailable,
 	isLocallyGeneratedCertificateId,
 	isQlearnCertificateId,
+	lmsCertificateDownloadHref,
 	normalizeQlearnCertificateNumber,
 	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
@@ -333,7 +334,7 @@ function commissionApplicationAction(application: EnpCommissionApplication | nul
 	label: string
 	variant: "default" | "outline"
 } {
-	const fallbackHref = "/enp-commission-application" as Route
+	const fallbackHref = "/enp-commission-application/apply" as Route
 	if (!application) {
 		return { href: fallbackHref, label: "Submit requirements", variant: "default" }
 	}
@@ -406,7 +407,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled)
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
-	const hasQlearnCertificate = Boolean(qlearnCert)
 	const qlearnViewUrl = lmsEnabled
 		? resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)
 		: null
@@ -438,22 +438,21 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 				? "Loading from QLearn…"
 				: certified
 					? "Certified — use View to load PDF from QLearn"
-					: "Not issued by QLearn yet"))
+					: qlearnCertQ.isError
+						? "QLearn metadata unavailable — try View or Refresh"
+						: "Not issued by QLearn yet"))
 		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
-	/** Match admin: session download proxy is the source of truth, not only the metadata query. */
+	/**
+	 * Match admin users table: always offer View via the session PDF proxy when LMS is on.
+	 * Metadata (`issued`) is a cache hint — admin does not require it either.
+	 */
 	const canViewCertificate = lmsEnabled
-		? hasQlearnCertificate ||
-			isQlearnCertificateId(profileCertId) ||
-			Boolean(certificatePdfUrl) ||
-			certified
+		? true
 		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
 
-	const certificateViewDisabled =
-		qlearnCertQ.isLoading || qlearnCertQ.isFetching
-			? !hasQlearnCertificate && !certified && !isQlearnCertificateId(profileCertId)
-			: !canViewCertificate
+	const certificateViewDisabled = lmsEnabled ? false : !canViewCertificate
 
 	const onDownloadCertificate = () => {
 		if (certificateViewDisabled) {
@@ -462,8 +461,8 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 			})
 			return
 		}
-		// Always use the session PDF proxy (same path admin uses for ENPs).
-		void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
+		// Always use the session PDF proxy (same backend path admin uses for ENPs).
+		void downloadLmsCertificate(null)
 	}
 
 	const onRefreshQlearnCertificate = () => {
@@ -606,9 +605,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								</p>
 							) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
-									{certified
-										? "QLearn metadata is not cached yet. Click View to load the PDF, or Refresh to sync."
-										: "Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh."}
+									{certified || qlearnCertQ.isError
+										? "Click View to load the PDF from QLearn (same as admin), or Refresh to sync metadata."
+										: "Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh — or try View if admin can already fetch your PDF."}
 								</p>
 							) : lmsEnabled ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
@@ -632,9 +631,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 											onClick={() => {
 												if (certificateViewDisabled) {
 													toast.message("Certificate PDF not ready", {
-														description: lmsEnabled
-															? "Finish the Final Quiz on QLearn, then click Refresh."
-															: "This certificate ID has no PDF attached.",
+														description: "This certificate ID has no PDF attached.",
 													})
 													return
 												}
@@ -713,6 +710,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								onOpenChange={setCertificateModalOpen}
 								certificateId={certId}
 								pdfDownloadUrl={certificatePdfUrl}
+								proxyDownloadHref={lmsCertificateDownloadHref(true)}
 								viewOnQlearnUrl={qlearnViewUrl}
 							/>
 						</div>
