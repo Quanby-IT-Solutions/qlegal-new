@@ -76,6 +76,8 @@ import {
 	downloadAdminUsersCsv,
 	downloadAdminUsersPdf,
 } from "@/features/admin/lib/export-admin-users"
+import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
+import { adminLmsCertificateDownloadHref } from "@/features/integration/lib/lms-certificate-download"
 import { env } from "@/env"
 
 const SC_COMMISSION_STATUS_OPTIONS = [
@@ -579,24 +581,46 @@ function CertificateCell({
 	certificateId?: string | null
 	fileObjectId?: string | null
 }) {
-	const viewHref = adminCertificateViewHref({ apiBase, userId, certificateId, fileObjectId })
-	const label = certificateId?.trim() || "No certificate ID"
+	const [modalOpen, setModalOpen] = React.useState(false)
+	// Always hit the admin QLearn proxy by ENP user id — certificate_id in DB is optional cache.
+	const viewHref = adminCertificateViewHref({
+		apiBase,
+		userId,
+		certificateId,
+		fileObjectId,
+		allowLmsFetch: true,
+	})
+	const label = certificateId?.trim() || "Fetch from QLearn"
+	const proxyHref = viewHref?.includes("/certificate/admin/")
+		? adminLmsCertificateDownloadHref(userId, true)
+		: viewHref
+			? `${viewHref}?download=1`
+			: null
 
 	return (
-		<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
+		<div className="flex flex-col items-start gap-1.5">
+			<p
+				className={cn(
+					"text-xs break-all",
+					certificateId ? "font-mono" : "text-muted-foreground"
+				)}
+			>
+				{label}
+			</p>
 			{viewHref ? (
-				<a
-					href={viewHref}
-					target="_blank"
-					rel="noreferrer"
-					className="underline-offset-2 hover:underline"
-				>
-					{label}
-				</a>
-			) : (
-				label
-			)}
-		</p>
+				<>
+					<Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(true)}>
+						View certificate
+					</Button>
+					<EnpCertificateViewModal
+						open={modalOpen}
+						onOpenChange={setModalOpen}
+						certificateId={certificateId?.trim() || userId}
+						proxyDownloadHref={proxyHref}
+					/>
+				</>
+			) : null}
+		</div>
 	)
 }
 

@@ -19,6 +19,7 @@ import {
 	documentReviewRequests,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplications,
+	enpCommissions,
 	enpProfiles,
 	fileObjects,
 	subOrgs,
@@ -469,6 +470,25 @@ export class FilesService {
 		}
 		if (row.ownerUserId === ctx.userId) {
 			return row
+		}
+
+		if (ctx.role === "admin" || ctx.role === "super_admin") {
+			const [enpCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.certificateFileObjectId, fileId))
+				.limit(1)
+			if (enpCert) {
+				return row
+			}
+			const [commissionCert] = await db
+				.select({ id: enpCommissions.id })
+				.from(enpCommissions)
+				.where(eq(enpCommissions.certificateFileObjectId, fileId))
+				.limit(1)
+			if (commissionCert) {
+				return row
+			}
 		}
 
 		const [appointment] = await db

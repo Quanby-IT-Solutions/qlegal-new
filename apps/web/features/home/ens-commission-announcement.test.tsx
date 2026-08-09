@@ -65,12 +65,23 @@ describe("EnsCommissionAnnouncement", () => {
 		expect(screen.getByRole("img", { name: /required documents/i })).toBeInTheDocument()
 	})
 
-	it("hides the announcement when the Commission Applications module is off", async () => {
+	it("still shows the Supreme Court guide when the Commission Applications module is off", async () => {
 		const { useCommissionApplicationsModuleEnabled } =
 			await import("@/features/platform-modules/api/platform-modules.hooks")
 		vi.mocked(useCommissionApplicationsModuleEnabled).mockReturnValueOnce(false)
 
-		const { container } = render(<EnsCommissionAnnouncement isLoggedIn={false} />)
-		expect(container).toBeEmptyDOMElement()
+		render(<EnsCommissionAnnouncement isLoggedIn />)
+
+		expect(
+			screen.getByRole("heading", {
+				name: /electronic notarial commission applications open august 10, 2026/i,
+			})
+		).toBeInTheDocument()
+		expect(screen.getByRole("img", { name: /supreme court explanation/i })).toBeInTheDocument()
+		// In-app apply stays gated; fall back to register while the module is off.
+		expect(screen.getByRole("link", { name: /apply as an enp/i })).toHaveAttribute(
+			"href",
+			"/register"
+		)
 	})
 })
