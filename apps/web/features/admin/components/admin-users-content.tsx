@@ -599,12 +599,7 @@ function CertificateCell({
 
 	return (
 		<div className="flex flex-col items-start gap-1.5">
-			<p
-				className={cn(
-					"text-xs break-all",
-					certificateId ? "font-mono" : "text-muted-foreground"
-				)}
-			>
+			<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
 				{label}
 			</p>
 			{viewHref ? (
