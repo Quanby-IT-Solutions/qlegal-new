@@ -1,9 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { MoreHorizontalCircle01Icon } from "@hugeicons/core-free-icons"
+import {
+	Csv01Icon,
+	Loading03Icon,
+	MoreHorizontalCircle01Icon,
+	Pdf01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import type { UseMutationResult } from "@tanstack/react-query"
+import { toast } from "sonner"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
@@ -66,6 +72,12 @@ import {
 	useSyncEnpScCommissionFromScMutation,
 } from "@/features/admin/api/admin.hooks"
 import { adminCertificateViewHref } from "@/features/admin/lib/admin-certificate-view-url"
+import {
+	downloadAdminUsersCsv,
+	downloadAdminUsersPdf,
+} from "@/features/admin/lib/export-admin-users"
+import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
+import { adminLmsCertificateDownloadHref } from "@/features/integration/lib/lms-certificate-download"
 import { env } from "@/env"
 
 const SC_COMMISSION_STATUS_OPTIONS = [
@@ -186,6 +198,7 @@ export function AdminUsersContent() {
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [page, setPage] = React.useState(0)
+	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
 	const kpis = React.useMemo(() => {
 		const active = users.filter(u => u.isActive).length
 		const deleted = users.filter(u => !u.isActive).length
@@ -226,6 +239,48 @@ export function AdminUsersContent() {
 
 	const handleComplianceToggle = async (user: AdminUser, granted: boolean) => {
 		await complianceAccess.mutateAsync({ userId: user.id, granted })
+	}
+
+	const exportMeta = React.useMemo(
+		() => ({
+			search,
+			roleFilter,
+			datePresetLabel: DATE_PRESET_LABELS[datePreset],
+			showDeactivated: showDeleted,
+		}),
+		[search, roleFilter, datePreset, showDeleted]
+	)
+
+	function handleExportCsv() {
+		if (filtered.length === 0) {
+			toast.error("No users match the current filters.")
+			return
+		}
+		setExporting("csv")
+		try {
+			downloadAdminUsersCsv(filtered, exportMeta)
+			toast.success(`Exported ${filtered.length} user${filtered.length === 1 ? "" : "s"} as CSV.`)
+		} catch {
+			toast.error("Could not generate CSV.")
+		} finally {
+			setExporting(null)
+		}
+	}
+
+	async function handleExportPdf() {
+		if (filtered.length === 0) {
+			toast.error("No users match the current filters.")
+			return
+		}
+		setExporting("pdf")
+		try {
+			await downloadAdminUsersPdf(filtered, exportMeta)
+			toast.success(`Exported ${filtered.length} user${filtered.length === 1 ? "" : "s"} as PDF.`)
+		} catch {
+			toast.error("Could not generate PDF.")
+		} finally {
+			setExporting(null)
+		}
 	}
 
 	return (
@@ -287,6 +342,46 @@ export function AdminUsersContent() {
 							<Switch checked={showDeleted} onCheckedChange={setShowDeleted} />
 							Show deactivated
 						</label>
+						<div className="ml-auto flex flex-wrap items-center gap-2">
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={exporting !== null || isPending || filtered.length === 0}
+								onClick={handleExportCsv}
+								aria-label="Export filtered users as CSV"
+							>
+								{exporting === "csv" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Csv01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								Export CSV
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="sm"
+								disabled={exporting !== null || isPending || filtered.length === 0}
+								onClick={() => void handleExportPdf()}
+								aria-label="Export filtered users as PDF"
+							>
+								{exporting === "pdf" ? (
+									<HugeiconsIcon
+										icon={Loading03Icon}
+										className="size-3.5 animate-spin"
+										strokeWidth={2}
+									/>
+								) : (
+									<HugeiconsIcon icon={Pdf01Icon} className="size-3.5" strokeWidth={2} />
+								)}
+								Export PDF
+							</Button>
+						</div>
 					</div>
 					<p className="text-muted-foreground text-xs">
 						<strong>Deactivate</strong> blocks sign-in and platform use.{" "}
@@ -486,24 +581,41 @@ function CertificateCell({
 	certificateId?: string | null
 	fileObjectId?: string | null
 }) {
-	const viewHref = adminCertificateViewHref({ apiBase, userId, certificateId, fileObjectId })
-	const label = certificateId?.trim() || "No certificate ID"
+	const [modalOpen, setModalOpen] = React.useState(false)
+	// Always hit the admin QLearn proxy by ENP user id — certificate_id in DB is optional cache.
+	const viewHref = adminCertificateViewHref({
+		apiBase,
+		userId,
+		certificateId,
+		fileObjectId,
+		allowLmsFetch: true,
+	})
+	const label = certificateId?.trim() || "Fetch from QLearn"
+	const proxyHref = viewHref?.includes("/certificate/admin/")
+		? adminLmsCertificateDownloadHref(userId, true)
+		: viewHref
+			? `${viewHref}?download=1`
+			: null
 
 	return (
-		<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
+		<div className="flex flex-col items-start gap-1.5">
+			<p className={cn("text-xs break-all", certificateId ? "font-mono" : "text-muted-foreground")}>
+				{label}
+			</p>
 			{viewHref ? (
-				<a
-					href={viewHref}
-					target="_blank"
-					rel="noreferrer"
-					className="underline-offset-2 hover:underline"
-				>
-					{label}
-				</a>
-			) : (
-				label
-			)}
-		</p>
+				<>
+					<Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(true)}>
+						View certificate
+					</Button>
+					<EnpCertificateViewModal
+						open={modalOpen}
+						onOpenChange={setModalOpen}
+						certificateId={certificateId?.trim() || userId}
+						proxyDownloadHref={proxyHref}
+					/>
+				</>
+			) : null}
+		</div>
 	)
 }
 

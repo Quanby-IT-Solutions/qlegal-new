@@ -1,9 +1,11 @@
 /**
- * Clears Better Auth cookies in the browser.
+ * Best-effort client wipe of Better Auth cookies visible to `document.cookie`.
  *
- * Sign-out removes session cookies server-side but can leave OAuth `state` cookies
- * behind (especially host-only vs `.quanbyai.com` duplicates). Those cause
- * `state_mismatch` on the next Google login while incognito still works.
+ * Important: Better Auth marks `session_token` and `oauth_state` as HttpOnly, so
+ * this cannot clear those. Prefer {@link prepareFreshOAuthSignIn} (server `signOut`
+ * + this helper) before starting Google OAuth, or `authClient.signOut()` on logout.
+ *
+ * Still useful for host-only vs `.quanbyai.com` duplicates that are not HttpOnly.
  */
 const BETTER_AUTH_COOKIE_MARKERS = ["better-auth.", "__Secure-better-auth."] as const
 

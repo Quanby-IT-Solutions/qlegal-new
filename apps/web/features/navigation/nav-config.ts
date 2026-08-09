@@ -28,7 +28,8 @@ export const clientNavItems: NavItem[] = [
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Registry", href: "/signed" as Route },
-	{ label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
+	// ENB Access is for ENA — hidden from principal/client sidebar for now.
+	// { label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -39,7 +40,8 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	// ENB Access is for ENA — hidden from ENP sidebar for now.
+	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.

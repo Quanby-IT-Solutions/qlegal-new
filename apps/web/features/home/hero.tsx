@@ -181,18 +181,29 @@ export function Hero({
 						home.
 					</p>
 
-					<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row lg:justify-start">
+					<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row sm:flex-wrap lg:justify-start">
 						{isLoggedIn ? (
-							<Link
-								href={homeHref as Route}
-								className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
-							>
-								{homeHref === "/admin"
-									? "Go to admin"
-									: homeHref === "/secretary"
-										? "Go to secretary"
-										: "Go to dashboard"}
-							</Link>
+							<>
+								<Link
+									href={homeHref as Route}
+									className={cn(buttonVariants({ size: "lg" }), "h-12 w-full px-6 sm:w-auto")}
+								>
+									{homeHref === "/admin"
+										? "Go to admin"
+										: homeHref === "/secretary"
+											? "Go to secretary"
+											: "Go to dashboard"}
+								</Link>
+								<a
+									href="#demo"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "lg" }),
+										"h-12 w-full px-6 sm:w-auto"
+									)}
+								>
+									View demo
+								</a>
+							</>
 						) : (
 							<>
 								<Link
@@ -209,6 +220,15 @@ export function Hero({
 									)}
 								>
 									Talk to sales
+								</a>
+								<a
+									href="#demo"
+									className={cn(
+										buttonVariants({ variant: "outline", size: "lg" }),
+										"h-12 w-full px-6 sm:w-auto"
+									)}
+								>
+									View demo
 								</a>
 							</>
 						)}

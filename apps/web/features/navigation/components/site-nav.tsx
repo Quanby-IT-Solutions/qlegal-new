@@ -40,8 +40,10 @@ import { NotarialBookTourLauncher } from "@/features/guided-tours/components/not
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
+import { EnpDocumentUploadNotifier } from "@/features/navigation/components/enp-document-upload-notifier"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
+import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import { useNavigationLayout } from "@/features/navigation/context/navigation-layout-provider"
 import {
@@ -316,6 +318,8 @@ export function SiteNav({
 
 		return (
 			<GuidedToursProvider>
+				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
+				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				{node}
 				{isClientRole ? <ClientDashboardTourLauncher /> : null}
 				{isClientRole ? <BookNotarizationTourLauncher /> : null}
@@ -334,6 +338,8 @@ export function SiteNav({
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
 				<SiteRealtimeClient />
+				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
+				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
 		)

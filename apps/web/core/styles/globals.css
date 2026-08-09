@@ -60,6 +60,25 @@
 			opacity: 1;
 		}
 	}
+
+	--animate-document-approved-glow: document-approved-glow 2.2s ease-out forwards;
+	@keyframes document-approved-glow {
+		0% {
+			box-shadow:
+				0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent),
+				0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent);
+		}
+		18% {
+			box-shadow:
+				0 0 0 2px color-mix(in oklab, var(--primary) 55%, transparent),
+				0 0 28px 2px color-mix(in oklab, var(--primary) 45%, transparent);
+		}
+		100% {
+			box-shadow:
+				0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent),
+				0 0 0 0 color-mix(in oklab, var(--primary) 0%, transparent);
+		}
+	}
 }
 
 :root,
