@@ -20,8 +20,7 @@ export interface EnpGuideCta {
 
 export const ENP_COMMISSION_GUIDE = {
 	title: "Become an Electronic Notary Public (ENP)",
-	subtitle:
-		"Provide secure, convenient electronic notarization through QLegal.",
+	subtitle: "Provide secure, convenient electronic notarization through QLegal.",
 	intro: [
 		"Are you a Philippine lawyer interested in providing electronic notarization services?",
 		"Apply for an Electronic Notarial Commission (ENC) with the Supreme Court of the Philippines and enroll with QLegal, an Electronic Notarization Facility (ENF), to conduct electronic notarial acts through a secure digital platform.",

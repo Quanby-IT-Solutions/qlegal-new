@@ -182,7 +182,9 @@ export function EnpCommissionGuideContent() {
 					</section>
 
 					<section id={sectionId(guide.processTitle)} className="scroll-mt-24 space-y-8">
-						<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{guide.processTitle}</h2>
+						<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+							{guide.processTitle}
+						</h2>
 
 						{guide.steps.map((step, index) => (
 							<div
@@ -270,7 +272,9 @@ export function EnpCommissionGuideContent() {
 						className="border-primary/20 from-primary/8 to-background scroll-mt-24 space-y-6 rounded-2xl border bg-linear-to-br px-5 py-6 sm:px-8 sm:py-8"
 					>
 						<div className="space-y-2">
-							<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">{guide.cta.title}</h2>
+							<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
+								{guide.cta.title}
+							</h2>
 							<p className="text-muted-foreground text-sm leading-relaxed sm:text-base">
 								{guide.cta.subtitle}
 							</p>

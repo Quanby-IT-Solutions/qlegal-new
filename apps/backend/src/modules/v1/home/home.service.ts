@@ -23,10 +23,9 @@ export class HomeService {
 		}
 
 		try {
-			const base = (env.INTERNAL_API_BASE_URL?.trim() || `http://127.0.0.1:${env.PORT}/api`).replace(
-				/\/$/,
-				""
-			)
+			const base = (
+				env.INTERNAL_API_BASE_URL?.trim() || `http://127.0.0.1:${env.PORT}/api`
+			).replace(/\/$/, "")
 			return {
 				url: `${base}/v1/home/demo-video/stream`,
 				expiresInSeconds: 60 * 60,

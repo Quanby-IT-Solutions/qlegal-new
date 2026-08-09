@@ -207,8 +207,7 @@ export class IntegrationService {
 					`omitted S3 pdfUrl/downloadUrl${directPdfUrl ? `; trying inferred ${directPdfUrl}` : ""}`
 			)
 		}
-		const downloadUrl =
-			this.absoluteHttpUrl(directPdfUrl) ?? qlegalLmsCertificateDownloadUrl(true)
+		const downloadUrl = this.absoluteHttpUrl(directPdfUrl) ?? qlegalLmsCertificateDownloadUrl(true)
 		const publicVerifyUrl = this.absoluteHttpUrl(cert.verifyUrl)
 		return {
 			issued: true,

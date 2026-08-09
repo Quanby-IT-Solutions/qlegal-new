@@ -1,10 +1,4 @@
-export const faqCategories = [
-	"Enrollment",
-	"Fees",
-	"Account",
-	"Commission",
-	"Policies",
-] as const
+export const faqCategories = ["Enrollment", "Fees", "Account", "Commission", "Policies"] as const
 
 export type FaqCategory = (typeof faqCategories)[number]
 
@@ -35,10 +29,7 @@ export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
 				case "ol":
 					return block.items.map((item, index) => `${index + 1}. ${item}`).join("\n")
 				case "table":
-					return [
-						block.headers.join(" | "),
-						...block.rows.map(row => row.join(" | ")),
-					].join("\n")
+					return [block.headers.join(" | "), ...block.rows.map(row => row.join(" | "))].join("\n")
 			}
 		})
 		.join("\n\n")
@@ -245,14 +236,11 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "ul",
-				items: [
-					"Promotion period: [INSERT DATE]",
-					"Eligibility: [INSERT ELIGIBILITY CONDITIONS]",
-				],
+				items: ["Promotion period: [INSERT DATE]", "Eligibility: [INSERT ELIGIBILITY CONDITIONS]"],
 			},
 			{
 				type: "note",
-				text: "QLegal should not leave \"FREE onboarding\" on the website unless the offer is actually still valid. If the free offer has expired, use: The previously advertised free onboarding offer has concluded. Current enrollment and onboarding fees are provided in QLegal's current Schedule of Fees.",
+				text: 'QLegal should not leave "FREE onboarding" on the website unless the offer is actually still valid. If the free offer has expired, use: The previously advertised free onboarding offer has concluded. Current enrollment and onboarding fees are provided in QLegal\'s current Schedule of Fees.',
 			},
 		],
 	},
@@ -356,7 +344,8 @@ export const faqs: FaqEntry[] = [
 	},
 	{
 		category: "Fees",
-		question: "Does QLegal require a minimum subscription period or minimum number of transactions?",
+		question:
+			"Does QLegal require a minimum subscription period or minimum number of transactions?",
 		blocks: [
 			{
 				type: "h",
@@ -682,13 +671,7 @@ export const faqs: FaqEntry[] = [
 			},
 			{
 				type: "ul",
-				items: [
-					"Authentication",
-					"e-KYC",
-					"MFA",
-					"Liveness detection",
-					"Transaction security",
-				],
+				items: ["Authentication", "e-KYC", "MFA", "Liveness detection", "Transaction security"],
 			},
 			{
 				type: "h",

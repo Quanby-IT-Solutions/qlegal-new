@@ -7,9 +7,9 @@ import {
 	Res,
 	ServiceUnavailableException,
 } from "@nestjs/common"
+import { finished } from "node:stream/promises"
 import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Request, Response } from "express"
-import { finished } from "node:stream/promises"
 
 import { env } from "@/config/env.config"
 import {
