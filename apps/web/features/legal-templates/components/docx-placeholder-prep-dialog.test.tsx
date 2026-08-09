@@ -63,7 +63,7 @@ describe("DocxPlaceholderPrepDialog", () => {
 			sourceFile,
 			text: "Client:\n{{client_name}}",
 		})
-	})
+	}, 15_000)
 
 	it("shows a side-by-side live preview with highlighted placeholders", async () => {
 		const user = userEvent.setup()
@@ -88,7 +88,7 @@ describe("DocxPlaceholderPrepDialog", () => {
 			screen.getByText("{{client_name}}", { selector: "[data-placeholder-token]" })
 		).toBeInTheDocument()
 		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
-	})
+	}, 15_000)
 
 	it("inserts at the last textarea selection after focus moves to the key input", async () => {
 		const user = userEvent.setup()

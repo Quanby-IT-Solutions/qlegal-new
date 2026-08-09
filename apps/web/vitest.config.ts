@@ -9,6 +9,8 @@ export default defineConfig({
 		setupFiles: ["./vitest.setup.ts"],
 		globals: true,
 		maxWorkers: 2,
+		// Interactive component tests routinely exceed 5s under full-suite load (pre-push).
+		testTimeout: 15_000,
 		passWithNoTests: true,
 		coverage: {
 			provider: "v8",

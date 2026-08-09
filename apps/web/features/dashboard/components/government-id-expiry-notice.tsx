@@ -23,6 +23,48 @@ import {
 
 type WarningUrgency = "moderate" | "high" | "critical"
 
+/** Hide the blocked KYC modal for 24h after dismiss (survives refresh). */
+const BLOCKED_DIALOG_DISMISS_PREFIX = "ql-gov-id-blocked-dialog-dismissed-until:"
+const BLOCKED_DIALOG_DISMISS_MS = 24 * 60 * 60 * 1000
+
+function blockedDialogDismissKey(userId: string) {
+	return `${BLOCKED_DIALOG_DISMISS_PREFIX}${userId}`
+}
+
+function readBlockedDialogDismissed(userId: string): boolean {
+	if (typeof localStorage === "undefined") return false
+	try {
+		const raw = localStorage.getItem(blockedDialogDismissKey(userId))
+		if (!raw) return false
+		const until = Number(raw)
+		if (!Number.isFinite(until)) {
+			localStorage.removeItem(blockedDialogDismissKey(userId))
+			return false
+		}
+		if (Date.now() >= until) {
+			localStorage.removeItem(blockedDialogDismissKey(userId))
+			return false
+		}
+		return true
+	} catch {
+		return false
+	}
+}
+
+function writeBlockedDialogDismissed(userId: string, dismissed: boolean) {
+	if (typeof localStorage === "undefined") return
+	try {
+		const key = blockedDialogDismissKey(userId)
+		if (dismissed) {
+			localStorage.setItem(key, String(Date.now() + BLOCKED_DIALOG_DISMISS_MS))
+		} else {
+			localStorage.removeItem(key)
+		}
+	} catch {
+		// localStorage may be blocked
+	}
+}
+
 function warningUrgency(tier: number): WarningUrgency {
 	if (tier <= 3) return "critical"
 	if (tier <= 10) return "high"
@@ -107,18 +149,45 @@ export function GovernmentIdExpiryNotice({
 
 	const [warningOpen, setWarningOpen] = React.useState(false)
 	const [blockedOpen, setBlockedOpen] = React.useState(false)
+	const wasBlockedRef = React.useRef<boolean | null>(null)
+
+	const dismissBlockedDialog = React.useCallback(() => {
+		setBlockedOpen(false)
+		if (profile?.id) writeBlockedDialogDismissed(profile.id, true)
+	}, [profile?.id])
+
+	const handleBlockedOpenChange = React.useCallback(
+		(open: boolean) => {
+			if (open) {
+				setBlockedOpen(true)
+				return
+			}
+			dismissBlockedDialog()
+		},
+		[dismissBlockedDialog]
+	)
 
 	React.useEffect(() => {
-		if (!validation?.governmentIdExpiry) {
+		if (!validation?.governmentIdExpiry || !profile?.id) {
 			setWarningOpen(false)
 			setBlockedOpen(false)
+			wasBlockedRef.current = null
 			return
 		}
+		const wasBlocked = wasBlockedRef.current
+		wasBlockedRef.current = validation.blocked
+
 		if (validation.blocked) {
 			setWarningOpen(false)
-			setBlockedOpen(true)
+			// Auto-open only on first blocked sighting this mount — not on every refetch.
+			// Respect 24h dismiss so refresh does not re-pop the modal.
+			if (wasBlocked !== true && !readBlockedDialogDismissed(profile.id)) {
+				setBlockedOpen(true)
+			}
 			return
 		}
+
+		writeBlockedDialogDismissed(profile.id, false)
 		if (validation.status === "expiring" && validation.warningTier !== null) {
 			setBlockedOpen(false)
 			setWarningOpen(true)
@@ -126,7 +195,7 @@ export function GovernmentIdExpiryNotice({
 		}
 		setWarningOpen(false)
 		setBlockedOpen(false)
-	}, [validation])
+	}, [validation, profile?.id])
 
 	if (!profile || (profile.role !== "enp" && profile.role !== "client")) return null
 	if (!validation?.governmentIdExpiry) return null
@@ -308,7 +377,7 @@ export function GovernmentIdExpiryNotice({
 				</AlertDialogContent>
 			</AlertDialog>
 
-			<AlertDialog open={blockedOpen} onOpenChange={setBlockedOpen}>
+			<AlertDialog open={blockedOpen} onOpenChange={handleBlockedOpenChange}>
 				<AlertDialogContent
 					aria-labelledby="government-id-blocked-title"
 					aria-describedby="government-id-blocked-desc"
@@ -352,15 +421,29 @@ export function GovernmentIdExpiryNotice({
 						</div>
 					</div>
 
-					<div className="px-5 py-4">
+					<div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center">
 						<Link
 							href="/profile?focus=kyc"
 							className={cn(buttonVariants({ size: "default" }), "h-9 w-full sm:w-auto")}
-							onClick={() => setBlockedOpen(false)}
+							onClick={dismissBlockedDialog}
 						>
 							{needsKycAgain ? "Start identity verification" : "Go to profile"}
 						</Link>
+						<AlertDialogCancel
+							className="h-9 w-full sm:w-auto"
+							variant="outline"
+							onClick={event => {
+								event.preventDefault()
+								dismissBlockedDialog()
+							}}
+						>
+							Dismiss
+						</AlertDialogCancel>
 					</div>
+					<p className="text-muted-foreground px-5 pb-4 text-[0.65rem] leading-snug">
+						Dismiss hides this notice for 24 hours. The header banner stays until you complete
+						identity verification with a renewed ID.
+					</p>
 				</AlertDialogContent>
 			</AlertDialog>
 		</>
