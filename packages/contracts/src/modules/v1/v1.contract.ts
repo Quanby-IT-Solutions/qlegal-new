@@ -17,6 +17,7 @@ import { enpCommissionApplicationsContract } from "./enp-commission-applications
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
+import { homeContract } from "./home/home.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
@@ -43,6 +44,7 @@ import { walletContract } from "./wallet/wallet.contract.js"
 export const v1Contract = oc.prefix("/v1").router(
 	oc.router({
 		health: healthContract,
+		home: homeContract,
 		example: v1Example,
 		ticket: ticketContract,
 		salesLead: salesLeadContract,

@@ -12,6 +12,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
 		{ url: `${base}/register`, lastModified, changeFrequency: "monthly", priority: 0.8 },
 		{ url: `${base}/register/business`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/talk-to-sales`, lastModified, changeFrequency: "monthly", priority: 0.7 },
+		{
+			url: `${base}/enp-commission-application`,
+			lastModified,
+			changeFrequency: "monthly",
+			priority: 0.8,
+		},
 		{ url: `${base}/verify`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/verify/document`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{

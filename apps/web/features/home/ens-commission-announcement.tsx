@@ -15,7 +15,6 @@ import {
 	CarouselPrevious,
 } from "@/core/components/ui/carousel"
 import { cn } from "@/core/lib/utils"
-import { useCommissionApplicationsModuleEnabled } from "@/features/platform-modules/api/platform-modules.hooks"
 
 const slides = [
 	{ src: "/post/1.jpg", alt: "Supreme Court explanation of an Electronic Notary Public" },
@@ -36,13 +35,7 @@ const externalLinks = [
 	["Read the Rules", "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"],
 ] as const
 
-export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?: boolean }) {
-	const moduleEnabled = useCommissionApplicationsModuleEnabled()
-	// Landing guide + carousel always stay visible; only the in-app apply route is gated.
-	const canApplyInApp = isLoggedIn && moduleEnabled
-	const applyHref = (canApplyInApp ? "/enp-commission-application" : "/register") as Route
-	const applyLabel = canApplyInApp ? "Apply through QLegal" : "Apply as an ENP"
-
+export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	return (
 		<section
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"
@@ -69,8 +62,11 @@ export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?:
 						the official requirements and process before applying.
 					</p>
 					<div className="mt-7 flex flex-wrap gap-3">
-						<Link href={applyHref} className={cn(buttonVariants({ size: "lg" }), "gap-2")}>
-							{applyLabel}
+						<Link
+							href={"/enp-commission-application" as Route}
+							className={cn(buttonVariants({ size: "lg" }), "gap-2")}
+						>
+							Apply as an ENP
 						</Link>
 						<a
 							href="https://www.facebook.com/share/p/1GHaTh6BD8/"

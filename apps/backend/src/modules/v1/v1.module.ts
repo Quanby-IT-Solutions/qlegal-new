@@ -20,6 +20,7 @@ import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
+import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
@@ -43,6 +44,7 @@ import { WalletModule } from "./wallet/wallet.module"
 	imports: [
 		ExamplesModule,
 		HealthModule,
+		HomeModule,
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,

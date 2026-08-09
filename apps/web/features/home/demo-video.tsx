@@ -6,20 +6,26 @@ import { env } from "@/env"
 /**
  * Product demo on the landing page (`#demo`).
  *
- * Default: `apps/web/public/home/demo.mp4` (gitignored; keep a local copy for dev).
- * Production: set `NEXT_PUBLIC_HOME_DEMO_VIDEO_URL` to a public-read MP4 (e.g. S3/CDN).
- * Optional: set `YOUTUBE_DEMO_ID` to embed YouTube instead of `<video>`.
+ * Streams from the backend (`/api/v1/home/demo-video/stream`), which reads
+ * `HOME_DEMO_VIDEO_S3_KEY` (default `assets/Qlegal Onboarding.mp4`) using server S3 credentials.
+ * Optional override: `NEXT_PUBLIC_HOME_DEMO_VIDEO_URL`. Set `YOUTUBE_DEMO_ID` for YouTube.
  */
 const YOUTUBE_DEMO_ID = ""
-const LOCAL_DEMO_VIDEO_SRC = "/home/demo.mp4"
-const DEMO_VIDEO_SRC = env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL ?? LOCAL_DEMO_VIDEO_SRC
 /** Prefer `public/home/demo-poster.jpg` when you have one; this is a temporary stand-in. */
 const DEMO_POSTER_SRC = "/home/onboarding/01-create-account.png"
+
+function resolveDemoVideoSrc(): string {
+	const override = env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL?.trim()
+	if (override) return override
+	const apiBase = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	return `${apiBase}/v1/home/demo-video/stream`
+}
 
 export function DemoVideo() {
 	const youtubeSrc = YOUTUBE_DEMO_ID
 		? `https://www.youtube.com/embed/${YOUTUBE_DEMO_ID}?rel=0`
 		: null
+	const demoVideoSrc = resolveDemoVideoSrc()
 
 	return (
 		<section id="demo" className="relative scroll-mt-24 overflow-hidden py-20 lg:py-28">
@@ -71,8 +77,9 @@ export function DemoVideo() {
 							playsInline
 							preload="metadata"
 							poster={DEMO_POSTER_SRC}
+							crossOrigin="anonymous"
 						>
-							<source src={DEMO_VIDEO_SRC} type="video/mp4" />
+							<source src={demoVideoSrc} type="video/mp4" />
 							Your browser does not support embedded video.
 						</video>
 					)}
