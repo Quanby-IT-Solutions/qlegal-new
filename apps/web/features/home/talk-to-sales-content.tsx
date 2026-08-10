@@ -14,9 +14,9 @@ import { toast } from "sonner"
 import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Field,
-	FieldDescription,
 	FieldError,
 	FieldGroup,
 	FieldLabel,
@@ -32,9 +32,11 @@ import {
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
-import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
+
+const TERMS_HREF = "/terms-of-use" as Route
+const PRIVACY_HREF = "/privacy-policy" as Route
 
 const fieldClass =
 	"h-10 w-full bg-background dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
@@ -128,6 +130,7 @@ export function TalkToSalesContent() {
 			phone: "",
 			helpTopic: "",
 			helpDetails: "",
+			acceptedTerms: false,
 		},
 		validators: {
 			onSubmit: TalkToSalesSchema,
@@ -136,6 +139,13 @@ export function TalkToSalesContent() {
 			const helpTopic = HELP_OPTIONS.find(option => option.value === value.helpTopic)?.value
 			if (!helpTopic) {
 				toast.error("Please select how we can help.")
+				return
+			}
+
+			if (!value.acceptedTerms) {
+				toast.error(
+					"Please agree to the Terms of Use, Privacy Policy, and data sharing guidelines."
+				)
 				return
 			}
 
@@ -230,11 +240,12 @@ export function TalkToSalesContent() {
 								Contact Sales
 							</motion.h1>
 							<motion.p
-								className="text-muted-foreground mt-2 max-w-md text-sm leading-relaxed dark:text-white/55"
+								className="text-muted-foreground mt-2 max-w-md text-justify text-sm leading-relaxed dark:text-white/55"
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
-								Tell us about your firm and we&apos;ll help with demos, enterprise plans, and
-								integrations.
+								Looking for a tailored solution for your organization? Tell us about your
+								requirements and our team will help you explore Quanby Legal demos, enterprise
+								plans, integrations and customized solutions.
 							</motion.p>
 
 							{submitted ? (
@@ -503,19 +514,71 @@ export function TalkToSalesContent() {
 											)}
 										</form.Subscribe>
 
-										<FieldDescription className="text-muted-foreground text-[11px] leading-relaxed dark:text-white/45">
-											By submitting this form you agree to our{" "}
-											<LegalDocumentSheet document="enb-guidelines" /> and processing under{" "}
-											<LegalDocumentSheet document="ra10173" />.
-										</FieldDescription>
+										<form.Field
+											name="acceptedTerms"
+											children={field => {
+												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+												return (
+													<Field data-invalid={isInvalid} className="gap-1.5">
+														<span className="inline-flex w-full items-start gap-2.5">
+															<Checkbox
+																id={field.name}
+																className="mt-0.5 shrink-0 after:content-none"
+																checked={field.state.value}
+																onCheckedChange={checked => {
+																	field.handleChange(checked === true)
+																	field.handleBlur()
+																}}
+																disabled={isSubmitting}
+																aria-invalid={isInvalid}
+																aria-label="Agree to Terms of Use, Privacy Policy, and data sharing guidelines"
+															/>
+															<label
+																htmlFor={field.name}
+																className="text-muted-foreground min-w-0 flex-1 cursor-pointer select-none text-justify text-[11px] leading-relaxed dark:text-white/45"
+															>
+																By submitting this form you agree to our{" "}
+																<Link
+																	href={TERMS_HREF}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	className="text-primary underline underline-offset-2"
+																	onClick={event => event.stopPropagation()}
+																>
+																	Terms of Use
+																</Link>
+																,{" "}
+																<Link
+																	href={PRIVACY_HREF}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																	className="text-primary underline underline-offset-2"
+																	onClick={event => event.stopPropagation()}
+																>
+																	Privacy Policy
+																</Link>
+																, Electronic Notarization Data Sharing Guidelines and
+																processing under Republic Act No. 10173 or the
+																&ldquo;Data Privacy Act of 2012&rdquo;.
+															</label>
+														</span>
+														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+													</Field>
+												)
+											}}
+										/>
 
-										<Button
-											type="submit"
-											disabled={isSubmitting}
-											className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
-										>
-											{isSubmitting ? "Submitting…" : "Submit"}
-										</Button>
+										<form.Subscribe selector={state => state.values.acceptedTerms}>
+											{acceptedTerms => (
+												<Button
+													type="submit"
+													disabled={isSubmitting || !acceptedTerms}
+													className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
+												>
+													{isSubmitting ? "Submitting…" : "Submit"}
+												</Button>
+											)}
+										</form.Subscribe>
 									</FieldGroup>
 								</motion.form>
 							)}

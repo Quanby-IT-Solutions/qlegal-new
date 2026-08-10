@@ -227,6 +227,49 @@ export const subOrgs = createTable(
 	t => [index("sub_orgs_owner_id_idx").on(t.ownerId), index("sub_orgs_kind_idx").on(t.kind)]
 )
 
+/** Cached DocOnChain API credentials returned when a DC sub-org is created (admin tooling). */
+export const doconchainSubOrgCredentials = createTable(
+	"doconchain_sub_org_credentials",
+	t => ({
+		subOrganizationUuid: t.text("sub_organization_uuid").primaryKey(),
+		doconchainOrganizationId: t.text("doconchain_organization_id"),
+		name: t.text("name").notNull(),
+		clientKey: t.text("client_key").notNull(),
+		clientSecret: t.text("client_secret").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
+)
+
+/**
+ * Reusable invite token per DocOnChain sub-org (one row; QR/link can be used by many ENPs).
+ * Public path: `/join/dc/{token}`
+ */
+export const doconchainSubOrgInvites = createTable(
+	"doconchain_sub_org_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrganizationUuid: t.text("sub_organization_uuid").notNull().unique(),
+		doconchainOrganizationId: t.text("doconchain_organization_id").notNull(),
+		name: t.text("name").notNull(),
+		token: t.text("token").notNull().unique(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		revokedAt: t.timestamp("revoked_at"),
+	}),
+	t => [
+		index("doconchain_sub_org_invites_token_idx").on(t.token),
+		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
+	]
+)
+
 export const fileObjects = createTable(
 	"file_objects",
 	t => ({
@@ -2842,6 +2885,8 @@ export const relations = defineRelations(
 		tickets,
 		salesLeads,
 		subOrgs,
+		doconchainSubOrgCredentials,
+		doconchainSubOrgInvites,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -3698,6 +3743,8 @@ export const schema = Object.assign(
 		tickets,
 		salesLeads,
 		subOrgs,
+		doconchainSubOrgCredentials,
+		doconchainSubOrgInvites,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,

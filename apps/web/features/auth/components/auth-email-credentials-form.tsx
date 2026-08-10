@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
@@ -33,12 +34,21 @@ function AuthFormError({ error, isError }: { error: unknown; isError: boolean })
 	)
 }
 
+function readPrefill(searchParams: URLSearchParams, key: "email" | "name"): string {
+	const raw = searchParams.get(key)?.trim() ?? ""
+	if (key === "email") return raw.slice(0, 255)
+	return raw.slice(0, 120)
+}
+
 export function AuthEmailCredentialsForm({
 	mode,
 	postAuthRedirectPath,
 	className,
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
+	const searchParams = useSearchParams()
+	const prefillEmail = readPrefill(searchParams, "email")
+	const prefillName = readPrefill(searchParams, "name")
 	const inputClassName =
 		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
 	const labelClassName = "dark:text-white/85"
@@ -50,7 +60,11 @@ export function AuthEmailCredentialsForm({
 	const error = isRegister ? registerMutation.error : loginMutation.error
 
 	const form = useForm({
-		defaultValues: { name: "", email: "", password: "" },
+		defaultValues: {
+			name: prefillName,
+			email: prefillEmail,
+			password: "",
+		},
 		validators: {
 			onSubmit: ({ value }) => {
 				const result = (isRegister ? RegisterSchema : LoginSchema).safeParse(
@@ -71,6 +85,11 @@ export function AuthEmailCredentialsForm({
 			await loginMutation.mutateAsync({ email: value.email, password: value.password })
 		},
 	})
+
+	React.useEffect(() => {
+		if (prefillEmail) form.setFieldValue("email", prefillEmail)
+		if (prefillName) form.setFieldValue("name", prefillName)
+	}, [form, prefillEmail, prefillName])
 
 	return (
 		<form
