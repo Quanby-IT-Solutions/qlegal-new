@@ -7,6 +7,8 @@ import type {
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgType,
 	AdminIdentityAudit,
+	AdminListChatbotConversationsInput,
+	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
 	AdminListSalesLeadsInput,
@@ -22,6 +24,7 @@ import type {
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
+	ChatbotConversationDetail,
 	ChatbotKnowledgeItem,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
@@ -671,5 +674,24 @@ export function useDeleteChatbotKnowledgeItemMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
 		},
+	})
+}
+
+export function useAdminChatbotConversationsQuery(input: AdminListChatbotConversationsInput) {
+	return useQuery<AdminListChatbotConversationsResult>({
+		...api.admin.listChatbotConversations.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminChatbotConversationQuery(id: number) {
+	return useQuery<ChatbotConversationDetail>({
+		...api.admin.getChatbotConversation.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
 	})
 }
