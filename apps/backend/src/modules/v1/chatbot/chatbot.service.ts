@@ -11,6 +11,7 @@ import {
 	CHATBOT_UNAVAILABLE_REPLY,
 } from "./guardrails"
 import { ChatbotKnowledgeIndexService } from "./knowledge-index.service"
+import { ChatbotLoggingService } from "./chatbot-logging.service"
 import { ChatbotOpenAiClient } from "./openai.client"
 import { ChatbotRateLimitService } from "./rate-limit.service"
 
@@ -23,7 +24,8 @@ export class ChatbotService {
 	constructor(
 		private readonly openai: ChatbotOpenAiClient,
 		private readonly knowledgeIndex: ChatbotKnowledgeIndexService,
-		private readonly rateLimit: ChatbotRateLimitService
+		private readonly rateLimit: ChatbotRateLimitService,
+		private readonly logging: ChatbotLoggingService
 	) {}
 
 	async chat(clientIp: string, input: ChatSiteBotInput): Promise<ChatSiteBotResult> {
@@ -31,6 +33,14 @@ export class ChatbotService {
 
 		const quickAnswer = this.knowledgeIndex.matchQuickAnswer(message)
 		if (quickAnswer) {
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: quickAnswer.answerText,
+				section: quickAnswer.section,
+				matchedVia: "quick_answer",
+			})
 			return { reply: quickAnswer.answerText, section: quickAnswer.section }
 		}
 
@@ -53,6 +63,14 @@ export class ChatbotService {
 		const retrieved = this.knowledgeIndex.retrieve(queryEmbedding, RETRIEVAL_TOP_K)
 		const topScore = retrieved[0]?.score ?? 0
 		if (topScore < env.CHATBOT_RETRIEVAL_SCORE_THRESHOLD) {
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: CHATBOT_OUT_OF_SCOPE_REPLY,
+				section: null,
+				matchedVia: "out_of_scope",
+			})
 			return { reply: CHATBOT_OUT_OF_SCOPE_REPLY, section: null }
 		}
 
@@ -62,7 +80,17 @@ export class ChatbotService {
 
 		try {
 			const reply = await this.openai.chat(buildChatbotSystemPrompt(context), message)
-			return { reply: reply.trim(), section: retrieved[0]!.chunk.section }
+			const trimmedReply = reply.trim()
+			const section = retrieved[0]!.chunk.section
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: trimmedReply,
+				section,
+				matchedVia: "llm",
+			})
+			return { reply: trimmedReply, section }
 		} catch (error) {
 			this.logger.error(
 				`Chatbot completion failed: ${error instanceof Error ? error.message : String(error)}`
