@@ -276,12 +276,14 @@ export function EnpAppointmentsCalendar({
 								: `${formatCount(monthSessionCount, "session")} on ${formatCount(monthDayCount, "day")} in ${format(month, "MMMM")}`}
 						</p>
 					</div>
-					<ClientAppointmentsLayoutToggle
-						layout={layout}
-						onChange={handleLayoutChange}
-						showCalendar
-						showGrid={false}
-					/>
+					<div className="hidden sm:block">
+						<ClientAppointmentsLayoutToggle
+							layout={layout}
+							onChange={handleLayoutChange}
+							showCalendar
+							showGrid={false}
+						/>
+					</div>
 				</div>
 			</div>
 
