@@ -257,9 +257,15 @@ export type {
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
 	AdminDashboardStats,
+	AdminDoconchainMovedMember,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgCreateResult,
+	AdminDoconchainSubOrgCredentials,
+	AdminDoconchainSubOrgInvite,
+	AdminDoconchainSubOrgMember,
 	AdminDoconchainSubOrgType,
+	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
@@ -416,6 +422,11 @@ export type {
 } from "./modules/v1/enp-document-types/enp-document-types.schema.js"
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { UserRole } from "./modules/v1/shared/enums.js"
+export type {
+	DoconchainInviteResolve,
+	DoconchainInviteSubmit,
+	DoconchainInviteSubmitResult,
+} from "./modules/v1/doconchain-invite/doconchain-invite.schema.js"
 export type {
 	HypervergeSdkCallbackInput,
 	HypervergeWorkflowKind,

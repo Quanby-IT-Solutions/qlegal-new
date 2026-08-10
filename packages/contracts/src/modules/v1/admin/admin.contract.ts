@@ -8,8 +8,21 @@ import {
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminDashboardStatsSchema,
+	AdminDoconchainDeleteSubOrgMemberSchema,
+	AdminDoconchainDeleteSubOrgSchema,
+	AdminDoconchainMovedMemberSchema,
+	AdminDoconchainMoveMemberSchema,
 	AdminDoconchainParentOrgSchema,
+	AdminDoconchainSubOrgCreateResultSchema,
 	AdminDoconchainSubOrgCreateSchema,
+	AdminDoconchainSubOrgCredentialsInputSchema,
+	AdminDoconchainSubOrgCredentialsSchema,
+	AdminDoconchainTransferCreditsResultSchema,
+	AdminDoconchainTransferCreditsSchema,
+	AdminDoconchainSubOrgInviteEnsureSchema,
+	AdminDoconchainSubOrgInviteSchema,
+	AdminDoconchainSubOrgMemberSchema,
+	AdminDoconchainSubOrgMembersInputSchema,
 	AdminDoconchainSubOrgSchema,
 	AdminDoconchainSubOrgTypeSchema,
 	AdminGrantExamRetakeResultSchema,
@@ -365,7 +378,80 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainSubOrgCreateSchema)
-		.output(AdminDoconchainSubOrgSchema),
+		.output(AdminDoconchainSubOrgCreateResultSchema),
+
+	getDoconchainSubOrgCredentials: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/doconchain/{subOrganizationUuid}/credentials",
+			summary: "Get stored DocOnChain client key/secret for a sub-organization (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgCredentialsInputSchema)
+		.output(AdminDoconchainSubOrgCredentialsSchema),
+
+	transferDoconchainCreditsToSubOrg: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/transfer-credits",
+			summary: "Transfer DocOnChain parent-org credits to a sub-organization (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainTransferCreditsSchema)
+		.output(AdminDoconchainTransferCreditsResultSchema),
+
+	ensureDoconchainSubOrgInvite: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/invite",
+			summary:
+				"Get or create a reusable invite QR token for a DocOnChain sub-organization (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgInviteEnsureSchema)
+		.output(AdminDoconchainSubOrgInviteSchema),
+
+	moveDoconchainOrgMember: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/members/move",
+			summary: "Move a DocOnChain member to a sub-org by email (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainMoveMemberSchema)
+		.output(AdminDoconchainMovedMemberSchema),
+
+	listDoconchainSubOrgMembers: oc
+		.route({
+			method: "GET",
+			path: "/admin/sub-orgs/doconchain/{subOrganizationUuid}/members",
+			summary: "List members of a DocOnChain sub-organization (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgMembersInputSchema)
+		.output(z.array(AdminDoconchainSubOrgMemberSchema)),
+
+	deleteDoconchainSubOrgMember: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/members/delete",
+			summary:
+				"Delete a DocOnChain sub-org member by moving them back to the parent organization (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainDeleteSubOrgMemberSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	deleteDoconchainSubOrg: oc
+		.route({
+			method: "DELETE",
+			path: "/admin/sub-orgs/doconchain/{subOrganizationUuid}",
+			summary:
+				"Delete a DocOnChain sub-organization (admin; only when it has no members/admins)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainDeleteSubOrgSchema)
+		.output(z.object({ ok: z.literal(true), message: z.string().nullable() })),
 
 	createSubOrg: oc
 		.route({

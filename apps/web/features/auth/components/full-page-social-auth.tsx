@@ -3,7 +3,7 @@
 import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { getApiUrl } from "@/core/lib/utils"
@@ -112,6 +112,7 @@ export function FullPageSocialAuth({
 	postAuthRedirectPath,
 }: FullPageSocialAuthProps) {
 	const router = useRouter()
+	const searchParams = useSearchParams()
 	const [viewMode, setViewMode] = React.useState<"login" | "register">(mode)
 	const [isPending, setIsPending] = React.useState(false)
 	const [errorDetails, setErrorDetails] = React.useState<SSOErrorDetails | null>(null)
@@ -126,13 +127,18 @@ export function FullPageSocialAuth({
 		(next: "login" | "register") => {
 			setViewMode(next)
 			setErrorDetails(null)
+			const params = new URLSearchParams()
+			const email = searchParams.get("email")?.trim()
+			const name = searchParams.get("name")?.trim()
+			if (email) params.set("email", email)
+			if (name && next === "register") params.set("name", name)
+			if (postAuthRedirectPath) params.set("redirect", postAuthRedirectPath)
 			const base = next === "register" ? "/register" : "/login"
-			const href = postAuthRedirectPath
-				? `${base}?redirect=${encodeURIComponent(postAuthRedirectPath)}`
-				: base
+			const qs = params.toString()
+			const href = qs ? `${base}?${qs}` : base
 			router.replace(href as Route, { scroll: false })
 		},
-		[postAuthRedirectPath, router]
+		[postAuthRedirectPath, router, searchParams]
 	)
 
 	const handleContinueWithGoogle = async () => {
