@@ -33,15 +33,17 @@ export default async function DashboardPage() {
 
 	const isEnp = initialProfile?.role === "enp"
 	const isEnpDashboard = isEnp
+	const firstName = initialProfile?.name?.trim().split(/\s+/)[0]
+	const welcomeTitle = firstName ? `Welcome back, ${firstName}` : "Welcome back"
 
 	return (
 		<div className="space-y-8">
 			<PageHeader
-				title={isEnpDashboard ? "ENP Dashboard" : "Dashboard"}
+				title={welcomeTitle}
 				description={
 					isEnpDashboard
 						? "Certification, KYC, Supreme Court commission status, and shortcuts to appointments and QuickSign."
-						: "Account overview and quick access to your work."
+						: undefined
 				}
 				actions={
 					isEnp ? (

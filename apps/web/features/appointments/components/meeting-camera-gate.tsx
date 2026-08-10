@@ -32,16 +32,47 @@ function cameraErrorMessage(error: unknown) {
 	return "Could not update your camera. Check browser permissions and try again."
 }
 
-export function MeetingCameraOffWarningGuard({ children }: { children: React.ReactNode }) {
+export function MeetingCameraOffWarningGuard({
+	children,
+	requireCamera = false,
+}: {
+	children: React.ReactNode
+	/** When true (REN sessions), camera cannot be turned off. */
+	requireCamera?: boolean
+}) {
 	const { isCameraEnabled, localParticipant } = useLocalParticipant()
 	const [warningOpen, setWarningOpen] = React.useState(false)
 	const [isTurningOff, setIsTurningOff] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
+	const restoringRef = React.useRef(false)
 
 	React.useEffect(() => {
-		if (isCameraEnabled) return
-		setWarningOpen(false)
+		if (isCameraEnabled) {
+			setWarningOpen(false)
+			setError(null)
+		}
 	}, [isCameraEnabled])
+
+	// Keep camera on for REN: recover if the track drops or is unpublished.
+	React.useEffect(() => {
+		if (!requireCamera || isCameraEnabled || restoringRef.current) return
+
+		restoringRef.current = true
+		let cancelled = false
+
+		void localParticipant
+			.setCameraEnabled(true)
+			.catch(e => {
+				if (!cancelled) setError(cameraErrorMessage(e))
+			})
+			.finally(() => {
+				restoringRef.current = false
+			})
+
+		return () => {
+			cancelled = true
+		}
+	}, [requireCamera, isCameraEnabled, localParticipant])
 
 	function requestCameraOff(event: React.SyntheticEvent<HTMLElement>) {
 		const target = event.target
@@ -56,7 +87,7 @@ export function MeetingCameraOffWarningGuard({ children }: { children: React.Rea
 	}
 
 	async function turnCameraOff() {
-		if (isTurningOff) return
+		if (requireCamera || isTurningOff) return
 		setIsTurningOff(true)
 		setError(null)
 		try {
@@ -75,30 +106,41 @@ export function MeetingCameraOffWarningGuard({ children }: { children: React.Rea
 			<AlertDialog open={warningOpen} onOpenChange={setWarningOpen}>
 				<AlertDialogContent size="sm">
 					<AlertDialogHeader>
-						<AlertDialogTitle>Turn off camera?</AlertDialogTitle>
+						<AlertDialogTitle>
+							{requireCamera ? "Camera required" : "Turn off camera?"}
+						</AlertDialogTitle>
 						<AlertDialogDescription>
-							Keeping your camera on is strongly encouraged during a notarization session. Turn it
-							off only when necessary.
+							{requireCamera
+								? "Your camera must stay on for the duration of this remote notarization session."
+								: "Keeping your camera on is strongly encouraged during a notarization session. Turn it off only when necessary."}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{error ? <p className="text-destructive text-sm">{error}</p> : null}
-					<AlertDialogFooter className="group-data-[size=sm]/alert-dialog-content:grid-cols-[auto_minmax(0,1fr)]">
-						<AlertDialogCancel size="sm" disabled={isTurningOff} className="gap-2">
-							<HugeiconsIcon
-								icon={isTurningOff ? Loading03Icon : CameraVideoFreeIcons}
-								className={cn("size-4", isTurningOff && "animate-spin")}
-								strokeWidth={2}
-							/>
-							Cancel
-						</AlertDialogCancel>
-						<AlertDialogAction
-							type="button"
-							disabled={isTurningOff}
-							onClick={() => void turnCameraOff()}
-						>
-							Turn off camera anyway
-						</AlertDialogAction>
-					</AlertDialogFooter>
+					{requireCamera ? (
+						<AlertDialogFooter>
+							<AlertDialogAction type="button" onClick={() => setWarningOpen(false)}>
+								Got it
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					) : (
+						<AlertDialogFooter className="group-data-[size=sm]/alert-dialog-content:grid-cols-[auto_minmax(0,1fr)]">
+							<AlertDialogCancel size="sm" disabled={isTurningOff} className="gap-2">
+								<HugeiconsIcon
+									icon={isTurningOff ? Loading03Icon : CameraVideoFreeIcons}
+									className={cn("size-4", isTurningOff && "animate-spin")}
+									strokeWidth={2}
+								/>
+								Cancel
+							</AlertDialogCancel>
+							<AlertDialogAction
+								type="button"
+								disabled={isTurningOff}
+								onClick={() => void turnCameraOff()}
+							>
+								Turn off camera anyway
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					)}
 				</AlertDialogContent>
 			</AlertDialog>
 		</div>

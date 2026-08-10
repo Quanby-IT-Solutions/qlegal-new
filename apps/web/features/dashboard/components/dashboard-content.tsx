@@ -809,13 +809,10 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 			<IdentityVerificationBanner profile={profile} />
 
-			<ClientTokenBalanceBanner role={profile.role} />
-
 			<ClientActivityBento
 				profile={profile}
 				appointments={appointments}
 				appointmentStatusCounts={appointmentList?.statusCounts}
-				savedPaymentCredit={appointmentList?.savedPaymentCredit}
 				appointmentsLoading={apptQ.isPending}
 			/>
 		</div>

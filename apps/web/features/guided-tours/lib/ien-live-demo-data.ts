@@ -13,8 +13,6 @@ export const ienLiveDemo = {
 		signingModeLabel: "Live signing",
 	},
 	quote: {
-		durationMinutes: "60",
-		primaryActLabel: "Use per-document acts",
 		notarialActLabel: "Acknowledgment",
 		feePhp: 100,
 		notarialServiceLabel: "Jurat",

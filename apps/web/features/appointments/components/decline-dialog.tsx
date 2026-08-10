@@ -90,7 +90,7 @@ export function DeclineDialog({
 								</>
 							) : null}
 							{cancelMode
-								? "Choose a reason for cancelling this appointment. If the client already paid with tokens, those tokens return to their Profile balance for the next quote — they are not refunded as cash."
+								? "Choose a reason for cancelling this appointment. If the client already paid online, that payment is saved as a credit toward their next quote — it is not refunded as cash."
 								: "Choose a reason for declining this appointment request."}
 						</DialogDescription>
 					</DialogHeader>

@@ -5,7 +5,7 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { TOKEN_PHP_PER_TOKEN, type DocumentReviewRequest } from "@repo/contracts"
+import { type DocumentReviewRequest } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -23,7 +23,6 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
-import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
 
 import {
 	useSendDocumentReviewQuoteMutation,
@@ -34,12 +33,16 @@ import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
+function formatPhpLabel(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
 interface QuoteLineDraft {
 	fileObjectId: string
 	label: string
 	notarizationType: NotarizationType
-	/** Whole-token fee entered by the ENP (converted to PHP on submit). */
-	feeTokens: string
+	/** Whole-peso fee entered by the ENP. */
+	feePhp: string
 	enpDocumentTypeId: string
 }
 
@@ -60,8 +63,6 @@ export function SendReviewQuoteDialog({
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
-	const [duration, setDuration] = React.useState("")
-	const [primaryAct, setPrimaryAct] = React.useState<NotarizationType | "">("")
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -82,13 +83,11 @@ export function SendReviewQuoteDialog({
 				fileObjectId: f.fileObjectId,
 				label: f.displayName ?? f.fileObjectId.slice(0, 8),
 				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
-				feeTokens: defaultType ? String(tokensRequiredFromPhp(defaultType.pricePhp)) : "",
+				feePhp: defaultType ? String(defaultType.pricePhp) : "",
 				enpDocumentTypeId: defaultType?.id ?? "",
 			}))
 		)
 		setNotes("")
-		setDuration("")
-		setPrimaryAct(request.notarizationType ?? "")
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
@@ -123,26 +122,23 @@ export function SendReviewQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const tokens = Number.parseInt(line.feeTokens, 10)
-			if (!Number.isFinite(tokens) || tokens <= 0) {
-				toast.error(`Enter a valid token fee for ${line.label}`)
+			const feePhp = Number.parseInt(line.feePhp, 10)
+			if (!Number.isFinite(feePhp) || feePhp <= 0) {
+				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
 			lineItems.push({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
-				feePhp: tokens * TOKEN_PHP_PER_TOKEN,
+				feePhp,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
 
-		const durationMinutes = Number.parseInt(duration, 10)
 		sendQuote.mutate(
 			{
 				id: request.id,
 				quoteProposedSlots: [],
-				...(Number.isFinite(durationMinutes) && durationMinutes > 0 ? { durationMinutes } : {}),
-				...(primaryAct ? { notarizationType: primaryAct } : {}),
 				notes: notes.trim() || undefined,
 				lineItems,
 			},
@@ -159,9 +155,9 @@ export function SendReviewQuoteDialog({
 		)
 	}
 
-	const totalTokens = lines.reduce((sum, line) => {
-		const tokens = Number.parseInt(line.feeTokens, 10)
-		return sum + (Number.isFinite(tokens) && tokens > 0 ? tokens : 0)
+	const totalPhp = lines.reduce((sum, line) => {
+		const feePhp = Number.parseInt(line.feePhp, 10)
+		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
 
 	const isRen = request?.sessionMode === "remote"
@@ -182,51 +178,6 @@ export function SendReviewQuoteDialog({
 
 					{request && (
 						<form id="send-review-quote-form" onSubmit={handleSubmit} className="mt-6 space-y-6">
-							<section className="space-y-3">
-								<h3 className="text-sm font-medium">Session details</h3>
-								<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-									<div className="space-y-2">
-										<Label htmlFor="rq-duration">Duration in minutes (optional)</Label>
-										<Input
-											id="rq-duration"
-											type="number"
-											min={15}
-											max={240}
-											className="w-full"
-											placeholder="60"
-											value={duration}
-											onChange={e => setDuration(e.target.value)}
-										/>
-									</div>
-									<div className="space-y-2">
-										<Label htmlFor="rq-primary-act">Primary notarial act (optional)</Label>
-										<Select
-											value={primaryAct || "__unset__"}
-											onValueChange={v =>
-												setPrimaryAct(v === "__unset__" ? "" : (v as NotarizationType))
-											}
-										>
-											<SelectTrigger id="rq-primary-act" className="w-full">
-												{primaryAct
-													? (NOTARIZATION_TYPE_OPTIONS.find(o => o.value === primaryAct)?.label ??
-														primaryAct)
-													: "Use per-document acts"}
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="__unset__">Use per-document acts</SelectItem>
-												{NOTARIZATION_TYPE_OPTIONS.filter(o => actOptions.includes(o.value)).map(
-													t => (
-														<SelectItem key={t.value} value={t.value}>
-															{t.label}
-														</SelectItem>
-													)
-												)}
-											</SelectContent>
-										</Select>
-									</div>
-								</div>
-							</section>
-
 							<section className="space-y-3">
 								<div className="flex items-baseline justify-between gap-3">
 									<h3 className="text-sm font-medium">Documents &amp; fees</h3>
@@ -305,17 +256,17 @@ export function SendReviewQuoteDialog({
 														</Select>
 													</div>
 													<div className="space-y-2">
-														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>Fee (tokens)</Label>
+														<Label htmlFor={`rq-fee-${line.fileObjectId}`}>Fee (PHP)</Label>
 														<Input
 															id={`rq-fee-${line.fileObjectId}`}
 															type="number"
 															min={1}
 															step={1}
 															className="w-full"
-															placeholder="e.g. 50"
-															value={line.feeTokens}
+															placeholder="e.g. 1500"
+															value={line.feePhp}
 															onChange={e =>
-																patchLine(line.fileObjectId, { feeTokens: e.target.value })
+																patchLine(line.fileObjectId, { feePhp: e.target.value })
 															}
 														/>
 													</div>
@@ -328,11 +279,7 @@ export function SendReviewQuoteDialog({
 																	const t = bookedTypes.find(bt => bt.id === v)
 																	patchLine(line.fileObjectId, {
 																		enpDocumentTypeId: v ?? "",
-																		...(t
-																			? {
-																					feeTokens: String(tokensRequiredFromPhp(t.pricePhp)),
-																				}
-																			: {}),
+																		...(t ? { feePhp: String(t.pricePhp) } : {}),
 																	})
 																}}
 															>
@@ -343,8 +290,7 @@ export function SendReviewQuoteDialog({
 																<SelectContent>
 																	{bookedTypes.map(t => (
 																		<SelectItem key={t.id} value={t.id}>
-																			{t.name} ·{" "}
-																			{formatTokensLabel(tokensRequiredFromPhp(t.pricePhp))}
+																			{t.name} · {formatPhpLabel(t.pricePhp)}
 																		</SelectItem>
 																	))}
 																</SelectContent>
@@ -377,7 +323,7 @@ export function SendReviewQuoteDialog({
 					<p className="text-muted-foreground text-sm leading-none">
 						Total quoted{" "}
 						<span className="text-foreground text-base font-semibold tabular-nums">
-							{formatTokensLabel(totalTokens)}
+							{formatPhpLabel(totalPhp)}
 						</span>
 					</p>
 					<div className="flex shrink-0 flex-row justify-end gap-2">
