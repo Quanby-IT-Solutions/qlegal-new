@@ -204,6 +204,78 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
+// CHATBOT (site assistant: knowledge base, conversation logs, OCR intake)
+// ============================================================================
+
+export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", t => ({
+	id: t.serial("id").primaryKey(),
+	section: t
+		.text("section")
+		.notNull()
+		.$type<
+			| "how-it-works"
+			| "features"
+			| "verify"
+			| "compliance"
+			| "faqs"
+			| "contact"
+			| "enp-commission"
+			| "partners"
+			| "about"
+		>(),
+	kind: t.text("kind").notNull().$type<"chunk" | "quick_answer">(),
+	heading: t.text("heading").notNull(),
+	question: t.text("question"),
+	answerText: t.text("answer_text").notNull(),
+	source: t.text("source").notNull().default("manual").$type<"manual" | "ocr">(),
+	createdBy: t.text("created_by").references(() => users.id, { onDelete: "set null" }),
+	updatedBy: t.text("updated_by").references(() => users.id, { onDelete: "set null" }),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export const chatbotConversations = createTable(
+	"chatbot_conversations",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		sessionId: t.text("session_id").notNull().unique(),
+		ip: t.text("ip").notNull(),
+		startedAt: t.timestamp("started_at").notNull().defaultNow(),
+		lastMessageAt: t.timestamp("last_message_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("chatbot_conversations_session_id_uidx").on(t.sessionId)]
+)
+
+export const chatbotMessages = createTable(
+	"chatbot_messages",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		conversationId: t
+			.integer("conversation_id")
+			.notNull()
+			.references(() => chatbotConversations.id, { onDelete: "cascade" }),
+		role: t.text("role").notNull().$type<"user" | "assistant">(),
+		content: t.text("content").notNull(),
+		section: t.text("section"),
+		matchedVia: t.text("matched_via").$type<"quick_answer" | "llm" | "out_of_scope">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("chatbot_messages_conversation_id_idx").on(t.conversationId)]
+)
+
+export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
+	id: t.serial("id").primaryKey(),
+	fileKey: t.text("file_key").notNull(),
+	extractedText: t.text("extracted_text"),
+	status: t.text("status").notNull().default("pending").$type<"pending" | "approved" | "discarded">(),
+	reviewedBy: t.text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+	knowledgeItemId: t.integer("knowledge_item_id").references(() => chatbotKnowledgeItems.id, {
+		onDelete: "set null",
+	}),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 

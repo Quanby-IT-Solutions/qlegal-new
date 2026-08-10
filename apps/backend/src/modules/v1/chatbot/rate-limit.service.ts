@@ -39,24 +39,54 @@ export class ChatbotRateLimitService {
 
 	constructor(private readonly redis: RedisService) {}
 
-	async check(clientIp: string): Promise<void> {
-		const tiers: Tier[] = [
+	async check(clientIp: string, sessionId?: string): Promise<void> {
+		const tiers: { key: string; tier: Tier }[] = [
 			{
-				name: "burst",
-				limit: env.CHATBOT_RATE_LIMIT_BURST_MAX,
-				windowMs: env.CHATBOT_RATE_LIMIT_BURST_WINDOW_MS,
-				message: "You're sending messages too quickly. Please wait a moment and try again.",
+				key: `chatbot:burst:${clientIp}`,
+				tier: {
+					name: "burst",
+					limit: env.CHATBOT_RATE_LIMIT_BURST_MAX,
+					windowMs: env.CHATBOT_RATE_LIMIT_BURST_WINDOW_MS,
+					message: "You're sending messages too quickly. Please wait a moment and try again.",
+				},
 			},
 			{
-				name: "daily",
-				limit: env.CHATBOT_RATE_LIMIT_DAILY_MAX,
-				windowMs: env.CHATBOT_RATE_LIMIT_DAILY_WINDOW_MS,
-				message: "You've reached today's question limit. Please try again tomorrow.",
+				key: `chatbot:per-minute-ip:${clientIp}`,
+				tier: {
+					name: "per-minute-ip",
+					limit: env.CHATBOT_RATE_LIMIT_PER_MINUTE_MAX,
+					windowMs: env.CHATBOT_RATE_LIMIT_PER_MINUTE_WINDOW_MS,
+					message: "You're sending messages too quickly. Please wait a moment and try again.",
+				},
+			},
+			{
+				key: `chatbot:daily:${clientIp}`,
+				tier: {
+					name: "daily",
+					limit: env.CHATBOT_RATE_LIMIT_DAILY_MAX,
+					windowMs: env.CHATBOT_RATE_LIMIT_DAILY_WINDOW_MS,
+					message: "You've reached today's question limit. Please try again tomorrow.",
+				},
 			},
 		]
 
-		for (const tier of tiers) {
-			await this.checkTier(`chatbot:${tier.name}:${clientIp}`, tier)
+		// Session tier is only checked when the client sends a session id — it's a UX-fairness
+		// tier (keeps one chatty visitor from exhausting a shared office IP's quota), not the
+		// primary abuse control, since a client can freely mint a new session id.
+		if (sessionId) {
+			tiers.push({
+				key: `chatbot:per-minute-session:${sessionId}`,
+				tier: {
+					name: "per-minute-session",
+					limit: env.CHATBOT_RATE_LIMIT_SESSION_PER_MINUTE_MAX,
+					windowMs: env.CHATBOT_RATE_LIMIT_SESSION_PER_MINUTE_WINDOW_MS,
+					message: "You're sending messages too quickly. Please wait a moment and try again.",
+				},
+			})
+		}
+
+		for (const { key, tier } of tiers) {
+			await this.checkTier(key, tier)
 		}
 	}
 

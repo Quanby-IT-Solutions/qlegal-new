@@ -1,11 +1,16 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
+
 import type { ChatSiteBotInput, ChatSiteBotResult } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
 import { matchFaq } from "./faq-answers"
-import { buildChatbotSystemPrompt, CHATBOT_OUT_OF_SCOPE_REPLY, CHATBOT_UNAVAILABLE_REPLY } from "./guardrails"
+import {
+	buildChatbotSystemPrompt,
+	CHATBOT_OUT_OF_SCOPE_REPLY,
+	CHATBOT_UNAVAILABLE_REPLY,
+} from "./guardrails"
 import { ChatbotKnowledgeIndexService } from "./knowledge-index.service"
 import { ChatbotOpenAiClient } from "./openai.client"
 import { ChatbotRateLimitService } from "./rate-limit.service"
@@ -34,13 +39,15 @@ export class ChatbotService {
 			return { reply: CHATBOT_UNAVAILABLE_REPLY, section: null }
 		}
 
-		await this.rateLimit.check(clientIp)
+		await this.rateLimit.check(clientIp, input.sessionId)
 
 		let queryEmbedding: number[]
 		try {
 			queryEmbedding = await this.openai.embed(message)
 		} catch (error) {
-			this.logger.error(`Chatbot embedding failed: ${error instanceof Error ? error.message : String(error)}`)
+			this.logger.error(
+				`Chatbot embedding failed: ${error instanceof Error ? error.message : String(error)}`
+			)
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not process the question." })
 		}
 
@@ -50,13 +57,17 @@ export class ChatbotService {
 			return { reply: CHATBOT_OUT_OF_SCOPE_REPLY, section: null }
 		}
 
-		const context = retrieved.map(({ chunk }) => `[${chunk.section}] ${chunk.heading}: ${chunk.text}`).join("\n\n")
+		const context = retrieved
+			.map(({ chunk }) => `[${chunk.section}] ${chunk.heading}: ${chunk.text}`)
+			.join("\n\n")
 
 		try {
 			const reply = await this.openai.chat(buildChatbotSystemPrompt(context), message)
 			return { reply: reply.trim(), section: retrieved[0]!.chunk.section }
 		} catch (error) {
-			this.logger.error(`Chatbot completion failed: ${error instanceof Error ? error.message : String(error)}`)
+			this.logger.error(
+				`Chatbot completion failed: ${error instanceof Error ? error.message : String(error)}`
+			)
 			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not generate a reply." })
 		}
 	}
