@@ -56,7 +56,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		ibpNumber: null,
 		id: "user-1",
 		identityLastExpiredAt: null,
-		identityStatus: "unverified",
+		identityStatus: "verified",
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
@@ -118,5 +118,16 @@ describe("RealOnboardingFlow", () => {
 		expect(screen.queryByText("Clicked by mistake?")).not.toBeInTheDocument()
 		expect(footer).toContainElement(cancel)
 		expect(footer).toContainElement(save)
+	})
+
+	it("requires Profile KYC before showing ENP setup steps", async () => {
+		await renderFlow(profile({ identityStatus: "unverified" }))
+
+		expect(screen.getByText("Identity verification required")).toBeInTheDocument()
+		expect(
+			screen.getByText(/verify your identity on your profile before you can apply as an enp/i)
+		).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: /go to profile verification/i })).toBeInTheDocument()
+		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
 	})
 })

@@ -142,5 +142,15 @@ describe("assertProfileKycVerified", () => {
 				ok: true,
 			})
 		})
+
+		it("returns applyEnp copy when identity is not verified", async () => {
+			mockSelectLimit([{ identityStatus: "unverified" }])
+
+			await expect(assertProfileKycVerified("client-1", "client", "applyEnp")).resolves.toEqual({
+				ok: false,
+				detail:
+					"Complete identity verification on your Profile before applying as an ENP.",
+			})
+		})
 	})
 })

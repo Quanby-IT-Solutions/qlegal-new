@@ -17,7 +17,12 @@ import {
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import {
+	isProfileKycVerified,
+	profileKycGateMessage,
+} from "@/features/kyc/lib/profile-kyc-gate"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 /** Temporary gate — set to `false` to re-enable ENP apply CTAs. */
 export const ENP_APPLY_TEMPORARILY_DISABLED = false
@@ -49,6 +54,12 @@ export function ApplyAsEnpButton({
 	const start = () => {
 		if (ENP_APPLY_TEMPORARILY_DISABLED) {
 			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
+		if (!inProgress && profile && !isProfileKycVerified(profile.identityStatus)) {
+			const message = profileKycGateMessage(profile.role, "applyEnp")
+			toast.message("Identity verification required", { description: message })
+			router.push(profilePath(profile.role, { focus: "kyc", hashKyc: true }))
 			return
 		}
 		const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })

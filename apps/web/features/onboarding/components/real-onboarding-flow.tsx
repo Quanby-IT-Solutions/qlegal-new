@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 
@@ -17,6 +18,8 @@ import {
 } from "@/core/components/ui/card"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 import { CertificationCourseStep } from "@/features/onboarding/components/certification-course-step"
 import { EnpCertExamStep } from "@/features/onboarding/components/enp-cert-exam-step"
@@ -221,6 +224,25 @@ export function RealOnboardingFlow() {
 					<LoadingState message="Taking you to the dashboard…" />
 				</CardContent>
 			</Card>
+		)
+	}
+
+	if (!isProfileKycVerified(profile.identityStatus)) {
+		return (
+			<div className="mx-auto w-full max-w-2xl space-y-6 md:max-w-3xl">
+				<ProfileKycRequiredCard
+					profile={profile}
+					context="applyEnp"
+					backHref={"/dashboard" as Route}
+					backLabel="Back to dashboard"
+				/>
+				<div className="flex justify-center">
+					<CancelEnpOnboardingButton
+						variant="ghost"
+						className="text-muted-foreground hover:text-foreground"
+					/>
+				</div>
+			</div>
 		)
 	}
 
