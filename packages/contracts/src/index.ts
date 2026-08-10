@@ -48,6 +48,19 @@ export type {
 	SuggestContractCopilotInput,
 	SuggestContractCopilotResult,
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export {
+	CHATBOT_SCOPE_SECTIONS,
+	ChatbotSectionSchema,
+	ChatbotHistoryMessageSchema,
+	ChatSiteBotInputSchema,
+	ChatSiteBotResultSchema,
+} from "./modules/v1/chatbot/chatbot.schema.js"
+export type {
+	ChatbotSection,
+	ChatbotHistoryMessage,
+	ChatSiteBotInput,
+	ChatSiteBotResult,
+} from "./modules/v1/chatbot/chatbot.schema.js"
 export type {
 	LegalTemplateDraft,
 	TemplateId,

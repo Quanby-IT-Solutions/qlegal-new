@@ -6,6 +6,12 @@ export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
 /** Free tokens credited once when a new user's wallet is created. */
 export const TOKEN_SIGNUP_BONUS = 3 as const
 
+/** Temporary gate — set to `false` to re-enable token purchases (keep in sync with web gate). */
+export const TOKEN_PURCHASE_TEMPORARILY_DISABLED = true
+
+export const TOKEN_PURCHASE_COMING_SOON_MESSAGE =
+	"Token purchases will be available soon. Thanks for your patience — we'll open buying shortly."
+
 /** ₱30 = 1 token; only whole tokens are credited. */
 export function tokensToCreditFromPurchaseAmount(amountPhp: number): number {
 	const n = Math.max(0, Math.floor(Number(amountPhp) || 0))

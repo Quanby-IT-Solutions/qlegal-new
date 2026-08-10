@@ -285,9 +285,7 @@ export function SendBookingQuoteDialog({
 														inputMode="numeric"
 														placeholder="e.g. 1500"
 														value={line.feePhp}
-														onChange={e =>
-															patchLine(line.fileObjectId, { feePhp: e.target.value })
-														}
+														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
 												</div>
 											</div>

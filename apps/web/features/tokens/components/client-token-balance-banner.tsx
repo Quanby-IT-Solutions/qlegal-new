@@ -11,6 +11,10 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { useTokenBalanceQuery } from "../api/tokens.hooks"
+import {
+	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
+} from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
 
 /** Compact tokens preview for dashboard — full buy UI lives on Profile. */
@@ -59,14 +63,32 @@ export function ClientTokenBalanceBanner({
 							{fromCancellationTokens.toLocaleString("en-PH")} from cancelled bookings
 						</p>
 					) : null}
+					{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+						<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+							<span className="text-foreground font-medium">Coming soon.</span>{" "}
+							{TOKEN_PURCHASE_COMING_SOON_MESSAGE}
+						</p>
+					) : null}
 				</div>
 			</div>
-			<Link
-				href={profilePath(role, { focus: "tokens" }) as Route}
-				className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
-			>
-				Purchase Tokens
-			</Link>
+			{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+				<span
+					className={cn(
+						buttonVariants({ size: "sm", variant: "secondary" }),
+						"pointer-events-none shrink-0 self-start opacity-60 sm:self-center"
+					)}
+					aria-disabled="true"
+				>
+					Available soon
+				</span>
+			) : (
+				<Link
+					href={profilePath(role, { focus: "tokens" }) as Route}
+					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
+				>
+					Purchase Tokens
+				</Link>
+			)}
 		</section>
 	)
 }

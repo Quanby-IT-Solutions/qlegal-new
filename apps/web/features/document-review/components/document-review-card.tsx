@@ -137,9 +137,7 @@ function ReviewRequestFilesList({
 											{notarizationLabel(f.notarizationType)}
 										</Badge>
 										<span aria-hidden>·</span>
-										<span className="text-foreground font-medium">
-											{formatPhp(f.feePhp!)}
-										</span>
+										<span className="text-foreground font-medium">{formatPhp(f.feePhp!)}</span>
 									</>
 								) : null}
 							</div>
@@ -421,9 +419,7 @@ export function DocumentReviewCard({
 						{quotedTotal !== null ? (
 							<>
 								<span aria-hidden>·</span>
-								<span className="text-foreground font-medium">
-									{formatPhp(quotedTotal)}
-								</span>
+								<span className="text-foreground font-medium">{formatPhp(quotedTotal)}</span>
 							</>
 						) : null}
 					</div>

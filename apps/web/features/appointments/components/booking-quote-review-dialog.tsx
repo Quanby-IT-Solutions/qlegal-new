@@ -165,9 +165,7 @@ export function BookingQuoteReviewDialog({
 													: "Notarial act"}
 											</p>
 										</div>
-										<p className="shrink-0 font-medium">
-											{formatPhp(line.feePhp ?? 0)}
-										</p>
+										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 									</li>
 								))}
 							</ul>

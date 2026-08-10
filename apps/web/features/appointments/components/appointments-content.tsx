@@ -4,14 +4,17 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
@@ -19,8 +22,16 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	Sheet,
+	SheetContent,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
@@ -80,12 +91,74 @@ const TAB_ORDER: { key: TabKey; label: string }[] = [
 
 export type { AppointmentRowModel }
 
+function AppointmentStatusMobileFilter({
+	activeTab,
+	counts,
+	onChange,
+}: {
+	activeTab: TabKey
+	counts: Record<TabKey, number>
+	onChange: (tab: TabKey) => void
+}) {
+	const [open, setOpen] = React.useState(false)
+	const activeLabel = TAB_ORDER.find(t => t.key === activeTab)?.label ?? "All"
+
+	function selectStatus(tab: TabKey) {
+		onChange(tab)
+		setOpen(false)
+	}
+
+	return (
+		<Sheet open={open} onOpenChange={setOpen}>
+			<SheetTrigger
+				render={<Button type="button" variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
+			>
+				<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" strokeWidth={2} />
+				Filter: {activeLabel}
+			</SheetTrigger>
+			<SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto rounded-t-2xl">
+				<SheetHeader>
+					<SheetTitle>Filter appointments</SheetTitle>
+				</SheetHeader>
+				<div className="space-y-2 px-4 pb-4">
+					{TAB_ORDER.map(status => {
+						const checked = activeTab === status.key
+						const id = `appointment-status-filter-${status.key}`
+
+						return (
+							<label
+								key={status.key}
+								htmlFor={id}
+								className="border-border bg-card flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3"
+							>
+								<div className="flex min-w-0 items-center gap-3">
+									<Checkbox
+										id={id}
+										checked={checked}
+										onCheckedChange={() => selectStatus(status.key)}
+										className="size-5"
+									/>
+									<span className="text-sm font-medium">{status.label}</span>
+								</div>
+								<Badge variant="secondary" className="shrink-0 text-[10px]">
+									{counts[status.key]}
+								</Badge>
+							</label>
+						)
+					})}
+				</div>
+			</SheetContent>
+		</Sheet>
+	)
+}
+
 export function AppointmentsContent() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isClientView = profile?.role !== "enp"
+	const isMobile = useIsMobile()
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 	const updateStatus = useAppointmentStatusMutation()
 	const cancelAppointment = useCancelAppointmentMutation()
@@ -109,9 +182,11 @@ export function AppointmentsContent() {
 		React.useState<EnpCommissionGateContext>("generic")
 	const commissionBlocked = isEnpCommissionBlocked(profile)
 
+	const clientRenderLayout: ClientAppointmentsLayout = isMobile ? "list" : layout
+	const enpRenderLayout: EnpAppointmentsLayout = isMobile ? "list" : enpLayout
 	const listStatus = activeTab === "all" ? undefined : activeTab
-	const isClientCalendarLayout = isClientView && layout === "calendar"
-	const isEnpCalendarLayout = !isClientView && enpLayout === "calendar"
+	const isClientCalendarLayout = isClientView && clientRenderLayout === "calendar"
+	const isEnpCalendarLayout = !isClientView && enpRenderLayout === "calendar"
 	const isCalendarLayout = isClientCalendarLayout || isEnpCalendarLayout
 	const listQuery = useAppointmentsQuery({
 		page: isCalendarLayout ? 1 : page,
@@ -271,10 +346,12 @@ export function AppointmentsContent() {
 				)}
 				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
 				{listQuery.isLoading || !layoutReady ? (
-					<ClientAppointmentsSkeleton layout={layout === "calendar" ? "list" : layout} />
+					<ClientAppointmentsSkeleton
+						layout={clientRenderLayout === "calendar" ? "list" : clientRenderLayout}
+					/>
 				) : appointments.length === 0 ? (
 					<div className="space-y-4">
-						<div className="flex justify-end">
+						<div className="hidden justify-end sm:flex">
 							<ClientAppointmentsLayoutToggle
 								layout={layout}
 								onChange={handleLayoutChange}
@@ -285,35 +362,35 @@ export function AppointmentsContent() {
 							No appointments yet.
 						</div>
 					</div>
-				) : layout === "calendar" ? (
+				) : clientRenderLayout === "calendar" ? (
 					<ClientAppointmentsCalendar
 						appointments={appointments}
 						kycVerified={kycVerified}
-						layout={layout}
+						layout={clientRenderLayout}
 						onLayoutChange={handleLayoutChange}
 					/>
 				) : (
 					<>
-						<div className="flex justify-end">
+						<div className="hidden justify-end sm:flex">
 							<ClientAppointmentsLayoutToggle
 								layout={layout}
 								onChange={handleLayoutChange}
 								showCalendar
 							/>
 						</div>
-						<div className={getClientAppointmentsListClassName(layout)}>
+						<div className={getClientAppointmentsListClassName(clientRenderLayout)}>
 							{appointments.map(a => (
 								<div
 									key={a.id}
 									className={cn(
 										"bg-card overflow-hidden rounded-xl border shadow-xs",
-										layout === "grid" && "h-full"
+										clientRenderLayout === "grid" && "h-full"
 									)}
 								>
 									<ClientAppointmentCard
 										appointment={a}
 										kycVerified={kycVerified}
-										layout={layout}
+										layout={clientRenderLayout}
 									/>
 								</div>
 							))}
@@ -348,7 +425,7 @@ export function AppointmentsContent() {
 				className="w-full"
 			>
 				<div className="flex flex-wrap items-center justify-between gap-3">
-					<TabsList className="h-auto min-w-0 flex-1 flex-wrap justify-start gap-1">
+					<TabsList className="hidden h-auto min-w-0 flex-1 flex-wrap justify-start gap-1 sm:flex">
 						{TAB_ORDER.map(t => (
 							<TabsTrigger key={t.key} value={t.key} className="shrink-0">
 								{t.label}
@@ -358,15 +435,25 @@ export function AppointmentsContent() {
 							</TabsTrigger>
 						))}
 					</TabsList>
+					<AppointmentStatusMobileFilter
+						activeTab={activeTab}
+						counts={counts}
+						onChange={tab => {
+							setActiveTab(tab)
+							setPage(1)
+						}}
+					/>
 					{layoutReady ? (
-						<ClientAppointmentsLayoutToggle
-							layout={enpLayout}
-							onChange={next => {
-								if (next === "list" || next === "calendar") handleEnpLayoutChange(next)
-							}}
-							showCalendar
-							showGrid={false}
-						/>
+						<div className="hidden sm:block">
+							<ClientAppointmentsLayoutToggle
+								layout={enpLayout}
+								onChange={next => {
+									if (next === "list" || next === "calendar") handleEnpLayoutChange(next)
+								}}
+								showCalendar
+								showGrid={false}
+							/>
+						</div>
 					) : null}
 				</div>
 
@@ -378,10 +465,10 @@ export function AppointmentsContent() {
 							No {TAB_ORDER.find(t => t.key === activeTab)?.label.toLowerCase() ?? activeTab}{" "}
 							appointments.
 						</div>
-					) : enpLayout === "calendar" ? (
+					) : enpRenderLayout === "calendar" ? (
 						<EnpAppointmentsCalendar
 							appointments={appointments}
-							layout={enpLayout}
+							layout={enpRenderLayout}
 							onLayoutChange={handleEnpLayoutChange}
 							onConfirm={handleConfirm}
 							onSendQuote={handleSendQuote}
