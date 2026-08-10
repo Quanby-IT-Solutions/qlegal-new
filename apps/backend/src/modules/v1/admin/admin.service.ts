@@ -19,8 +19,10 @@ import {
 import {
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
+	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
@@ -33,6 +35,7 @@ import {
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type ChatbotConversationDetail,
 	type ChatbotKnowledgeItem,
+	type ChatbotOcrUpload,
 } from "@repo/contracts"
 import {
 	appointments,
@@ -40,6 +43,7 @@ import {
 	chatbotConversations,
 	chatbotKnowledgeItems,
 	chatbotMessages,
+	chatbotOcrUploads,
 	clientProfiles,
 	clientTokenLedger,
 	enpProfiles,
@@ -61,6 +65,7 @@ import {
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
+import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -140,7 +145,8 @@ export class AdminService {
 		private readonly paymentRefunds: PaymentRefundService,
 		private readonly wallet: WalletService,
 		private readonly dc: DoconchainAdapterService,
-		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService
+		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService,
+		private readonly chatbotOpenai: ChatbotOpenAiClient
 	) {}
 
 	private async insertAudit(
@@ -1670,5 +1676,84 @@ export class AdminService {
 				createdAt: m.createdAt.toISOString(),
 			})),
 		}
+	}
+
+	private toChatbotOcrUpload(row: typeof chatbotOcrUploads.$inferSelect): ChatbotOcrUpload {
+		return {
+			id: row.id,
+			extractedText: row.extractedText,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	async extractChatbotOcrText(input: AdminChatbotOcrExtractInput): Promise<ChatbotOcrUpload> {
+		const extractedText = await this.chatbotOpenai.extractTextFromImage(input.imageBase64, input.mimeType)
+		const [row] = await db
+			.insert(chatbotOcrUploads)
+			.values({
+				imageData: input.imageBase64,
+				mimeType: input.mimeType,
+				extractedText,
+				status: "pending",
+			})
+			.returning()
+		return this.toChatbotOcrUpload(row!)
+	}
+
+	async listPendingChatbotOcrUploads(): Promise<ChatbotOcrUpload[]> {
+		const rows = await db
+			.select()
+			.from(chatbotOcrUploads)
+			.where(eq(chatbotOcrUploads.status, "pending"))
+			.orderBy(desc(chatbotOcrUploads.createdAt))
+		return rows.map(row => this.toChatbotOcrUpload(row))
+	}
+
+	async approveChatbotOcrUpload(input: AdminApproveChatbotOcrUploadInput, actorUserId: string) {
+		const [upload] = await db
+			.select()
+			.from(chatbotOcrUploads)
+			.where(eq(chatbotOcrUploads.id, input.id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`OCR upload ${input.id} not found`)
+		}
+		if (upload.status !== "pending") {
+			throw new BadRequestException(`OCR upload ${input.id} is already ${upload.status}`)
+		}
+
+		const [knowledgeItem] = await db
+			.insert(chatbotKnowledgeItems)
+			.values({
+				section: input.section,
+				kind: input.kind,
+				heading: input.heading,
+				question: input.question,
+				answerText: input.editedText,
+				source: "ocr",
+				createdBy: actorUserId,
+				updatedBy: actorUserId,
+			})
+			.returning()
+
+		await db
+			.update(chatbotOcrUploads)
+			.set({ status: "approved", reviewedBy: actorUserId, knowledgeItemId: knowledgeItem!.id })
+			.where(eq(chatbotOcrUploads.id, input.id))
+
+		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem!.id)
+		return this.toChatbotKnowledgeItem(knowledgeItem!)
+	}
+
+	async discardChatbotOcrUpload(id: number, actorUserId: string): Promise<void> {
+		const [upload] = await db.select({ id: chatbotOcrUploads.id }).from(chatbotOcrUploads).where(eq(chatbotOcrUploads.id, id)).limit(1)
+		if (!upload) {
+			throw new NotFoundException(`OCR upload ${id} not found`)
+		}
+		await db
+			.update(chatbotOcrUploads)
+			.set({ status: "discarded", reviewedBy: actorUserId })
+			.where(eq(chatbotOcrUploads.id, id))
 	}
 }

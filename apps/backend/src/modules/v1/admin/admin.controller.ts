@@ -430,4 +430,37 @@ export class AdminController {
 			return this.service.getChatbotConversation(input.id)
 		})
 	}
+
+	@Implement(v1.admin.extractChatbotOcrText)
+	async extractChatbotOcrText() {
+		return implement(v1.admin.extractChatbotOcrText).handler(async ({ input }) => {
+			return this.service.extractChatbotOcrText(input)
+		})
+	}
+
+	@Implement(v1.admin.listPendingChatbotOcrUploads)
+	async listPendingChatbotOcrUploads() {
+		return implement(v1.admin.listPendingChatbotOcrUploads).handler(async () => {
+			return this.service.listPendingChatbotOcrUploads()
+		})
+	}
+
+	@Implement(v1.admin.approveChatbotOcrUpload)
+	async approveChatbotOcrUpload(@Session() session: UserSession) {
+		return implement(v1.admin.approveChatbotOcrUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveChatbotOcrUpload(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.discardChatbotOcrUpload)
+	async discardChatbotOcrUpload(@Session() session: UserSession) {
+		return implement(v1.admin.discardChatbotOcrUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await this.service.discardChatbotOcrUpload(input.id, actorId)
+			return { ok: true as const }
+		})
+	}
 }
