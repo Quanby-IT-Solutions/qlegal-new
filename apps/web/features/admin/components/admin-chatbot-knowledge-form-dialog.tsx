@@ -95,11 +95,14 @@ export function AdminChatbotKnowledgeFormDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="sm:max-w-lg">
+			<DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle>{item ? "Edit knowledge item" : "Add knowledge item"}</DialogTitle>
 				</DialogHeader>
-				<form onSubmit={handleSubmit} className="space-y-4">
+				<form
+					onSubmit={handleSubmit}
+					className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1 py-1"
+				>
 					<div className="grid grid-cols-2 gap-3">
 						<div className="space-y-1.5">
 							<label className="text-sm font-medium">Section</label>
