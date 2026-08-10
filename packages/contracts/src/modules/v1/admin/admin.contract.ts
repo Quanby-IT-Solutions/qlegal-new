@@ -7,6 +7,9 @@ import {
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
+	AdminChatbotConversationIdSchema,
+	AdminChatbotKnowledgeItemIdSchema,
+	AdminCreateChatbotKnowledgeItemSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainParentOrgSchema,
 	AdminDoconchainSubOrgCreateSchema,
@@ -15,6 +18,10 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminListChatbotConversationsInputSchema,
+	AdminListChatbotConversationsResultSchema,
+	AdminListChatbotKnowledgeInputSchema,
+	AdminListChatbotKnowledgeResultSchema,
 	AdminListRefundRequestsSchema,
 	AdminListSalesLeadsInputSchema,
 	AdminListSalesLeadsResultSchema,
@@ -38,11 +45,14 @@ import {
 	AdminSubOrgUpdateSchema,
 	AdminTicketIdSchema,
 	AdminTicketSchema,
+	AdminUpdateChatbotKnowledgeItemSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
 	AdminUserSchema,
+	ChatbotConversationDetailSchema,
+	ChatbotKnowledgeItemSchema,
 } from "./admin.schema.js"
 
 export const adminContract = {
@@ -415,4 +425,64 @@ export const adminContract = {
 		})
 		.input(AdminCancellationAnalyticsInputSchema)
 		.output(AdminCancellationAnalyticsSchema),
+
+	listChatbotKnowledge: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/knowledge",
+			summary: "List chatbot knowledge base items",
+			tags: ["Admin"],
+		})
+		.input(AdminListChatbotKnowledgeInputSchema)
+		.output(AdminListChatbotKnowledgeResultSchema),
+
+	createChatbotKnowledgeItem: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/knowledge",
+			summary: "Create a chatbot knowledge base item",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateChatbotKnowledgeItemSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	updateChatbotKnowledgeItem: oc
+		.route({
+			method: "PUT",
+			path: "/admin/chatbot/knowledge",
+			summary: "Update a chatbot knowledge base item",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateChatbotKnowledgeItemSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	deleteChatbotKnowledgeItem: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/knowledge/delete",
+			summary: "Delete a chatbot knowledge base item",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotKnowledgeItemIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	listChatbotConversations: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/conversations",
+			summary: "List chatbot conversations",
+			tags: ["Admin"],
+		})
+		.input(AdminListChatbotConversationsInputSchema)
+		.output(AdminListChatbotConversationsResultSchema),
+
+	getChatbotConversation: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/conversations/{id}",
+			summary: "Get a chatbot conversation transcript",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotConversationIdSchema)
+		.output(ChatbotConversationDetailSchema),
 }
