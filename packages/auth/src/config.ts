@@ -161,6 +161,31 @@ interface ResolveOAuthCookieCleanupTargetsInput {
 	cookieDomain?: string
 }
 
+interface AssertProductionOAuthConfigInput {
+	nodeEnv: string | undefined
+	betterAuthUrl: string | undefined
+	googleOAuthEnabled: boolean
+}
+
+export function assertProductionOAuthConfig({
+	nodeEnv,
+	betterAuthUrl,
+	googleOAuthEnabled,
+}: AssertProductionOAuthConfigInput): void {
+	if (nodeEnv !== "production" || !googleOAuthEnabled) return
+
+	const trimmedUrl = betterAuthUrl?.trim()
+	if (!trimmedUrl) {
+		throw new Error(
+			"BETTER_AUTH_URL is required in production when Google OAuth is enabled. Set it to the browser-visible auth origin, for example https://stg-qlegal.quanbyai.com."
+		)
+	}
+
+	if (!trimmedUrl.startsWith("https://")) {
+		throw new Error("BETTER_AUTH_URL must use https:// in production when Google OAuth is enabled.")
+	}
+}
+
 function isLocalhostOrIp(hostname: string): boolean {
 	if (hostname === "localhost") return true
 	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return true
@@ -315,6 +340,11 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	assertProductionOAuthConfig({
+		nodeEnv: process.env.NODE_ENV,
+		betterAuthUrl: authEnv.BETTER_AUTH_URL,
+		googleOAuthEnabled: Boolean(googleOAuthCredentials),
+	})
 
 	const baseURL = resolveBetterAuthBaseURL()
 	const useSecureCookies = baseURL?.startsWith("https://") ?? false
