@@ -63,6 +63,7 @@ import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
+import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
@@ -297,6 +298,7 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 	const convs = conversationsQuery.data as Conversation[] | undefined
 	const unreadMsgCount = convs?.reduce((sum, c) => sum + c.unreadCount, 0) ?? 0
 	const fullBleedContent = isMessagesPath(pathname)
+	const showMobileEnpCta = Boolean(user && profile?.role !== "enp" && !fullBleedContent)
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
@@ -371,7 +373,8 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 								"w-full min-w-0",
 								fullBleedContent
 									? "flex min-h-0 flex-1 flex-col overflow-hidden"
-									: "px-4 py-4 sm:px-5 lg:px-6"
+									: "px-4 py-4 sm:px-5 lg:px-6",
+								showMobileEnpCta && "pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-5"
 							)}
 						>
 							<motion.div
@@ -388,6 +391,19 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 							</motion.div>
 						</div>
 					</main>
+					{showMobileEnpCta ? (
+						<div
+							aria-label="Mobile ENP application action"
+							className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/80 fixed inset-x-0 bottom-0 z-40 border-t px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-lg backdrop-blur sm:hidden"
+						>
+							<ApplyAsEnpButton
+								id="mobile-enp-apply-btn"
+								profile={profile}
+								visibility="mobile"
+								className="h-11 w-full text-sm"
+							/>
+						</div>
+					) : null}
 				</SidebarInset>
 			</SidebarProvider>
 		</TooltipProvider>

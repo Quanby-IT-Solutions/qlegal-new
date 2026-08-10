@@ -12,6 +12,7 @@ import {
 	TooltipProvider,
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
+import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
@@ -27,7 +28,17 @@ export const ENP_APPLY_COMING_SOON_MESSAGE =
  * no ENP profile yet, so we must bootstrap the role before `/onboarding` will render
  * instead of redirecting back to the dashboard.
  */
-export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | undefined }) {
+export function ApplyAsEnpButton({
+	className,
+	id = tourAnchors.enpApplyBtn,
+	profile,
+	visibility = "desktop",
+}: {
+	className?: string
+	id?: string
+	profile: UserProfile | null | undefined
+	visibility?: "desktop" | "mobile"
+}) {
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
 
@@ -56,8 +67,11 @@ export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | un
 			? "Continue ENP setup"
 			: "Apply as ENP"
 
-	const buttonClassName =
-		"bg-primary text-primary-foreground hover:bg-primary/90 hidden h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:inline-flex"
+	const buttonClassName = cn(
+		"bg-primary text-primary-foreground hover:bg-primary/90 h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+		visibility === "mobile" ? "flex sm:hidden" : "hidden sm:inline-flex",
+		className
+	)
 
 	if (ENP_APPLY_TEMPORARILY_DISABLED) {
 		return (
@@ -67,7 +81,7 @@ export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | un
 						render={
 							<button
 								type="button"
-								id={tourAnchors.enpApplyBtn}
+								id={id}
 								disabled
 								className={buttonClassName}
 							>
@@ -91,7 +105,7 @@ export function ApplyAsEnpButton({ profile }: { profile: UserProfile | null | un
 	return (
 		<button
 			type="button"
-			id={tourAnchors.enpApplyBtn}
+			id={id}
 			onClick={start}
 			disabled={bootstrap.isPending}
 			className={buttonClassName}
