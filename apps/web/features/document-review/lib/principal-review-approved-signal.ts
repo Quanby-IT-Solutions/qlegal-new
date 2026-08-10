@@ -35,7 +35,7 @@ export function emitPrincipalReviewApproved(reviewRequestId: string) {
 /** True once if this review was highlighted within the last few seconds (survives remounts). */
 export function consumePrincipalReviewApprovedGlow(reviewRequestId: string): boolean {
 	const at = recentGlowAt.get(reviewRequestId)
-	if (at == null) return false
+	if (at === null || at === undefined) return false
 	recentGlowAt.delete(reviewRequestId)
 	return Date.now() - at <= GLOW_TTL_MS
 }

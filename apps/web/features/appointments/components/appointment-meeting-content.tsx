@@ -1229,7 +1229,7 @@ export function AppointmentMeetingContent({
 								) : null}
 								<MeetingVideoStage
 									requireCamera={
-										apt != null &&
+										apt !== undefined &&
 										apt.kind !== "commission_hearing" &&
 										apt.sessionMode !== "in_person"
 									}
