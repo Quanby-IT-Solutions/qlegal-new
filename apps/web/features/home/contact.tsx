@@ -217,9 +217,9 @@ export function Contact() {
 					transition={{ duration: 0.5 }}
 					className="mb-12 max-w-2xl"
 				>
-					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">Contact us</h2>
+					<h2 className="text-3xl font-bold tracking-tight lg:text-5xl">Lets Connect</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						For demos, support, and partnerships — email us or visit one of our offices.
+						Wether youre an individual looking to notarize a document, a business seeking a smarter way to manage notarization or an organization interested in enterprise solutions integrations, Quanby Legal is here to help.
 					</p>
 					<a
 						href={email.href}

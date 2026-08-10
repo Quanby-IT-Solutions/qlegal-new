@@ -206,6 +206,8 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	remainingCredits: z.number().nullable(),
 	createdAt: z.string().nullable(),
 	updatedAt: z.string().nullable(),
+	/** True when Quanby Legal stored client key/secret from create. */
+	hasCredentials: z.boolean().default(false),
 })
 
 export const AdminDoconchainSubOrgTypeSchema = z.object({
@@ -226,6 +228,101 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 			base64: z.string().min(1),
 		})
 		.optional(),
+})
+
+/** Create response — credentials are only returned at create time (when DocOnChain provides them). */
+export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema.extend({
+	clientKey: z.string().nullable(),
+	clientSecret: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgCredentialsInputSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+})
+
+export const AdminDoconchainSubOrgCredentialsSchema = z.object({
+	subOrganizationUuid: z.string(),
+	name: z.string(),
+	clientKey: z.string(),
+	clientSecret: z.string(),
+})
+
+export const AdminDoconchainTransferCreditsSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+	credits: z.coerce.number().int().positive().max(1_000_000),
+})
+
+export const AdminDoconchainSubOrgInviteEnsureSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+	/** DocOnChain numeric/string org id used for auto-join. */
+	doconchainOrganizationId: z.string().min(1),
+	name: z.string().min(1).max(255),
+})
+
+export const AdminDoconchainSubOrgInviteSchema = z.object({
+	subOrganizationUuid: z.string(),
+	doconchainOrganizationId: z.string(),
+	name: z.string(),
+	token: z.string(),
+	inviteUrl: z.string(),
+	createdAt: z.string(),
+})
+
+export const AdminDoconchainTransferCreditsResultSchema = z.object({
+	success: z.boolean(),
+	message: z.string().nullable(),
+	parentOrgUuid: z.string().nullable(),
+	subOrganizationUuid: z.string().nullable(),
+	transferredCredits: z.number().nullable(),
+	remainingCredits: z.number().nullable(),
+})
+
+export const AdminDoconchainOrgMemberSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string(),
+	role: z.string().nullable(),
+	organizationId: z.string().nullable(),
+	status: z.string().nullable(),
+})
+
+export const AdminDoconchainMoveMemberSchema = z.object({
+	/** DocOnChain member email (resolved to memberId server-side). */
+	email: z.string().email(),
+	/** Target DocOnChain organization / sub-org numeric id. */
+	organizationId: z.string().min(1),
+	role: z.string().min(1).max(100).default("Member"),
+})
+
+export const AdminDoconchainMovedMemberSchema = z.object({
+	id: z.string(),
+	organizationId: z.string().nullable(),
+	role: z.string().nullable(),
+	email: z.string().nullable(),
+	name: z.string().nullable(),
+	status: z.string().nullable(),
+})
+
+export const AdminDoconchainSubOrgMembersInputSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+})
+
+export const AdminDoconchainSubOrgMemberSchema = z.object({
+	id: z.string().nullable(),
+	name: z.string(),
+	email: z.string(),
+	role: z.string().nullable(),
+	status: z.string().nullable(),
+})
+
+export const AdminDoconchainDeleteSubOrgMemberSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+	subOrgMemberId: z.string().min(1),
+})
+
+/** Delete a DocOnChain sub-organization (must have no members/admins). */
+export const AdminDoconchainDeleteSubOrgSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
 })
 
 export const AdminCommissionStatusEnum = z.enum(["active", "expired", "suspended"])
@@ -453,4 +550,13 @@ export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
 export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
+export type AdminDoconchainSubOrgCreateResult = z.infer<typeof AdminDoconchainSubOrgCreateResultSchema>
+export type AdminDoconchainSubOrgCredentials = z.infer<typeof AdminDoconchainSubOrgCredentialsSchema>
+export type AdminDoconchainTransferCreditsResult = z.infer<
+	typeof AdminDoconchainTransferCreditsResultSchema
+>
+export type AdminDoconchainSubOrgInvite = z.infer<typeof AdminDoconchainSubOrgInviteSchema>
 export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>
+export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
+export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>
+export type AdminDoconchainSubOrgMember = z.infer<typeof AdminDoconchainSubOrgMemberSchema>
