@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { Award04FreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
@@ -68,7 +70,7 @@ export function ApplyAsEnpButton({
 			: "Apply as ENP"
 
 	const buttonClassName = cn(
-		"bg-primary text-primary-foreground hover:bg-primary/90 h-8 items-center justify-center rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
+		"bg-primary text-primary-foreground hover:bg-primary/90 h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60",
 		visibility === "mobile" ? "flex sm:hidden" : "hidden sm:inline-flex",
 		className
 	)
@@ -85,6 +87,7 @@ export function ApplyAsEnpButton({
 								disabled
 								className={buttonClassName}
 							>
+								<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
 								{label}
 							</button>
 						}
@@ -110,6 +113,7 @@ export function ApplyAsEnpButton({
 			disabled={bootstrap.isPending}
 			className={buttonClassName}
 		>
+			<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
 			{label}
 		</button>
 	)
