@@ -5,7 +5,6 @@ import type { ChatSiteBotInput, ChatSiteBotResult } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
-import { matchFaq } from "./faq-answers"
 import {
 	buildChatbotSystemPrompt,
 	CHATBOT_OUT_OF_SCOPE_REPLY,
@@ -30,9 +29,9 @@ export class ChatbotService {
 	async chat(clientIp: string, input: ChatSiteBotInput): Promise<ChatSiteBotResult> {
 		const message = input.message.trim().slice(0, env.CHATBOT_MAX_MESSAGE_LENGTH)
 
-		const faqMatch = matchFaq(message)
-		if (faqMatch) {
-			return { reply: faqMatch.entry.answer, section: faqMatch.section }
+		const quickAnswer = this.knowledgeIndex.matchQuickAnswer(message)
+		if (quickAnswer) {
+			return { reply: quickAnswer.answerText, section: quickAnswer.section }
 		}
 
 		if (!this.openai.isConfigured() || !this.knowledgeIndex.isReady()) {
@@ -58,7 +57,7 @@ export class ChatbotService {
 		}
 
 		const context = retrieved
-			.map(({ chunk }) => `[${chunk.section}] ${chunk.heading}: ${chunk.text}`)
+			.map(({ chunk }) => `[${chunk.section}] ${chunk.heading}: ${chunk.answerText}`)
 			.join("\n\n")
 
 		try {

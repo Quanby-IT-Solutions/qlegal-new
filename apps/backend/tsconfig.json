@@ -7,6 +7,6 @@
 			"@/*": ["./src/*"]
 		}
 	},
-	"include": ["src/**/*", "test/**/*", "scripts/migrate-chatbot-knowledge.ts"],
+	"include": ["src/**/*", "test/**/*"],
 	"exclude": ["node_modules", "dist", "src/metadata.ts"]
 }
