@@ -6,6 +6,15 @@ import { NextResponse, type NextRequest } from "next/server"
  */
 import { UNSUPPORTED_BROWSER_HTML } from "@/core/lib/unsupported-browser-html"
 
+const NEXT_ROUTER_VARY_HEADERS = [
+	"RSC",
+	"Next-Router-State-Tree",
+	"Next-Router-Prefetch",
+	"Next-Url",
+	"Purpose",
+	"Accept",
+] as const
+
 function parseSafariVersion(userAgent: string): { major: number; minor: number } | null {
 	const ua = userAgent.trim()
 	if (!ua) return null
@@ -49,6 +58,51 @@ function unsupportedBrowserResponse(): NextResponse {
 	})
 }
 
+function appendVary(response: NextResponse, values: readonly string[]): void {
+	const existing = response.headers.get("vary")
+	const seen = new Set(
+		existing
+			?.split(",")
+			.map(value => value.trim())
+			.filter(Boolean)
+			.map(value => value.toLowerCase()) ?? []
+	)
+	const next = existing
+		?.split(",")
+		.map(value => value.trim())
+		.filter(Boolean) ?? []
+
+	for (const value of values) {
+		if (seen.has(value.toLowerCase())) continue
+		seen.add(value.toLowerCase())
+		next.push(value)
+	}
+
+	if (next.length > 0) {
+		response.headers.set("vary", next.join(", "))
+	}
+}
+
+function isNextRouterDataRequest(req: NextRequest): boolean {
+	if (req.nextUrl.searchParams.has("_rsc")) return true
+	if (req.headers.get("rsc") === "1") return true
+	if (req.headers.has("next-router-state-tree")) return true
+	if (req.headers.get("next-router-prefetch") === "1") return true
+	return req.headers.get("purpose")?.toLowerCase() === "prefetch"
+}
+
+function hardenNextRouteResponse(req: NextRequest, response: NextResponse): NextResponse {
+	appendVary(response, NEXT_ROUTER_VARY_HEADERS)
+
+	if (isNextRouterDataRequest(req)) {
+		response.headers.set("cache-control", "private, no-store, max-age=0")
+		response.headers.set("cdn-cache-control", "no-store")
+		response.headers.set("surrogate-control", "no-store")
+	}
+
+	return response
+}
+
 export async function proxy(req: NextRequest) {
 	const { pathname } = req.nextUrl
 	const ua = req.headers.get("user-agent")
@@ -70,13 +124,13 @@ export async function proxy(req: NextRequest) {
 		// Lazy-load env-dependent gates so a validation/import failure cannot
 		// block the Safari short-circuit above.
 		const { runAppProxyGates } = await import("./proxy-app-gates")
-		return await runAppProxyGates(req)
+		return hardenNextRouteResponse(req, await runAppProxyGates(req))
 	} catch (error) {
 		console.error("[proxy] unhandled error", error)
 		if (shouldBlockLegacySafari(ua)) {
 			return unsupportedBrowserResponse()
 		}
-		return NextResponse.next()
+		return hardenNextRouteResponse(req, NextResponse.next())
 	}
 }
 
