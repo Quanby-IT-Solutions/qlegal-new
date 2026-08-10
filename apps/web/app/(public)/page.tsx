@@ -4,7 +4,8 @@ import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Availability } from "@/features/home/availability"
-import { Contact } from "@/features/home/contact"
+import { ChatbotWidget } from "@/features/home/chatbot/components/chatbot-widget"
+// import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { DemoVideo } from "@/features/home/demo-video"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
@@ -20,7 +21,7 @@ import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
 	// 57 chars with the "| Quanby Legal" template applied.
-
+	title: "24/7 Electronic Notarization Philippines",
 	// 154 chars — benefit + CTA, per the landing-page SEO target.
 	description:
 		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
@@ -75,9 +76,9 @@ export default async function Page() {
 				<CTA />
 				<FAQ />
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
-				<Contact />
 			</main>
 			<Footer />
+			<ChatbotWidget />
 		</div>
 	)
 }

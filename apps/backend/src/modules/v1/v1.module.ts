@@ -4,6 +4,7 @@ import { AdminModule } from "./admin/admin.module"
 import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
+import { ChatbotModule } from "./chatbot/chatbot.module"
 import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
 import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
@@ -67,6 +68,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		ContractAiModule,
 		// Contract Agent is temporarily disabled on the public branch.
 		// ContractCopilotModule,
+		ChatbotModule,
 		AdminModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
