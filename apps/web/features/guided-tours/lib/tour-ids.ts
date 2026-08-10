@@ -46,7 +46,6 @@ export const tourAnchors = {
 	enpTourApproveBtn: "tour-enp-mock-approve-btn",
 	enpTourSendQuoteBtn: "tour-enp-mock-send-quote-btn",
 	enpSendQuoteVisitTimes: "tour-enp-send-quote-visit-times",
-	enpSendQuoteSessionDetails: "tour-enp-send-quote-session-details",
 	enpSendQuoteDocumentsFees: "tour-enp-send-quote-documents-fees",
 	enpSendQuoteNotes: "tour-enp-send-quote-notes",
 	enpSendQuoteSubmit: "tour-enp-send-quote-submit",

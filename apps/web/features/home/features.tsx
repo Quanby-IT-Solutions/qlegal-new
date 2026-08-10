@@ -23,8 +23,7 @@ const solutions = [
 	{
 		icon: UserGroupIcon,
 		title: "In-person notarization",
-		description:
-			"Run an IEN session when the document or parties require a face-to-face act.",
+		description: "Run an IEN session when the document or parties require a face-to-face act.",
 	},
 	{
 		icon: UserCheck01Icon,

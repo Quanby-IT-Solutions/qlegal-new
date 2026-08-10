@@ -141,9 +141,7 @@ export function AppointmentMeetingContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
 	const applyClientNoShow = useApplyClientNoShowMutation()
-	const recordingsQ = useMeetingRecordingsQuery(
-		payload?.sessionRoomId ? appointmentId : undefined
-	)
+	const recordingsQ = useMeetingRecordingsQuery(payload?.sessionRoomId ? appointmentId : undefined)
 	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
 	const startSessionRecording = useStartSessionRecordingMutation()
 	const pauseMeeting = usePauseMeetingMutation()
@@ -1229,7 +1227,13 @@ export function AppointmentMeetingContent({
 										hiddenForEnp={isEnp}
 									/>
 								) : null}
-								<MeetingVideoStage />
+								<MeetingVideoStage
+									requireCamera={
+										apt !== undefined &&
+										apt.kind !== "commission_hearing" &&
+										apt.sessionMode !== "in_person"
+									}
+								/>
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
 								<Tabs

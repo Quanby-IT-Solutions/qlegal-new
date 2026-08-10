@@ -10,6 +10,7 @@ import {
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
 import type { SigningMode, UserProfile } from "@repo/contracts"
@@ -21,7 +22,8 @@ import { Label } from "@/core/components/ui/label"
 import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
+import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
@@ -134,9 +136,20 @@ export function PrincipalUploadDocumentForm({
 	onSubmitted,
 }: PrincipalUploadDocumentFormProps = {}) {
 	const router = useRouter()
+	const { currentTour, isNextStepVisible, closeNextStep } = useNextStep()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+
+	// Tour walks upload-form anchors that don't exist behind the KYC gate — dismiss
+	// it so the identity-verification dialog is the only overlay.
+	React.useEffect(() => {
+		if (kycVerified || !profile) return
+		if (currentTour !== BOOK_NOTARIZATION_TOUR || !isNextStepVisible) return
+
+		markTourCompleted(BOOK_NOTARIZATION_TOUR)
+		closeNextStep()
+	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
 	const [instrumentSelected, setInstrumentSelected] = React.useState("")
 	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")

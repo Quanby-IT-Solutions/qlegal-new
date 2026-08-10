@@ -41,12 +41,17 @@ import {
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
 import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
+import {
+	enpIdentitySeedFromClient,
+	syncEnpIdentityFromClientIfNeeded,
+} from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
@@ -312,6 +317,12 @@ export class AuthProfileService {
 
 		const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 		const now = new Date()
+		const [clientBeforeEnp] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
 
 		await db.transaction(async tx => {
 			const [sub] = await tx
@@ -332,6 +343,7 @@ export class AuthProfileService {
 				firstName,
 				middleName,
 				lastName,
+				...(identitySeed ?? {}),
 				createdAt: now,
 				updatedAt: now,
 			})
@@ -472,6 +484,7 @@ export class AuthProfileService {
 				.limit(1)
 		}
 		await reconcileStaleIdentityFailure(userId)
+		await syncEnpIdentityFromClientIfNeeded(userId)
 		if (enpRow) {
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
@@ -492,6 +505,7 @@ export class AuthProfileService {
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const lmsCertificationEnabled = isLmsCertificationPath()
+		const commissionApplicationsModuleEnabled = await isCommissionApplicationsModuleEnabled()
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -531,6 +545,7 @@ export class AuthProfileService {
 				directorySpecializations: (enpRow.directorySpecializations ??
 					[]) as UserProfileDto["directorySpecializations"],
 				lmsCertificationEnabled,
+				commissionApplicationsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
@@ -579,9 +594,10 @@ export class AuthProfileService {
 					? (enpRow?.homeStreet ?? null)
 					: (clientRow.homeStreet ?? null),
 				commissionArea: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
-				identityStatus: mapIdentityFromEnp(
-					enpInProgress && enpRow ? enpRow.identityStatus : clientRow.identityStatus
-				),
+				// Always surface the client workspace KYC while role is still `client`.
+				// ENP onboarding KYC lives on the ENP profile and is checked in onboarding,
+				// not via this badge / client booking gates.
+				identityStatus: mapIdentityFromEnp(clientRow.identityStatus),
 				certificateStatus:
 					enpInProgress && enpRow ? mapCertificateFromEnp(enpRow.certificateStatus) : "none",
 				onboardingStep,
@@ -593,6 +609,7 @@ export class AuthProfileService {
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
 				lmsCertificationEnabled,
+				commissionApplicationsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
@@ -644,6 +661,7 @@ export class AuthProfileService {
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
 			lmsCertificationEnabled,
+			commissionApplicationsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
 			governmentIdValidation: null,

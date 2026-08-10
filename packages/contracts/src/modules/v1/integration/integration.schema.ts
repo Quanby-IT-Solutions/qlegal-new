@@ -34,13 +34,18 @@ export const LmsTrainingCertificateSchema = z.discriminatedUnion("issued", [
 	z.object({ issued: z.literal(false) }),
 	z.object({
 		issued: z.literal(true),
-		certificateNumber: z.string(),
-		issuedAt: z.string(),
-		downloadUrl: z.string().url(),
+		certificateNumber: z.string().min(1),
+		issuedAt: z.string().min(1),
+		/**
+		 * Prefer absolute http(s) URLs. Relaxed from strict `.url()` — QLearn occasionally
+		 * returns relative or odd-but-usable values; strict output validation 500'd the
+		 * metadata route while the PDF download proxy still worked for the same user.
+		 */
+		downloadUrl: z.string().min(1),
 		/** Student portal — qLegal sanitizes broken `/crt_…` detail URLs to the list page. */
-		verifyUrl: z.string().url(),
+		verifyUrl: z.string().min(1),
 		/** Public QR/barcode verification from QLearn (`qrVerificationUrl` in certificates/query). */
-		publicVerifyUrl: z.string().url().optional(),
+		publicVerifyUrl: z.string().min(1).optional(),
 	}),
 ])
 

@@ -1,7 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { HelpCircleFreeIcons } from "@hugeicons/core-free-icons"
+import type { Route } from "next"
+import Link from "next/link"
+import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -10,224 +12,26 @@ import {
 	AccordionItem,
 	AccordionTrigger,
 } from "@/core/components/ui/accordion"
-import { Button } from "@/core/components/ui/button"
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipProvider,
-	TooltipTrigger,
-} from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
+import {
+	faqBlocksToPlainText,
+	faqCategories,
+	faqs,
+	type FaqBlock,
+	type FaqCategory,
+	type FaqEntry,
+} from "@/features/home/lib/faq-content"
+import { MotionEffect } from "@/features/home/ui/motion-effect"
 
-const categories = [
-	"General",
-	"Clients",
-	"ENP",
-	"Principal",
-	"Witnesses",
-	"ENB",
-	"Supreme Court",
-	"Security",
-	"Tools",
-] as const
+const faqsWithPlainText: Array<FaqEntry & { answer: string }> = faqs.map(faq => ({
+	...faq,
+	answer: faqBlocksToPlainText(faq.blocks),
+}))
 
-type FaqCategory = (typeof categories)[number]
-
-const faqs: {
-	category: FaqCategory
-	question: string
-	answer: string
-}[] = [
-	{
-		category: "General",
-		question: "What is QLegal used for?",
-		answer:
-			"QLegal supports electronic notarization workflows from client intake and document review to appointments, signing sessions, notarial registers, recordings, and final document access.",
-	},
-	{
-		category: "General",
-		question: "Who can use QLegal?",
-		answer:
-			"The platform is built for clients, principals, witnesses, Electronic Notaries Public, compliance reviewers, and administrators who need a structured notarization workspace.",
-	},
-	{
-		category: "General",
-		question: "Do I need an account to start?",
-		answer:
-			"Most workflows require an account so documents, bookings, messages, identity checks, and signed files stay tied to the right user and role.",
-	},
-	{
-		category: "General",
-		question: "Is creating an account free?",
-		answer:
-			"Yes. Creating a Quanby Legal account is free and needs no credit card, so you can explore the platform, upload documents, and get a quote before committing to anything.",
-	},
-	{
-		category: "General",
-		question: "How much does a notarization cost?",
-		answer:
-			"The account is free, but each notarial act carries a fee in Philippine pesos set by the Electronic Notary Public handling your document. Fees vary by notary and document type, and you will see the amount before you confirm or pay.",
-	},
-	{
-		category: "General",
-		question: "Is a document notarized through QLegal legally valid?",
-		answer:
-			"Quanby Legal is built around the Supreme Court's electronic notarization rules, and notarial acts are performed by commissioned Electronic Notaries Public. The notary remains responsible for the legal sufficiency of each act, and completed documents can be checked through the public verification pages.",
-	},
-	{
-		category: "Clients",
-		question: "How do clients start a notarization request?",
-		answer:
-			"Clients can find an ENP, upload documents for review, provide appointment details, complete identity checks when required, and follow the status of their request from their workspace.",
-	},
-	{
-		category: "Clients",
-		question: "Can clients upload documents before booking?",
-		answer:
-			"Yes. Clients can submit documents for review first, then continue to scheduling once the notary is ready to proceed.",
-	},
-	{
-		category: "Clients",
-		question: "Where do clients access completed documents?",
-		answer:
-			"Completed files are available from the client workspace after the signing and notarization workflow is finished.",
-	},
-	{
-		category: "ENP",
-		question: "What can an Electronic Notary Public manage in QLegal?",
-		answer:
-			"ENPs can review documents, manage appointments, run in-person or remote electronic notarization sessions, assign signers, record required evidence, and maintain notarial register entries.",
-	},
-	{
-		category: "ENP",
-		question: "Can ENPs handle both IEN and REN sessions?",
-		answer:
-			"Yes. QLegal supports in-person and remote electronic notarization paths with role-aware meeting, review, signing, and record workflows.",
-	},
-	{
-		category: "ENP",
-		question: "Can ENPs review documents before a session?",
-		answer:
-			"Yes. ENPs can review uploaded files, coordinate with the client, and move approved documents into the proper signing or appointment flow.",
-	},
-	{
-		category: "Principal",
-		question: "What does a principal do during a signing session?",
-		answer:
-			"The principal joins the session, verifies identity when prompted, reviews the document, signs assigned fields, and receives access to the completed notarized document after the workflow is finished.",
-	},
-	{
-		category: "Principal",
-		question: "Can a principal sign remotely?",
-		answer:
-			"Remote signing is supported when the notarization workflow allows it and the principal completes the required access, identity, and session steps.",
-	},
-	{
-		category: "Principal",
-		question: "What happens if a principal misses a required field?",
-		answer:
-			"The signing workflow tracks assigned fields so incomplete principal actions can be identified before the session is completed.",
-	},
-	{
-		category: "Witnesses",
-		question: "Can witnesses be included in a notarization workflow?",
-		answer:
-			"Yes. Witnesses can be assigned to documents, invited into the signing process, and tracked separately from the principal and ENP so each required participant completes the right action.",
-	},
-	{
-		category: "Witnesses",
-		question: "Do witnesses need separate signing fields?",
-		answer:
-			"Witness fields can be assigned separately so the system can distinguish witness signatures from principal and notary actions.",
-	},
-	{
-		category: "Witnesses",
-		question: "Can witnesses join the same session?",
-		answer:
-			"Witnesses can be included in the notarization flow and guided through the actions required for their role.",
-	},
-	{
-		category: "ENB",
-		question: "What is the Electronic Notarial Book used for?",
-		answer:
-			"The ENB keeps notarization records organized with document details, participant activity, evidence, signing status, and register entries that authorized users can inspect later.",
-	},
-	{
-		category: "ENB",
-		question: "Who can inspect ENB records?",
-		answer:
-			"Access is role-aware. ENPs and authorized compliance users can review the records they are permitted to inspect.",
-	},
-	{
-		category: "ENB",
-		question: "Does the ENB connect to appointments?",
-		answer:
-			"Yes. ENB records can be associated with notarization sessions, documents, participants, and register details from the workflow.",
-	},
-	{
-		category: "Supreme Court",
-		question: "Is the platform designed around Supreme Court eNotary rules?",
-		answer:
-			"Yes. The landing workflows are structured around Philippine electronic notarization requirements, including official roles, session evidence, document handling, and compliance records.",
-	},
-	{
-		category: "Supreme Court",
-		question: "Does QLegal replace legal judgment?",
-		answer:
-			"No. QLegal organizes the workflow and records, while notaries and authorized users remain responsible for legal review and compliance decisions.",
-	},
-	{
-		category: "Supreme Court",
-		question: "Can commission information be verified?",
-		answer:
-			"Public verification pages can expose supported commission or document verification details without requiring access to internal dashboards.",
-	},
-	{
-		category: "Security",
-		question: "How does QLegal protect notarization evidence?",
-		answer:
-			"The system centralizes authenticated access, role-aware workspaces, document-level signing, recordings, registry records, and audit history so notarization activity can be reviewed consistently.",
-	},
-	{
-		category: "Security",
-		question: "Are users separated by role?",
-		answer:
-			"Yes. Client, principal, witness, ENP, administrator, and compliance workflows are separated so users only see the workspaces and actions relevant to them.",
-	},
-	{
-		category: "Security",
-		question: "Is session evidence retained?",
-		answer:
-			"The platform is designed to keep notarization evidence such as records, signing activity, and recordings available for authorized review.",
-	},
-	{
-		category: "Tools",
-		question: "Which tools are available inside the platform?",
-		answer:
-			"QLegal includes document review, appointment booking, QuickSign, electronic signatures and seals, notarial registers, verification pages, messaging, recordings, and compliance dashboards.",
-	},
-	{
-		category: "Tools",
-		question: "Can users verify completed documents?",
-		answer:
-			"Yes. Public verification pages allow users to check notarized documents or ENP commission information without entering an internal dashboard.",
-	},
-	{
-		category: "Tools",
-		question: "What is QuickSign for?",
-		answer:
-			"QuickSign helps ENPs and participants move approved documents through signer assignment, field placement, signing, and completion.",
-	},
-]
-
-/**
- * FAQPage structured data covering every question — not just the visible category.
- * Emitted during SSR so crawlers get all answers regardless of which tab is active.
- */
 const faqJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "FAQPage",
-	"mainEntity": faqs.map(faq => ({
+	"mainEntity": faqsWithPlainText.map(faq => ({
 		"@type": "Question",
 		"name": faq.question,
 		"acceptedAnswer": {
@@ -237,108 +41,291 @@ const faqJsonLd = {
 	})),
 }
 
-export function FAQ() {
-	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("General")
+function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
+	return (
+		<div className="space-y-3">
+			{blocks.map((block, index) => {
+				const key = `${block.type}-${index}`
+				switch (block.type) {
+					case "h":
+						return (
+							<p
+								key={key}
+								className="text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0"
+							>
+								{block.text}
+							</p>
+						)
+					case "p":
+						return (
+							<p key={key} className="text-justify">
+								{block.text}
+							</p>
+						)
+					case "note":
+						return (
+							<p
+								key={key}
+								className="border-border/70 bg-muted/40 text-foreground/90 rounded-lg border px-3 py-2 text-sm leading-relaxed"
+							>
+								{block.text}
+							</p>
+						)
+					case "ul":
+						return (
+							<ul key={key} className="list-disc space-y-1.5 pl-5 text-justify">
+								{block.items.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ul>
+						)
+					case "ol":
+						return (
+							<ol key={key} className="list-decimal space-y-1.5 pl-5 text-justify">
+								{block.items.map(item => (
+									<li key={item}>{item}</li>
+								))}
+							</ol>
+						)
+					case "table":
+						return (
+							<div key={key} className="border-border/70 overflow-x-auto rounded-lg border">
+								<table className="w-full min-w-[20rem] text-left text-sm">
+									<thead className="bg-muted/50">
+										<tr>
+											{block.headers.map(header => (
+												<th
+													key={header}
+													className="text-foreground border-border/60 border-b px-3 py-2 font-semibold"
+												>
+													{header}
+												</th>
+											))}
+										</tr>
+									</thead>
+									<tbody>
+										{block.rows.map(row => (
+											<tr key={row.join("|")} className="border-border/50 border-b last:border-0">
+												{row.map((cell, cellIndex) => (
+													<td
+														key={`${row[0]}-${cellIndex}`}
+														className="text-muted-foreground px-3 py-2 align-top"
+													>
+														{cell}
+													</td>
+												))}
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						)
+				}
+			})}
+		</div>
+	)
+}
 
-	const firstQuestion = React.useMemo(
-		() => faqs.find(faq => faq.category === activeCategory)?.question ?? "",
-		[activeCategory]
+export function FAQ() {
+	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Enrollment")
+	const [query, setQuery] = React.useState("")
+
+	const normalizedQuery = query.trim().toLowerCase()
+	const isSearching = normalizedQuery.length > 0
+
+	const matchedFaqs = React.useMemo(() => {
+		if (!isSearching) return faqsWithPlainText
+		return faqsWithPlainText.filter(
+			faq =>
+				faq.question.toLowerCase().includes(normalizedQuery) ||
+				faq.answer.toLowerCase().includes(normalizedQuery) ||
+				faq.category.toLowerCase().includes(normalizedQuery)
+		)
+	}, [isSearching, normalizedQuery])
+
+	const visibleFaqs = React.useMemo(() => {
+		if (isSearching) return matchedFaqs
+		return faqsWithPlainText.filter(faq => faq.category === activeCategory)
+	}, [activeCategory, isSearching, matchedFaqs])
+
+	const firstQuestion = visibleFaqs[0]?.question ?? ""
+	const visibleQuestions = React.useMemo(
+		() => new Set(visibleFaqs.map(faq => faq.question)),
+		[visibleFaqs]
 	)
 
 	return (
-		<section id="faqs" className="relative overflow-hidden py-12 lg:py-16">
+		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
 			<script
 				type="application/ld+json"
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
 			/>
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
-			<div className="relative z-10 mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[0.65fr_1fr] lg:gap-12 lg:px-8">
-				<div className="lg:sticky lg:top-28 lg:self-start">
-					<p className="text-primary bg-primary/10 mb-3 inline-flex rounded-md px-3 py-1 text-xs font-bold tracking-wide uppercase">
-						FAQs
-					</p>
-					<h2 className="max-w-xl text-4xl leading-tight font-bold tracking-tight sm:text-5xl lg:text-6xl">
-						Electronic notarization FAQs
-					</h2>
-					<p className="text-muted-foreground mt-4 max-w-lg text-base leading-relaxed">
-						Filter by role or workflow area to quickly find the answers that match how you use
-						QLegal.
-					</p>
 
-					<TooltipProvider delay={200}>
-						<div className="mt-5 flex flex-wrap gap-2" aria-label="FAQ categories">
-							{categories.map(category => (
-								<Tooltip key={category}>
-									<TooltipTrigger
-										render={
-											<Button
-												type="button"
-												variant={activeCategory === category ? "default" : "outline"}
-												size="sm"
-												aria-pressed={activeCategory === category}
-												onClick={() => setActiveCategory(category)}
-												className={cn(
-													"rounded-full px-4",
-													activeCategory !== category && "bg-background/70 backdrop-blur"
-												)}
-											>
-												{category}
-											</Button>
-										}
-									/>
-									<TooltipContent>Show {category} answers</TooltipContent>
-								</Tooltip>
-							))}
-							<Tooltip>
-								<TooltipTrigger
-									render={
-										<button
-											type="button"
-											className="text-muted-foreground hover:text-foreground inline-flex size-8 items-center justify-center rounded-full border"
-											aria-label="How FAQ filters work"
-										>
-											<HugeiconsIcon
-												icon={HelpCircleFreeIcons}
-												className="size-4"
-												strokeWidth={2}
-											/>
-										</button>
-									}
-								/>
-								<TooltipContent className="max-w-[14rem] text-left">
-									Click a category to switch the questions.
-								</TooltipContent>
-							</Tooltip>
-						</div>
-					</TooltipProvider>
+			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
+
+			<div className="relative z-10 mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 24 }}
+					transition={{ duration: 0.5 }}
+					className="mx-auto mb-8 max-w-2xl text-center"
+				>
+					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">FAQs</p>
+					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
+						Applicant-ENP enrollment questions
+					</h2>
+					<p className="text-muted-foreground mt-4 text-base leading-relaxed lg:text-lg">
+						Enrollment, fees, account features, commissioning, and QLegal policies for lawyers
+						applying as Electronic Notaries Public.
+					</p>
+				</MotionEffect>
+
+				<MotionEffect
+					inView
+					fade
+					slide={{ direction: "up", offset: 18 }}
+					delay={0.04}
+					transition={{ duration: 0.45 }}
+				>
+					<label className="relative block">
+						<span className="sr-only">Search FAQs</span>
+						<HugeiconsIcon
+							icon={Search01Icon}
+							strokeWidth={1.75}
+							className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2"
+							aria-hidden
+						/>
+						<input
+							type="search"
+							value={query}
+							onChange={event => setQuery(event.target.value)}
+							placeholder="Search questions…"
+							className="border-border/80 bg-background/80 text-foreground placeholder:text-muted-foreground/70 focus-visible:border-primary/40 focus-visible:ring-primary/20 h-11 w-full rounded-xl border pr-4 pl-10 text-sm outline-none focus-visible:ring-2"
+						/>
+					</label>
+				</MotionEffect>
+
+				{!isSearching ? (
+					<div
+						className="border-border/60 mt-8 flex justify-center gap-1 overflow-x-auto border-b pb-px [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						role="tablist"
+						aria-label="FAQ categories"
+					>
+						{faqCategories.map(category => {
+							const isActive = activeCategory === category
+							return (
+								<button
+									key={category}
+									type="button"
+									role="tab"
+									aria-selected={isActive}
+									aria-controls="faq-panel"
+									onClick={() => setActiveCategory(category)}
+									className={cn(
+										"shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium tracking-tight transition-colors",
+										isActive
+											? "border-primary text-foreground"
+											: "text-muted-foreground hover:text-foreground border-transparent"
+									)}
+								>
+									{category}
+								</button>
+							)
+						})}
+					</div>
+				) : (
+					<p className="text-muted-foreground mt-8 text-center text-sm">
+						{matchedFaqs.length === 0
+							? "No matching questions."
+							: `${matchedFaqs.length} ${matchedFaqs.length === 1 ? "result" : "results"}`}
+					</p>
+				)}
+
+				<div
+					id="faq-panel"
+					role="tabpanel"
+					aria-label={isSearching ? "Search results" : `${activeCategory} questions`}
+					className="mt-2"
+				>
+					<Accordion
+						key={isSearching ? `search:${normalizedQuery}` : activeCategory}
+						defaultValue={firstQuestion ? [firstQuestion] : []}
+						hiddenUntilFound
+						className="divide-border/60 divide-y"
+					>
+						{faqsWithPlainText.map(faq => {
+							const isVisible = visibleQuestions.has(faq.question)
+							return (
+								<AccordionItem
+									key={faq.question}
+									value={faq.question}
+									className={cn("border-0", !isVisible && "hidden")}
+								>
+									<AccordionTrigger className="hover:text-primary gap-4 py-5 text-left text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
+										{faq.question}
+									</AccordionTrigger>
+									<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed sm:pr-10">
+										{isSearching ? (
+											<p className="text-primary/80 mb-2 text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
+												{faq.category}
+											</p>
+										) : null}
+										<FaqBlocks blocks={faq.blocks} />
+									</AccordionContent>
+								</AccordionItem>
+							)
+						})}
+					</Accordion>
 				</div>
 
-				{/* Every question stays mounted; non-active categories are hidden with CSS so the
-				    answers remain in the DOM and crawlable. */}
-				<Accordion
-					key={activeCategory}
-					defaultValue={[firstQuestion]}
-					hiddenUntilFound
-					className="gap-3"
-				>
-					{faqs.map(faq => (
-						<AccordionItem
-							key={faq.question}
-							value={faq.question}
-							className={cn(
-								"bg-muted/40 hover:bg-muted/60 rounded-lg border px-5 shadow-sm transition-colors not-last:border-b-0 sm:px-7",
-								faq.category !== activeCategory && "hidden"
-							)}
+				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
+					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+						<div>
+							<p className="text-foreground text-sm font-semibold tracking-tight">
+								Still have questions?
+							</p>
+							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+								Request the enrollment agreement, fee schedule, or talk with our team.
+							</p>
+						</div>
+						<div className="flex flex-wrap items-center gap-4">
+							<a
+								href="mailto:inquiries@quanbyit.com"
+								className="text-primary inline-flex items-center gap-1.5 text-sm font-semibold hover:opacity-90"
+							>
+								inquiries@quanbyit.com
+								<HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={2} className="size-4" />
+							</a>
+							<Link
+								href={"/talk-to-sales" as Route}
+								className="text-muted-foreground hover:text-foreground text-sm font-medium transition-colors"
+							>
+								Talk to Sales
+							</Link>
+						</div>
+					</div>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Source:{" "}
+						<a
+							href="https://sc.judiciary.gov.ph/enotary-services/faqs/"
+							target="_blank"
+							rel="noopener noreferrer"
+							className="text-primary underline underline-offset-2"
 						>
-							<AccordionTrigger className="min-h-16 gap-4 py-4 text-base font-bold hover:no-underline sm:text-lg">
-								{faq.question}
-							</AccordionTrigger>
-							<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed ease-out data-closed:duration-350 data-open:duration-500 sm:pr-10">
-								<p>{faq.answer}</p>
-							</AccordionContent>
-						</AccordionItem>
-					))}
-				</Accordion>
+							Supreme Court PH — eNotary FAQs
+						</a>{" "}
+						·{" "}
+						<a
+							href="https://sc.judiciary.gov.ph/10869/"
+							target="_blank"
+							rel="noopener noreferrer"
+							className="text-primary underline underline-offset-2"
+						>
+							A.M. No. 24-10-14-SC
+						</a>
+					</p>
+				</div>
 			</div>
 		</section>
 	)

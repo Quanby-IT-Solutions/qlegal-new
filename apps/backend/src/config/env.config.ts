@@ -66,6 +66,11 @@ export const env = createEnv({
 		 */
 		S3_BUCKET_NAME: z.string().optional(),
 		/**
+		 * Object key for the landing-page product demo MP4 inside `S3_BUCKET_NAME`
+		 * (not under a logical bucket prefix). Served via a short-lived signed URL.
+		 */
+		HOME_DEMO_VIDEO_S3_KEY: z.string().min(1).default("assets/Qlegal Onboarding.mp4"),
+		/**
 		 * Optional override for the local disk file-storage root directory used in dev
 		 * when no S3 credentials are configured. Defaults to `<backend cwd>/.local-storage`.
 		 */

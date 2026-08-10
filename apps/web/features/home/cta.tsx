@@ -2,54 +2,59 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import { Briefcase01Icon, CheckmarkCircle02Icon, UserAdd01Icon } from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
+const businessCtas = [
+	{ label: "Join Quanby Legal for Business", href: "/register/business" as Route, primary: true },
+	{ label: "Talk to Sales", href: "/talk-to-sales" as Route, primary: false },
+	{ label: "Book an Enterprise Demo", href: "/talk-to-sales" as Route, primary: false },
+] as const
+
 const plans = [
 	{
-		icon: UserAdd01Icon,
-		title: "Free account",
-		priceLabel: "Free forever",
-		badge: "Best for getting started",
-		description: "Create an account at no cost and start using core notarization workflows.",
+		name: "Individual",
+		price: "Free",
+		priceNote: "Forever · no credit card",
+		tagline: "Great for getting started",
 		features: [
-			"Book notarization appointments",
+			"Online notarization",
 			"Upload and review documents",
-			"Access client workspace tools",
-			"No credit card to sign up",
+			"Client workspace tools",
+			"Supreme Court–aligned workflows",
+			"Personalized Templates",
 		],
-		href: "/register",
-		label: "Create free account",
+		href: "/register" as Route,
+		cta: "Create free account",
 		featured: true,
+		ctas: null,
 	},
 	{
-		icon: Briefcase01Icon,
-		title: "Enterprise subscription",
-		priceLabel: "Custom pricing",
-		badge: "For firms & teams",
-		description: "Volume workflows, dedicated support, and tailored onboarding for organizations.",
+		name: "Business",
+		price: "Custom",
+		priceNote: "For Firms, ENPs and Government Enterprises",
+		tagline: "Built for teams that scale",
 		features: [
 			"Team workspaces and admin controls",
 			"Higher volume notarization capacity",
 			"Priority support and onboarding",
 			"Partnership and integration options",
+			"Customization and white labeling",
 		],
-		href: "/#contact",
-		label: "Contact sales",
+		href: null,
+		cta: null,
 		featured: false,
+		ctas: businessCtas,
 	},
-]
+] as const
 
 export function CTA() {
 	return (
 		<section id="get-started" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="from-primary/10 via-background absolute inset-0 bg-linear-to-br to-pink-500/10" />
-			<div className="pointer-events-none absolute -top-24 left-1/2 size-80 -translate-x-1/2 rounded-full bg-[rgb(91,26,128)]/10 blur-3xl" />
-			<div className="pointer-events-none absolute right-0 bottom-0 size-72 rounded-full bg-[rgb(233,30,140)]/10 blur-3xl" />
+			<div className="via-background absolute inset-0 bg-linear-to-br from-[rgb(91,26,128)]/6 to-[rgb(233,30,140)]/6" />
 
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
@@ -57,101 +62,125 @@ export function CTA() {
 					fade
 					slide={{ direction: "up", offset: 24 }}
 					transition={{ duration: 0.5 }}
-					className="mx-auto mb-10 max-w-3xl"
+					className="mx-auto mb-12 max-w-3xl text-center"
 				>
-					<div className="text-center">
-						<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-							Pricing
-						</p>
-						<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-							Start free. Scale when you need to.
-						</h2>
-						<p className="text-muted-foreground mt-4 text-lg">
-							Create an account at no cost, then notarize with Supreme Court–aligned workflows.
-						</p>
-						{/* Stated up front: the account is free, the notarial act is not. Notaries set
-						    their own fee per document, so no single price can be quoted here. */}
-						<p className="text-muted-foreground/90 border-primary/30 mx-auto mt-5 max-w-xl border-l-2 pl-4 text-left text-sm leading-relaxed">
-							Creating an account is free. Each notarization carries a fee in pesos, set by the
-							Electronic Notary Public handling your document — you&apos;ll see it before you
-							confirm anything.
-						</p>
-					</div>
+					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">Pricing</p>
+					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
+						Start Free. Scale When You Need To.
+					</h2>
+					<p className="text-muted-foreground mt-4 text-lg">
+						Create an account at no cost, then notarize with Supreme Court–aligned workflows.
+					</p>
+					<p className="text-muted-foreground mx-auto mt-5 max-w-xl text-sm leading-relaxed">
+						Creating an account is free. Each notarization carries a fee in pesos, set by the
+						Electronic Notary Public handling your document — you&apos;ll see it before you confirm
+						anything.
+					</p>
 				</MotionEffect>
 
-				<div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-2">
+				<div className="mx-auto grid max-w-4xl items-stretch gap-5 md:grid-cols-2">
 					{plans.map((plan, index) => (
 						<MotionEffect
-							key={plan.title}
+							key={plan.name}
 							inView
 							fade
 							slide={{ direction: "up", offset: 20 }}
 							delay={index * 0.06}
 							transition={{ duration: 0.45 }}
 							className={cn(
-								"group relative flex flex-col overflow-hidden rounded-2xl border p-7 shadow-sm backdrop-blur transition-all duration-300",
-								"hover:border-primary/40 hover:shadow-[0_20px_50px_-28px_rgba(91,26,128,0.55)]",
+								"relative flex h-full flex-col rounded-2xl border p-7 sm:p-8",
 								plan.featured
-									? "border-primary/35 from-primary/8 via-background to-accent/10 bg-linear-to-br"
-									: "bg-background/85 border-border"
+									? "border-primary/40 bg-background shadow-[0_0_0_1px_rgba(91,26,128,0.08),0_24px_50px_-28px_rgba(91,26,128,0.35)]"
+									: "border-border bg-muted/40"
 							)}
 						>
 							{plan.featured ? (
-								<div className="from-primary absolute inset-x-0 top-0 h-1 bg-linear-to-r to-[rgb(233,30,140)]" />
+								<span className="bg-primary absolute -top-3 left-7 rounded-full px-3 py-1 text-[0.7rem] font-semibold tracking-wide text-white uppercase">
+									Most popular
+								</span>
 							) : null}
 
-							<div className="flex items-start justify-between gap-3">
-								<div
-									className={cn(
-										"mb-5 flex size-12 items-center justify-center rounded-xl",
-										plan.featured
-											? "from-primary to-accent shadow-primary/25 bg-linear-to-br text-white shadow-md"
-											: "bg-primary/10 text-primary"
-									)}
-								>
-									<HugeiconsIcon icon={plan.icon} strokeWidth={2} className="size-6" />
-								</div>
-								<span
-									className={cn(
-										"rounded-full px-3 py-1 text-[0.7rem] font-semibold tracking-wide uppercase",
-										plan.featured ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"
-									)}
-								>
-									{plan.badge}
-								</span>
+							<p className="text-muted-foreground text-sm font-medium">{plan.name}</p>
+
+							<div className="mt-5">
+								<p className="text-foreground text-5xl font-bold tracking-tight">{plan.price}</p>
+								<p className="text-muted-foreground mt-2 min-h-10 text-sm">{plan.priceNote}</p>
 							</div>
 
-							<h3 className="text-2xl font-semibold tracking-tight">{plan.title}</h3>
-							<p className="text-primary mt-2 text-sm font-semibold">{plan.priceLabel}</p>
-							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-								{plan.description}
-							</p>
+							<p className="text-foreground mt-6 text-sm font-semibold">{plan.tagline}</p>
 
-							<ul className="mt-6 space-y-3">
+							<ul className="mt-5 flex-1 space-y-3">
 								{plan.features.map(feature => (
 									<li key={feature} className="flex items-start gap-2.5 text-sm">
-										<HugeiconsIcon
-											icon={CheckmarkCircle02Icon}
-											strokeWidth={2}
-											className="text-primary mt-0.5 size-4 shrink-0"
-										/>
-										<span className="text-foreground/90 leading-snug">{feature}</span>
+										<span className="bg-primary/10 text-primary mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full">
+											<HugeiconsIcon
+												icon={CheckmarkCircle02Icon}
+												strokeWidth={2}
+												className="size-3.5"
+												aria-hidden
+											/>
+										</span>
+										<span className="text-muted-foreground leading-snug">{feature}</span>
 									</li>
 								))}
 							</ul>
 
-							<Link
-								href={plan.href as Route}
-								className={cn(
-									buttonVariants({
-										variant: plan.featured ? "default" : "outline",
-										size: "lg",
-									}),
-									"mt-8 w-full"
+							<div className="border-border/70 mt-6 space-y-2.5 border-t pt-5">
+								{plan.ctas ? (
+									<>
+										{plan.ctas[0].href.startsWith("/#") ? (
+											<a
+												href={plan.ctas[0].href}
+												className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
+											>
+												{plan.ctas[0].label}
+											</a>
+										) : (
+											<Link
+												href={plan.ctas[0].href as Route}
+												className="bg-foreground text-background inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90"
+											>
+												{plan.ctas[0].label}
+											</Link>
+										)}
+										<div className="flex gap-2">
+											{plan.ctas.slice(1).map(cta => {
+												const className =
+													"border-border/80 bg-background text-foreground hover:bg-muted/60 inline-flex h-8 flex-1 items-center justify-center rounded-lg border px-2.5 text-center text-[0.7rem] font-medium transition-colors"
+
+												return cta.href.startsWith("/#") ? (
+													<a key={cta.label} href={cta.href} className={className}>
+														{cta.label}
+													</a>
+												) : (
+													<Link key={cta.label} href={cta.href as Route} className={className}>
+														{cta.label}
+													</Link>
+												)
+											})}
+										</div>
+									</>
+								) : (
+									<>
+										<Link
+											href={plan.href}
+											className={cn(
+												"inline-flex h-9 w-full items-center justify-center rounded-lg px-3 text-center text-xs font-semibold transition-opacity hover:opacity-90",
+												plan.featured
+													? "bg-primary text-primary-foreground"
+													: "bg-foreground text-background"
+											)}
+										>
+											{plan.cta}
+										</Link>
+										{/* Keep primary CTA tops aligned with the Business card’s two-row actions. */}
+										<div className="invisible flex h-8 gap-2" aria-hidden>
+											<span className="flex-1" />
+											<span className="flex-1" />
+										</div>
+									</>
 								)}
-							>
-								{plan.label}
-							</Link>
+							</div>
 						</MotionEffect>
 					))}
 				</div>

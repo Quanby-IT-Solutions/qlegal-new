@@ -82,7 +82,7 @@ export default async function OpengraphImage() {
 					anywhere in the Philippines
 				</div>
 				<div style={{ display: "flex", marginTop: 28, fontSize: 30, color: "#52525b" }}>
-					Supreme Court–aligned workflows · DICT National PKI
+					Supreme Court–Aligned workflows · DICT National PKI
 				</div>
 			</div>
 

@@ -82,6 +82,7 @@ export class LmsCertificateDownloadController {
 	}
 
 	@Get("admin/:userId/download")
+	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(RoleGuard)
 	@Roles("admin", "super_admin")
 	async downloadCertificateForAdmin(

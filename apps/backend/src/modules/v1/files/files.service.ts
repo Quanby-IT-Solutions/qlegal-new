@@ -19,6 +19,7 @@ import {
 	documentReviewRequests,
 	enpCommissionApplicationDocuments,
 	enpCommissionApplications,
+	enpCommissions,
 	enpProfiles,
 	fileObjects,
 	subOrgs,
@@ -27,6 +28,7 @@ import {
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
@@ -95,10 +97,7 @@ function parsePurpose(v: unknown): QlegalFilePurpose {
 	return v as QlegalFilePurpose
 }
 
-function shouldForceVideoMp4(row: {
-	purpose: string | null
-	mime: string | null
-}): boolean {
+function shouldForceVideoMp4(row: { purpose: string | null; mime: string | null }): boolean {
 	if (row.purpose === "session_recording") return true
 	const mime = typeof row.mime === "string" ? row.mime.trim().toLowerCase() : ""
 	return mime.startsWith("video/")
@@ -127,6 +126,12 @@ export class FilesService {
 	}): Promise<{ fileObjectId: string }> {
 		const bucket = parseBucket(args.rawBucket)
 		const purpose = parsePurpose(args.rawPurpose)
+
+		if (purpose === "commission_application" || purpose === "commission_opposition") {
+			if (!(await isCommissionApplicationsModuleEnabled())) {
+				throw new BadRequestException("The Commission Applications module is currently disabled.")
+			}
+		}
 
 		if (
 			args.bodySubOrgId !== undefined &&
@@ -395,6 +400,9 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ applicationId: string; fileObjectId: string }> {
+		if (!(await isCommissionApplicationsModuleEnabled())) {
+			throw new BadRequestException("The Commission Applications module is currently disabled.")
+		}
 		const [hearing] = await db
 			.select({
 				applicationId: commissionHearingRooms.applicationId,
@@ -462,6 +470,25 @@ export class FilesService {
 		}
 		if (row.ownerUserId === ctx.userId) {
 			return row
+		}
+
+		if (ctx.role === "admin" || ctx.role === "super_admin") {
+			const [enpCert] = await db
+				.select({ userId: enpProfiles.userId })
+				.from(enpProfiles)
+				.where(eq(enpProfiles.certificateFileObjectId, fileId))
+				.limit(1)
+			if (enpCert) {
+				return row
+			}
+			const [commissionCert] = await db
+				.select({ id: enpCommissions.id })
+				.from(enpCommissions)
+				.where(eq(enpCommissions.certificateFileObjectId, fileId))
+				.limit(1)
+			if (commissionCert) {
+				return row
+			}
 		}
 
 		const [appointment] = await db

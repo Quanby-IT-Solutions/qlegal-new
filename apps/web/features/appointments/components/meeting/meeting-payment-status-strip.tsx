@@ -3,7 +3,10 @@
 import type { MeetingPaymentStatus } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
-import { formatTokensLabel, tokensRequiredFromPhp } from "@/features/tokens/lib/token-display"
+
+function formatPhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
+}
 
 export function MeetingPaymentStatusStrip({
 	paymentStatus,
@@ -17,18 +20,14 @@ export function MeetingPaymentStatusStrip({
 	if (!paymentStatus.required || paymentStatus.totalFeePhp <= 0) return null
 
 	const paid = paymentStatus.paid
-	const tokenPaid =
+	const creditPaid =
 		(paymentStatus.tokenCreditAppliedTokens ?? 0) > 0 ||
 		(paymentStatus.tokenCreditAppliedPhp ?? 0) > 0
 	const amountDuePhp =
 		typeof paymentStatus.amountDuePhp === "number"
 			? paymentStatus.amountDuePhp
 			: paymentStatus.totalFeePhp
-	const tokensDue = tokensRequiredFromPhp(amountDuePhp)
-	const tokensApplied =
-		paymentStatus.tokenCreditAppliedTokens && paymentStatus.tokenCreditAppliedTokens > 0
-			? paymentStatus.tokenCreditAppliedTokens
-			: tokensRequiredFromPhp(paymentStatus.tokenCreditAppliedPhp ?? 0)
+	const creditAppliedPhp = Math.max(0, Math.floor(paymentStatus.tokenCreditAppliedPhp ?? 0))
 
 	return (
 		<div
@@ -45,18 +44,16 @@ export function MeetingPaymentStatusStrip({
 			{paid ? (
 				<p className="font-medium">
 					{role === "enp" ? (
-						tokenPaid ? (
+						creditPaid ? (
 							<>
-								Client payment received ({formatTokensLabel(tokensApplied)} applied). You can end
+								Client payment received ({formatPhp(creditAppliedPhp)} credit applied). You can end
 								the session when ready.
 							</>
 						) : (
-							<>
-								Client payment received. You can end the session when ready.
-							</>
+							<>Client payment received. You can end the session when ready.</>
 						)
-					) : tokenPaid ? (
-						<>Payment complete ({formatTokensLabel(tokensApplied)} applied).</>
+					) : creditPaid ? (
+						<>Payment complete ({formatPhp(creditAppliedPhp)} credit applied).</>
 					) : (
 						<>Payment complete.</>
 					)}
@@ -65,12 +62,12 @@ export function MeetingPaymentStatusStrip({
 				<p>
 					<span className="font-medium">Awaiting client payment</span>
 					{" — "}
-					{formatTokensLabel(tokensDue)} due (Payment tab on the client&apos;s screen).
+					{formatPhp(amountDuePhp)} due (Payment tab on the client&apos;s screen).
 				</p>
 			) : (
 				<p>
-					<span className="font-medium">Payment required:</span> {formatTokensLabel(tokensDue)}.
-					Open the Payment tab to pay with tokens.
+					<span className="font-medium">Payment required:</span> {formatPhp(amountDuePhp)}. Open the
+					Payment tab to pay online.
 				</p>
 			)}
 		</div>

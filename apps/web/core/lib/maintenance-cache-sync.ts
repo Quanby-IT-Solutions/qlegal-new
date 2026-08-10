@@ -3,6 +3,7 @@
 import { useEffect } from "react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 
+import { canUseBroadcastChannel } from "@/core/lib/browser-capabilities"
 import { orpc } from "@/services/orpc/client"
 
 const MAINTENANCE_CACHE_CHANNEL = "qlegal-maintenance-cache"
@@ -24,8 +25,12 @@ export async function invalidateMaintenanceCacheQueries(queryClient: QueryClient
 }
 
 export function broadcastMaintenanceCacheInvalidation() {
-	if (typeof window === "undefined") return
-	new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL).postMessage({ type: "invalidated" })
+	if (!canUseBroadcastChannel()) return
+	try {
+		new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL).postMessage({ type: "invalidated" })
+	} catch {
+		// Cross-tab sync is best-effort; never break the app for it.
+	}
 }
 
 /** Invalidate in this tab and notify other open tabs (e.g. user dashboard). */
@@ -38,8 +43,15 @@ export function MaintenanceCacheSyncListener() {
 	const queryClient = useQueryClient()
 
 	useEffect(() => {
-		if (typeof window === "undefined") return
-		const channel = new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL)
+		if (!canUseBroadcastChannel()) return
+
+		let channel: BroadcastChannel
+		try {
+			channel = new BroadcastChannel(MAINTENANCE_CACHE_CHANNEL)
+		} catch {
+			return
+		}
+
 		channel.onmessage = () => {
 			void invalidateMaintenanceCacheQueries(queryClient)
 		}

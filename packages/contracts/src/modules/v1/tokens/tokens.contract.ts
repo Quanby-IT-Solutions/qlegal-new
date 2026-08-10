@@ -11,10 +11,10 @@ import {
 	TokenBalanceSchema,
 	TokenListLedgerInputSchema,
 	TokenListLedgerResultSchema,
-	TokenRemoveFromQuoteInputSchema,
-	TokenRemoveFromQuoteResultSchema,
 	TokenPaymentBrandsSchema,
 	TokenPurchaseStatusSchema,
+	TokenRemoveFromQuoteInputSchema,
+	TokenRemoveFromQuoteResultSchema,
 } from "./tokens.schema.js"
 
 export const tokensContract = {

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next"
 import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
+import { LegacyBrowserBanner } from "@/core/components/legacy-browser-banner"
 import { Toaster } from "@/core/components/ui/sonner"
 import { ThemeProvider } from "@/core/context/theme-provider"
 import { AuthProvider } from "@/services/better-auth/context/auth-provider"
@@ -66,15 +67,16 @@ export default function RootLayout({
 	children: React.ReactNode
 }>) {
 	return (
-		<html lang="en" className={figtree.variable} suppressHydrationWarning>
+		<html lang="en" className={`${figtree.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
 			>
 				<AuthProvider>
 					<QueryProvider>
 						<NavigationLayoutProvider>
-							<ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+							<ThemeProvider attribute="class" defaultTheme="light" enableSystem>
 								<BreakpointIndicator />
+								<LegacyBrowserBanner />
 								{children}
 								<Toaster richColors closeButton />
 							</ThemeProvider>

@@ -54,8 +54,8 @@ export function Compliance() {
 						Notarizations that hold up to scrutiny
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						Identity, live sessions, sealed documents, and registry-ready records — in one
-						Supreme Court–aligned electronic notarization workflow.
+						Identity, live sessions, sealed documents, and registry-ready records — in one Supreme
+						Court–aligned electronic notarization workflow.
 					</p>
 				</MotionEffect>
 

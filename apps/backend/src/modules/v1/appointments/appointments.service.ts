@@ -23,6 +23,7 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
+	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
 	type Appointment,
 	type AppointmentAttachment,
@@ -46,7 +47,6 @@ import {
 	type NotaryDirectoryEntry,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
-	TOKEN_PHP_PER_TOKEN,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -3724,21 +3724,16 @@ export class AppointmentsService {
 					.limit(1)
 				const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 				return wrap(
-					this.shapeMeetingPaymentStatus(
-						appointmentId,
-						breakdown,
-						succeeded,
-						{
-							...this.meetingPaymentShapeContext(
-								fresh ?? row,
-								tokenCreditAppliedPhp,
-								tokenCreditAppliedTokens,
-								outstandingAfter
-							),
-							reusableTokenCreditPhp: reusableCredit.availablePhp,
-							reusableTokenCreditTokens: reusableCredit.availableTokens,
-						}
-					)
+					this.shapeMeetingPaymentStatus(appointmentId, breakdown, succeeded, {
+						...this.meetingPaymentShapeContext(
+							fresh ?? row,
+							tokenCreditAppliedPhp,
+							tokenCreditAppliedTokens,
+							outstandingAfter
+						),
+						reusableTokenCreditPhp: reusableCredit.availablePhp,
+						reusableTokenCreditTokens: reusableCredit.availableTokens,
+					})
 				)
 			}
 			if (active) {
@@ -3761,21 +3756,16 @@ export class AppointmentsService {
 						.limit(1)
 					const outstandingAfter = await this.outstandingCancellationFeesForClient(row.clientUserId)
 					return wrap(
-						this.shapeMeetingPaymentStatus(
-							appointmentId,
-							breakdown,
-							intent,
-							{
-								...this.meetingPaymentShapeContext(
-									fresh ?? row,
-									tokenCreditAppliedPhp,
-									tokenCreditAppliedTokens,
-									outstandingAfter
-								),
-								reusableTokenCreditPhp: reusableCredit.availablePhp,
-								reusableTokenCreditTokens: reusableCredit.availableTokens,
-							}
-						)
+						this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, {
+							...this.meetingPaymentShapeContext(
+								fresh ?? row,
+								tokenCreditAppliedPhp,
+								tokenCreditAppliedTokens,
+								outstandingAfter
+							),
+							reusableTokenCreditPhp: reusableCredit.availablePhp,
+							reusableTokenCreditTokens: reusableCredit.availableTokens,
+						})
 					)
 				}
 				return wrap(this.shapeMeetingPaymentStatus(appointmentId, breakdown, intent, paymentCtx))
@@ -3882,7 +3872,7 @@ export class AppointmentsService {
 		const status = await this.getSessionFeePaymentStatusForRow(row, paymentOptionCode, {
 			syncFromRemote,
 			tlpeTransactionId,
-			feeMode: "tokens",
+			feeMode: "card",
 		})
 		return this.withMeetingPaymentDevSimulateFlag(status, row)
 	}
@@ -3891,19 +3881,64 @@ export class AppointmentsService {
 		ctx: QlegalSessionContext | null,
 		appointmentId: string
 	): Promise<MeetingPaymentBrands> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		return { integrationProcess: "easy_payment_link", brands: [] }
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [row] = await db
+			.select({
+				clientUserId: appointments.clientUserId,
+				status: appointments.status,
+				sessionMode: appointments.sessionMode,
+				bookingPaymentMethod: appointments.bookingPaymentMethod,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: `Appointment ${appointmentId} not found` })
+
+		if (ctx.userId !== row.clientUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the client for this appointment can view payment brands",
+			})
+		}
+		if (row.status !== "quote_sent") {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Payment brands are only available while a quote is open",
+			})
+		}
+
+		if (renMeetingSessionDevSimulateEnabled(row.sessionMode) && !row.bookingPaymentMethod) {
+			return { integrationProcess: "easy_payment_link", brands: [] }
+		}
+
+		const provider = getMeetingPaymentProvider()
+		if (provider !== "tlpe" || !this.tlpe.isConfigured()) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: "AltPayNet TLPE is not configured on this server",
+			})
+		}
+
+		try {
+			const tlpeBrands = await this.tlpe.listPaymentBrands()
+			return {
+				...tlpeBrands,
+				brands: this.visaSrc.appendClickToPayBrand(tlpeBrands.brands),
+			}
+		} catch (e) {
+			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
+			throw new ORPCError("BAD_GATEWAY", { message })
+		}
 	}
 
 	async createBookingQuotePayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		_paymentOptionCode?: string
+		paymentOptionCode?: string
 	): Promise<CreateBookingQuotePaymentResult> {
-		await this.assertBookingQuotePaymentClient(ctx, appointmentId)
-		throw new ORPCError("BAD_REQUEST", {
-			message:
-				"Booking quotes are paid with tokens. Buy tokens on Profile, then use Pay with tokens on the quote.",
+		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
+			allowedStatuses: ["quote_sent"],
+			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
+			statusErrorMessage: "Payment is only available while a quote is open",
 		})
 	}
 
@@ -4451,7 +4486,8 @@ export class AppointmentsService {
 			})
 		}
 
-		const tokenCreditAppliedPhp = await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
+		const tokenCreditAppliedPhp =
+			await this.tokens.quoteCreditAppliedPhpForAppointment(appointmentId)
 		const tokenCreditAppliedTokens =
 			await this.tokens.quoteCreditAppliedTokensForAppointment(appointmentId)
 		const reusableCredit = await this.tokens.getReusableQuoteCredit(row.clientUserId)
@@ -4943,8 +4979,7 @@ export class AppointmentsService {
 
 		if (!succeeded) {
 			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Client must complete payment for session document fees before ending the meeting",
+				message: "Client must complete payment for session document fees before ending the meeting",
 			})
 		}
 	}
@@ -5126,8 +5161,7 @@ export class AppointmentsService {
 						}
 						if (!coveredByTokens && !coveredByCard) {
 							throw new ORPCError("FORBIDDEN", {
-								message:
-									"The client must complete payment before you can start this meeting",
+								message: "The client must complete payment before you can start this meeting",
 							})
 						}
 					}

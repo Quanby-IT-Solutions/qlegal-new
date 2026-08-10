@@ -78,7 +78,18 @@ export function lmsCertificateDownloadHref(asAttachment = true): string {
 	return asAttachment ? `${path}?download=1` : path
 }
 
-/** QLearn-hosted PDF (e.g. qlearn-lms.s3.amazonaws.com/certificates/QLRN-….pdf) — fetch without session proxy. */
+/** Admin session proxy — streams another ENP's QLearn certificate PDF by user id. */
+export function adminLmsCertificateDownloadHref(userId: string, asAttachment = true): string {
+	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
+	const path = `${base}/v1/integration/lms/training/certificate/admin/${encodeURIComponent(userId)}/download`
+	return asAttachment ? `${path}?download=1` : path
+}
+
+/**
+ * QLearn-hosted PDF URL (S3). Useful for server-side fetch / new-tab open.
+ * Browser `fetch()` cannot rely on these — qlearn-lms S3 CORS preflight allows GET,
+ * but GET responses omit Access-Control-Allow-Origin, so JS cannot read the body.
+ */
 export function isDirectQlearnCertificatePdfUrl(url: string | null | undefined): boolean {
 	if (!url?.trim()) return false
 	try {
@@ -95,24 +106,45 @@ export function isDirectQlearnCertificatePdfUrl(url: string | null | undefined):
 	}
 }
 
-export async function fetchLmsCertificatePdf(
-	directPdfUrl?: string | null
+/**
+ * Load certificate PDF bytes via a qLegal session proxy URL.
+ * The backend fetches S3 / QLearn integration download (no browser CORS).
+ */
+export async function fetchCertificatePdfViaProxy(
+	proxyHref: string
 ): Promise<{ blob: Blob; filename: string }> {
-	const useDirect = isDirectQlearnCertificatePdfUrl(directPdfUrl)
-	const url = useDirect ? directPdfUrl!.trim() : lmsCertificateDownloadHref(true)
-	const res = await fetch(url, { credentials: useDirect ? "omit" : "include" })
+	let res: Response
+	try {
+		res = await fetch(proxyHref, { credentials: "include" })
+	} catch {
+		throw new Error(
+			"Could not reach the certificate service. Check your connection, then click Refresh and try again."
+		)
+	}
+
 	if (!res.ok) {
-		if (useDirect && (res.status === 403 || res.status === 404)) {
-			throw new Error(
-				"Certificate PDF is not on QLearn storage yet. QLearn must upload the PDF to S3 and return pdfUrl in certificates/query."
-			)
-		}
 		let message = `Download failed (${res.status})`
 		try {
 			message = parseDownloadErrorMessage(await res.json(), message)
 		} catch {
 			const text = await res.text().catch(() => "")
 			if (text.trim()) message = text.trim().slice(0, 240)
+		}
+		if (res.status === 404) {
+			throw new Error(
+				"Certificate PDF is not ready yet. Finish the Final Quiz on QLearn, wait a minute, then click Refresh."
+			)
+		}
+		if (res.status === 403) {
+			throw new Error("You do not have permission to view this certificate.")
+		}
+		if (
+			res.status === 502 ||
+			/not on QLearn storage|not return a valid certificate PDF|qlearn-cert\.png/i.test(message)
+		) {
+			throw new Error(
+				"Certificate PDF is not available from QLearn yet. Open it on QLearn (Student → Certificates), or wait a minute and click Refresh."
+			)
 		}
 		throw new Error(message)
 	}
@@ -134,10 +166,27 @@ export async function fetchLmsCertificatePdf(
 	return { blob, filename }
 }
 
-/** Download QLearn certificate PDF (S3 direct when available, else qLegal proxy). */
-export async function downloadLmsCertificate(directPdfUrl?: string | null): Promise<void> {
+/**
+ * Load certificate PDF bytes via the qLegal session proxy.
+ * The backend fetches S3 / QLearn integration download (no browser CORS).
+ * `directPdfUrl` is accepted for call-site compatibility but is not fetched in-browser.
+ * Pass `proxyHref` to fetch another user's certificate (admin) or a stored file URL.
+ */
+export async function fetchLmsCertificatePdf(
+	_directPdfUrl?: string | null,
+	options?: { proxyHref?: string | null }
+): Promise<{ blob: Blob; filename: string }> {
+	const url = options?.proxyHref?.trim() || lmsCertificateDownloadHref(true)
+	return fetchCertificatePdfViaProxy(url)
+}
+
+/** Download QLearn certificate PDF through the qLegal session proxy. */
+export async function downloadLmsCertificate(
+	directPdfUrl?: string | null,
+	options?: { proxyHref?: string | null }
+): Promise<void> {
 	try {
-		const { blob, filename } = await fetchLmsCertificatePdf(directPdfUrl)
+		const { blob, filename } = await fetchLmsCertificatePdf(directPdfUrl, options)
 		const blobUrl = URL.createObjectURL(blob)
 		const anchor = document.createElement("a")
 		anchor.href = blobUrl

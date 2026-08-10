@@ -18,6 +18,12 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
+import {
+	ensureMeetingDocumentPdf,
+	MEETING_DOCUMENT_ACCEPT,
+	MEETING_DOCUMENT_HINT,
+	validateMeetingDocumentSourceFile,
+} from "@/features/appointments/lib/convert-file-to-pdf"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { validateMeetingDocumentFile } from "@/features/appointments/lib/upload-appointment-file"
 import {
@@ -27,12 +33,16 @@ import {
 	resolveDocumentInstrumentTitle,
 } from "@/features/legal-templates/lib/document-instrument-options"
 
+function formatPhp(amount: number): string {
+	return `₱${Math.floor(amount).toLocaleString("en-PH")}`
+}
+
 function parseFeePhpInput(raw: string): number | null {
 	const trimmed = raw.trim().replace(/,/g, "")
 	if (!trimmed) return null
-	const n = Number.parseFloat(trimmed)
+	const n = Number.parseInt(trimmed, 10)
 	if (!Number.isFinite(n) || n <= 0) return null
-	return Math.round(n)
+	return n
 }
 
 interface UploadDocumentModalProps {
@@ -41,7 +51,7 @@ interface UploadDocumentModalProps {
 	isSubmitting: boolean
 	/** When true, ENP must enter an editable notarization fee (PHP). */
 	isEnp?: boolean
-	/** Suggested default fee when the ENP opens the modal (e.g. directory base fee). */
+	/** Suggested default fee in PHP when the ENP opens the modal. */
 	defaultFeePhp?: number
 	/** Booked ENP service type section this upload belongs to. */
 	bookedDocumentType?: AppointmentBookedDocumentType
@@ -74,9 +84,13 @@ export function UploadDocumentModal({
 	const [feesError, setFeesError] = React.useState<string | null>(null)
 	const [fileError, setFileError] = React.useState<string | null>(null)
 	const [formError, setFormError] = React.useState<string | null>(null)
+	const [isConverting, setIsConverting] = React.useState(false)
+	const [convertedFrom, setConvertedFrom] = React.useState<string | null>(null)
 	const inputRef = React.useRef<HTMLInputElement>(null)
+	const convertGenRef = React.useRef(0)
 
 	function resetForm() {
+		convertGenRef.current += 1
 		setFile(null)
 		setDocumentName("")
 		setInstrumentSelected("")
@@ -85,6 +99,8 @@ export function UploadDocumentModal({
 		setFeesError(null)
 		setFileError(null)
 		setFormError(null)
+		setIsConverting(false)
+		setConvertedFrom(null)
 	}
 
 	React.useEffect(() => {
@@ -92,6 +108,10 @@ export function UploadDocumentModal({
 	}, [open])
 
 	const suggestedFeePhp = bookedDocumentType?.pricePhpSnapshot ?? defaultFeePhp ?? undefined
+	const bookedFeePhp =
+		bookedDocumentType && bookedDocumentType.pricePhpSnapshot > 0
+			? Math.floor(bookedDocumentType.pricePhpSnapshot)
+			: null
 
 	React.useEffect(() => {
 		if (!open || !isEnp || !bookedDocumentType?.name) return
@@ -110,36 +130,62 @@ export function UploadDocumentModal({
 	React.useEffect(() => {
 		if (!open || !isEnp) return
 		if (suggestedFeePhp !== null && suggestedFeePhp !== undefined && suggestedFeePhp > 0) {
-			setFees(String(suggestedFeePhp))
+			setFees(String(Math.floor(suggestedFeePhp)))
 		}
 	}, [open, isEnp, suggestedFeePhp])
 
-	function applyFile(next: File | null) {
+	async function applyFile(next: File | null) {
+		const gen = ++convertGenRef.current
 		setFileError(null)
+		setConvertedFrom(null)
 		if (!next) {
 			setFile(null)
+			setIsConverting(false)
 			return
 		}
-		const err = validateMeetingDocumentFile(next)
-		if (err) {
-			setFileError(err)
+		const sourceErr = validateMeetingDocumentSourceFile(next)
+		if (sourceErr) {
+			setFileError(sourceErr)
 			setFile(null)
+			setIsConverting(false)
 			return
 		}
-		setFile(next)
-		if (!isEnp && !documentName.trim()) {
-			const base = next.name.replace(/\.(pdf|docx)$/i, "")
-			setDocumentName(base)
+
+		const needsConvert = !(
+			next.type.toLowerCase() === "application/pdf" || /\.pdf$/i.test(next.name)
+		)
+		setIsConverting(needsConvert)
+		try {
+			const pdf = await ensureMeetingDocumentPdf(next)
+			if (gen !== convertGenRef.current) return
+			const err = validateMeetingDocumentFile(pdf)
+			if (err) {
+				setFileError(err)
+				setFile(null)
+				return
+			}
+			setFile(pdf)
+			if (needsConvert) setConvertedFrom(next.name)
+			if (!isEnp && !documentName.trim()) {
+				const base = next.name.replace(/\.(pdf|docx|jpe?g|png)$/i, "")
+				setDocumentName(base)
+			}
+		} catch (e) {
+			if (gen !== convertGenRef.current) return
+			setFileError(e instanceof Error ? e.message : "Could not convert file to PDF.")
+			setFile(null)
+		} finally {
+			if (gen === convertGenRef.current) setIsConverting(false)
 		}
 	}
 
 	function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
-		applyFile(e.target.files?.[0] ?? null)
+		void applyFile(e.target.files?.[0] ?? null)
 	}
 
 	function handleDrop(e: React.DragEvent) {
 		e.preventDefault()
-		applyFile(e.dataTransfer.files?.[0] ?? null)
+		void applyFile(e.dataTransfer.files?.[0] ?? null)
 	}
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -182,7 +228,8 @@ export function UploadDocumentModal({
 	const nameValid = isEnp
 		? isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle)
 		: documentName.trim().length > 0
-	const canSubmit = Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting
+	const canSubmit =
+		Boolean(file) && nameValid && feePhpValid && !fileError && !isSubmitting && !isConverting
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -192,8 +239,8 @@ export function UploadDocumentModal({
 						{bookedDocumentType ? `Upload — ${bookedDocumentType.name}` : "Upload document"}
 					</DialogTitle>
 					<DialogDescription>
-						{bookedDocumentType
-							? `Add a PDF for ${bookedDocumentType.name} (booked at ₱${bookedDocumentType.pricePhpSnapshot.toLocaleString()}).`
+						{bookedDocumentType && bookedFeePhp !== null
+							? `Add a document for ${bookedDocumentType.name} (booked at ${formatPhp(bookedFeePhp)}).`
 							: "Add an instrument for this session. Participants will see it in the Docs panel."}{" "}
 						Notarization for this session: {NOTARIZATION_TYPE_LABELS[notarizationType]}.
 					</DialogDescription>
@@ -208,28 +255,48 @@ export function UploadDocumentModal({
 							onKeyDown={e => {
 								if (e.key === "Enter" || e.key === " ") inputRef.current?.click()
 							}}
-							onClick={() => inputRef.current?.click()}
+							onClick={() => {
+								if (!isConverting && !isSubmitting) inputRef.current?.click()
+							}}
 							onDragOver={e => e.preventDefault()}
 							onDrop={handleDrop}
 							className={cn(
 								"border-border hover:bg-muted/40 flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed px-4 py-8 text-center transition-colors",
-								file && "border-primary/40 bg-muted/30"
+								file && "border-primary/40 bg-muted/30",
+								(isConverting || isSubmitting) && "pointer-events-none opacity-70"
 							)}
 						>
-							<p className="text-sm font-medium">
-								{file ? file.name : "Click or drag a file here"}
-							</p>
-							<p className="text-muted-foreground mt-1 text-xs">PDF only — max 20MB</p>
-							{file ? (
-								<p className="text-muted-foreground mt-2 text-xs">
-									{(file.size / (1024 * 1024)).toFixed(2)} MB
-								</p>
-							) : null}
+							{isConverting ? (
+								<>
+									<Spinner className="size-5" />
+									<p className="mt-2 text-sm font-medium">Converting to PDF…</p>
+									<p className="text-muted-foreground mt-1 text-xs">
+										This runs on your device before upload.
+									</p>
+								</>
+							) : (
+								<>
+									<p className="text-sm font-medium">
+										{file ? file.name : "Click or drag a file here"}
+									</p>
+									<p className="text-muted-foreground mt-1 text-xs">{MEETING_DOCUMENT_HINT}</p>
+									{convertedFrom ? (
+										<p className="text-muted-foreground mt-2 text-xs">
+											Converted from {convertedFrom} on your device.
+										</p>
+									) : null}
+									{file ? (
+										<p className="text-muted-foreground mt-2 text-xs">
+											{(file.size / (1024 * 1024)).toFixed(2)} MB
+										</p>
+									) : null}
+								</>
+							)}
 						</div>
 						<input
 							ref={inputRef}
 							type="file"
-							accept=".pdf,application/pdf"
+							accept={MEETING_DOCUMENT_ACCEPT}
 							className="sr-only"
 							onChange={handleFileInputChange}
 						/>
@@ -261,12 +328,10 @@ export function UploadDocumentModal({
 						</div>
 					)}
 
-					{!isEnp && bookedDocumentType ? (
+					{!isEnp && bookedDocumentType && bookedFeePhp !== null ? (
 						<div className="space-y-1.5">
 							<Label>Notarization fee (PHP)</Label>
-							<p className="text-sm font-medium">
-								₱{bookedDocumentType.pricePhpSnapshot.toLocaleString()}
-							</p>
+							<p className="text-sm font-medium">{formatPhp(bookedFeePhp)}</p>
 							<p className="text-muted-foreground text-xs">
 								Based on the notary&apos;s price for this document type at booking.
 							</p>
@@ -291,21 +356,15 @@ export function UploadDocumentModal({
 									setFeesError(null)
 								}}
 								aria-invalid={feesError ? true : undefined}
-								aria-describedby={feesError ? "meeting-doc-fees-error" : undefined}
 							/>
 							{feesError ? (
-								<p id="meeting-doc-fees-error" className="text-destructive text-xs" role="alert">
+								<p className="text-destructive text-xs" role="alert">
 									{feesError}
 								</p>
 							) : (
 								<p className="text-muted-foreground text-xs">
-									{bookedDocumentType
-										? "Pre-filled from the booked type price — you can change it for this document."
-										: suggestedFeePhp !== null &&
-											  suggestedFeePhp !== undefined &&
-											  suggestedFeePhp > 0
-											? "Pre-filled from your directory base fee — you can change it for this document."
-											: "Enter the fee for this instrument. It is recorded for the notarial book."}
+									Required for the notarial book. Suggested from the booked document type when
+									available.
 								</p>
 							)}
 						</div>
@@ -317,7 +376,7 @@ export function UploadDocumentModal({
 						</p>
 					) : null}
 
-					<DialogFooter className="gap-2 sm:gap-0">
+					<DialogFooter>
 						<Button
 							type="button"
 							variant="outline"
@@ -327,8 +386,14 @@ export function UploadDocumentModal({
 							Cancel
 						</Button>
 						<Button type="submit" disabled={!canSubmit}>
-							{isSubmitting ? <Spinner className="mr-2" /> : null}
-							Upload
+							{isSubmitting ? (
+								<>
+									<Spinner className="size-4" />
+									Uploading…
+								</>
+							) : (
+								"Upload"
+							)}
 						</Button>
 					</DialogFooter>
 				</form>

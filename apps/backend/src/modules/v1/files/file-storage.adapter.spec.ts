@@ -95,9 +95,9 @@ describe("normalizeLogicalFileKey", () => {
 	})
 
 	it("leaves keys without a duplicate prefix unchanged", () => {
-		expect(
-			normalizeLogicalFileKey("qlegal-sessions", "commission-hearings/room-1/123.mp4")
-		).toBe("commission-hearings/room-1/123.mp4")
+		expect(normalizeLogicalFileKey("qlegal-sessions", "commission-hearings/room-1/123.mp4")).toBe(
+			"commission-hearings/room-1/123.mp4"
+		)
 	})
 })
 

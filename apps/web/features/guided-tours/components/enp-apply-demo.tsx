@@ -14,7 +14,6 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
-import { Separator } from "@/core/components/ui/separator"
 import {
 	getEnpApplyDemoStep,
 	getIenLiveDemoSnapshot,
@@ -198,12 +197,6 @@ function CertificationCourseScreen() {
 							▸ Landed on the QLearn dashboard instead of the course?
 						</p>
 					</div>
-
-					<Separator />
-
-					<p className="text-muted-foreground text-xs font-medium">
-						▸ Advanced / manual completion
-					</p>
 				</CardContent>
 			</Card>
 		</OnboardingFrame>

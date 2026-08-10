@@ -86,8 +86,8 @@ describe("token purchase credit idempotency", () => {
 	})
 })
 
-describe("session token charge formula (multi-payer)", () => {
-	it("charges each registered user 1 liveness + 1 LiveKit, client pays documents", () => {
+describe("session token charge formula (ENP-only payer)", () => {
+	it("aggregates liveness, LiveKit, documents, and KYC onto the ENP wallet", () => {
 		const debits = buildSessionTokenDebits({
 			enpUserId: "enp-1",
 			clientUserId: "client-1",
@@ -98,17 +98,16 @@ describe("session token charge formula (multi-payer)", () => {
 			livenessTokens: 4,
 			documentTokens: 3,
 			livekitTokens: 4,
-			totalTokens: 11,
-			payerCount: 4,
+			kycTokens: 1,
+			totalTokens: 12,
+			payerCount: 1,
 		})
-		expect(debits.filter(d => d.userId === "client-1")).toEqual([
-			{ userId: "client-1", entryType: "session_liveness", amountTokens: 1 },
-			{ userId: "client-1", entryType: "session_livekit", amountTokens: 1 },
-			{ userId: "client-1", entryType: "session_documents", amountTokens: 3 },
-		])
-		expect(debits.filter(d => d.userId === "enp-1")).toEqual([
-			{ userId: "enp-1", entryType: "session_liveness", amountTokens: 1 },
-			{ userId: "enp-1", entryType: "session_livekit", amountTokens: 1 },
+		expect(debits.every(d => d.userId === "enp-1")).toBe(true)
+		expect(debits).toEqual([
+			{ userId: "enp-1", entryType: "session_liveness", amountTokens: 4 },
+			{ userId: "enp-1", entryType: "session_livekit", amountTokens: 4 },
+			{ userId: "enp-1", entryType: "session_documents", amountTokens: 3 },
+			{ userId: "enp-1", entryType: "session_kyc", amountTokens: 1 },
 		])
 	})
 
@@ -123,19 +122,22 @@ describe("session token charge formula (multi-payer)", () => {
 			livenessTokens: 2,
 			documentTokens: 0,
 			livekitTokens: 2,
-			totalTokens: 4,
-			payerCount: 2,
+			kycTokens: 1,
+			totalTokens: 5,
+			payerCount: 1,
 		})
+		expect(debits.every(d => d.userId === "same")).toBe(true)
 		expect(debits.some(d => d.entryType === "session_documents")).toBe(false)
+		expect(debits.some(d => d.entryType === "session_kyc")).toBe(true)
 	})
 
-	it("treats empty payers as zero charge", () => {
+	it("returns no charges without an ENP (fail closed)", () => {
 		expect(
 			summarizeSessionTokenDebits(
 				buildSessionTokenDebits({
 					enpUserId: "",
-					clientUserId: "",
-					witnessUserIds: [],
+					clientUserId: "client-1",
+					witnessUserIds: ["wit-1"],
 					documentCount: 2,
 				})
 			)
@@ -143,6 +145,7 @@ describe("session token charge formula (multi-payer)", () => {
 			livenessTokens: 0,
 			documentTokens: 0,
 			livekitTokens: 0,
+			kycTokens: 0,
 			totalTokens: 0,
 			payerCount: 0,
 		})

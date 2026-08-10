@@ -9,14 +9,15 @@ import type {
 	TokenApplyToQuoteResult,
 	TokenBalance,
 	TokenLedgerEntry,
-	TokenRemoveFromQuoteResult,
 	TokenPurchaseStatus,
+	TokenRemoveFromQuoteResult,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
 	clientTokenLedger,
 	clientTokenWallets,
+	enpProfiles,
 	meetingSignatureRequests,
 	paymentIntents,
 	sessionRoomGuests,
@@ -40,12 +41,10 @@ import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { EventsService } from "@/modules/v1/events/events.service"
-import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
-import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
-import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
+import { EventsService } from "@/modules/v1/events/events.service"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
@@ -57,8 +56,10 @@ import {
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
 	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
@@ -77,6 +78,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"session_liveness",
 		"session_documents",
 		"session_livekit",
+		"session_kyc",
 		"debt_repay",
 		"wallet_migration",
 		"cancel_credit",
@@ -118,6 +120,8 @@ function outstandingDebtLabel(entryType: string): string {
 			return "Session LiveKit"
 		case "session_documents":
 			return "Session documents"
+		case "session_kyc":
+			return "Session KYC"
 		case "session_fee":
 			return "Session fee"
 		case "kyc":
@@ -251,6 +255,12 @@ export class TokensService {
 		input: { amountPhp: number; paymentOptionCode?: string }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		if (TOKEN_PURCHASE_TEMPORARILY_DISABLED) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+			})
+		}
 
 		const amountPhp = Math.floor(input.amountPhp)
 		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {
@@ -546,8 +556,9 @@ export class TokensService {
 	}
 
 	/**
-	 * Charge 1 token when identity KYC (onboarding) HyperVerge succeeds.
-	 * Idempotent on hypervergeTransactionId. Blocks when balance is 0.
+	 * Charge 1 token when identity KYC (onboarding) HyperVerge succeeds for an ENP.
+	 * Clients are not charged (Profile KYC is free). Idempotent on hypervergeTransactionId.
+	 * Blocks ENPs when balance is 0.
 	 */
 	async chargeKycToken(input: {
 		userId: string
@@ -556,6 +567,16 @@ export class TokensService {
 		const hypervergeTransactionId = input.hypervergeTransactionId.trim()
 		if (!hypervergeTransactionId) {
 			throw new ORPCError("BAD_REQUEST", { message: "HyperVerge transaction id required" })
+		}
+
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, input.userId))
+			.limit(1)
+		if (!enp) {
+			const wallet = await this.loadWalletState(input.userId)
+			return { charged: false, ...wallet }
 		}
 
 		const wallet = await this.loadWalletState(input.userId)
@@ -668,6 +689,7 @@ export class TokensService {
 			livenessTokens: computed.summary.livenessTokens,
 			documentTokens: computed.summary.documentTokens,
 			livekitTokens: computed.summary.livekitTokens,
+			kycTokens: computed.summary.kycTokens,
 			totalTokens: computed.summary.totalTokens,
 			participantCount: computed.summary.payerCount,
 			documentCount: computed.documentCount,
@@ -678,8 +700,9 @@ export class TokensService {
 	}
 
 	/**
-	 * Debit each registered participant for liveness + LiveKit, and the client for documents.
-	 * Shortfall increases that user's token_debt; idempotent per (appointment, user, entryType).
+	 * Debit the ENP for liveness + LiveKit (per registered participant), documents,
+	 * and a flat session KYC token. Shortfall increases ENP token_debt; idempotent
+	 * per (appointment, user, entryType).
 	 */
 	async chargeEnpTokensForCompletedSession(appointmentId: string): Promise<{
 		charged: boolean
@@ -1130,141 +1153,16 @@ export class TokensService {
 
 	async applyToQuote(
 		ctx: QlegalSessionContext | null,
-		input: { appointmentId: string },
-		opts?: { quoteTotalPhp?: number }
+		_input: { appointmentId: string },
+		_opts?: { quoteTotalPhp?: number }
 	): Promise<TokenApplyToQuoteResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const [row] = await db
-			.select()
-			.from(appointments)
-			.where(eq(appointments.id, input.appointmentId))
-			.limit(1)
-		if (!row) {
-			throw new ORPCError("NOT_FOUND", { message: `Appointment ${input.appointmentId} not found` })
-		}
-		if (ctx.userId !== row.clientUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the client can apply tokens to this quote",
-			})
-		}
-		if (row.status !== "quote_sent") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Tokens can only be applied while a booking quote is awaiting payment",
-			})
-		}
-
-		const alreadyApplied = await this.quoteCreditAppliedPhpForAppointment(row.id)
-		const quoteTotal =
-			typeof opts?.quoteTotalPhp === "number" && opts.quoteTotalPhp > 0
-				? Math.floor(opts.quoteTotalPhp)
-				: await this.resolveQuoteTotalPhp(row.id)
-		if (quoteTotal <= 0) {
-			throw new ORPCError("BAD_REQUEST", { message: "No session fees are set on this quote" })
-		}
-		const remainingDueBefore = Math.max(0, quoteTotal - alreadyApplied)
-		if (remainingDueBefore <= 0) {
-			throw new ORPCError("BAD_REQUEST", { message: "This quote is already fully covered" })
-		}
-
-		const walletBefore = await this.loadWalletState(ctx.userId)
-		const tokensNeeded = Math.ceil(remainingDueBefore / TOKEN_PHP_PER_TOKEN)
-		if (walletBefore.availableTokens < tokensNeeded) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Need ${tokensNeeded} token${tokensNeeded === 1 ? "" : "s"} to pay this quote; you have ${walletBefore.availableTokens}. Buy tokens on Profile.`,
-			})
-		}
-
-		const tokensToApply = tokensNeeded
-		const applyPhp = remainingDueBefore
-		if (tokensToApply <= 0 || applyPhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "You have no tokens available to apply",
-			})
-		}
-
-		const allocation = await db.transaction(async tx => {
-			await this.spendTokensOnQuoteTx(tx, {
-				userId: ctx.userId!,
-				tokens: tokensToApply,
-				amountPhp: applyPhp,
-				appointmentId: row.id,
-				metadata: { quoteTotalPhp: quoteTotal },
-			})
-			const wallet = await this.loadWalletStateTx(tx, ctx.userId!)
-			const fromCancellationTokens = await this.loadFromCancellationTokensTx(
-				tx,
-				ctx.userId!,
-				wallet.availableTokens
-			)
-			return { wallet, fromCancellationTokens }
+		// Quotes are paid in PHP via TLPE; keep the endpoint for contract stability / rollback.
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Booking quotes are paid in PHP via card or QR. Open the quote payment dialog to checkout.",
 		})
-
-		const remainingDuePhp = remainingDueBefore - applyPhp
-		let appointmentStatus: string = row.status
-		let fullyCovered = false
-
-		if (remainingDuePhp > 0) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "cancelled", updatedAt: new Date() })
-				.where(
-					and(
-						eq(paymentIntents.appointmentId, row.id),
-						eq(paymentIntents.purpose, "meeting_session"),
-						inArray(paymentIntents.status, ["pending", "processing"])
-					)
-				)
-		}
-
-		if (remainingDuePhp <= 0) {
-			fullyCovered = true
-			await tryConfirmAppointmentAfterOnlineBookingPayment(row.id, (clientId, enpId) => {
-				const payload = { appointmentId: row.id, status: "confirmed" as const }
-				this.events.emitToUser(clientId, "appointments:updated", payload)
-				if (enpId !== clientId) {
-					this.events.emitToUser(enpId, "appointments:updated", payload)
-				}
-			})
-			await this.wallet.collectPendingCancellationFeeDebts({
-				clientUserId: row.clientUserId,
-				collectedOnAppointmentId: row.id,
-			})
-			await tryFinalizeDocumentReviewAfterQuotePayment(row.id, (clientId, enpId, payload) => {
-				this.events.emitToUser(clientId, "document-review:updated", payload)
-				if (enpId && enpId !== clientId) {
-					this.events.emitToUser(enpId, "document-review:updated", payload)
-				}
-			})
-			const [updated] = await db
-				.select({ status: appointments.status })
-				.from(appointments)
-				.where(eq(appointments.id, row.id))
-				.limit(1)
-			appointmentStatus = updated?.status ?? "confirmed"
-		}
-
-		const refreshPayload = { appointmentId: row.id, status: "refresh" as const }
-		this.events.emitToUser(row.clientUserId, "appointments:payment-updated", refreshPayload)
-		if (row.enpUserId !== row.clientUserId) {
-			this.events.emitToUser(row.enpUserId, "appointments:payment-updated", refreshPayload)
-		}
-
-		this.emitBalance(ctx.userId, allocation.wallet.availableTokens, allocation.wallet.tokenDebt, {
-			fromCancellationTokens: allocation.fromCancellationTokens,
-			appointmentId: row.id,
-		})
-
-		return {
-			appliedTokens: tokensToApply,
-			appliedPhp: applyPhp,
-			remainingDuePhp,
-			availableTokens: allocation.wallet.availableTokens,
-			fromCancellationTokens: allocation.fromCancellationTokens,
-			fullyCovered,
-			appointmentId: row.id,
-			appointmentStatus,
-		}
 	}
 
 	async removeFromQuote(
@@ -1361,9 +1259,13 @@ export class TokensService {
 		const alreadyCharged =
 			existingRows.length > 0 &&
 			existingRows.some(r =>
-				["session_fee", "session_liveness", "session_documents", "session_livekit"].includes(
-					r.entryType
-				)
+				[
+					"session_fee",
+					"session_liveness",
+					"session_documents",
+					"session_livekit",
+					"session_kyc",
+				].includes(r.entryType)
 			)
 		const legacyCharged = existingRows.some(r => r.entryType === "session_fee")
 

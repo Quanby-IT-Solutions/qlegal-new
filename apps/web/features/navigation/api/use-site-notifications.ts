@@ -9,6 +9,7 @@ import type { Conversation, DocumentReviewRequest, UserProfile } from "@repo/con
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { isAdminRole } from "@/features/auth/lib/admin-role"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
@@ -78,7 +79,8 @@ function buildDocumentReviewNotifications(
 
 function buildMessageNotifications(
 	conversations: Conversation[],
-	userId: string
+	userId: string,
+	messagesHref: string
 ): SiteNotificationItem[] {
 	return conversations
 		.filter(conversation => conversation.unreadCount > 0)
@@ -100,7 +102,7 @@ function buildMessageNotifications(
 				id: `message-${conversation.id}`,
 				message,
 				time: formatNotificationTime(conversation.lastMessageAt),
-				href: "/messages",
+				href: messagesHref,
 				urgency: hearingPreview ? ("critical" as const) : ("info" as const),
 				sortAt: conversation.lastMessageAt ? new Date(conversation.lastMessageAt).getTime() : 0,
 			}
@@ -112,6 +114,7 @@ export function useSiteNotifications() {
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/messages"
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
@@ -149,11 +152,15 @@ export function useSiteNotifications() {
 	const notifications = React.useMemo(() => {
 		const reviewItems = isEnp ? buildDocumentReviewNotifications(reviewsQ.data ?? []) : []
 		const messageItems = userId
-			? buildMessageNotifications((conversationsQ.data as Conversation[] | undefined) ?? [], userId)
+			? buildMessageNotifications(
+					(conversationsQ.data as Conversation[] | undefined) ?? [],
+					userId,
+					messagesHref
+				)
 			: []
 
 		return [...reviewItems, ...messageItems].sort((a, b) => b.sortAt - a.sortAt)
-	}, [reviewsQ.data, isEnp, conversationsQ.data, userId])
+	}, [reviewsQ.data, isEnp, conversationsQ.data, userId, messagesHref])
 
 	return {
 		notifications,

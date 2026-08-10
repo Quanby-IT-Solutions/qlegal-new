@@ -6,13 +6,14 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
-import { getApiUrl, getAppUrl } from "@/core/lib/utils"
+import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
+import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
@@ -141,14 +142,14 @@ export function FullPageSocialAuth({
 		const apiUrl = getApiUrl()
 		const endpoint = `${apiUrl}/auth/sign-in/social`
 		try {
-			clearBetterAuthBrowserCookies()
+			await prepareFreshOAuthSignIn()
 			if (postAuthRedirectPath) {
 				savePostLoginRedirect(postAuthRedirectPath)
 			}
-			const callbackURL = `${getAppUrl()}/oauth/callback`
 			const result = await authClient.signIn.social({
 				provider: "google",
-				callbackURL,
+				callbackURL: getOAuthCallbackUrl(),
+				errorCallbackURL: getOAuthErrorUrl(),
 			})
 			if (result?.error) {
 				setErrorDetails(

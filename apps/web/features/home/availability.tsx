@@ -11,23 +11,25 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 const points = [
 	{
 		icon: Clock01Icon,
-		title: "24/7",
-		description: "Start a notarization any hour — weekends and holidays included.",
+		title: "Available 24/7",
+		description: "Start a notarization anytime, day or night, including weekends and holidays.",
 	},
 	{
 		icon: Calendar03Icon,
-		title: "No booking queues",
-		description: "No timeslot offers to wait on — your session opens when you're ready.",
+		title: "No Appointment Needed",
+		description: "Begin your session when your ready. No queues or limited office hours.",
 	},
 	{
 		icon: Video01Icon,
-		title: "Remote or in person",
-		description: "REN online or IEN face-to-face, whichever your document calls for.",
+		title: "Remote or In Person",
+		description:
+			"Complete your notarization through Remote Electronic Notary Public (REN) or In Person Electronic Notary Public (IEN) sessions depending on your requirements.",
 	},
 	{
 		icon: GlobeIcon,
-		title: "Nationwide",
-		description: "Notarize from any province in the Philippines without travelling to an office.",
+		title: "Accessible Nationwide",
+		description:
+			"Connect with a commissioned Electronic Notary Public from anywhere in the Philippines without the need to travel.",
 	},
 ]
 
@@ -40,17 +42,22 @@ export function Availability() {
 					fade
 					slide={{ direction: "up", offset: 20 }}
 					transition={{ duration: 0.5 }}
-					className="mb-10 max-w-2xl"
+					className="mb-10 max-w-3xl"
 				>
 					<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
-						Always open
+						Available when your documents can&apos;t wait
 					</p>
 					<h2
 						id="availability-title"
-						className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl"
+						className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl lg:text-4xl"
 					>
-						Built for high-stakes documents, every hour of the day
+						Built for time-sensitive notarizations, 24 hours a day
 					</h2>
+					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
+						Whether you&apos;re closing a transaction, filing a legal document, or meeting a
+						critical deadline — Quanby Legal gives you secure access to electronic notarization
+						whenever you need it.
+					</p>
 				</MotionEffect>
 
 				<dl className="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">

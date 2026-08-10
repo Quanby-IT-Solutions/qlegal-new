@@ -1,10 +1,13 @@
+"use client"
+
 import * as React from "react"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { FieldDescription } from "@/core/components/ui/field"
 import { cn } from "@/core/lib/utils"
-
-import { LegalDocumentSheet } from "./legal-document-sheet"
+import { LegalPolicyDocumentSheet } from "@/features/legal/components/legal-policy-document-sheet"
+import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
+import { TERMS_OF_USE } from "@/features/legal/lib/terms-of-use-content"
 
 export interface TermsPrivacyNoteProps {
 	id?: string
@@ -15,6 +18,31 @@ export interface TermsPrivacyNoteProps {
 	onConsentChange?: (next: boolean) => void
 	onConsented?: () => void
 	compact?: boolean
+}
+
+function PolicySheetLink({
+	kind,
+	children,
+}: {
+	kind: "terms" | "privacy"
+	children: React.ReactNode
+}) {
+	return (
+		<LegalPolicyDocumentSheet
+			document={kind === "terms" ? TERMS_OF_USE : PRIVACY_POLICY}
+			triggerClassName="inline"
+		>
+			<span className="text-primary cursor-pointer underline underline-offset-2">{children}</span>
+		</LegalPolicyDocumentSheet>
+	)
+}
+
+function ExternalPolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
+	return (
+		<a href={href} className="text-primary underline underline-offset-2">
+			{children}
+		</a>
+	)
 }
 
 export function TermsPrivacyNote({
@@ -29,6 +57,28 @@ export function TermsPrivacyNote({
 }: TermsPrivacyNoteProps) {
 	const showConsent =
 		consentRequired && (typeof onConsentChange === "function" || typeof onConsented === "function")
+
+	const termsLink =
+		termsUrl && termsUrl.startsWith("http") ? (
+			<ExternalPolicyLink href={termsUrl}>General Terms</ExternalPolicyLink>
+		) : (
+			<PolicySheetLink kind="terms">General Terms</PolicySheetLink>
+		)
+
+	const privacyLink =
+		privacyUrl && privacyUrl.startsWith("http") ? (
+			<ExternalPolicyLink href={privacyUrl}>Privacy Policy</ExternalPolicyLink>
+		) : (
+			<PolicySheetLink kind="privacy">Privacy Policy</PolicySheetLink>
+		)
+
+	const consentCopy = (
+		<>
+			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing to
+			the {termsLink}. For information on our privacy and data use practices please see our{" "}
+			{privacyLink}.
+		</>
+	)
 
 	return (
 		<FieldDescription
@@ -48,32 +98,14 @@ export function TermsPrivacyNote({
 							onConsentChange?.(next)
 							if (next && typeof onConsented === "function") onConsented()
 						}}
-						aria-label="Agree to Data Privacy terms"
+						aria-label="Agree to General Terms and Privacy Policy"
 					/>
 					<label htmlFor={id} className="text-muted-foreground cursor-pointer select-none">
-						{compact ? (
-							<>
-								I agree to processing under{" "}
-								<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and the{" "}
-								<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />.
-							</>
-						) : (
-							<>
-								All parties and their personal information shall be collected and processed in
-								accordance with <LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and
-								shall be shared with the Supreme Court in accordance with the{" "}
-								<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />; check
-								storage of video recording to AWS account.
-							</>
-						)}
+						{consentCopy}
 					</label>
 				</span>
 			) : (
-				<span className="text-muted-foreground">
-					By clicking continue, your information is processed per{" "}
-					<LegalDocumentSheet document="ra10173" externalUrl={termsUrl} /> and the{" "}
-					<LegalDocumentSheet document="enb-guidelines" externalUrl={privacyUrl} />.
-				</span>
+				<span className="text-muted-foreground">{consentCopy}</span>
 			)}
 		</FieldDescription>
 	)

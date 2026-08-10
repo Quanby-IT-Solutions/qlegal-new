@@ -122,6 +122,14 @@ export function useSearchDmPeersQuery(query: string) {
 	})
 }
 
+export function useSupportPeersQuery(enabled = true) {
+	return useQuery({
+		...api.message.listSupportPeers.queryOptions({}),
+		enabled,
+		staleTime: 60 * 1000,
+	})
+}
+
 export function useDmPeerProfileQuery(peerUserId: string | null | undefined) {
 	return useQuery({
 		...api.message.getPeerProfile.queryOptions({ input: { peerUserId: peerUserId ?? "__none__" } }),

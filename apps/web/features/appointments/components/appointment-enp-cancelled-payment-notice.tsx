@@ -10,9 +10,10 @@ import type { Appointment } from "@repo/contracts"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
-import { formatTokensLabel, tokensCreditedFromPhp } from "@/features/tokens/lib/token-display"
-import { profilePath } from "@/features/profile/lib/profile-routes"
+
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
 
 export function AppointmentEnpCancelledPaymentNotice({
 	appointment,
@@ -41,7 +42,6 @@ export function AppointmentEnpCancelledPaymentNotice({
 		(typeof appointment.quoteTotalPhp === "number" && appointment.quoteTotalPhp > 0
 			? appointment.quoteTotalPhp
 			: null)
-	const amountTokens = amountPhp !== null ? tokensCreditedFromPhp(amountPhp) : null
 	const creditUsed = credit?.status === "applied"
 
 	if (creditUsed) {
@@ -55,15 +55,13 @@ export function AppointmentEnpCancelledPaymentNotice({
 					className="text-emerald-600 dark:text-emerald-400"
 				/>
 				<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-					{amountTokens !== null && amountTokens > 0 ? (
+					{amountPhp !== null && amountPhp > 0 ? (
 						<>
-							<span className="text-lg font-bold tabular-nums">
-								{formatTokensLabel(amountTokens)}
-							</span>
+							<span className="text-lg font-bold tabular-nums">{formatPhp(amountPhp)}</span>
 							<span className="mt-0.5 block text-sm font-medium">used on your next booking</span>
 						</>
 					) : (
-						"Token credit used on your next booking"
+						"Payment credit used on your next booking"
 					)}
 				</AlertTitle>
 				<AlertDescription className="space-y-2 text-left">
@@ -76,14 +74,14 @@ export function AppointmentEnpCancelledPaymentNotice({
 							</>
 						) : null}
 						.{" "}
-						{amountTokens !== null && amountTokens > 0 ? (
+						{amountPhp !== null && amountPhp > 0 ? (
 							<>
-								Your <strong>{formatTokensLabel(amountTokens)}</strong> were applied to{" "}
+								Your <strong>{formatPhp(amountPhp)}</strong> credit was applied to{" "}
 								<strong>{appliedTitle}</strong> instead of a cash refund.
 							</>
 						) : (
 							<>
-								Your token credit was applied to <strong>{appliedTitle}</strong> instead of a cash
+								Your payment credit was applied to <strong>{appliedTitle}</strong> instead of a cash
 								refund.
 							</>
 						)}
@@ -97,20 +95,13 @@ export function AppointmentEnpCancelledPaymentNotice({
 		<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
 			<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
 			<AlertTitle className="text-sky-900 dark:text-sky-100">
-				{amountTokens !== null && amountTokens > 0 ? (
-					<span className="flex items-center gap-3">
-						<TokenCoinMark size="md" className="size-12 sm:size-14" />
-						<span>
-							<span className="text-lg font-bold tabular-nums">
-								{formatTokensLabel(amountTokens)}
-							</span>
-							<span className="mt-0.5 block text-sm font-medium">
-								credited to your token balance
-							</span>
-						</span>
-					</span>
+				{amountPhp !== null && amountPhp > 0 ? (
+					<>
+						<span className="text-lg font-bold tabular-nums">{formatPhp(amountPhp)}</span>
+						<span className="mt-0.5 block text-sm font-medium">saved for your next booking</span>
+					</>
 				) : (
-					"Tokens credited for your next booking"
+					"Payment credit saved for your next booking"
 				)}
 			</AlertTitle>
 			<AlertDescription className="space-y-3 text-left">
@@ -123,39 +114,31 @@ export function AppointmentEnpCancelledPaymentNotice({
 						</>
 					) : null}
 					.{" "}
-					{amountTokens !== null && amountTokens > 0 ? (
+					{amountPhp !== null && amountPhp > 0 ? (
 						<>
-							This <strong>{formatTokensLabel(amountTokens)}</strong> payment was{" "}
-							<strong>not refunded as cash</strong>. It was added to your token balance on Profile —
-							use it on your next quote or session.
+							This <strong>{formatPhp(amountPhp)}</strong> payment was{" "}
+							<strong>not refunded as cash</strong>. It is saved as credit toward your next quote.
 						</>
 					) : (
 						<>
-							Your online payment was <strong>not refunded as cash</strong>. Tokens were added to
-							your balance on Profile for your next quote or session.
+							Your online payment was <strong>not refunded as cash</strong>. Credit was saved for
+							your next quote.
 						</>
 					)}
 				</p>
 
 				<div className="space-y-1.5">
-					<p className="text-foreground text-xs font-medium">How to use your tokens</p>
+					<p className="text-foreground text-xs font-medium">How to use your credit</p>
 					<ol className="text-muted-foreground list-decimal space-y-1 pl-4 text-xs leading-relaxed">
-						<li>Check your balance under Profile → Tokens.</li>
-						<li>Book a notary or open a new quote under Book Appointment.</li>
-						<li>When you pay the quote, apply tokens from your balance.</li>
+						<li>Book a notary or open a new quote under Notarize.</li>
+						<li>When you pay the quote online, any saved credit is applied automatically.</li>
 					</ol>
 				</div>
 
 				<div className="flex flex-wrap gap-2">
 					<Link
-						href={profilePath("client", { focus: "tokens" }) as Route}
-						className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
-					>
-						View tokens on Profile
-					</Link>
-					<Link
 						href={"/book-appointments" as Route}
-						className={cn(buttonVariants({ size: "sm", variant: "outline" }), "w-full sm:w-auto")}
+						className={cn(buttonVariants({ size: "sm" }), "w-full sm:w-auto")}
 					>
 						Book appointment
 					</Link>

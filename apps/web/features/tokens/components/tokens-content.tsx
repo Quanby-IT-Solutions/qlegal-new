@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { useSearchParams } from "next/navigation"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -25,6 +25,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import {
 	Tooltip,
 	TooltipContent,
@@ -101,8 +102,8 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 	return base
 }
 
-/** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. */
-export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) {
+/** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. ENP-only. */
+export function TokensContent(_props: { role: "enp" }) {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
 	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() || ""
@@ -390,9 +391,68 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 					<div className="flex min-w-0 items-center gap-4 sm:gap-5">
 						<TokenCoinMark />
 						<div className="min-w-0">
-							<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-								Available tokens
-							</p>
+							<div className="flex items-center gap-1.5">
+								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+									Available tokens
+								</p>
+								<Popover>
+									<PopoverTrigger
+										aria-label="How tokens work"
+										className="text-muted-foreground hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+									>
+										<HugeiconsIcon
+											icon={InformationCircleIcon}
+											strokeWidth={2}
+											className="size-4"
+										/>
+									</PopoverTrigger>
+									<PopoverContent
+										align="start"
+										side="bottom"
+										className="w-[min(22rem,calc(100vw-2rem))] p-3"
+									>
+										<p className="mb-2 text-sm font-medium">How tokens work</p>
+										<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
+											<li>
+												New accounts start with{" "}
+												<span className="text-foreground font-medium">
+													{TOKEN_SIGNUP_BONUS} free tokens
+												</span>
+												.
+											</li>
+											<li>
+												When a session ends, you are charged session tokens for every registered
+												participant (client, you, and witnesses):{" "}
+												<span className="text-foreground font-medium">1 liveness</span> and{" "}
+												<span className="text-foreground font-medium">1 LiveKit</span> each, plus{" "}
+												<span className="text-foreground font-medium">
+													1 token per notarized document
+												</span>
+												, and{" "}
+												<span className="text-foreground font-medium">
+													1 KYC token per completed appointment
+												</span>
+												.
+											</li>
+											<li>
+												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}
+												and must be cleared (via purchase) before starting another session.
+											</li>
+											<li>
+												1 token also applies if you run{" "}
+												<span className="text-foreground font-medium">
+													identity verification (KYC)
+												</span>{" "}
+												on this wallet (Profile KYC).
+											</li>
+											<li>
+												Purchases credit your balance; if you have debt, purchases repay debt first
+												(₱{TOKEN_PHP_PER_TOKEN} = 1 token).
+											</li>
+										</ul>
+									</PopoverContent>
+								</Popover>
+							</div>
 							{balanceQ.isPending ? (
 								<p className="text-muted-foreground mt-1 text-lg font-medium">Loading balance…</p>
 							) : balanceQ.isError ? (
@@ -449,65 +509,6 @@ export function TokensContent({ role }: { role: "client" | "enp" | "witness" }) 
 						</Button>
 					)}
 				</div>
-
-				<ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-sm leading-relaxed">
-					<li>
-						New accounts start with{" "}
-						<span className="text-foreground font-medium">{TOKEN_SIGNUP_BONUS} free tokens</span>.
-					</li>
-					{role === "client" ? (
-						<>
-							<li>
-								When a session ends, you are charged{" "}
-								<span className="text-foreground font-medium">1 liveness</span> and{" "}
-								<span className="text-foreground font-medium">1 LiveKit</span> token, plus{" "}
-								<span className="text-foreground font-medium">1 token per notarized document</span>.
-							</li>
-							<li>
-								1 token is also deducted when you start{" "}
-								<span className="text-foreground font-medium">identity verification (KYC)</span> in
-								your profile.
-							</li>
-							<li>
-								Purchases credit your balance; if you have debt, purchases repay debt first.
-								Cancelled bookings credit this same balance (₱{TOKEN_PHP_PER_TOKEN} = 1 token).
-							</li>
-						</>
-					) : role === "enp" ? (
-						<>
-							<li>
-								When a session ends, you are charged{" "}
-								<span className="text-foreground font-medium">1 liveness</span> and{" "}
-								<span className="text-foreground font-medium">1 LiveKit</span> token.
-							</li>
-							<li>
-								Shortfall becomes <span className="text-foreground font-medium">debt</span> and must
-								be cleared (via purchase) before starting another session.
-							</li>
-							<li>
-								1 token also applies if you run{" "}
-								<span className="text-foreground font-medium">identity verification (KYC)</span> on
-								this wallet.
-							</li>
-						</>
-					) : (
-						<>
-							<li>
-								When a session you joined ends, you are charged{" "}
-								<span className="text-foreground font-medium">1 liveness</span> and{" "}
-								<span className="text-foreground font-medium">1 LiveKit</span> token.
-							</li>
-							<li>
-								1 token is also deducted when you start{" "}
-								<span className="text-foreground font-medium">identity verification (KYC)</span> in
-								your profile.
-							</li>
-							<li>
-								Purchases credit your balance; if you have debt, purchases repay debt first.
-							</li>
-						</>
-					)}
-				</ul>
 
 				{tokenDebt > 0 ? (
 					<div className="space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">

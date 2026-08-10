@@ -1,10 +1,8 @@
 "use client"
 
-import {
-	FileValidationIcon,
-	SignatureIcon,
-	UserCheck01Icon,
-} from "@hugeicons/core-free-icons"
+import type { Route } from "next"
+import Link from "next/link"
+import { FileValidationIcon, SignatureIcon, UserCheck01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { MotionEffect } from "@/features/home/ui/motion-effect"
@@ -16,21 +14,24 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 const pillars = [
 	{
 		icon: SignatureIcon,
-		title: "Everything you notarize",
+		title: "Notarize in Minutes",
 		description:
-			"Remote or in-person sessions with a commissioned Electronic Notary Public — sealed so the act can’t be repudiated later.",
+			"Whether online or in person, every notarization is linked to a verified identity, securely recorded, and supported by a complete audit trail.",
+		cta: "getStarted" as const,
 	},
 	{
 		icon: UserCheck01Icon,
-		title: "Everyone who signs",
+		title: "Built for High-Volume Notarization",
 		description:
-			"Facial liveness, government IDs, and identity checks confirm a real person — not a stolen or synthetic credential.",
+			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, Quanby Legal gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
+		cta: "enterprise" as const,
 	},
 	{
 		icon: FileValidationIcon,
-		title: "Every record that follows",
+		title: "Enterprise-Ready Integration",
 		description:
-			"Tamper-evident seals, session evidence, and registry-ready entries so you can show exactly what happened and when.",
+			"Connect Quanby Legal with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
+		cta: "api" as const,
 	},
 ]
 
@@ -46,14 +47,15 @@ export function Problem() {
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						Built for moments that can&apos;t go wrong
+						Built for transactions that demands certainty
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Every notarization tied to a verified identity
+						Every notarization is securely linked to a verified identity
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						From the document you upload to the sealed file you download — each step is bound to
-						who signed, when, and under which notarial act.
+						From document upload to the notarized file, every step is authenticated, timestamped,
+						and securely associated with the signers verified identity and corresponding notarial
+						act.
 					</p>
 				</MotionEffect>
 
@@ -72,8 +74,45 @@ export function Problem() {
 								<HugeiconsIcon icon={pillar.icon} strokeWidth={2} className="size-5" aria-hidden />
 							</div>
 							<h3 className="text-xl font-semibold tracking-tight">{pillar.title}</h3>
-							<p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-								{pillar.description}
+							<p className="text-muted-foreground mt-3 text-justify text-sm leading-relaxed">
+								{pillar.description}{" "}
+								{pillar.cta === "getStarted" ? (
+									<Link
+										href={"/register" as Route}
+										className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
+										style={{ textDecorationLine: "underline" }}
+									>
+										Let&apos;s Get Started
+									</Link>
+								) : null}
+								{pillar.cta === "enterprise" ? (
+									<>
+										<a
+											href="/talk-to-sales"
+											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
+											style={{ textDecorationLine: "underline" }}
+										>
+											Request an Enterprise Demo
+										</a>{" "}
+										or{" "}
+										<a
+											href="#get-started"
+											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
+											style={{ textDecorationLine: "underline" }}
+										>
+											Explore Quanby Legal for Enterprise
+										</a>
+									</>
+								) : null}
+								{pillar.cta === "api" ? (
+									<a
+										href="/talk-to-sales"
+										className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
+										style={{ textDecorationLine: "underline" }}
+									>
+										Talk to Our API Team
+									</a>
+								) : null}
 							</p>
 						</MotionEffect>
 					))}

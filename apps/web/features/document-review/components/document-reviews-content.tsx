@@ -48,6 +48,8 @@ import {
 	writeDocumentReviewLayout,
 	type DocumentReviewLayout,
 } from "../lib/document-review-layout"
+import { notifyPrincipalReviewAttention } from "../lib/notify-principal-review-attention"
+import { subscribePrincipalReviewAttention } from "../lib/principal-review-approved-signal"
 import { DocumentReviewCard } from "./document-review-card"
 import { DocumentReviewDateFilterBar } from "./document-review-date-filter"
 import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
@@ -174,6 +176,52 @@ export function DocumentReviewsContent({
 			offUpdated()
 		}
 	}, [queryClient])
+
+	// Principal-only: when list data flips to quote_sent / approved (WS or poll), toast + glow.
+	// This does not run for ENP — isEnp short-circuits.
+	const priorStatusByIdRef = React.useRef<Map<string, DocumentReviewRequest["status"]>>(new Map())
+	const statusBaselineReadyRef = React.useRef(false)
+
+	React.useEffect(() => {
+		if (isEnp) return
+
+		const prior = priorStatusByIdRef.current
+
+		if (!statusBaselineReadyRef.current) {
+			if (listQuery.isLoading) return
+			for (const request of requests) {
+				prior.set(request.id, request.status)
+			}
+			statusBaselineReadyRef.current = true
+			return
+		}
+
+		for (const request of requests) {
+			const previous = prior.get(request.id)
+			prior.set(request.id, request.status)
+
+			if (!previous || previous === request.status) continue
+			if (request.status !== "quote_sent" && request.status !== "approved") continue
+			// Only notary-driven transitions (waiting → quote/approved). Skip self-accept.
+			if (previous !== "open" && previous !== "pending") continue
+
+			notifyPrincipalReviewAttention({
+				reviewRequestId: request.id,
+				status: request.status,
+				docTitle: request.title,
+				onOpen: () => {
+					setActiveTab(request.status === "quote_sent" ? "quote_sent" : "approved")
+				},
+			})
+		}
+	}, [isEnp, listQuery.isLoading, requests])
+
+	React.useEffect(() => {
+		if (isEnp) return
+		return subscribePrincipalReviewAttention((_reviewRequestId, status) => {
+			setActiveTab(status === "quote_sent" ? "quote_sent" : "approved")
+		})
+	}, [isEnp])
 
 	const counts = React.useMemo(() => {
 		const c: Record<StatusTab, number> = {
@@ -305,9 +353,9 @@ export function DocumentReviewsContent({
 									isEnp={isEnp}
 									layout={layout}
 									onCancel={id => void cancelRequest(id)}
-									cancelPending={cancelMutation.isPending}
+									cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
 									onClaim={id => void claimRequest(id)}
-									claimPending={claimMutation.isPending}
+									claimPending={claimMutation.isPending && claimMutation.variables === r.id}
 									onReviewQuote={setReviewQuoteTarget}
 									onSendQuote={setQuoteTarget}
 									onReject={setRejectTarget}

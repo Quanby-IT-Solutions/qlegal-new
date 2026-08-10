@@ -19,8 +19,12 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
-function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
-	const qlegal = readQlegal(context)
+function resolveQlegalContext(
+	context: unknown,
+	session: UserSession,
+	req?: Request
+): QlegalSessionContext {
+	const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null
 	if (!qlegal?.userId) {
 		return {
 			userId: session.user!.id,
@@ -47,7 +51,7 @@ export class LocationVerificationController {
 		return implement(v1.session.locationVerification.verifyLocation).handler(
 			async ({ input, context }) => {
 				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
+				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.verifyLocation(qlegal, req, input)
 			}
 		)
@@ -62,11 +66,11 @@ export class LocationVerificationController {
 	}
 
 	@Implement(v1.session.locationVerification.getLobbyStatus)
-	async getLobbyStatus(@Session() session: UserSession) {
+	async getLobbyStatus(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.session.locationVerification.getLobbyStatus).handler(
 			async ({ input, context }) => {
 				requireAuthSession(session)
-				const qlegal = resolveQlegalContext(context, session)
+				const qlegal = resolveQlegalContext(context, session, req)
 				return this.service.getLobbyStatus(qlegal, input.appointmentId)
 			}
 		)

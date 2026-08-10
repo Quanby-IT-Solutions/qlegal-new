@@ -35,7 +35,7 @@ const externalLinks = [
 	["Read the Rules", "https://sc.judiciary.gov.ph/enotary-services/enotarization-rules/"],
 ] as const
 
-export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?: boolean }) {
+export function EnsCommissionAnnouncement(_props: { isLoggedIn?: boolean }) {
 	return (
 		<section
 			className="bg-muted/20 relative overflow-hidden border-y py-16 lg:py-24"
@@ -49,7 +49,7 @@ export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?:
 						announcement
 					</div>
 					<h2 id="ens-announcement-title" className="text-3xl font-bold tracking-tight sm:text-4xl">
-						Electronic notarial commission applications open August 10, 2026
+						Electronic Notarial Commission Applications open August 10, 2026
 					</h2>
 					<p className="text-muted-foreground mt-5 leading-relaxed">
 						The Supreme Court&apos;s Electronic Notary Services (ENS) is accepting applications from
@@ -63,10 +63,10 @@ export function EnsCommissionAnnouncement({ isLoggedIn = false }: { isLoggedIn?:
 					</p>
 					<div className="mt-7 flex flex-wrap gap-3">
 						<Link
-							href={(isLoggedIn ? "/enp-commission-application" : "/register") as Route}
+							href={"/enp-commission-application" as Route}
 							className={cn(buttonVariants({ size: "lg" }), "gap-2")}
 						>
-							{isLoggedIn ? "Apply through QLegal" : "Create an account to apply"}
+							Apply as an ENP
 						</Link>
 						<a
 							href="https://www.facebook.com/share/p/1GHaTh6BD8/"
