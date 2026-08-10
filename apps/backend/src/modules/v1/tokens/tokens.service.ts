@@ -56,8 +56,10 @@ import {
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
 	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
 	TOKEN_SIGNUP_BONUS,
 	tokensToCreditFromPurchaseAmount,
 	type SessionTokenDebit,
@@ -253,6 +255,12 @@ export class TokensService {
 		input: { amountPhp: number; paymentOptionCode?: string }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		if (TOKEN_PURCHASE_TEMPORARILY_DISABLED) {
+			throw new ORPCError("SERVICE_UNAVAILABLE", {
+				message: TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+			})
+		}
 
 		const amountPhp = Math.floor(input.amountPhp)
 		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {

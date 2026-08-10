@@ -9,8 +9,7 @@ const cache = new Map<string, { enabled: boolean; at: number }>()
 
 /**
  * Whether this user has email OTP MFA enabled in Settings → Security.
- * Defaults to `false` when the user row is missing (product default: MFA off).
- * On DB read failure, still fails closed to MFA on.
+ * Product default is MFA off: missing rows and DB read failures both treat as off.
  * Cached briefly so session hooks / guards do not hit the DB every call.
  */
 export async function isEmailMfaRequiredForUser(userId: string): Promise<boolean> {
@@ -29,8 +28,8 @@ export async function isEmailMfaRequiredForUser(userId: string): Promise<boolean
 		cache.set(userId, { enabled, at: now })
 		return enabled
 	} catch {
-		// Prefer requiring MFA if the flag cannot be read (safer default).
-		return true
+		// Prefer MFA off if the flag cannot be read (matches product default).
+		return false
 	}
 }
 

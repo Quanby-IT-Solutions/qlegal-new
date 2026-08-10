@@ -46,11 +46,11 @@ describe("isEmailMfaRequiredForUser default-off", () => {
 		await expect(isEmailMfaRequiredForUser("user-off")).resolves.toBe(false)
 	})
 
-	it("fails closed to MFA on when the DB read throws", async () => {
+	it("fails open to MFA off when the DB read throws", async () => {
 		mockSelect.mockImplementationOnce(() => {
 			throw new Error("db down")
 		})
-		await expect(isEmailMfaRequiredForUser("user-error")).resolves.toBe(true)
+		await expect(isEmailMfaRequiredForUser("user-error")).resolves.toBe(false)
 	})
 
 	it("deprecated isEmailMfaRequired returns false (default off)", async () => {

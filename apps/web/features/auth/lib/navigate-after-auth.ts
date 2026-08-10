@@ -52,7 +52,9 @@ export async function navigateToMfa(
 			return
 		}
 	} catch {
-		// If status cannot be read, send the user through MFA so the gate stays fail-closed.
+		// Status unread — MFA defaults off; continue into the app.
+		await navigateAfterAuth(router, postAuthRedirectPath, options)
+		return
 	}
 	replaceRoute(router, "/mfa", options)
 }
@@ -77,9 +79,7 @@ export async function ensureGuestAuthOrNavigate(
 			return false
 		}
 	} catch {
-		// If MFA status cannot be read, do not treat the cookie as a finished login.
-		await navigateToMfa(router, postAuthRedirectPath, options)
-		return false
+		// Status unread — MFA defaults off; treat session as usable.
 	}
 
 	await navigateAfterAuth(router, postAuthRedirectPath, options)
