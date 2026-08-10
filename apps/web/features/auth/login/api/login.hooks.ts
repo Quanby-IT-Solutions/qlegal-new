@@ -38,7 +38,7 @@ export function useLoginMutation(options?: { postAuthRedirectPath?: string | nul
 			} catch {
 				// Ignore; /mfa page can request if needed.
 			}
-			await navigateToMfa(router, postAuthRedirectPath)
+			await navigateToMfa(router, postAuthRedirectPath, { documentReload: true })
 		},
 	})
 }

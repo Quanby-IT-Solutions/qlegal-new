@@ -49,7 +49,7 @@ export function AuthRoutesShell() {
 	React.useEffect(() => {
 		if (isPending || !session?.user || redirectedRef.current) return
 		redirectedRef.current = true
-		void navigateAfterAuth(router, postAuthRedirectPath)
+		void navigateAfterAuth(router, postAuthRedirectPath, { documentReload: true })
 	}, [isPending, postAuthRedirectPath, router, session?.user])
 
 	// Only blank during the first session check — never on focus/refetch, or Alt-Tab
