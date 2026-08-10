@@ -20,7 +20,7 @@ import { profileKycGateMessage } from "../lib/profile-kyc-gate"
 
 interface ProfileKycRequiredCardProps {
 	profile: UserProfile
-	context: "booking" | "lobby" | "respond"
+	context: "booking" | "lobby" | "respond" | "applyEnp"
 	backHref?: Route
 	backLabel?: string
 }
