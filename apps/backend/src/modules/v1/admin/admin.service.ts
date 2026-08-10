@@ -21,16 +21,25 @@ import {
 	resolveCancelReasonCodeFromStored,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminListChatbotConversationsInput,
+	type AdminListChatbotKnowledgeInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminSalesLead,
 	type AdminTicket,
+	type AdminUpdateChatbotKnowledgeItemInput,
+	type ChatbotConversationDetail,
+	type ChatbotKnowledgeItem,
 } from "@repo/contracts"
 import {
 	appointments,
 	auditEvents,
+	chatbotConversations,
+	chatbotKnowledgeItems,
+	chatbotMessages,
 	clientProfiles,
 	clientTokenLedger,
 	enpProfiles,
@@ -51,6 +60,7 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -129,7 +139,8 @@ export class AdminService {
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
 		private readonly wallet: WalletService,
-		private readonly dc: DoconchainAdapterService
+		private readonly dc: DoconchainAdapterService,
+		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService
 	) {}
 
 	private async insertAudit(
@@ -1488,5 +1499,176 @@ export class AdminService {
 		})
 
 		return { totals, reasonBreakdown, trend, recent }
+	}
+
+	private toChatbotKnowledgeItem(row: typeof chatbotKnowledgeItems.$inferSelect): ChatbotKnowledgeItem {
+		return {
+			id: row.id,
+			section: row.section,
+			kind: row.kind,
+			heading: row.heading,
+			question: row.question,
+			answerText: row.answerText,
+			source: row.source,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listChatbotKnowledgeItems(input: AdminListChatbotKnowledgeInput) {
+		const filters: SQL[] = []
+
+		if (input.section) {
+			filters.push(eq(chatbotKnowledgeItems.section, input.section))
+		}
+		if (input.kind) {
+			filters.push(eq(chatbotKnowledgeItems.kind, input.kind))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(or(ilike(chatbotKnowledgeItems.heading, like), ilike(chatbotKnowledgeItems.answerText, like))!)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(chatbotKnowledgeItems).where(where)
+		const rows = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(where)
+			.orderBy(desc(chatbotKnowledgeItems.updatedAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toChatbotKnowledgeItem(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async createChatbotKnowledgeItem(input: AdminCreateChatbotKnowledgeItemInput, actorUserId: string) {
+		const [row] = await db
+			.insert(chatbotKnowledgeItems)
+			.values({
+				section: input.section,
+				kind: input.kind,
+				heading: input.heading,
+				question: input.question,
+				answerText: input.answerText,
+				source: "manual",
+				createdBy: actorUserId,
+				updatedBy: actorUserId,
+			})
+			.returning()
+
+		await this.chatbotKnowledgeIndex.reembedItem(row!.id)
+		return this.toChatbotKnowledgeItem(row!)
+	}
+
+	async updateChatbotKnowledgeItem(input: AdminUpdateChatbotKnowledgeItemInput, actorUserId: string) {
+		const [existing] = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Chatbot knowledge item ${input.id} not found`)
+		}
+
+		const [updated] = await db
+			.update(chatbotKnowledgeItems)
+			.set({
+				section: input.section,
+				kind: input.kind,
+				heading: input.heading,
+				question: input.question,
+				answerText: input.answerText,
+				updatedBy: actorUserId,
+				updatedAt: new Date(),
+			})
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.returning()
+
+		await this.chatbotKnowledgeIndex.reembedItem(input.id)
+		return this.toChatbotKnowledgeItem(updated!)
+	}
+
+	async deleteChatbotKnowledgeItem(id: number): Promise<void> {
+		const [existing] = await db
+			.select({ id: chatbotKnowledgeItems.id })
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Chatbot knowledge item ${id} not found`)
+		}
+		await db.delete(chatbotKnowledgeItems).where(eq(chatbotKnowledgeItems.id, id))
+		this.chatbotKnowledgeIndex.removeItem(id)
+	}
+
+	async listChatbotConversations(input: AdminListChatbotConversationsInput) {
+		const [countRow] = await db.select({ n: count() }).from(chatbotConversations)
+		const rows = await db
+			.select({
+				id: chatbotConversations.id,
+				sessionId: chatbotConversations.sessionId,
+				ip: chatbotConversations.ip,
+				startedAt: chatbotConversations.startedAt,
+				lastMessageAt: chatbotConversations.lastMessageAt,
+				messageCount: count(chatbotMessages.id),
+			})
+			.from(chatbotConversations)
+			.leftJoin(chatbotMessages, eq(chatbotMessages.conversationId, chatbotConversations.id))
+			.groupBy(chatbotConversations.id)
+			.orderBy(desc(chatbotConversations.lastMessageAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => ({
+				id: row.id,
+				sessionId: row.sessionId,
+				ip: row.ip,
+				startedAt: row.startedAt.toISOString(),
+				lastMessageAt: row.lastMessageAt.toISOString(),
+				messageCount: Number(row.messageCount),
+			})),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getChatbotConversation(id: number): Promise<ChatbotConversationDetail> {
+		const [conversation] = await db
+			.select()
+			.from(chatbotConversations)
+			.where(eq(chatbotConversations.id, id))
+			.limit(1)
+		if (!conversation) {
+			throw new NotFoundException(`Chatbot conversation ${id} not found`)
+		}
+
+		const messages = await db
+			.select()
+			.from(chatbotMessages)
+			.where(eq(chatbotMessages.conversationId, id))
+			.orderBy(chatbotMessages.createdAt)
+
+		return {
+			id: conversation.id,
+			sessionId: conversation.sessionId,
+			ip: conversation.ip,
+			startedAt: conversation.startedAt.toISOString(),
+			lastMessageAt: conversation.lastMessageAt.toISOString(),
+			messageCount: messages.length,
+			messages: messages.map(m => ({
+				id: m.id,
+				role: m.role,
+				content: m.content,
+				section: m.section as ChatbotConversationDetail["messages"][number]["section"],
+				matchedVia: m.matchedVia,
+				createdAt: m.createdAt.toISOString(),
+			})),
+		}
 	}
 }

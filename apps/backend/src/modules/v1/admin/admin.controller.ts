@@ -383,4 +383,51 @@ export class AdminController {
 			return this.service.cancellationAnalytics(input)
 		})
 	}
+
+	@Implement(v1.admin.listChatbotKnowledge)
+	async listChatbotKnowledge() {
+		return implement(v1.admin.listChatbotKnowledge).handler(async ({ input }) => {
+			return this.service.listChatbotKnowledgeItems(input)
+		})
+	}
+
+	@Implement(v1.admin.createChatbotKnowledgeItem)
+	async createChatbotKnowledgeItem(@Session() session: UserSession) {
+		return implement(v1.admin.createChatbotKnowledgeItem).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.createChatbotKnowledgeItem(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.updateChatbotKnowledgeItem)
+	async updateChatbotKnowledgeItem(@Session() session: UserSession) {
+		return implement(v1.admin.updateChatbotKnowledgeItem).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateChatbotKnowledgeItem(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.deleteChatbotKnowledgeItem)
+	async deleteChatbotKnowledgeItem() {
+		return implement(v1.admin.deleteChatbotKnowledgeItem).handler(async ({ input }) => {
+			await this.service.deleteChatbotKnowledgeItem(input.id)
+			return { ok: true as const }
+		})
+	}
+
+	@Implement(v1.admin.listChatbotConversations)
+	async listChatbotConversations() {
+		return implement(v1.admin.listChatbotConversations).handler(async ({ input }) => {
+			return this.service.listChatbotConversations(input)
+		})
+	}
+
+	@Implement(v1.admin.getChatbotConversation)
+	async getChatbotConversation() {
+		return implement(v1.admin.getChatbotConversation).handler(async ({ input }) => {
+			return this.service.getChatbotConversation(input.id)
+		})
+	}
 }
