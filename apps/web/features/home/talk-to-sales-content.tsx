@@ -29,12 +29,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
+import { orpcClient } from "@/services/orpc/client"
 import { LegalDocumentSheet } from "@/features/auth/components/legal-document-sheet"
 
 import { HELP_OPTIONS, TalkToSalesSchema } from "./talk-to-sales.schema"
 
-const SALES_EMAIL = "inquiries@quanbyit.com"
 const fieldClass =
 	"h-10 w-full bg-background dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
 
@@ -71,34 +72,47 @@ const stagger = {
 	},
 }
 
-function buildMailto(values: {
+type SalesLeadHelpTopic = (typeof HELP_OPTIONS)[number]["value"]
+
+interface SalesLeadSubmitInput {
 	firstName: string
 	lastName: string
 	companyName: string
 	title: string
 	email: string
 	phone?: string
-	helpTopic: string
-}) {
-	const helpLabel =
-		HELP_OPTIONS.find(option => option.value === values.helpTopic)?.label ?? values.helpTopic
-	const subject = encodeURIComponent(`Talk to Sales — ${values.companyName}`)
-	const body = encodeURIComponent(
-		[
-			`Name: ${values.firstName} ${values.lastName}`,
-			`Company: ${values.companyName}`,
-			`Title: ${values.title}`,
-			`Email: ${values.email}`,
-			`Phone: ${values.phone?.trim() || "—"}`,
-			`How we can help: ${helpLabel}`,
-		].join("\n")
-	)
-	return `mailto:${SALES_EMAIL}?subject=${subject}&body=${body}`
+	helpTopic: SalesLeadHelpTopic
+	helpDetails?: string
+}
+
+interface SalesLeadApiClient {
+	salesLead: {
+		submit: (input: SalesLeadSubmitInput) => Promise<unknown>
+	}
+}
+
+function resolveErrorMessage(error: unknown): string {
+	if (error instanceof Error && error.message.trim()) {
+		return error.message
+	}
+
+	if (error && typeof error === "object") {
+		const err = error as { message?: unknown; data?: { message?: unknown } }
+		if (typeof err.data?.message === "string" && err.data.message.trim()) {
+			return err.data.message
+		}
+		if (typeof err.message === "string" && err.message.trim()) {
+			return err.message
+		}
+	}
+
+	return "Something went wrong. Please try again."
 }
 
 export function TalkToSalesContent() {
 	const router = useRouter()
 	const [isSubmitting, setIsSubmitting] = React.useState(false)
+	const [submitted, setSubmitted] = React.useState(false)
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
@@ -113,17 +127,37 @@ export function TalkToSalesContent() {
 			email: "",
 			phone: "",
 			helpTopic: "",
+			helpDetails: "",
 		},
 		validators: {
 			onSubmit: TalkToSalesSchema,
 		},
 		onSubmit: async ({ value }) => {
+			const helpTopic = HELP_OPTIONS.find(option => option.value === value.helpTopic)?.value
+			if (!helpTopic) {
+				toast.error("Please select how we can help.")
+				return
+			}
+
 			setIsSubmitting(true)
 			try {
-				window.location.href = buildMailto(value)
-				toast.success("Opening your email client…", {
-					description: "Send the message to reach our sales team.",
+				await (orpcClient as unknown as SalesLeadApiClient).salesLead.submit({
+					firstName: value.firstName.trim(),
+					lastName: value.lastName.trim(),
+					companyName: value.companyName.trim(),
+					title: value.title.trim(),
+					email: value.email.trim(),
+					phone: value.phone.trim(),
+					helpTopic,
+					helpDetails: value.helpDetails.trim(),
 				})
+				setSubmitted(true)
+				form.reset()
+				toast.success("Thanks — we received your request.", {
+					description: "Our sales team will follow up shortly.",
+				})
+			} catch (error) {
+				toast.error(resolveErrorMessage(error))
 			} finally {
 				setIsSubmitting(false)
 			}
@@ -203,230 +237,288 @@ export function TalkToSalesContent() {
 								integrations.
 							</motion.p>
 
-							<motion.form
-								className="mt-8"
-								variants={shouldReduceMotion ? undefined : fadeUp}
-								onSubmit={e => {
-									e.preventDefault()
-									form.handleSubmit()
-								}}
-							>
-								<FieldGroup className="gap-4">
-									<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
-										<form.Field
-											name="firstName"
-											children={field => {
-												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-												return (
-													<Field data-invalid={isInvalid} className="gap-1.5">
-														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-															First name*
-														</FieldLabel>
-														<Input
-															id={field.name}
-															name={field.name}
-															value={field.state.value}
-															onBlur={field.handleBlur}
-															onChange={e => field.handleChange(e.target.value)}
-															aria-invalid={isInvalid}
-															autoComplete="given-name"
-															disabled={isSubmitting}
-															className={fieldClass}
-														/>
-														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-													</Field>
-												)
-											}}
-										/>
-										<form.Field
-											name="lastName"
-											children={field => {
-												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-												return (
-													<Field data-invalid={isInvalid} className="gap-1.5">
-														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-															Last name*
-														</FieldLabel>
-														<Input
-															id={field.name}
-															name={field.name}
-															value={field.state.value}
-															onBlur={field.handleBlur}
-															onChange={e => field.handleChange(e.target.value)}
-															aria-invalid={isInvalid}
-															autoComplete="family-name"
-															disabled={isSubmitting}
-															className={fieldClass}
-														/>
-														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-													</Field>
-												)
-											}}
-										/>
-									</div>
-
-									<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
-										<form.Field
-											name="companyName"
-											children={field => {
-												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-												return (
-													<Field data-invalid={isInvalid} className="gap-1.5">
-														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-															Company Name*
-														</FieldLabel>
-														<Input
-															id={field.name}
-															name={field.name}
-															value={field.state.value}
-															onBlur={field.handleBlur}
-															onChange={e => field.handleChange(e.target.value)}
-															aria-invalid={isInvalid}
-															autoComplete="organization"
-															disabled={isSubmitting}
-															className={fieldClass}
-														/>
-														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-													</Field>
-												)
-											}}
-										/>
-										<form.Field
-											name="title"
-											children={field => {
-												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-												return (
-													<Field data-invalid={isInvalid} className="gap-1.5">
-														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-															Title*
-														</FieldLabel>
-														<Input
-															id={field.name}
-															name={field.name}
-															value={field.state.value}
-															onBlur={field.handleBlur}
-															onChange={e => field.handleChange(e.target.value)}
-															aria-invalid={isInvalid}
-															autoComplete="organization-title"
-															disabled={isSubmitting}
-															placeholder="e.g. Managing Partner"
-															className={fieldClass}
-														/>
-														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-													</Field>
-												)
-											}}
-										/>
-									</div>
-
-									<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
-										<form.Field
-											name="email"
-											children={field => {
-												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-												return (
-													<Field data-invalid={isInvalid} className="gap-1.5">
-														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-															Email*
-														</FieldLabel>
-														<Input
-															id={field.name}
-															name={field.name}
-															type="email"
-															value={field.state.value}
-															onBlur={field.handleBlur}
-															onChange={e => field.handleChange(e.target.value)}
-															aria-invalid={isInvalid}
-															autoComplete="email"
-															disabled={isSubmitting}
-															className={fieldClass}
-														/>
-														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-													</Field>
-												)
-											}}
-										/>
-										<form.Field
-											name="phone"
-											children={field => {
-												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-												return (
-													<Field data-invalid={isInvalid} className="gap-1.5">
-														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-															Phone
-														</FieldLabel>
-														<Input
-															id={field.name}
-															name={field.name}
-															type="tel"
-															value={field.state.value}
-															onBlur={field.handleBlur}
-															onChange={e => field.handleChange(e.target.value)}
-															aria-invalid={isInvalid}
-															autoComplete="tel"
-															disabled={isSubmitting}
-															placeholder="+63"
-															className={fieldClass}
-														/>
-														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-													</Field>
-												)
-											}}
-										/>
-									</div>
-
-									<form.Field
-										name="helpTopic"
-										children={field => {
-											const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-											return (
-												<Field data-invalid={isInvalid} className="gap-1.5">
-													<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
-														How can we help you today?*
-													</FieldLabel>
-													<Select
-														value={field.state.value || "__unset__"}
-														onValueChange={value =>
-															field.handleChange(value === "__unset__" ? "" : String(value))
-														}
-														disabled={isSubmitting}
-													>
-														<SelectTrigger
-															id={field.name}
-															className={cn(fieldClass, "w-full justify-between")}
-														>
-															<SelectValue>Please select</SelectValue>
-														</SelectTrigger>
-														<SelectContent>
-															<SelectItem value="__unset__">Please select</SelectItem>
-															{HELP_OPTIONS.map(option => (
-																<SelectItem key={option.value} value={option.value}>
-																	{option.label}
-																</SelectItem>
-															))}
-														</SelectContent>
-													</Select>
-													{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
-												</Field>
-											)
-										}}
-									/>
-
-									<FieldDescription className="text-muted-foreground text-[11px] leading-relaxed dark:text-white/45">
-										By submitting this form you agree to our{" "}
-										<LegalDocumentSheet document="enb-guidelines" /> and processing under{" "}
-										<LegalDocumentSheet document="ra10173" />.
-									</FieldDescription>
-
+							{submitted ? (
+								<motion.div
+									className="border-border/70 bg-muted/40 mt-8 rounded-xl border p-6 dark:border-white/10 dark:bg-white/[0.04]"
+									variants={shouldReduceMotion ? undefined : fadeUp}
+								>
+									<p className="text-foreground text-base font-semibold dark:text-white">
+										Request received
+									</p>
+									<p className="text-muted-foreground mt-2 text-sm leading-relaxed dark:text-white/55">
+										Thanks for reaching out. Our sales team will review your details and follow up
+										soon.
+									</p>
 									<Button
-										type="submit"
-										disabled={isSubmitting}
-										className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
+										type="button"
+										variant="outline"
+										className="mt-5"
+										onClick={() => setSubmitted(false)}
 									>
-										{isSubmitting ? "Submitting…" : "Submit"}
+										Submit another request
 									</Button>
-								</FieldGroup>
-							</motion.form>
+								</motion.div>
+							) : (
+								<motion.form
+									className="mt-8"
+									variants={shouldReduceMotion ? undefined : fadeUp}
+									onSubmit={e => {
+										e.preventDefault()
+										form.handleSubmit()
+									}}
+								>
+									<FieldGroup className="gap-4">
+										<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
+											<form.Field
+												name="firstName"
+												children={field => {
+													const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+													return (
+														<Field data-invalid={isInvalid} className="gap-1.5">
+															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																First name*
+															</FieldLabel>
+															<Input
+																id={field.name}
+																name={field.name}
+																value={field.state.value}
+																onBlur={field.handleBlur}
+																onChange={e => field.handleChange(e.target.value)}
+																aria-invalid={isInvalid}
+																autoComplete="given-name"
+																disabled={isSubmitting}
+																className={fieldClass}
+															/>
+															{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+														</Field>
+													)
+												}}
+											/>
+											<form.Field
+												name="lastName"
+												children={field => {
+													const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+													return (
+														<Field data-invalid={isInvalid} className="gap-1.5">
+															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																Last name*
+															</FieldLabel>
+															<Input
+																id={field.name}
+																name={field.name}
+																value={field.state.value}
+																onBlur={field.handleBlur}
+																onChange={e => field.handleChange(e.target.value)}
+																aria-invalid={isInvalid}
+																autoComplete="family-name"
+																disabled={isSubmitting}
+																className={fieldClass}
+															/>
+															{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+														</Field>
+													)
+												}}
+											/>
+										</div>
+
+										<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
+											<form.Field
+												name="companyName"
+												children={field => {
+													const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+													return (
+														<Field data-invalid={isInvalid} className="gap-1.5">
+															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																Company Name*
+															</FieldLabel>
+															<Input
+																id={field.name}
+																name={field.name}
+																value={field.state.value}
+																onBlur={field.handleBlur}
+																onChange={e => field.handleChange(e.target.value)}
+																aria-invalid={isInvalid}
+																autoComplete="organization"
+																disabled={isSubmitting}
+																className={fieldClass}
+															/>
+															{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+														</Field>
+													)
+												}}
+											/>
+											<form.Field
+												name="title"
+												children={field => {
+													const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+													return (
+														<Field data-invalid={isInvalid} className="gap-1.5">
+															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																Title*
+															</FieldLabel>
+															<Input
+																id={field.name}
+																name={field.name}
+																value={field.state.value}
+																onBlur={field.handleBlur}
+																onChange={e => field.handleChange(e.target.value)}
+																aria-invalid={isInvalid}
+																autoComplete="organization-title"
+																disabled={isSubmitting}
+																placeholder="e.g. Managing Partner"
+																className={fieldClass}
+															/>
+															{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+														</Field>
+													)
+												}}
+											/>
+										</div>
+
+										<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
+											<form.Field
+												name="email"
+												children={field => {
+													const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+													return (
+														<Field data-invalid={isInvalid} className="gap-1.5">
+															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																Email*
+															</FieldLabel>
+															<Input
+																id={field.name}
+																name={field.name}
+																type="email"
+																value={field.state.value}
+																onBlur={field.handleBlur}
+																onChange={e => field.handleChange(e.target.value)}
+																aria-invalid={isInvalid}
+																autoComplete="email"
+																disabled={isSubmitting}
+																className={fieldClass}
+															/>
+															{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+														</Field>
+													)
+												}}
+											/>
+											<form.Field
+												name="phone"
+												children={field => {
+													const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+													return (
+														<Field data-invalid={isInvalid} className="gap-1.5">
+															<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																Phone
+															</FieldLabel>
+															<Input
+																id={field.name}
+																name={field.name}
+																type="tel"
+																value={field.state.value}
+																onBlur={field.handleBlur}
+																onChange={e => field.handleChange(e.target.value)}
+																aria-invalid={isInvalid}
+																autoComplete="tel"
+																disabled={isSubmitting}
+																placeholder="+63"
+																className={fieldClass}
+															/>
+															{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+														</Field>
+													)
+												}}
+											/>
+										</div>
+
+										<form.Field
+											name="helpTopic"
+											children={field => {
+												const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+												return (
+													<Field data-invalid={isInvalid} className="gap-1.5">
+														<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+															How can we help you today?*
+														</FieldLabel>
+														<Select
+															value={field.state.value || "__unset__"}
+															onValueChange={value =>
+																field.handleChange(value === "__unset__" ? "" : String(value))
+															}
+															disabled={isSubmitting}
+														>
+															<SelectTrigger
+																id={field.name}
+																className={cn(fieldClass, "w-full justify-between")}
+															>
+																<SelectValue>Please select</SelectValue>
+															</SelectTrigger>
+															<SelectContent>
+																<SelectItem value="__unset__">Please select</SelectItem>
+																{HELP_OPTIONS.map(option => (
+																	<SelectItem key={option.value} value={option.value}>
+																		{option.label}
+																	</SelectItem>
+																))}
+															</SelectContent>
+														</Select>
+														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+													</Field>
+												)
+											}}
+										/>
+
+										<form.Subscribe selector={state => state.values.helpTopic}>
+											{helpTopic => (
+												<form.Field
+													name="helpDetails"
+													children={field => {
+														const isInvalid =
+															field.state.meta.isTouched && !field.state.meta.isValid
+														const isRequired = helpTopic === "other"
+														return (
+															<Field data-invalid={isInvalid} className="gap-1.5">
+																<FieldLabel htmlFor={field.name} className="text-xs font-semibold">
+																	{isRequired
+																		? "Tell us how we can help*"
+																		: "Tell us more (optional)"}
+																</FieldLabel>
+																<Textarea
+																	id={field.name}
+																	name={field.name}
+																	value={field.state.value}
+																	onBlur={field.handleBlur}
+																	onChange={e => field.handleChange(e.target.value)}
+																	aria-invalid={isInvalid}
+																	disabled={isSubmitting}
+																	placeholder="Describe your needs, timeline, or any questions…"
+																	rows={4}
+																	className="bg-background min-h-24 w-full dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"
+																/>
+																{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
+															</Field>
+														)
+													}}
+												/>
+											)}
+										</form.Subscribe>
+
+										<FieldDescription className="text-muted-foreground text-[11px] leading-relaxed dark:text-white/45">
+											By submitting this form you agree to our{" "}
+											<LegalDocumentSheet document="enb-guidelines" /> and processing under{" "}
+											<LegalDocumentSheet document="ra10173" />.
+										</FieldDescription>
+
+										<Button
+											type="submit"
+											disabled={isSubmitting}
+											className="h-10 w-full text-sm font-semibold sm:w-auto sm:min-w-36"
+										>
+											{isSubmitting ? "Submitting…" : "Submit"}
+										</Button>
+									</FieldGroup>
+								</motion.form>
+							)}
 						</motion.div>
 					</div>
 				</section>

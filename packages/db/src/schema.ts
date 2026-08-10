@@ -178,6 +178,32 @@ export const tickets = createTable("tickets", t => ({
 }))
 
 // ============================================================================
+// SALES LEADS (Talk to Sales)
+// ============================================================================
+
+export const salesLeads = createTable("sales_leads", t => ({
+	id: t.serial("id").primaryKey(),
+	firstName: t.text("first_name").notNull(),
+	lastName: t.text("last_name").notNull(),
+	companyName: t.text("company_name").notNull(),
+	title: t.text("title").notNull(),
+	email: t.text("email").notNull(),
+	phone: t.text("phone"),
+	helpTopic: t
+		.text("help_topic")
+		.notNull()
+		.$type<"demo" | "enterprise" | "integration" | "partnership" | "other">(),
+	helpDetails: t.text("help_details"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "contacted" | "qualified" | "closed">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
@@ -950,6 +976,7 @@ export type ClientTokenLedgerEntryType =
 	| "session_liveness"
 	| "session_documents"
 	| "session_livekit"
+	| "session_kyc"
 	| "debt_repay"
 	| "wallet_migration"
 	| "cancel_credit"
@@ -1000,7 +1027,7 @@ export const clientTokenLedger = createTable(
 		uniqueIndex("client_token_ledger_appt_user_type_uidx")
 			.on(t.appointmentId, t.userId, t.entryType)
 			.where(
-				sql`${t.appointmentId} is not null and ${t.entryType} in ('session_fee', 'session_liveness', 'session_documents', 'session_livekit')`
+				sql`${t.appointmentId} is not null and ${t.entryType} in ('session_fee', 'session_liveness', 'session_documents', 'session_livekit', 'session_kyc')`
 			),
 		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")
@@ -2813,6 +2840,7 @@ export const relations = defineRelations(
 		emailVerificationOtps,
 		todos,
 		tickets,
+		salesLeads,
 		subOrgs,
 		fileObjects,
 		hypervergeTransactions,
@@ -3668,6 +3696,7 @@ export const schema = Object.assign(
 		emailVerificationOtps,
 		todos,
 		tickets,
+		salesLeads,
 		subOrgs,
 		fileObjects,
 		hypervergeTransactions,

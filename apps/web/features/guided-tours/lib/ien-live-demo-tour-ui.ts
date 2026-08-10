@@ -41,7 +41,7 @@ export function shouldShowEnpSendQuoteDialog(
 	if (isEnpSendQuoteOpen()) return true
 
 	const onEnpTour = isEnpLiveTourActive(currentTour, isNextStepVisible)
-	return onEnpTour && currentStep >= 5 && currentStep <= 8
+	return onEnpTour && currentStep >= 5 && currentStep <= 7
 }
 
 export function shouldShowPrincipalReviewQuoteDialog(

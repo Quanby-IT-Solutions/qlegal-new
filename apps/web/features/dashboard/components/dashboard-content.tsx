@@ -76,6 +76,7 @@ import {
 	isLmsCertificateDownloadAvailable,
 	isLocallyGeneratedCertificateId,
 	isQlearnCertificateId,
+	lmsCertificateDownloadHref,
 	normalizeQlearnCertificateNumber,
 	resolveQlearnStudentCertificateViewUrl,
 } from "@/features/integration/lib/lms-certificate-download"
@@ -333,7 +334,7 @@ function commissionApplicationAction(application: EnpCommissionApplication | nul
 	label: string
 	variant: "default" | "outline"
 } {
-	const fallbackHref = "/enp-commission-application" as Route
+	const fallbackHref = "/enp-commission-application/apply" as Route
 	if (!application) {
 		return { href: fallbackHref, label: "Submit requirements", variant: "default" }
 	}
@@ -406,7 +407,6 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	const qlearnCertQ = useLmsTrainingCertificateQuery(lmsEnabled)
 	const syncFromQlearn = useSyncLmsCourseCompletionMutation()
 	const qlearnCert = issuedLmsCertificate(qlearnCertQ.data as LmsTrainingCertificate | undefined)
-	const hasQlearnCertificate = Boolean(qlearnCert)
 	const qlearnViewUrl = lmsEnabled
 		? resolveQlearnStudentCertificateViewUrl(qlearnCert?.verifyUrl)
 		: null
@@ -417,11 +417,12 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 	}, [lmsEnabled, qlearnCert?.certificateNumber, queryClient])
 
 	React.useEffect(() => {
-		if (!lmsEnabled || certified || syncFromQlearn.isPending) return
+		if (!lmsEnabled || syncFromQlearn.isPending) return
+		// Always re-check QLearn (even when already certified) so certificate_id can reconcile.
 		void syncFromQlearn.mutateAsync(undefined).then(() => {
 			void qlearnCertQ.refetch()
 		})
-		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync when dashboard loads for uncertified ENPs
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync when dashboard loads
 	}, [lmsEnabled])
 	const profileCertId =
 		profile.certificateId && !isLocallyGeneratedCertificateId(profile.certificateId)
@@ -435,36 +436,33 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 		? (resolvedCertNumber ??
 			(qlearnCertQ.isLoading || qlearnCertQ.isFetching
 				? "Loading from QLearn…"
-				: "Not issued by QLearn yet"))
+				: certified
+					? "Certified — use View to load PDF from QLearn"
+					: qlearnCertQ.isError
+						? "QLearn metadata unavailable — try View or Refresh"
+						: "Not issued by QLearn yet"))
 		: displayCertificateId(profile)
 	const certRef = certRefForTile(profile)
 	const scTop = scCommissionBadge(profile)
+	/**
+	 * Match admin users table: always offer View via the session PDF proxy when LMS is on.
+	 * Metadata (`issued`) is a cache hint — admin does not require it either.
+	 */
 	const canViewCertificate = lmsEnabled
-		? hasQlearnCertificate || isQlearnCertificateId(profileCertId) || Boolean(certificatePdfUrl)
+		? true
 		: certified && isLmsCertificateDownloadAvailable(profileCertId ?? profile.certificateId)
 
-	const certificateViewDisabled =
-		!canViewCertificate ||
-		(lmsEnabled && !hasQlearnCertificate && (qlearnCertQ.isLoading || qlearnCertQ.isFetching))
+	const certificateViewDisabled = lmsEnabled ? false : !canViewCertificate
 
 	const onDownloadCertificate = () => {
-		if (!canViewCertificate) {
+		if (certificateViewDisabled) {
 			toast.message("Certificate not ready", {
 				description: "Finish the Final Quiz on QLearn, then click Refresh on this page.",
 			})
 			return
 		}
-		if (lmsEnabled || isQlearnCertificateId(certId) || isQlearnCertificateId(profileCertId)) {
-			void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
-			return
-		}
-		if (isLmsCertificateDownloadAvailable(profileCertId)) {
-			void downloadLmsCertificate(certificatePdfUrl ?? qlearnCert?.downloadUrl)
-			return
-		}
-		toast.message("Certificate PDF", {
-			description: "Download will be available from your certification record.",
-		})
+		// Always use the session PDF proxy (same backend path admin uses for ENPs).
+		void downloadLmsCertificate(null)
 	}
 
 	const onRefreshQlearnCertificate = () => {
@@ -607,8 +605,9 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								</p>
 							) : lmsEnabled && !qlearnCertQ.isLoading && !qlearnCertQ.isFetching ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
-									Certificate not available yet. Finish the Final Quiz on QLearn, then click
-									Refresh.
+									{certified || qlearnCertQ.isError
+										? "Click View to load the PDF from QLearn (same as admin), or Refresh to sync metadata."
+										: "Certificate not available yet. Finish the Final Quiz on QLearn, then click Refresh — or try View if admin can already fetch your PDF."}
 								</p>
 							) : lmsEnabled ? (
 								<p className="text-muted-foreground text-sm leading-relaxed">
@@ -632,9 +631,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 											onClick={() => {
 												if (certificateViewDisabled) {
 													toast.message("Certificate PDF not ready", {
-														description: lmsEnabled
-															? "Finish the Final Quiz on QLearn, then click Refresh."
-															: "This certificate ID has no PDF attached.",
+														description: "This certificate ID has no PDF attached.",
 													})
 													return
 												}
@@ -713,6 +710,7 @@ function EnpDashboard({ profile }: { profile: UserProfile }) {
 								onOpenChange={setCertificateModalOpen}
 								certificateId={certId}
 								pdfDownloadUrl={certificatePdfUrl}
+								proxyDownloadHref={lmsCertificateDownloadHref(true)}
 								viewOnQlearnUrl={qlearnViewUrl}
 							/>
 						</div>
@@ -811,13 +809,10 @@ function ClientDashboard({ profile }: { profile: UserProfile }) {
 
 			<IdentityVerificationBanner profile={profile} />
 
-			<ClientTokenBalanceBanner role={profile.role} />
-
 			<ClientActivityBento
 				profile={profile}
 				appointments={appointments}
 				appointmentStatusCounts={appointmentList?.statusCounts}
-				savedPaymentCredit={appointmentList?.savedPaymentCredit}
 				appointmentsLoading={apptQ.isPending}
 			/>
 		</div>

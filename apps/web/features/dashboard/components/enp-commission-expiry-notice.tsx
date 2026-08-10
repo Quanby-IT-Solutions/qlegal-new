@@ -25,8 +25,39 @@ import {
 	enpCommissionBlockedBody,
 	isEnpAccreditationBlock,
 } from "@/features/dashboard/lib/enp-commission-gate"
+import {
+	registerEnpCommissionNoticeDismiss,
+	setEnpCommissionNoticeOpen,
+} from "@/features/dashboard/lib/enp-commission-notice-bridge"
 
 type WarningUrgency = "moderate" | "high" | "critical"
+
+/** Session-scoped dismiss so refresh / profile refetch does not re-force the blocked modal. */
+const BLOCKED_DIALOG_DISMISS_PREFIX = "ql-enp-commission-blocked-dialog-dismissed:"
+
+function blockedDialogDismissKey(userId: string) {
+	return `${BLOCKED_DIALOG_DISMISS_PREFIX}${userId}`
+}
+
+function readBlockedDialogDismissed(userId: string): boolean {
+	if (typeof sessionStorage === "undefined") return false
+	try {
+		return sessionStorage.getItem(blockedDialogDismissKey(userId)) === "1"
+	} catch {
+		return false
+	}
+}
+
+function writeBlockedDialogDismissed(userId: string, dismissed: boolean) {
+	if (typeof sessionStorage === "undefined") return
+	try {
+		const key = blockedDialogDismissKey(userId)
+		if (dismissed) sessionStorage.setItem(key, "1")
+		else sessionStorage.removeItem(key)
+	} catch {
+		// sessionStorage may be blocked
+	}
+}
 
 function warningUrgency(tier: number): WarningUrgency {
 	if (tier <= 3) return "critical"
@@ -118,18 +149,46 @@ export function EnpCommissionExpiryNotice({
 
 	const [warningOpen, setWarningOpen] = React.useState(false)
 	const [blockedOpen, setBlockedOpen] = React.useState(false)
+	const wasBlockedRef = React.useRef<boolean | null>(null)
+
+	const profileId = profile?.id
+	const dismissBlockedDialog = React.useCallback(() => {
+		setBlockedOpen(false)
+		if (profileId) writeBlockedDialogDismissed(profileId, true)
+	}, [profileId])
+
+	const handleBlockedOpenChange = React.useCallback(
+		(open: boolean) => {
+			if (open) {
+				setBlockedOpen(true)
+				return
+			}
+			dismissBlockedDialog()
+		},
+		[dismissBlockedDialog]
+	)
 
 	React.useEffect(() => {
-		if (!validation) {
+		if (!validation || !profile?.id) {
 			setWarningOpen(false)
 			setBlockedOpen(false)
+			wasBlockedRef.current = null
 			return
 		}
+		const wasBlocked = wasBlockedRef.current
+		wasBlockedRef.current = validation.blocked
+
 		if (validation.blocked) {
 			setWarningOpen(false)
-			setBlockedOpen(true)
+			// Auto-open only on first blocked sighting this mount — not on every refetch.
+			// Respect session dismiss so refresh does not re-pop the modal.
+			if (wasBlocked !== true && !readBlockedDialogDismissed(profile.id)) {
+				setBlockedOpen(true)
+			}
 			return
 		}
+
+		writeBlockedDialogDismissed(profile.id, false)
 		if (validation.status === "expiring" && validation.warningTier !== null) {
 			setBlockedOpen(false)
 			setWarningOpen(true)
@@ -137,7 +196,22 @@ export function EnpCommissionExpiryNotice({
 		}
 		setWarningOpen(false)
 		setBlockedOpen(false)
-	}, [validation])
+	}, [validation, profile?.id])
+
+	const warningDialogOpen = warningOpen && validation?.warningTier !== null
+	const noticeDialogOpen = Boolean(blockedOpen || warningDialogOpen)
+
+	React.useEffect(() => {
+		setEnpCommissionNoticeOpen(noticeDialogOpen)
+		return () => setEnpCommissionNoticeOpen(false)
+	}, [noticeDialogOpen])
+
+	React.useEffect(() => {
+		return registerEnpCommissionNoticeDismiss(() => {
+			setWarningOpen(false)
+			dismissBlockedDialog()
+		})
+	}, [dismissBlockedDialog])
 
 	if (!profile || profile.role !== "enp" || !validation) return null
 
@@ -176,7 +250,7 @@ export function EnpCommissionExpiryNotice({
 				</div>
 			) : null}
 
-			<AlertDialog open={warningOpen && warningTier !== null} onOpenChange={setWarningOpen}>
+			<AlertDialog open={warningDialogOpen} onOpenChange={setWarningOpen}>
 				<AlertDialogContent
 					aria-labelledby="enp-commission-warning-title"
 					aria-describedby="enp-commission-warning-desc"
@@ -306,7 +380,7 @@ export function EnpCommissionExpiryNotice({
 				</AlertDialogContent>
 			</AlertDialog>
 
-			<AlertDialog open={blockedOpen} onOpenChange={setBlockedOpen}>
+			<AlertDialog open={blockedOpen} onOpenChange={handleBlockedOpenChange}>
 				<AlertDialogContent
 					aria-labelledby="enp-commission-blocked-title"
 					aria-describedby="enp-commission-blocked-desc"
@@ -350,14 +424,24 @@ export function EnpCommissionExpiryNotice({
 						</div>
 					</div>
 
-					<div className="px-5 py-4">
+					<div className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center">
 						<Link
 							href={enpCommissionBlockedAction(profile).href}
 							className={cn(buttonVariants({ size: "default" }), "h-9 w-full sm:w-auto")}
-							onClick={() => setBlockedOpen(false)}
+							onClick={dismissBlockedDialog}
 						>
 							{enpCommissionBlockedAction(profile).label}
 						</Link>
+						<AlertDialogCancel
+							className="h-9 w-full sm:w-auto"
+							variant="outline"
+							onClick={event => {
+								event.preventDefault()
+								dismissBlockedDialog()
+							}}
+						>
+							Got it
+						</AlertDialogCancel>
 					</div>
 				</AlertDialogContent>
 			</AlertDialog>

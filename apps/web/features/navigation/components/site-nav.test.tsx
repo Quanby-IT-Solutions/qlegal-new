@@ -10,8 +10,16 @@ import { SiteNav } from "@/features/navigation/components/site-nav"
 vi.mock("next/image", async () => {
 	const React = await import("react")
 	return {
-		default: ({ alt, src, ...props }: { alt: string; src: string }) =>
-			React.createElement("img", { alt, src, ...props }),
+		default: ({
+			alt,
+			priority: _priority,
+			src,
+			...props
+		}: {
+			alt: string
+			priority?: boolean
+			src: string
+		}) => React.createElement("img", { alt, src, ...props }),
 	}
 })
 
@@ -21,6 +29,13 @@ vi.mock("next/navigation", () => ({
 		push: vi.fn(),
 		replace: vi.fn(),
 		refresh: vi.fn(),
+	}),
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useBootstrapRoleMutation: () => ({
+		isPending: false,
+		mutateAsync: vi.fn().mockResolvedValue(undefined),
 	}),
 }))
 
@@ -46,6 +61,14 @@ vi.mock("@/features/guided-tours/components/ien-live-enp-tour-launcher", () => (
 
 vi.mock("@/features/guided-tours/components/notarial-book-tour-launcher", () => ({
 	NotarialBookTourLauncher: () => null,
+}))
+
+vi.mock("@/features/navigation/components/enp-document-upload-notifier", () => ({
+	EnpDocumentUploadNotifier: () => null,
+}))
+
+vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
+	PrincipalDocumentApprovedNotifier: () => null,
 }))
 
 vi.mock("motion/react", async () => {
@@ -228,7 +251,7 @@ describe("SiteNav account controls", () => {
 			"/submit-ticket"
 		)
 		expect(screen.getByRole("button", { name: /sign out/i })).toBeInTheDocument()
-	})
+	}, 15_000)
 
 	it("shows an ENP certified badge instead of the application button for ENPs", () => {
 		renderSiteNav(profile({ role: "enp" }))

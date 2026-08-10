@@ -205,8 +205,9 @@ export class OnboardingService {
 			})
 		}
 
-		/** Gate start so users with 0 tokens cannot begin identity KYC; charge happens on success. */
-		if (workflow === "onboarding") {
+		/** Gate start so ENPs with 0 tokens cannot begin identity KYC; charge happens on success.
+		 * Clients do not pay for Profile KYC. */
+		if (workflow === "onboarding" && enp) {
 			await this.tokens.assertMinimumAvailableTokens(userId, 1)
 		}
 

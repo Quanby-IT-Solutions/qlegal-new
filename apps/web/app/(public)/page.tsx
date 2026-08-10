@@ -6,6 +6,7 @@ import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard
 import { Availability } from "@/features/home/availability"
 import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
+import { DemoVideo } from "@/features/home/demo-video"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
@@ -19,7 +20,7 @@ import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
 	// 57 chars with the "| Quanby Legal" template applied.
-	title: "24/7 Electronic Notarization Philippines",
+
 	// 154 chars — benefit + CTA, per the landing-page SEO target.
 	description:
 		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
@@ -68,6 +69,7 @@ export default async function Page() {
 				<TrustedBy />
 				<Problem />
 				<HowItWorks />
+				<DemoVideo />
 				<Features />
 				<Availability />
 				<CTA />

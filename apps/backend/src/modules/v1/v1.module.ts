@@ -20,6 +20,7 @@ import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
+import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
@@ -30,6 +31,7 @@ import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
+import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
@@ -42,8 +44,10 @@ import { WalletModule } from "./wallet/wallet.module"
 	imports: [
 		ExamplesModule,
 		HealthModule,
+		HomeModule,
 		IntegrationModule,
 		TicketsModule,
+		SalesLeadsModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,

@@ -17,6 +17,7 @@ import { enpCommissionApplicationsContract } from "./enp-commission-applications
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { v1Example } from "./examples/v1.example.js"
 import { healthContract } from "./health/health.contract.js"
+import { homeContract } from "./home/home.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
@@ -27,6 +28,7 @@ import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
+import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
@@ -42,8 +44,10 @@ import { walletContract } from "./wallet/wallet.contract.js"
 export const v1Contract = oc.prefix("/v1").router(
 	oc.router({
 		health: healthContract,
+		home: homeContract,
 		example: v1Example,
 		ticket: ticketContract,
+		salesLead: salesLeadContract,
 		maintenance: maintenanceContract,
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,

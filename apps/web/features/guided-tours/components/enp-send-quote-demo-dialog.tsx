@@ -58,32 +58,6 @@ export function EnpSendQuoteDemoDialog() {
 					</div>
 
 					<form id="ien-demo-send-review-quote-form" className="mt-6 space-y-6">
-						<section id={tourAnchors.enpSendQuoteSessionDetails} className="space-y-3">
-							<h3 className="text-sm font-medium">Session details</h3>
-							<div className="bg-muted/30 grid gap-4 rounded-lg border p-4 sm:grid-cols-2">
-								<div className="space-y-2">
-									<Label htmlFor="ien-demo-rq-duration">Duration in minutes (optional)</Label>
-									<Input
-										id="ien-demo-rq-duration"
-										readOnly
-										tabIndex={-1}
-										value={ienLiveDemo.quote.durationMinutes}
-									/>
-								</div>
-								<div className="space-y-2">
-									<Label htmlFor="ien-demo-rq-primary-act">Primary notarial act (optional)</Label>
-									<Select value="__unset__" disabled>
-										<SelectTrigger id="ien-demo-rq-primary-act" className="w-full">
-											{ienLiveDemo.quote.primaryActLabel}
-										</SelectTrigger>
-										<SelectContent>
-											<SelectItem value="__unset__">{ienLiveDemo.quote.primaryActLabel}</SelectItem>
-										</SelectContent>
-									</Select>
-								</div>
-							</div>
-						</section>
-
 						<section id={tourAnchors.enpSendQuoteDocumentsFees} className="space-y-3">
 							<div className="flex items-baseline justify-between gap-3">
 								<h3 className="text-sm font-medium">Documents &amp; fees</h3>

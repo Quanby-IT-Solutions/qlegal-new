@@ -29,6 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/to
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
@@ -51,10 +52,16 @@ function roleLabel(role: SidebarAccountMenuProps["role"]) {
 const accountMenuItemClass =
 	"hover:!bg-primary hover:!text-primary-foreground focus:!bg-primary focus:!text-primary-foreground data-highlighted:!bg-primary data-highlighted:!text-primary-foreground hover:[&_svg]:!text-primary-foreground focus:[&_svg]:!text-primary-foreground data-highlighted:[&_svg]:!text-primary-foreground dark:hover:!bg-accent dark:hover:!text-accent-foreground dark:focus:!bg-accent dark:focus:!text-accent-foreground dark:data-highlighted:!bg-accent dark:data-highlighted:!text-accent-foreground dark:hover:[&_svg]:!text-accent-foreground dark:focus:[&_svg]:!text-accent-foreground dark:data-highlighted:[&_svg]:!text-accent-foreground"
 
-export function SidebarAccountMenu({ user, profile, role }: SidebarAccountMenuProps) {
+export function SidebarAccountMenu({
+	user,
+	profile: initialProfile,
+	role,
+}: SidebarAccountMenuProps) {
 	const signOut = useSignOutMutation()
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
+	const profileQ = useAuthProfileMeQuery(initialProfile)
+	const profile = profileQ.data ?? initialProfile ?? null
 	const accountName = profile?.name ?? user.name
 	const accountEmail = profile?.email ?? user.email
 	const accountImage = profile?.avatarUrl ?? user.image ?? null

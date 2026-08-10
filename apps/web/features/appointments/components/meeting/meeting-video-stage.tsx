@@ -11,7 +11,7 @@ import { RoomEvent, Track } from "livekit-client"
 
 import { MeetingCameraOffWarningGuard } from "@/features/appointments/components/meeting-camera-gate"
 
-export function MeetingVideoStage() {
+export function MeetingVideoStage({ requireCamera = false }: { requireCamera?: boolean }) {
 	const tracks = useTracks(
 		[
 			{ source: Track.Source.Camera, withPlaceholder: true },
@@ -37,7 +37,7 @@ export function MeetingVideoStage() {
 							</GridLayout>
 						</div>
 					</div>
-					<MeetingCameraOffWarningGuard>
+					<MeetingCameraOffWarningGuard requireCamera={requireCamera}>
 						<ControlBar
 							variation="minimal"
 							controls={{

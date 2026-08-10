@@ -33,7 +33,7 @@ export function ClientPendingCancellationFeeBanner({
 			<AlertDescription className="space-y-3">
 				<p className="text-muted-foreground text-sm leading-relaxed">
 					You have a {feeLabel} that will be added to your next booking quote when you pay. It is
-					not taken from your tokens now.
+					not taken from your saved credit now.
 				</p>
 				<Link
 					href={"/book-appointments" as Route}

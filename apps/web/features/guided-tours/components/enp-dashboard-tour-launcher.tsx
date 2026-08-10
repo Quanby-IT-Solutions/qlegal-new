@@ -4,7 +4,15 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { useNextStep } from "nextstepjs"
 
-import { hasCompletedTour, markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
+import {
+	isEnpCommissionNoticeOpen,
+	subscribeEnpCommissionNotice,
+} from "@/features/dashboard/lib/enp-commission-notice-bridge"
+import {
+	hasCompletedTour,
+	markTourCompleted,
+	resetTourCompletion,
+} from "@/features/guided-tours/lib/tour-completion"
 import { ENP_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 /**
@@ -12,20 +20,47 @@ import { ENP_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tou
  * `/dashboard`. It only fires once the first sidebar anchor is actually present
  * and visible in the DOM, so it stays dormant on the mobile off-canvas sidebar or
  * the top-nav layout where those anchors don't exist.
+ *
+ * Also waits until the commission blocked/expiring dialog is closed so the tour
+ * spotlight is not competing with that modal.
  */
 export function EnpDashboardTourLauncher() {
 	const pathname = usePathname()
-	const { startNextStep } = useNextStep()
+	const { startNextStep, closeNextStep, currentTour, isNextStepVisible } = useNextStep()
 	const startedRef = React.useRef(false)
+	const [noticeOpen, setNoticeOpen] = React.useState(() => isEnpCommissionNoticeOpen())
+
+	React.useEffect(() => {
+		setNoticeOpen(isEnpCommissionNoticeOpen())
+		return subscribeEnpCommissionNotice(() => {
+			setNoticeOpen(isEnpCommissionNoticeOpen())
+		})
+	}, [])
+
+	// If the commission modal opens while this tour is visible, close the tour and
+	// allow it to auto-start again after the modal is dismissed.
+	React.useEffect(() => {
+		if (!noticeOpen) return
+		if (currentTour !== ENP_DASHBOARD_TOUR || !isNextStepVisible) return
+
+		closeNextStep()
+		startedRef.current = false
+		resetTourCompletion(ENP_DASHBOARD_TOUR)
+	}, [noticeOpen, closeNextStep, currentTour, isNextStepVisible])
 
 	React.useEffect(() => {
 		if (pathname !== "/dashboard") return
 		if (hasCompletedTour(ENP_DASHBOARD_TOUR)) return
 		if (startedRef.current) return
+		if (noticeOpen) return
 
 		let attempts = 0
 		const interval = window.setInterval(() => {
 			attempts += 1
+
+			if (isEnpCommissionNoticeOpen()) {
+				return
+			}
 
 			const anchor = document.getElementById(tourAnchors.enpSidebarDashboard)
 			const isVisible = anchor !== null && anchor.getClientRects().length > 0
@@ -50,7 +85,7 @@ export function EnpDashboardTourLauncher() {
 		}, 350)
 
 		return () => window.clearInterval(interval)
-	}, [pathname, startNextStep])
+	}, [pathname, startNextStep, noticeOpen])
 
 	return null
 }

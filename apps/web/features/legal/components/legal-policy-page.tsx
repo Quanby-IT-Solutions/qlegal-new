@@ -47,7 +47,10 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 	return (
 		<div className="space-y-2.5">
 			{section.paragraphs?.map(paragraph => (
-				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-sm leading-snug">
+				<p
+					key={paragraph.slice(0, 64)}
+					className="text-muted-foreground text-justify text-sm leading-snug"
+				>
 					{paragraph}
 				</p>
 			))}
@@ -56,7 +59,10 @@ function SectionBody({ section }: { section: LegalPolicySection }) {
 				<div key={subsection.title} className="space-y-2 pt-1">
 					<h3 className="text-foreground text-sm font-semibold">{subsection.title}</h3>
 					{subsection.paragraphs?.map(paragraph => (
-						<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-sm leading-snug">
+						<p
+							key={paragraph.slice(0, 64)}
+							className="text-muted-foreground text-justify text-sm leading-snug"
+						>
 							{paragraph}
 						</p>
 					))}
@@ -135,7 +141,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 						{introPreview.map(paragraph => (
 							<p
 								key={paragraph.slice(0, 48)}
-								className="text-muted-foreground text-sm leading-snug"
+								className="text-muted-foreground text-justify text-sm leading-snug"
 							>
 								{paragraph}
 							</p>
@@ -150,7 +156,7 @@ export function LegalPolicyPage({ document, relatedHref, relatedLabel }: LegalPo
 										{introRest.map(paragraph => (
 											<p
 												key={paragraph.slice(0, 48)}
-												className="text-muted-foreground text-sm leading-snug"
+												className="text-muted-foreground text-justify text-sm leading-snug"
 											>
 												{paragraph}
 											</p>
