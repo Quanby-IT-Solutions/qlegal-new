@@ -4,6 +4,7 @@ import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
+import { runOrpcHandler } from "@/common/orpc/http-exception-to-orpc"
 import { v1 } from "@/config/api-versions.config"
 import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
@@ -405,7 +406,7 @@ export class AdminController {
 		return implement(v1.admin.updateChatbotKnowledgeItem).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateChatbotKnowledgeItem(input, actorId)
+			return runOrpcHandler(() => this.service.updateChatbotKnowledgeItem(input, actorId))
 		})
 	}
 
@@ -414,7 +415,7 @@ export class AdminController {
 		return implement(v1.admin.deleteChatbotKnowledgeItem).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			await this.service.deleteChatbotKnowledgeItem(input.id, actorId)
+			await runOrpcHandler(() => this.service.deleteChatbotKnowledgeItem(input.id, actorId))
 			return { ok: true as const }
 		})
 	}
@@ -424,7 +425,7 @@ export class AdminController {
 		return implement(v1.admin.setChatbotKnowledgeItemFeatured).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.setChatbotKnowledgeItemFeatured(input, actorId)
+			return runOrpcHandler(() => this.service.setChatbotKnowledgeItemFeatured(input, actorId))
 		})
 	}
 
@@ -438,14 +439,14 @@ export class AdminController {
 	@Implement(v1.admin.getChatbotConversation)
 	async getChatbotConversation() {
 		return implement(v1.admin.getChatbotConversation).handler(async ({ input }) => {
-			return this.service.getChatbotConversation(input.id)
+			return runOrpcHandler(() => this.service.getChatbotConversation(input.id))
 		})
 	}
 
 	@Implement(v1.admin.extractChatbotOcrText)
 	async extractChatbotOcrText() {
 		return implement(v1.admin.extractChatbotOcrText).handler(async ({ input }) => {
-			return this.service.extractChatbotOcrText(input)
+			return runOrpcHandler(() => this.service.extractChatbotOcrText(input))
 		})
 	}
 
@@ -461,7 +462,7 @@ export class AdminController {
 		return implement(v1.admin.approveChatbotOcrUpload).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.approveChatbotOcrUpload(input, actorId)
+			return runOrpcHandler(() => this.service.approveChatbotOcrUpload(input, actorId))
 		})
 	}
 
@@ -470,7 +471,7 @@ export class AdminController {
 		return implement(v1.admin.discardChatbotOcrUpload).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			await this.service.discardChatbotOcrUpload(input.id, actorId)
+			await runOrpcHandler(() => this.service.discardChatbotOcrUpload(input.id, actorId))
 			return { ok: true as const }
 		})
 	}
@@ -478,7 +479,7 @@ export class AdminController {
 	@Implement(v1.admin.extractChatbotDocumentText)
 	async extractChatbotDocumentText() {
 		return implement(v1.admin.extractChatbotDocumentText).handler(async ({ input }) => {
-			return this.service.extractChatbotDocumentText(input)
+			return runOrpcHandler(() => this.service.extractChatbotDocumentText(input))
 		})
 	}
 
@@ -494,7 +495,7 @@ export class AdminController {
 		return implement(v1.admin.approveChatbotDocumentUpload).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.approveChatbotDocumentUpload(input, actorId)
+			return runOrpcHandler(() => this.service.approveChatbotDocumentUpload(input, actorId))
 		})
 	}
 
@@ -503,7 +504,7 @@ export class AdminController {
 		return implement(v1.admin.discardChatbotDocumentUpload).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			await this.service.discardChatbotDocumentUpload(input.id, actorId)
+			await runOrpcHandler(() => this.service.discardChatbotDocumentUpload(input.id, actorId))
 			return { ok: true as const }
 		})
 	}
