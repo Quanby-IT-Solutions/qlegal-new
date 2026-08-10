@@ -24,9 +24,9 @@ export function DashboardHeader({ initialProfile }: { initialProfile: UserProfil
 				) : (
 					<div
 						aria-label="Dashboard quick actions"
-						className="flex w-full items-center justify-center gap-2 sm:w-auto"
+						className="mt-3 flex w-full items-center justify-center sm:mt-0 sm:w-auto"
 					>
-						<div className="border-border/70 bg-background/95 inline-flex items-center gap-2 rounded-lg border p-1 shadow-sm">
+						<div className="border-border/70 bg-background/95 flex w-full items-center justify-center gap-2 rounded-lg border p-3 shadow-sm sm:w-auto">
 							<ApplyAsEnpButton
 								id="dashboard-mobile-enp-apply-btn"
 								profile={initialProfile}
