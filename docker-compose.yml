@@ -41,23 +41,28 @@ services:
       dockerfile: apps/web/Dockerfile
       args:
         # Build-time arguments for Next.js (inlined during build)
-        - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
-        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
-        - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
+        - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3001}
+        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:3001/api}
+        - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION:-v1}
         - NEXT_PUBLIC_ENABLE_LMS_INTEGRATION=${NEXT_PUBLIC_ENABLE_LMS_INTEGRATION:-true}
         - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
+        - NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M=${NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M:-200}
+        - BACKEND_PROXY_ORIGIN=${BACKEND_PROXY_ORIGIN:-http://backend:3000}
     container_name: turbo-template-web
     ports:
       - "3001:3001"
     environment:
       # Server Configuration
       - NODE_ENV=production
+      - PORT=3001
 
       # Public URLs (Client-side accessible)
-      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
-      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
-      - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION}
+      - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL:-http://localhost:3001}
+      - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL:-http://localhost:3001/api}
+      - NEXT_PUBLIC_API_VERSION=${NEXT_PUBLIC_API_VERSION:-v1}
       - NEXT_PUBLIC_WS_ORIGIN=${NEXT_PUBLIC_WS_ORIGIN:-}
+      # Nest origin for Next.js /api rewrites. Overrides the dev value in apps/web/.env.
+      - BACKEND_PROXY_ORIGIN=${BACKEND_PROXY_ORIGIN:-http://backend:3000}
     env_file:
       - apps/web/.env
     networks:
@@ -75,12 +80,15 @@ services:
       dockerfile: apps/backend/Dockerfile
     container_name: turbo-template-backend
     ports:
-      - "3000:3000"
+      # Host 3080 (matches apps/backend/.env PORT) -> container 3000 (compose default below)
+      - "3080:3000"
     env_file:
       - apps/backend/.env
     environment:
       # Server Configuration
-      - NODE_ENV=production
+      # Development mode: matches the dev .env (production would require prod-only vars
+      # like COMPLIANCE_EXPORT_SIGNING_KEY). The image is still built in production mode.
+      - NODE_ENV=development
       - PORT=3000
       # Uncomment when using `docker compose --profile redis up`
       # - REDIS_URL=redis://redis:6379/0

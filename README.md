@@ -38,6 +38,56 @@ pnpm dlx @intellectronica/ruler apply
 pnpm dev
 ```
 
+## Nix Flake (Optional Dev Environment)
+
+A [Nix flake](flake.nix) provides a reproducible development shell with Node 22, pnpm, PostgreSQL 16, Redis, and tooling. It is optional — the pnpm + Docker path above works without it.
+
+### Prerequisites
+
+- [Nix](https://nixos.org/download/) with flakes enabled (`experimental-features = nix-command flakes` in `nix.conf`)
+- (Optional) [direnv](https://direnv.net/) for automatic shell activation
+
+### Enter the environment
+
+```bash
+# Plain Nix (no direnv)
+nix develop
+
+# Or with direnv (auto-activates on `cd` into the repo)
+direnv allow
+```
+
+The default shell provides: `node` 22, `pnpm` (via corepack, honoring the `packageManager` field), `git`, `curl`, `jq`, `yq`, `docker-compose`, `postgresql_16`, `redis`, `gcc`, `make`, `pkg-config`, `python3`.
+
+### Included helpers
+
+```bash
+# Start/stop a local PostgreSQL 16 (data lives in .local/pgdata, port 5432)
+pg-start
+pg-create turbo-template
+pg-stop
+
+# Start Redis on 6379
+redis-server --daemonize yes
+```
+
+### Other shells
+
+| Shell                    | Command                        | What you get                          |
+| ------------------------ | ------------------------------ | ------------------------------------- |
+| AI service (Python)      | `nix develop .#ai`             | Python 3.12 + venv with `requirements.txt` installed |
+| Mobile (Flutter)         | `nix develop .#mobile`         | Flutter + JDK                          |
+
+### Formatting & maintenance
+
+```bash
+nix fmt              # Format flake.nix with nixfmt
+nix flake show       # List available outputs
+nix flake update     # Update flake.lock inputs (nixpkgs, flake-utils)
+```
+
+> The flake pins `nixos-unstable` in `flake.lock` for reproducibility. Run `nix flake update nixpkgs` when you want fresh packages.
+
 ## Project Structure
 
 ```
@@ -187,8 +237,12 @@ Production uses AWS ACM certificates via the ALB — no manual SSL needed.
 ### Docker (Local)
 
 ```bash
-docker-compose up -d    # Start web + backend locally
+docker compose up -d --build   # Start web + backend locally
 ```
+
+Stack ports: web on **http://localhost:3001**, backend API on **http://localhost:3080** (the browser should use `localhost:3001` — Next proxies `/api` to the backend container internally).
+
+> Add `--profile redis` if you need the Redis-backed Socket.IO adapter (`docker compose --profile redis up -d --build`). The compose file interpolates `NEXT_PUBLIC_*` build args with local defaults, so no exported environment is required.
 
 ### Troubleshooting
 

@@ -61,6 +61,11 @@ yarn-error.log*
 .env
 .env*.local
 
+# nix / direnv
+.direnv/
+apps/ai-service/.venv/
+.local/pgdata/
+
 # vercel
 .vercel
 
