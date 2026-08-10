@@ -1,0 +1,115 @@
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import type { UserProfile } from "@repo/contracts"
+
+import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
+
+const push = vi.fn()
+const mutateAsync = vi.fn()
+
+vi.mock("next/navigation", () => ({
+	useRouter: () => ({
+		push,
+		replace: vi.fn(),
+		refresh: vi.fn(),
+	}),
+}))
+
+vi.mock("sonner", () => ({
+	toast: {
+		message: vi.fn(),
+		error: vi.fn(),
+	},
+}))
+
+vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
+	useBootstrapRoleMutation: () => ({
+		isPending: false,
+		mutateAsync,
+	}),
+}))
+
+function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	return {
+		avatarUrl: null,
+		certificateId: null,
+		certificateStatus: "none",
+		commissionArea: null,
+		commissionExpiry: null,
+		commissionNumber: null,
+		commissionValidation: null,
+		complianceAuditAccess: false,
+		createdAt: "2026-01-01T00:00:00.000Z",
+		directorySpecializations: [],
+		email: "maya@example.com",
+		emailVerified: true,
+		governmentIdExpiry: null,
+		governmentIdValidation: null,
+		hasEnpProfile: false,
+		ibpDate: null,
+		ibpNumber: null,
+		id: "user-1",
+		identityLastExpiredAt: null,
+		identityStatus: "unverified",
+		identityVerificationValidityDays: 365,
+		lmsCertificationEnabled: false,
+		commissionApplicationsModuleEnabled: false,
+		mcleDate: null,
+		mcleNumber: null,
+		mclePeriod: null,
+		name: "Maya Cruz",
+		namePrefix: null,
+		officeAddress: null,
+		onboardingStep: "complete",
+		organization: null,
+		phone: null,
+		position: null,
+		ptrDate: null,
+		ptrLocation: null,
+		ptrNumber: null,
+		regionProvinceCity: null,
+		residentialAddress: null,
+		role: "client",
+		rollDate: null,
+		rollNumber: null,
+		subOrgId: null,
+		termsAcceptedAt: null,
+		updatedAt: "2026-01-01T00:00:00.000Z",
+		...overrides,
+	}
+}
+
+describe("ApplyAsEnpButton", () => {
+	beforeEach(() => {
+		push.mockReset()
+		mutateAsync.mockReset()
+	})
+
+	it("redirects to Profile KYC instead of bootstrapping when unverified", async () => {
+		const user = userEvent.setup()
+		render(<ApplyAsEnpButton profile={profile()} visibility="mobile" />)
+
+		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
+
+		expect(mutateAsync).not.toHaveBeenCalled()
+		expect(push).toHaveBeenCalledWith("/profile?focus=kyc#profile-kyc-verification")
+	})
+
+	it("bootstraps ENP when KYC is verified", async () => {
+		mutateAsync.mockResolvedValue(undefined)
+		const user = userEvent.setup()
+		render(
+			<ApplyAsEnpButton
+				profile={profile({ identityStatus: "verified" })}
+				visibility="mobile"
+			/>
+		)
+
+		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
+
+		expect(mutateAsync).toHaveBeenCalledWith({ role: "enp" })
+		expect(push).toHaveBeenCalledWith("/onboarding")
+	})
+})

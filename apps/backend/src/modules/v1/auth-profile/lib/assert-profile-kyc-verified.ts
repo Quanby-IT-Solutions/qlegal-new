@@ -7,6 +7,11 @@ import { env } from "@/config/env.config"
 
 export type ProfileKycRole = "client" | "enp"
 
+export type ProfileKycContext = "booking" | "meeting" | "applyEnp"
+
+const APPLY_ENP_KYC_DETAIL =
+	"Complete identity verification on your Profile before applying as an ENP."
+
 function bookingDetail(role: ProfileKycRole): string {
 	if (role === "client") {
 		return "Complete identity verification on your Profile before booking an appointment."
@@ -21,11 +26,17 @@ function meetingDetail(role: ProfileKycRole): string {
 	return "Complete identity verification on your Profile before starting this session."
 }
 
-/** @param context Defaults to meeting-style copy. Use `"booking"` for appointment.create. */
+function detailForContext(role: ProfileKycRole, context: ProfileKycContext): string {
+	if (context === "applyEnp") return APPLY_ENP_KYC_DETAIL
+	if (context === "booking") return bookingDetail(role)
+	return meetingDetail(role)
+}
+
+/** @param context Defaults to meeting-style copy. Use `"booking"` for appointment.create; `"applyEnp"` for bootstrapRole. */
 export async function assertProfileKycVerified(
 	userId: string,
 	role: ProfileKycRole,
-	context: "booking" | "meeting" = "meeting"
+	context: ProfileKycContext = "meeting"
 ): Promise<{ ok: true } | { ok: false; detail: string }> {
 	if (env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true") {
 		return { ok: true }
@@ -38,7 +49,7 @@ export async function assertProfileKycVerified(
 		return { ok: true }
 	}
 
-	const detail = context === "booking" ? bookingDetail(role) : meetingDetail(role)
+	const detail = detailForContext(role, context)
 
 	if (role === "enp") {
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)

@@ -646,6 +646,113 @@ export class TokensService {
 		}
 	}
 
+	/**
+	 * Charge 1 KYC token after a verified client becomes ENP (identity already seeded).
+	 * Clients are not required to hold tokens before apply — shortfall becomes ENP token debt
+	 * (same pattern as session end charges). Idempotent on any prior `kyc` ledger row.
+	 */
+	async chargeEnpBootstrapKycToken(input: {
+		userId: string
+		hypervergeTransactionId: string | null | undefined
+	}): Promise<{ charged: boolean; availableTokens: number; tokenDebt: number }> {
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, input.userId))
+			.limit(1)
+		if (!enp) {
+			const wallet = await this.loadWalletState(input.userId)
+			return { charged: false, ...wallet }
+		}
+
+		const hvId = input.hypervergeTransactionId?.trim() || null
+
+		try {
+			const result = await db.transaction(async tx => {
+				const [priorKyc] = await tx
+					.select({ id: clientTokenLedger.id })
+					.from(clientTokenLedger)
+					.where(
+						and(
+							eq(clientTokenLedger.userId, input.userId),
+							eq(clientTokenLedger.entryType, "kyc")
+						)
+					)
+					.limit(1)
+				if (priorKyc) {
+					const current = await this.loadWalletStateTx(tx, input.userId)
+					return { charged: false, ...current }
+				}
+
+				if (hvId) {
+					const [existingHv] = await tx
+						.select({ id: clientTokenLedger.id })
+						.from(clientTokenLedger)
+						.where(eq(clientTokenLedger.hypervergeTransactionId, hvId))
+						.limit(1)
+					if (existingHv) {
+						const current = await this.loadWalletStateTx(tx, input.userId)
+						return { charged: false, ...current }
+					}
+				}
+
+				await this.ensureWalletTx(tx, input.userId)
+				const before = await this.loadWalletStateTx(tx, input.userId)
+				const applied = applySessionTokenDebit({
+					availableTokens: before.availableTokens,
+					tokenDebt: before.tokenDebt,
+					chargeTokens: 1,
+				})
+
+				const now = new Date()
+				await tx
+					.update(clientTokenWallets)
+					.set({
+						availableTokens: applied.availableTokens,
+						tokenDebt: applied.tokenDebt,
+						updatedAt: now,
+					})
+					.where(eq(clientTokenWallets.userId, input.userId))
+
+				await tx.insert(clientTokenLedger).values({
+					userId: input.userId,
+					amountTokens: -1,
+					balanceAfterTokens: applied.availableTokens,
+					entryType: "kyc" satisfies ClientTokenLedgerEntryType,
+					hypervergeTransactionId: hvId,
+					metadata: {
+						reason: "enp_bootstrap_seeded_kyc",
+						debitedFromBalance: applied.debitedFromBalance,
+						addedToDebt: applied.addedToDebt,
+						tokenDebtAfter: applied.tokenDebt,
+					},
+					createdAt: now,
+				})
+
+				return {
+					charged: true,
+					availableTokens: applied.availableTokens,
+					tokenDebt: applied.tokenDebt,
+				}
+			})
+
+			if (result.charged) {
+				this.emitBalance(input.userId, result.availableTokens, result.tokenDebt, {
+					reason: "enp_bootstrap_seeded_kyc",
+					hypervergeTransactionId: hvId ?? undefined,
+				})
+			}
+			return result
+		} catch (e) {
+			if (e instanceof ORPCError) throw e
+			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("client_token_ledger_hyperverge_txn_uidx") || msg.includes("unique")) {
+				return { charged: false, ...(await this.loadWalletState(input.userId)) }
+			}
+			throw e
+		}
+	}
+
 	async assertNoTokenDebt(enpUserId: string): Promise<void> {
 		const wallet = await this.loadWalletState(enpUserId)
 		if (wallet.tokenDebt > 0) {

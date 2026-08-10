@@ -17,11 +17,16 @@ import {
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import {
+	isProfileKycVerified,
+	profileKycGateMessage,
+} from "@/features/kyc/lib/profile-kyc-gate"
+import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
 	ENP_APPLY_TEMPORARILY_DISABLED,
 } from "@/features/navigation/components/apply-as-enp-button"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 function useBecomeEnpAction(profile: UserProfile) {
 	const router = useRouter()
@@ -33,6 +38,13 @@ function useBecomeEnpAction(profile: UserProfile) {
 	const start = () => {
 		if (ENP_APPLY_TEMPORARILY_DISABLED) {
 			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
+		if (!inProgress && !isProfileKycVerified(profile.identityStatus)) {
+			const message = profileKycGateMessage(profile.role, "applyEnp")
+			setErr(message)
+			toast.message("Identity verification required", { description: message })
+			router.push(profilePath(profile.role, { focus: "kyc", hashKyc: true }))
 			return
 		}
 		setErr(null)
