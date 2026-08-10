@@ -1,7 +1,7 @@
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common"
 
-import { ChatbotOpenAiClient } from "./openai.client"
 import { KNOWLEDGE_CHUNKS, type KnowledgeChunk } from "./knowledge"
+import { ChatbotOpenAiClient } from "./openai.client"
 
 export type RetrievedChunk = {
 	chunk: KnowledgeChunk
@@ -61,7 +61,10 @@ export class ChatbotKnowledgeIndexService implements OnModuleInit {
 
 	retrieve(queryEmbedding: number[], topK: number): RetrievedChunk[] {
 		return this.vectors
-			.map(({ chunk, embedding }) => ({ chunk, score: cosineSimilarity(queryEmbedding, embedding) }))
+			.map(({ chunk, embedding }) => ({
+				chunk,
+				score: cosineSimilarity(queryEmbedding, embedding),
+			}))
 			.sort((a, b) => b.score - a.score)
 			.slice(0, topK)
 	}

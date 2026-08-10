@@ -8,6 +8,11 @@ import { ChatbotRateLimitService } from "./rate-limit.service"
 
 @Module({
 	controllers: [ChatbotController],
-	providers: [ChatbotService, ChatbotOpenAiClient, ChatbotKnowledgeIndexService, ChatbotRateLimitService],
+	providers: [
+		ChatbotService,
+		ChatbotOpenAiClient,
+		ChatbotKnowledgeIndexService,
+		ChatbotRateLimitService,
+	],
 })
 export class ChatbotModule {}

@@ -74,8 +74,8 @@ export function TermsPrivacyNote({
 
 	const consentCopy = (
 		<>
-			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing to
-			the {termsLink}. For information on our privacy and data use practices please see our{" "}
+			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing
+			to the {termsLink}. For information on our privacy and data use practices please see our{" "}
 			{privacyLink}.
 		</>
 	)

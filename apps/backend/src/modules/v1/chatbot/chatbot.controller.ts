@@ -16,6 +16,8 @@ export class ChatbotController {
 	@Implement(v1.chatbot.chat)
 	@AllowAnonymous()
 	async chat(@Req() req: Request) {
-		return implement(v1.chatbot.chat).handler(({ input }) => this.service.chat(getClientIp(req), input))
+		return implement(v1.chatbot.chat).handler(({ input }) =>
+			this.service.chat(getClientIp(req), input)
+		)
 	}
 }
