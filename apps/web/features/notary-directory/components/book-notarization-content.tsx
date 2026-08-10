@@ -31,7 +31,7 @@ export function BookNotarizationContent() {
 
 	const profileQ = useAuthProfileMeQuery()
 	const isEnp = (profileQ.data as UserProfile | undefined)?.role === "enp"
-	const showGuides = !isEnp && activeTab === "uploads"
+	const showGuides = !isEnp
 
 	const pendingPrincipalQ = usePendingPrincipalIenQuicksignQuery({
 		enabled: !profileQ.isLoading && !isEnp,
@@ -54,6 +54,7 @@ export function BookNotarizationContent() {
 	return (
 		<div className="space-y-6">
 			{activeTab === "uploads" ? <BookNotarizationBookingQuotes /> : null}
+			{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 			<Tabs
 				value={activeTab}
 				onValueChange={value => setActiveTab(value as BookAppointmentTab)}
@@ -74,7 +75,6 @@ export function BookNotarizationContent() {
 							) : null}
 						</TabsTrigger>
 					</TabsList>
-					{showGuides ? <PrincipalBookNotarizationGuidesMenu /> : null}
 				</div>
 
 				<TabsContent value="uploads" className="mt-0">
