@@ -281,6 +281,27 @@ export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 }))
 
+/**
+ * Document intake queue (DOCX / Markdown / plain text) — separate from chatbot_ocr_uploads
+ * on purpose. No image, no OpenAI vision call: text is extracted directly from the file.
+ */
+export const chatbotDocumentUploads = createTable("chatbot_document_uploads", t => ({
+	id: t.serial("id").primaryKey(),
+	sourceType: t.text("source_type").notNull().$type<"docx" | "markdown" | "text">(),
+	fileName: t.text("file_name"),
+	extractedText: t.text("extracted_text"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("pending")
+		.$type<"pending" | "approved" | "discarded">(),
+	reviewedBy: t.text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+	knowledgeItemId: t.integer("knowledge_item_id").references(() => chatbotKnowledgeItems.id, {
+		onDelete: "set null",
+	}),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}))
+
 // ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================

@@ -252,11 +252,13 @@ export type {
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
 export type {
+	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
 	AdminCancellationAnalytics,
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
+	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
 	AdminDashboardStats,
@@ -287,6 +289,7 @@ export type {
 	AdminUser,
 	ChatbotConversationDetail,
 	ChatbotConversationSummary,
+	ChatbotDocumentUpload,
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"

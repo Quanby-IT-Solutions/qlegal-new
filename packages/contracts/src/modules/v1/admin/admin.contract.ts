@@ -4,11 +4,14 @@ import { z } from "zod"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
+	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
+	AdminChatbotDocumentExtractSchema,
+	AdminChatbotDocumentUploadIdSchema,
 	AdminChatbotKnowledgeItemIdSchema,
 	AdminChatbotOcrExtractSchema,
 	AdminChatbotOcrUploadIdSchema,
@@ -55,6 +58,7 @@ import {
 	AdminUserIdParamSchema,
 	AdminUserSchema,
 	ChatbotConversationDetailSchema,
+	ChatbotDocumentUploadSchema,
 	ChatbotKnowledgeItemSchema,
 	ChatbotOcrUploadSchema,
 } from "./admin.schema.js"
@@ -527,5 +531,45 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminChatbotOcrUploadIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	extractChatbotDocumentText: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/documents/extract",
+			summary:
+				"Extract text from an uploaded DOCX/Markdown/plain-text file and queue it for review",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotDocumentExtractSchema)
+		.output(ChatbotDocumentUploadSchema),
+
+	listPendingChatbotDocumentUploads: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/documents/pending",
+			summary: "List document uploads awaiting review",
+			tags: ["Admin"],
+		})
+		.output(z.array(ChatbotDocumentUploadSchema)),
+
+	approveChatbotDocumentUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/documents/approve",
+			summary: "Approve a document upload into the knowledge base",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveChatbotDocumentUploadSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	discardChatbotDocumentUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/documents/discard",
+			summary: "Discard a document upload",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotDocumentUploadIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
 }

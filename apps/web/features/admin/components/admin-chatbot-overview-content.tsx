@@ -20,11 +20,16 @@ const LINKS = [
 		title: "OCR intake",
 		description: "Turn scanned documents into knowledge items.",
 	},
+	{
+		href: "/admin/chatbot/document-review",
+		title: "Document intake",
+		description: "Turn Word, Markdown, or text files into knowledge items.",
+	},
 ] as const
 
 export function AdminChatbotOverviewContent() {
 	return (
-		<div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+		<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			{LINKS.map(link => (
 				<Link key={link.href} href={link.href}>
 					<Card className="hover:border-primary/40 transition-colors">

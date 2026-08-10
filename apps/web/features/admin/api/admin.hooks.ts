@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
 	AdminDashboardStats,
@@ -27,6 +29,7 @@ import type {
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	ChatbotConversationDetail,
+	ChatbotDocumentUpload,
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 	CreateMaintenanceWindowInput,
@@ -756,6 +759,72 @@ export function useDiscardChatbotOcrUploadMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({
 				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+		},
+	})
+}
+
+export function useChatbotDocumentPendingQuery() {
+	return useQuery<ChatbotDocumentUpload[]>({
+		...api.admin.listPendingChatbotDocumentUploads.queryOptions({ staleTime: 15 * 1000 }),
+	})
+}
+
+export function useExtractChatbotDocumentTextMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminChatbotDocumentExtractInput) =>
+			(
+				orpcClient as {
+					admin: {
+						extractChatbotDocumentText: (
+							input: AdminChatbotDocumentExtractInput
+						) => Promise<ChatbotDocumentUpload>
+					}
+				}
+			).admin.extractChatbotDocumentText(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
+			})
+		},
+	})
+}
+
+export function useApproveChatbotDocumentUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminApproveChatbotDocumentUploadInput) =>
+			(
+				orpcClient as {
+					admin: {
+						approveChatbotDocumentUpload: (
+							input: AdminApproveChatbotDocumentUploadInput
+						) => Promise<unknown>
+					}
+				}
+			).admin.approveChatbotDocumentUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useDiscardChatbotDocumentUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: number }) =>
+			(
+				orpcClient as {
+					admin: { discardChatbotDocumentUpload: (input: { id: number }) => Promise<{ ok: true }> }
+				}
+			).admin.discardChatbotDocumentUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
 			})
 		},
 	})

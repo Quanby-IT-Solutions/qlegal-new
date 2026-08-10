@@ -465,4 +465,37 @@ export class AdminController {
 			return { ok: true as const }
 		})
 	}
+
+	@Implement(v1.admin.extractChatbotDocumentText)
+	async extractChatbotDocumentText() {
+		return implement(v1.admin.extractChatbotDocumentText).handler(async ({ input }) => {
+			return this.service.extractChatbotDocumentText(input)
+		})
+	}
+
+	@Implement(v1.admin.listPendingChatbotDocumentUploads)
+	async listPendingChatbotDocumentUploads() {
+		return implement(v1.admin.listPendingChatbotDocumentUploads).handler(async () => {
+			return this.service.listPendingChatbotDocumentUploads()
+		})
+	}
+
+	@Implement(v1.admin.approveChatbotDocumentUpload)
+	async approveChatbotDocumentUpload(@Session() session: UserSession) {
+		return implement(v1.admin.approveChatbotDocumentUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.approveChatbotDocumentUpload(input, actorId)
+		})
+	}
+
+	@Implement(v1.admin.discardChatbotDocumentUpload)
+	async discardChatbotDocumentUpload(@Session() session: UserSession) {
+		return implement(v1.admin.discardChatbotDocumentUpload).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await this.service.discardChatbotDocumentUpload(input.id, actorId)
+			return { ok: true as const }
+		})
+	}
 }

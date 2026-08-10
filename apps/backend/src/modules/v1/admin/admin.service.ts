@@ -19,9 +19,11 @@ import {
 import {
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
+	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
 	type AdminListChatbotConversationsInput,
@@ -34,6 +36,7 @@ import {
 	type AdminTicket,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type ChatbotConversationDetail,
+	type ChatbotDocumentUpload,
 	type ChatbotKnowledgeItem,
 	type ChatbotOcrUpload,
 } from "@repo/contracts"
@@ -41,6 +44,7 @@ import {
 	appointments,
 	auditEvents,
 	chatbotConversations,
+	chatbotDocumentUploads,
 	chatbotKnowledgeItems,
 	chatbotMessages,
 	chatbotOcrUploads,
@@ -64,6 +68,10 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+import {
+	extractDocumentText,
+	resolveDocumentSourceType,
+} from "@/modules/v1/chatbot/document-text-extractor"
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
@@ -1854,6 +1862,140 @@ export class AdminService {
 			actorUserId,
 			"admin_chatbot_ocr_discarded",
 			"chatbot_ocr_uploads",
+			String(id),
+			{}
+		)
+	}
+
+	private toChatbotDocumentUpload(
+		row: Pick<
+			typeof chatbotDocumentUploads.$inferSelect,
+			"id" | "sourceType" | "fileName" | "extractedText" | "status" | "createdAt"
+		>
+	): ChatbotDocumentUpload {
+		return {
+			id: row.id,
+			sourceType: row.sourceType,
+			fileName: row.fileName,
+			extractedText: row.extractedText,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	async extractChatbotDocumentText(
+		input: AdminChatbotDocumentExtractInput
+	): Promise<ChatbotDocumentUpload> {
+		const sourceType = resolveDocumentSourceType(input.mimeType)
+		if (!sourceType) {
+			throw new BadRequestException(`Unsupported document MIME type "${input.mimeType}"`)
+		}
+
+		let extractedText: string
+		try {
+			const buffer = Buffer.from(input.fileBase64, "base64")
+			extractedText = await extractDocumentText(buffer, sourceType)
+		} catch (error) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Could not extract text from document: ${error instanceof Error ? error.message : String(error)}`,
+			})
+		}
+
+		const [row] = await db
+			.insert(chatbotDocumentUploads)
+			.values({
+				sourceType,
+				fileName: input.fileName ?? null,
+				extractedText,
+				status: "pending",
+			})
+			.returning()
+		return this.toChatbotDocumentUpload(row!)
+	}
+
+	async listPendingChatbotDocumentUploads(): Promise<ChatbotDocumentUpload[]> {
+		const rows = await db
+			.select({
+				id: chatbotDocumentUploads.id,
+				sourceType: chatbotDocumentUploads.sourceType,
+				fileName: chatbotDocumentUploads.fileName,
+				extractedText: chatbotDocumentUploads.extractedText,
+				status: chatbotDocumentUploads.status,
+				createdAt: chatbotDocumentUploads.createdAt,
+			})
+			.from(chatbotDocumentUploads)
+			.where(eq(chatbotDocumentUploads.status, "pending"))
+			.orderBy(desc(chatbotDocumentUploads.createdAt))
+		return rows.map(row => this.toChatbotDocumentUpload(row))
+	}
+
+	async approveChatbotDocumentUpload(
+		input: AdminApproveChatbotDocumentUploadInput,
+		actorUserId: string
+	) {
+		const [upload] = await db
+			.select({ id: chatbotDocumentUploads.id, status: chatbotDocumentUploads.status })
+			.from(chatbotDocumentUploads)
+			.where(eq(chatbotDocumentUploads.id, input.id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`Document upload ${input.id} not found`)
+		}
+		if (upload.status !== "pending") {
+			throw new BadRequestException(`Document upload ${input.id} is already ${upload.status}`)
+		}
+
+		const knowledgeItem = await db.transaction(async tx => {
+			const [inserted] = await tx
+				.insert(chatbotKnowledgeItems)
+				.values({
+					section: input.section,
+					kind: input.kind,
+					heading: input.heading,
+					question: input.question,
+					answerText: input.editedText,
+					source: "manual",
+					createdBy: actorUserId,
+					updatedBy: actorUserId,
+				})
+				.returning()
+
+			await tx
+				.update(chatbotDocumentUploads)
+				.set({ status: "approved", reviewedBy: actorUserId, knowledgeItemId: inserted!.id })
+				.where(eq(chatbotDocumentUploads.id, input.id))
+
+			return inserted!
+		})
+
+		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_document_approved",
+			"chatbot_document_uploads",
+			String(input.id),
+			{ knowledgeItemId: knowledgeItem.id, section: knowledgeItem.section }
+		)
+		return this.toChatbotKnowledgeItem(knowledgeItem)
+	}
+
+	async discardChatbotDocumentUpload(id: number, actorUserId: string): Promise<void> {
+		const [upload] = await db
+			.select({ id: chatbotDocumentUploads.id })
+			.from(chatbotDocumentUploads)
+			.where(eq(chatbotDocumentUploads.id, id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`Document upload ${id} not found`)
+		}
+		await db
+			.update(chatbotDocumentUploads)
+			.set({ status: "discarded", reviewedBy: actorUserId })
+			.where(eq(chatbotDocumentUploads.id, id))
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_document_discarded",
+			"chatbot_document_uploads",
 			String(id),
 			{}
 		)

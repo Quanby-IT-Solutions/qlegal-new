@@ -353,6 +353,40 @@ export const AdminApproveChatbotOcrUploadSchema = z.object({
 	editedText: z.string().trim().min(1).max(4000),
 })
 
+export const ChatbotDocumentSourceTypeSchema = z.enum(["docx", "markdown", "text"])
+
+export const ChatbotDocumentUploadSchema = z.object({
+	id: z.number().int().positive(),
+	sourceType: ChatbotDocumentSourceTypeSchema,
+	fileName: z.string().nullable(),
+	extractedText: z.string().nullable(),
+	status: ChatbotOcrStatusSchema,
+	createdAt: z.string(),
+})
+
+export const AdminChatbotDocumentExtractSchema = z.object({
+	fileBase64: z.string().min(1).max(8_000_000),
+	mimeType: z.enum([
+		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"text/markdown",
+		"text/plain",
+	]),
+	fileName: z.string().trim().max(255).optional(),
+})
+
+export const AdminChatbotDocumentUploadIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminApproveChatbotDocumentUploadSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	section: ChatbotSectionSchema,
+	kind: ChatbotKnowledgeKindSchema,
+	heading: z.string().trim().min(1).max(200),
+	question: z.string().trim().min(1).max(300).nullable(),
+	editedText: z.string().trim().min(1).max(4000),
+})
+
 export const AdminCancellationAnalyticsInputSchema = z.object({
 	from: z.string().min(1),
 	to: z.string().min(1),
@@ -586,3 +620,8 @@ export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgType
 export type ChatbotOcrUpload = z.infer<typeof ChatbotOcrUploadSchema>
 export type AdminChatbotOcrExtractInput = z.infer<typeof AdminChatbotOcrExtractSchema>
 export type AdminApproveChatbotOcrUploadInput = z.infer<typeof AdminApproveChatbotOcrUploadSchema>
+export type ChatbotDocumentUpload = z.infer<typeof ChatbotDocumentUploadSchema>
+export type AdminChatbotDocumentExtractInput = z.infer<typeof AdminChatbotDocumentExtractSchema>
+export type AdminApproveChatbotDocumentUploadInput = z.infer<
+	typeof AdminApproveChatbotDocumentUploadSchema
+>
