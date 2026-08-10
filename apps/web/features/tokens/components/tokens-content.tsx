@@ -400,7 +400,11 @@ export function TokensContent(_props: { role: "enp" }) {
 										aria-label="How tokens work"
 										className="text-muted-foreground hover:text-foreground inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
 									>
-										<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-4" />
+										<HugeiconsIcon
+											icon={InformationCircleIcon}
+											strokeWidth={2}
+											className="size-4"
+										/>
 									</PopoverTrigger>
 									<PopoverContent
 										align="start"
@@ -431,9 +435,8 @@ export function TokensContent(_props: { role: "enp" }) {
 												.
 											</li>
 											<li>
-												Shortfall becomes{" "}
-												<span className="text-foreground font-medium">debt</span> and must be
-												cleared (via purchase) before starting another session.
+												Shortfall becomes <span className="text-foreground font-medium">debt</span>{" "}
+												and must be cleared (via purchase) before starting another session.
 											</li>
 											<li>
 												1 token also applies if you run{" "}

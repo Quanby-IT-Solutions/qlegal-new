@@ -179,11 +179,7 @@ export function BookingQuotePaymentPanel({
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
 	const useLiveCheckout =
-		enabled &&
-		!paid &&
-		!devSimulateEnabled &&
-		Boolean(brands?.length) &&
-		!visaClickToPaySelected
+		enabled && !paid && !devSimulateEnabled && Boolean(brands?.length) && !visaClickToPaySelected
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,

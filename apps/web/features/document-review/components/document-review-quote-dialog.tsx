@@ -20,6 +20,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentDialog } from "@/features/appointments/components/booking-quote-payment-dialog"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+
 import {
 	useAcceptDocumentReviewQuoteMutation,
 	useDeclineDocumentReviewQuoteMutation,
@@ -289,9 +290,7 @@ export function DocumentReviewQuoteDialog({
 													: "Notarial act"}
 											</p>
 										</div>
-										<p className="shrink-0 font-medium">
-											{formatPhp(line.feePhp ?? 0)}
-										</p>
+										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 									</li>
 								))}
 							</ul>
@@ -304,9 +303,7 @@ export function DocumentReviewQuoteDialog({
 							) : null}
 
 							{quoteTotalPhp > 0 ? (
-								<p className="text-sm font-semibold">
-									Total: {formatPhp(quoteTotalPhp)}
-								</p>
+								<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 							) : null}
 
 							<DialogFooter className="gap-2 sm:justify-between">

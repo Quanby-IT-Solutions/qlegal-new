@@ -66,8 +66,8 @@ export function MeetingPaymentStatusStrip({
 				</p>
 			) : (
 				<p>
-					<span className="font-medium">Payment required:</span> {formatPhp(amountDuePhp)}. Open
-					the Payment tab to pay online.
+					<span className="font-medium">Payment required:</span> {formatPhp(amountDuePhp)}. Open the
+					Payment tab to pay online.
 				</p>
 			)}
 		</div>

@@ -98,9 +98,7 @@ export function AppointmentEnpCancelledPaymentNotice({
 				{amountPhp !== null && amountPhp > 0 ? (
 					<>
 						<span className="text-lg font-bold tabular-nums">{formatPhp(amountPhp)}</span>
-						<span className="mt-0.5 block text-sm font-medium">
-							saved for your next booking
-						</span>
+						<span className="mt-0.5 block text-sm font-medium">saved for your next booking</span>
 					</>
 				) : (
 					"Payment credit saved for your next booking"
