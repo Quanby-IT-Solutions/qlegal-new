@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common"
 
-import { ChatbotController } from "./chatbot.controller"
 import { ChatbotLoggingService } from "./chatbot-logging.service"
+import { ChatbotController } from "./chatbot.controller"
 import { ChatbotService } from "./chatbot.service"
 import { ChatbotKnowledgeIndexService } from "./knowledge-index.service"
 import { ChatbotOpenAiClient } from "./openai.client"

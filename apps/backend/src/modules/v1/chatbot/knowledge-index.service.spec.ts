@@ -1,3 +1,5 @@
+import { keywordOverlapScore } from "./knowledge-index.service"
+
 // Mock the problematic dependencies before importing the service
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -12,8 +14,6 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 	},
 }))
-
-import { keywordOverlapScore } from "./knowledge-index.service"
 
 describe("keywordOverlapScore", () => {
 	it("scores an exact-ish question match above the 0.6 threshold", () => {

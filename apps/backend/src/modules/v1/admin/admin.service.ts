@@ -1823,7 +1823,9 @@ export class AdminService {
 			return inserted!
 		})
 
-		// In-memory index update — not a DB write, so it stays outside the transaction.
+		// Kept outside the transaction — it does its own DB read plus a network call to
+		// OpenAI for embeddings, and there's no reason to hold the knowledge-item
+		// transaction open across that.
 		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem.id)
 		await this.insertAudit(
 			actorUserId,

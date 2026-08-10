@@ -1,10 +1,16 @@
 import { Logger, type INestApplication } from "@nestjs/common"
 import * as express from "express"
-import type { Request } from "express"
+import type { NextFunction, Request, Response } from "express"
 
 import { env } from "@/config/env.config"
 
 const logger = new Logger("AppConfig")
+
+// The only route that needs a body limit above the global default: chatbot OCR uploads
+// send a base64-encoded image, up to ~8,000,000 chars per the contract. Matched against
+// the raw incoming req.path (global prefix + oRPC's "/v1" contract prefix), not just the
+// oRPC route's own path, since that's what actually arrives on the wire.
+const OCR_EXTRACT_ROUTE = "/api/v1/admin/chatbot/ocr/extract"
 
 /**
  * Configure body parser middleware for non-auth routes
@@ -13,21 +19,28 @@ const logger = new Logger("AppConfig")
  */
 function configureBodyParser(app: INestApplication): void {
 	const httpAdapter = app.getHttpAdapter()
-	httpAdapter.use(
+
+	const buildJsonParser = (limit: string) =>
 		express.json({
 			// Include `application/*+json` so webhook payloads (e.g. LiveKit sends
 			// `application/webhook+json`) are parsed and their raw bytes captured for
 			// signature verification. Default express.json only matches `application/json`.
 			type: ["application/json", "application/*+json"],
-			// Default express.json limit is 100kb, which rejects any real base64-encoded
-			// image (e.g. chatbot OCR uploads, up to ~8,000,000 chars per the contract)
-			// with a raw PayloadTooLargeError before Zod/the handler ever runs.
-			limit: "12mb",
+			limit,
 			verify: (req: Request, _res, buf: Buffer) => {
 				req.rawBody = buf
 			},
 		})
-	)
+
+	// 1mb comfortably covers ordinary API payloads and keeps the DoS surface small. Only the
+	// OCR upload route needs the much larger 12mb limit, so that's scoped to just that one
+	// route instead of raising the limit globally via app.use().
+	const defaultJsonParser = buildJsonParser("1mb")
+	const ocrJsonParser = buildJsonParser("12mb")
+	httpAdapter.use((req: Request, res: Response, next: NextFunction) => {
+		const parser = req.path === OCR_EXTRACT_ROUTE ? ocrJsonParser : defaultJsonParser
+		parser(req, res, next)
+	})
 	httpAdapter.use(express.urlencoded({ extended: true }))
 	logger.log("Body parser middleware configured")
 }

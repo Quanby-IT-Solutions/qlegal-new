@@ -28,7 +28,13 @@ export class ChatbotLoggingService {
 		try {
 			const conversationId = await this.upsertConversation(args.sessionId, args.ip)
 			await db.insert(chatbotMessages).values([
-				{ conversationId, role: "user", content: args.userMessage, section: args.section, matchedVia: null },
+				{
+					conversationId,
+					role: "user",
+					content: args.userMessage,
+					section: args.section,
+					matchedVia: null,
+				},
 				{
 					conversationId,
 					role: "assistant",

@@ -45,6 +45,90 @@ import { AdminChatbotKnowledgeFormDialog } from "./admin-chatbot-knowledge-form-
 const PAGE_SIZE = 20
 const KIND_FILTERS = ["all", "chunk", "quick_answer"] as const
 
+function KnowledgeItemRow({
+	item,
+	onEdit,
+}: {
+	item: ChatbotKnowledgeItem
+	onEdit: (item: ChatbotKnowledgeItem) => void
+}) {
+	const [deleteOpen, setDeleteOpen] = React.useState(false)
+	const [deleteError, setDeleteError] = React.useState<string>()
+	const deleteMutation = useDeleteChatbotKnowledgeItemMutation()
+
+	async function handleDelete() {
+		setDeleteError(undefined)
+		try {
+			await deleteMutation.mutateAsync({ id: item.id })
+			setDeleteOpen(false)
+		} catch (caught) {
+			setDeleteError(caught instanceof Error ? caught.message : "Could not delete this item.")
+		}
+	}
+
+	return (
+		<TableRow>
+			<TableCell>
+				<Badge variant="outline">{item.section}</Badge>
+			</TableCell>
+			<TableCell>
+				<Badge variant="secondary">{item.kind}</Badge>
+			</TableCell>
+			<TableCell className="max-w-[24rem]">
+				<p className="truncate text-sm">{item.heading}</p>
+			</TableCell>
+			<TableCell>
+				<Badge variant={item.source === "ocr" ? "default" : "outline"}>{item.source}</Badge>
+			</TableCell>
+			<TableCell className="space-x-2 text-right">
+				<Button type="button" variant="outline" size="sm" onClick={() => onEdit(item)}>
+					Edit
+				</Button>
+				<AlertDialog
+					open={deleteOpen}
+					onOpenChange={openValue => {
+						setDeleteOpen(openValue)
+						if (openValue) setDeleteError(undefined)
+					}}
+				>
+					<AlertDialogTrigger
+						render={
+							<Button
+								type="button"
+								variant="destructive"
+								size="sm"
+								disabled={deleteMutation.isPending}
+							>
+								Delete
+							</Button>
+						}
+					/>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Delete this knowledge item?</AlertDialogTitle>
+							<AlertDialogDescription>
+								<strong>{item.heading}</strong> will be permanently removed from the chatbot&apos;s
+								knowledge base. This can&apos;t be undone.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						{deleteError ? <p className="text-destructive text-sm">{deleteError}</p> : null}
+						<AlertDialogFooter>
+							<AlertDialogCancel>Cancel</AlertDialogCancel>
+							<AlertDialogAction
+								variant="destructive"
+								disabled={deleteMutation.isPending}
+								onClick={() => void handleDelete()}
+							>
+								{deleteMutation.isPending ? "Deleting…" : "Delete"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			</TableCell>
+		</TableRow>
+	)
+}
+
 export function AdminChatbotFaqsContent() {
 	const [page, setPage] = React.useState(0)
 	const [searchInput, setSearchInput] = React.useState("")
@@ -68,7 +152,6 @@ export function AdminChatbotFaqsContent() {
 		...(query ? { q: query } : {}),
 		...(kind !== "all" ? { kind } : {}),
 	})
-	const deleteMutation = useDeleteChatbotKnowledgeItemMutation()
 
 	const items = listQuery.data?.items ?? []
 	const total = listQuery.data?.total ?? 0
@@ -146,65 +229,7 @@ export function AdminChatbotFaqsContent() {
 							</TableHeader>
 							<TableBody>
 								{items.map(item => (
-									<TableRow key={item.id}>
-										<TableCell>
-											<Badge variant="outline">{item.section}</Badge>
-										</TableCell>
-										<TableCell>
-											<Badge variant="secondary">{item.kind}</Badge>
-										</TableCell>
-										<TableCell className="max-w-[24rem]">
-											<p className="truncate text-sm">{item.heading}</p>
-										</TableCell>
-										<TableCell>
-											<Badge variant={item.source === "ocr" ? "default" : "outline"}>
-												{item.source}
-											</Badge>
-										</TableCell>
-										<TableCell className="space-x-2 text-right">
-											<Button
-												type="button"
-												variant="outline"
-												size="sm"
-												onClick={() => openEdit(item)}
-											>
-												Edit
-											</Button>
-											<AlertDialog>
-												<AlertDialogTrigger
-													render={
-														<Button
-															type="button"
-															variant="destructive"
-															size="sm"
-															disabled={deleteMutation.isPending}
-														>
-															Delete
-														</Button>
-													}
-												/>
-												<AlertDialogContent>
-													<AlertDialogHeader>
-														<AlertDialogTitle>Delete this knowledge item?</AlertDialogTitle>
-														<AlertDialogDescription>
-															<strong>{item.heading}</strong> will be permanently removed from the
-															chatbot&apos;s knowledge base. This can&apos;t be undone.
-														</AlertDialogDescription>
-													</AlertDialogHeader>
-													<AlertDialogFooter>
-														<AlertDialogCancel>Cancel</AlertDialogCancel>
-														<AlertDialogAction
-															className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-															disabled={deleteMutation.isPending}
-															onClick={() => deleteMutation.mutate({ id: item.id })}
-														>
-															{deleteMutation.isPending ? "Deleting…" : "Delete"}
-														</AlertDialogAction>
-													</AlertDialogFooter>
-												</AlertDialogContent>
-											</AlertDialog>
-										</TableCell>
-									</TableRow>
+									<KnowledgeItemRow key={item.id} item={item} onEdit={openEdit} />
 								))}
 							</TableBody>
 						</Table>

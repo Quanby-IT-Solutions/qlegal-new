@@ -34,9 +34,10 @@ const SECTIONS = [
 	"about",
 ] as const
 
-// Contract caps imageBase64 at 8,000,000 chars; base64 inflates raw bytes by ~4/3, so
-// a raw image over ~6MB will encode past that cap. Check before we even read the file.
-const MAX_IMAGE_BYTES = 6 * 1024 * 1024
+// Contract caps imageBase64 at 8,000,000 chars; base64 inflates raw bytes by 4/3, so
+// this is exactly 8,000,000 * 3/4 raw bytes — the inverse of that inflation. Check
+// before we even read the file.
+const MAX_IMAGE_BYTES = 6_000_000
 
 function fileToBase64(file: File): Promise<{ base64: string; mimeType: string }> {
 	return new Promise((resolve, reject) => {
@@ -120,7 +121,7 @@ export function AdminChatbotKnowledgeReviewContent() {
 		if (!file) return
 		setError(undefined)
 		if (file.size > MAX_IMAGE_BYTES) {
-			setError("Image is too large (max ~6MB). Please upload a smaller photo or scan.")
+			setError("Image is too large (max 6,000,000 bytes). Please upload a smaller photo or scan.")
 			return
 		}
 		try {
