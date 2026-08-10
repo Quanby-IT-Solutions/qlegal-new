@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminApproveChatbotOcrUploadInput,
+	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
@@ -26,6 +28,7 @@ import type {
 	AdminUser,
 	ChatbotConversationDetail,
 	ChatbotKnowledgeItem,
+	ChatbotOcrUpload,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
 	MaintenanceWindow,
@@ -693,5 +696,67 @@ export function useAdminChatbotConversationQuery(id: number) {
 			enabled: Number.isInteger(id) && id > 0,
 			staleTime: 15 * 1000,
 		}),
+	})
+}
+
+export function useChatbotOcrPendingQuery() {
+	return useQuery<ChatbotOcrUpload[]>({
+		...api.admin.listPendingChatbotOcrUploads.queryOptions({ staleTime: 15 * 1000 }),
+	})
+}
+
+export function useExtractChatbotOcrTextMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminChatbotOcrExtractInput) =>
+			(
+				orpcClient as {
+					admin: {
+						extractChatbotOcrText: (input: AdminChatbotOcrExtractInput) => Promise<ChatbotOcrUpload>
+					}
+				}
+			).admin.extractChatbotOcrText(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+		},
+	})
+}
+
+export function useApproveChatbotOcrUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminApproveChatbotOcrUploadInput) =>
+			(
+				orpcClient as {
+					admin: {
+						approveChatbotOcrUpload: (input: AdminApproveChatbotOcrUploadInput) => Promise<unknown>
+					}
+				}
+			).admin.approveChatbotOcrUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useDiscardChatbotOcrUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: number }) =>
+			(
+				orpcClient as {
+					admin: { discardChatbotOcrUpload: (input: { id: number }) => Promise<{ ok: true }> }
+				}
+			).admin.discardChatbotOcrUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+		},
 	})
 }
