@@ -1,13 +1,13 @@
+"use client"
+
 import * as React from "react"
-import type { Route } from "next"
-import Link from "next/link"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { FieldDescription } from "@/core/components/ui/field"
 import { cn } from "@/core/lib/utils"
-
-const TERMS_HREF = "/terms-of-use" as Route
-const PRIVACY_HREF = "/privacy-policy" as Route
+import { LegalPolicyDocumentSheet } from "@/features/legal/components/legal-policy-document-sheet"
+import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
+import { TERMS_OF_USE } from "@/features/legal/lib/terms-of-use-content"
 
 export interface TermsPrivacyNoteProps {
 	id?: string
@@ -20,19 +20,28 @@ export interface TermsPrivacyNoteProps {
 	compact?: boolean
 }
 
-function PolicyLink({ href, children }: { href: Route | string; children: React.ReactNode }) {
-	const className = "text-primary underline underline-offset-2"
-	if (typeof href === "string" && href.startsWith("http")) {
-		return (
-			<a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-				{children}
-			</a>
-		)
-	}
+function PolicySheetLink({
+	kind,
+	children,
+}: {
+	kind: "terms" | "privacy"
+	children: React.ReactNode
+}) {
 	return (
-		<Link href={href as Route} target="_blank" rel="noopener noreferrer" className={className}>
+		<LegalPolicyDocumentSheet
+			document={kind === "terms" ? TERMS_OF_USE : PRIVACY_POLICY}
+			triggerClassName="inline"
+		>
+			<span className="text-primary cursor-pointer underline underline-offset-2">{children}</span>
+		</LegalPolicyDocumentSheet>
+	)
+}
+
+function ExternalPolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
+	return (
+		<a href={href} className="text-primary underline underline-offset-2">
 			{children}
-		</Link>
+		</a>
 	)
 }
 
@@ -48,15 +57,26 @@ export function TermsPrivacyNote({
 }: TermsPrivacyNoteProps) {
 	const showConsent =
 		consentRequired && (typeof onConsentChange === "function" || typeof onConsented === "function")
-	const termsHref = termsUrl || TERMS_HREF
-	const privacyHref = privacyUrl || PRIVACY_HREF
+
+	const termsLink =
+		termsUrl && termsUrl.startsWith("http") ? (
+			<ExternalPolicyLink href={termsUrl}>General Terms</ExternalPolicyLink>
+		) : (
+			<PolicySheetLink kind="terms">General Terms</PolicySheetLink>
+		)
+
+	const privacyLink =
+		privacyUrl && privacyUrl.startsWith("http") ? (
+			<ExternalPolicyLink href={privacyUrl}>Privacy Policy</ExternalPolicyLink>
+		) : (
+			<PolicySheetLink kind="privacy">Privacy Policy</PolicySheetLink>
+		)
 
 	const consentCopy = (
 		<>
 			By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are agreeing
-			to the <PolicyLink href={termsHref}>General Terms</PolicyLink>. For information on our privacy
-			and data use practices please see our{" "}
-			<PolicyLink href={privacyHref}>Privacy Policy</PolicyLink>.
+			to the {termsLink}. For information on our privacy and data use practices please see our{" "}
+			{privacyLink}.
 		</>
 	)
 
