@@ -71,8 +71,7 @@ export function useAdminLoginMutation() {
 
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			router.replace("/admin")
-			router.refresh()
+			window.location.replace("/admin")
 		},
 	})
 }

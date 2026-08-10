@@ -45,7 +45,7 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			} catch {
 				// Ignore (e.g. rate limit) — the verify page can request when needed.
 			}
-			await navigateToMfa(router, postAuthRedirectPath)
+			await navigateToMfa(router, postAuthRedirectPath, { documentReload: true })
 		},
 	})
 }

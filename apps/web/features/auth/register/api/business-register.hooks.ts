@@ -60,7 +60,7 @@ export function useBusinessRegisterMutation(options?: { postAuthRedirectPath?: s
 			} catch {
 				// Ignore
 			}
-			await navigateToMfa(router, postAuthRedirectPath)
+			await navigateToMfa(router, postAuthRedirectPath, { documentReload: true })
 		},
 	})
 }
