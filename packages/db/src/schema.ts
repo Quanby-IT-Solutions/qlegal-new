@@ -265,7 +265,9 @@ export const chatbotMessages = createTable(
 
 export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
 	id: t.serial("id").primaryKey(),
-	fileKey: t.text("file_key").notNull(),
+	/** Base64-encoded source image. Never written to disk/S3 — this is a low-volume admin tool. */
+	imageData: t.text("image_data").notNull(),
+	mimeType: t.text("mime_type").notNull(),
 	extractedText: t.text("extracted_text"),
 	status: t.text("status").notNull().default("pending").$type<"pending" | "approved" | "discarded">(),
 	reviewedBy: t.text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
