@@ -4,11 +4,14 @@ import { z } from "zod"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
+	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
 	AdminChatbotConversationIdSchema,
 	AdminChatbotKnowledgeItemIdSchema,
+	AdminChatbotOcrExtractSchema,
+	AdminChatbotOcrUploadIdSchema,
 	AdminCreateChatbotKnowledgeItemSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainParentOrgSchema,
@@ -53,6 +56,7 @@ import {
 	AdminUserSchema,
 	ChatbotConversationDetailSchema,
 	ChatbotKnowledgeItemSchema,
+	ChatbotOcrUploadSchema,
 } from "./admin.schema.js"
 
 export const adminContract = {
@@ -485,4 +489,43 @@ export const adminContract = {
 		})
 		.input(AdminChatbotConversationIdSchema)
 		.output(ChatbotConversationDetailSchema),
+
+	extractChatbotOcrText: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/ocr/extract",
+			summary: "Run OCR on an uploaded image and queue it for review",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotOcrExtractSchema)
+		.output(ChatbotOcrUploadSchema),
+
+	listPendingChatbotOcrUploads: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/ocr/pending",
+			summary: "List OCR uploads awaiting review",
+			tags: ["Admin"],
+		})
+		.output(z.array(ChatbotOcrUploadSchema)),
+
+	approveChatbotOcrUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/ocr/approve",
+			summary: "Approve an OCR upload into the knowledge base",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveChatbotOcrUploadSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	discardChatbotOcrUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/ocr/discard",
+			summary: "Discard an OCR upload",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotOcrUploadIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
 }
