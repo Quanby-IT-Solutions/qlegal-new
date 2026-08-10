@@ -31,7 +31,13 @@ export const ChatSiteBotResultSchema = z.object({
 	section: ChatbotSectionSchema.nullable(),
 })
 
+export const ChatbotFeaturedQuestionSchema = z.object({
+	question: z.string(),
+	section: ChatbotSectionSchema,
+})
+
 export type ChatbotSection = z.infer<typeof ChatbotSectionSchema>
 export type ChatbotHistoryMessage = z.infer<typeof ChatbotHistoryMessageSchema>
 export type ChatSiteBotInput = z.infer<typeof ChatSiteBotInputSchema>
 export type ChatSiteBotResult = z.infer<typeof ChatSiteBotResultSchema>
+export type ChatbotFeaturedQuestion = z.infer<typeof ChatbotFeaturedQuestionSchema>

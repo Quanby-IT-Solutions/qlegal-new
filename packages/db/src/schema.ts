@@ -228,6 +228,8 @@ export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", t =>
 	question: t.text("question"),
 	answerText: t.text("answer_text").notNull(),
 	source: t.text("source").notNull().default("manual").$type<"manual" | "ocr">(),
+	/** Shown as a suggested-question chip in the chatbot widget's greeting. quick_answer items only. */
+	isFeatured: t.boolean("is_featured").notNull().default(false),
 	createdBy: t.text("created_by").references(() => users.id, { onDelete: "set null" }),
 	updatedBy: t.text("updated_by").references(() => users.id, { onDelete: "set null" }),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),

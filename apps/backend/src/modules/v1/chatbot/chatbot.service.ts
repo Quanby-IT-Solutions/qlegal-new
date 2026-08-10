@@ -28,6 +28,10 @@ export class ChatbotService {
 		private readonly logging: ChatbotLoggingService
 	) {}
 
+	getFeaturedQuestions() {
+		return this.knowledgeIndex.getFeaturedQuestions()
+	}
+
 	async chat(clientIp: string, input: ChatSiteBotInput): Promise<ChatSiteBotResult> {
 		// Every path — including quick answers, which now write conversation/message
 		// rows to the DB — must be rate-limited. This must run before any DB writes.

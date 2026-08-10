@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { StarIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { ChatbotKnowledgeItem } from "@repo/contracts"
 
@@ -38,6 +40,7 @@ import {
 import {
 	useAdminChatbotKnowledgeQuery,
 	useDeleteChatbotKnowledgeItemMutation,
+	useSetChatbotKnowledgeItemFeaturedMutation,
 } from "@/features/admin/api/admin.hooks"
 
 import { AdminChatbotKnowledgeFormDialog } from "./admin-chatbot-knowledge-form-dialog"
@@ -54,7 +57,9 @@ function KnowledgeItemRow({
 }) {
 	const [deleteOpen, setDeleteOpen] = React.useState(false)
 	const [deleteError, setDeleteError] = React.useState<string>()
+	const [featuredError, setFeaturedError] = React.useState<string>()
 	const deleteMutation = useDeleteChatbotKnowledgeItemMutation()
+	const featuredMutation = useSetChatbotKnowledgeItemFeaturedMutation()
 
 	async function handleDelete() {
 		setDeleteError(undefined)
@@ -63,6 +68,15 @@ function KnowledgeItemRow({
 			setDeleteOpen(false)
 		} catch (caught) {
 			setDeleteError(caught instanceof Error ? caught.message : "Could not delete this item.")
+		}
+	}
+
+	async function handleToggleFeatured() {
+		setFeaturedError(undefined)
+		try {
+			await featuredMutation.mutateAsync({ id: item.id, isFeatured: !item.isFeatured })
+		} catch (caught) {
+			setFeaturedError(caught instanceof Error ? caught.message : "Could not update this item.")
 		}
 	}
 
@@ -79,6 +93,32 @@ function KnowledgeItemRow({
 			</TableCell>
 			<TableCell>
 				<Badge variant={item.source === "ocr" ? "default" : "outline"}>{item.source}</Badge>
+			</TableCell>
+			<TableCell>
+				<button
+					type="button"
+					onClick={() => void handleToggleFeatured()}
+					disabled={featuredMutation.isPending || item.kind !== "quick_answer"}
+					title={
+						item.kind !== "quick_answer"
+							? "Only quick_answer items can be featured"
+							: item.isFeatured
+								? "Remove from chatbot greeting chips"
+								: "Show as a chatbot greeting chip"
+					}
+					className="hover:bg-muted rounded-full p-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+				>
+					<HugeiconsIcon
+						icon={StarIcon}
+						className={
+							item.isFeatured
+								? "size-4.5 fill-amber-400 text-amber-500"
+								: "size-4.5 text-muted-foreground"
+						}
+						strokeWidth={2}
+					/>
+				</button>
+				{featuredError ? <p className="text-destructive mt-1 text-xs">{featuredError}</p> : null}
 			</TableCell>
 			<TableCell className="space-x-2 text-right">
 				<Button type="button" variant="outline" size="sm" onClick={() => onEdit(item)}>
@@ -224,6 +264,7 @@ export function AdminChatbotFaqsContent() {
 									<TableHead>Kind</TableHead>
 									<TableHead>Heading</TableHead>
 									<TableHead>Source</TableHead>
+									<TableHead>Featured</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
 							</TableHeader>

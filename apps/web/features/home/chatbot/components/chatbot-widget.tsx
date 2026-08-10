@@ -15,7 +15,7 @@ import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
-import { useChatbotMutation } from "../api/chatbot.hooks"
+import { useChatbotMutation, useFeaturedQuestionsQuery } from "../api/chatbot.hooks"
 import {
 	ChatMessageContent,
 	Conversation,
@@ -28,12 +28,6 @@ type ChatMessage = {
 	role: "user" | "assistant"
 	text: string
 }
-
-const SUGGESTED_QUESTIONS = [
-	"What is QLegal used for?",
-	"Is creating an account free?",
-	"How much does a notarization cost?",
-]
 
 function newId() {
 	return Math.random().toString(36).slice(2)
@@ -55,15 +49,18 @@ function getSessionId(): string | undefined {
 }
 
 function SuggestedQuestions({
+	questions,
 	onSelect,
 	disabled,
 }: {
+	questions: string[]
 	onSelect: (question: string) => void
 	disabled: boolean
 }) {
+	if (questions.length === 0) return null
 	return (
 		<div className="flex flex-col gap-2">
-			{SUGGESTED_QUESTIONS.map(question => (
+			{questions.map(question => (
 				<motion.button
 					key={question}
 					type="button"
@@ -97,6 +94,8 @@ export function ChatbotWidget() {
 
 	const mutation = useChatbotMutation()
 	const pending = mutation.isPending
+	const featuredQuestionsQuery = useFeaturedQuestionsQuery()
+	const suggestedQuestions = (featuredQuestionsQuery.data ?? []).map(item => item.question)
 
 	function resetChat() {
 		mutation.reset()
@@ -144,7 +143,7 @@ export function ChatbotWidget() {
 	}
 
 	return (
-		<div className="fixed right-4 bottom-4 z-50 sm:right-6 sm:bottom-6">
+		<div className="fixed bottom-4 right-4 z-50 sm:bottom-6 sm:right-6">
 			<AnimatePresence>
 				{!isOpen && showGreeting ? (
 					<motion.div
@@ -157,7 +156,7 @@ export function ChatbotWidget() {
 							transition: { type: "spring", stiffness: 420, damping: 30 },
 						}}
 						exit={{ opacity: 0, y: 8, scale: 0.95, transition: { duration: 0.12, ease: "easeIn" } }}
-						className="bg-background absolute right-0 bottom-full mb-3 flex w-64 items-start gap-2 rounded-2xl border p-3 shadow-lg"
+						className="bg-background absolute bottom-full right-0 mb-3 flex w-64 items-start gap-2 rounded-2xl border p-3 shadow-lg"
 					>
 						<button
 							type="button"
@@ -193,20 +192,20 @@ export function ChatbotWidget() {
 						style={{ transformOrigin: "bottom right" }}
 						className="bg-background flex h-[34rem] max-h-[calc(100vh-6rem)] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border shadow-2xl"
 					>
-						<div className="from-primary to-primary/85 text-primary-foreground relative shrink-0 bg-gradient-to-br px-5 pt-5 pb-6">
+						<div className="from-primary to-primary/85 text-primary-foreground relative shrink-0 bg-gradient-to-br px-5 pb-6 pt-5">
 							<div className="flex items-start gap-3 pr-8">
 								<div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-white p-1.5 shadow-md ring-2 ring-white/25">
 									<Image src="/LOGO.png" alt="" fill sizes="48px" className="object-contain" />
 								</div>
 								<div className="min-w-0 flex-1 pt-1">
-									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
+									<p className="text-primary-foreground/70 text-[11px] font-bold uppercase tracking-[0.18em]">
 										QLegal Assistant
 									</p>
-									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about QLegal</h2>
+									<h2 className="mt-0.5 text-xl font-bold leading-tight">Ask about QLegal</h2>
 								</div>
 							</div>
 
-							<div className="absolute top-4 right-4">
+							<div className="absolute right-4 top-4">
 								<button
 									type="button"
 									onClick={() => setIsOpen(false)}
@@ -220,7 +219,7 @@ export function ChatbotWidget() {
 
 						<Conversation scrollDep={messages.length + (pending ? 1 : 0)}>
 							{messages.length === 0 ? (
-								<div className="bg-primary/5 border-primary/10 relative mt-2 ml-1 rounded-2xl border px-4 py-3 text-base leading-relaxed">
+								<div className="bg-primary/5 border-primary/10 relative ml-1 mt-2 rounded-2xl border px-4 py-3 text-base leading-relaxed">
 									{/* <span className="bg-primary/5 border-primary/10 absolute -top-1.5 left-6 size-3 rotate-45 border-t border-l" /> */}
 									Hi there! 👋 Ask me anything about QLegal&apos;s notarization workflow, features,
 									document verification, compliance, or how to get in touch.
@@ -228,7 +227,11 @@ export function ChatbotWidget() {
 							) : null}
 
 							{messages.length === 0 ? (
-								<SuggestedQuestions onSelect={question => void send(question)} disabled={pending} />
+								<SuggestedQuestions
+									questions={suggestedQuestions}
+									onSelect={question => void send(question)}
+									disabled={pending}
+								/>
 							) : null}
 
 							{messages.map(message =>
@@ -238,13 +241,17 @@ export function ChatbotWidget() {
 									</MessageBubble>
 								) : (
 									<MessageBubble key={message.id} role="user">
-										<p className="[overflow-wrap:anywhere] whitespace-pre-wrap">{message.text}</p>
+										<p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.text}</p>
 									</MessageBubble>
 								)
 							)}
 
 							{messages.length > 0 && showFaqs ? (
-								<SuggestedQuestions onSelect={question => void send(question)} disabled={pending} />
+								<SuggestedQuestions
+									questions={suggestedQuestions}
+									onSelect={question => void send(question)}
+									disabled={pending}
+								/>
 							) : null}
 
 							{pending ? <ThinkingBubble /> : null}
@@ -260,7 +267,7 @@ export function ChatbotWidget() {
 							{error ? <p className="text-destructive mb-2 text-sm">{error}</p> : null}
 							<div
 								className={cn(
-									"border-input focus-within:border-ring focus-within:ring-ring/50 bg-muted/40 rounded-2xl border p-2 transition-colors focus-within:ring-3",
+									"border-input focus-within:border-ring focus-within:ring-ring/50 bg-muted/40 focus-within:ring-3 rounded-2xl border p-2 transition-colors",
 									pending && "cursor-not-allowed opacity-70"
 								)}
 							>
@@ -272,7 +279,7 @@ export function ChatbotWidget() {
 									placeholder="Ask a question..."
 									disabled={pending}
 									rows={1}
-									className="placeholder:text-muted-foreground field-sizing-content max-h-24 min-h-8 w-full resize-none bg-transparent px-1 py-1 text-base [overflow-wrap:anywhere] outline-none disabled:cursor-not-allowed"
+									className="placeholder:text-muted-foreground field-sizing-content max-h-24 min-h-8 w-full resize-none bg-transparent px-1 py-1 text-base outline-none [overflow-wrap:anywhere] disabled:cursor-not-allowed"
 								/>
 								<div className="mt-1 flex items-center justify-between">
 									<div className="flex items-center gap-0.5">
@@ -285,18 +292,20 @@ export function ChatbotWidget() {
 										>
 											<HugeiconsIcon icon={RefreshIcon} className="size-3.5" strokeWidth={2} />
 										</button>
-										<button
-											type="button"
-											onClick={() => setShowFaqs(shown => !shown)}
-											aria-label="Show frequently asked questions"
-											title="Show FAQs"
-											className={cn(
-												"hover:bg-background text-muted-foreground hover:text-foreground flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
-												showFaqs && "bg-background text-foreground"
-											)}
-										>
-											<HugeiconsIcon icon={HelpCircleIcon} className="size-3.5" strokeWidth={2} />
-										</button>
+										{suggestedQuestions.length > 0 ? (
+											<button
+												type="button"
+												onClick={() => setShowFaqs(shown => !shown)}
+												aria-label="Show frequently asked questions"
+												title="Show FAQs"
+												className={cn(
+													"hover:bg-background text-muted-foreground hover:text-foreground flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+													showFaqs && "bg-background text-foreground"
+												)}
+											>
+												<HugeiconsIcon icon={HelpCircleIcon} className="size-3.5" strokeWidth={2} />
+											</button>
+										) : null}
 									</div>
 									<Button
 										type="submit"

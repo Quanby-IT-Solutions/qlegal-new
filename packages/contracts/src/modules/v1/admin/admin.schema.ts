@@ -254,8 +254,17 @@ export const ChatbotKnowledgeItemSchema = z.object({
 	question: z.string().nullable(),
 	answerText: z.string(),
 	source: ChatbotKnowledgeSourceSchema,
+	isFeatured: z.boolean(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
+})
+
+/** Max chips shown in the chatbot widget's greeting — keeps the curated list intentional. */
+export const CHATBOT_FEATURED_QUESTION_LIMIT = 3
+
+export const AdminSetChatbotKnowledgeItemFeaturedSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	isFeatured: z.boolean(),
 })
 
 export const AdminListChatbotKnowledgeInputSchema = z.object({
@@ -473,6 +482,9 @@ export type AdminCreateChatbotKnowledgeItemInput = z.infer<
 >
 export type AdminUpdateChatbotKnowledgeItemInput = z.infer<
 	typeof AdminUpdateChatbotKnowledgeItemSchema
+>
+export type AdminSetChatbotKnowledgeItemFeaturedInput = z.infer<
+	typeof AdminSetChatbotKnowledgeItemFeaturedSchema
 >
 export type ChatbotConversationSummary = z.infer<typeof ChatbotConversationSummarySchema>
 export type ChatbotConversationDetail = z.infer<typeof ChatbotConversationDetailSchema>

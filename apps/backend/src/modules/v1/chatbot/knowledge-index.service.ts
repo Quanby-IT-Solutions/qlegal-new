@@ -15,6 +15,12 @@ export type KnowledgeItem = {
 	heading: string
 	question: string | null
 	answerText: string
+	isFeatured: boolean
+}
+
+export type FeaturedQuestion = {
+	question: string
+	section: ChatbotSection
 }
 
 export type RetrievedChunk = {
@@ -162,6 +168,13 @@ export class ChatbotKnowledgeIndexService implements OnModuleInit {
 			.slice(0, topK)
 	}
 
+	/** Admin-curated quick_answer items to show as greeting chips in the chatbot widget. */
+	getFeaturedQuestions(): FeaturedQuestion[] {
+		return this.quickAnswers
+			.filter(item => item.isFeatured)
+			.map(item => ({ question: item.question ?? item.heading, section: item.section }))
+	}
+
 	matchQuickAnswer(message: string): QuickAnswerMatch | null {
 		let best: { item: KnowledgeItem; score: number } | null = null
 		for (const item of this.quickAnswers) {
@@ -207,6 +220,7 @@ export class ChatbotKnowledgeIndexService implements OnModuleInit {
 			heading: row.heading,
 			question: row.question,
 			answerText: row.answerText,
+			isFeatured: row.isFeatured,
 		}
 	}
 }

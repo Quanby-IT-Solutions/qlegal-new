@@ -419,6 +419,15 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.setChatbotKnowledgeItemFeatured)
+	async setChatbotKnowledgeItemFeatured(@Session() session: UserSession) {
+		return implement(v1.admin.setChatbotKnowledgeItemFeatured).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setChatbotKnowledgeItemFeatured(input, actorId)
+		})
+	}
+
 	@Implement(v1.admin.listChatbotConversations)
 	async listChatbotConversations() {
 		return implement(v1.admin.listChatbotConversations).handler(async ({ input }) => {

@@ -52,12 +52,14 @@ export {
 	CHATBOT_SCOPE_SECTIONS,
 	ChatbotSectionSchema,
 	ChatbotHistoryMessageSchema,
+	ChatbotFeaturedQuestionSchema,
 	ChatSiteBotInputSchema,
 	ChatSiteBotResultSchema,
 } from "./modules/v1/chatbot/chatbot.schema.js"
 export type {
 	ChatbotSection,
 	ChatbotHistoryMessage,
+	ChatbotFeaturedQuestion,
 	ChatSiteBotInput,
 	ChatSiteBotResult,
 } from "./modules/v1/chatbot/chatbot.schema.js"
@@ -280,6 +282,7 @@ export type {
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminSalesLead,
+	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminTicket,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
@@ -293,6 +296,7 @@ export type {
 	ChatbotKnowledgeItem,
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
+export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,

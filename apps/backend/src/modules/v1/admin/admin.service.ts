@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm"
 
 import {
+	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
 	type AdminApproveChatbotDocumentUploadInput,
@@ -33,6 +34,7 @@ import {
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminSalesLead,
+	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
 	type AdminUpdateChatbotKnowledgeItemInput,
 	type ChatbotConversationDetail,
@@ -1526,6 +1528,7 @@ export class AdminService {
 			question: row.question,
 			answerText: row.answerText,
 			source: row.source,
+			isFeatured: row.isFeatured,
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}
@@ -1656,6 +1659,55 @@ export class AdminService {
 			String(id),
 			{}
 		)
+	}
+
+	async setChatbotKnowledgeItemFeatured(
+		input: AdminSetChatbotKnowledgeItemFeaturedInput,
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Chatbot knowledge item ${input.id} not found`)
+		}
+
+		if (input.isFeatured) {
+			if (existing.kind !== "quick_answer") {
+				throw new BadRequestException(
+					"Only quick_answer items can be featured — they're the ones with a real question to show as a chip."
+				)
+			}
+			if (!existing.isFeatured) {
+				const [featuredCountRow] = await db
+					.select({ n: count() })
+					.from(chatbotKnowledgeItems)
+					.where(eq(chatbotKnowledgeItems.isFeatured, true))
+				if (Number(featuredCountRow?.n ?? 0) >= CHATBOT_FEATURED_QUESTION_LIMIT) {
+					throw new BadRequestException(
+						`Only ${CHATBOT_FEATURED_QUESTION_LIMIT} questions can be featured at once — unfeature one first.`
+					)
+				}
+			}
+		}
+
+		const [updated] = await db
+			.update(chatbotKnowledgeItems)
+			.set({ isFeatured: input.isFeatured, updatedBy: actorUserId, updatedAt: new Date() })
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.returning()
+
+		await this.chatbotKnowledgeIndex.reembedItem(input.id)
+		await this.insertAudit(
+			actorUserId,
+			input.isFeatured ? "admin_chatbot_knowledge_featured" : "admin_chatbot_knowledge_unfeatured",
+			"chatbot_knowledge_items",
+			String(input.id),
+			{}
+		)
+		return this.toChatbotKnowledgeItem(updated!)
 	}
 
 	async listChatbotConversations(input: AdminListChatbotConversationsInput) {

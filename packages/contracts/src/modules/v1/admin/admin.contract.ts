@@ -45,6 +45,7 @@ import {
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
+	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
@@ -473,6 +474,16 @@ export const adminContract = {
 		})
 		.input(AdminChatbotKnowledgeItemIdSchema)
 		.output(z.object({ ok: z.literal(true) })),
+
+	setChatbotKnowledgeItemFeatured: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/knowledge/featured",
+			summary: "Feature/unfeature a quick-answer item as a chatbot widget greeting chip",
+			tags: ["Admin"],
+		})
+		.input(AdminSetChatbotKnowledgeItemFeaturedSchema)
+		.output(ChatbotKnowledgeItemSchema),
 
 	listChatbotConversations: oc
 		.route({

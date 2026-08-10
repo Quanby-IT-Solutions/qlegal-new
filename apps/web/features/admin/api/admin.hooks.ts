@@ -23,6 +23,7 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminSalesLead,
 	AdminScSyncStatus,
+	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateSalesLeadStatusInput,
@@ -677,6 +678,25 @@ export function useDeleteChatbotKnowledgeItemMutation() {
 					admin: { deleteChatbotKnowledgeItem: (input: { id: number }) => Promise<{ ok: true }> }
 				}
 			).admin.deleteChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useSetChatbotKnowledgeItemFeaturedMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSetChatbotKnowledgeItemFeaturedInput) =>
+			(
+				orpcClient as {
+					admin: {
+						setChatbotKnowledgeItemFeatured: (
+							input: AdminSetChatbotKnowledgeItemFeaturedInput
+						) => Promise<ChatbotKnowledgeItem>
+					}
+				}
+			).admin.setChatbotKnowledgeItemFeatured(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
 		},
