@@ -10,6 +10,7 @@ import { complianceAuditContract } from "./compliance-audit/compliance-audit.con
 import { contentFilterContract } from "./content-filter/content-filter.contract.js"
 import { contractAiContract } from "./contract-ai/contract-ai.contract.js"
 import { contractCopilotContract } from "./contract-copilot/contract-copilot.contract.js"
+import { doconchainInviteContract } from "./doconchain-invite/doconchain-invite.contract.js"
 import { documentReviewRequestsContract } from "./document-review-requests/document-review-requests.contract.js"
 import { emailMfaContract } from "./email-mfa/email-mfa.contract.js"
 import { emailVerificationContract } from "./email-verification/email-verification.contract.js"
@@ -69,6 +70,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		contractCopilot: contractCopilotContract,
 		chatbot: chatbotContract,
 		admin: adminContract,
+		doconchainInvite: doconchainInviteContract,
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,
 		verify: verifyContract,

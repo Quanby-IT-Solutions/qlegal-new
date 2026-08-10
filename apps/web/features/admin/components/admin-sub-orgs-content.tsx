@@ -1,10 +1,26 @@
 "use client"
 
 import * as React from "react"
+import { MoreHorizontalCircle01Icon, ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { AdminDoconchainSubOrg } from "@repo/contracts"
+import type {
+	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgInvite,
+	AdminDoconchainSubOrgMember,
+} from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -15,6 +31,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -35,10 +58,19 @@ import {
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
 	useAdminDoconchainParentOrgQuery,
+	useAdminDoconchainSubOrgCredentialsQuery,
+	useAdminDoconchainSubOrgMembersQuery,
 	useAdminDoconchainSubOrgsQuery,
 	useAdminDoconchainSubOrgTypesQuery,
 	useCreateAdminDoconchainSubOrgMutation,
+	useDeleteAdminDoconchainSubOrgMemberMutation,
+	useDeleteAdminDoconchainSubOrgMutation,
+	useEnsureAdminDoconchainSubOrgInviteMutation,
+	useMoveAdminDoconchainOrgMemberMutation,
+	useTransferAdminDoconchainCreditsToSubOrgMutation,
 } from "@/features/admin/api/admin.hooks"
+import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
+import { env } from "@/env"
 
 function formatIsoDate(value: string | null | undefined): string {
 	if (!value) return "—"
@@ -155,6 +187,26 @@ export function AdminSubOrgsContent() {
 	const { data: orgs = [], isPending, isError, error, refetch } = useAdminDoconchainSubOrgsQuery()
 	const typesQ = useAdminDoconchainSubOrgTypesQuery()
 	const createSubOrg = useCreateAdminDoconchainSubOrgMutation()
+	const moveMember = useMoveAdminDoconchainOrgMemberMutation()
+	const deleteMember = useDeleteAdminDoconchainSubOrgMemberMutation()
+	const deleteSubOrg = useDeleteAdminDoconchainSubOrgMutation()
+	const transferCredits = useTransferAdminDoconchainCreditsToSubOrgMutation()
+	const ensureInvite = useEnsureAdminDoconchainSubOrgInviteMutation()
+	const parentOrgQ = useAdminDoconchainParentOrgQuery()
+	const parentRemainingCredits = parentOrgQ.data?.credits?.remaining ?? null
+
+	const [search, setSearch] = React.useState("")
+	const deferredSearch = React.useDeferredValue(search)
+	const searchQuery = deferredSearch.trim().toLowerCase()
+	const filteredOrgs = !searchQuery
+		? orgs
+		: orgs.filter((org: AdminDoconchainSubOrg) => {
+				const haystack = [org.name, org.uuid, org.id, org.type, org.address, org.status]
+					.filter(Boolean)
+					.join(" ")
+					.toLowerCase()
+				return haystack.includes(searchQuery)
+			})
 
 	const [createOpen, setCreateOpen] = React.useState(false)
 	const [createName, setCreateName] = React.useState("")
@@ -166,6 +218,51 @@ export function AdminSubOrgsContent() {
 		base64: string
 	} | null>(null)
 	const [createPhotoLabel, setCreatePhotoLabel] = React.useState("")
+
+	const [memberTarget, setMemberTarget] = React.useState<AdminDoconchainSubOrg | null>(null)
+	const [memberEmail, setMemberEmail] = React.useState("")
+	const [membersTarget, setMembersTarget] = React.useState<AdminDoconchainSubOrg | null>(null)
+	const [deleteTarget, setDeleteTarget] = React.useState<AdminDoconchainSubOrg | null>(null)
+	const [transferTarget, setTransferTarget] = React.useState<AdminDoconchainSubOrg | null>(null)
+	const [transferCreditsAmount, setTransferCreditsAmount] = React.useState("")
+	const [inviteTarget, setInviteTarget] = React.useState<AdminDoconchainSubOrg | null>(null)
+	const [inviteData, setInviteData] = React.useState<AdminDoconchainSubOrgInvite | null>(null)
+	const [credentialsTarget, setCredentialsTarget] = React.useState<AdminDoconchainSubOrg | null>(
+		null
+	)
+	const [credentialsOverride, setCredentialsOverride] = React.useState<{
+		clientKey: string
+		clientSecret: string
+	} | null>(null)
+	const [showClientKey, setShowClientKey] = React.useState(false)
+	const [showClientSecret, setShowClientSecret] = React.useState(false)
+
+	const credentialsQ = useAdminDoconchainSubOrgCredentialsQuery(
+		credentialsOverride ? null : (credentialsTarget?.uuid ?? null)
+	)
+	const credentials =
+		credentialsOverride ??
+		(credentialsQ.data
+			? {
+					clientKey: credentialsQ.data.clientKey,
+					clientSecret: credentialsQ.data.clientSecret,
+				}
+			: null)
+
+	const membersQ = useAdminDoconchainSubOrgMembersQuery(membersTarget?.uuid ?? null)
+	const subOrgMembers = (membersQ.data ?? []) as AdminDoconchainSubOrgMember[]
+
+	const deleteMembersQ = useAdminDoconchainSubOrgMembersQuery(deleteTarget?.uuid ?? null)
+	const deleteMemberCount = deleteMembersQ.data?.length ?? 0
+	const deleteBlockedByMembers =
+		deleteMembersQ.isPending || deleteMembersQ.isFetching || deleteMemberCount > 0
+	const canConfirmDelete =
+		Boolean(deleteTarget?.uuid) &&
+		!deleteSubOrg.isPending &&
+		!deleteMembersQ.isPending &&
+		!deleteMembersQ.isFetching &&
+		!deleteMembersQ.isError &&
+		deleteMemberCount === 0
 
 	const typeOptions = typesQ.data ?? []
 
@@ -182,6 +279,11 @@ export function AdminSubOrgsContent() {
 		setCreateType(typeOptions[0]?.name ?? "Department")
 		setCreatePhoto(null)
 		setCreatePhotoLabel("")
+	}
+
+	function openMemberDialog(org: AdminDoconchainSubOrg) {
+		setMemberEmail("")
+		setMemberTarget(org)
 	}
 
 	async function readPhotoFile(file: File) {
@@ -207,6 +309,15 @@ export function AdminSubOrgsContent() {
 		setCreatePhotoLabel(file.name)
 	}
 
+	async function copyText(label: string, value: string) {
+		try {
+			await navigator.clipboard.writeText(value)
+			toast.success(`${label} copied`)
+		} catch {
+			toast.error(`Failed to copy ${label.toLowerCase()}`)
+		}
+	}
+
 	async function handleCreate() {
 		const name = createName.trim()
 		const address = createAddress.trim()
@@ -215,7 +326,7 @@ export function AdminSubOrgsContent() {
 			return
 		}
 		try {
-			await createSubOrg.mutateAsync({
+			const created = await createSubOrg.mutateAsync({
 				name,
 				address,
 				subOrganizationTypeName: createType,
@@ -224,8 +335,144 @@ export function AdminSubOrgsContent() {
 			toast.success("DocOnChain sub-organization created")
 			setCreateOpen(false)
 			resetCreateForm()
+			setShowClientKey(false)
+			setShowClientSecret(false)
+			setCredentialsOverride(
+				created.clientKey && created.clientSecret
+					? { clientKey: created.clientKey, clientSecret: created.clientSecret }
+					: null
+			)
+			setCredentialsTarget({
+				...created,
+				hasCredentials: Boolean(created.clientKey && created.clientSecret),
+			})
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to create DocOnChain sub-organization"))
+		}
+	}
+
+	function openCredentials(org: AdminDoconchainSubOrg) {
+		setShowClientKey(false)
+		setShowClientSecret(false)
+		setCredentialsOverride(null)
+		setCredentialsTarget(org)
+	}
+
+	function openTransferCredits(org: AdminDoconchainSubOrg) {
+		setTransferCreditsAmount("")
+		setTransferTarget(org)
+	}
+
+	async function openInviteQr(org: AdminDoconchainSubOrg) {
+		if (!org.uuid || !org.id) {
+			toast.error("Missing sub-organization id")
+			return
+		}
+		setInviteTarget(org)
+		setInviteData(null)
+		try {
+			const invite = await ensureInvite.mutateAsync({
+				subOrganizationUuid: org.uuid,
+				doconchainOrganizationId: org.id,
+				name: org.name,
+			})
+			const inviteUrl =
+				invite.inviteUrl || `${env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "")}/join/dc/${invite.token}`
+			setInviteData({ ...invite, inviteUrl })
+		} catch (err) {
+			setInviteTarget(null)
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to load invite QR"))
+		}
+	}
+
+	async function handleTransferCredits() {
+		if (!transferTarget?.uuid) {
+			toast.error("Missing sub-organization UUID")
+			return
+		}
+		const credits = Number(transferCreditsAmount)
+		if (!Number.isInteger(credits) || credits < 1) {
+			toast.error("Enter a whole number of credits greater than 0")
+			return
+		}
+		if (parentRemainingCredits !== null && credits > parentRemainingCredits) {
+			toast.error(`Parent org only has ${parentRemainingCredits} credits remaining`)
+			return
+		}
+		try {
+			const result = await transferCredits.mutateAsync({
+				subOrganizationUuid: transferTarget.uuid,
+				credits,
+			})
+			toast.success(
+				result.message ??
+					`Transferred ${result.transferredCredits ?? credits} credits to ${transferTarget.name}`
+			)
+			setTransferTarget(null)
+			setTransferCreditsAmount("")
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to transfer credits"))
+		}
+	}
+
+	async function handleTransferMember() {
+		if (!memberTarget) return
+		const email = memberEmail.trim()
+		if (!email) {
+			toast.error("Email is required")
+			return
+		}
+		try {
+			await moveMember.mutateAsync({
+				email,
+				organizationId: memberTarget.id,
+				role: "Member",
+			})
+			toast.success(`Moved ${email} to ${memberTarget.name}`)
+			setMemberTarget(null)
+			setMemberEmail("")
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to transfer member"))
+		}
+	}
+
+	async function handleDeleteMember(member: AdminDoconchainSubOrgMember) {
+		if (!membersTarget?.uuid || !member.id) {
+			toast.error("Missing member id")
+			return
+		}
+		const label = member.email || member.name
+		if (
+			!window.confirm(
+				`Delete member ${label} from ${membersTarget.name}? They will be moved back to the parent organization.`
+			)
+		) {
+			return
+		}
+		try {
+			await deleteMember.mutateAsync({
+				subOrganizationUuid: membersTarget.uuid,
+				subOrgMemberId: member.id,
+			})
+			toast.success(`Deleted ${label} (returned to parent org)`)
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to delete member"))
+		}
+	}
+
+	async function handleDeleteSubOrg() {
+		if (!deleteTarget?.uuid) {
+			toast.error("Missing sub-organization UUID")
+			return
+		}
+		try {
+			const result = await deleteSubOrg.mutateAsync({
+				subOrganizationUuid: deleteTarget.uuid,
+			})
+			toast.success(result.message ?? `Deleted ${deleteTarget.name}`)
+			setDeleteTarget(null)
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to delete sub-organization"))
 		}
 	}
 
@@ -259,6 +506,21 @@ export function AdminSubOrgsContent() {
 						</div>
 					)}
 
+					<div className="flex flex-wrap items-center gap-3">
+						<Input
+							placeholder="Search by name, UUID, type, address, or status…"
+							value={search}
+							onChange={e => setSearch(e.target.value)}
+							className="max-w-sm"
+							aria-label="Search sub-organizations"
+						/>
+						{search.trim() && !isPending ? (
+							<p className="text-muted-foreground text-sm">
+								{filteredOrgs.length} of {orgs.length}
+							</p>
+						) : null}
+					</div>
+
 					<Table>
 						<TableHeader>
 							<TableRow>
@@ -268,18 +530,19 @@ export function AdminSubOrgsContent() {
 								<TableHead>Credits</TableHead>
 								<TableHead>Status</TableHead>
 								<TableHead>Created</TableHead>
+								<TableHead className="text-right">Actions</TableHead>
 							</TableRow>
 						</TableHeader>
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={6} className="text-muted-foreground text-center">
+									<TableCell colSpan={7} className="text-muted-foreground text-center">
 										Loading DocOnChain sub-organizations…
 									</TableCell>
 								</TableRow>
 							)}
 							{!isPending &&
-								orgs.map((org: AdminDoconchainSubOrg) => (
+								filteredOrgs.map((org: AdminDoconchainSubOrg) => (
 									<TableRow key={org.uuid || org.id}>
 										<TableCell>
 											<div className="font-medium">{org.name}</div>
@@ -302,12 +565,80 @@ export function AdminSubOrgsContent() {
 										<TableCell className="text-muted-foreground text-sm">
 											{formatIsoDate(org.createdAt)}
 										</TableCell>
+										<TableCell className="text-right">
+											<DropdownMenu>
+												<DropdownMenuTrigger
+													render={
+														<Button
+															variant="outline"
+															size="sm"
+															className="size-8 p-0"
+															aria-label={`Actions for ${org.name}`}
+															disabled={!org.uuid && !org.id}
+														/>
+													}
+												>
+													<HugeiconsIcon
+														icon={MoreHorizontalCircle01Icon}
+														strokeWidth={2}
+														className="size-4"
+													/>
+												</DropdownMenuTrigger>
+												<DropdownMenuContent align="end" className="w-52">
+													<DropdownMenuItem
+														disabled={!org.uuid}
+														onClick={() => setMembersTarget(org)}
+													>
+														View members
+													</DropdownMenuItem>
+													<DropdownMenuItem
+														disabled={!org.id}
+														onClick={() => openMemberDialog(org)}
+													>
+														Transfer member
+													</DropdownMenuItem>
+													<DropdownMenuItem
+														disabled={!org.uuid || !org.hasCredentials}
+														onClick={() => openCredentials(org)}
+													>
+														View credentials
+													</DropdownMenuItem>
+													<DropdownMenuItem
+														disabled={!org.uuid || transferCredits.isPending}
+														onClick={() => openTransferCredits(org)}
+													>
+														Transfer credits
+													</DropdownMenuItem>
+													<DropdownMenuItem
+														disabled={!org.uuid || !org.id || ensureInvite.isPending}
+														onClick={() => void openInviteQr(org)}
+													>
+														Invite QR
+													</DropdownMenuItem>
+													<DropdownMenuSeparator />
+													<DropdownMenuItem
+														variant="destructive"
+														disabled={!org.uuid || deleteSubOrg.isPending}
+														onClick={() => setDeleteTarget(org)}
+													>
+														Delete sub-organization
+													</DropdownMenuItem>
+												</DropdownMenuContent>
+											</DropdownMenu>
+										</TableCell>
 									</TableRow>
 								))}
 							{!isPending && !isError && orgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={6} className="text-muted-foreground text-center">
+									<TableCell colSpan={7} className="text-muted-foreground text-center">
 										No DocOnChain sub-organizations yet. Create one to get started.
+									</TableCell>
+								</TableRow>
+							)}
+							{!isPending && !isError && orgs.length > 0 && filteredOrgs.length === 0 && (
+								<TableRow>
+									<TableCell colSpan={7} className="text-muted-foreground text-center">
+										No sub-organizations match “{search.trim()}”.
 									</TableCell>
 								</TableRow>
 							)}
@@ -413,6 +744,438 @@ export function AdminSubOrgsContent() {
 					</DialogFooter>
 				</DialogContent>
 			</Dialog>
+
+			<Dialog
+				open={Boolean(memberTarget)}
+				onOpenChange={open => {
+					if (!open) {
+						setMemberTarget(null)
+						setMemberEmail("")
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Transfer member to {memberTarget?.name ?? "sub-org"}</DialogTitle>
+					</DialogHeader>
+					<div className="space-y-2 py-2">
+						<Label htmlFor="dc-transfer-email">Email</Label>
+						<Input
+							id="dc-transfer-email"
+							type="email"
+							autoComplete="email"
+							value={memberEmail}
+							onChange={e => setMemberEmail(e.target.value)}
+							placeholder="user@gmail.com"
+						/>
+						<p className="text-muted-foreground text-xs">
+							Must already be a member of the parent DocOnChain organization.
+						</p>
+					</div>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => {
+								setMemberTarget(null)
+								setMemberEmail("")
+							}}
+						>
+							Cancel
+						</Button>
+						<Button
+							onClick={() => void handleTransferMember()}
+							disabled={moveMember.isPending || !memberEmail.trim()}
+						>
+							{moveMember.isPending ? "Transferring…" : "Transfer member"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={Boolean(inviteTarget)}
+				onOpenChange={open => {
+					if (!open && !ensureInvite.isPending) {
+						setInviteTarget(null)
+						setInviteData(null)
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Invite QR — {inviteTarget?.name ?? "sub-org"}</DialogTitle>
+					</DialogHeader>
+					<div className="space-y-4 py-1">
+						<p className="text-muted-foreground text-sm">
+							Reusable invite. ENPs can scan this QR (or open the link) to fill the join form for
+							this DocOnChain sub-organization.
+						</p>
+						{ensureInvite.isPending || !inviteData ? (
+							<p className="text-muted-foreground text-sm">Generating invite…</p>
+						) : (
+							<div className="flex flex-col items-center gap-4">
+								<MeetingPaymentQrCanvas
+									payload={inviteData.inviteUrl}
+									label={`Invite QR for ${inviteData.name}`}
+									width={220}
+								/>
+								<div className="w-full space-y-2">
+									<Label htmlFor="dc-invite-url">Invite link</Label>
+									<div className="flex gap-2">
+										<Input
+											id="dc-invite-url"
+											readOnly
+											value={inviteData.inviteUrl}
+											className="font-mono text-xs"
+										/>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => void copyText("Invite link", inviteData.inviteUrl)}
+										>
+											Copy
+										</Button>
+									</div>
+								</div>
+							</div>
+						)}
+					</div>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							onClick={() => {
+								setInviteTarget(null)
+								setInviteData(null)
+							}}
+						>
+							Close
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={Boolean(transferTarget)}
+				onOpenChange={open => {
+					if (!open && !transferCredits.isPending) {
+						setTransferTarget(null)
+						setTransferCreditsAmount("")
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Transfer credits to {transferTarget?.name ?? "sub-org"}</DialogTitle>
+					</DialogHeader>
+					<div className="space-y-2 py-2">
+						<Label htmlFor="dc-transfer-credits">Credits</Label>
+						<Input
+							id="dc-transfer-credits"
+							type="number"
+							inputMode="numeric"
+							min={1}
+							step={1}
+							value={transferCreditsAmount}
+							onChange={e => setTransferCreditsAmount(e.target.value)}
+							placeholder="e.g. 20"
+						/>
+						<p className="text-muted-foreground text-xs">
+							Moves credits from the parent organization to this sub-organization.
+							{parentRemainingCredits !== null
+								? ` Parent remaining: ${parentRemainingCredits}.`
+								: null}
+						</p>
+					</div>
+					<DialogFooter>
+						<Button
+							variant="outline"
+							disabled={transferCredits.isPending}
+							onClick={() => {
+								setTransferTarget(null)
+								setTransferCreditsAmount("")
+							}}
+						>
+							Cancel
+						</Button>
+						<Button
+							onClick={() => void handleTransferCredits()}
+							disabled={transferCredits.isPending || !transferCreditsAmount.trim()}
+						>
+							{transferCredits.isPending ? "Transferring…" : "Transfer credits"}
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={Boolean(membersTarget)}
+				onOpenChange={open => {
+					if (!open) setMembersTarget(null)
+				}}
+			>
+				<DialogContent className="sm:max-w-3xl">
+					<DialogHeader className="pr-8">
+						<DialogTitle>Members — {membersTarget?.name ?? "sub-org"}</DialogTitle>
+					</DialogHeader>
+					<div className="min-w-0 py-1">
+						{membersQ.isPending ? (
+							<p className="text-muted-foreground text-sm">Loading members…</p>
+						) : null}
+						{membersQ.isError ? (
+							<div className="space-y-2">
+								<p className="text-destructive text-sm">
+									{membersQ.error instanceof Error
+										? membersQ.error.message
+										: "Failed to load sub-organization members"}
+								</p>
+								<Button variant="outline" size="sm" onClick={() => void membersQ.refetch()}>
+									Retry
+								</Button>
+							</div>
+						) : null}
+						{!membersQ.isPending && !membersQ.isError ? (
+							subOrgMembers.length === 0 ? (
+								<p className="text-muted-foreground text-sm">No members in this sub-organization.</p>
+							) : (
+								<div className="overflow-hidden rounded-lg border">
+									<Table className="table-fixed">
+										<TableHeader>
+											<TableRow className="hover:bg-transparent">
+												<TableHead className="w-[18%] px-3">Name</TableHead>
+												<TableHead className="w-[32%] px-3">Email</TableHead>
+												<TableHead className="w-[12%] px-3">Role</TableHead>
+												<TableHead className="w-[12%] px-3">Status</TableHead>
+												<TableHead className="w-[26%] px-3 text-right">Actions</TableHead>
+											</TableRow>
+										</TableHeader>
+										<TableBody>
+											{subOrgMembers.map((m, index) => (
+												<TableRow key={m.id ?? `${m.email}-${index}`}>
+													<TableCell className="truncate px-3 font-medium" title={m.name}>
+														{m.name}
+													</TableCell>
+													<TableCell
+														className="truncate px-3 text-sm"
+														title={m.email || undefined}
+													>
+														{m.email || "—"}
+													</TableCell>
+													<TableCell className="truncate px-3 text-sm">{m.role ?? "—"}</TableCell>
+													<TableCell className="text-muted-foreground truncate px-3 text-sm">
+														{m.status ?? "—"}
+													</TableCell>
+													<TableCell className="px-3 text-right">
+														<Button
+															variant="outline"
+															size="sm"
+															className="whitespace-nowrap"
+															onClick={() => void handleDeleteMember(m)}
+															disabled={!m.id || deleteMember.isPending}
+														>
+															Delete Member
+														</Button>
+													</TableCell>
+												</TableRow>
+											))}
+										</TableBody>
+									</Table>
+								</div>
+							)
+						) : null}
+					</div>
+					<DialogFooter>
+						<Button variant="outline" onClick={() => setMembersTarget(null)}>
+							Close
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={Boolean(credentialsTarget)}
+				onOpenChange={open => {
+					if (!open) {
+						setCredentialsTarget(null)
+						setCredentialsOverride(null)
+						setShowClientKey(false)
+						setShowClientSecret(false)
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-lg">
+					<DialogHeader>
+						<DialogTitle>API credentials — {credentialsTarget?.name ?? "sub-org"}</DialogTitle>
+					</DialogHeader>
+					<div className="space-y-4 py-1">
+						<p className="text-muted-foreground text-sm">
+							Client key and secret for this DocOnChain sub-organization. Use show/hide before
+							copying.
+						</p>
+						{!credentialsOverride && credentialsQ.isPending ? (
+							<p className="text-muted-foreground text-sm">Loading credentials…</p>
+						) : null}
+						{!credentialsOverride && credentialsQ.isError ? (
+							<div className="space-y-2">
+								<p className="text-destructive text-sm">
+									{credentialsQ.error instanceof Error
+										? credentialsQ.error.message
+										: "Failed to load credentials"}
+								</p>
+								<Button variant="outline" size="sm" onClick={() => void credentialsQ.refetch()}>
+									Retry
+								</Button>
+							</div>
+						) : null}
+						{credentials ? (
+							<div className="space-y-3">
+								<div className="space-y-2">
+									<Label htmlFor="dc-client-key">Client key</Label>
+									<div className="flex gap-2">
+										<div className="relative min-w-0 flex-1">
+											<Input
+												id="dc-client-key"
+												readOnly
+												type={showClientKey ? "text" : "password"}
+												value={credentials.clientKey}
+												className="pr-9 font-mono text-xs"
+											/>
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
+												aria-label={showClientKey ? "Hide client key" : "Show client key"}
+												onClick={() => setShowClientKey(v => !v)}
+											>
+												<HugeiconsIcon
+													icon={showClientKey ? ViewOffIcon : ViewIcon}
+													strokeWidth={2}
+													className="size-4"
+												/>
+											</Button>
+										</div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => void copyText("Client key", credentials.clientKey)}
+										>
+											Copy
+										</Button>
+									</div>
+								</div>
+								<div className="space-y-2">
+									<Label htmlFor="dc-client-secret">Client secret</Label>
+									<div className="flex gap-2">
+										<div className="relative min-w-0 flex-1">
+											<Input
+												id="dc-client-secret"
+												readOnly
+												type={showClientSecret ? "text" : "password"}
+												value={credentials.clientSecret}
+												className="pr-9 font-mono text-xs"
+											/>
+											<Button
+												type="button"
+												variant="ghost"
+												size="sm"
+												className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
+												aria-label={
+													showClientSecret ? "Hide client secret" : "Show client secret"
+												}
+												onClick={() => setShowClientSecret(v => !v)}
+											>
+												<HugeiconsIcon
+													icon={showClientSecret ? ViewOffIcon : ViewIcon}
+													strokeWidth={2}
+													className="size-4"
+												/>
+											</Button>
+										</div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => void copyText("Client secret", credentials.clientSecret)}
+										>
+											Copy
+										</Button>
+									</div>
+								</div>
+							</div>
+						) : null}
+					</div>
+					<DialogFooter>
+						<Button
+							onClick={() => {
+								setCredentialsTarget(null)
+								setCredentialsOverride(null)
+							}}
+						>
+							Done
+						</Button>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+
+			<AlertDialog
+				open={Boolean(deleteTarget)}
+				onOpenChange={open => {
+					if (!open && !deleteSubOrg.isPending) setDeleteTarget(null)
+				}}
+			>
+				<AlertDialogContent>
+					<AlertDialogHeader>
+						<AlertDialogTitle>Delete sub-organization?</AlertDialogTitle>
+						<AlertDialogDescription>
+							This permanently deletes{" "}
+							<span className="text-foreground font-medium">{deleteTarget?.name}</span> in
+							DocOnChain. This cannot be undone.
+							{deleteMembersQ.isPending || deleteMembersQ.isFetching ? (
+								<> Checking members…</>
+							) : null}
+							{deleteMembersQ.isError ? (
+								<>
+									{" "}
+									Could not verify members. Close and try again, or open View members first.
+								</>
+							) : null}
+							{!deleteMembersQ.isPending &&
+							!deleteMembersQ.isFetching &&
+							!deleteMembersQ.isError &&
+							deleteBlockedByMembers ? (
+								<>
+									{" "}
+									It still has {deleteMemberCount} member
+									{deleteMemberCount === 1 ? "" : "s"}. Remove them first via View members.
+								</>
+							) : null}
+							{canConfirmDelete ? (
+								<> The sub-organization has no removable members and can be deleted.</>
+							) : null}
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={deleteSubOrg.isPending}>Cancel</AlertDialogCancel>
+						<AlertDialogAction
+							variant="destructive"
+							disabled={!canConfirmDelete}
+							onClick={e => {
+								e.preventDefault()
+								if (!canConfirmDelete) return
+								void handleDeleteSubOrg()
+							}}
+						>
+							{deleteSubOrg.isPending
+								? "Deleting…"
+								: deleteMembersQ.isPending || deleteMembersQ.isFetching
+									? "Checking…"
+									: "Delete"}
+						</AlertDialogAction>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</>
 	)
 }
