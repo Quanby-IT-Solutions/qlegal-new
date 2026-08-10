@@ -7,6 +7,7 @@ import type {
 	AdminDoconchainSubOrgCreateResult,
 	AdminDoconchainSubOrgCredentials,
 	AdminDoconchainSubOrgInvite,
+	AdminDoconchainSubOrgMember,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
@@ -463,7 +464,7 @@ export function useMoveAdminDoconchainOrgMemberMutation() {
 }
 
 export function useAdminDoconchainSubOrgMembersQuery(subOrganizationUuid: string | null) {
-	return useQuery({
+	return useQuery<AdminDoconchainSubOrgMember[]>({
 		...api.admin.listDoconchainSubOrgMembers.queryOptions({
 			input: { subOrganizationUuid: subOrganizationUuid ?? "" },
 			staleTime: 30 * 1000,
