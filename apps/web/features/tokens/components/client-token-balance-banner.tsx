@@ -11,8 +11,13 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { useTokenBalanceQuery } from "../api/tokens.hooks"
+import {
+	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
+} from "../lib/token-purchase-gate"
+import { TokenCoinMark } from "./token-coin-mark"
 
-/** Compact tokens preview for dashboard / appointments — full buy UI lives on Profile. */
+/** Compact tokens preview for dashboard — full buy UI lives on Profile. */
 export function ClientTokenBalanceBanner({
 	enabled = true,
 	role: roleProp,
@@ -22,52 +27,68 @@ export function ClientTokenBalanceBanner({
 }) {
 	const profileQ = useAuthProfileMeQuery()
 	const role = roleProp ?? profileQ.data?.role
-	const canUseTokens = role === "client" || role === "enp"
+	const canUseTokens = role === "enp"
 	const balanceQ = useTokenBalanceQuery(enabled && canUseTokens)
 	const tokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
+	const fromCancellationTokens = balanceQ.data?.fromCancellationTokens ?? 0
 
 	if (!enabled || !canUseTokens || balanceQ.isLoading) return null
 
 	return (
 		<section
 			className={cn(
-				"flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+				"flex flex-col gap-4 rounded-xl border px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5",
 				tokenDebt > 0
 					? "border-amber-200 bg-amber-50/80 dark:border-amber-900 dark:bg-amber-950/30"
-					: "bg-emerald-50/80 dark:bg-emerald-950/30"
+					: "bg-card"
 			)}
 		>
-			<div>
-				<p
-					className={cn(
-						"text-xs font-medium tracking-wide uppercase",
-						tokenDebt > 0
-							? "text-amber-800 dark:text-amber-300"
-							: "text-emerald-800 dark:text-emerald-300"
-					)}
-				>
-					Tokens
-				</p>
-				<p className="text-lg font-semibold tabular-nums">
-					{tokens.toLocaleString("en-PH")}{" "}
-					<span className="text-muted-foreground text-sm font-normal">available</span>
-				</p>
-				{tokenDebt > 0 ? (
-					<p className="text-xs text-amber-800 dark:text-amber-200">
-						Outstanding debt: {tokenDebt.toLocaleString("en-PH")} token
-						{tokenDebt === 1 ? "" : "s"} — clear before starting a session.
+			<div className="flex min-w-0 items-center gap-4 sm:gap-5">
+				<TokenCoinMark size="md" />
+				<div className="min-w-0">
+					<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+						Available tokens
 					</p>
-				) : (
-					<p className="text-muted-foreground text-xs">Manage tokens on Profile.</p>
-				)}
+					<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums">
+						{tokens.toLocaleString("en-PH")}
+					</p>
+					{tokenDebt > 0 ? (
+						<p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+							Outstanding debt: {tokenDebt.toLocaleString("en-PH")} token
+							{tokenDebt === 1 ? "" : "s"} — clear before starting a session.
+						</p>
+					) : fromCancellationTokens > 0 ? (
+						<p className="text-muted-foreground mt-1 text-sm">
+							{fromCancellationTokens.toLocaleString("en-PH")} from cancelled bookings
+						</p>
+					) : null}
+					{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+						<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+							<span className="text-foreground font-medium">Coming soon.</span>{" "}
+							{TOKEN_PURCHASE_COMING_SOON_MESSAGE}
+						</p>
+					) : null}
+				</div>
 			</div>
-			<Link
-				href={profilePath(role, { focus: "tokens" }) as Route}
-				className={cn(buttonVariants({ size: "sm" }))}
-			>
-				Manage
-			</Link>
+			{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+				<span
+					className={cn(
+						buttonVariants({ size: "sm", variant: "secondary" }),
+						"pointer-events-none shrink-0 self-start opacity-60 sm:self-center"
+					)}
+					aria-disabled="true"
+				>
+					Available soon
+				</span>
+			) : (
+				<Link
+					href={profilePath(role, { focus: "tokens" }) as Route}
+					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
+				>
+					Purchase Tokens
+				</Link>
+			)}
 		</section>
 	)
 }

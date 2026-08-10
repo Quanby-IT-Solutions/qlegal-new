@@ -146,23 +146,47 @@ export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
 	}
 }
 
+function clearOAuthStateCookies(ctx: {
+	context: {
+		createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
+	}
+	setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+}) {
+	for (const cookieKey of ["state", "oauth_state"] as const) {
+		const authCookie = ctx.context.createAuthCookie(cookieKey)
+		ctx.setCookie(authCookie.name, "", {
+			...authCookie.attributes,
+			maxAge: 0,
+		})
+	}
+}
+
+/**
+ * Clears OAuth state cookies on sign-out and before a new social sign-in starts.
+ * Stale HttpOnly `oauth_state` / `state` cookies are a common cause of callback
+ * failures that surface as `state_mismatch` or opaque `internal_server_error`.
+ */
 function oauthStateCleanupPlugin() {
 	return {
 		id: "oauth-state-cleanup",
 		hooks: {
+			before: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/sign-in/social"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						clearOAuthStateCookies(ctx)
+					}),
+				},
+			],
 			after: [
 				{
 					matcher(context: { path?: string }) {
 						return context.path === "/sign-out"
 					},
 					handler: createAuthMiddleware(async ctx => {
-						for (const cookieKey of ["state", "oauth_state"] as const) {
-							const authCookie = ctx.context.createAuthCookie(cookieKey)
-							ctx.setCookie(authCookie.name, "", {
-								...authCookie.attributes,
-								maxAge: 0,
-							})
-						}
+						clearOAuthStateCookies(ctx)
 					}),
 				},
 			],
@@ -219,15 +243,20 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 						data: {
 							...user,
 							emailVerified: true,
+							// Explicit opt-in only — never inherit an on-by-default column.
+							emailMfaEnabled: false,
 						},
 					}),
 					after: async user => {
-						if (!user.emailVerified) {
-							await db
-								.update(users)
-								.set({ emailVerified: true, updatedAt: new Date() })
-								.where(eq(users.id, user.id))
-						}
+						// Enforce MFA off at create time even if the DB column default is still true.
+						await db
+							.update(users)
+							.set({
+								emailVerified: true,
+								emailMfaEnabled: false,
+								updatedAt: new Date(),
+							})
+							.where(eq(users.id, user.id))
 					},
 				},
 			},
@@ -267,6 +296,17 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			},
 		}),
 		trustedOrigins: authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+		/**
+		 * OAuth/state failures (e.g. `state_mismatch`) redirect here instead of
+		 * Better Auth's default HTML error page at `/api/v1/auth/error`.
+		 */
+		onAPIError: {
+			errorURL: baseURL ? `${baseURL.replace(/\/$/, "")}/oauth/error` : "/oauth/error",
+			onError: error => {
+				const message = error instanceof Error ? error.message : String(error)
+				console.error(`[better-auth] API error: ${message}`, error)
+			},
+		},
 		session: {
 			/** Total session lifetime; extended on use after `updateAge`. */
 			expiresIn: 60 * 60 * 24 * 7,

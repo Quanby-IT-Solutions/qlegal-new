@@ -5,7 +5,9 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
+
 import "@livekit/components-styles"
+
 import { toast } from "sonner"
 
 import type { CommissionHearingChatMessage, CommissionHearingJoinToken } from "@repo/contracts"
@@ -55,7 +57,9 @@ export function CommissionHearingMeetingContent({ hearingRoomId }: { hearingRoom
 	const [payload, setPayload] = React.useState<CommissionHearingJoinToken | null>(() =>
 		readCommissionHearingJoinPayload(hearingRoomId)
 	)
-	const [sidebarTab, setSidebarTab] = React.useState("participants")
+	const [sidebarTab, setSidebarTab] = React.useState(() =>
+		payload?.participantRole === "admin" ? "documents" : "participants"
+	)
 	const [hasUnreadChat, setHasUnreadChat] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [inviteOpen, setInviteOpen] = React.useState(false)

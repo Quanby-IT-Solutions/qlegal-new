@@ -35,12 +35,33 @@ export function useAdminLoginMutation() {
 				throw new Error("Invalid username or password.")
 			}
 
-			const result = await authClient.signIn.email({
-				email,
-				password: data.password,
-			})
+			let result: Awaited<ReturnType<typeof authClient.signIn.email>>
+			try {
+				result = await authClient.signIn.email({
+					email,
+					password: data.password,
+				})
+			} catch (error) {
+				const message = error instanceof Error ? error.message : String(error)
+				if (/fetch failed|ECONNREFUSED|Failed to fetch|NetworkError|network/i.test(message)) {
+					throw new Error(
+						"Cannot reach the auth server. Make sure the backend is running (port 3080)."
+					)
+				}
+				throw new Error(message || "Sign-in failed.")
+			}
 			if (result.error) {
-				throw new Error("Invalid username or password.")
+				const message = result.error.message ?? ""
+				if (/fetch failed|ECONNREFUSED|Failed to fetch|NetworkError|network/i.test(message)) {
+					throw new Error(
+						"Cannot reach the auth server. Make sure the backend is running (port 3080)."
+					)
+				}
+				throw new Error(
+					/invalid|credential|password|email|user/i.test(message)
+						? "Invalid username or password."
+						: message || "Invalid username or password."
+				)
 			}
 			await verifyAdminSession()
 			return result

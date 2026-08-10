@@ -20,22 +20,18 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
-import { Separator } from "@/core/components/ui/separator"
 import { Spinner } from "@/core/components/ui/spinner"
 import { orpc } from "@/services/orpc/client"
 import {
 	useLmsTrainingProgressQuery,
-	useSimulateLmsCompletionMutation,
 	useStartQLearnCourseMutation,
 	useSyncLmsCourseCompletionMutation,
 } from "@/features/onboarding/api/lms-training.hooks"
 import { useCompleteCertificationCourseMutation } from "@/features/onboarding/api/onboarding.hooks"
 import { CERTIFICATION_MODULES } from "@/features/onboarding/lib/certification-course-content"
-import { verifyOnboardingManualUnlock } from "@/features/onboarding/server/verify-manual-unlock"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const api = orpc as any
-const MANUAL_UNLOCK_SESSION_KEY = "onboarding-manual-complete-unlocked"
 
 function errMessage(e: unknown): string {
 	if (
@@ -49,120 +45,12 @@ function errMessage(e: unknown): string {
 	return "Could not open QLearn. Please try again."
 }
 
-function ManualCompletionUnlockPanel({
-	completePending,
-	simulatePending,
-	onMarkComplete,
-	onSimulatePass,
-}: {
-	completePending: boolean
-	simulatePending: boolean
-	onMarkComplete: () => void
-	onSimulatePass: () => void
-}) {
-	const [unlocked, setUnlocked] = React.useState(false)
-	const [password, setPassword] = React.useState("")
-	const [checking, setChecking] = React.useState(false)
-
-	React.useEffect(() => {
-		try {
-			if (sessionStorage.getItem(MANUAL_UNLOCK_SESSION_KEY) === "1") {
-				setUnlocked(true)
-			}
-		} catch {
-			// sessionStorage unavailable
-		}
-	}, [])
-
-	const onUnlock = () => {
-		if (!password.trim()) return
-		setChecking(true)
-		void verifyOnboardingManualUnlock(password)
-			.then(ok => {
-				if (!ok) {
-					toast.error("Incorrect password")
-					return
-				}
-				setUnlocked(true)
-				setPassword("")
-				try {
-					sessionStorage.setItem(MANUAL_UNLOCK_SESSION_KEY, "1")
-				} catch {
-					// ignore
-				}
-			})
-			.finally(() => setChecking(false))
-	}
-
-	return (
-		<details className="group">
-			<summary className="text-muted-foreground marker:text-muted-foreground cursor-pointer text-xs font-medium outline-none">
-				Advanced / manual completion
-			</summary>
-			{unlocked ? (
-				<div className="mt-3 flex flex-wrap gap-2">
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={completePending}
-						onClick={onMarkComplete}
-					>
-						Mark course complete manually
-					</Button>
-					<Button
-						type="button"
-						size="sm"
-						variant="outline"
-						disabled={simulatePending}
-						onClick={onSimulatePass}
-					>
-						Dev: simulate QLearn pass
-					</Button>
-				</div>
-			) : (
-				<div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-					<div className="min-w-0 flex-1 space-y-1">
-						<label htmlFor="manual-unlock-password" className="text-muted-foreground text-xs">
-							Authorized access only
-						</label>
-						<Input
-							id="manual-unlock-password"
-							type="password"
-							autoComplete="off"
-							placeholder="Enter unlock password"
-							value={password}
-							disabled={checking}
-							onChange={e => setPassword(e.target.value)}
-							onKeyDown={e => {
-								if (e.key === "Enter") onUnlock()
-							}}
-						/>
-					</div>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						className="shrink-0"
-						disabled={checking || !password.trim()}
-						onClick={onUnlock}
-					>
-						{checking ? "Checking…" : "Unlock"}
-					</Button>
-				</div>
-			)}
-		</details>
-	)
-}
-
 function QLearnCertificationCourseStep() {
 	const router = useRouter()
 	const queryClient = useQueryClient()
 	const progressQ = useLmsTrainingProgressQuery()
 	const start = useStartQLearnCourseMutation()
 	const syncCompletion = useSyncLmsCourseCompletionMutation()
-	const complete = useCompleteCertificationCourseMutation()
-	const simulate = useSimulateLmsCompletionMutation()
 	const [demoCreds, setDemoCreds] = React.useState<LmsDemoCredentials | null>(null)
 
 	const pendingTab = React.useRef<Window | null>(null)
@@ -220,7 +108,10 @@ function QLearnCertificationCourseStep() {
 			.catch(() => toast.error("Could not copy"))
 	}
 
-	const onSyncFromQlearn = () => {
+	const autoSyncAttempted = React.useRef(false)
+
+	const onSyncFromQlearn = (opts?: { silent?: boolean }) => {
+		const silent = opts?.silent === true
 		void syncCompletion
 			.mutateAsync(undefined)
 			.then(async r => {
@@ -232,14 +123,25 @@ function QLearnCertificationCourseStep() {
 					router.refresh()
 					return
 				}
-				toast.message("QLearn has not marked the course/Final Quiz complete yet")
+				if (!silent) {
+					toast.message("QLearn has not marked the course/Final Quiz complete yet")
+				}
 			})
-			.catch((e: unknown) => toast.error(errMessage(e)))
+			.catch((e: unknown) => {
+				if (!silent) toast.error(errMessage(e))
+			})
 	}
 
 	const progress = progressQ.data as LmsTrainingProgress | undefined
 	const courseComplete =
 		progress?.completion === "completed" || progress?.passed || progress?.progressPercent === 100
+
+	React.useEffect(() => {
+		if (!courseComplete || syncCompletion.isPending || autoSyncAttempted.current) return
+		autoSyncAttempted.current = true
+		onSyncFromQlearn({ silent: true })
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- sync once when QLearn reports passed/completed
+	}, [courseComplete, syncCompletion.isPending])
 
 	return (
 		<Card className="border-border/80 w-full shadow-md">
@@ -248,7 +150,7 @@ function QLearnCertificationCourseStep() {
 				<CardDescription>
 					Click below to open <strong>Mastering Quanby Legal</strong> on QLearn in a new tab. Work
 					through every module, then complete the <strong>Final Quiz</strong> at the bottom of the
-					course. When you&apos;re done, return here and sync progress.
+					course. When you return here, progress syncs automatically if QLearn shows you passed.
 					<br />
 					<br />
 					Open the course on{" "}
@@ -269,13 +171,16 @@ function QLearnCertificationCourseStep() {
 					<p className="text-muted-foreground text-sm">
 						QLearn progress: {progress.progressPercent}% · {progress.completion}
 						{progress.passed ? " · passed" : ""}
+						{courseComplete && syncCompletion.isPending ? " · syncing…" : ""}
 					</p>
 				) : null}
 
 				{courseComplete ? (
 					<div className="border-primary/30 bg-primary/5 space-y-3 rounded-lg border p-4">
 						<p className="text-sm font-medium">
-							Course &amp; Final Quiz complete — what&apos;s next?
+							{syncCompletion.isPending
+								? "Course & Final Quiz complete — syncing to qLegal…"
+								: "Course & Final Quiz complete — what's next?"}
 						</p>
 						<ol className="text-muted-foreground list-decimal space-y-1.5 pl-5 text-sm leading-relaxed">
 							<li>
@@ -290,13 +195,17 @@ function QLearnCertificationCourseStep() {
 								</a>
 								.
 							</li>
-							<li>Continue ENP onboarding on qLegal once sync succeeds.</li>
+							<li>
+								{syncCompletion.isPending
+									? "qLegal is syncing your result — onboarding continues when that finishes."
+									: "Continue ENP onboarding on qLegal (sync runs automatically when status is passed)."}
+							</li>
 						</ol>
 					</div>
 				) : (
 					<p className="text-muted-foreground text-sm leading-relaxed">
 						Reminder: scroll to the bottom of the course on QLearn and complete the{" "}
-						<strong>Final Quiz</strong> before syncing — qLegal checks QLearn for a passed result.
+						<strong>Final Quiz</strong> — when QLearn marks you passed, qLegal syncs automatically.
 					</p>
 				)}
 
@@ -317,15 +226,20 @@ function QLearnCertificationCourseStep() {
 					)}
 				</Button>
 
-				<Button
-					type="button"
-					variant="secondary"
-					className="min-h-11 w-full sm:w-auto"
-					disabled={syncCompletion.isPending}
-					onClick={onSyncFromQlearn}
-				>
-					{syncCompletion.isPending ? "Checking QLearn…" : "I finished on QLearn — sync progress"}
-				</Button>
+				{courseComplete ? (
+					<Button
+						type="button"
+						variant="outline"
+						className="min-h-11 w-full sm:w-auto"
+						disabled={syncCompletion.isPending}
+						onClick={() => {
+							autoSyncAttempted.current = true
+							onSyncFromQlearn()
+						}}
+					>
+						{syncCompletion.isPending ? "Syncing…" : "Sync again"}
+					</Button>
+				) : null}
 
 				<details className="border-border group rounded-lg border px-4 py-3">
 					<summary className="text-muted-foreground marker:text-muted-foreground cursor-pointer text-sm font-medium outline-none">
@@ -341,8 +255,8 @@ function QLearnCertificationCourseStep() {
 							bottom of the course on QLearn (this replaces the old in-app ENP exam).
 						</li>
 						<li>
-							<span className="text-foreground font-medium">Sync progress</span> — return here and
-							use the sync button so qLegal reads your result from QLearn.
+							<span className="text-foreground font-medium">Return here</span> — when QLearn shows
+							passed, qLegal syncs automatically and continues onboarding.
 						</li>
 					</ol>
 				</details>
@@ -375,7 +289,7 @@ function QLearnCertificationCourseStep() {
 								Look/Search for &quot;Mastering Quanby Legal&quot;
 							</span>{" "}
 							— open the course, finish all modules, then complete the <strong>Final Quiz</strong>{" "}
-							at the bottom before syncing here.
+							at the bottom. When you return here with a passed status, qLegal syncs automatically.
 						</li>
 					</ol>
 				</details>
@@ -407,28 +321,6 @@ function QLearnCertificationCourseStep() {
 						</div>
 					</div>
 				) : null}
-
-				<Separator />
-
-				<ManualCompletionUnlockPanel
-					completePending={complete.isPending}
-					simulatePending={simulate.isPending}
-					onMarkComplete={() =>
-						void complete
-							.mutateAsync(undefined)
-							.then(() => toast.success("Course marked complete"))
-							.catch(() => toast.error("Could not update course status"))
-					}
-					onSimulatePass={() =>
-						void simulate
-							.mutateAsync(undefined)
-							.then(() => {
-								toast.success("Dev: training marked complete")
-								router.refresh()
-							})
-							.catch((e: unknown) => toast.error(errMessage(e)))
-					}
-				/>
 			</CardContent>
 		</Card>
 	)

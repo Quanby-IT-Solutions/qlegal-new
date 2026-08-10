@@ -19,6 +19,10 @@ import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 import { IenDemoPreviewBadge } from "./ien-demo-preview-badge"
 
+function formatPhp(amount: number): string {
+	return `₱${Math.floor(amount).toLocaleString("en-PH")}`
+}
+
 function useIenLiveDemo() {
 	React.useSyncExternalStore(subscribeIenLiveDemo, getIenLiveDemoSnapshot, () => "")
 }
@@ -57,7 +61,7 @@ export function EnpIenSessionApprovedCard() {
 							<p className="text-muted-foreground text-xs leading-snug">
 								From {session.principalName} · {session.acceptedAtLabel} · In-Person ·{" "}
 								<span className="text-foreground font-medium">
-									₱{session.quotedTotalPhp.toLocaleString("en-PH")} accepted
+									{formatPhp(session.quotedTotalPhp)} accepted
 								</span>
 							</p>
 						</div>

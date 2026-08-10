@@ -39,12 +39,14 @@ import {
 	SessionIdSchema,
 	SessionLivenessAppointmentInputSchema,
 	SessionLivenessStatusSchema,
+	SessionMeetingPauseStateSchema,
 	SetMeetingDocumentSignersInputSchema,
 	SignMeetingEnbEntryInputSchema,
 	SignMeetingEnbEntryResultSchema,
 	StartHostedLivenessResponseSchema,
 	StartMeetingEnbSigningResultSchema,
 	StartSessionRecordingResultSchema,
+	StopSessionRecordingResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -188,6 +190,37 @@ export const sessionsContract = {
 		})
 		.input(SessionIdSchema)
 		.output(StartSessionRecordingResultSchema),
+
+	stopRecording: oc
+		.route({
+			method: "POST",
+			path: "/sessions/{id}/recording/stop",
+			summary:
+				"Deprecated mid-session stop — recording finalizes only when the ENP ends the session",
+			tags: ["Sessions"],
+		})
+		.input(SessionIdSchema)
+		.output(StopSessionRecordingResultSchema),
+
+	pauseMeeting: oc
+		.route({
+			method: "POST",
+			path: "/sessions/{id}/meeting/pause",
+			summary: "ENP leave: mark meeting paused without stopping server recording",
+			tags: ["Sessions"],
+		})
+		.input(SessionIdSchema)
+		.output(SessionMeetingPauseStateSchema),
+
+	resumeMeeting: oc
+		.route({
+			method: "POST",
+			path: "/sessions/{id}/meeting/resume",
+			summary: "ENP rejoin: clear meeting paused state (egress keeps running)",
+			tags: ["Sessions"],
+		})
+		.input(SessionIdSchema)
+		.output(SessionMeetingPauseStateSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({

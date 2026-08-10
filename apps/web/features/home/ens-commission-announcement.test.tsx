@@ -43,17 +43,17 @@ describe("EnsCommissionAnnouncement", () => {
 			"href",
 			"https://www.facebook.com/share/p/1GHaTh6BD8/"
 		)
-		expect(screen.getByRole("link", { name: /create an account to apply/i })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: /apply as an enp/i })).toHaveAttribute(
 			"href",
-			"/register"
+			"/enp-commission-application"
 		)
 	})
 
-	it("changes images with controls and uses the application CTA for signed-in users", async () => {
+	it("changes images with controls and keeps the public guide CTA when signed in", async () => {
 		const user = userEvent.setup()
 		render(<EnsCommissionAnnouncement isLoggedIn />)
 
-		expect(screen.getByRole("link", { name: /apply through qlegal/i })).toHaveAttribute(
+		expect(screen.getByRole("link", { name: /apply as an enp/i })).toHaveAttribute(
 			"href",
 			"/enp-commission-application"
 		)

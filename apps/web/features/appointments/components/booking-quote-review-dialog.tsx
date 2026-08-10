@@ -25,6 +25,10 @@ import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 
 import { BookingQuotePaymentDialog } from "./booking-quote-payment-dialog"
 
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
 interface BookingQuoteReviewDialogProps {
 	appointment: Appointment | null
 	open: boolean
@@ -32,10 +36,6 @@ interface BookingQuoteReviewDialogProps {
 	onResponded?: () => void
 	/** Open the payment step immediately (e.g. after TLPE redirect). */
 	openPaymentInitially?: boolean
-}
-
-function formatFeePhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
 }
 
 function formatProposedMeeting(scheduledAt: string): string {
@@ -165,9 +165,7 @@ export function BookingQuoteReviewDialog({
 													: "Notarial act"}
 											</p>
 										</div>
-										<p className="shrink-0 font-medium">
-											₱{(line.feePhp ?? 0).toLocaleString("en-PH")}
-										</p>
+										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 									</li>
 								))}
 							</ul>
@@ -181,7 +179,7 @@ export function BookingQuoteReviewDialog({
 						) : null}
 
 						{quoteTotalPhp > 0 ? (
-							<p className="text-sm font-semibold">Total: {formatFeePhp(quoteTotalPhp)}</p>
+							<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 						) : null}
 
 						<DialogFooter className="gap-2 sm:justify-end">

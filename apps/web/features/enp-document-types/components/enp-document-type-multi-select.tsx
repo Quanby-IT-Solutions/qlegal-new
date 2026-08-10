@@ -11,6 +11,10 @@ import { Label } from "@/core/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/core/components/ui/popover"
 import { cn } from "@/core/lib/utils"
 
+function formatPhp(amount: number): string {
+	return `₱${Math.floor(amount).toLocaleString("en-PH")}`
+}
+
 function triggerLabel(
 	types: EnpDocumentType[],
 	selectedIds: string[],
@@ -113,7 +117,7 @@ export function EnpDocumentTypeMultiSelect({
 										<span className="min-w-0 flex-1">
 											<span className="truncate font-medium">{t.name}</span>
 											<span className="text-muted-foreground ml-2 text-xs">
-												₱{t.pricePhp.toLocaleString()}
+												{formatPhp(t.pricePhp)}
 											</span>
 										</span>
 									</label>

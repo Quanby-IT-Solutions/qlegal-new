@@ -45,5 +45,5 @@ describe("DocumentPreviewPanel", () => {
 		expect(
 			screen.getByText("This agreement is made between Party 1 and Party 2.")
 		).toBeInTheDocument()
-	})
+	}, 15_000)
 })

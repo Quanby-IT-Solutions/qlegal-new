@@ -4,12 +4,14 @@ import { AdminModule } from "./admin/admin.module"
 import { AppointmentsModule } from "./appointments/appointments.module"
 import { AuthProfileModule } from "./auth-profile/auth-profile.module"
 import { CertExamModule } from "./cert-exam/cert-exam.module"
+import { ChatbotModule } from "./chatbot/chatbot.module"
 import { CommissionHearingsModule } from "./commission-hearings/commission-hearings.module"
 import { ComplianceAuditModule } from "./compliance-audit/compliance-audit.module"
 import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.module"
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 // Contract Agent is temporarily disabled on the public branch.
 // import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
+import { DoconchainInviteModule } from "./doconchain-invite/doconchain-invite.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
@@ -20,6 +22,7 @@ import { EventsModule } from "./events/events.module"
 import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
+import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
 import { LegalTemplatesModule } from "./legal-templates/legal-templates.module"
 import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
@@ -27,8 +30,10 @@ import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
 import { PaymentsModule } from "./payments/payments.module"
+import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
+import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
@@ -41,8 +46,10 @@ import { WalletModule } from "./wallet/wallet.module"
 	imports: [
 		ExamplesModule,
 		HealthModule,
+		HomeModule,
 		IntegrationModule,
 		TicketsModule,
+		SalesLeadsModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,
@@ -58,10 +65,13 @@ import { WalletModule } from "./wallet/wallet.module"
 		SignedModule,
 		MessagesModule,
 		MaintenanceModule,
+		PlatformModulesModule,
 		ContractAiModule,
 		// Contract Agent is temporarily disabled on the public branch.
 		// ContractCopilotModule,
+		ChatbotModule,
 		AdminModule,
+		DoconchainInviteModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,

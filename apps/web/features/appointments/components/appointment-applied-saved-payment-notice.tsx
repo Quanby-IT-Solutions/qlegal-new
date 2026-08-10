@@ -5,7 +5,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Appointment } from "@repo/contracts"
 
-import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 
 function formatPhp(amount: number): string {
@@ -35,7 +34,7 @@ export function AppointmentAppliedSavedPaymentNotice({
 			</AlertTitle>
 			<AlertDescription className="space-y-2 text-left">
 				<p className="text-muted-foreground text-xs leading-relaxed">
-					This booking was paid using your saved balance from
+					This booking was paid using credit from
 					{sourceTitle ? (
 						<>
 							{" "}
@@ -46,13 +45,6 @@ export function AppointmentAppliedSavedPaymentNotice({
 					)}
 					. No new checkout was required.
 				</p>
-				<PaymentSettlementHint
-					variant="quote"
-					settlementStatus={credit.settlementStatus}
-					settlementDueAt={credit.settlementDueAt}
-					settledAt={credit.settledAt}
-					className="text-muted-foreground text-left text-xs leading-relaxed"
-				/>
 			</AlertDescription>
 		</Alert>
 	)

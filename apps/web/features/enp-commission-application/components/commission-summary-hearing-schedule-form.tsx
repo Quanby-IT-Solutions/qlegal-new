@@ -37,6 +37,14 @@ function hearingAction(application: EnpCommissionApplication): {
 	label: string
 } {
 	const hearing = application.summaryHearing
+	const hearingLive =
+		application.hearingStatus === "scheduled" || application.hearingStatus === "in_session"
+	if (hearing.roomId && hearingLive) {
+		return {
+			href: `/commission-hearings/${hearing.roomId}/lobby` as Route,
+			label: application.hearingStatus === "in_session" ? "Join hearing" : "Open hearing",
+		}
+	}
 	const showOutcome =
 		application.hearingStatus === "ended" ||
 		application.status === "approved" ||
@@ -50,17 +58,22 @@ function hearingAction(application: EnpCommissionApplication): {
 	if (hearing.roomId) {
 		return {
 			href: `/commission-hearings/${hearing.roomId}/lobby` as Route,
-			label: "Open hearing lobby",
+			label: "Open hearing",
 		}
 	}
-	if (hearing.lobbyPath) return { href: hearing.lobbyPath as Route, label: "Open hearing lobby" }
-	return { href: null, label: "Open hearing lobby" }
+	if (hearing.lobbyPath) {
+		return { href: hearing.lobbyPath as Route, label: "Open hearing" }
+	}
+	return { href: null, label: "Open hearing" }
 }
 
 export function CommissionSummaryHearingScheduleForm({
 	application,
+	showHearingLink = true,
 }: {
 	application: EnpCommissionApplication
+	/** When false, omit lobby CTAs (parent page already shows one). */
+	showHearingLink?: boolean
 }) {
 	const scheduleMutation = useScheduleEnpCommissionSummaryHearingMutation()
 	const hearing = application.summaryHearing
@@ -117,7 +130,7 @@ export function CommissionSummaryHearingScheduleForm({
 						<p className="text-muted-foreground text-sm">
 							This application is {application.status}. Hearing scheduling is closed.
 						</p>
-						{hearingLink.href ? (
+						{showHearingLink && hearingLink.href ? (
 							<Link
 								href={hearingLink.href}
 								className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
@@ -125,7 +138,7 @@ export function CommissionSummaryHearingScheduleForm({
 								{hearingLink.label}
 							</Link>
 						) : null}
-						{application.status === "approved" && application.commission ? (
+						{showHearingLink && application.status === "approved" && application.commission ? (
 							<CommissionHearingCommissionCertificate commission={application.commission} />
 						) : null}
 					</div>
@@ -162,7 +175,7 @@ export function CommissionSummaryHearingScheduleForm({
 										? "Update hearing"
 										: "Schedule hearing"}
 							</Button>
-							{hearingLink.href ? (
+							{showHearingLink && hearingLink.href ? (
 								<Link
 									href={hearingLink.href}
 									className={cn(buttonVariants({ variant: "outline", size: "sm" }))}

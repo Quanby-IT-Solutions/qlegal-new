@@ -24,6 +24,12 @@ jest.mock("@orpc/server", () => ({
 	},
 }))
 
+/** Avoid loading TokensService → WalletService → @repo/contracts (ESM @orpc/contract breaks Jest). */
+jest.mock("@/modules/v1/tokens/tokens.service", () => ({
+	__esModule: true,
+	TokensService: class TokensService {},
+}))
+
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	auditEvents: {},
@@ -115,7 +121,7 @@ describe("OnboardingService", () => {
 	})
 
 	describe("startHypervergeAttempt", () => {
-		it("inserts a started hyperverge transaction and returns SDK info", async () => {
+		it("gates ENP identity KYC on token balance and returns SDK info", async () => {
 			// First two selects: enpProfiles, clientProfiles — treat as “ENP exists”.
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
@@ -164,6 +170,36 @@ describe("OnboardingService", () => {
 				sdkVersion: "1.2.3",
 			})
 		})
+
+		it("does not gate client identity KYC on token balance", async () => {
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [undefined],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ userId: "u1" }],
+					}),
+				}),
+			})
+
+			hypervergeClient.startAttempt.mockResolvedValueOnce({
+				transactionId: "tid-client",
+				sdkToken: "sdk-token",
+				appId: "app-id",
+				workflowId: "wf-id",
+				sdkVersion: "1.2.3",
+			})
+			mockDb.insert.mockReturnValueOnce({ values: jest.fn(async () => undefined) })
+
+			await service.startHypervergeAttempt("u1", "onboarding")
+
+			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
+		})
 	})
 
 	describe("syncHypervergeSdkCallback", () => {
@@ -184,7 +220,7 @@ describe("OnboardingService", () => {
 			})
 		}
 
-		it("charges 1 KYC token when identity verification succeeds", async () => {
+		it("charges 1 KYC token when ENP identity verification succeeds", async () => {
 			mockProfileSelects()
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({

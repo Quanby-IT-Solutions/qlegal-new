@@ -1,7 +1,12 @@
 "use client"
 
 import * as React from "react"
-import { BookOpen01Icon, LegalDocument01Icon, ShieldUserIcon } from "@hugeicons/core-free-icons"
+import {
+	BookOpen01Icon,
+	CheckmarkCircle02Icon,
+	LegalDocument01Icon,
+	ShieldUserIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
@@ -16,8 +21,10 @@ import {
 } from "@/core/components/ui/alert-dialog"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { cn } from "@/core/lib/utils"
+import { LegalPolicyDocumentSheet } from "@/features/legal/components/legal-policy-document-sheet"
+import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
+import { TERMS_OF_USE, type LegalPolicyDocument } from "@/features/legal/lib/terms-of-use-content"
 
-import { LegalDocumentSheet } from "./legal-document-sheet"
 import { GoogleIcon } from "./social-icons"
 
 interface GooglePrivacyConsentDialogProps {
@@ -27,6 +34,57 @@ interface GooglePrivacyConsentDialogProps {
 	onConsentChange: (next: boolean) => void
 	onConfirm: () => void
 	isPending?: boolean
+	/** Sign-in vs sign-up copy; defaults to register wording. */
+	mode?: "login" | "register"
+}
+
+function ReferenceCard({
+	document,
+	title,
+	subtitle,
+	icon,
+	opened,
+	onOpen,
+}: {
+	document: LegalPolicyDocument
+	title: string
+	subtitle: string
+	icon: typeof BookOpen01Icon
+	opened: boolean
+	onOpen: () => void
+}) {
+	return (
+		<LegalPolicyDocumentSheet document={document} onOpen={onOpen}>
+			<span
+				className={cn(
+					"bg-muted/40 hover:bg-muted/70 flex min-h-[4.5rem] items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors",
+					"dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]",
+					opened
+						? "border-primary/35 dark:border-violet-400/40"
+						: "border-border/80 dark:border-white/10"
+				)}
+			>
+				<span className="bg-primary/12 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg dark:bg-violet-400/15 dark:text-violet-200">
+					<HugeiconsIcon icon={icon} className="size-4" strokeWidth={1.75} />
+				</span>
+				<span className="min-w-0 flex-1 pt-0.5 text-sm leading-snug">
+					<span className="text-primary font-medium underline decoration-dotted underline-offset-2">
+						{title}
+					</span>
+					<span className="text-muted-foreground mt-0.5 block text-xs dark:text-white/50">
+						{subtitle}
+					</span>
+				</span>
+				{opened ? (
+					<HugeiconsIcon
+						icon={CheckmarkCircle02Icon}
+						className="text-primary mt-0.5 size-4 shrink-0 dark:text-violet-300"
+						strokeWidth={1.75}
+					/>
+				) : null}
+			</span>
+		</LegalPolicyDocumentSheet>
+	)
 }
 
 export function GooglePrivacyConsentDialog({
@@ -36,90 +94,116 @@ export function GooglePrivacyConsentDialog({
 	onConsentChange,
 	onConfirm,
 	isPending = false,
+	mode = "register",
 }: GooglePrivacyConsentDialogProps) {
 	const consentId = "google-privacy-consent-checkbox"
+	const [openedTerms, setOpenedTerms] = React.useState(false)
+	const [openedPrivacy, setOpenedPrivacy] = React.useState(false)
+
+	React.useEffect(() => {
+		if (!open) return
+		setOpenedTerms(false)
+		setOpenedPrivacy(false)
+		onConsentChange(false)
+	}, [open, onConsentChange])
+
+	const hasOpenedRequired = openedTerms && openedPrivacy
+	const description =
+		mode === "login"
+			? "To sign in with Google, open both references below first, then confirm consent."
+			: "To register with Google, open both references below first, then confirm consent."
 
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
-			<AlertDialogContent className="gap-5 sm:max-w-lg">
-				<AlertDialogHeader className="gap-3 sm:place-items-start sm:text-left">
-					<div className="bg-primary/15 text-primary dark:bg-violet-500/20 dark:text-violet-200 flex size-11 items-center justify-center rounded-xl">
-						<HugeiconsIcon icon={ShieldUserIcon} className="size-5" strokeWidth={1.75} />
-					</div>
-					<div className="space-y-1.5">
-						<AlertDialogTitle className="text-lg font-semibold tracking-tight">
-							Data privacy consent
-						</AlertDialogTitle>
-						<AlertDialogDescription className="text-foreground/75 dark:text-white/70 text-sm leading-relaxed text-pretty">
-							To register with Google, acknowledge that your personal information will be collected
-							and processed under Philippine law.
-						</AlertDialogDescription>
+			<AlertDialogContent
+				className={cn(
+					"gap-4 p-5 sm:gap-5 sm:p-6",
+					"w-[min(94vw,48rem)] max-w-none",
+					"data-[size=default]:max-w-none data-[size=default]:sm:max-w-none"
+				)}
+			>
+				<AlertDialogHeader className="gap-3 sm:place-items-stretch sm:text-left">
+					<div className="flex items-start gap-3.5">
+						<div className="bg-primary/15 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl dark:bg-violet-500/20 dark:text-violet-200">
+							<HugeiconsIcon icon={ShieldUserIcon} className="size-5" strokeWidth={1.75} />
+						</div>
+						<div className="min-w-0 space-y-1">
+							<AlertDialogTitle className="text-lg font-semibold tracking-tight">
+								Data privacy consent
+							</AlertDialogTitle>
+							<AlertDialogDescription className="text-foreground/75 text-sm leading-snug text-pretty dark:text-white/70">
+								{description} The checkbox unlocks after both{" "}
+								<span className="text-primary font-medium">General Terms</span> and{" "}
+								<span className="text-primary font-medium">Privacy Policy</span> are opened.
+							</AlertDialogDescription>
+						</div>
 					</div>
 				</AlertDialogHeader>
 
 				<div className="space-y-2">
-					<p className="text-muted-foreground dark:text-white/50 text-[11px] font-medium tracking-wide uppercase">
+					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase dark:text-white/50">
 						Required references
 					</p>
-					<div className="border-border/80 dark:border-white/10 divide-border/80 dark:divide-white/10 overflow-hidden rounded-xl border divide-y">
-						<div className="bg-muted/40 dark:bg-white/[0.04] flex items-start gap-3 px-3.5 py-3">
-							<span className="bg-primary/12 text-primary dark:bg-violet-400/15 dark:text-violet-200 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg">
-								<HugeiconsIcon icon={BookOpen01Icon} className="size-3.5" strokeWidth={1.75} />
-							</span>
-							<div className="min-w-0 pt-0.5 text-sm leading-snug">
-								<LegalDocumentSheet document="ra10173" />
-							</div>
-						</div>
-						<div className="bg-muted/40 dark:bg-white/[0.04] flex items-start gap-3 px-3.5 py-3">
-							<span className="bg-primary/12 text-primary dark:bg-violet-400/15 dark:text-violet-200 mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg">
-								<HugeiconsIcon
-									icon={LegalDocument01Icon}
-									className="size-3.5"
-									strokeWidth={1.75}
-								/>
-							</span>
-							<div className="min-w-0 pt-0.5 text-sm leading-snug">
-								<LegalDocumentSheet document="enb-guidelines" />
-							</div>
-						</div>
+					<div className="grid gap-2.5 sm:grid-cols-2">
+						<ReferenceCard
+							document={TERMS_OF_USE}
+							title="General Terms"
+							subtitle="Quanby Legal Terms of Use"
+							icon={BookOpen01Icon}
+							opened={openedTerms}
+							onOpen={() => setOpenedTerms(true)}
+						/>
+						<ReferenceCard
+							document={PRIVACY_POLICY}
+							title="Privacy Policy"
+							subtitle="Data processing and privacy practices"
+							icon={LegalDocument01Icon}
+							opened={openedPrivacy}
+							onOpen={() => setOpenedPrivacy(true)}
+						/>
 					</div>
 				</div>
 
 				<label
 					htmlFor={consentId}
 					className={cn(
-						"group flex cursor-pointer items-start gap-3.5 rounded-xl border-2 p-4 transition-colors select-none",
+						"group flex items-start gap-3 rounded-xl border-2 px-3.5 py-3 transition-colors select-none",
+						!hasOpenedRequired && "cursor-not-allowed opacity-60",
+						hasOpenedRequired && "cursor-pointer",
 						consented
 							? "border-primary bg-primary/10 dark:border-violet-400 dark:bg-violet-500/15"
-							: "border-border bg-muted/50 hover:border-primary/50 hover:bg-muted dark:border-violet-300/45 dark:bg-violet-500/10 dark:hover:border-violet-300 dark:hover:bg-violet-500/15"
+							: "border-border bg-muted/50 dark:border-violet-300/45 dark:bg-violet-500/10",
+						hasOpenedRequired &&
+							!consented &&
+							"hover:border-primary/50 hover:bg-muted dark:hover:border-violet-300 dark:hover:bg-violet-500/15"
 					)}
 				>
 					<Checkbox
 						id={consentId}
 						checked={consented}
+						disabled={!hasOpenedRequired}
 						onCheckedChange={checked => onConsentChange(checked === true)}
-						aria-label="Agree to Data Privacy terms"
+						aria-label="Agree to General Terms and Privacy Policy by continuing"
 						className={cn(
 							"mt-0.5 size-5 shrink-0 rounded-[5px] border-2 after:content-none",
-							"border-foreground/35 dark:border-violet-200 dark:bg-[#2a1a40]",
+							"border-foreground/45 bg-background dark:border-violet-200 dark:bg-[#2a1a40]",
 							"data-checked:border-primary data-checked:bg-primary dark:data-checked:border-violet-300 dark:data-checked:bg-violet-400 dark:data-checked:text-[#1a0f2e]",
-							"focus-visible:ring-primary/40 dark:focus-visible:ring-violet-300/50"
+							"focus-visible:ring-primary/40 dark:focus-visible:ring-violet-300/50",
+							"disabled:cursor-not-allowed disabled:opacity-60"
 						)}
 					/>
-					<span className="min-w-0 space-y-1.5">
-						<span className="text-foreground dark:text-white block text-sm leading-snug font-semibold">
-							I agree to the data privacy terms
+					<span className="min-w-0 space-y-1">
+						<span className="text-foreground/85 block text-sm leading-snug dark:text-white/85">
+							By clicking &ldquo;Continue&rdquo;, or signing up with your Google account, you are
+							agreeing to the{" "}
+							<span className="text-primary font-medium dark:text-violet-200">General Terms</span>.
+							For information on our privacy and data use practices please see our{" "}
+							<span className="text-primary font-medium dark:text-violet-200">Privacy Policy</span>.
 						</span>
-						<span className="text-foreground/70 dark:text-white/65 block text-xs leading-relaxed">
-							Personal information will be collected and processed under{" "}
-							<span className="text-primary font-medium dark:text-violet-200">
-								RA 10173 (Data Privacy Act)
-							</span>{" "}
-							and shared with the Supreme Court per the{" "}
-							<span className="text-primary font-medium dark:text-violet-200">
-								Electronic Notarization Data Sharing Guidelines
-							</span>
-							. Session video recordings are stored on AWS as required.
+						<span className="text-muted-foreground block text-xs leading-snug dark:text-white/55">
+							{hasOpenedRequired
+								? "You can now confirm consent and continue with Google."
+								: "Open both required references above to enable this checkbox."}
 						</span>
 					</span>
 				</label>

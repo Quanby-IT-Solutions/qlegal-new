@@ -15,8 +15,8 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/core/componen
 import { Input } from "@/core/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/core/components/ui/native-select"
 import { Textarea } from "@/core/components/ui/textarea"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { orpcClient } from "@/services/orpc/client"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 type FormState = "idle" | "submitting" | "success" | "error"
 type TicketPriority = "low" | "medium" | "high" | "urgent"
@@ -94,7 +94,9 @@ function SubmitTicketForm() {
 
 				if (!canSubmit) {
 					setState("error")
-					setErrorMessage("We could not load your account name/email. Please refresh and try again.")
+					setErrorMessage(
+						"We could not load your account name/email. Please refresh and try again."
+					)
 					return
 				}
 

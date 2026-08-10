@@ -43,6 +43,24 @@ export function computeMeetingPaymentBreakdown(
 	}
 }
 
+/** Online tokens path: notarial + VAT only — no platform convenience fee or AltPayNet MDR. */
+export function computeTokensMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
+	const notarial = Math.max(0, Math.floor(notarialFeePhp))
+	const convenienceFeePhp = 0
+	const processingFeePhp = 0
+	const vatPhp = feeFromBps(notarial, env.MEETING_VAT_BPS)
+	const totalPhp = notarial + vatPhp
+
+	return {
+		notarialFeePhp: notarial,
+		convenienceFeePhp,
+		processingFeePhp,
+		vatPhp,
+		totalPhp,
+		processingFeeLabel: "Tokens",
+	}
+}
+
 /** In-person cash: notarial fees only (no platform, MDR, or VAT pass-through). */
 export function computeCashMeetingPaymentBreakdown(notarialFeePhp: number): MeetingFeeBreakdown {
 	const notarial = Math.max(0, Math.floor(notarialFeePhp))

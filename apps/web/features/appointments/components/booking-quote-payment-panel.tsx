@@ -1,10 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { CheckmarkCircle02Icon, InformationCircleIcon } from "@hugeicons/core-free-icons"
+import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
-import { toast } from "sonner"
 
 import type { BookingQuotePaymentStatus } from "@repo/contracts"
 
@@ -28,10 +27,6 @@ import {
 	useCreateBookingQuotePaymentMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import { useSimulateMeetingPaymentMutation } from "@/features/appointments/api/meeting.hooks"
-import {
-	useApplyWalletToQuoteMutation,
-	useRemoveWalletFromQuoteMutation,
-} from "@/features/appointments/api/wallet.hooks"
 import { MeetingFeeBreakdownView } from "@/features/appointments/components/meeting/meeting-fee-breakdown"
 import {
 	defaultPaymentBrandLabel,
@@ -43,6 +38,10 @@ import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
+
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
 
 interface BookingQuotePaymentPanelProps {
 	appointmentId: string
@@ -60,12 +59,9 @@ export function BookingQuotePaymentPanel({
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
 		enabled,
-		/** Preview MDR for the selected brand; backend still prefers the in-flight checkout brand. */
 		paymentOptionCode: selectedBrandLabel || undefined,
 	})
 	const createPayment = useCreateBookingQuotePaymentMutation(appointmentId)
-	const applyWallet = useApplyWalletToQuoteMutation()
-	const removeWallet = useRemoveWalletFromQuoteMutation()
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const status = statusQ.data as BookingQuotePaymentStatus | undefined
@@ -94,9 +90,7 @@ export function BookingQuotePaymentPanel({
 		: null
 
 	React.useEffect(() => {
-		if (!enabled) {
-			setSelectedBrandLabel("")
-		}
+		if (!enabled) setSelectedBrandLabel("")
 	}, [enabled])
 
 	React.useEffect(() => {
@@ -184,17 +178,8 @@ export function BookingQuotePaymentPanel({
 	)
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
-	/**
-	 * Never tie auto-checkout to isRefetching — that caused enabled/disabled flapping.
-	 */
 	const useLiveCheckout =
-		enabled &&
-		!paid &&
-		!devSimulateEnabled &&
-		Boolean(brands?.length) &&
-		!visaClickToPaySelected &&
-		!applyWallet.isPending &&
-		!removeWallet.isPending
+		enabled && !paid && !devSimulateEnabled && Boolean(brands?.length) && !visaClickToPaySelected
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
@@ -217,69 +202,20 @@ export function BookingQuotePaymentPanel({
 		return <p className="text-muted-foreground text-sm">Loading fee breakdown…</p>
 	}
 	if (statusQ.isError) {
-		const statusErrorMessage = getOrpcMutationErrorMessage(
-			statusQ.error,
-			"Could not load payment status."
-		)
 		return (
 			<p className="text-destructive text-sm" role="alert">
-				{statusErrorMessage}
+				{getOrpcMutationErrorMessage(statusQ.error, "Could not load payment status.")}
 			</p>
 		)
 	}
 
 	const activeBrandLabel = status?.selectedPaymentBrand ?? null
-	const reusableCreditPhp = status?.reusablePaymentCreditPhp ?? 0
-	const walletAppliedPhp = Math.max(0, Math.floor(status?.walletAppliedPhp ?? 0))
 	const totalFeePhp = status?.totalFeePhp ?? 0
 	const amountDuePhp =
-		typeof status?.amountDuePhp === "number"
-			? status.amountDuePhp
-			: Math.max(0, totalFeePhp - walletAppliedPhp)
-	const creditCoversQuote = reusableCreditPhp > 0 && reusableCreditPhp >= totalFeePhp
-	const creditPartial = reusableCreditPhp > 0 && reusableCreditPhp < totalFeePhp
-	const remainingAfterWallet = Math.max(0, totalFeePhp - reusableCreditPhp)
-	const showAppliedWallet = walletAppliedPhp > 0 && !paid && amountDuePhp > 0
-	const showWalletOffer = !paid && walletAppliedPhp <= 0 && reusableCreditPhp > 0 && totalFeePhp > 0
-	const walletBusy = applyWallet.isPending || removeWallet.isPending || createPayment.isPending
-
-	function handleApplyWallet() {
-		if (walletBusy) return
-		applyWallet.mutate(appointmentId, {
-			onSuccess: result => {
-				if (result?.fullyCovered || result?.remainingDuePhp === 0) {
-					toast.success("Quanby Legal Wallet applied — your booking is confirmed")
-					onPaid?.()
-				} else {
-					toast.success(
-						`Applied ₱${Number(result?.appliedPhp ?? 0).toLocaleString("en-PH")} from Quanby Legal Wallet — pay the remaining difference`
-					)
-				}
-			},
-			onError: err => {
-				toast.error(getOrpcMutationErrorMessage(err, "Could not apply Quanby Legal Wallet balance"))
-			},
-		})
-	}
-
-	function handleRemoveWallet() {
-		if (walletBusy) return
-		removeWallet.mutate(appointmentId, {
-			onSuccess: result => {
-				toast.success(
-					`Removed ₱${Number(result?.restoredPhp ?? 0).toLocaleString("en-PH")} wallet balance from this quote`
-				)
-			},
-			onError: err => {
-				toast.error(
-					getOrpcMutationErrorMessage(err, "Could not remove Quanby Legal Wallet balance")
-				)
-			},
-		})
-	}
+		typeof status?.amountDuePhp === "number" ? status.amountDuePhp : Math.max(0, totalFeePhp)
 
 	if (paid) {
-		const savedCreditPhp = status?.paidWithSavedPaymentCreditPhp ?? 0
+		const savedCreditPhp = status?.paidWithTokenCreditPhp ?? 0
 		const paidWithSavedCredit = savedCreditPhp > 0
 
 		return (
@@ -292,7 +228,7 @@ export function BookingQuotePaymentPanel({
 					/>
 					<AlertTitle className="text-emerald-800 dark:text-emerald-200">
 						{paidWithSavedCredit ? (
-							<>Saved payment applied · ₱{savedCreditPhp.toLocaleString("en-PH")}</>
+							<>Saved payment applied · {formatPhp(savedCreditPhp)}</>
 						) : (
 							<>Payment complete{activeBrandLabel ? ` · ${activeBrandLabel}` : ""}</>
 						)}
@@ -326,68 +262,13 @@ export function BookingQuotePaymentPanel({
 
 	return (
 		<div className="space-y-3">
-			{showAppliedWallet ? (
-				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
-					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">
-						Quanby Legal Wallet applied
-					</AlertTitle>
-					<AlertDescription className="space-y-3">
-						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							₱{walletAppliedPhp.toLocaleString("en-PH")} from your Quanby Legal Wallet is applied.
-							Pay the remaining ₱{amountDuePhp.toLocaleString("en-PH")} below to confirm.
-						</p>
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							className="w-full sm:w-auto"
-							onClick={handleRemoveWallet}
-							disabled={walletBusy}
-						>
-							{removeWallet.isPending ? "Removing…" : "Don't use wallet"}
-						</Button>
-					</AlertDescription>
-				</Alert>
-			) : showWalletOffer ? (
-				<Alert className="border-sky-200 bg-sky-50/80 dark:border-sky-900 dark:bg-sky-950/30">
-					<HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="text-sky-600" />
-					<AlertTitle className="text-sky-900 dark:text-sky-100">Quanby Legal Wallet</AlertTitle>
-					<AlertDescription className="space-y-3">
-						<p className="text-muted-foreground text-left text-xs leading-relaxed">
-							You have ₱{reusableCreditPhp.toLocaleString("en-PH")} in your Quanby Legal Wallet.
-							{creditCoversQuote
-								? " Apply it to cover this quote with no new checkout."
-								: creditPartial
-									? ` Apply it to reduce what you pay online to ₱${remainingAfterWallet.toLocaleString("en-PH")}.`
-									: null}
-						</p>
-						<div className="flex flex-wrap gap-2">
-							<Button
-								type="button"
-								size="sm"
-								className="w-full sm:w-auto"
-								onClick={handleApplyWallet}
-								disabled={walletBusy}
-							>
-								{applyWallet.isPending ? "Applying…" : "Apply wallet balance"}
-							</Button>
-							<p className="text-muted-foreground self-center text-xs">
-								Or skip and pay the full amount with a payment method below.
-							</p>
-						</div>
-					</AlertDescription>
-				</Alert>
-			) : null}
-
 			{status?.breakdown ? (
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-xs font-medium">Fee breakdown</p>
 					<MeetingFeeBreakdownView breakdown={status.breakdown} className="w-full" />
 					{(status.outstandingCancellationFeePhp ?? 0) > 0 ? (
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							+ ₱{Number(status.outstandingCancellationFeePhp).toLocaleString("en-PH")} prior
-							cancellation
+							+ {formatPhp(Number(status.outstandingCancellationFeePhp))} prior cancellation
 							{(status.outstandingCancellationFeeCount ?? 0) > 1
 								? ` fees (${status.outstandingCancellationFeeCount})`
 								: " fee"}{" "}
@@ -396,10 +277,7 @@ export function BookingQuotePaymentPanel({
 					) : null}
 					{totalFeePhp > 0 ? (
 						<p className="text-foreground text-sm font-medium">
-							Total due: ₱{amountDuePhp.toLocaleString("en-PH")}
-							{walletAppliedPhp > 0
-								? ` (₱${totalFeePhp.toLocaleString("en-PH")} − ₱${walletAppliedPhp.toLocaleString("en-PH")} wallet)`
-								: ""}
+							Total due: {formatPhp(amountDuePhp)}
 						</p>
 					) : null}
 				</div>
@@ -440,7 +318,7 @@ export function BookingQuotePaymentPanel({
 					brands={brands}
 					selectedLabel={selectedBrandLabel}
 					onSelect={setSelectedBrandLabel}
-					disabled={preparing || walletBusy}
+					disabled={preparing || createPayment.isPending}
 				/>
 			) : null}
 

@@ -4,8 +4,8 @@ import type { MeetingPaymentStatus } from "@repo/contracts"
 
 import { cn } from "@/core/lib/utils"
 
-function formatFeePhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
+function formatPhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
 }
 
 export function MeetingPaymentStatusStrip({
@@ -20,6 +20,14 @@ export function MeetingPaymentStatusStrip({
 	if (!paymentStatus.required || paymentStatus.totalFeePhp <= 0) return null
 
 	const paid = paymentStatus.paid
+	const creditPaid =
+		(paymentStatus.tokenCreditAppliedTokens ?? 0) > 0 ||
+		(paymentStatus.tokenCreditAppliedPhp ?? 0) > 0
+	const amountDuePhp =
+		typeof paymentStatus.amountDuePhp === "number"
+			? paymentStatus.amountDuePhp
+			: paymentStatus.totalFeePhp
+	const creditAppliedPhp = Math.max(0, Math.floor(paymentStatus.tokenCreditAppliedPhp ?? 0))
 
 	return (
 		<div
@@ -36,37 +44,30 @@ export function MeetingPaymentStatusStrip({
 			{paid ? (
 				<p className="font-medium">
 					{role === "enp" ? (
-						<>
-							Client payment received ({formatFeePhp(paymentStatus.totalFeePhp)}
-							{paymentStatus.walletAppliedPhp
-								? ` · ₱${paymentStatus.walletAppliedPhp.toLocaleString("en-PH")} from Quanby Legal Wallet`
-								: ""}
-							). You can end the session when ready.
-						</>
+						creditPaid ? (
+							<>
+								Client payment received ({formatPhp(creditAppliedPhp)} credit applied). You can end
+								the session when ready.
+							</>
+						) : (
+							<>Client payment received. You can end the session when ready.</>
+						)
+					) : creditPaid ? (
+						<>Payment complete ({formatPhp(creditAppliedPhp)} credit applied).</>
 					) : (
-						<>Payment complete ({formatFeePhp(paymentStatus.totalFeePhp)}).</>
+						<>Payment complete.</>
 					)}
 				</p>
 			) : role === "enp" ? (
 				<p>
 					<span className="font-medium">Awaiting client payment</span>
 					{" — "}
-					{formatFeePhp(
-						typeof paymentStatus.amountDuePhp === "number"
-							? paymentStatus.amountDuePhp
-							: paymentStatus.totalFeePhp
-					)}{" "}
-					due via QRPH (Payment tab on the client&apos;s screen).
+					{formatPhp(amountDuePhp)} due (Payment tab on the client&apos;s screen).
 				</p>
 			) : (
 				<p>
-					<span className="font-medium">Payment required:</span>{" "}
-					{formatFeePhp(
-						typeof paymentStatus.amountDuePhp === "number"
-							? paymentStatus.amountDuePhp
-							: paymentStatus.totalFeePhp
-					)}
-					. Open the Payment tab to pay via QRPH.
+					<span className="font-medium">Payment required:</span> {formatPhp(amountDuePhp)}. Open the
+					Payment tab to pay online.
 				</p>
 			)}
 		</div>

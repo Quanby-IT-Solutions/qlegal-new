@@ -16,6 +16,7 @@ export function useLmsTrainingProgressQuery(enabled = true) {
 		...api.integration.progress.queryOptions(),
 		enabled,
 		staleTime: 30 * 1000,
+		refetchOnWindowFocus: true,
 	})
 }
 
@@ -55,6 +56,7 @@ export function useLmsTrainingCertificateQuery(enabled = true) {
 		enabled,
 		staleTime: 60 * 1000,
 		refetchOnWindowFocus: true,
+		retry: 1,
 	})
 }
 

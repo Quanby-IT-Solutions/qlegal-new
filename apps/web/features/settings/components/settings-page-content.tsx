@@ -33,6 +33,7 @@ import {
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Separator } from "@/core/components/ui/separator"
 import { Switch } from "@/core/components/ui/switch"
 import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
@@ -53,9 +54,15 @@ import {
 	useSetEmailMfaPreferenceMutation,
 } from "@/features/settings/api/settings.hooks"
 import {
+	getDesktopNotificationPermission,
+	requestDesktopNotificationPermission,
+	showTestDesktopNotification,
+} from "@/features/settings/lib/desktop-notifications"
+import {
 	defaultNotificationPreferences,
 	loadNotificationPreferences,
 	saveNotificationPreferences,
+	type DocumentUploadAlertMode,
 	type NotificationPreferences,
 } from "@/features/settings/lib/notification-preferences"
 import { env } from "@/env"
@@ -160,11 +167,13 @@ function PreferenceRow({
 	description,
 	checked,
 	onCheckedChange,
+	disabled,
 }: {
 	label: string
 	description: string
 	checked: boolean
 	onCheckedChange: (checked: boolean) => void
+	disabled?: boolean
 }) {
 	return (
 		<div className="flex items-start justify-between gap-4 py-3">
@@ -172,7 +181,7 @@ function PreferenceRow({
 				<p className="text-sm font-medium">{label}</p>
 				<p className="text-muted-foreground text-xs">{description}</p>
 			</div>
-			<Switch checked={checked} onCheckedChange={onCheckedChange} />
+			<Switch checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
 		</div>
 	)
 }
@@ -221,6 +230,9 @@ export function SettingsPageContent() {
 	const [notificationPrefs, setNotificationPrefs] = React.useState<NotificationPreferences>(
 		defaultNotificationPreferences
 	)
+	const [desktopPermission, setDesktopPermission] = React.useState<
+		NotificationPermission | "unsupported"
+	>("default")
 	const [accountErrors, setAccountErrors] = React.useState<SettingsAccountErrors>({})
 
 	function clearAccountError(field: SettingsAccountField) {
@@ -234,6 +246,7 @@ export function SettingsPageContent() {
 
 	React.useEffect(() => {
 		setNotificationPrefs(loadNotificationPreferences())
+		setDesktopPermission(getDesktopNotificationPermission())
 	}, [])
 
 	React.useEffect(() => {
@@ -246,7 +259,9 @@ export function SettingsPageContent() {
 	}, [profile])
 
 	React.useEffect(() => {
-		const nextSection = sections.some(section => section.id === initialSection) ? initialSection : "account"
+		const nextSection = sections.some(section => section.id === initialSection)
+			? initialSection
+			: "account"
 		setActiveSection(current => (current === nextSection ? current : nextSection))
 	}, [initialSection, sections])
 
@@ -257,6 +272,56 @@ export function SettingsPageContent() {
 
 	const accountHasErrors = Object.keys(accountErrors).length > 0
 
+	async function ensureDesktopNotificationPermission() {
+		const permission = await requestDesktopNotificationPermission()
+		setDesktopPermission(permission)
+		if (permission === "granted") {
+			toast.success("Desktop notifications enabled")
+		} else if (permission === "denied") {
+			toast.error("Desktop notifications blocked — allow them in your browser settings.")
+		} else if (permission === "unsupported") {
+			toast.error("This browser does not support desktop notifications.")
+		}
+		return permission
+	}
+
+	async function handleTestDesktopNotification() {
+		const result = await showTestDesktopNotification()
+		setDesktopPermission(getDesktopNotificationPermission())
+		if (result.ok) {
+			toast.success("Test notification sent — check near the Windows system tray (bottom-right).")
+			return
+		}
+
+		switch (result.reason) {
+			case "denied":
+				toast.error(
+					"Notifications are blocked for this site. Click the lock icon in the address bar → Site settings → Notifications → Allow, then try again."
+				)
+				break
+			case "dismissed":
+				toast.error(
+					"Permission was not granted. Click Allow (or the browser prompt), choose Allow, then Send test again."
+				)
+				break
+			case "insecure":
+				toast.error(
+					result.detail ??
+						"Use http://localhost or https — desktop notifications are blocked on insecure origins."
+				)
+				break
+			case "unsupported":
+				toast.error("This browser does not support desktop notifications.")
+				break
+			default:
+				toast.error(
+					result.detail
+						? `Desktop notification failed: ${result.detail}`
+						: "Could not show a desktop notification. Check Windows notification settings for this browser."
+				)
+		}
+	}
+
 	function updateNotificationPref<K extends keyof NotificationPreferences>(
 		key: K,
 		value: NotificationPreferences[K]
@@ -265,6 +330,10 @@ export function SettingsPageContent() {
 		setNotificationPrefs(next)
 		saveNotificationPreferences(next)
 		toast.success("Notification preference saved")
+
+		if (key === "documentUpdates" && value === true) {
+			void ensureDesktopNotificationPermission()
+		}
 	}
 
 	function handleSectionChange(section: SettingsSection) {
@@ -339,10 +408,10 @@ export function SettingsPageContent() {
 
 	const mfaStatus = mfaStatusQuery.data
 	const mfaVerified = mfaStatus?.mfaVerified ?? true
-	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? true
+	const mfaEnabled = mfaPreferenceQuery.data?.enabled ?? mfaStatus?.enabled ?? false
 
 	return (
-		<div className="grid w-full min-w-0 max-w-full gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
+		<div className="grid w-full max-w-full min-w-0 gap-6 overflow-x-hidden lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-8">
 			<nav className="min-w-0 lg:sticky lg:top-20 lg:self-start">
 				<p className="text-muted-foreground mb-2 hidden px-3 text-[11px] font-semibold tracking-wide uppercase lg:block">
 					Settings
@@ -361,7 +430,7 @@ export function SettingsPageContent() {
 				</div>
 			</nav>
 
-			<div className="min-w-0 max-w-full space-y-6">
+			<div className="max-w-full min-w-0 space-y-6">
 				{activeSection === "account" && (
 					<Card>
 						<CardHeader>
@@ -371,8 +440,9 @@ export function SettingsPageContent() {
 							</CardDescription>
 						</CardHeader>
 						<CardContent className="space-y-4">
-							<div className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
-								Keep your name and contact details clean and readable. Phone numbers are stored as digits only.
+							<div className="border-border/60 bg-muted/30 text-muted-foreground rounded-xl border px-4 py-3 text-xs">
+								Keep your name and contact details clean and readable. Phone numbers are stored as
+								digits only.
 							</div>
 							<div className="grid gap-4 sm:grid-cols-2">
 								<div className="space-y-2 sm:col-span-2">
@@ -386,7 +456,9 @@ export function SettingsPageContent() {
 										}}
 										autoComplete="name"
 										aria-invalid={accountErrors.name ? true : undefined}
-										aria-describedby={accountErrors.name ? getAccountFieldErrorId("name") : undefined}
+										aria-describedby={
+											accountErrors.name ? getAccountFieldErrorId("name") : undefined
+										}
 									/>
 									{accountErrors.name ? (
 										<p id={getAccountFieldErrorId("name")} className="text-destructive text-xs">
@@ -429,7 +501,9 @@ export function SettingsPageContent() {
 										pattern="^\+?[\d\s\-()]*$"
 										title="Use numbers only. Optional + and spaces or dashes are allowed."
 										aria-invalid={accountErrors.phone ? true : undefined}
-										aria-describedby={accountErrors.phone ? getAccountFieldErrorId("phone") : undefined}
+										aria-describedby={
+											accountErrors.phone ? getAccountFieldErrorId("phone") : undefined
+										}
 									/>
 									<p className="text-muted-foreground text-xs">
 										Numbers only. Optional + and spaces or dashes are allowed.
@@ -489,7 +563,10 @@ export function SettingsPageContent() {
 											}
 										/>
 										{accountErrors.namePrefix ? (
-											<p id={getAccountFieldErrorId("namePrefix")} className="text-destructive text-xs">
+											<p
+												id={getAccountFieldErrorId("namePrefix")}
+												className="text-destructive text-xs"
+											>
 												{accountErrors.namePrefix}
 											</p>
 										) : null}
@@ -497,7 +574,10 @@ export function SettingsPageContent() {
 								) : null}
 							</div>
 							<div className="flex justify-end">
-								<Button onClick={handleSaveAccount} disabled={updateProfile.isPending || accountHasErrors}>
+								<Button
+									onClick={handleSaveAccount}
+									disabled={updateProfile.isPending || accountHasErrors}
+								>
 									{updateProfile.isPending ? "Saving…" : "Save changes"}
 								</Button>
 							</div>
@@ -778,10 +858,105 @@ export function SettingsPageContent() {
 							/>
 							<PreferenceRow
 								label="Document updates"
-								description="Reviews, signatures, and notarized document availability."
+								description="In-app toast, desktop notification (bottom-right), and bell alerts when a client uploads documents."
 								checked={notificationPrefs.documentUpdates}
 								onCheckedChange={checked => updateNotificationPref("documentUpdates", checked)}
 							/>
+							{isEnp && notificationPrefs.documentUpdates ? (
+								<div className="flex flex-wrap items-center justify-between gap-3 py-3">
+									<div className="space-y-0.5">
+										<p className="text-sm font-medium">Desktop notifications</p>
+										<p className="text-muted-foreground text-xs">
+											{desktopPermission === "granted"
+												? "Allowed — Windows will show alerts near the system tray."
+												: desktopPermission === "denied"
+													? "Blocked in this browser. Enable notifications for this site to see desktop alerts."
+													: desktopPermission === "unsupported"
+														? "Not supported in this browser."
+														: "Allow browser permission so alerts appear on your desktop."}
+										</p>
+									</div>
+									<div className="flex flex-wrap gap-2">
+										{desktopPermission !== "granted" && desktopPermission !== "unsupported" ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												onClick={() => void ensureDesktopNotificationPermission()}
+											>
+												Allow
+											</Button>
+										) : null}
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => void handleTestDesktopNotification()}
+										>
+											Send test
+										</Button>
+									</div>
+								</div>
+							) : null}
+							{isEnp ? (
+								<div className="space-y-3 py-3">
+									<div className="space-y-0.5">
+										<p className="text-sm font-medium">Upload audio alert</p>
+										<p className="text-muted-foreground text-xs">
+											Play a sound or short voice with the toast when a principal uploads a
+											document.
+										</p>
+									</div>
+									<RadioGroup
+										value={notificationPrefs.documentUploadAlert}
+										disabled={!notificationPrefs.documentUpdates}
+										onValueChange={value =>
+											updateNotificationPref(
+												"documentUploadAlert",
+												value as DocumentUploadAlertMode
+											)
+										}
+										className="gap-2"
+									>
+										{(
+											[
+												{
+													value: "sound",
+													label: "Notification sound",
+													description: "Loud chime (default).",
+												},
+												{
+													value: "voice",
+													label: "Voice",
+													description: 'Says "New upload."',
+												},
+												{
+													value: "off",
+													label: "Off",
+													description: "Toast and bell only — no audio.",
+												},
+											] as const
+										).map(option => (
+											<div
+												key={option.value}
+												className="flex items-start gap-3 rounded-lg border px-3 py-2.5"
+											>
+												<RadioGroupItem
+													value={option.value}
+													id={`upload-alert-${option.value}`}
+													aria-label={option.label}
+													disabled={!notificationPrefs.documentUpdates}
+													className="mt-0.5"
+												/>
+												<div className="space-y-0.5">
+													<Label htmlFor={`upload-alert-${option.value}`}>{option.label}</Label>
+													<p className="text-muted-foreground text-xs">{option.description}</p>
+												</div>
+											</div>
+										))}
+									</RadioGroup>
+								</div>
+							) : null}
 							<PreferenceRow
 								label="Session alerts"
 								description="Lobby invites, witness joins, and live session events."
@@ -868,35 +1043,22 @@ export function SettingsPageContent() {
 							</div>
 							<Separator />
 							<div className="space-y-2 text-sm">
-								{env.NEXT_PUBLIC_TERMS_URL ? (
-									<a
-										href={env.NEXT_PUBLIC_TERMS_URL}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="text-primary hover:underline"
-									>
-										Terms of service
-									</a>
-								) : null}
-								{env.NEXT_PUBLIC_PRIVACY_URL ? (
-									<a
-										href={env.NEXT_PUBLIC_PRIVACY_URL}
-										target="_blank"
-										rel="noopener noreferrer"
-										className="text-primary block hover:underline"
-									>
-										Privacy policy
-									</a>
-								) : null}
-								{!env.NEXT_PUBLIC_TERMS_URL && !env.NEXT_PUBLIC_PRIVACY_URL ? (
-									<div className="rounded-lg border border-dashed border-border/70 bg-muted/30 px-3 py-3 text-xs text-muted-foreground">
-										<p className="font-medium text-foreground">Legal links are not configured yet.</p>
-										<p className="mt-1">
-											You can still submit a support ticket if you need help with policies,
-											terms, or privacy questions.
-										</p>
-									</div>
-								) : null}
+								<a
+									href={env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use"}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-primary hover:underline"
+								>
+									Terms of use
+								</a>
+								<a
+									href={env.NEXT_PUBLIC_PRIVACY_URL || "/privacy-policy"}
+									target="_blank"
+									rel="noopener noreferrer"
+									className="text-primary block hover:underline"
+								>
+									Privacy policy
+								</a>
 							</div>
 						</CardContent>
 					</Card>

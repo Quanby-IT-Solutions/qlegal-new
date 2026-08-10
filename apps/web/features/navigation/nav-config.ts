@@ -21,15 +21,15 @@ export interface NavItem {
 
 export const clientNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
-	{ label: "Legal Templates", shortLabel: "Templates", href: "/legal-templates" as Route },
+	{ label: "Templates", href: "/legal-templates" as Route },
 	{
-		label: "Book Appointment",
-		shortLabel: "Book",
+		label: "Notarize",
 		href: "/book-appointments" as Route,
 	},
 	{ label: "Recordings", href: "/recordings" as Route },
-	{ label: "Signed", href: "/signed" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	{ label: "Registry", href: "/signed" as Route },
+	// ENB Access is for ENA — hidden from principal/client sidebar for now.
+	// { label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
@@ -40,7 +40,8 @@ export const enpNavItems: NavItem[] = [
 	{ label: "Appointments", href: "/appointments" as Route },
 	{ label: "Recordings", href: "/recordings" as Route },
 	{ label: "Notarial Book", shortLabel: "Notarial Book", href: "/registry" as Route },
-	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
+	// ENB Access is for ENA — hidden from ENP sidebar for now.
+	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
@@ -49,6 +50,7 @@ export const enpNavItems: NavItem[] = [
 
 export const adminNavItems: NavItem[] = [
 	{ label: "System", href: "/admin" as Route },
+	{ label: "Messages", href: "/admin/messages" as Route },
 	{
 		label: "Commission Applications",
 		shortLabel: "Commission",
@@ -95,6 +97,12 @@ export const adminNavItems: NavItem[] = [
 		label: "Support Tickets",
 		shortLabel: "Tickets",
 		href: "/admin/tickets" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Sales Inquiries",
+		shortLabel: "Sales",
+		href: "/admin/sales-leads" as Route,
 		roles: ["super_admin"],
 	},
 	{

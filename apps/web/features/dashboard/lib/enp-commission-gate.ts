@@ -14,7 +14,12 @@ export function isEnpCommissionBlocked(profile: UserProfile | undefined): boolea
 
 export function isEnpAccreditationBlock(profile: UserProfile | undefined): boolean {
 	const category = profile?.commissionValidation?.blockCategory
-	return profile?.role === "enp" && category != null && ACCREDITATION_BLOCK_CATEGORIES.has(category)
+	return (
+		profile?.role === "enp" &&
+		category !== undefined &&
+		category !== null &&
+		ACCREDITATION_BLOCK_CATEGORIES.has(category)
+	)
 }
 
 /** @deprecated Use isEnpAccreditationBlock */
@@ -35,7 +40,7 @@ export function enpCommissionBlockedAction(profile: UserProfile): {
 } {
 	if (isEnpAccreditationBlock(profile)) {
 		return {
-			href: "/enp-commission-application",
+			href: "/enp-commission-application/apply",
 			label: "View application",
 		}
 	}

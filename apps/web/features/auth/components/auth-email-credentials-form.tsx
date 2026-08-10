@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
@@ -8,7 +9,6 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
-import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
 import { useRegisterMutation } from "@/features/auth/register/api/register.hooks"
@@ -18,11 +18,6 @@ interface AuthEmailCredentialsFormProps {
 	mode: "login" | "register"
 	postAuthRedirectPath?: string | null
 	className?: string
-	consented?: boolean
-	onConsented?: () => void
-	onConsentChange?: (next: boolean) => void
-	termsUrl?: string | null
-	privacyUrl?: string | null
 }
 
 function AuthFormError({ error, isError }: { error: unknown; isError: boolean }) {
@@ -39,29 +34,24 @@ function AuthFormError({ error, isError }: { error: unknown; isError: boolean })
 	)
 }
 
+function readPrefill(searchParams: URLSearchParams, key: "email" | "name"): string {
+	const raw = searchParams.get(key)?.trim() ?? ""
+	if (key === "email") return raw.slice(0, 255)
+	return raw.slice(0, 120)
+}
+
 export function AuthEmailCredentialsForm({
 	mode,
 	postAuthRedirectPath,
 	className,
-	consented,
-	onConsented,
-	onConsentChange,
-	termsUrl,
-	privacyUrl,
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
+	const searchParams = useSearchParams()
+	const prefillEmail = readPrefill(searchParams, "email")
+	const prefillName = readPrefill(searchParams, "name")
 	const inputClassName =
 		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
 	const labelClassName = "dark:text-white/85"
-	const isConsentControlled =
-		typeof consented === "boolean" &&
-		(typeof onConsentChange === "function" || typeof onConsented === "function")
-	const [localHasConsented, setLocalHasConsented] = React.useState(false)
-	const hasConsented = isConsentControlled ? consented : localHasConsented
-
-	React.useEffect(() => {
-		if (!isRegister) setLocalHasConsented(false)
-	}, [isRegister])
 
 	const loginMutation = useLoginMutation({ postAuthRedirectPath })
 	const registerMutation = useRegisterMutation({ postAuthRedirectPath })
@@ -70,7 +60,11 @@ export function AuthEmailCredentialsForm({
 	const error = isRegister ? registerMutation.error : loginMutation.error
 
 	const form = useForm({
-		defaultValues: { name: "", email: "", password: "" },
+		defaultValues: {
+			name: prefillName,
+			email: prefillEmail,
+			password: "",
+		},
 		validators: {
 			onSubmit: ({ value }) => {
 				const result = (isRegister ? RegisterSchema : LoginSchema).safeParse(
@@ -92,19 +86,23 @@ export function AuthEmailCredentialsForm({
 		},
 	})
 
+	React.useEffect(() => {
+		if (prefillEmail) form.setFieldValue("email", prefillEmail)
+		if (prefillName) form.setFieldValue("name", prefillName)
+	}, [form, prefillEmail, prefillName])
+
 	return (
 		<form
-			className={cn("flex flex-col", isRegister ? "gap-3" : "gap-3", className)}
+			className={cn("flex flex-col gap-2.5", className)}
 			onSubmit={e => {
 				e.preventDefault()
-				if (isRegister && !hasConsented) return
 				void form.handleSubmit()
 			}}
 		>
 			<AuthFormError error={error} isError={isError} />
-			<FieldGroup className="gap-3">
+			<FieldGroup className="gap-2.5">
 				{isRegister ? (
-					<div className="grid gap-3 sm:grid-cols-2">
+					<div className="grid gap-2.5 sm:grid-cols-2">
 						<form.Field
 							name="name"
 							children={field => {
@@ -221,37 +219,7 @@ export function AuthEmailCredentialsForm({
 					}}
 				/>
 
-				{isRegister ? (
-					<div className="pt-1">
-						<TermsPrivacyNote
-							compact
-							consentRequired
-							consented={hasConsented}
-							onConsentChange={
-								isConsentControlled
-									? onConsentChange
-									: next => {
-											setLocalHasConsented(next)
-										}
-							}
-							onConsented={
-								isConsentControlled
-									? onConsented
-									: () => {
-											setLocalHasConsented(true)
-										}
-							}
-							termsUrl={termsUrl}
-							privacyUrl={privacyUrl}
-						/>
-					</div>
-				) : null}
-
-				<Button
-					type="submit"
-					disabled={isPending || (isRegister && !hasConsented)}
-					className={cn("h-11 w-full font-medium", isRegister && "mt-1")}
-				>
+				<Button type="submit" disabled={isPending} className="h-10 w-full font-medium">
 					{isPending
 						? isRegister
 							? "Creating account…"

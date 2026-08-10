@@ -27,6 +27,10 @@ import {
 	useEnsureDocumentReviewQuoteAppointmentMutation,
 } from "../api/document-review.hooks"
 
+function formatPhp(amount: number): string {
+	return `₱${amount.toLocaleString("en-PH")}`
+}
+
 interface DocumentReviewQuoteDialogProps {
 	request: DocumentReviewRequest | null
 	open: boolean
@@ -286,9 +290,7 @@ export function DocumentReviewQuoteDialog({
 													: "Notarial act"}
 											</p>
 										</div>
-										<p className="shrink-0 font-medium">
-											₱{(line.feePhp ?? 0).toLocaleString("en-PH")}
-										</p>
+										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 									</li>
 								))}
 							</ul>
@@ -301,9 +303,7 @@ export function DocumentReviewQuoteDialog({
 							) : null}
 
 							{quoteTotalPhp > 0 ? (
-								<p className="text-sm font-semibold">
-									Total: ₱{quoteTotalPhp.toLocaleString("en-PH")}
-								</p>
+								<p className="text-sm font-semibold">Total: {formatPhp(quoteTotalPhp)}</p>
 							) : null}
 
 							<DialogFooter className="gap-2 sm:justify-between">

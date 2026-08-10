@@ -7,7 +7,9 @@ import { useRouter } from "next/navigation"
 import { ArrowLeft01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
+
 import "@livekit/components-styles"
+
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -61,11 +63,12 @@ import { useRecordAppointmentIenAttestationMutation } from "@/features/appointme
 import {
 	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
-	useLinkMeetingRecordingMutation,
 	useMeetingEnbSignatureRequestsQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
+	usePauseMeetingMutation,
+	useResumeMeetingMutation,
 	useSessionChatQuery,
 	useSignMeetingEnbEntryMutation,
 	useStartMeetingEnbSigningMutation,
@@ -84,7 +87,6 @@ import {
 	roleNeedsRenAttestation,
 	writeRenLobbyAttestationAck,
 } from "@/features/appointments/lib/ren-session-attestation"
-import { uploadMeetingRecordingFile } from "@/features/appointments/lib/upload-appointment-file"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 import { bookAppointmentHref } from "@/features/notary-directory/lib/book-appointment-tabs"
 import { env } from "@/env"
@@ -105,9 +107,10 @@ import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
 import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
-import { MeetingRecorderButton } from "./meeting/meeting-recorder-button"
-import { MeetingRecordingNoticeOverlay } from "./meeting/meeting-recording-notice-overlay"
-import { MeetingRecordingStatusBanner } from "./meeting/meeting-recording-status-banner"
+import {
+	MeetingPausedOverlay,
+	MeetingRecordingStatusBanner,
+} from "./meeting/meeting-recording-status-banner"
 import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
@@ -138,12 +141,12 @@ export function AppointmentMeetingContent({
 	const issueGuestJoin = useIssueGuestJoinTokenMutation()
 	const startSession = useAppointmentStatusMutation()
 	const applyClientNoShow = useApplyClientNoShowMutation()
-	const recordingsQ = useMeetingRecordingsQuery(
-		payload?.participantRole === "enp" ? appointmentId : undefined
-	)
+	const recordingsQ = useMeetingRecordingsQuery(payload?.sessionRoomId ? appointmentId : undefined)
 	const deleteRecording = useDeleteMeetingRecordingMutation(appointmentId)
-	const linkRecording = useLinkMeetingRecordingMutation(appointmentId)
 	const startSessionRecording = useStartSessionRecordingMutation()
+	const pauseMeeting = usePauseMeetingMutation()
+	const resumeMeeting = useResumeMeetingMutation()
+	const [serverRecordingActive, setServerRecordingActive] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
@@ -297,36 +300,6 @@ export function AppointmentMeetingContent({
 			() => toast.success("Recording deleted."),
 			e => toast.error(getOrpcMutationErrorMessage(e, "Could not delete recording."))
 		)
-	}
-
-	function handleRecordingSaved(recording: {
-		filename: string
-		blob: Blob
-		durationSeconds: number
-	}) {
-		if (!isEnp) return
-		const file = new File([recording.blob], recording.filename, {
-			type: recording.blob.type || "video/webm",
-			lastModified: Date.now(),
-		})
-		void uploadMeetingRecordingFile({
-			file,
-			appointmentId,
-			fileName: recording.filename,
-		})
-			.then(uploaded =>
-				linkRecording.mutateAsync({
-					fileObjectId: uploaded.fileObjectId,
-					fileName: recording.filename,
-				})
-			)
-			.then(
-				() => toast.success("Recording added to this meeting."),
-				e =>
-					toast.error(
-						getOrpcMutationErrorMessage(e, "Recording saved locally but was not uploaded.")
-					)
-			)
 	}
 
 	React.useEffect(() => {
@@ -671,8 +644,19 @@ export function AppointmentMeetingContent({
 			toast.error("The client must complete QRPH payment before you can leave the meeting.")
 			return
 		}
-		clearJoinPayload(appointmentId)
-		router.push(appointmentsHomeHref)
+		const roomId = payload?.sessionRoomId
+		const leave = () => {
+			clearJoinPayload(appointmentId)
+			router.push(appointmentsHomeHref)
+		}
+		if (isEnp && roomId) {
+			void pauseMeeting
+				.mutateAsync(roomId)
+				.catch(() => undefined)
+				.finally(leave)
+			return
+		}
+		leave()
 	}
 
 	function onDisconnected() {
@@ -683,9 +667,16 @@ export function AppointmentMeetingContent({
 	function startRecordingAfterConnect() {
 		if (!payload?.sessionRoomId || recordingStartRequestedRef.current) return
 		recordingStartRequestedRef.current = true
-		void joinSessionRoom(payload.sessionRoomId)
+		const roomId = payload.sessionRoomId
+		void joinSessionRoom(roomId)
 			.catch(() => undefined)
-			.then(() => startSessionRecording.mutateAsync(payload.sessionRoomId))
+			.then(async () => {
+				const result = await startSessionRecording.mutateAsync(roomId)
+				if (result.recordingActive) setServerRecordingActive(true)
+				if (isEnp) {
+					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
+				}
+			})
 			.catch(e => {
 				recordingStartRequestedRef.current = false
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
@@ -1041,7 +1032,10 @@ export function AppointmentMeetingContent({
 						</div>
 						<Badge variant="secondary">{roleLabel}</Badge>
 						{payload.sessionRoomId ? (
-							<MeetingRecordingStatusBanner sessionRoomId={payload.sessionRoomId} />
+							<MeetingRecordingStatusBanner
+								sessionRoomId={payload.sessionRoomId}
+								recordingActive={serverRecordingActive}
+							/>
 						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
 							{payload.displayName}
@@ -1147,15 +1141,6 @@ export function AppointmentMeetingContent({
 						>
 							Leave meeting
 						</Button>
-						{isEnp ? (
-							<MeetingRecorderButton
-								appointmentId={appointmentId}
-								sessionRoomId={payload.sessionRoomId}
-								filenameSuffix={payload.displayName}
-								autoStart
-								onRecordingSaved={handleRecordingSaved}
-							/>
-						) : null}
 					</div>
 				</div>
 
@@ -1236,7 +1221,19 @@ export function AppointmentMeetingContent({
 								<div className="absolute top-2 right-3 z-[1]">
 									<MeetingRenCountdown meetingEndsAt={meetingEndsAt} />
 								</div>
-								<MeetingVideoStage />
+								{payload.sessionRoomId ? (
+									<MeetingPausedOverlay
+										sessionRoomId={payload.sessionRoomId}
+										hiddenForEnp={isEnp}
+									/>
+								) : null}
+								<MeetingVideoStage
+									requireCamera={
+										apt !== undefined &&
+										apt.kind !== "commission_hearing" &&
+										apt.sessionMode !== "in_person"
+									}
+								/>
 							</div>
 							<div className="bg-background border-border flex h-full min-h-0 w-full shrink-0 flex-col overflow-hidden border-t px-3 py-3 lg:w-[22rem] lg:border-t-0 lg:border-l xl:w-[23rem]">
 								<Tabs
@@ -1617,13 +1614,6 @@ export function AppointmentMeetingContent({
 					</AlertDialogContent>
 				</AlertDialog>
 			) : null}
-
-			<MeetingRecordingNoticeOverlay
-				sessionRoomId={payload.sessionRoomId}
-				isEnp={isEnp}
-				selfUserId={session?.user?.id ?? null}
-				onLeave={onLeave}
-			/>
 		</div>
 	)
 }

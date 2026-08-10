@@ -15,12 +15,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type {
-	Appointment,
-	AppointmentListResponse,
-	AppointmentStatusCounts,
-	UserProfile,
-} from "@repo/contracts"
+import type { Appointment, AppointmentStatusCounts, UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -32,12 +27,6 @@ import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { AppointmentStatusBarChart } from "./enp-activity-charts"
 import { BentoSectionTitle, VizBentoTile } from "./enp-dashboard-bento"
-
-type SavedPaymentCredit = AppointmentListResponse["savedPaymentCredit"]
-
-function formatPhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`
-}
 
 function formatSessionTime(value: string): string {
 	return new Intl.DateTimeFormat("en-PH", {
@@ -149,27 +138,15 @@ export function ClientActivityBento({
 	profile,
 	appointments,
 	appointmentStatusCounts,
-	savedPaymentCredit,
 	appointmentsLoading,
 }: {
 	profile: UserProfile
 	appointments: Appointment[]
 	appointmentStatusCounts: AppointmentStatusCounts | undefined
-	savedPaymentCredit?: SavedPaymentCredit
 	appointmentsLoading: boolean
 }) {
 	const [nowMs] = React.useState(() => Date.now())
 	const openAppointments = appointments.filter(isOpenAppointment)
-	const quoteAppointments = appointments.filter(
-		appointment =>
-			appointment.status === "quote_sent" &&
-			typeof appointment.quoteTotalPhp === "number" &&
-			appointment.quoteTotalPhp > 0
-	)
-	const pendingPaymentTotal = quoteAppointments.reduce(
-		(sum, appointment) => sum + (appointment.quoteTotalPhp ?? 0),
-		0
-	)
 	const nextSession =
 		openAppointments
 			.filter(appointment => new Date(appointment.scheduledAt).getTime() >= nowMs - 60 * 60 * 1000)
@@ -189,36 +166,12 @@ export function ClientActivityBento({
 		.reduce((sum, appointment) => sum + appointment.documentsCount, 0)
 	const identityVerificationRequired = profile.identityStatus !== "verified"
 	const identityStepsState = identitySteps(profile)
-	const actionItems = [
-		identityVerificationRequired
-			? {
-					label: "Complete KYC",
-					detail: "Verify your identity before booking or joining sessions.",
-					href: "/profile?focus=kyc" as Route,
-				}
-			: null,
-		quoteAppointments.length > 0
-			? {
-					label: "Pay booking quote",
-					detail: `${quoteAppointments.length} quote${quoteAppointments.length === 1 ? "" : "s"} awaiting payment.`,
-					href: bookAppointmentHref("appointments") as Route,
-				}
-			: null,
-		nextSession
-			? {
-					label:
-						nextSession.status === "in_session" ? "Join active session" : "Prepare for session",
-					detail: `${nextSession.enpName} · ${formatSessionTime(nextSession.scheduledAt)}`,
-					href: bookAppointmentHref("appointments") as Route,
-				}
-			: null,
-	].filter((item): item is { label: string; detail: string; href: Route } => Boolean(item))
 
 	return (
 		<div className="space-y-8">
 			<section className="space-y-3">
-				<BentoSectionTitle icon={Calendar03FreeIcons}>Principal workspace</BentoSectionTitle>
-				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+				<BentoSectionTitle icon={Calendar03FreeIcons}>My workspace</BentoSectionTitle>
+				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
 					<VizBentoTile fillHeight label="Action required" icon={Message01FreeIcons}>
 						{appointmentsLoading ? (
 							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
@@ -301,47 +254,6 @@ export function ClientActivityBento({
 									<span className="text-muted-foreground text-sm">Completed sessions</span>
 									<span className="font-semibold tabular-nums">{signedCount}</span>
 								</div>
-							</div>
-						)}
-					</VizBentoTile>
-
-					<VizBentoTile fillHeight label="Payments & receipts" icon={CalendarUserFreeIcons}>
-						{appointmentsLoading ? (
-							<div className="bg-muted/40 min-h-[132px] animate-pulse rounded-xl" aria-hidden />
-						) : (
-							<div className="space-y-3">
-								<div>
-									<p className="text-2xl font-bold tabular-nums">
-										{formatPhp(pendingPaymentTotal)}
-									</p>
-									<p className="text-muted-foreground text-xs">pending quote payment</p>
-								</div>
-								{savedPaymentCredit && savedPaymentCredit.amountPhp > 0 ? (
-									<div
-										className={cn(
-											"relative overflow-hidden rounded-xl p-3 text-white",
-											"bg-[linear-gradient(145deg,#021a4a_0%,#0346b4_50%,#5b8dff_100%)]"
-										)}
-									>
-										<div
-											aria-hidden
-											className="pointer-events-none absolute -top-6 -right-4 size-16 rounded-full bg-white/15 blur-xl"
-										/>
-										<p className="text-[0.65rem] tracking-[0.18em] text-white/70 uppercase">
-											Quanby Legal Wallet
-										</p>
-										<p className="font-poppins mt-1 text-lg font-semibold tabular-nums">
-											{formatPhp(savedPaymentCredit.amountPhp)}
-										</p>
-										<p className="mt-0.5 text-[0.7rem] text-white/65">Ready for your next quote</p>
-									</div>
-								) : null}
-								<Link
-									href={bookAppointmentHref("appointments") as Route}
-									className={buttonVariants({ variant: "outline", size: "sm" })}
-								>
-									View receipts
-								</Link>
 							</div>
 						)}
 					</VizBentoTile>

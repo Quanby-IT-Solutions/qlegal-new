@@ -20,10 +20,10 @@ const REQUIREMENT_ORDER = [
 ] as const
 
 const REQUIREMENT_LABELS: Record<(typeof REQUIREMENT_ORDER)[number], string> = {
-	good_moral: "Good moral character",
-	passport_photo: "Passport photo",
-	filing_fee: "Filing fee proof",
-	enf_video_certification: "ENF video certification",
+	good_moral: "Good moral character (OBC & IBP)",
+	passport_photo: "Passport-size photograph",
+	filing_fee: "Proof of filing fee payment",
+	enf_video_certification: "ENF instructional video certification",
 }
 
 function documentByRequirement(application: EnpCommissionApplication) {

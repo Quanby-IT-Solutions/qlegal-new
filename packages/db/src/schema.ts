@@ -25,9 +25,9 @@ export const users = createTable("users", t => ({
 	termsAcceptedAt: t.timestamp("terms_accepted_at"),
 	/**
 	 * When true, this user must complete email OTP MFA on each new sign-in.
-	 * Toggleable from Settings → Security.
+	 * Toggleable from Settings → Security. Defaults to off for new users.
 	 */
-	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(true),
+	emailMfaEnabled: t.boolean("email_mfa_enabled").notNull().default(false),
 	deletedAt: t.timestamp("deleted_at"),
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -178,6 +178,32 @@ export const tickets = createTable("tickets", t => ({
 }))
 
 // ============================================================================
+// SALES LEADS (Talk to Sales)
+// ============================================================================
+
+export const salesLeads = createTable("sales_leads", t => ({
+	id: t.serial("id").primaryKey(),
+	firstName: t.text("first_name").notNull(),
+	lastName: t.text("last_name").notNull(),
+	companyName: t.text("company_name").notNull(),
+	title: t.text("title").notNull(),
+	email: t.text("email").notNull(),
+	phone: t.text("phone"),
+	helpTopic: t
+		.text("help_topic")
+		.notNull()
+		.$type<"demo" | "enterprise" | "integration" | "partnership" | "other">(),
+	helpDetails: t.text("help_details"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "contacted" | "qualified" | "closed">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
@@ -199,6 +225,49 @@ export const subOrgs = createTable(
 		deletedAt: t.timestamp("deleted_at"),
 	}),
 	t => [index("sub_orgs_owner_id_idx").on(t.ownerId), index("sub_orgs_kind_idx").on(t.kind)]
+)
+
+/** Cached DocOnChain API credentials returned when a DC sub-org is created (admin tooling). */
+export const doconchainSubOrgCredentials = createTable(
+	"doconchain_sub_org_credentials",
+	t => ({
+		subOrganizationUuid: t.text("sub_organization_uuid").primaryKey(),
+		doconchainOrganizationId: t.text("doconchain_organization_id"),
+		name: t.text("name").notNull(),
+		clientKey: t.text("client_key").notNull(),
+		clientSecret: t.text("client_secret").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
+)
+
+/**
+ * Reusable invite token per DocOnChain sub-org (one row; QR/link can be used by many ENPs).
+ * Public path: `/join/dc/{token}`
+ */
+export const doconchainSubOrgInvites = createTable(
+	"doconchain_sub_org_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrganizationUuid: t.text("sub_organization_uuid").notNull().unique(),
+		doconchainOrganizationId: t.text("doconchain_organization_id").notNull(),
+		name: t.text("name").notNull(),
+		token: t.text("token").notNull().unique(),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+		revokedAt: t.timestamp("revoked_at"),
+	}),
+	t => [
+		index("doconchain_sub_org_invites_token_idx").on(t.token),
+		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
+	]
 )
 
 export const fileObjects = createTable(
@@ -599,6 +668,23 @@ export const maintenanceMode = createTable("maintenance_mode", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/**
+ * Runtime platform module kill-switches (super_admin).
+ * Distinct from compile-time `*_TEMPORARILY_DISABLED` constants.
+ */
+export const platformModuleFlags = createTable("platform_module_flags", t => ({
+	id: t.text("id").primaryKey().default("singleton"),
+	/** When false, commission apply/queue/hearing mutators are off and accreditation ENP blocks are lifted. */
+	commissionApplicationsEnabled: t
+		.boolean("commission_applications_enabled")
+		.notNull()
+		.default(false),
+	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
+		onDelete: "set null",
+	}),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
 // ============================================================================
 // CERT EXAM + PAYMENTS (E3)
 // ============================================================================
@@ -933,7 +1019,14 @@ export type ClientTokenLedgerEntryType =
 	| "session_liveness"
 	| "session_documents"
 	| "session_livekit"
+	| "session_kyc"
 	| "debt_repay"
+	| "wallet_migration"
+	| "cancel_credit"
+	| "cancel_credit_migration"
+	| "quote_apply"
+	| "quote_apply_reversal"
+	| "hearing_apply"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
@@ -960,6 +1053,13 @@ export const clientTokenLedger = createTable(
 		hypervergeTransactionId: t
 			.text("hyperverge_transaction_id")
 			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		/** Original PHP value represented by a reusable cancelled-booking credit row. */
+		creditValuePhp: t.integer("credit_value_php"),
+		/** Remaining PHP value still reusable on future quotes for credit rows. */
+		remainingValuePhp: t.integer("remaining_value_php"),
+		sourceLedgerId: t
+			.text("source_ledger_id")
+			.references((): AnyPgColumn => clientTokenLedger.id, { onDelete: "set null" }),
 		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
@@ -969,11 +1069,14 @@ export const clientTokenLedger = createTable(
 		uniqueIndex("client_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
 		uniqueIndex("client_token_ledger_appt_user_type_uidx")
 			.on(t.appointmentId, t.userId, t.entryType)
-			.where(sql`${t.appointmentId} is not null`),
+			.where(
+				sql`${t.appointmentId} is not null and ${t.entryType} in ('session_fee', 'session_liveness', 'session_documents', 'session_livekit', 'session_kyc')`
+			),
 		uniqueIndex("client_token_ledger_hyperverge_txn_uidx").on(t.hypervergeTransactionId),
 		uniqueIndex("client_token_ledger_signup_bonus_uidx")
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
+		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
 	]
 )
 
@@ -2264,6 +2367,11 @@ export const sessionRooms = createTable(
 			onDelete: "set null",
 		}),
 		recordingStoppedAt: t.timestamp("recording_stopped_at"),
+		/** Set when ENP leaves mid-session; cleared on ENP rejoin. Egress keeps running. */
+		meetingPausedAt: t.timestamp("meeting_paused_at"),
+		meetingPausedByUserId: t.text("meeting_paused_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
@@ -2697,9 +2805,7 @@ export const legalTemplateFields = createTable(
 		options: t.jsonb("options").$type<string[]>().default([]).notNull(),
 		defaultValue: t.text("default_value"),
 		helpText: t.text("help_text"),
-		inputMode: t
-			.text("input_mode")
-			.$type<"default" | "middle_name" | "phone_number" | null>(),
+		inputMode: t.text("input_mode").$type<"default" | "middle_name" | "phone_number" | null>(),
 		sortOrder: t.integer("sort_order").default(0).notNull(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
@@ -2777,7 +2883,10 @@ export const relations = defineRelations(
 		emailVerificationOtps,
 		todos,
 		tickets,
+		salesLeads,
 		subOrgs,
+		doconchainSubOrgCredentials,
+		doconchainSubOrgInvites,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -2788,6 +2897,7 @@ export const relations = defineRelations(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
 		paymentRefundAttempts,
@@ -3631,7 +3741,10 @@ export const schema = Object.assign(
 		emailVerificationOtps,
 		todos,
 		tickets,
+		salesLeads,
 		subOrgs,
+		doconchainSubOrgCredentials,
+		doconchainSubOrgInvites,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -3642,6 +3755,7 @@ export const schema = Object.assign(
 		complianceExports,
 		maintenanceWindows,
 		maintenanceMode,
+		platformModuleFlags,
 		paymentIntents,
 		paymentRefundRequests,
 		paymentRefundAttempts,

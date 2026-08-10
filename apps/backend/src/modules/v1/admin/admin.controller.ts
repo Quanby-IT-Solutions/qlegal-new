@@ -1,4 +1,4 @@
-import { Controller, Req, UseGuards } from "@nestjs/common"
+import { Controller, NotFoundException, Req, UseGuards } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
@@ -60,6 +60,32 @@ export class AdminController {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return this.service.updateTicketStatus(input.id, input.status, actorId)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.listSalesLeads)
+	async listSalesLeads() {
+		return implement(v1.admin.listSalesLeads).handler(async ({ input }) => {
+			return this.service.listSalesLeads(input)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.getSalesLead)
+	async getSalesLead() {
+		return implement(v1.admin.getSalesLead).handler(async ({ input }) => {
+			return this.service.getSalesLead(input.id)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.updateSalesLeadStatus)
+	async updateSalesLeadStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateSalesLeadStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateSalesLeadStatus(input.id, input.status, actorId)
 		})
 	}
 
@@ -299,6 +325,117 @@ export class AdminController {
 			} catch (e) {
 				const message =
 					e instanceof Error ? e.message : "Failed to create DocOnChain sub-organization"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.getDoconchainSubOrgCredentials)
+	async getDoconchainSubOrgCredentials(@Req() req: Request) {
+		return implement(v1.admin.getDoconchainSubOrgCredentials).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "DocOnChain sub-organization credentials")
+			try {
+				return await this.service.getDoconchainSubOrgCredentials(input.subOrganizationUuid)
+			} catch (e) {
+				if (e instanceof NotFoundException) {
+					throw new ORPCError("NOT_FOUND", { message: e.message })
+				}
+				const message =
+					e instanceof Error
+						? e.message
+						: "Failed to load DocOnChain sub-organization credentials"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.transferDoconchainCreditsToSubOrg)
+	async transferDoconchainCreditsToSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.transferDoconchainCreditsToSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.transferDoconchainCreditsToSubOrg(input, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to transfer DocOnChain credits"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.ensureDoconchainSubOrgInvite)
+	async ensureDoconchainSubOrgInvite(@Session() session: UserSession) {
+		return implement(v1.admin.ensureDoconchainSubOrgInvite).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.ensureDoconchainSubOrgInvite(input, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to create DocOnChain sub-org invite"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.moveDoconchainOrgMember)
+	async moveDoconchainOrgMember(@Session() session: UserSession) {
+		return implement(v1.admin.moveDoconchainOrgMember).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.moveDoconchainOrgMember(input, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to move DocOnChain organization member"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.listDoconchainSubOrgMembers)
+	async listDoconchainSubOrgMembers(@Req() req: Request) {
+		return implement(v1.admin.listDoconchainSubOrgMembers).handler(async ({ input }) => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "DocOnChain sub-organization members")
+			try {
+				return await this.service.listDoconchainSubOrgMembers(input.subOrganizationUuid)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to list DocOnChain sub-organization members"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.deleteDoconchainSubOrgMember)
+	async deleteDoconchainSubOrgMember(@Session() session: UserSession) {
+		return implement(v1.admin.deleteDoconchainSubOrgMember).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.deleteDoconchainSubOrgMember(input, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to remove DocOnChain sub-organization member"
+				throw new ORPCError("BAD_REQUEST", { message })
+			}
+		})
+	}
+
+	@Implement(v1.admin.deleteDoconchainSubOrg)
+	async deleteDoconchainSubOrg(@Session() session: UserSession) {
+		return implement(v1.admin.deleteDoconchainSubOrg).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			try {
+				return await this.service.deleteDoconchainSubOrg(input.subOrganizationUuid, actorId)
+			} catch (e) {
+				const message =
+					e instanceof Error ? e.message : "Failed to delete DocOnChain sub-organization"
 				throw new ORPCError("BAD_REQUEST", { message })
 			}
 		})

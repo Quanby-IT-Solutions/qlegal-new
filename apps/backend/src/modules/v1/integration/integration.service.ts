@@ -174,6 +174,25 @@ export class IntegrationService {
 		return { issued: false }
 	}
 
+	/** Absolute http(s) only — omit relative/junk so oRPC output validation cannot 500 the metadata route. */
+	private absoluteHttpUrl(value: string | null | undefined): string | undefined {
+		const raw = value?.trim()
+		if (!raw) return undefined
+		try {
+			const parsed = new URL(raw)
+			if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined
+			return parsed.toString()
+		} catch {
+			try {
+				const resolved = new URL(raw, "https://qlearn.quanbyit.com")
+				if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return undefined
+				return resolved.toString()
+			} catch {
+				return undefined
+			}
+		}
+	}
+
 	private toCertificateDto(cert: Awaited<ReturnType<LmsClient["getCertificate"]>>): CertificateDto {
 		if (!cert.issued || !cert.certificateNumber) {
 			return { issued: false }
@@ -188,13 +207,15 @@ export class IntegrationService {
 					`omitted S3 pdfUrl/downloadUrl${directPdfUrl ? `; trying inferred ${directPdfUrl}` : ""}`
 			)
 		}
+		const downloadUrl = this.absoluteHttpUrl(directPdfUrl) ?? qlegalLmsCertificateDownloadUrl(true)
+		const publicVerifyUrl = this.absoluteHttpUrl(cert.verifyUrl)
 		return {
 			issued: true,
-			certificateNumber: cert.certificateNumber,
-			issuedAt: cert.issuedAt ?? new Date().toISOString(),
-			downloadUrl: directPdfUrl ?? qlegalLmsCertificateDownloadUrl(true),
+			certificateNumber: normalizeQlearnCertificateNumber(cert.certificateNumber),
+			issuedAt: cert.issuedAt?.trim() || new Date().toISOString(),
+			downloadUrl,
 			verifyUrl: resolveQlearnStudentCertificateViewUrl(cert.studentViewUrl),
-			...(cert.verifyUrl?.trim() ? { publicVerifyUrl: cert.verifyUrl.trim() } : {}),
+			...(publicVerifyUrl ? { publicVerifyUrl } : {}),
 		}
 	}
 
@@ -579,7 +600,7 @@ export class IntegrationService {
 			// Always read live QLearn state — do not trust local courseCompletedAt/certificateStatus.
 			progressForCheck = await this.lms.getProgress({ id: userId, classCode })
 			try {
-				certificate = await this.lms.getCertificate({ id: userId, classCode })
+				certificate = await this.resolveLmsCertificateForUser(userId, classCode)
 			} catch (err) {
 				const msg = err instanceof Error ? err.message : String(err)
 				this.log.warn(`syncCourseCompletion certificate lookup failed user=${userId}: ${msg}`)
@@ -594,7 +615,7 @@ export class IntegrationService {
 			}
 			if (classCode) {
 				try {
-					certificate = await this.lms.getCertificate({ id: userId, classCode })
+					certificate = await this.resolveLmsCertificateForUser(userId, classCode)
 				} catch (err) {
 					const msg = err instanceof Error ? err.message : String(err)
 					this.log.warn(`syncCourseCompletion certificate lookup failed user=${userId}: ${msg}`)

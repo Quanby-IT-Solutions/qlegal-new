@@ -1,7 +1,8 @@
-import { Controller } from "@nestjs/common"
+import { Controller, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -21,8 +22,14 @@ function requireAuthSession(session: UserSession): string {
 	return userId
 }
 
-function resolveQlegalContext(context: unknown, session: UserSession): QlegalSessionContext {
-	const qlegal = readQlegal(context)
+function resolveQlegalContext(
+	context: unknown,
+	session: UserSession,
+	req?: Request
+): QlegalSessionContext {
+	// Prefer oRPC context, then the Nest request cache (SessionContextService).
+	// Without `req`, OpenAPI handlers often see `qlegal: null` and wrongly fall back to role "none".
+	const qlegal = readQlegal(context) ?? req?.qlegalSessionContext ?? null
 	if (!qlegal?.userId) {
 		// Fallback for requests where middleware/context hydration races or is absent.
 		// Sessions endpoints should still work based on authenticated session user.
@@ -88,40 +95,46 @@ export class SessionsController {
 	}
 
 	@Implement(v1.session.startHostedLiveness)
-	async startHostedLiveness(@Session() session: UserSession) {
-		return implement(v1.session.startHostedLiveness).handler(async ({ input }) => {
+	async startHostedLiveness(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.session.startHostedLiveness).handler(async ({ input, context }) => {
 			const userId = requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.sessionLiveness.startHostedLiveness(
 				userId,
 				input.appointmentId,
 				input.guestInviteToken,
 				input.returnShell ?? "site",
-				input.returnPath
+				input.returnPath,
+				{ role: qlegal.role, subOrgIds: qlegal.subOrgIds }
 			)
 		})
 	}
 
 	@Implement(v1.session.getSessionLivenessStatus)
-	async getSessionLivenessStatus(@Session() session: UserSession) {
-		return implement(v1.session.getSessionLivenessStatus).handler(async ({ input }) => {
+	async getSessionLivenessStatus(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.session.getSessionLivenessStatus).handler(async ({ input, context }) => {
 			const userId = requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.sessionLiveness.getSessionLivenessStatus(
 				userId,
 				input.appointmentId,
-				input.guestInviteToken
+				input.guestInviteToken,
+				{ role: qlegal.role, subOrgIds: qlegal.subOrgIds }
 			)
 		})
 	}
 
 	@Implement(v1.session.completeSessionLiveness)
-	async completeSessionLiveness(@Session() session: UserSession) {
-		return implement(v1.session.completeSessionLiveness).handler(async ({ input }) => {
+	async completeSessionLiveness(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.session.completeSessionLiveness).handler(async ({ input, context }) => {
 			const userId = requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session, req)
 			return this.sessionLiveness.completeSessionLiveness(
 				userId,
 				input.appointmentId,
 				input.transactionId,
-				input.guestInviteToken
+				input.guestInviteToken,
+				{ role: qlegal.role, subOrgIds: qlegal.subOrgIds }
 			)
 		})
 	}
@@ -131,7 +144,15 @@ export class SessionsController {
 		return implement(v1.session.issueJoinToken).handler(async ({ input, context }) => {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
-			return this.service.issueJoinToken(qlegal, input.appointmentId)
+			try {
+				return await this.service.issueJoinToken(qlegal, input.appointmentId)
+			} catch (error) {
+				if (error instanceof ORPCError) throw error
+				const message = error instanceof Error ? error.message : String(error)
+				throw new ORPCError("BAD_REQUEST", {
+					message: message || "Failed to issue join token",
+				})
+			}
 		})
 	}
 
@@ -186,6 +207,33 @@ export class SessionsController {
 			requireAuthSession(session)
 			const qlegal = resolveQlegalContext(context, session)
 			return this.service.startServerRecording(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.stopRecording)
+	async stopRecording(@Session() session: UserSession) {
+		return implement(v1.session.stopRecording).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.stopServerRecording(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.pauseMeeting)
+	async pauseMeeting(@Session() session: UserSession) {
+		return implement(v1.session.pauseMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.pauseMeeting(qlegal, input.id)
+		})
+	}
+
+	@Implement(v1.session.resumeMeeting)
+	async resumeMeeting(@Session() session: UserSession) {
+		return implement(v1.session.resumeMeeting).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.resumeMeeting(qlegal, input.id)
 		})
 	}
 

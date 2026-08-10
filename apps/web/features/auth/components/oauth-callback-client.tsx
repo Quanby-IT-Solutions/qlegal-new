@@ -50,7 +50,9 @@ export function OAuthCallbackClient() {
 			} catch (error) {
 				console.error("[OAuth] MFA OTP request failed after Google sign-in", error)
 			}
-			await navigateToMfa(router)
+			// Hard navigation avoids soft-router waiting on a cold /mfa compile while
+			// this screen stays on "Authenticating securely…".
+			await navigateToMfa(router, null, { documentReload: true })
 		})()
 	}, [sessionPending, session?.user?.id, router])
 

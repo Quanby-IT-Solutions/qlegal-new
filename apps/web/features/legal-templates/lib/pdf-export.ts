@@ -41,13 +41,15 @@ const SIZE_TITLE = 12
 
 // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function sanitizePdfText(value: string) {
-	return value
-		// Remove zero-width and word-joiner characters that can render as tofu boxes in PDFs.
-		.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
-		// Keep newlines/tabs but strip other control chars.
-		.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
-		.replace(/\t/g, " ")
-		.replace(/\r\n/g, "\n")
+	return (
+		value
+			// Remove zero-width and word-joiner characters that can render as tofu boxes in PDFs.
+			.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+			// Keep newlines/tabs but strip other control chars.
+			.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+			.replace(/\t/g, " ")
+			.replace(/\r\n/g, "\n")
+	)
 }
 
 function splitLongToken(token: string, font: PDFFont, size: number, maxWidth: number): string[] {

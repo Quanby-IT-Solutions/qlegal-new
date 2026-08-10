@@ -130,6 +130,7 @@
 		"moduleNameMapper": {
 			"^@repo/db/(.*)$": "<rootDir>/../../../packages/db/src/$1",
 			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
+			"^@repo/auth/mfa-requirement$": "<rootDir>/../../../packages/auth/src/mfa-requirement.ts",
 			"^(\\.{1,2}/.*)\\.js$": "$1",
 			"^@/(.*)$": "<rootDir>/$1"
 		}

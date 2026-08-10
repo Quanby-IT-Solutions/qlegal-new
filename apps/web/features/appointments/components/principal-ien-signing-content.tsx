@@ -4,6 +4,7 @@ import * as React from "react"
 
 import type { ListPendingPrincipalIenQuicksignResponse } from "@repo/contracts"
 
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { cn } from "@/core/lib/utils"
 import { usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import { env } from "@/env"
@@ -19,6 +20,7 @@ import { ClientAppointmentsLayoutToggle } from "./client-appointments-layout-tog
 import { PrincipalIenSigningCard } from "./principal-ien-signing-card"
 
 export function PrincipalIenSigningContent() {
+	const isMobile = useIsMobile()
 	const [layout, setLayout] = React.useState<ClientAppointmentsLayout>("list")
 	const [layoutReady, setLayoutReady] = React.useState(false)
 	React.useEffect(() => {
@@ -26,7 +28,7 @@ export function PrincipalIenSigningContent() {
 		setLayoutReady(true)
 	}, [])
 
-	const cardLayout = resolveCardLayout(layout)
+	const cardLayout = isMobile ? "list" : resolveCardLayout(layout)
 	const listQ = usePendingPrincipalIenQuicksignQuery()
 	const items = (listQ.data as ListPendingPrincipalIenQuicksignResponse | undefined)?.items ?? []
 
@@ -43,7 +45,9 @@ export function PrincipalIenSigningContent() {
 					later — your progress is saved on the server.
 				</p>
 				{layoutReady ? (
-					<ClientAppointmentsLayoutToggle layout={layout} onChange={handleLayoutChange} />
+					<div className="hidden sm:block">
+						<ClientAppointmentsLayoutToggle layout={layout} onChange={handleLayoutChange} />
+					</div>
 				) : null}
 			</div>
 

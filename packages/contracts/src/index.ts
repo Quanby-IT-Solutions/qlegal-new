@@ -48,6 +48,19 @@ export type {
 	SuggestContractCopilotInput,
 	SuggestContractCopilotResult,
 } from "./modules/v1/contract-copilot/contract-copilot.schema.js"
+export {
+	CHATBOT_SCOPE_SECTIONS,
+	ChatbotSectionSchema,
+	ChatbotHistoryMessageSchema,
+	ChatSiteBotInputSchema,
+	ChatSiteBotResultSchema,
+} from "./modules/v1/chatbot/chatbot.schema.js"
+export type {
+	ChatbotSection,
+	ChatbotHistoryMessage,
+	ChatSiteBotInput,
+	ChatSiteBotResult,
+} from "./modules/v1/chatbot/chatbot.schema.js"
 export type {
 	LegalTemplateDraft,
 	TemplateId,
@@ -243,19 +256,32 @@ export type {
 	AdminCancellationAnalyticsInput,
 	AdminCancellationReasonBreakdown,
 	AdminCancellationRecentItem,
+	AdminDashboardStats,
+	AdminDoconchainMovedMember,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgCreateResult,
+	AdminDoconchainSubOrgCredentials,
+	AdminDoconchainSubOrgInvite,
+	AdminDoconchainSubOrgMember,
 	AdminDoconchainSubOrgType,
+	AdminDoconchainTransferCreditsResult,
+	AdminIdentityAudit,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminListSalesLeadsInput,
+	AdminListSalesLeadsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminScSyncStatus,
 	AdminTicket,
+	AdminSalesLead,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
 	AdminUpdateTicketStatusInput,
+	AdminUpdateSalesLeadStatusInput,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {
@@ -304,6 +330,10 @@ export type {
 	MaintenanceStatus,
 	SetMaintenanceModeInput,
 } from "./modules/v1/maintenance/maintenance.schema.js"
+export type {
+	CommissionApplicationsModuleStatus,
+	SetCommissionApplicationsModuleInput,
+} from "./modules/v1/platform-modules/platform-modules.schema.js"
 export type {
 	EmailMfaPreference,
 	EmailMfaStatus,
@@ -393,6 +423,11 @@ export type {
 export type { SubOrg } from "./modules/v1/sub-orgs/sub-orgs.schema.js"
 export type { UserRole } from "./modules/v1/shared/enums.js"
 export type {
+	DoconchainInviteResolve,
+	DoconchainInviteSubmit,
+	DoconchainInviteSubmitResult,
+} from "./modules/v1/doconchain-invite/doconchain-invite.schema.js"
+export type {
 	HypervergeSdkCallbackInput,
 	HypervergeWorkflowKind,
 	OnboardingProgress,
@@ -442,18 +477,26 @@ export {
 	TOKEN_PURCHASE_MAX_PHP,
 	TOKEN_PURCHASE_MIN_PHP,
 	TOKEN_SIGNUP_BONUS,
+	TokenApplyToQuoteInputSchema,
+	TokenApplyToQuoteResultSchema,
 	TokenBalanceSchema,
 	TokenListLedgerResultSchema,
 	TokenOutstandingDebtSchema,
 	TokenPurchaseStatusSchema,
+	TokenRemoveFromQuoteInputSchema,
+	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
 export type {
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,
 	SessionTokenChargePreview,
+	TokenApplyToQuoteInput,
+	TokenApplyToQuoteResult,
 	TokenBalance,
 	TokenLedgerEntry,
 	TokenListLedgerResult,
 	TokenOutstandingDebt,
 	TokenPurchaseStatus,
+	TokenRemoveFromQuoteInput,
+	TokenRemoveFromQuoteResult,
 } from "./modules/v1/tokens/tokens.schema.js"

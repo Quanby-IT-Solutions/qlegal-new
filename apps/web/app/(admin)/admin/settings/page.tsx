@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
+import { AdminCommissionApplicationsModuleSettings } from "@/features/admin/components/admin-commission-applications-module-settings"
 import { AdminMaintenanceSettings } from "@/features/admin/components/admin-maintenance-settings"
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export default function AdminSettingsPage() {
 				title="Settings"
 				description="Configure platform settings and schedule maintenance notices."
 			/>
+			<AdminCommissionApplicationsModuleSettings />
 			<AdminMaintenanceSettings />
 		</div>
 	)

@@ -52,8 +52,8 @@ import { SessionChargesExportButtons } from "./session-charges-export-buttons"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-function formatFeePhp(amount: number): string {
-	return `₱${amount.toLocaleString("en-PH")}`
+function formatFeePhp(amountPhp: number): string {
+	return `₱${amountPhp.toLocaleString("en-PH")}`
 }
 
 export function MeetingPaymentLinkDisplay({

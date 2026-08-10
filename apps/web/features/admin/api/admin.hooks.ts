@@ -1,14 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgCreateResult,
+	AdminDoconchainSubOrgCredentials,
+	AdminDoconchainSubOrgInvite,
 	AdminDoconchainSubOrgType,
+	AdminDoconchainTransferCreditsResult,
+	AdminIdentityAudit,
+	AdminListSalesLeadsInput,
+	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminSalesLead,
+	AdminScSyncStatus,
 	AdminTicket,
+	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	CreateMaintenanceWindowInput,
@@ -28,6 +39,56 @@ const api = orpc as any
 export function useAdminUsersQuery() {
 	return useQuery<AdminUser[]>({
 		...api.admin.listUsers.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminDashboardQuery() {
+	return useQuery<AdminDashboardStats>({
+		...api.admin.dashboard.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAdminIdentityAuditsQuery() {
+	return useQuery<AdminIdentityAudit[]>({
+		...api.admin.identityAudits.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useReviewIdentityMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: {
+			auditId: string
+			decision: "approve" | "reject"
+			notes?: string
+		}) =>
+			(
+				orpcClient as {
+					admin: {
+						reviewIdentity: (input: {
+							auditId: string
+							decision: "approve" | "reject"
+							notes?: string
+						}) => Promise<AdminIdentityAudit>
+					}
+				}
+			).admin.reviewIdentity(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.dashboard.key() })
+		},
+	})
+}
+
+export function useAdminScSyncQuery() {
+	return useQuery<AdminScSyncStatus[]>({
+		...api.admin.scSyncStatus.queryOptions({
 			staleTime: 30 * 1000,
 		}),
 	})
@@ -66,6 +127,45 @@ export function useUpdateAdminTicketStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listTickets.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getTicket.key() })
+		},
+	})
+}
+
+export function useAdminSalesLeadsQuery(input: AdminListSalesLeadsInput) {
+	return useQuery<AdminListSalesLeadsResult>({
+		...api.admin.listSalesLeads.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminSalesLeadQuery(id: number) {
+	return useQuery<AdminSalesLead>({
+		...api.admin.getSalesLead.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminSalesLeadStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateSalesLeadStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateSalesLeadStatus: (
+							input: AdminUpdateSalesLeadStatusInput
+						) => Promise<AdminSalesLead>
+					}
+				}
+			).admin.updateSalesLeadStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSalesLeads.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getSalesLead.key() })
 		},
 	})
 }
@@ -258,7 +358,7 @@ export function useCreateAdminDoconchainSubOrgMutation() {
 					admin: {
 						createDoconchainSubOrg: (
 							input: AdminDoconchainSubOrgCreateInput
-						) => Promise<AdminDoconchainSubOrg>
+						) => Promise<AdminDoconchainSubOrgCreateResult>
 					}
 				}
 			).admin.createDoconchainSubOrg(input),
@@ -266,6 +366,162 @@ export function useCreateAdminDoconchainSubOrgMutation() {
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: api.admin.listDoconchainSubOrgs.key() }),
 				queryClient.invalidateQueries({ queryKey: api.admin.doconchainParentOrg.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.admin.getDoconchainSubOrgCredentials.key(),
+				}),
+			])
+		},
+	})
+}
+
+export function useAdminDoconchainSubOrgCredentialsQuery(subOrganizationUuid: string | null) {
+	return useQuery<AdminDoconchainSubOrgCredentials>({
+		...api.admin.getDoconchainSubOrgCredentials.queryOptions({
+			input: { subOrganizationUuid: subOrganizationUuid ?? "" },
+			staleTime: 30 * 1000,
+			enabled: Boolean(subOrganizationUuid?.trim()),
+		}),
+	})
+}
+
+type AdminDoconchainTransferCreditsInput = {
+	subOrganizationUuid: string
+	credits: number
+}
+
+export function useTransferAdminDoconchainCreditsToSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainTransferCreditsInput) =>
+			(
+				orpcClient as {
+					admin: {
+						transferDoconchainCreditsToSubOrg: (
+							input: AdminDoconchainTransferCreditsInput
+						) => Promise<AdminDoconchainTransferCreditsResult>
+					}
+				}
+			).admin.transferDoconchainCreditsToSubOrg(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listDoconchainSubOrgs.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.doconchainParentOrg.key() }),
+			])
+		},
+	})
+}
+
+type AdminDoconchainSubOrgInviteEnsureInput = {
+	subOrganizationUuid: string
+	doconchainOrganizationId: string
+	name: string
+}
+
+export function useEnsureAdminDoconchainSubOrgInviteMutation() {
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainSubOrgInviteEnsureInput) =>
+			(
+				orpcClient as {
+					admin: {
+						ensureDoconchainSubOrgInvite: (
+							input: AdminDoconchainSubOrgInviteEnsureInput
+						) => Promise<AdminDoconchainSubOrgInvite>
+					}
+				}
+			).admin.ensureDoconchainSubOrgInvite(input),
+	})
+}
+
+type AdminDoconchainMoveMemberInput = {
+	email: string
+	organizationId: string
+	role?: string
+}
+
+export function useMoveAdminDoconchainOrgMemberMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainMoveMemberInput) =>
+			(
+				orpcClient as {
+					admin: {
+						moveDoconchainOrgMember: (
+							input: AdminDoconchainMoveMemberInput
+						) => Promise<unknown>
+					}
+				}
+			).admin.moveDoconchainOrgMember({
+				...input,
+				role: input.role ?? "Member",
+			}),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listDoconchainSubOrgMembers.key(),
+			})
+		},
+	})
+}
+
+export function useAdminDoconchainSubOrgMembersQuery(subOrganizationUuid: string | null) {
+	return useQuery({
+		...api.admin.listDoconchainSubOrgMembers.queryOptions({
+			input: { subOrganizationUuid: subOrganizationUuid ?? "" },
+			staleTime: 30 * 1000,
+			enabled: Boolean(subOrganizationUuid?.trim()),
+		}),
+	})
+}
+
+type AdminDoconchainDeleteSubOrgMemberInput = {
+	subOrganizationUuid: string
+	subOrgMemberId: string
+}
+
+export function useDeleteAdminDoconchainSubOrgMemberMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainDeleteSubOrgMemberInput) =>
+			(
+				orpcClient as {
+					admin: {
+						deleteDoconchainSubOrgMember: (
+							input: AdminDoconchainDeleteSubOrgMemberInput
+						) => Promise<{ ok: true }>
+					}
+				}
+			).admin.deleteDoconchainSubOrgMember(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listDoconchainSubOrgMembers.key(),
+			})
+		},
+	})
+}
+
+type AdminDoconchainDeleteSubOrgInput = {
+	subOrganizationUuid: string
+}
+
+export function useDeleteAdminDoconchainSubOrgMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminDoconchainDeleteSubOrgInput) =>
+			(
+				orpcClient as {
+					admin: {
+						deleteDoconchainSubOrg: (
+							input: AdminDoconchainDeleteSubOrgInput
+						) => Promise<{ ok: true; message: string | null }>
+					}
+				}
+			).admin.deleteDoconchainSubOrg(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listDoconchainSubOrgs.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.doconchainParentOrg.key() }),
+				queryClient.invalidateQueries({
+					queryKey: api.admin.getDoconchainSubOrgCredentials.key(),
+				}),
 			])
 		},
 	})

@@ -22,9 +22,10 @@ export function useMyEnpCommissionApplicationsQuery(options?: { enabled?: boolea
 	})
 }
 
-export function useEnpCommissionApplicationsReviewQueueQuery() {
+export function useEnpCommissionApplicationsReviewQueueQuery(options?: { enabled?: boolean }) {
 	return useQuery<EnpCommissionApplication[]>({
 		...api.enpCommissionApplication.listForReview.queryOptions({ staleTime: 30 * 1000 }),
+		enabled: options?.enabled ?? true,
 	})
 }
 
@@ -111,7 +112,13 @@ export function useScheduleEnpCommissionSummaryHearingMutation() {
 			(orpcClient as any).enpCommissionApplication.scheduleSummaryHearing(
 				input
 			) as Promise<EnpCommissionApplication>,
-		onSuccess: async () => {
+		onSuccess: async data => {
+			if (data?.id) {
+				queryClient.setQueryData(
+					api.enpCommissionApplication.get.key({ input: { id: data.id } }),
+					data
+				)
+			}
 			await queryClient.invalidateQueries()
 		},
 	})

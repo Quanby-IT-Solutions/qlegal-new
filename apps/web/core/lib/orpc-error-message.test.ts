@@ -29,4 +29,18 @@ describe("getOrpcMutationErrorMessage", () => {
 		expect(getOrpcMutationErrorMessage(null, "default")).toBe("default")
 		expect(getOrpcMutationErrorMessage({ code: 500 }, "default")).toBe("default")
 	})
+
+	it("prefers Nest error.message nested under OpenAPI malformed data.body", () => {
+		expect(
+			getOrpcMutationErrorMessage({
+				message: "Internal server error",
+				data: {
+					body: {
+						success: false,
+						error: { message: "Failed query: select from session_rooms" },
+					},
+				},
+			})
+		).toBe("Failed query: select from session_rooms")
+	})
 })

@@ -261,7 +261,13 @@ export function ClientAppointmentsCalendar({
 								: `${formatCount(monthSessionCount, "session")} on ${formatCount(monthDayCount, "day")} in ${format(month, "MMMM")}`}
 						</p>
 					</div>
-					<ClientAppointmentsLayoutToggle layout={layout} onChange={onLayoutChange} showCalendar />
+					<div className="hidden sm:block">
+						<ClientAppointmentsLayoutToggle
+							layout={layout}
+							onChange={onLayoutChange}
+							showCalendar
+						/>
+					</div>
 				</div>
 			</div>
 
