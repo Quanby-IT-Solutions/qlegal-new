@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminCreateChatbotKnowledgeItemInput,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
 	AdminDoconchainSubOrgType,
 	AdminIdentityAudit,
+	AdminListChatbotKnowledgeInput,
+	AdminListChatbotKnowledgeResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
@@ -15,9 +18,11 @@ import type {
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminTicket,
+	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
+	ChatbotKnowledgeItem,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
 	MaintenanceWindow,
@@ -603,6 +608,68 @@ export function useMarkPaymentPaidMutation() {
 			).admin.markPaymentPaid({ paymentIntentId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
+
+export function useAdminChatbotKnowledgeQuery(input: AdminListChatbotKnowledgeInput) {
+	return useQuery<AdminListChatbotKnowledgeResult>({
+		...api.admin.listChatbotKnowledge.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useCreateChatbotKnowledgeItemMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateChatbotKnowledgeItemInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createChatbotKnowledgeItem: (
+							input: AdminCreateChatbotKnowledgeItemInput
+						) => Promise<ChatbotKnowledgeItem>
+					}
+				}
+			).admin.createChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useUpdateChatbotKnowledgeItemMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateChatbotKnowledgeItemInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateChatbotKnowledgeItem: (
+							input: AdminUpdateChatbotKnowledgeItemInput
+						) => Promise<ChatbotKnowledgeItem>
+					}
+				}
+			).admin.updateChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useDeleteChatbotKnowledgeItemMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: number }) =>
+			(
+				orpcClient as {
+					admin: { deleteChatbotKnowledgeItem: (input: { id: number }) => Promise<{ ok: true }> }
+				}
+			).admin.deleteChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
 		},
 	})
 }
