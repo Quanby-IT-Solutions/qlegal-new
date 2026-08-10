@@ -165,7 +165,7 @@ export async function ensureMeetingDocumentPdf(file: File): Promise<File> {
 	try {
 		if (isPdfFile(file)) {
 			if (file.type !== "application/pdf") {
-				return new File([file], stemFromFileName(file.name) + ".pdf", {
+				return new File([file], `${stemFromFileName(file.name)}.pdf`, {
 					type: "application/pdf",
 					lastModified: file.lastModified,
 				})

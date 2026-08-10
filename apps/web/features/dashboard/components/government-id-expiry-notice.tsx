@@ -151,10 +151,11 @@ export function GovernmentIdExpiryNotice({
 	const [blockedOpen, setBlockedOpen] = React.useState(false)
 	const wasBlockedRef = React.useRef<boolean | null>(null)
 
+	const profileId = profile?.id
 	const dismissBlockedDialog = React.useCallback(() => {
 		setBlockedOpen(false)
-		if (profile?.id) writeBlockedDialogDismissed(profile.id, true)
-	}, [profile?.id])
+		if (profileId) writeBlockedDialogDismissed(profileId, true)
+	}, [profileId])
 
 	const handleBlockedOpenChange = React.useCallback(
 		(open: boolean) => {

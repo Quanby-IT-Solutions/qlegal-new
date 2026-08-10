@@ -82,7 +82,7 @@ export function Problem() {
 										className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 										style={{ textDecorationLine: "underline" }}
 									>
-										Let's Get Started
+										Let&apos;s Get Started
 									</Link>
 								) : null}
 								{pillar.cta === "enterprise" ? (
