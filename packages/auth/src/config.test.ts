@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { resolveOAuthCookieCleanupTargets } from "./config.js"
+import { assertProductionOAuthConfig, resolveOAuthCookieCleanupTargets } from "./config.js"
 
 describe("resolveOAuthCookieCleanupTargets", () => {
 	it("expires OAuth state cookies across auth paths and configured parent domains", () => {
@@ -33,5 +33,43 @@ describe("resolveOAuthCookieCleanupTargets", () => {
 			domain: ".localhost",
 			path: "/",
 		})
+	})
+})
+
+describe("assertProductionOAuthConfig", () => {
+	it("requires an HTTPS Better Auth URL when Google OAuth is enabled in production", () => {
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: "production",
+				betterAuthUrl: undefined,
+				googleOAuthEnabled: true,
+			})
+		).toThrow("BETTER_AUTH_URL is required")
+
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: "production",
+				betterAuthUrl: "http://stg-qlegal.quanbyai.com",
+				googleOAuthEnabled: true,
+			})
+		).toThrow("BETTER_AUTH_URL must use https://")
+	})
+
+	it("allows development and production without Google OAuth credentials", () => {
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: "development",
+				betterAuthUrl: undefined,
+				googleOAuthEnabled: true,
+			})
+		).not.toThrow()
+
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: "production",
+				betterAuthUrl: undefined,
+				googleOAuthEnabled: false,
+			})
+		).not.toThrow()
 	})
 })
