@@ -41,8 +41,29 @@ function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 const STOP_WORDS = new Set([
-	"a", "an", "the", "is", "are", "do", "does", "can", "i", "to", "for", "of", "in", "on",
-	"what", "who", "how", "my", "your", "it", "be", "and", "or",
+	"a",
+	"an",
+	"the",
+	"is",
+	"are",
+	"do",
+	"does",
+	"can",
+	"i",
+	"to",
+	"for",
+	"of",
+	"in",
+	"on",
+	"what",
+	"who",
+	"how",
+	"my",
+	"your",
+	"it",
+	"be",
+	"and",
+	"or",
 ])
 
 function keywordsOf(text: string): Set<string> {
@@ -85,14 +106,30 @@ export class ChatbotKnowledgeIndexService implements OnModuleInit {
 	constructor(private readonly openai: ChatbotOpenAiClient) {}
 
 	async onModuleInit(): Promise<void> {
-		if (!this.openai.isConfigured()) {
-			this.logger.warn("CHATBOT_OPENAI_API_KEY unset — chatbot knowledge index disabled")
-			return
-		}
+		// Quick-answer matching needs zero OpenAI calls, so it must load regardless of
+		// whether embeddings are configured — otherwise FAQ shortcuts silently break
+		// whenever CHATBOT_OPENAI_API_KEY is unset (a regression from the old static-file
+		// system). Only the embedding loop below (retrieval `chunk` items) needs OpenAI.
+		let items: KnowledgeItem[]
 		try {
 			const rows = await db.select().from(chatbotKnowledgeItems)
-			const items = rows.map(row => this.toItem(row))
+			items = rows.map(row => this.toItem(row))
 			this.quickAnswers = items.filter(item => item.kind === "quick_answer")
+		} catch (error) {
+			this.logger.error(
+				`Failed to load chatbot knowledge items: ${error instanceof Error ? error.message : String(error)}`
+			)
+			return
+		}
+
+		if (!this.openai.isConfigured()) {
+			this.logger.warn(
+				`CHATBOT_OPENAI_API_KEY unset — retrieval disabled, ${this.quickAnswers.length} quick answers still loaded`
+			)
+			return
+		}
+
+		try {
 			const chunkItems = items.filter(item => item.kind === "chunk")
 			this.vectors = await Promise.all(
 				chunkItems.map(async item => ({
@@ -117,7 +154,10 @@ export class ChatbotKnowledgeIndexService implements OnModuleInit {
 
 	retrieve(queryEmbedding: number[], topK: number): RetrievedChunk[] {
 		return this.vectors
-			.map(({ item, embedding }) => ({ chunk: item, score: cosineSimilarity(queryEmbedding, embedding) }))
+			.map(({ item, embedding }) => ({
+				chunk: item,
+				score: cosineSimilarity(queryEmbedding, embedding),
+			}))
 			.sort((a, b) => b.score - a.score)
 			.slice(0, topK)
 	}
@@ -136,7 +176,11 @@ export class ChatbotKnowledgeIndexService implements OnModuleInit {
 
 	/** Re-embeds (chunk) or re-indexes (quick_answer) a single item after an admin create/update. */
 	async reembedItem(id: number): Promise<void> {
-		const [row] = await db.select().from(chatbotKnowledgeItems).where(eq(chatbotKnowledgeItems.id, id)).limit(1)
+		const [row] = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, id))
+			.limit(1)
 		if (!row) return
 		const item = this.toItem(row)
 		this.removeItem(id)

@@ -4,6 +4,17 @@ import * as React from "react"
 
 import type { ChatbotKnowledgeItem } from "@repo/contracts"
 
+import {
+	AlertDialog,
+	AlertDialogAction,
+	AlertDialogCancel,
+	AlertDialogContent,
+	AlertDialogDescription,
+	AlertDialogFooter,
+	AlertDialogHeader,
+	AlertDialogTitle,
+	AlertDialogTrigger,
+} from "@/core/components/ui/alert-dialog"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -159,15 +170,39 @@ export function AdminChatbotFaqsContent() {
 											>
 												Edit
 											</Button>
-											<Button
-												type="button"
-												variant="destructive"
-												size="sm"
-												disabled={deleteMutation.isPending}
-												onClick={() => deleteMutation.mutate({ id: item.id })}
-											>
-												Delete
-											</Button>
+											<AlertDialog>
+												<AlertDialogTrigger
+													render={
+														<Button
+															type="button"
+															variant="destructive"
+															size="sm"
+															disabled={deleteMutation.isPending}
+														>
+															Delete
+														</Button>
+													}
+												/>
+												<AlertDialogContent>
+													<AlertDialogHeader>
+														<AlertDialogTitle>Delete this knowledge item?</AlertDialogTitle>
+														<AlertDialogDescription>
+															<strong>{item.heading}</strong> will be permanently removed from the
+															chatbot&apos;s knowledge base. This can&apos;t be undone.
+														</AlertDialogDescription>
+													</AlertDialogHeader>
+													<AlertDialogFooter>
+														<AlertDialogCancel>Cancel</AlertDialogCancel>
+														<AlertDialogAction
+															className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+															disabled={deleteMutation.isPending}
+															onClick={() => deleteMutation.mutate({ id: item.id })}
+														>
+															{deleteMutation.isPending ? "Deleting…" : "Delete"}
+														</AlertDialogAction>
+													</AlertDialogFooter>
+												</AlertDialogContent>
+											</AlertDialog>
 										</TableCell>
 									</TableRow>
 								))}

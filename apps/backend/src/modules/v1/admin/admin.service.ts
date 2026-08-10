@@ -1507,7 +1507,9 @@ export class AdminService {
 		return { totals, reasonBreakdown, trend, recent }
 	}
 
-	private toChatbotKnowledgeItem(row: typeof chatbotKnowledgeItems.$inferSelect): ChatbotKnowledgeItem {
+	private toChatbotKnowledgeItem(
+		row: typeof chatbotKnowledgeItems.$inferSelect
+	): ChatbotKnowledgeItem {
 		return {
 			id: row.id,
 			section: row.section,
@@ -1533,7 +1535,12 @@ export class AdminService {
 		const q = input.q?.trim()
 		if (q) {
 			const like = `%${q}%`
-			filters.push(or(ilike(chatbotKnowledgeItems.heading, like), ilike(chatbotKnowledgeItems.answerText, like))!)
+			filters.push(
+				or(
+					ilike(chatbotKnowledgeItems.heading, like),
+					ilike(chatbotKnowledgeItems.answerText, like)
+				)!
+			)
 		}
 
 		const where = filters.length > 0 ? and(...filters) : undefined
@@ -1553,7 +1560,10 @@ export class AdminService {
 		}
 	}
 
-	async createChatbotKnowledgeItem(input: AdminCreateChatbotKnowledgeItemInput, actorUserId: string) {
+	async createChatbotKnowledgeItem(
+		input: AdminCreateChatbotKnowledgeItemInput,
+		actorUserId: string
+	) {
 		const [row] = await db
 			.insert(chatbotKnowledgeItems)
 			.values({
@@ -1569,10 +1579,20 @@ export class AdminService {
 			.returning()
 
 		await this.chatbotKnowledgeIndex.reembedItem(row!.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_knowledge_created",
+			"chatbot_knowledge_items",
+			String(row!.id),
+			{ section: row!.section, kind: row!.kind, heading: row!.heading }
+		)
 		return this.toChatbotKnowledgeItem(row!)
 	}
 
-	async updateChatbotKnowledgeItem(input: AdminUpdateChatbotKnowledgeItemInput, actorUserId: string) {
+	async updateChatbotKnowledgeItem(
+		input: AdminUpdateChatbotKnowledgeItemInput,
+		actorUserId: string
+	) {
 		const [existing] = await db
 			.select()
 			.from(chatbotKnowledgeItems)
@@ -1597,10 +1617,20 @@ export class AdminService {
 			.returning()
 
 		await this.chatbotKnowledgeIndex.reembedItem(input.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_knowledge_updated",
+			"chatbot_knowledge_items",
+			String(input.id),
+			{
+				section: { from: existing.section, to: updated!.section },
+				answerText: { from: existing.answerText, to: updated!.answerText },
+			}
+		)
 		return this.toChatbotKnowledgeItem(updated!)
 	}
 
-	async deleteChatbotKnowledgeItem(id: number): Promise<void> {
+	async deleteChatbotKnowledgeItem(id: number, actorUserId: string): Promise<void> {
 		const [existing] = await db
 			.select({ id: chatbotKnowledgeItems.id })
 			.from(chatbotKnowledgeItems)
@@ -1611,6 +1641,13 @@ export class AdminService {
 		}
 		await db.delete(chatbotKnowledgeItems).where(eq(chatbotKnowledgeItems.id, id))
 		this.chatbotKnowledgeIndex.removeItem(id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_knowledge_deleted",
+			"chatbot_knowledge_items",
+			String(id),
+			{}
+		)
 	}
 
 	async listChatbotConversations(input: AdminListChatbotConversationsInput) {
@@ -1678,7 +1715,12 @@ export class AdminService {
 		}
 	}
 
-	private toChatbotOcrUpload(row: typeof chatbotOcrUploads.$inferSelect): ChatbotOcrUpload {
+	private toChatbotOcrUpload(
+		row: Pick<
+			typeof chatbotOcrUploads.$inferSelect,
+			"id" | "extractedText" | "status" | "createdAt"
+		>
+	): ChatbotOcrUpload {
 		return {
 			id: row.id,
 			extractedText: row.extractedText,
@@ -1688,7 +1730,24 @@ export class AdminService {
 	}
 
 	async extractChatbotOcrText(input: AdminChatbotOcrExtractInput): Promise<ChatbotOcrUpload> {
-		const extractedText = await this.chatbotOpenai.extractTextFromImage(input.imageBase64, input.mimeType)
+		if (!this.chatbotOpenai.isConfigured()) {
+			throw new BadRequestException(
+				"OCR extraction is unavailable — CHATBOT_OPENAI_API_KEY is not configured."
+			)
+		}
+
+		let extractedText: string
+		try {
+			extractedText = await this.chatbotOpenai.extractTextFromImage(
+				input.imageBase64,
+				input.mimeType
+			)
+		} catch (error) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Could not extract text from image: ${error instanceof Error ? error.message : String(error)}`,
+			})
+		}
+
 		const [row] = await db
 			.insert(chatbotOcrUploads)
 			.values({
@@ -1702,8 +1761,16 @@ export class AdminService {
 	}
 
 	async listPendingChatbotOcrUploads(): Promise<ChatbotOcrUpload[]> {
+		// Explicit columns only — must NOT select imageData/mimeType here. This query is
+		// polled by the admin review UI and must not pull multi-MB image blobs out of
+		// Postgres on every request; toChatbotOcrUpload never reads those fields anyway.
 		const rows = await db
-			.select()
+			.select({
+				id: chatbotOcrUploads.id,
+				extractedText: chatbotOcrUploads.extractedText,
+				status: chatbotOcrUploads.status,
+				createdAt: chatbotOcrUploads.createdAt,
+			})
 			.from(chatbotOcrUploads)
 			.where(eq(chatbotOcrUploads.status, "pending"))
 			.orderBy(desc(chatbotOcrUploads.createdAt))
@@ -1723,37 +1790,70 @@ export class AdminService {
 			throw new BadRequestException(`OCR upload ${input.id} is already ${upload.status}`)
 		}
 
-		const [knowledgeItem] = await db
-			.insert(chatbotKnowledgeItems)
-			.values({
-				section: input.section,
-				kind: input.kind,
-				heading: input.heading,
-				question: input.question,
-				answerText: input.editedText,
-				source: "ocr",
-				createdBy: actorUserId,
-				updatedBy: actorUserId,
-			})
-			.returning()
+		// Transactional: if the upload-status update fails after the knowledge item
+		// insert, a retry would re-pass the pending-status guard above and create a
+		// duplicate knowledge item.
+		const knowledgeItem = await db.transaction(async tx => {
+			const [inserted] = await tx
+				.insert(chatbotKnowledgeItems)
+				.values({
+					section: input.section,
+					kind: input.kind,
+					heading: input.heading,
+					question: input.question,
+					answerText: input.editedText,
+					source: "ocr",
+					createdBy: actorUserId,
+					updatedBy: actorUserId,
+				})
+				.returning()
 
-		await db
-			.update(chatbotOcrUploads)
-			.set({ status: "approved", reviewedBy: actorUserId, knowledgeItemId: knowledgeItem!.id })
-			.where(eq(chatbotOcrUploads.id, input.id))
+			await tx
+				.update(chatbotOcrUploads)
+				.set({
+					status: "approved",
+					reviewedBy: actorUserId,
+					knowledgeItemId: inserted!.id,
+					// Source image no longer needed once review is done — only the
+					// extracted text and the new knowledge item persist.
+					imageData: null,
+				})
+				.where(eq(chatbotOcrUploads.id, input.id))
 
-		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem!.id)
-		return this.toChatbotKnowledgeItem(knowledgeItem!)
+			return inserted!
+		})
+
+		// In-memory index update — not a DB write, so it stays outside the transaction.
+		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_ocr_approved",
+			"chatbot_ocr_uploads",
+			String(input.id),
+			{ knowledgeItemId: knowledgeItem.id, section: knowledgeItem.section }
+		)
+		return this.toChatbotKnowledgeItem(knowledgeItem)
 	}
 
 	async discardChatbotOcrUpload(id: number, actorUserId: string): Promise<void> {
-		const [upload] = await db.select({ id: chatbotOcrUploads.id }).from(chatbotOcrUploads).where(eq(chatbotOcrUploads.id, id)).limit(1)
+		const [upload] = await db
+			.select({ id: chatbotOcrUploads.id })
+			.from(chatbotOcrUploads)
+			.where(eq(chatbotOcrUploads.id, id))
+			.limit(1)
 		if (!upload) {
 			throw new NotFoundException(`OCR upload ${id} not found`)
 		}
 		await db
 			.update(chatbotOcrUploads)
-			.set({ status: "discarded", reviewedBy: actorUserId })
+			.set({ status: "discarded", reviewedBy: actorUserId, imageData: null })
 			.where(eq(chatbotOcrUploads.id, id))
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_ocr_discarded",
+			"chatbot_ocr_uploads",
+			String(id),
+			{}
+		)
 	}
 }

@@ -5,13 +5,13 @@ import type { ChatSiteBotInput, ChatSiteBotResult } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
+import { ChatbotLoggingService } from "./chatbot-logging.service"
 import {
 	buildChatbotSystemPrompt,
 	CHATBOT_OUT_OF_SCOPE_REPLY,
 	CHATBOT_UNAVAILABLE_REPLY,
 } from "./guardrails"
 import { ChatbotKnowledgeIndexService } from "./knowledge-index.service"
-import { ChatbotLoggingService } from "./chatbot-logging.service"
 import { ChatbotOpenAiClient } from "./openai.client"
 import { ChatbotRateLimitService } from "./rate-limit.service"
 
@@ -29,6 +29,10 @@ export class ChatbotService {
 	) {}
 
 	async chat(clientIp: string, input: ChatSiteBotInput): Promise<ChatSiteBotResult> {
+		// Every path — including quick answers, which now write conversation/message
+		// rows to the DB — must be rate-limited. This must run before any DB writes.
+		await this.rateLimit.check(clientIp, input.sessionId)
+
 		const message = input.message.trim().slice(0, env.CHATBOT_MAX_MESSAGE_LENGTH)
 
 		const quickAnswer = this.knowledgeIndex.matchQuickAnswer(message)
@@ -47,8 +51,6 @@ export class ChatbotService {
 		if (!this.openai.isConfigured() || !this.knowledgeIndex.isReady()) {
 			return { reply: CHATBOT_UNAVAILABLE_REPLY, section: null }
 		}
-
-		await this.rateLimit.check(clientIp, input.sessionId)
 
 		let queryEmbedding: number[]
 		try {

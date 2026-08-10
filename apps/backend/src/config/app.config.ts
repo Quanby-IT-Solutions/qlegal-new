@@ -19,6 +19,10 @@ function configureBodyParser(app: INestApplication): void {
 			// `application/webhook+json`) are parsed and their raw bytes captured for
 			// signature verification. Default express.json only matches `application/json`.
 			type: ["application/json", "application/*+json"],
+			// Default express.json limit is 100kb, which rejects any real base64-encoded
+			// image (e.g. chatbot OCR uploads, up to ~8,000,000 chars per the contract)
+			// with a raw PayloadTooLargeError before Zod/the handler ever runs.
+			limit: "12mb",
 			verify: (req: Request, _res, buf: Buffer) => {
 				req.rawBody = buf
 			},

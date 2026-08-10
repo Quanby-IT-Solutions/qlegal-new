@@ -234,17 +234,13 @@ export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", t =>
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
-export const chatbotConversations = createTable(
-	"chatbot_conversations",
-	t => ({
-		id: t.serial("id").primaryKey(),
-		sessionId: t.text("session_id").notNull().unique(),
-		ip: t.text("ip").notNull(),
-		startedAt: t.timestamp("started_at").notNull().defaultNow(),
-		lastMessageAt: t.timestamp("last_message_at").notNull().defaultNow(),
-	}),
-	t => [uniqueIndex("chatbot_conversations_session_id_uidx").on(t.sessionId)]
-)
+export const chatbotConversations = createTable("chatbot_conversations", t => ({
+	id: t.serial("id").primaryKey(),
+	sessionId: t.text("session_id").notNull().unique(),
+	ip: t.text("ip").notNull(),
+	startedAt: t.timestamp("started_at").notNull().defaultNow(),
+	lastMessageAt: t.timestamp("last_message_at").notNull().defaultNow(),
+}))
 
 export const chatbotMessages = createTable(
 	"chatbot_messages",
@@ -265,11 +261,19 @@ export const chatbotMessages = createTable(
 
 export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
 	id: t.serial("id").primaryKey(),
-	/** Base64-encoded source image. Never written to disk/S3 — this is a low-volume admin tool. */
-	imageData: t.text("image_data").notNull(),
+	/**
+	 * Base64-encoded source image. Never written to disk/S3 — this is a low-volume admin tool.
+	 * Cleared (set to null) once the upload is approved or discarded; only extracted text and
+	 * the eventual knowledge item need to persist long-term.
+	 */
+	imageData: t.text("image_data"),
 	mimeType: t.text("mime_type").notNull(),
 	extractedText: t.text("extracted_text"),
-	status: t.text("status").notNull().default("pending").$type<"pending" | "approved" | "discarded">(),
+	status: t
+		.text("status")
+		.notNull()
+		.default("pending")
+		.$type<"pending" | "approved" | "discarded">(),
 	reviewedBy: t.text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
 	knowledgeItemId: t.integer("knowledge_item_id").references(() => chatbotKnowledgeItems.id, {
 		onDelete: "set null",

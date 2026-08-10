@@ -410,9 +410,11 @@ export class AdminController {
 	}
 
 	@Implement(v1.admin.deleteChatbotKnowledgeItem)
-	async deleteChatbotKnowledgeItem() {
+	async deleteChatbotKnowledgeItem(@Session() session: UserSession) {
 		return implement(v1.admin.deleteChatbotKnowledgeItem).handler(async ({ input }) => {
-			await this.service.deleteChatbotKnowledgeItem(input.id)
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			await this.service.deleteChatbotKnowledgeItem(input.id, actorId)
 			return { ok: true as const }
 		})
 	}
