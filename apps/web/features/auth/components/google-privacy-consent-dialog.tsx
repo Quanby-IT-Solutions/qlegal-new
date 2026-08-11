@@ -20,6 +20,13 @@ import {
 	AlertDialogTitle,
 } from "@/core/components/ui/alert-dialog"
 import { Checkbox } from "@/core/components/ui/checkbox"
+import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import {
+	isValidPhilippinePhoneInput,
+	normalizePhilippineMobile,
+	sanitizePhoneInput,
+} from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { LegalPolicyDocumentSheet } from "@/features/legal/components/legal-policy-document-sheet"
 import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
@@ -32,7 +39,8 @@ interface GooglePrivacyConsentDialogProps {
 	onOpenChange: (open: boolean) => void
 	consented: boolean
 	onConsentChange: (next: boolean) => void
-	onConfirm: () => void
+	/** Called when the user confirms; includes normalized phone when required. */
+	onConfirm: (data: { phone?: string }) => void
 	isPending?: boolean
 	/** Sign-in vs sign-up copy; defaults to register wording. */
 	mode?: "login" | "register"
@@ -97,21 +105,34 @@ export function GooglePrivacyConsentDialog({
 	mode = "register",
 }: GooglePrivacyConsentDialogProps) {
 	const consentId = "google-privacy-consent-checkbox"
+	const phoneId = "google-privacy-consent-phone"
+	const requirePhone = mode === "register"
 	const [openedTerms, setOpenedTerms] = React.useState(false)
 	const [openedPrivacy, setOpenedPrivacy] = React.useState(false)
+	const [phone, setPhone] = React.useState("")
+	const [phoneTouched, setPhoneTouched] = React.useState(false)
 
 	React.useEffect(() => {
 		if (!open) return
 		setOpenedTerms(false)
 		setOpenedPrivacy(false)
+		setPhone("")
+		setPhoneTouched(false)
 		onConsentChange(false)
 	}, [open, onConsentChange])
 
 	const hasOpenedRequired = openedTerms && openedPrivacy
+	const phoneValid = !requirePhone || isValidPhilippinePhoneInput(phone)
+	const phoneError =
+		requirePhone && phoneTouched && !phoneValid
+			? "Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX or +639XXXXXXXXX)"
+			: null
+	const canContinue = consented && phoneValid && !isPending
+
 	const description =
 		mode === "login"
 			? "To sign in with Google, open both references below first, then confirm consent."
-			: "To register with Google, open both references below first, then confirm consent."
+			: "To register with Google, enter your Philippine contact number, open both references below, then confirm consent."
 
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -139,6 +160,37 @@ export function GooglePrivacyConsentDialog({
 						</div>
 					</div>
 				</AlertDialogHeader>
+
+				{requirePhone ? (
+					<div className="space-y-2">
+						<Label htmlFor={phoneId} className="text-sm font-medium">
+							Contact number
+						</Label>
+						<Input
+							id={phoneId}
+							type="tel"
+							inputMode="tel"
+							autoComplete="tel"
+							placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+							value={phone}
+							disabled={isPending}
+							aria-invalid={phoneError ? true : undefined}
+							aria-describedby={phoneError ? `${phoneId}-error` : undefined}
+							onBlur={() => setPhoneTouched(true)}
+							onChange={e => setPhone(sanitizePhoneInput(e.target.value))}
+							className="h-10"
+						/>
+						{phoneError ? (
+							<p id={`${phoneId}-error`} className="text-destructive text-xs">
+								{phoneError}
+							</p>
+						) : (
+							<p className="text-muted-foreground text-xs dark:text-white/50">
+								Philippine mobile only. We save this on your profile after Google sign-up.
+							</p>
+						)}
+					</div>
+				) : null}
 
 				<div className="space-y-2">
 					<p className="text-muted-foreground text-[11px] font-medium tracking-wide uppercase dark:text-white/50">
@@ -211,11 +263,19 @@ export function GooglePrivacyConsentDialog({
 				<AlertDialogFooter className="sm:justify-between">
 					<AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
 					<AlertDialogAction
-						disabled={isPending || !consented}
+						disabled={!canContinue}
 						className="gap-2 dark:bg-violet-500 dark:text-white dark:hover:bg-violet-400"
 						onClick={e => {
 							e.preventDefault()
-							onConfirm()
+							if (!canContinue) return
+							if (requirePhone) {
+								setPhoneTouched(true)
+								const normalized = normalizePhilippineMobile(phone)
+								if (!normalized) return
+								onConfirm({ phone: normalized })
+								return
+							}
+							onConfirm({})
 						}}
 					>
 						<span className="size-4 shrink-0 [&_svg]:size-full">

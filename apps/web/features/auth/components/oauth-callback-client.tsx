@@ -8,6 +8,7 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
+import { takeOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
 
 interface OAuthCallbackMfaClient {
 	emailMfa: {
@@ -15,6 +16,8 @@ interface OAuthCallbackMfaClient {
 	}
 	authProfile: {
 		acceptTerms: () => Promise<{ acceptedAt: string }>
+		ensureClientProfile: () => Promise<unknown>
+		update: (input: { phone: string }) => Promise<unknown>
 	}
 }
 
@@ -34,19 +37,32 @@ export function OAuthCallbackClient() {
 		void (async () => {
 			clearPendingOAuthRole()
 
+			const profileClient = orpcClient as unknown as OAuthCallbackMfaClient
+
 			// If the user explicitly consented to terms before the OAuth redirect,
 			// persist acceptance to the DB now so the dashboard modal is skipped.
 			try {
 				if (sessionStorage.getItem("ql-terms-consented") === "1") {
 					sessionStorage.removeItem("ql-terms-consented")
-					await (orpcClient as unknown as OAuthCallbackMfaClient).authProfile.acceptTerms()
+					await profileClient.authProfile.acceptTerms()
 				}
 			} catch (error) {
 				console.error("[OAuth] acceptTerms after consent flag failed", error)
 			}
 
+			// Persist PH contact number captured on Google sign-up consent.
 			try {
-				await (orpcClient as unknown as OAuthCallbackMfaClient).emailMfa.requestOtp()
+				const phone = takeOAuthSignupPhone()
+				if (phone) {
+					await profileClient.authProfile.ensureClientProfile()
+					await profileClient.authProfile.update({ phone })
+				}
+			} catch (error) {
+				console.error("[OAuth] phone save after Google sign-up failed", error)
+			}
+
+			try {
+				await profileClient.emailMfa.requestOtp()
 			} catch (error) {
 				console.error("[OAuth] MFA OTP request failed after Google sign-in", error)
 			}

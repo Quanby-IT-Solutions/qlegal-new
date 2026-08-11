@@ -133,9 +133,24 @@ export function parseDoconchainProjectDetailsBody(
 	}
 }
 
+/** Normalize DocOnChain project/workflow status for comparisons. */
+export function normalizeDoconchainProjectStatus(status: string | null | undefined): string {
+	return (status ?? "").trim().toUpperCase().replace(/\s+/g, "_")
+}
+
+/**
+ * True while DocOnChain still treats the project as an unsent draft.
+ * `/link/generate` then returns: "Project is not yet available for signing."
+ * Matches legacy quanby DRAFT/CREATED/empty gating before minting sign links.
+ */
+export function isDoconchainProjectStillDraft(status: string | null | undefined): boolean {
+	const s = normalizeDoconchainProjectStatus(status)
+	return !s || s === "DRAFT" || s === "CREATED" || s === "NEW" || s === "EDITING"
+}
+
 /** Match legacy populate rules: COMPLETED status, completed_at, or all signers have signed_at (staging). */
 export function isDoconchainProjectCompleted(details: DoconchainProjectDetailsSnapshot): boolean {
-	const status = (details.projectStatus ?? "").trim().toUpperCase().replace(/\s+/g, "_")
+	const status = normalizeDoconchainProjectStatus(details.projectStatus)
 	if (status === "COMPLETED" || status === "COMPLETE") return true
 	if (details.completedAt) return true
 	if (details.signers.length > 0 && details.signers.every(s => s.signedAt !== null)) return true

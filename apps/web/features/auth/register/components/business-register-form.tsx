@@ -26,6 +26,7 @@ import { PasswordInput } from "@/features/auth/components/password-input"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
+import { saveOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
@@ -104,24 +105,27 @@ export function BusinessRegisterForm() {
 	}, [])
 
 	const handleGoogleClick = React.useCallback(() => {
-		if (googleConsented || hasConsented) {
-			void startGoogleSignUp()
-			return
-		}
+		// Always collect consent + PH contact number before Google OAuth.
 		setGoogleConsentDialogOpen(true)
-	}, [googleConsented, hasConsented, startGoogleSignUp])
+	}, [])
 
-	const handleConfirmGoogleConsent = React.useCallback(() => {
-		setGoogleConsented(true)
-		setHasConsented(true)
-		setGoogleConsentDialogOpen(false)
-		try {
-			sessionStorage.setItem("ql-terms-consented", "1")
-		} catch {
-			/* ignore */
-		}
-		void startGoogleSignUp()
-	}, [startGoogleSignUp])
+	const handleConfirmGoogleConsent = React.useCallback(
+		(data: { phone?: string }) => {
+			setGoogleConsented(true)
+			setHasConsented(true)
+			setGoogleConsentDialogOpen(false)
+			try {
+				sessionStorage.setItem("ql-terms-consented", "1")
+			} catch {
+				/* ignore */
+			}
+			if (data.phone) {
+				saveOAuthSignupPhone(data.phone)
+			}
+			void startGoogleSignUp()
+		},
+		[startGoogleSignUp]
+	)
 
 	const busy = isPending || googlePending
 
@@ -526,6 +530,7 @@ export function BusinessRegisterForm() {
 				onConsentChange={setGoogleConsented}
 				onConfirm={handleConfirmGoogleConsent}
 				isPending={googlePending}
+				mode="register"
 			/>
 		</div>
 	)

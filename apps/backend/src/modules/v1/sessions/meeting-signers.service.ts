@@ -46,7 +46,10 @@ import {
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import {
+	assertDoconchainProjectReadyForSigning,
+	generateDoconchainSignLink,
+} from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -1876,6 +1879,22 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Could not register signers in DocOnChain: ${msg.slice(0, 240)}`,
 			})
+		}
+
+		const enp = await this.loadEnpRow(apt.enpUserId)
+		if (!enp?.email?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "ENP profile email is required for DocOnChain signing",
+			})
+		}
+		try {
+			await assertDoconchainProjectReadyForSigning(this.dc, {
+				ownerEmail: enp.email,
+				projectUuid,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 280) })
 		}
 
 		const now = new Date()

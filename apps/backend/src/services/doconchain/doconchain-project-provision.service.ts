@@ -21,9 +21,11 @@ import {
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
+import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"
+import { DOCONCHAIN_UPLOAD_FILENAME } from "./doconchain-multipart"
 
 export type DoconchainProjectCreateResult = {
 	uuid: string
@@ -31,11 +33,6 @@ export type DoconchainProjectCreateResult = {
 }
 
 export { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
-
-function pdfFilenameForDoconchain(name: string): string {
-	const base = name.trim() || "document"
-	return base.toLowerCase().endsWith(".pdf") ? base : `${base}.pdf`
-}
 
 async function readableToBuffer(stream: Readable): Promise<Buffer> {
 	const chunks: Buffer[] = []
@@ -113,7 +110,7 @@ export class DoconchainProjectProvisionService {
 		documentPassword?: string
 	}): Promise<DoconchainProjectCreateResult> {
 		const [fileRow] = await db
-			.select({ mime: fileObjects.mime })
+			.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
 			.from(fileObjects)
 			.where(eq(fileObjects.id, args.fileObjectId))
 			.limit(1)
@@ -156,6 +153,7 @@ export class DoconchainProjectProvisionService {
 			args.subOrgIds
 		)
 		const pdf = await readableToBuffer(stream)
+		assertDoconchainUploadablePdf(pdf, { expectedSizeBytes: fileRow?.sizeBytes })
 		const docStamp = buildDoconchainStampJsonFromEnpRow(enp, {
 			sessionMode: args.sessionMode,
 			layout: args.stampLayout ?? "presigned",
@@ -184,7 +182,8 @@ export class DoconchainProjectProvisionService {
 			const { uuid } = await this.dc.createProjectFromPdf({
 				token,
 				pdf,
-				filename: pdfFilenameForDoconchain(args.documentName),
+				// Adapter forces DOCONCHAIN_UPLOAD_FILENAME; title is never used in multipart.
+				filename: DOCONCHAIN_UPLOAD_FILENAME,
 				documentStampJson: docStamp,
 				creatorAsViewer: args.creatorAsViewer ?? false,
 				userListEditable: false,

@@ -16,14 +16,15 @@ describe("sanitizePhoneInput", () => {
 })
 
 describe("isValidPhoneInput", () => {
-	it("allows empty and valid numbers", () => {
+	it("allows empty and Philippine mobiles", () => {
 		expect(isValidPhoneInput("")).toBe(true)
 		expect(isValidPhoneInput("+63 917 123 4567")).toBe(true)
 		expect(isValidPhoneInput("09171234567")).toBe(true)
 	})
 
-	it("rejects invalid values", () => {
+	it("rejects invalid and non-PH values", () => {
 		expect(isValidPhoneInput("123")).toBe(false)
 		expect(isValidPhoneInput("hello")).toBe(false)
+		expect(isValidPhoneInput("+14155552671")).toBe(false)
 	})
 })

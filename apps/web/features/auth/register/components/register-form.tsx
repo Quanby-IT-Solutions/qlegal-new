@@ -17,6 +17,7 @@ import {
 } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
@@ -33,6 +34,7 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 			email: "",
 			password: "",
 			name: "",
+			phone: "",
 		},
 		validators: {
 			onSubmit: RegisterSchema,
@@ -108,6 +110,33 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 												aria-invalid={isInvalid}
 												placeholder="m@example.com"
 												autoComplete="email"
+												required
+												disabled={isPending}
+											/>
+											{isInvalid && <FieldError errors={field.state.meta.errors} />}
+										</Field>
+									)
+								}}
+							/>
+
+							<form.Field
+								name="phone"
+								children={field => {
+									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+									return (
+										<Field data-invalid={isInvalid}>
+											<FieldLabel htmlFor={field.name}>Contact number</FieldLabel>
+											<Input
+												id={field.name}
+												name={field.name}
+												type="tel"
+												inputMode="tel"
+												value={field.state.value || ""}
+												onBlur={field.handleBlur}
+												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+												aria-invalid={isInvalid}
+												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
+												autoComplete="tel"
 												required
 												disabled={isPending}
 											/>

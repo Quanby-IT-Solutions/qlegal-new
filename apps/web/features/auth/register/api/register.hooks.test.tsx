@@ -6,6 +6,8 @@ import { useRegisterMutation } from "./register.hooks"
 
 const mocks = vi.hoisted(() => ({
 	authProfileAcceptTerms: vi.fn(),
+	authProfileEnsureClientProfile: vi.fn(),
+	authProfileUpdate: vi.fn(),
 	emailMfaRequestOtp: vi.fn(),
 	ensureGuestAuthOrNavigate: vi.fn(),
 	navigateToMfa: vi.fn(),
@@ -31,6 +33,8 @@ vi.mock("@/services/orpc/client", () => ({
 	orpcClient: {
 		authProfile: {
 			acceptTerms: mocks.authProfileAcceptTerms,
+			ensureClientProfile: mocks.authProfileEnsureClientProfile,
+			update: mocks.authProfileUpdate,
 		},
 		emailMfa: {
 			requestOtp: mocks.emailMfaRequestOtp,
@@ -58,6 +62,8 @@ describe("useRegisterMutation", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mocks.authProfileAcceptTerms.mockResolvedValue({})
+		mocks.authProfileEnsureClientProfile.mockResolvedValue({})
+		mocks.authProfileUpdate.mockResolvedValue({})
 		mocks.emailMfaRequestOtp.mockResolvedValue({})
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
 		mocks.signUpEmail.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null })
@@ -69,8 +75,17 @@ describe("useRegisterMutation", () => {
 		await result.current.mutateAsync({
 			email: "user@example.com",
 			name: "User One",
+			phone: "09171234567",
 			password: "password123",
 		})
+
+		expect(mocks.signUpEmail).toHaveBeenCalledWith({
+			email: "user@example.com",
+			name: "User One",
+			password: "password123",
+		})
+		expect(mocks.authProfileEnsureClientProfile).toHaveBeenCalled()
+		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({ phone: "+639171234567" })
 
 		await waitFor(() => {
 			expect(mocks.navigateToMfa).toHaveBeenCalledWith(expect.anything(), undefined, {

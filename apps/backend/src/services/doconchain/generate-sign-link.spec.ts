@@ -1,4 +1,10 @@
-import { generateDoconchainSignLink, normalizeDoconchainSignLink } from "./generate-sign-link"
+import {
+	DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE,
+	generateDoconchainSignLink,
+	isDoconchainSignLinkNotYetAvailableError,
+	normalizeDoconchainSignLink,
+} from "./generate-sign-link"
+import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
 
 const RAW_SIGN_LINK =
 	"https://stg-app.doconchain.com/SKh8em693rz7Y3I?token=abc&page=1&email=principal%40example.com&signer_role=Signer"
@@ -35,19 +41,41 @@ describe("normalizeDoconchainSignLink", () => {
 	})
 })
 
+describe("isDoconchainProjectStillDraft", () => {
+	it("treats DRAFT/CREATED/empty as not ready for signing", () => {
+		expect(isDoconchainProjectStillDraft("DRAFT")).toBe(true)
+		expect(isDoconchainProjectStillDraft("Created")).toBe(true)
+		expect(isDoconchainProjectStillDraft("")).toBe(true)
+		expect(isDoconchainProjectStillDraft("SENT")).toBe(false)
+		expect(isDoconchainProjectStillDraft("IN_PROGRESS")).toBe(false)
+	})
+})
+
 describe("generateDoconchainSignLink", () => {
 	const projectUuid = "test-project-uuid"
 	const signerEmail = "principal@example.com"
 	const ownerEmail = "enp@example.com"
 
-	it("mints with the ENP token first", async () => {
-		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
-		const getSignLink = jest.fn().mockResolvedValue(RAW_SIGN_LINK)
-		const dc = {
+	beforeEach(() => {
+		jest.useRealTimers()
+	})
+
+	function readyDc(overrides: Record<string, unknown> = {}) {
+		return {
 			clearTokenCacheForEmail: jest.fn(),
-			getAccessToken,
-			getSignLink,
+			getAccessToken: jest.fn().mockResolvedValue("enp-token"),
+			getProjectDetails: jest.fn().mockResolvedValue({
+				projectStatus: "SENT",
+				completedAt: null,
+				signers: [],
+			}),
+			getSignLink: jest.fn().mockResolvedValue(RAW_SIGN_LINK),
+			...overrides,
 		}
+	}
+
+	it("mints with the ENP token first", async () => {
+		const dc = readyDc()
 
 		const link = await generateDoconchainSignLink(dc as never, {
 			projectUuid,
@@ -60,11 +88,11 @@ describe("generateDoconchainSignLink", () => {
 		expect(url.searchParams.has("user_type")).toBe(false)
 		expect(url.searchParams.has("rm")).toBe(false)
 		expect(link).toContain("token=abc")
-		expect(getAccessToken).toHaveBeenCalledWith(ownerEmail, {
+		expect(dc.getAccessToken).toHaveBeenCalledWith(ownerEmail, {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
-		expect(getSignLink).toHaveBeenCalledWith({
+		expect(dc.getSignLink).toHaveBeenCalledWith({
 			token: "enp-token",
 			projectUuid,
 			email: signerEmail,
@@ -74,8 +102,9 @@ describe("generateDoconchainSignLink", () => {
 	it("falls back to the organization email on 401", async () => {
 		const getAccessToken = jest
 			.fn()
-			.mockResolvedValueOnce("enp-token")
-			.mockResolvedValueOnce("org-token")
+			.mockResolvedValueOnce("enp-token") // readiness
+			.mockResolvedValueOnce("enp-token") // mint attempt 1
+			.mockResolvedValueOnce("org-token") // mint attempt 2
 		const getSignLink = jest
 			.fn()
 			.mockRejectedValueOnce(
@@ -84,11 +113,7 @@ describe("generateDoconchainSignLink", () => {
 			.mockResolvedValueOnce(
 				"https://app.test/sign/org?token=x&signer_role=Signer&email=p%40ex.com"
 			)
-		const dc = {
-			clearTokenCacheForEmail: jest.fn(),
-			getAccessToken,
-			getSignLink,
-		}
+		const dc = readyDc({ getAccessToken, getSignLink })
 
 		const link = await generateDoconchainSignLink(dc as never, {
 			projectUuid,
@@ -99,6 +124,69 @@ describe("generateDoconchainSignLink", () => {
 		const url = new URL(link)
 		expect(url.searchParams.get("api")).toBe("true")
 		expect(url.origin + url.pathname).toBe("https://app.test/sign/org")
-		expect(getAccessToken).toHaveBeenCalledTimes(2)
+	})
+
+	it("retries when DocOnChain says project is not yet available for signing", async () => {
+		jest.useFakeTimers()
+		const getSignLink = jest
+			.fn()
+			.mockRejectedValueOnce(
+				new Error('DC sign link 400: {"message":"Project is not yet available for signing."}')
+			)
+			.mockResolvedValueOnce(RAW_SIGN_LINK)
+		const dc = readyDc({ getSignLink })
+
+		const pending = generateDoconchainSignLink(dc as never, {
+			projectUuid,
+			signerEmail,
+			projectOwnerEmail: ownerEmail,
+		})
+		await jest.advanceTimersByTimeAsync(5000)
+		const link = await pending
+
+		expect(getSignLink).toHaveBeenCalledTimes(2)
+		expect(link).toContain("token=abc")
+		jest.useRealTimers()
+	})
+
+	it("maps persistent not-yet-available into a clear user message", async () => {
+		jest.useFakeTimers()
+		const getSignLink = jest.fn().mockRejectedValue(
+			new Error('DC sign link 400: {"message":"Project is not yet available for signing."}')
+		)
+		const dc = readyDc({ getSignLink })
+
+		const pending = generateDoconchainSignLink(dc as never, {
+			projectUuid,
+			signerEmail,
+			projectOwnerEmail: ownerEmail,
+		})
+		const expectation = expect(pending).rejects.toThrow(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
+		await jest.advanceTimersByTimeAsync(20_000)
+		await expectation
+		expect(isDoconchainSignLinkNotYetAvailableError('not yet available for signing')).toBe(true)
+		jest.useRealTimers()
+	})
+
+	it("blocks when project details stay in DRAFT", async () => {
+		jest.useFakeTimers()
+		const dc = readyDc({
+			getProjectDetails: jest.fn().mockResolvedValue({
+				projectStatus: "DRAFT",
+				completedAt: null,
+				signers: [],
+			}),
+		})
+
+		const pending = generateDoconchainSignLink(dc as never, {
+			projectUuid,
+			signerEmail,
+			projectOwnerEmail: ownerEmail,
+		})
+		const expectation = expect(pending).rejects.toThrow(/still a draft|click Send/i)
+		await jest.advanceTimersByTimeAsync(30_000)
+		await expectation
+		expect(dc.getSignLink).not.toHaveBeenCalled()
+		jest.useRealTimers()
 	})
 })
