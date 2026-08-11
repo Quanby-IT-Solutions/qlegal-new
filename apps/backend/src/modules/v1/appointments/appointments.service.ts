@@ -238,10 +238,8 @@ type MeetingNotarizationType =
 	| "copy_certification"
 	| "signature_witnessing"
 
-type GetSigningScreenShareStatusInput =
-	V1Inputs["appointment"]["getSigningScreenShareStatus"]
-type AcknowledgeSigningScreenShareInput =
-	V1Inputs["appointment"]["acknowledgeSigningScreenShare"]
+type GetSigningScreenShareStatusInput = V1Inputs["appointment"]["getSigningScreenShareStatus"]
+type AcknowledgeSigningScreenShareInput = V1Inputs["appointment"]["acknowledgeSigningScreenShare"]
 
 function meetingSignatureRoleForScreenShare(
 	role: GetSigningScreenShareStatusInput["signerRole"]

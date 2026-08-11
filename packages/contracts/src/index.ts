@@ -275,6 +275,8 @@ export type {
 	AdminListTicketsResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
+	AdminListPartnerOrdersInput,
+	AdminListPartnerOrdersResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminRefundExecutionResult,
@@ -282,10 +284,12 @@ export type {
 	AdminScSyncStatus,
 	AdminTicket,
 	AdminSalesLead,
+	AdminPartnerOrder,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
 	AdminUpdateTicketStatusInput,
 	AdminUpdateSalesLeadStatusInput,
+	AdminUpdatePartnerOrderStatusInput,
 	AdminUser,
 } from "./modules/v1/admin/admin.schema.js"
 export {

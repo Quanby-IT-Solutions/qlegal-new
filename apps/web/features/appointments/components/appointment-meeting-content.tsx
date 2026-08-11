@@ -110,6 +110,7 @@ import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -292,6 +293,7 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const currentUserId = session?.user?.id
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -413,9 +415,7 @@ export function AppointmentMeetingContent({
 
 	const requireSigningScreenShare = React.useCallback(
 		(
-			input: Parameters<
-				SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]
-			>[0],
+			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
 			afterReady: () => Promise<void> | void
 		) => {
 			const gate = signingScreenShareGateRef.current
@@ -662,6 +662,18 @@ export function AppointmentMeetingContent({
 		})
 		return () => off()
 	}, [appointmentId, appointmentsHomeHref, aptQ, router])
+
+	React.useEffect(() => {
+		if (isGuestParticipant || !apt) return
+		if (!shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)) return
+		try {
+			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
+		} catch {
+			/* ignore quota / private mode */
+		}
+		clearJoinPayload(appointmentId)
+		router.replace(appointmentsHomeHref)
+	}, [appointmentId, appointmentsHomeHref, apt, currentUserId, isGuestParticipant, router])
 
 	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
@@ -1144,6 +1156,13 @@ export function AppointmentMeetingContent({
 			/>
 		)
 	}
+	if (
+		!isGuestParticipant &&
+		apt &&
+		shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)
+	) {
+		return <p className="text-muted-foreground px-4 py-8 text-sm">Redirecting…</p>
+	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (
 			<div className="space-y-4">
@@ -1508,10 +1527,7 @@ export function AppointmentMeetingContent({
 					>
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
-						<SigningScreenShareGate
-							ref={signingScreenShareGateRef}
-							appointmentId={appointmentId}
-						/>
+						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
 								enabled={!clientHasJoinedRoom}
@@ -1796,8 +1812,8 @@ export function AppointmentMeetingContent({
 								client no-show fee.
 							</div>
 							<div>
-								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
-								next quote), wait for the grace prompt or use{" "}
+								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
+								quote), wait for the grace prompt or use{" "}
 								<span className="text-foreground font-medium">Cancel appointment</span> after
 								choosing Keep waiting.
 							</div>
@@ -1860,8 +1876,8 @@ export function AppointmentMeetingContent({
 								you can cancel as a no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A
-								₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A ₱
+								{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
 								(credited to your earnings when they pay). Any held online payment is credited in
 								full to their wallet.
 							</div>
@@ -1895,9 +1911,9 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
-							credited to your earnings when they pay. Any held online payment is returned in full
-							to their wallet.
+							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and credited
+							to your earnings when they pay. Any held online payment is returned in full to their
+							wallet.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>

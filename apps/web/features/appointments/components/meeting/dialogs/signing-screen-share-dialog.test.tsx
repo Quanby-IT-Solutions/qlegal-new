@@ -27,7 +27,11 @@ describe("SigningScreenShareDialog", () => {
 				"For notarial compliance, your screen must be shared while you complete this signing step. Start screen sharing, keep this meeting tab visible, then continue to signing."
 			)
 		).toBeVisible()
-		expect(screen.getByText("Screen sharing is required for every signer when it is their turn, including ENPs.")).toBeVisible()
+		expect(
+			screen.getByText(
+				"Screen sharing is required for every signer when it is their turn, including ENPs."
+			)
+		).toBeVisible()
 		expect(screen.getByRole("button", { name: "Start screen sharing" })).toBeEnabled()
 		expect(screen.getByRole("button", { name: "Continue to signing" })).toBeDisabled()
 

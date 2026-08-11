@@ -1,5 +1,12 @@
 import { z } from "zod"
 
+import {
+	PartnerOrderBusinessTypeSchema,
+	PartnerOrderDomainManagementSchema,
+	PartnerOrderHostingSchema,
+	PartnerOrderInitialTermSchema,
+	PartnerOrderStatusSchema,
+} from "../partner-orders/partner-orders.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import {
 	SalesLeadHelpTopicSchema,
@@ -469,6 +476,59 @@ export type AdminListSalesLeadsInput = z.infer<typeof AdminListSalesLeadsInputSc
 export type AdminListSalesLeadsResult = z.infer<typeof AdminListSalesLeadsResultSchema>
 export type AdminSalesLead = z.infer<typeof AdminSalesLeadSchema>
 export type AdminUpdateSalesLeadStatusInput = z.infer<typeof AdminUpdateSalesLeadStatusSchema>
+
+export const AdminPartnerOrderSchema = z.object({
+	id: z.number().int().positive(),
+	fullLegalBusinessName: z.string(),
+	businessType: PartnerOrderBusinessTypeSchema,
+	businessTypeOther: z.string().nullable(),
+	address: z.string(),
+	authorizedRepresentative: z.string(),
+	email: z.string().email(),
+	mobile: z.string(),
+	effectiveDate: z.string(),
+	initialTerm: PartnerOrderInitialTermSchema,
+	initialTermOther: z.string().nullable(),
+	includeWhiteLabel: z.boolean(),
+	whiteLabelPreferredDomain: z.string().nullable(),
+	whiteLabelDomainManagement: PartnerOrderDomainManagementSchema.nullable(),
+	whiteLabelServiceDescription: z.string().nullable(),
+	includeApiIntegration: z.boolean(),
+	apiSystemForIntegration: z.string().nullable(),
+	apiHostingType: PartnerOrderHostingSchema.nullable(),
+	apiPreferredDomain: z.string().nullable(),
+	apiDomainManagement: PartnerOrderDomainManagementSchema.nullable(),
+	apiServiceDescription: z.string().nullable(),
+	status: PartnerOrderStatusSchema,
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const AdminListPartnerOrdersInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	status: PartnerOrderStatusSchema.optional(),
+	q: z.string().trim().max(255).optional(),
+})
+
+export const AdminListPartnerOrdersResultSchema = z.object({
+	items: z.array(AdminPartnerOrderSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminPartnerOrderIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminUpdatePartnerOrderStatusSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	status: PartnerOrderStatusSchema,
+})
+
+export type AdminListPartnerOrdersInput = z.infer<typeof AdminListPartnerOrdersInputSchema>
+export type AdminListPartnerOrdersResult = z.infer<typeof AdminListPartnerOrdersResultSchema>
+export type AdminPartnerOrder = z.infer<typeof AdminPartnerOrderSchema>
+export type AdminUpdatePartnerOrderStatusInput = z.infer<typeof AdminUpdatePartnerOrderStatusSchema>
 
 export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"purchase",

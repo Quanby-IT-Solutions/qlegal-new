@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -12,13 +11,14 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -49,8 +49,8 @@ import {
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
-import { profilePath } from "@/features/profile/lib/profile-routes"
+import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
@@ -178,6 +178,7 @@ export function AppointmentsContent() {
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
+	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
 	const commissionBlocked = isEnpCommissionBlocked(profile)
@@ -217,7 +218,7 @@ export function AppointmentsContent() {
 		try {
 			if (sessionStorage.getItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY) === "1") {
 				sessionStorage.removeItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY)
-				toast.info("The notary ended this meeting.")
+				setEnpEndedDialogOpen(true)
 			}
 		} catch {
 			/* ignore */
@@ -346,6 +347,22 @@ export function AppointmentsContent() {
 					</p>
 				)}
 				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
+				<Dialog open={enpEndedDialogOpen} onOpenChange={setEnpEndedDialogOpen}>
+					<DialogContent className="sm:max-w-md">
+						<DialogHeader>
+							<DialogTitle>The ENP ended the session</DialogTitle>
+							<DialogDescription>
+								You have been returned to your appointments. The ended session remains available
+								here for follow-up actions and records.
+							</DialogDescription>
+						</DialogHeader>
+						<DialogFooter>
+							<Button type="button" onClick={() => setEnpEndedDialogOpen(false)}>
+								OK
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
 				{listQuery.isLoading || !layoutReady ? (
 					<ClientAppointmentsSkeleton
 						layout={clientRenderLayout === "calendar" ? "list" : clientRenderLayout}
@@ -528,27 +545,14 @@ export function AppointmentsContent() {
 				onSent={() => setActiveTab("quote_sent")}
 			/>
 
-			<Dialog open={kycGateOpen} onOpenChange={setKycGateOpen}>
-				<DialogContent className="sm:max-w-md">
-					<DialogHeader>
-						<DialogTitle>Identity verification required</DialogTitle>
-						<DialogDescription>
-							{profile ? profileKycGateMessage(profile.role, "respond") : ""}
-						</DialogDescription>
-					</DialogHeader>
-					<Link
-						href={
-							profile
-								? profilePath(profile.role, { hashKyc: true })
-								: ("/profile#profile-kyc-verification" as Route)
-						}
-						onClick={() => setKycGateOpen(false)}
-						className={cn(buttonVariants({ variant: "default" }), "self-start")}
-					>
-						Go to Profile verification
-					</Link>
-				</DialogContent>
-			</Dialog>
+			{profile ? (
+				<ProfileKycRequiredDialog
+					open={kycGateOpen}
+					onOpenChange={setKycGateOpen}
+					profile={profile}
+					context="respond"
+				/>
+			) : null}
 
 			{profile ? (
 				<EnpCommissionBlockedDialog

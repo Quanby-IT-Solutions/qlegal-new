@@ -35,10 +35,7 @@ export const SigningScreenShareGate = React.forwardRef<
 	} | null>(null)
 
 	const runAfterAcknowledgment = React.useCallback(
-		async (
-			input: SigningScreenShareInput,
-			afterReady: () => Promise<void> | void
-		) => {
+		async (input: SigningScreenShareInput, afterReady: () => Promise<void> | void) => {
 			await acknowledge.mutateAsync(input)
 			await afterReady()
 		},

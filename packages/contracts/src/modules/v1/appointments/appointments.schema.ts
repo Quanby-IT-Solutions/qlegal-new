@@ -446,12 +446,7 @@ export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
 
 export const SigningScreenShareTargetKindSchema = z.enum(["document", "enb_entry"])
-export const SigningScreenShareSignerRoleSchema = z.enum([
-	"notary",
-	"principal",
-	"witness",
-	"enp",
-])
+export const SigningScreenShareSignerRoleSchema = z.enum(["notary", "principal", "witness", "enp"])
 
 export const GetSigningScreenShareStatusSchema = AppointmentIdSchema.extend({
 	targetKind: SigningScreenShareTargetKindSchema,
