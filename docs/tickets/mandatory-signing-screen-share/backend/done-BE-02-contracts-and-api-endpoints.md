@@ -1,6 +1,6 @@
 # BE-02 Contracts and API Endpoints
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Add contract-first API schemas and endpoints for mandatory signing screen-share status and acknowledgment.
 

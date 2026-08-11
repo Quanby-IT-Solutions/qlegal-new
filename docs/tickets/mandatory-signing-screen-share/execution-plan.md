@@ -4,7 +4,7 @@
 
 1. Backend foundation
    - `backend/done-BE-01-database-screen-share-acknowledgments.md`
-   - `backend/BE-02-contracts-and-api-endpoints.md`
+   - `backend/done-BE-02-contracts-and-api-endpoints.md`
 
 2. Backend behavior
    - `backend/BE-03-backend-authorization-and-persistence.md`
