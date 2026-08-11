@@ -34,6 +34,29 @@ export function isTlpePaymentSucceeded(statusCode: string | undefined | null): b
 	return statusCode.trim() === TLPE_STATUS_SUCCEEDED
 }
 
+/** Still at checkout / awaiting customer action — keep polling. */
+export function isTlpePaymentWaiting(statusCode: string | undefined | null): boolean {
+	if (!statusCode) return false
+	const code = statusCode.trim()
+	return code === "OK.01.00" || code === "OK.00.10"
+}
+
+/**
+ * Provider reported a terminal unpaid outcome (abandon / reject / hard error).
+ * Stop forcing remote sync for this intent.
+ */
+export function isTlpePaymentTerminalFailure(
+	statusCode: string | undefined | null,
+	statusMessage?: string | null
+): boolean {
+	const code = typeof statusCode === "string" ? statusCode.trim() : ""
+	const message = typeof statusMessage === "string" ? statusMessage.trim().toUpperCase() : ""
+	if (!code && !message) return false
+	if (message.includes("REJECTED DUE TO TIMEOUT")) return true
+	if (code.startsWith("ER.")) return true
+	return false
+}
+
 export function parseTlpeRefundStatusCode(response: { data?: { status_code?: string } }): string {
 	return typeof response.data?.status_code === "string" ? response.data.status_code.trim() : ""
 }

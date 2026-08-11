@@ -65,7 +65,11 @@ __pycache__/
 .env
 .env*.local
 .venv/
+<<<<<<< HEAD
 
+=======
+*.pyc
+>>>>>>> 38074913f0a10e9f6b2af9cf72bee012a2a0573d
 # vercel
 .vercel
 
