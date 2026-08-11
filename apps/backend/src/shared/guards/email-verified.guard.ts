@@ -18,8 +18,8 @@ function isAllowedPath(url: string): boolean {
 
 	// Allow verification endpoints.
 	if (/^\/api\/v\d+\/email\/verification\//.test(url)) return true
-	// Allow MFA endpoints (status/request/verify/preference).
-	if (/^\/api\/v\d+\/email\/mfa\//.test(url)) return true
+	// Allow real MFA OTP routes only (ATH-2: no admin-session / other MFA bypass paths).
+	if (/^\/api\/v\d+\/email\/mfa\/(status|request|verify|preference)\b/.test(url)) return true
 
 	// Allow profile/me so the frontend can decide redirects.
 	if (/^\/api\/v\d+\/profile\/me\b/.test(url)) return true
