@@ -4391,10 +4391,8 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			}
 			const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
-				force:
-					active.status === "processing" ||
-					active.status === "pending" ||
-					Boolean(opts?.syncFromRemote),
+				/** Force (incl. /report) only when the client asks — usually AltPayNet return. */
+				force: Boolean(opts?.syncFromRemote),
 				transactionIdHint: opts?.tlpeTransactionId,
 			})
 			const intent = synced ?? active

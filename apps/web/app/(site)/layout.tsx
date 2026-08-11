@@ -5,8 +5,7 @@ import { PhoneRequiredModal } from "@/features/auth/components/phone-required-mo
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
-import { loadPhoneStatus } from "@/features/auth/server/load-phone-status"
-import { loadTermsStatus } from "@/features/auth/server/load-terms-status"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 
@@ -21,18 +20,32 @@ export default async function SiteLayout({
 		redirect("/")
 	}
 
-	// Enforce MFA for every login session when platform MFA is required.
-	if (auth.kind === "authenticated") {
-		const mfa = await loadEmailMfaStatus()
-		if (mfa && mfa.mfaVerified === false) {
-			redirect("/mfa")
-		}
+	/**
+	 * Run MFA + profile gates in parallel. Terms/phone derive from the same
+	 * cached `/profile/me` so we do not waterfall three identical Nest calls
+	 * on every protected navigation.
+	 */
+	const [mfa, profile] = await Promise.all([
+		auth.kind === "authenticated" ? loadEmailMfaStatus() : Promise.resolve(null),
+		auth.kind === "authenticated" ? loadDashboardProfile() : Promise.resolve(null),
+	])
+
+	if (auth.kind === "authenticated" && mfa && mfa.mfaVerified === false) {
+		redirect("/mfa")
 	}
 
-	// Check if the user has accepted T&C (only for fully authenticated sessions).
 	const needsTermsAcceptance =
-		auth.kind === "authenticated" ? (await loadTermsStatus()) === false : false
-	const needsPhone = auth.kind === "authenticated" ? (await loadPhoneStatus()) === false : false
+		auth.kind === "authenticated" ? (profile ? Boolean(!profile.termsAcceptedAt) : false) : false
+	const needsPhone =
+		auth.kind === "authenticated" && profile
+			? (() => {
+					const role = profile.role ?? ""
+					if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
+						return false
+					}
+					return !profile.phone?.trim()
+				})()
+			: false
 
 	const shell = (
 		<SiteChrome>

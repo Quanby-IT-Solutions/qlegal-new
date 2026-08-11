@@ -65,10 +65,11 @@ const config: NextConfig = {
 			"motion",
 		],
 		/**
-		 * Windows + large monorepos: Turbopack's on-disk cache can spend 10–20s
-		 * compacting mid-request ("Finished filesystem cache database compaction"),
-		 * which shows up as 30–40s first-hit compiles. Disable until Next moves
-		 * compaction fully off the request path (16.3+ idle-loop fix).
+		 * Persist Turbopack artifacts across restarts… except on long-lived Mac
+		 * sessions the on-disk cache can grow to multiple GB and busy-spin the
+		 * next-server (we measured ~410% CPU + 1.8GB RSS). Keep off in this repo;
+		 * clear `apps/web/.next` if compiles hang again.
+		 * @see https://github.com/vercel/next.js/issues/81161
 		 */
 		turbopackFileSystemCacheForDev: false,
 	},
