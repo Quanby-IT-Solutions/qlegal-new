@@ -18,6 +18,9 @@ export const TalkToSalesSchema = z
 		phone: z.string(),
 		helpTopic: z.string().min(1, "Please select how we can help"),
 		helpDetails: z.string().max(2000, "Please keep this under 2000 characters"),
+		acceptedTerms: z.boolean().refine(value => value === true, {
+			message: "Please agree to the Terms of Use, Privacy Policy, and data sharing guidelines",
+		}),
 	})
 	.superRefine((data, ctx) => {
 		if (data.helpTopic === "other" && !data.helpDetails.trim()) {

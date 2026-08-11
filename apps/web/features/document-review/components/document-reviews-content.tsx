@@ -2,15 +2,27 @@
 
 import * as React from "react"
 import { useRouter } from "next/navigation"
+import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
+import { Checkbox } from "@/core/components/ui/checkbox"
+import {
+	Sheet,
+	SheetContent,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { useIsMobile } from "@/core/hooks/use-mobile"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useBookingQuotePaymentReturnFromAltPayNet,
@@ -79,6 +91,69 @@ function matchesReviewStatusTab(request: DocumentReviewRequest, tab: StatusTab):
 	return request.status === tab
 }
 
+function DocumentReviewStatusMobileFilter({
+	activeTab,
+	counts,
+	tabs,
+	onChange,
+}: {
+	activeTab: StatusTab
+	counts: Record<StatusTab, number>
+	tabs: { key: StatusTab; label: string }[]
+	onChange: (tab: StatusTab) => void
+}) {
+	const [open, setOpen] = React.useState(false)
+	const activeLabel = tabs.find(t => t.key === activeTab)?.label ?? "All"
+
+	function selectStatus(tab: StatusTab) {
+		onChange(tab)
+		setOpen(false)
+	}
+
+	return (
+		<Sheet open={open} onOpenChange={setOpen}>
+			<SheetTrigger
+				render={<Button type="button" variant="outline" size="sm" className="gap-1.5 sm:hidden" />}
+			>
+				<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" strokeWidth={2} />
+				Filter: {activeLabel}
+			</SheetTrigger>
+			<SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto rounded-t-2xl">
+				<SheetHeader>
+					<SheetTitle>Filter uploads</SheetTitle>
+				</SheetHeader>
+				<div className="space-y-2 px-4 pb-4">
+					{tabs.map(status => {
+						const checked = activeTab === status.key
+						const id = `document-review-status-filter-${status.key}`
+
+						return (
+							<label
+								key={status.key}
+								htmlFor={id}
+								className="border-border bg-card flex cursor-pointer items-center justify-between gap-3 rounded-lg border p-3"
+							>
+								<div className="flex min-w-0 items-center gap-3">
+									<Checkbox
+										id={id}
+										checked={checked}
+										onCheckedChange={() => selectStatus(status.key)}
+										className="size-5"
+									/>
+									<span className="text-sm font-medium">{status.label}</span>
+								</div>
+								<Badge variant="secondary" className="shrink-0 text-[10px]">
+									{counts[status.key]}
+								</Badge>
+							</label>
+						)
+					})}
+				</div>
+			</SheetContent>
+		</Sheet>
+	)
+}
+
 export function DocumentReviewsContent({
 	showBookNotarizationActions = false,
 	showEnpIenDemo = false,
@@ -91,6 +166,7 @@ export function DocumentReviewsContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const isMobile = useIsMobile()
 
 	const listQuery = useDocumentReviewRequestsQuery()
 	const requests = React.useMemo(() => listQuery.data ?? [], [listQuery.data])
@@ -108,6 +184,7 @@ export function DocumentReviewsContent({
 	const [messageTarget, setMessageTarget] = React.useState<DocumentReviewRequest | null>(null)
 	const [dateFilter, setDateFilter] = React.useState<DocumentReviewDateFilter>("all")
 	const [layout, setLayout] = React.useState<DocumentReviewLayout>("list")
+	const renderLayout: DocumentReviewLayout = isMobile ? "list" : layout
 
 	React.useEffect(() => {
 		setLayout(readDocumentReviewLayout())
@@ -294,7 +371,7 @@ export function DocumentReviewsContent({
 				) : null}
 
 				<div className="flex flex-wrap items-center justify-between gap-2">
-					<TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto">
+					<TabsList className="hidden h-auto w-full flex-wrap justify-start gap-1 sm:flex sm:w-auto">
 						{visibleTabs.map(t => (
 							<TabsTrigger
 								key={t.key}
@@ -315,15 +392,23 @@ export function DocumentReviewsContent({
 							</TabsTrigger>
 						))}
 					</TabsList>
+					<DocumentReviewStatusMobileFilter
+						activeTab={activeTab}
+						counts={counts}
+						tabs={visibleTabs}
+						onChange={setActiveTab}
+					/>
 					<div className="ml-auto flex flex-wrap items-center justify-end gap-2">
 						{showBookNotarizationActions && !isEnp ? <BookNotarizationPageActions /> : null}
-						<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
+						<div className="hidden sm:block">
+							<DocumentReviewLayoutToggle layout={layout} onChange={handleLayoutChange} />
+						</div>
 					</div>
 				</div>
 
 				<TabsContent value={activeTab} className="pt-4">
 					{listQuery.isLoading ? (
-						<DocumentReviewRequestsSkeleton layout={layout} />
+						<DocumentReviewRequestsSkeleton layout={renderLayout} />
 					) : listQuery.isError ? (
 						<div className="text-destructive text-sm">
 							Could not load review requests. Please try again.
@@ -341,7 +426,7 @@ export function DocumentReviewsContent({
 					) : (
 						<div
 							className={
-								layout === "grid"
+								renderLayout === "grid"
 									? "grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
 									: "flex flex-col gap-3"
 							}
@@ -351,7 +436,7 @@ export function DocumentReviewsContent({
 									key={r.id}
 									request={r}
 									isEnp={isEnp}
-									layout={layout}
+									layout={renderLayout}
 									onCancel={id => void cancelRequest(id)}
 									cancelPending={cancelMutation.isPending && cancelMutation.variables === r.id}
 									onClaim={id => void claimRequest(id)}

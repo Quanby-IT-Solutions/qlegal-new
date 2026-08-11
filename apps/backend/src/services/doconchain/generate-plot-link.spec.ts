@@ -287,6 +287,11 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			getSignLink,
+			getProjectDetails: jest.fn().mockResolvedValue({
+				projectStatus: "SENT",
+				completedAt: null,
+				signers: [],
+			}),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {
@@ -320,6 +325,11 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			getSignLink,
+			getProjectDetails: jest.fn().mockResolvedValue({
+				projectStatus: "SENT",
+				completedAt: null,
+				signers: [],
+			}),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {
@@ -348,6 +358,11 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			getSignLink,
+			getProjectDetails: jest.fn().mockResolvedValue({
+				projectStatus: "SENT",
+				completedAt: null,
+				signers: [],
+			}),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {

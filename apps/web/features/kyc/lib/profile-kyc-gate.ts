@@ -6,8 +6,11 @@ export function isProfileKycVerified(status: UserProfile["identityStatus"] | und
 
 export function profileKycGateMessage(
 	role: UserProfile["role"],
-	context: "booking" | "lobby" | "respond"
+	context: "booking" | "lobby" | "respond" | "applyEnp"
 ): string {
+	if (context === "applyEnp") {
+		return "Verify your identity on your Profile before you can apply as an ENP."
+	}
 	const isEnp = role === "enp"
 	if (context === "booking") {
 		return "Verify your identity on your Profile before you can book an appointment with a notary."

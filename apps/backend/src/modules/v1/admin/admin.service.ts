@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
+import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
@@ -33,6 +34,8 @@ import {
 	auditEvents,
 	clientProfiles,
 	clientTokenLedger,
+	doconchainSubOrgCredentials,
+	doconchainSubOrgInvites,
 	enpProfiles,
 	hypervergeTransactions,
 	paymentIntents,
@@ -45,6 +48,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import { env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -1225,7 +1229,21 @@ export class AdminService {
 	}
 
 	async listDoconchainSubOrgs() {
-		return this.dc.fetchSubOrganizations()
+		const orgs = await this.dc.fetchSubOrganizations()
+		if (orgs.length === 0) return orgs.map(org => ({ ...org, hasCredentials: false }))
+		const uuids = orgs.map(o => o.uuid).filter(Boolean)
+		const stored =
+			uuids.length === 0
+				? []
+				: await db
+						.select({ uuid: doconchainSubOrgCredentials.subOrganizationUuid })
+						.from(doconchainSubOrgCredentials)
+						.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
+		const storedSet = new Set(stored.map(r => r.uuid))
+		return orgs.map(org => ({
+			...org,
+			hasCredentials: storedSet.has(org.uuid),
+		}))
 	}
 
 	async listDoconchainSubOrgTypes() {
@@ -1242,6 +1260,31 @@ export class AdminService {
 		actorUserId: string
 	) {
 		const created = await this.dc.createSubOrganization(input)
+		const hasClientCredentials = Boolean(created.clientKey?.trim() && created.clientSecret?.trim())
+		if (hasClientCredentials) {
+			const now = new Date()
+			await db
+				.insert(doconchainSubOrgCredentials)
+				.values({
+					subOrganizationUuid: created.uuid,
+					doconchainOrganizationId: created.id || null,
+					name: created.name,
+					clientKey: created.clientKey!.trim(),
+					clientSecret: created.clientSecret!.trim(),
+					createdAt: now,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: doconchainSubOrgCredentials.subOrganizationUuid,
+					set: {
+						doconchainOrganizationId: created.id || null,
+						name: created.name,
+						clientKey: created.clientKey!.trim(),
+						clientSecret: created.clientSecret!.trim(),
+						updatedAt: now,
+					},
+				})
+		}
 		await this.insertAudit(
 			actorUserId,
 			"admin_doconchain_sub_org_created",
@@ -1251,9 +1294,238 @@ export class AdminService {
 				uuid: created.uuid,
 				name: created.name,
 				type: created.type,
+				hasClientCredentials,
 			}
 		)
-		return created
+		return { ...created, hasCredentials: hasClientCredentials }
+	}
+
+	async getDoconchainSubOrgCredentials(subOrganizationUuid: string) {
+		const uuid = subOrganizationUuid.trim()
+		const [row] = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(
+				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+			)
+		}
+		return {
+			subOrganizationUuid: row.subOrganizationUuid,
+			name: row.name,
+			clientKey: row.clientKey,
+			clientSecret: row.clientSecret,
+		}
+	}
+
+	async transferDoconchainCreditsToSubOrg(
+		input: { subOrganizationUuid: string; credits: number },
+		actorUserId: string
+	) {
+		const result = await this.dc.transferCreditsToSubOrganization({
+			subOrganizationUuid: input.subOrganizationUuid,
+			credits: input.credits,
+		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_credits_transferred_to_sub_org",
+			"doconchain_sub_orgs",
+			input.subOrganizationUuid,
+			{
+				subOrganizationUuid: input.subOrganizationUuid,
+				credits: input.credits,
+				transferredCredits: result.transferredCredits,
+				remainingCredits: result.remainingCredits,
+				parentOrgUuid: result.parentOrgUuid,
+			}
+		)
+		return result
+	}
+
+	async ensureDoconchainSubOrgInvite(
+		input: {
+			subOrganizationUuid: string
+			doconchainOrganizationId: string
+			name: string
+		},
+		actorUserId: string
+	) {
+		const uuid = input.subOrganizationUuid.trim()
+		const orgId = input.doconchainOrganizationId.trim()
+		const name = input.name.trim()
+		if (!uuid || !orgId || !name) {
+			throw new BadRequestException("Sub-organization uuid, id, and name are required")
+		}
+
+		const [existing] = await db
+			.select()
+			.from(doconchainSubOrgInvites)
+			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, uuid))
+			.limit(1)
+
+		if (existing && !existing.revokedAt) {
+			return {
+				subOrganizationUuid: existing.subOrganizationUuid,
+				doconchainOrganizationId: existing.doconchainOrganizationId,
+				name: existing.name,
+				token: existing.token,
+				inviteUrl: `${publicAppUrl()}/join/dc/${existing.token}`,
+				createdAt: existing.createdAt.toISOString(),
+			}
+		}
+
+		const token = randomBytes(24).toString("base64url")
+		const now = new Date()
+
+		if (existing?.revokedAt) {
+			const [row] = await db
+				.update(doconchainSubOrgInvites)
+				.set({
+					doconchainOrganizationId: orgId,
+					name,
+					token,
+					createdByUserId: actorUserId,
+					updatedAt: now,
+					revokedAt: null,
+				})
+				.where(eq(doconchainSubOrgInvites.id, existing.id))
+				.returning()
+			if (!row) throw new Error("Failed to renew invite")
+			await this.insertAudit(
+				actorUserId,
+				"admin_doconchain_sub_org_invite_renewed",
+				"doconchain_sub_org_invites",
+				row.id,
+				{ subOrganizationUuid: uuid }
+			)
+			return {
+				subOrganizationUuid: row.subOrganizationUuid,
+				doconchainOrganizationId: row.doconchainOrganizationId,
+				name: row.name,
+				token: row.token,
+				inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
+				createdAt: row.createdAt.toISOString(),
+			}
+		}
+
+		const [row] = await db
+			.insert(doconchainSubOrgInvites)
+			.values({
+				subOrganizationUuid: uuid,
+				doconchainOrganizationId: orgId,
+				name,
+				token,
+				createdByUserId: actorUserId,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new Error("Failed to create invite")
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_invite_created",
+			"doconchain_sub_org_invites",
+			row.id,
+			{ subOrganizationUuid: uuid }
+		)
+		return {
+			subOrganizationUuid: row.subOrganizationUuid,
+			doconchainOrganizationId: row.doconchainOrganizationId,
+			name: row.name,
+			token: row.token,
+			inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
+			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	async deleteDoconchainSubOrg(subOrganizationUuid: string, actorUserId: string) {
+		const uuid = subOrganizationUuid.trim()
+		const result = await this.dc.deleteSubOrganization(uuid)
+		await db
+			.delete(doconchainSubOrgCredentials)
+			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
+		await db
+			.delete(doconchainSubOrgInvites)
+			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, uuid))
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_deleted",
+			"doconchain_sub_orgs",
+			uuid,
+			{ uuid, message: result.message }
+		)
+		return { ok: true as const, message: result.message }
+	}
+
+	async listDoconchainSubOrgMembers(subOrganizationUuid: string) {
+		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
+		// Hide Owner rows so admins cannot accidentally remove the parent-org creator.
+		return members.filter(m => (m.role ?? "").trim().toLowerCase() !== "owner")
+	}
+
+	async deleteDoconchainSubOrgMember(
+		input: { subOrganizationUuid: string; subOrgMemberId: string },
+		actorUserId: string
+	) {
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!parentOrganizationId) {
+			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
+		}
+		const members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
+		const target = members.find(m => m.id === input.subOrgMemberId)
+		if (target && (target.role ?? "").trim().toLowerCase() === "owner") {
+			throw new Error("Cannot remove the Owner of a DocOnChain sub-organization")
+		}
+		// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
+		await this.dc.moveOrganizationMember({
+			memberId: input.subOrgMemberId,
+			organizationId: parentOrganizationId,
+			role: "Member",
+		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_member_returned_to_parent",
+			"doconchain_org_members",
+			input.subOrgMemberId,
+			{
+				subOrganizationUuid: input.subOrganizationUuid,
+				parentOrganizationId,
+				email: target?.email ?? null,
+			}
+		)
+		return { ok: true as const }
+	}
+
+	async moveDoconchainOrgMember(
+		input: { email: string; organizationId: string; role: string },
+		actorUserId: string
+	) {
+		const email = input.email.trim().toLowerCase()
+		const members = await this.dc.fetchOrganizationMembers()
+		const match = members.find(m => m.email.trim().toLowerCase() === email)
+		if (!match) {
+			throw new Error(`No DocOnChain organization member found for ${input.email.trim()}`)
+		}
+		const role = input.role?.trim() || "Member"
+		const moved = await this.dc.moveOrganizationMember({
+			memberId: match.id,
+			organizationId: input.organizationId,
+			role,
+		})
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_member_moved",
+			"doconchain_org_members",
+			moved.id,
+			{
+				organizationId: moved.organizationId ?? input.organizationId,
+				role: moved.role ?? role,
+				email: moved.email ?? email,
+			}
+		)
+		return moved
 	}
 
 	async createSubOrg(

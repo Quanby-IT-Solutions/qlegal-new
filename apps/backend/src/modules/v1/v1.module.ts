@@ -11,6 +11,7 @@ import { ContentFilterAdminModule } from "./content-filter/content-filter-admin.
 import { ContractAiModule } from "./contract-ai/contract-ai.module"
 // Contract Agent is temporarily disabled on the public branch.
 // import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
+import { DoconchainInviteModule } from "./doconchain-invite/doconchain-invite.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
@@ -70,6 +71,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		// ContractCopilotModule,
 		ChatbotModule,
 		AdminModule,
+		DoconchainInviteModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,

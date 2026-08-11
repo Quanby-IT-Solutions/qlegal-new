@@ -238,8 +238,8 @@ export function Footer() {
 					<div className="space-y-4">
 						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
 						<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-							Electronic notarization for the Philippines — verified identity, sealed documents, and
-							Supreme Court–aligned workflows.
+							Electronic Notarization Facility for the Philippines — verified identity, secured
+							documents, and Supreme Court–aligned workflows.
 						</p>
 					</div>
 

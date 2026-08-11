@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import {
@@ -21,6 +22,7 @@ import {
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
 } from "@/modules/v1/auth-profile/lib/assert-notarial-credential-dates"
+import { assertProfileKycVerified } from "@/modules/v1/auth-profile/lib/assert-profile-kyc-verified"
 import {
 	effectiveAppRole,
 	qlegalRoleFromProfiles,
@@ -52,6 +54,7 @@ import {
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
@@ -214,7 +217,10 @@ export class AuthProfileService {
 	private readonly log = new Logger(AuthProfileService.name)
 	private middleNameColumnsEnsured = false
 
-	constructor(private readonly dc: DoconchainAdapterService) {}
+	constructor(
+		private readonly dc: DoconchainAdapterService,
+		private readonly tokens: TokensService
+	) {}
 
 	private async ensureMiddleNameColumns(): Promise<void> {
 		if (this.middleNameColumnsEnsured) return
@@ -315,6 +321,11 @@ export class AuthProfileService {
 
 		await this.ensureClientProfile(userId)
 
+		const kyc = await assertProfileKycVerified(userId, "client", "applyEnp")
+		if (!kyc.ok) {
+			throw new ORPCError("FORBIDDEN", { message: kyc.detail })
+		}
+
 		const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
 		const now = new Date()
 		const [clientBeforeEnp] = await db
@@ -323,6 +334,7 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
+		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
 
 		await db.transaction(async tx => {
 			const [sub] = await tx
@@ -348,6 +360,13 @@ export class AuthProfileService {
 				updatedAt: now,
 			})
 		})
+
+		if (chargeSeededKyc) {
+			await this.tokens.chargeEnpBootstrapKycToken({
+				userId,
+				hypervergeTransactionId: clientBeforeEnp?.latestHypervergeTxnId,
+			})
+		}
 
 		await this.tryAutoJoinDoconchainOrganization(userRow)
 		const [enpAfter] = await db

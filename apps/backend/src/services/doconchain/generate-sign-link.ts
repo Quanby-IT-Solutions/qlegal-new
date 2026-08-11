@@ -1,6 +1,7 @@
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
+import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
 
 /**
  * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
@@ -28,17 +29,131 @@ function isDoconchainUnauthorizedError(message: string): boolean {
 	return message.includes("401") || message.toLowerCase().includes("unauthorized")
 }
 
+/** DocOnChain `/link/generate` while the project is still draft / not yet sent. */
+export function isDoconchainSignLinkNotYetAvailableError(message: string): boolean {
+	return /not yet available for signing/i.test(message)
+}
+
+export const DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE =
+	"DocOnChain is not ready for signing yet. In the plot window, place fields and click Send, then confirm plotting and try Sign again."
+
+function sleep(ms: number): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, ms))
+}
+
+async function mintSignLinkWithRetry(
+	dc: DoconchainAdapterService,
+	args: { token: string; projectUuid: string; email: string }
+): Promise<string> {
+	const maxAttempts = 5
+	let lastError: unknown
+	for (let attempt = 0; attempt < maxAttempts; attempt++) {
+		try {
+			return await dc.getSignLink({
+				token: args.token,
+				projectUuid: args.projectUuid,
+				email: args.email,
+			})
+		} catch (e) {
+			lastError = e
+			const msg = e instanceof Error ? e.message : String(e)
+			if (!isDoconchainSignLinkNotYetAvailableError(msg) || attempt >= maxAttempts - 1) {
+				throw e instanceof Error ? e : new Error(String(e))
+			}
+			await sleep(800 * (attempt + 1))
+		}
+	}
+	throw lastError instanceof Error ? lastError : new Error(String(lastError))
+}
+
+/**
+ * Ensure DocOnChain has left draft before we treat plotting as complete / mint sign links.
+ * Retries briefly so a just-clicked Send can propagate.
+ * If project details cannot be loaded, returns without throwing (sign-link retries cover races).
+ */
+export async function assertDoconchainProjectReadyForSigning(
+	dc: DoconchainAdapterService,
+	args: { ownerEmail: string; projectUuid: string }
+): Promise<void> {
+	const ownerEmail = args.ownerEmail.trim()
+	if (!ownerEmail) {
+		throw new Error("ENP email is required to check DocOnChain signing readiness")
+	}
+
+	const maxAttempts = 6
+	let lastStatus: string | null = null
+	let sawDetails = false
+
+	if (typeof dc.getProjectDetails !== "function") {
+		return
+	}
+
+	for (let attempt = 0; attempt < maxAttempts; attempt++) {
+		try {
+			dc.clearTokenCacheForEmail(ownerEmail)
+			const token = await dc.getAccessToken(ownerEmail, {
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			const details = await dc.getProjectDetails({
+				token,
+				projectUuid: args.projectUuid,
+			})
+			if (!details) {
+				if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
+				continue
+			}
+			sawDetails = true
+			lastStatus = details.projectStatus ?? null
+			if (!isDoconchainProjectStillDraft(lastStatus)) {
+				return
+			}
+		} catch {
+			if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
+			continue
+		}
+		if (attempt < maxAttempts - 1) {
+			await sleep(700 * (attempt + 1))
+		}
+	}
+
+	if (!sawDetails) {
+		return
+	}
+
+	throw new Error(
+		`Signature fields are still a draft in DocOnChain${lastStatus ? ` (status=${lastStatus})` : ""}. Open Plot Signature Fields, click Send, then confirm plotting before signing.`
+	)
+}
+
 export async function generateDoconchainSignLink(
 	dc: DoconchainAdapterService,
 	args: {
 		projectUuid: string
 		signerEmail: string
 		projectOwnerEmail: string
+		/** When true (default), verify the project left draft before minting. */
+		assertReady?: boolean
 	}
 ): Promise<string> {
 	const ownerEmail = args.projectOwnerEmail.trim()
 	const signerEmail = args.signerEmail.trim()
 	const orgEmail = doconchainOrgEmailFallback()?.trim()
+
+	if (args.assertReady !== false) {
+		try {
+			await assertDoconchainProjectReadyForSigning(dc, {
+				ownerEmail,
+				projectUuid: args.projectUuid,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			// If details lookup fails, still try minting — getSignLink retries cover races.
+			if (/still a draft|click Send/i.test(msg)) {
+				throw e instanceof Error ? e : new Error(String(e))
+			}
+		}
+	}
 
 	const tokenCandidates = [ownerEmail, orgEmail].filter(
 		(email, index, all): email is string => Boolean(email) && all.indexOf(email) === index
@@ -55,7 +170,7 @@ export async function generateDoconchainSignLink(
 				allowOrgFallback: false,
 				preferGenerated: true,
 			})
-			const link = await dc.getSignLink({
+			const link = await mintSignLinkWithRetry(dc, {
 				token,
 				projectUuid: args.projectUuid,
 				email: signerEmail,
@@ -68,6 +183,9 @@ export async function generateDoconchainSignLink(
 				dc.clearTokenCacheForEmail(tokenEmail)
 				continue
 			}
+			if (isDoconchainSignLinkNotYetAvailableError(msg)) {
+				throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
+			}
 			throw e instanceof Error ? e : new Error(String(e))
 		}
 	}
@@ -76,7 +194,7 @@ export async function generateDoconchainSignLink(
 	const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
 	if (staticToken && !forceGenerated) {
 		try {
-			const link = await dc.getSignLink({
+			const link = await mintSignLinkWithRetry(dc, {
 				token: staticToken,
 				projectUuid: args.projectUuid,
 				email: signerEmail,
@@ -84,8 +202,16 @@ export async function generateDoconchainSignLink(
 			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e
+			const msg = e instanceof Error ? e.message : String(e)
+			if (isDoconchainSignLinkNotYetAvailableError(msg)) {
+				throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
+			}
 		}
 	}
 
+	const finalMsg = lastError instanceof Error ? lastError.message : String(lastError)
+	if (isDoconchainSignLinkNotYetAvailableError(finalMsg)) {
+		throw new Error(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
+	}
 	throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }

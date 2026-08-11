@@ -146,18 +146,140 @@ export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
 	}
 }
 
+const OAUTH_STATE_COOKIE_KEYS = ["state", "oauth_state"] as const
+const OAUTH_STATE_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
+
+interface OAuthCookieCleanupTarget {
+	name: string
+	domain?: string
+	path: string
+}
+
+interface ResolveOAuthCookieCleanupTargetsInput {
+	authCookieNames: readonly string[]
+	origins: readonly string[]
+	cookieDomain?: string
+}
+
+interface AssertProductionOAuthConfigInput {
+	nodeEnv: string | undefined
+	betterAuthUrl: string | undefined
+	googleOAuthEnabled: boolean
+}
+
+export function assertProductionOAuthConfig({
+	nodeEnv,
+	betterAuthUrl,
+	googleOAuthEnabled,
+}: AssertProductionOAuthConfigInput): void {
+	if (nodeEnv !== "production" || !googleOAuthEnabled) return
+
+	const trimmedUrl = betterAuthUrl?.trim()
+	if (!trimmedUrl) {
+		throw new Error(
+			"BETTER_AUTH_URL is required in production when Google OAuth is enabled. Set it to the browser-visible auth origin, for example https://stg-qlegal.quanbyai.com."
+		)
+	}
+
+	if (!trimmedUrl.startsWith("https://")) {
+		throw new Error("BETTER_AUTH_URL must use https:// in production when Google OAuth is enabled.")
+	}
+}
+
+function isLocalhostOrIp(hostname: string): boolean {
+	if (hostname === "localhost") return true
+	if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname)) return true
+	if (hostname.includes(":")) return true
+	return false
+}
+
+function cookieDomainVariantsFromHostname(hostname: string): string[] {
+	if (isLocalhostOrIp(hostname)) return []
+
+	const labels = hostname.split(".").filter(Boolean)
+	if (labels.length < 2) return []
+
+	const variants = new Set<string>()
+	variants.add(`.${labels.slice(-2).join(".")}`)
+	if (labels.length >= 3) {
+		variants.add(`.${labels.slice(-3).join(".")}`)
+	}
+
+	return [...variants]
+}
+
+function hostnameFromOrigin(origin: string): string | null {
+	try {
+		return new URL(origin).hostname
+	} catch {
+		return null
+	}
+}
+
+export function resolveOAuthCookieCleanupTargets({
+	authCookieNames,
+	origins,
+	cookieDomain,
+}: ResolveOAuthCookieCleanupTargetsInput): OAuthCookieCleanupTarget[] {
+	const domains = new Set<string | undefined>([undefined])
+
+	if (cookieDomain?.trim()) {
+		domains.add(cookieDomain.trim())
+	}
+
+	for (const origin of origins) {
+		const hostname = hostnameFromOrigin(origin.trim())
+		if (!hostname) continue
+		for (const domain of cookieDomainVariantsFromHostname(hostname)) {
+			domains.add(domain)
+		}
+	}
+
+	const targets: OAuthCookieCleanupTarget[] = []
+	for (const name of authCookieNames) {
+		for (const domain of domains) {
+			for (const path of OAUTH_STATE_COOKIE_PATHS) {
+				targets.push({ name, domain, path })
+			}
+		}
+	}
+
+	return targets
+}
+
 function clearOAuthStateCookies(ctx: {
 	context: {
 		createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
 	}
 	setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
 }) {
-	for (const cookieKey of ["state", "oauth_state"] as const) {
-		const authCookie = ctx.context.createAuthCookie(cookieKey)
-		ctx.setCookie(authCookie.name, "", {
-			...authCookie.attributes,
+	const cookieConfigs = OAUTH_STATE_COOKIE_KEYS.map(cookieKey =>
+		ctx.context.createAuthCookie(cookieKey)
+	)
+	const cookieAttributesByName = new Map(
+		cookieConfigs.map(cookieConfig => [cookieConfig.name, cookieConfig.attributes] as const)
+	)
+	const origins = [
+		authEnv.BETTER_AUTH_URL ?? "",
+		...(authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? []),
+	].filter(Boolean)
+	const targets = resolveOAuthCookieCleanupTargets({
+		authCookieNames: cookieConfigs.map(cookieConfig => cookieConfig.name),
+		origins,
+		cookieDomain: authEnv.BETTER_AUTH_COOKIE_DOMAIN,
+	})
+
+	for (const target of targets) {
+		const attributes = cookieAttributesByName.get(target.name)
+		if (!attributes) continue
+		const { domain: _domain, ...attributesWithoutDomain } = attributes
+		const cookieAttributes = {
+			...attributesWithoutDomain,
+			path: target.path,
 			maxAge: 0,
-		})
+			...(target.domain ? { domain: target.domain } : {}),
+		}
+		ctx.setCookie(target.name, "", cookieAttributes)
 	}
 }
 
@@ -218,6 +340,11 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	const db = createDBClient()
 
 	const googleOAuthCredentials = resolveGoogleOAuthCredentials()
+	assertProductionOAuthConfig({
+		nodeEnv: process.env.NODE_ENV,
+		betterAuthUrl: authEnv.BETTER_AUTH_URL,
+		googleOAuthEnabled: Boolean(googleOAuthCredentials),
+	})
 
 	const baseURL = resolveBetterAuthBaseURL()
 	const useSecureCookies = baseURL?.startsWith("https://") ?? false
