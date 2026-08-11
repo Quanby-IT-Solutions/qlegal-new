@@ -1,6 +1,6 @@
 # QA-01 End-to-End Verification
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Verify mandatory screen sharing works through a real meeting/session signing flow.
 

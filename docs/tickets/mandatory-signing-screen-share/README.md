@@ -1,6 +1,6 @@
 # Mandatory Signing Screen Share Tickets
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Require the active signer, including clients, witnesses, and ENPs, to start LiveKit screen sharing before opening any in-session signing flow.
 
@@ -24,4 +24,4 @@
 - [FE-02 Mandatory Screen-Share Dialog](./frontend/done-FE-02-signing-screen-share-dialog.md)
 - [FE-03 LiveKit Signing Gate](./frontend/done-FE-03-livekit-signing-screen-share-gate.md)
 - [FE-04 Meeting Signing Integration](./frontend/done-FE-04-meeting-signing-integration.md)
-- [QA-01 End-to-End Verification](./qa/QA-01-end-to-end-verification.md)
+- [QA-01 End-to-End Verification](./qa/done-QA-01-end-to-end-verification.md)

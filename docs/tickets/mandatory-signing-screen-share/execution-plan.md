@@ -18,7 +18,7 @@
    - `frontend/done-FE-04-meeting-signing-integration.md`
 
 5. Final verification
-   - `qa/QA-01-end-to-end-verification.md`
+   - `qa/done-QA-01-end-to-end-verification.md`
 
 ## Dependency Graph
 
