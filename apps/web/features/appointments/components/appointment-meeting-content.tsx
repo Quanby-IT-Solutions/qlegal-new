@@ -413,9 +413,7 @@ export function AppointmentMeetingContent({
 
 	const requireSigningScreenShare = React.useCallback(
 		(
-			input: Parameters<
-				SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]
-			>[0],
+			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
 			afterReady: () => Promise<void> | void
 		) => {
 			const gate = signingScreenShareGateRef.current
@@ -1508,10 +1506,7 @@ export function AppointmentMeetingContent({
 					>
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
-						<SigningScreenShareGate
-							ref={signingScreenShareGateRef}
-							appointmentId={appointmentId}
-						/>
+						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
 								enabled={!clientHasJoinedRoom}
@@ -1796,8 +1791,8 @@ export function AppointmentMeetingContent({
 								client no-show fee.
 							</div>
 							<div>
-								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
-								next quote), wait for the grace prompt or use{" "}
+								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
+								quote), wait for the grace prompt or use{" "}
 								<span className="text-foreground font-medium">Cancel appointment</span> after
 								choosing Keep waiting.
 							</div>
@@ -1860,8 +1855,8 @@ export function AppointmentMeetingContent({
 								you can cancel as a no-show later.
 							</div>
 							<div>
-								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A
-								₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A ₱
+								{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
 								(credited to your earnings when they pay). Any held online payment is credited in
 								full to their wallet.
 							</div>
@@ -1895,9 +1890,9 @@ export function AppointmentMeetingContent({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<div className="text-muted-foreground text-sm">
-							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
-							credited to your earnings when they pay. Any held online payment is returned in full
-							to their wallet.
+							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and credited
+							to your earnings when they pay. Any held online payment is returned in full to their
+							wallet.
 						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>

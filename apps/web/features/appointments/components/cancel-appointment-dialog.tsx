@@ -103,17 +103,16 @@ export function CancelAppointmentDialog({
 				<div className="text-muted-foreground space-y-2 text-sm">
 					{creditToTokenPhp > 0 ? (
 						<div>
-							Your online payment of{" "}
-							<strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong> will be saved as a
-							credit toward your next booking quote.
+							Your online payment of <strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong>{" "}
+							will be saved as a credit toward your next booking quote.
 						</div>
 					) : null}
 					{isFirstFreeCancellation ? (
 						<div>This is your first cancellation — no fee applies.</div>
 					) : deferredFeePhp > 0 ? (
 						<div>
-							A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
-							your next booking quote. It is not deducted from your saved credit now.
+							A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to your
+							next booking quote. It is not deducted from your saved credit now.
 						</div>
 					) : null}
 					<div>This cannot be undone.</div>

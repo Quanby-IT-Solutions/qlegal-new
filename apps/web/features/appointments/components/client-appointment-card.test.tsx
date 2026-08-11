@@ -68,6 +68,8 @@ describe("ClientAppointmentCard", () => {
 
 		expect(tooltip).not.toBeNull()
 		await waitFor(() => expect(tooltip).toHaveClass("flex-col", "items-start"))
-		expect(screen.getByText("The Join button will unlock as soon as the meeting is opened.")).toBeVisible()
+		expect(
+			screen.getByText("The Join button will unlock as soon as the meeting is opened.")
+		).toBeVisible()
 	})
 })

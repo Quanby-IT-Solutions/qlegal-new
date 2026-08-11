@@ -1602,10 +1602,7 @@ export const meetingSigningScreenShareAcknowledgments = createTable(
 			.text("signer_user_id")
 			.notNull()
 			.references(() => users.id, { onDelete: "cascade" }),
-		signerRole: t
-			.text("signer_role")
-			.notNull()
-			.$type<"notary" | "principal" | "witness" | "enp">(),
+		signerRole: t.text("signer_role").notNull().$type<"notary" | "principal" | "witness" | "enp">(),
 		acknowledgedAt: t.timestamp("acknowledged_at").notNull().defaultNow(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

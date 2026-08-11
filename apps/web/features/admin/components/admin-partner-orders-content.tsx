@@ -163,9 +163,7 @@ export function AdminPartnerOrdersContent() {
 											{new Date(order.createdAt).toLocaleString()}
 										</TableCell>
 										<TableCell className="max-w-[16rem]">
-											<p className="truncate text-sm font-medium">
-												{order.fullLegalBusinessName}
-											</p>
+											<p className="truncate text-sm font-medium">{order.fullLegalBusinessName}</p>
 											<p className="text-muted-foreground truncate text-xs">
 												{prettyLabel(order.businessType)}
 											</p>
