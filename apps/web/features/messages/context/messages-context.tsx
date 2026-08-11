@@ -116,13 +116,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			if (selectedId !== deepLinkedConversation.id) {
 				setSelectedId(deepLinkedConversation.id)
 			}
-			return
-		}
-
-		if (!selectedId && conversations[0]) {
-			if (typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches) {
-				setSelectedId(conversations[0].id)
-			}
 		}
 	}, [conversationParam, conversations, selectedId])
 
