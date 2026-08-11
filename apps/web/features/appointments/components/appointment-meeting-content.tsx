@@ -1781,29 +1781,27 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>End session without the client?</AlertDialogTitle>
 							<AlertDialogDescription>
-								<div className="text-muted-foreground space-y-2 text-sm">
-									<p>
-										{apt?.clientName ? (
-											<>
-												<strong>{apt.clientName}</strong> has not joined this meeting yet.
-											</>
-										) : (
-											"The client has not joined this meeting yet."
-										)}
-									</p>
-									<p>
-										Ending now closes the session as completed. It does <strong>not</strong> apply
-										the client no-show fee.
-									</p>
-									<p>
-										To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
-										next quote), wait for the grace prompt or use{" "}
-										<span className="text-foreground font-medium">Cancel appointment</span> after
-										choosing Keep waiting.
-									</p>
-								</div>
+								{apt?.clientName ? (
+									<>
+										<strong>{apt.clientName}</strong> has not joined this meeting yet.
+									</>
+								) : (
+									"The client has not joined this meeting yet."
+								)}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								Ending now closes the session as completed. It does <strong>not</strong> apply the
+								client no-show fee.
+							</div>
+							<div>
+								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
+								next quote), wait for the grace prompt or use{" "}
+								<span className="text-foreground font-medium">Cancel appointment</span> after
+								choosing Keep waiting.
+							</div>
+						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={startSession.isPending}>Keep waiting</AlertDialogCancel>
 							<AlertDialogAction
@@ -1842,34 +1840,32 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Client still has not joined</AlertDialogTitle>
 							<AlertDialogDescription>
-								<div className="text-muted-foreground space-y-2 text-sm">
-									<p>
-										{apt?.clientName ? (
-											<>
-												<strong>{apt.clientName}</strong> did not join within the{" "}
-												{clientNoShowGraceMinutes}-minute grace period.
-											</>
-										) : (
-											<>
-												The client did not join within the {clientNoShowGraceMinutes}-minute grace
-												period.
-											</>
-										)}
-									</p>
-									<p>
-										<strong>Keep waiting</strong> leaves the meeting open and shows a{" "}
-										<span className="text-foreground font-medium">Cancel appointment</span> button
-										so you can cancel as a no-show later.
-									</p>
-									<p>
-										<strong>Cancel appointment immediately</strong> applies the no-show cancel now.
-										A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
-										(credited to your earnings when they pay). Any held online payment is credited
-										in full to their wallet.
-									</p>
-								</div>
+								{apt?.clientName ? (
+									<>
+										<strong>{apt.clientName}</strong> did not join within the{" "}
+										{clientNoShowGraceMinutes}-minute grace period.
+									</>
+								) : (
+									<>
+										The client did not join within the {clientNoShowGraceMinutes}-minute grace
+										period.
+									</>
+								)}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								<strong>Keep waiting</strong> leaves the meeting open and shows a{" "}
+								<span className="text-foreground font-medium">Cancel appointment</span> button so
+								you can cancel as a no-show later.
+							</div>
+							<div>
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A
+								₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
+								(credited to your earnings when they pay). Any held online payment is credited in
+								full to their wallet.
+							</div>
+						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting
@@ -1895,16 +1891,14 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Cancel as client no-show?</AlertDialogTitle>
 							<AlertDialogDescription>
-								<div className="text-muted-foreground space-y-2 text-sm">
-									<p>
-										This cancels the appointment because the client never joined. A ₱
-										{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
-										credited to your earnings when they pay. Any held online payment is returned in
-										full to their wallet.
-									</p>
-								</div>
+								This cancels the appointment because the client never joined.
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						<div className="text-muted-foreground text-sm">
+							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
+							credited to your earnings when they pay. Any held online payment is returned in full
+							to their wallet.
+						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting
