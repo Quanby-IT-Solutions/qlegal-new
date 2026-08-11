@@ -1,6 +1,6 @@
 # BE-03 Backend Authorization and Persistence
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Implement authenticated backend behavior for reading and recording screen-share acknowledgment per signing turn.
 

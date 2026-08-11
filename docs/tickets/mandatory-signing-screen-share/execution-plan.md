@@ -7,7 +7,7 @@
    - `backend/done-BE-02-contracts-and-api-endpoints.md`
 
 2. Backend behavior
-   - `backend/BE-03-backend-authorization-and-persistence.md`
+   - `backend/done-BE-03-backend-authorization-and-persistence.md`
 
 3. Frontend data and UI
    - `frontend/FE-01-web-screen-share-hooks.md`

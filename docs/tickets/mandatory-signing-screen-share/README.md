@@ -19,7 +19,7 @@
 - [Execution Plan](./execution-plan.md)
 - [BE-01 Database Screen-Share Acknowledgments](./backend/done-BE-01-database-screen-share-acknowledgments.md)
 - [BE-02 Contracts and API Endpoints](./backend/done-BE-02-contracts-and-api-endpoints.md)
-- [BE-03 Backend Authorization and Persistence](./backend/BE-03-backend-authorization-and-persistence.md)
+- [BE-03 Backend Authorization and Persistence](./backend/done-BE-03-backend-authorization-and-persistence.md)
 - [FE-01 Web Query and Mutation Hooks](./frontend/FE-01-web-screen-share-hooks.md)
 - [FE-02 Mandatory Screen-Share Dialog](./frontend/FE-02-signing-screen-share-dialog.md)
 - [FE-03 LiveKit Signing Gate](./frontend/FE-03-livekit-signing-screen-share-gate.md)
