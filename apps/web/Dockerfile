@@ -57,6 +57,10 @@ RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 USER nextjs
 
+# Next.js standalone server.js defaults to PORT=3000; match the compose mapping.
+ENV PORT=3001
+ENV HOSTNAME=0.0.0.0
+
 # Automatically leverage output traces to reduce image size
 # https://nextjs.org/docs/app/building-your-application/deploying#minimal-usage
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./

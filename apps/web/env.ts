@@ -1,7 +1,15 @@
 import { createEnv } from "@t3-oss/env-nextjs"
 import { z } from "zod/v4"
 
-const optionalUrl = z.preprocess(value => (value === "" ? undefined : value), z.url().optional())
+const emptyToUndefined = (value: unknown) => (value === "" ? undefined : value)
+
+const optionalUrl = z.preprocess(emptyToUndefined, z.url().optional())
+
+const urlWithDefault = (value: string) =>
+	z.preprocess(emptyToUndefined, z.url().default(value))
+
+const positiveNumberWithDefault = (value: number) =>
+	z.preprocess(emptyToUndefined, z.coerce.number().positive().default(value))
 
 /**
  * Type-safe environment variable validation for Web App
@@ -40,11 +48,11 @@ export const env = createEnv({
 		/** Google Maps (Static Map / JS) — browser key, HTTP referrer–restricted in Google Cloud. */
 		NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
 		// Public URLs
-		NEXT_PUBLIC_APP_URL: z.url().default("http://localhost:3001"),
+		NEXT_PUBLIC_APP_URL: urlWithDefault("http://localhost:3001"),
 		NEXT_PUBLIC_TERMS_URL: optionalUrl,
 		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
-		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
+		NEXT_PUBLIC_API_BASE_URL: urlWithDefault("http://localhost:3001/api"),
 		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
 		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
@@ -55,7 +63,7 @@ export const env = createEnv({
 		/** When `"true"`, ENP onboarding uses QLearn course handoff instead of inline read-through only. */
 		NEXT_PUBLIC_ENABLE_LMS_INTEGRATION: z.enum(["true", "false"]).optional(),
 		/** Max browser-reported GPS accuracy (metres) accepted by the session lobby UI gate. */
-		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: z.coerce.number().positive().default(200),
+		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: positiveNumberWithDefault(200),
 		/** Visa Click to Pay JS SDK + Visa-hosted UI (DCF). Set `"false"` to use legacy REST card form. */
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
 		/** Public URL for the landing-page product demo MP4 (S3 object or CDN). */
