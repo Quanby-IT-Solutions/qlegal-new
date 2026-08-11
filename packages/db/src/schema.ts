@@ -204,6 +204,47 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
+// PARTNER ORDERS (Order Form)
+// ============================================================================
+
+export const partnerOrders = createTable("partner_orders", t => ({
+	id: t.serial("id").primaryKey(),
+	fullLegalBusinessName: t.text("full_legal_business_name").notNull(),
+	businessType: t
+		.text("business_type")
+		.notNull()
+		.$type<"law_firm" | "enp_organization" | "corporation" | "other">(),
+	businessTypeOther: t.text("business_type_other"),
+	address: t.text("address").notNull(),
+	authorizedRepresentative: t.text("authorized_representative").notNull(),
+	email: t.text("email").notNull(),
+	mobile: t.text("mobile").notNull(),
+	effectiveDate: t.text("effective_date").notNull(),
+	initialTerm: t
+		.text("initial_term")
+		.notNull()
+		.$type<"12_months" | "24_months" | "month_to_month" | "other">(),
+	initialTermOther: t.text("initial_term_other"),
+	includeWhiteLabel: t.boolean("include_white_label").notNull().default(false),
+	whiteLabelPreferredDomain: t.text("white_label_preferred_domain"),
+	whiteLabelDomainManagement: t.text("white_label_domain_management").$type<"quanby" | "partner">(),
+	whiteLabelServiceDescription: t.text("white_label_service_description"),
+	includeApiIntegration: t.boolean("include_api_integration").notNull().default(false),
+	apiSystemForIntegration: t.text("api_system_for_integration"),
+	apiHostingType: t.text("api_hosting_type").$type<"on_premise" | "web_based">(),
+	apiPreferredDomain: t.text("api_preferred_domain"),
+	apiDomainManagement: t.text("api_domain_management").$type<"quanby" | "partner">(),
+	apiServiceDescription: t.text("api_service_description"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "contacted" | "qualified" | "closed">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
@@ -2884,6 +2925,7 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
+		partnerOrders,
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
@@ -3742,6 +3784,7 @@ export const schema = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
+		partnerOrders,
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
