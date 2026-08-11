@@ -32,8 +32,8 @@ export function PaymentSettlementHint({
 			? `Your saved payment stays on hold during the T+3 settlement period (until about ${releaseBy}). It is not refunded and can be applied to your next quote before it settles to a notary.`
 			: "Your saved payment stays on hold during the T+3 settlement period (about 3 business days). It is not refunded and can be applied to your next quote before it settles to a notary."
 		const quoteCopy = releaseBy
-			? `Your payment was received and is on hold for the T+3 settlement period. Funds will release to your notary by ${releaseBy}.`
-			: "Your payment was received and is on hold for the T+3 settlement period (approximately 3 business days)."
+			? `Your payment is confirmed. No action is needed. It will be released to your notary after standard processing, by ${releaseBy}.`
+			: "Your payment is confirmed. No action is needed. It will be released to your notary after standard processing, usually within 3 business days."
 		const defaultCopy = releaseBy
 			? `Payment received. Settlement to platform account expected by ${releaseBy}.`
 			: "Payment received. Settlement is pending (T+3)."
