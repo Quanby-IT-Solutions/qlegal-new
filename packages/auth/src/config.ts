@@ -146,8 +146,15 @@ export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
 	}
 }
 
-const OAUTH_STATE_COOKIE_KEYS = ["state", "oauth_state"] as const
-const OAUTH_STATE_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
+const AUTH_COOKIE_KEYS = [
+	"state",
+	"oauth_state",
+	"session_token",
+	"session_data",
+	"account_data",
+	"dont_remember",
+] as const
+const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
 
 interface OAuthCookieCleanupTarget {
 	name: string
@@ -216,7 +223,12 @@ function hostnameFromOrigin(origin: string): string | null {
 	}
 }
 
-export function resolveOAuthCookieCleanupTargets({
+function authCookieNameVariants(name: string): string[] {
+	const withoutSecurePrefix = name.replace(/^__Secure-/, "")
+	return [...new Set([name, withoutSecurePrefix, `__Secure-${withoutSecurePrefix}`])]
+}
+
+export function resolveAuthCookieCleanupTargets({
 	authCookieNames,
 	origins,
 	cookieDomain,
@@ -237,9 +249,11 @@ export function resolveOAuthCookieCleanupTargets({
 
 	const targets: OAuthCookieCleanupTarget[] = []
 	for (const name of authCookieNames) {
-		for (const domain of domains) {
-			for (const path of OAUTH_STATE_COOKIE_PATHS) {
-				targets.push({ name, domain, path })
+		for (const variantName of authCookieNameVariants(name)) {
+			for (const domain of domains) {
+				for (const path of AUTH_COOKIE_PATHS) {
+					targets.push({ name: variantName, domain, path })
+				}
 			}
 		}
 	}
@@ -247,23 +261,25 @@ export function resolveOAuthCookieCleanupTargets({
 	return targets
 }
 
-function clearOAuthStateCookies(ctx: {
+function clearAuthCookies(ctx: {
 	context: {
 		createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
 	}
 	setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
 }) {
-	const cookieConfigs = OAUTH_STATE_COOKIE_KEYS.map(cookieKey =>
-		ctx.context.createAuthCookie(cookieKey)
-	)
+	const cookieConfigs = AUTH_COOKIE_KEYS.map(cookieKey => ctx.context.createAuthCookie(cookieKey))
 	const cookieAttributesByName = new Map(
-		cookieConfigs.map(cookieConfig => [cookieConfig.name, cookieConfig.attributes] as const)
+		cookieConfigs.flatMap(cookieConfig =>
+			authCookieNameVariants(cookieConfig.name).map(
+				name => [name, cookieConfig.attributes] as const
+			)
+		)
 	)
 	const origins = [
 		authEnv.BETTER_AUTH_URL ?? "",
 		...(authEnv.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? []),
 	].filter(Boolean)
-	const targets = resolveOAuthCookieCleanupTargets({
+	const targets = resolveAuthCookieCleanupTargets({
 		authCookieNames: cookieConfigs.map(cookieConfig => cookieConfig.name),
 		origins,
 		cookieDomain: authEnv.BETTER_AUTH_COOKIE_DOMAIN,
@@ -272,25 +288,29 @@ function clearOAuthStateCookies(ctx: {
 	for (const target of targets) {
 		const attributes = cookieAttributesByName.get(target.name)
 		if (!attributes) continue
-		const { domain: _domain, ...attributesWithoutDomain } = attributes
-		const cookieAttributes = {
-			...attributesWithoutDomain,
+		const cookieAttributes: Record<string, unknown> = {
+			...attributes,
 			path: target.path,
 			maxAge: 0,
-			...(target.domain ? { domain: target.domain } : {}),
+		}
+		if (target.domain) {
+			cookieAttributes.domain = target.domain
+		} else {
+			delete cookieAttributes.domain
 		}
 		ctx.setCookie(target.name, "", cookieAttributes)
 	}
 }
 
 /**
- * Clears OAuth state cookies on sign-out and before a new social sign-in starts.
- * Stale HttpOnly `oauth_state` / `state` cookies are a common cause of callback
- * failures that surface as `state_mismatch` or opaque `internal_server_error`.
+ * Clears auth cookies on sign-out and before a new social sign-in starts.
+ * Stale HttpOnly session/state cookies are a common cause of callback failures
+ * that surface as `state_mismatch`, `please_restart_the_process`, a null
+ * session after callback, or opaque `internal_server_error`.
  */
-function oauthStateCleanupPlugin() {
+function authCookieCleanupPlugin() {
 	return {
-		id: "oauth-state-cleanup",
+		id: "auth-cookie-cleanup",
 		hooks: {
 			before: [
 				{
@@ -298,7 +318,7 @@ function oauthStateCleanupPlugin() {
 						return context.path === "/sign-in/social"
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearOAuthStateCookies(ctx)
+						clearAuthCookies(ctx)
 					}),
 				},
 			],
@@ -308,7 +328,7 @@ function oauthStateCleanupPlugin() {
 						return context.path === "/sign-out"
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearOAuthStateCookies(ctx)
+						clearAuthCookies(ctx)
 					}),
 				},
 			],
@@ -431,6 +451,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			errorURL: baseURL ? `${baseURL.replace(/\/$/, "")}/oauth/error` : "/oauth/error",
 			onError: error => {
 				const message = error instanceof Error ? error.message : String(error)
+				// eslint-disable-next-line no-console -- intentional auth API error visibility
 				console.error(`[better-auth] API error: ${message}`, error)
 			},
 		},
@@ -464,7 +485,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			}),
 		},
 		plugins: [
-			oauthStateCleanupPlugin(),
+			authCookieCleanupPlugin(),
 			openAPI({
 				path: "/reference",
 			}),

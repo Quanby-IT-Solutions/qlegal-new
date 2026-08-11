@@ -29,6 +29,7 @@ import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
+import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
@@ -50,6 +51,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,
+		PartnerOrdersModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,

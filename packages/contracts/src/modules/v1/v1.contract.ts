@@ -26,6 +26,7 @@ import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
 import { maintenanceContract } from "./maintenance/maintenance.contract.js"
 import { messagesContract } from "./messages/messages.contract.js"
 import { onboardingContract } from "./onboarding/onboarding.contract.js"
+import { partnerOrderContract } from "./partner-orders/partner-orders.contract.js"
 import { paymentsContract } from "./payments/payments.contract.js"
 import { platformModulesContract } from "./platform-modules/platform-modules.contract.js"
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
@@ -50,6 +51,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		example: v1Example,
 		ticket: ticketContract,
 		salesLead: salesLeadContract,
+		partnerOrder: partnerOrderContract,
 		maintenance: maintenanceContract,
 		platformModules: platformModulesContract,
 		authProfile: authProfileContract,

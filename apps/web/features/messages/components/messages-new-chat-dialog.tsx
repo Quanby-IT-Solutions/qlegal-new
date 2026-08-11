@@ -77,6 +77,7 @@ export function MessagesNewChatDialog() {
 	const [query, setQuery] = React.useState("")
 	const trimmed = query.trim()
 	const peerSearch = useSearchDmPeersQuery(trimmed)
+	// Backend returns [] for clients; ENPs still get ENA contacts.
 	const supportPeers = useSupportPeersQuery(open)
 	const peers = (peerSearch.data as DmPeer[] | undefined) ?? []
 	const enaPeers = (supportPeers.data as DmPeer[] | undefined) ?? []
@@ -137,7 +138,7 @@ export function MessagesNewChatDialog() {
 								<p className="text-muted-foreground px-1 py-2 text-xs">Loading contacts…</p>
 							) : (
 								<p className="text-muted-foreground px-1 py-2 text-xs">
-									Enter at least 2 characters to search for someone.
+									No ENA contacts available. Search by name or email (at least 2 characters).
 								</p>
 							)
 						) : (
