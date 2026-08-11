@@ -288,12 +288,15 @@ function clearAuthCookies(ctx: {
 	for (const target of targets) {
 		const attributes = cookieAttributesByName.get(target.name)
 		if (!attributes) continue
-		const { domain: _domain, ...attributesWithoutDomain } = attributes
-		const cookieAttributes = {
-			...attributesWithoutDomain,
+		const cookieAttributes: Record<string, unknown> = {
+			...attributes,
 			path: target.path,
 			maxAge: 0,
-			...(target.domain ? { domain: target.domain } : {}),
+		}
+		if (target.domain) {
+			cookieAttributes.domain = target.domain
+		} else {
+			delete cookieAttributes.domain
 		}
 		ctx.setCookie(target.name, "", cookieAttributes)
 	}
@@ -448,6 +451,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			errorURL: baseURL ? `${baseURL.replace(/\/$/, "")}/oauth/error` : "/oauth/error",
 			onError: error => {
 				const message = error instanceof Error ? error.message : String(error)
+				// eslint-disable-next-line no-console -- intentional auth API error visibility
 				console.error(`[better-auth] API error: ${message}`, error)
 			},
 		},

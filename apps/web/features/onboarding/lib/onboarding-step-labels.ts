@@ -47,7 +47,7 @@ export function onboardingCurrentSupportingCopy(
 	options?: { lmsIntegration?: boolean }
 ): string {
 	if (step === "professional_profile") {
-		return "Add your full name and phone number so we can reach you during ENP setup."
+		return "Add your first, middle, and last name plus phone number so we can reach you during ENP setup."
 	}
 	if (step === "certification_course") {
 		if (options?.lmsIntegration) {
