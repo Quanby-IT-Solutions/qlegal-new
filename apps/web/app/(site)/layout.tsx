@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
-import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { PhoneRequiredModal } from "@/features/auth/components/phone-required-modal"
+import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadPhoneStatus } from "@/features/auth/server/load-phone-status"
@@ -32,8 +32,7 @@ export default async function SiteLayout({
 	// Check if the user has accepted T&C (only for fully authenticated sessions).
 	const needsTermsAcceptance =
 		auth.kind === "authenticated" ? (await loadTermsStatus()) === false : false
-	const needsPhone =
-		auth.kind === "authenticated" ? (await loadPhoneStatus()) === false : false
+	const needsPhone = auth.kind === "authenticated" ? (await loadPhoneStatus()) === false : false
 
 	const shell = (
 		<SiteChrome>

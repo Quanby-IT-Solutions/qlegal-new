@@ -101,10 +101,7 @@ describe("ApplyAsEnpButton", () => {
 		mutateAsync.mockResolvedValue(undefined)
 		const user = userEvent.setup()
 		render(
-			<ApplyAsEnpButton
-				profile={profile({ identityStatus: "verified" })}
-				visibility="mobile"
-			/>
+			<ApplyAsEnpButton profile={profile({ identityStatus: "verified" })} visibility="mobile" />
 		)
 
 		await user.click(screen.getByRole("button", { name: /apply as enp/i }))

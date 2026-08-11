@@ -19,8 +19,7 @@ const MUX_ACCENT = "#8b30ec"
 const DEFAULT_MUX_PLAYBACK_ID = "3s00E6D52qpBKKjtP02kEGrnKeVRfYTCCVx6qQwDDJwSo"
 
 export function DemoVideo() {
-	const muxPlaybackId =
-		env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID?.trim() || DEFAULT_MUX_PLAYBACK_ID
+	const muxPlaybackId = env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID?.trim() || DEFAULT_MUX_PLAYBACK_ID
 	const youtubeSrc = YOUTUBE_DEMO_ID
 		? `https://www.youtube.com/embed/${YOUTUBE_DEMO_ID}?rel=0`
 		: null

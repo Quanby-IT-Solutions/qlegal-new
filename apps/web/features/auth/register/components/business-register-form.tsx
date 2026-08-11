@@ -25,8 +25,8 @@ import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-pr
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { GoogleIcon } from "@/features/auth/components/social-icons"
 import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
-import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { saveOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
+import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"

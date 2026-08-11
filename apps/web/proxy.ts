@@ -67,10 +67,11 @@ function appendVary(response: NextResponse, values: readonly string[]): void {
 			.filter(Boolean)
 			.map(value => value.toLowerCase()) ?? []
 	)
-	const next = existing
-		?.split(",")
-		.map(value => value.trim())
-		.filter(Boolean) ?? []
+	const next =
+		existing
+			?.split(",")
+			.map(value => value.trim())
+			.filter(Boolean) ?? []
 
 	for (const value of values) {
 		if (seen.has(value.toLowerCase())) continue

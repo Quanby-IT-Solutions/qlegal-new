@@ -15,13 +15,13 @@ import {
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import {
 	buildDoconchainStampJsonFromEnpRow,
 	type AppointmentSessionMode,
 	type DoconchainNotarialBookStampFields,
 	type DoconchainStampLayout,
 } from "@/utils/build-doconchain-document-stamp"
-import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import { resolveDoconchainDocumentPassword } from "@/utils/generate-doconchain-document-password"
 
 import { DoconchainAdapterService } from "./doconchain-adapter.service"

@@ -9,9 +9,7 @@ describe("pdfFilenameForDoconchainUpload", () => {
 	})
 
 	it("strips quotes that would break multipart Content-Disposition", () => {
-		expect(pdfFilenameForDoconchainUpload('Deed of "Sale" Lot 12')).toBe(
-			"Deed_of_Sale_Lot_12.pdf"
-		)
+		expect(pdfFilenameForDoconchainUpload('Deed of "Sale" Lot 12')).toBe("Deed_of_Sale_Lot_12.pdf")
 	})
 
 	it("strips CR/LF that would inject multipart headers", () => {
@@ -33,9 +31,7 @@ describe("assertDoconchainUploadablePdf", () => {
 	})
 
 	it("rejects non-PDF magic", () => {
-		expect(() => assertDoconchainUploadablePdf(Buffer.from("PK\x03\x04docx"))).toThrow(
-			/valid PDF/i
-		)
+		expect(() => assertDoconchainUploadablePdf(Buffer.from("PK\x03\x04docx"))).toThrow(/valid PDF/i)
 	})
 
 	it("rejects size mismatches", () => {

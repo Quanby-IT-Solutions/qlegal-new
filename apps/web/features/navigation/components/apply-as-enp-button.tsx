@@ -17,10 +17,7 @@ import {
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import {
-	isProfileKycVerified,
-	profileKycGateMessage,
-} from "@/features/kyc/lib/profile-kyc-gate"
+import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
@@ -92,12 +89,7 @@ export function ApplyAsEnpButton({
 				<Tooltip>
 					<TooltipTrigger
 						render={
-							<button
-								type="button"
-								id={id}
-								disabled
-								className={buttonClassName}
-							>
+							<button type="button" id={id} disabled className={buttonClassName}>
 								<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
 								{label}
 							</button>

@@ -673,10 +673,7 @@ export class TokensService {
 					.select({ id: clientTokenLedger.id })
 					.from(clientTokenLedger)
 					.where(
-						and(
-							eq(clientTokenLedger.userId, input.userId),
-							eq(clientTokenLedger.entryType, "kyc")
-						)
+						and(eq(clientTokenLedger.userId, input.userId), eq(clientTokenLedger.entryType, "kyc"))
 					)
 					.limit(1)
 				if (priorKyc) {

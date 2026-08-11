@@ -13,12 +13,12 @@ import {
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
+import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
 } from "./doconchain-multipart.js"
-import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
@@ -729,12 +729,7 @@ export class DoconchainAdapterService {
 						"Unknown",
 					email: this.readStringField(item, "email") ?? "",
 					role: this.readStringField(item, "role", "organization_role", "organizationRole"),
-					organizationId: this.readStringField(
-						item,
-						"organization_id",
-						"organizationId",
-						"org_id"
-					),
+					organizationId: this.readStringField(item, "organization_id", "organizationId", "org_id"),
 					status: this.readStringField(item, "status", "membership_status", "membershipStatus"),
 				}
 			})
@@ -4665,9 +4660,7 @@ export class DoconchainAdapterService {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
-			this.log.warn(
-				"DC parent-org API returned 401; clearing org token cache and retrying once"
-			)
+			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
 			this.clearTokenCacheForEmail(orgEmail)
 			return await operation(await this.getParentOrgAccessToken())
 		}
@@ -4994,8 +4987,7 @@ export class DoconchainAdapterService {
 			throw new Error(`DC transfer credits failed (${res.status}): ${detail}`)
 		}
 		if (root && root.success === false) {
-			const message =
-				this.readStringField(root, "message", "error") ?? "Credit transfer failed"
+			const message = this.readStringField(root, "message", "error") ?? "Credit transfer failed"
 			throw new Error(message)
 		}
 		const data = this.asRecord(root?.data) ?? root
@@ -5015,11 +5007,7 @@ export class DoconchainAdapterService {
 				"transferred_credits",
 				"transferredCredits"
 			),
-			remainingCredits: this.readNumberField(
-				data ?? {},
-				"remaining_credits",
-				"remainingCredits"
-			),
+			remainingCredits: this.readNumberField(data ?? {}, "remaining_credits", "remainingCredits"),
 		}
 	}
 

@@ -7,8 +7,8 @@ import { useForm } from "@tanstack/react-form"
 import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
-import { cn } from "@/core/lib/utils"
 import { sanitizePhoneInput } from "@/core/lib/phone-input"
+import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
 import { LoginSchema } from "@/features/auth/login/api/login.schema"
@@ -70,9 +70,7 @@ export function AuthEmailCredentialsForm({
 		validators: {
 			onSubmit: ({ value }) => {
 				const result = (isRegister ? RegisterSchema : LoginSchema).safeParse(
-					isRegister
-						? value
-						: { email: value.email, password: value.password }
+					isRegister ? value : { email: value.email, password: value.password }
 				)
 				if (!result.success) return result.error
 			},

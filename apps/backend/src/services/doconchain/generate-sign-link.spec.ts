@@ -1,10 +1,10 @@
+import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
 import {
 	DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE,
 	generateDoconchainSignLink,
 	isDoconchainSignLinkNotYetAvailableError,
 	normalizeDoconchainSignLink,
 } from "./generate-sign-link"
-import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
 
 const RAW_SIGN_LINK =
 	"https://stg-app.doconchain.com/SKh8em693rz7Y3I?token=abc&page=1&email=principal%40example.com&signer_role=Signer"
@@ -151,9 +151,11 @@ describe("generateDoconchainSignLink", () => {
 
 	it("maps persistent not-yet-available into a clear user message", async () => {
 		jest.useFakeTimers()
-		const getSignLink = jest.fn().mockRejectedValue(
-			new Error('DC sign link 400: {"message":"Project is not yet available for signing."}')
-		)
+		const getSignLink = jest
+			.fn()
+			.mockRejectedValue(
+				new Error('DC sign link 400: {"message":"Project is not yet available for signing."}')
+			)
 		const dc = readyDc({ getSignLink })
 
 		const pending = generateDoconchainSignLink(dc as never, {
@@ -164,7 +166,7 @@ describe("generateDoconchainSignLink", () => {
 		const expectation = expect(pending).rejects.toThrow(DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE)
 		await jest.advanceTimersByTimeAsync(20_000)
 		await expectation
-		expect(isDoconchainSignLinkNotYetAvailableError('not yet available for signing')).toBe(true)
+		expect(isDoconchainSignLinkNotYetAvailableError("not yet available for signing")).toBe(true)
 		jest.useRealTimers()
 	})
 
