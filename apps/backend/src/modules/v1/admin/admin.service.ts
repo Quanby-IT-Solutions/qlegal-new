@@ -283,6 +283,7 @@ export class AdminService {
 			id: string
 			email: string
 			name: string
+			phone: string | null
 			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin"
 			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
@@ -319,6 +320,8 @@ export class AdminService {
 				.where(eq(clientProfiles.userId, u.id))
 				.limit(1)
 			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
+			const phone =
+				(enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 			let identityStatus: (typeof out)[number]["identityStatus"] = "unverified"
 			let certificateStatus: (typeof out)[number]["certificateStatus"] = "none"
@@ -336,6 +339,7 @@ export class AdminService {
 				id: u.id,
 				email: u.email,
 				name: u.name,
+				phone,
 				role,
 				complianceAuditAccess: u.complianceAuditAccess ?? false,
 				identityStatus,
@@ -408,6 +412,7 @@ export class AdminService {
 			id: after!.id,
 			email: after!.email,
 			name: after!.name,
+			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			identityStatus,
@@ -464,6 +469,7 @@ export class AdminService {
 			id: after!.id,
 			email: after!.email,
 			name: after!.name,
+			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			identityStatus,
