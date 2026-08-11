@@ -182,8 +182,9 @@ export function AppointmentsContent() {
 		React.useState<EnpCommissionGateContext>("generic")
 	const commissionBlocked = isEnpCommissionBlocked(profile)
 
-	const clientRenderLayout: ClientAppointmentsLayout = isMobile ? "list" : layout
-	const enpRenderLayout: EnpAppointmentsLayout = isMobile ? "list" : enpLayout
+	const clientRenderLayout: ClientAppointmentsLayout =
+		isMobile && layout === "grid" ? "list" : layout
+	const enpRenderLayout: EnpAppointmentsLayout = enpLayout
 	const listStatus = activeTab === "all" ? undefined : activeTab
 	const isClientCalendarLayout = isClientView && clientRenderLayout === "calendar"
 	const isEnpCalendarLayout = !isClientView && enpRenderLayout === "calendar"
