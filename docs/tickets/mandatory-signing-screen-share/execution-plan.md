@@ -10,7 +10,7 @@
    - `backend/done-BE-03-backend-authorization-and-persistence.md`
 
 3. Frontend data and UI
-   - `frontend/FE-01-web-screen-share-hooks.md`
+   - `frontend/done-FE-01-web-screen-share-hooks.md`
    - `frontend/FE-02-signing-screen-share-dialog.md`
    - `frontend/FE-03-livekit-signing-screen-share-gate.md`
 

@@ -1,6 +1,6 @@
 # FE-01 Web Screen-Share Hooks
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Add frontend TanStack Query hooks for the signing screen-share gate.
 
