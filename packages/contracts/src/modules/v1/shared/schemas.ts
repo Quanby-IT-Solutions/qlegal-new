@@ -25,9 +25,37 @@ export const CalendarYmdStringSchema = z
 	.refine(isCalendarYmd, "Enter a valid calendar date")
 
 /**
+ * Philippine mobile digits after stripping spaces/dashes/parentheses.
+ * Accepts `09XXXXXXXXX`, `9XXXXXXXXX`, `639XXXXXXXXX`, or `+639XXXXXXXXX`.
+ */
+export const PHILIPPINE_MOBILE_DIGITS_REGEX = /^(?:0|63)?9\d{9}$/
+
+/**
+ * Normalize a Philippine mobile input to E.164 (`+639XXXXXXXXX`), or `null` if invalid.
+ */
+export function normalizePhilippineMobile(value: string): string | null {
+	const trimmed = value.trim()
+	if (!trimmed) return null
+	if (!/^\+?[\d\s\-()]+$/.test(trimmed)) return null
+	const digits = trimmed.replace(/\D/g, "")
+	if (!PHILIPPINE_MOBILE_DIGITS_REGEX.test(digits)) return null
+	if (digits.startsWith("0")) return `+63${digits.slice(1)}`
+	if (digits.startsWith("63")) return `+${digits}`
+	return `+63${digits}`
+}
+
+/** Required Philippine mobile number for sign-up / contact fields. */
+export const PhilippinePhoneSchema = z
+	.string()
+	.min(1, "Contact number is required")
+	.max(32)
+	.refine(value => normalizePhilippineMobile(value) !== null, {
+		message: "Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX or +639XXXXXXXXX)",
+	})
+
+/**
  * Optional phone for profile updates. Empty is allowed; non-empty values must be
- * digits with optional leading `+` and common formatting (` `, `-`, `()`,).
- * Digit count follows E.164 (10–15).
+ * a Philippine mobile number (local or E.164), with optional formatting (` `, `-`, `()`,).
  */
 export const OptionalPhoneSchema = z
 	.string()
@@ -36,12 +64,10 @@ export const OptionalPhoneSchema = z
 		value => {
 			const trimmed = value.trim()
 			if (!trimmed) return true
-			if (!/^\+?[\d\s\-()]+$/.test(trimmed)) return false
-			const digits = trimmed.replace(/\D/g, "")
-			return digits.length >= 10 && digits.length <= 15
+			return normalizePhilippineMobile(trimmed) !== null
 		},
 		{
-			message: "Phone must use numbers only (optional + and spaces/dashes), with 10–15 digits",
+			message: "Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX or +639XXXXXXXXX)",
 		}
 	)
 

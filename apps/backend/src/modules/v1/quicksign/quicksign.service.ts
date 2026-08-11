@@ -45,7 +45,10 @@ import {
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
+import {
+	assertDoconchainProjectReadyForSigning,
+	generateDoconchainSignLink,
+} from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -2010,6 +2013,20 @@ export class QuicksignService {
 				"DC_SIGNER_FAILED",
 				`Could not register signers in DocOnChain: ${msg.slice(0, 240)}`
 			)
+		}
+
+		const enp = await this.loadEnpRow(ctx.userId)
+		if (!enp?.email?.trim()) {
+			throwQuicksign("INVALID_STATE", "ENP profile email is required for DocOnChain signing")
+		}
+		try {
+			await assertDoconchainProjectReadyForSigning(this.dc, {
+				ownerEmail: enp.email,
+				projectUuid,
+			})
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			throwQuicksign("INVALID_STATE", msg.slice(0, 280))
 		}
 
 		const now = new Date()
