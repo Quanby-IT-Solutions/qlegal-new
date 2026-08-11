@@ -1,6 +1,6 @@
 # FE-02 Mandatory Screen-Share Dialog
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Build the modal shown to a signer before signing when screen sharing is required.
 

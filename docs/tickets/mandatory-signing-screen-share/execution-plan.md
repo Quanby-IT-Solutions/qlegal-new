@@ -11,7 +11,7 @@
 
 3. Frontend data and UI
    - `frontend/done-FE-01-web-screen-share-hooks.md`
-   - `frontend/FE-02-signing-screen-share-dialog.md`
+   - `frontend/done-FE-02-signing-screen-share-dialog.md`
    - `frontend/FE-03-livekit-signing-screen-share-gate.md`
 
 4. Meeting integration
