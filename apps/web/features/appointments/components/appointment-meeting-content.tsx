@@ -5,9 +5,13 @@ import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+	AlertCircleFreeIcons,
 	ArrowLeft01Icon,
+	Calendar03FreeIcons,
 	CheckmarkCircle02Icon,
 	MoreHorizontalCircle01Icon,
+	RefreshIcon,
+	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
@@ -47,6 +51,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -129,6 +134,109 @@ import { SessionRecordingsPanel } from "./meeting/session-recordings-panel"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+export function AppointmentMeetingConnectionIssueDialog({
+	appointmentId,
+	appointmentsHomeHref,
+	error,
+	isGuestInvite = false,
+	onRetry,
+}: {
+	appointmentId: string
+	appointmentsHomeHref: Route
+	error: string
+	isGuestInvite?: boolean
+	onRetry: () => void
+}) {
+	const lobbyHref = `/appointments/${appointmentId}/lobby` as Route
+
+	return (
+		<Dialog open>
+			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+				<div className="space-y-5 p-6">
+					<DialogHeader className="gap-4">
+						<div className="flex items-start gap-4">
+							<div className="bg-destructive/10 text-destructive grid size-11 shrink-0 place-items-center rounded-lg">
+								<HugeiconsIcon icon={AlertCircleFreeIcons} className="size-5" strokeWidth={2} />
+							</div>
+							<div className="min-w-0 space-y-2">
+								<DialogTitle className="text-xl leading-tight">
+									Meeting connection needs attention
+								</DialogTitle>
+								<DialogDescription className="text-sm leading-6">
+									We could not open the encrypted video room. Your appointment is still available;
+									use the lobby to recheck session readiness, identity, location, and device access.
+								</DialogDescription>
+							</div>
+						</div>
+					</DialogHeader>
+
+					<div className="border-destructive/20 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
+						{error}
+					</div>
+
+					<div className="grid gap-3 sm:grid-cols-3">
+						<div className="rounded-lg border p-3">
+							<HugeiconsIcon icon={Video01Icon} className="text-primary size-4" strokeWidth={2} />
+							<p className="mt-2 text-sm font-medium">Video room</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-5">
+								Connection credentials or media access need another pass.
+							</p>
+						</div>
+						<div className="rounded-lg border p-3">
+							<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
+							<p className="mt-2 text-sm font-medium">Retry</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-5">
+								Try again after allowing camera and microphone permissions.
+							</p>
+						</div>
+						<div className="rounded-lg border p-3">
+							<HugeiconsIcon
+								icon={Calendar03FreeIcons}
+								className="text-primary size-4"
+								strokeWidth={2}
+							/>
+							<p className="mt-2 text-sm font-medium">Lobby</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-5">
+								Reopen checks before entering the meeting room.
+							</p>
+						</div>
+					</div>
+
+					{!isGuestInvite ? (
+						<details className="group bg-muted/30 rounded-lg border p-3">
+							<summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium">
+								Show technical details
+							</summary>
+							<p className="text-muted-foreground mt-3 text-xs leading-5">
+								For local development, set <span className="font-mono">LIVEKIT_URL</span>,{" "}
+								<span className="font-mono">LIVEKIT_API_KEY</span>, and{" "}
+								<span className="font-mono">LIVEKIT_API_SECRET</span> on the backend. Without
+								Hyperverge / ENP IDV gates, use{" "}
+								<span className="font-mono">SESSION_DEV_RELAX_IDENTITY=true</span> in development
+								only.
+							</p>
+						</details>
+					) : null}
+				</div>
+
+				<DialogFooter className="items-stretch sm:items-center">
+					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
+						Back to appointments
+					</Link>
+					<Button type="button" variant="outline" onClick={onRetry}>
+						Try again
+					</Button>
+					{!isGuestInvite ? (
+						<Link href={lobbyHref} className={buttonVariants()}>
+							Open session lobby
+						</Link>
+					) : null}
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
+}
 
 export function AppointmentMeetingContent({
 	appointmentId,
@@ -554,6 +662,45 @@ export function AppointmentMeetingContent({
 		setPayload(join)
 	}
 
+	function retryMeetingConnection() {
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		setError(null)
+
+		if (isGuestInvite) {
+			guestPreparedRef.current = false
+			setGuestPrejoinReady(false)
+			setGuestGeoOk(false)
+			void prepareGuestJoin().catch(e => {
+				setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
+			})
+			return
+		}
+
+		preparedRef.current = false
+		void (async () => {
+			try {
+				if (!apt || !canAccessMeetingLobby(apt)) {
+					setError("Open the session lobby first, then try entering the meeting again.")
+					return
+				}
+				if (apt.status === "confirmed") {
+					await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
+				}
+				const join = (await issueJoin.mutateAsync(appointmentId)) as JoinTokenPayload
+				storeJoinPayload(appointmentId, join)
+				setPayload(join)
+			} catch (e) {
+				setError(
+					getOrpcMutationErrorMessage(
+						e,
+						"Could not prepare the meeting connection. Open the session lobby first, then try again."
+					)
+				)
+			}
+		})()
+	}
+
 	React.useEffect(() => {
 		let cancelled = false
 
@@ -956,47 +1103,33 @@ export function AppointmentMeetingContent({
 		)
 	}
 	if (error || !payload?.token || !payload.livekitUrl?.trim()) {
+		const connectionError =
+			error ??
+			(isGuestInvite
+				? "Could not join the meeting. Ask the notary for a new invite link."
+				: "Missing join credentials. Open the session lobby first.")
+
 		return (
-			<div className="mx-auto max-w-xl space-y-4 px-4 py-8">
-				<p className="text-destructive text-sm">
-					{error ??
-						(isGuestInvite
-							? "Could not join the meeting. Ask the notary for a new invite link."
-							: "Missing join credentials. Open the session lobby first.")}
-				</p>
-				{!isGuestInvite ? (
-					<>
-						<p className="text-muted-foreground text-xs">
-							Tips: set <span className="font-mono">LIVEKIT_URL</span>,{" "}
-							<span className="font-mono">LIVEKIT_API_KEY</span>, and{" "}
-							<span className="font-mono">LIVEKIT_API_SECRET</span> on the backend. For local dev
-							without Hyperverge / ENP IDV gates, try{" "}
-							<span className="font-mono">SESSION_DEV_RELAX_IDENTITY=true</span> (development only).
-						</p>
-						<Link
-							href={`/appointments/${appointmentId}/lobby` as Route}
-							className={buttonVariants({ variant: "outline" })}
-						>
-							Open session lobby
-						</Link>
-					</>
-				) : (
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							guestPreparedRef.current = false
-							setGuestPrejoinReady(false)
-							setGuestGeoOk(false)
-							setError(null)
-							void prepareGuestJoin().catch(e => {
-								setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
-							})
-						}}
-					>
-						Try again
-					</Button>
-				)}
+			<div className="bg-muted/20 flex min-h-dvh items-center justify-center px-4 py-10">
+				<div className="mx-auto max-w-md text-center">
+					<div className="border-border/70 bg-muted/30 mx-auto grid aspect-video w-full max-w-sm place-items-center rounded-lg border">
+						<div className="space-y-3">
+							<div className="bg-background mx-auto grid size-12 place-items-center rounded-lg border shadow-sm">
+								<HugeiconsIcon icon={Video01Icon} className="text-muted-foreground size-6" />
+							</div>
+							<p className="text-muted-foreground text-sm">
+								Waiting for a stable meeting connection
+							</p>
+						</div>
+					</div>
+				</div>
+				<AppointmentMeetingConnectionIssueDialog
+					appointmentId={appointmentId}
+					appointmentsHomeHref={appointmentsHomeHref}
+					error={connectionError}
+					isGuestInvite={isGuestInvite}
+					onRetry={retryMeetingConnection}
+				/>
 			</div>
 		)
 	}
