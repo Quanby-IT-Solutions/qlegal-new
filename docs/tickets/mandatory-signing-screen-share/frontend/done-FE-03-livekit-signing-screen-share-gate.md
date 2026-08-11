@@ -1,6 +1,6 @@
 # FE-03 LiveKit Signing Screen-Share Gate
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Build a LiveKit-aware gate that starts screen sharing and runs signing only after screen share is active and acknowledged.
 

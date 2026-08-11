@@ -22,6 +22,6 @@
 - [BE-03 Backend Authorization and Persistence](./backend/done-BE-03-backend-authorization-and-persistence.md)
 - [FE-01 Web Query and Mutation Hooks](./frontend/done-FE-01-web-screen-share-hooks.md)
 - [FE-02 Mandatory Screen-Share Dialog](./frontend/done-FE-02-signing-screen-share-dialog.md)
-- [FE-03 LiveKit Signing Gate](./frontend/FE-03-livekit-signing-screen-share-gate.md)
+- [FE-03 LiveKit Signing Gate](./frontend/done-FE-03-livekit-signing-screen-share-gate.md)
 - [FE-04 Meeting Signing Integration](./frontend/FE-04-meeting-signing-integration.md)
 - [QA-01 End-to-End Verification](./qa/QA-01-end-to-end-verification.md)
