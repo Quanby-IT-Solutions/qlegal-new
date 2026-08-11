@@ -8,6 +8,36 @@ import "./env"
 /** Nest origin for dev API proxy (server-side only; default Nest listen address). */
 const DEV_BACKEND_ORIGIN = process.env.BACKEND_PROXY_ORIGIN ?? "http://127.0.0.1:3080"
 
+const contentSecurityPolicyReportOnly = [
+	"default-src 'self'",
+	"base-uri 'self'",
+	"form-action 'self'",
+	"frame-ancestors 'none'",
+	"object-src 'none'",
+	"script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:",
+	"style-src 'self' 'unsafe-inline'",
+	"img-src 'self' data: blob: https:",
+	"font-src 'self' data:",
+	"connect-src 'self' https: wss: ws:",
+	"media-src 'self' blob: https:",
+	"frame-src 'self' https:",
+	"worker-src 'self' blob:",
+	"manifest-src 'self'",
+	"upgrade-insecure-requests",
+].join("; ")
+
+const securityHeaders = [
+	{ key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicyReportOnly },
+	{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+	{ key: "X-Frame-Options", value: "DENY" },
+	{ key: "X-Content-Type-Options", value: "nosniff" },
+	{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+	{
+		key: "Permissions-Policy",
+		value: "camera=(self), microphone=(self), geolocation=(self), fullscreen=(self)",
+	},
+]
+
 /** Monorepo root (pnpm-lock.yaml / workspace packages). Required so Turbopack does not
  *  mis-infer `apps/web/app` as the project directory. */
 const monorepoRoot = path.resolve(import.meta.dirname, "../..")
@@ -75,6 +105,10 @@ const config: NextConfig = {
 
 	images: {
 		localPatterns: [{ pathname: "/**" }],
+	},
+
+	async headers() {
+		return [{ source: "/:path*", headers: securityHeaders }]
 	},
 
 	/** React Compiler adds meaningful per-module cost in `next dev`; keep for production. */
