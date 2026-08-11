@@ -2,8 +2,6 @@
  * Inline HTML for Safari / iOS WebKit below our minimum.
  * Returned directly from `proxy.ts` so we never rewrite to a public file
  * (rewrites to `public/*.html` can 500 in Next standalone / App Router).
- *
- * Colors match apps/web light theme primaries (`globals.css`: #4a0173 / #8b30ec).
  */
 export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 <html lang="en">
@@ -14,183 +12,557 @@ export const UNSUPPORTED_BROWSER_HTML = `<!doctype html>
 		<style>
 			:root {
 				color-scheme: light;
-				--bg: #faf9fc;
-				--fg: #140c20;
-				--muted: #5c5270;
+				--bg: #f7f4fb;
+				--fg: #13091f;
+				--muted: #5d536b;
+				--soft: #7a718b;
 				--card: #ffffff;
 				--primary: #4a0173;
-				--primary-bright: #8b30ec;
-				--secondary: #e22c9a;
-				--border: #e6e0ef;
+				--primary-2: #8b30ec;
+				--accent: #d91f8c;
+				--gold: #d7ad4b;
+				--border: #e8e1f0;
+				--border-strong: #d7cbe3;
 				--ring: rgba(139, 48, 236, 0.35);
+				--shadow: 0 28px 70px rgba(31, 18, 48, 0.12);
 			}
-			* { box-sizing: border-box; }
-			html, body { height: 100%; }
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				min-height: 100%;
+			}
 			body {
 				margin: 0;
-				min-height: 100vh;
-				display: -webkit-box;
-				display: -ms-flexbox;
-				display: flex;
-				-webkit-box-align: center;
-				-ms-flex-align: center;
-				align-items: center;
-				-webkit-box-pack: center;
-				-ms-flex-pack: center;
-				justify-content: center;
-				padding: 24px;
 				font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
 				color: var(--fg);
-				background-color: var(--bg);
-				background-image:
-					radial-gradient(ellipse 80% 55% at 50% -10%, rgba(139, 48, 236, 0.22), transparent 55%),
-					radial-gradient(ellipse 50% 40% at 100% 100%, rgba(226, 44, 154, 0.12), transparent 50%),
-					radial-gradient(ellipse 40% 35% at 0% 90%, rgba(74, 1, 115, 0.1), transparent 45%);
+				background:
+					linear-gradient(135deg, rgba(74, 1, 115, 0.08) 0%, rgba(255, 255, 255, 0) 36%),
+					linear-gradient(180deg, #ffffff 0%, var(--bg) 48%, #f2edf8 100%);
+			}
+			a {
+				color: inherit;
+			}
+			.page {
+				position: relative;
+				overflow: hidden;
+				min-height: 100vh;
+			}
+			.page:before {
+				content: "";
+				position: absolute;
+				top: -160px;
+				right: -160px;
+				width: 520px;
+				height: 520px;
+				border-radius: 999px;
+				background: rgba(139, 48, 236, 0.12);
+			}
+			.page:after {
+				content: "";
+				position: absolute;
+				left: -180px;
+				bottom: -220px;
+				width: 520px;
+				height: 520px;
+				border-radius: 999px;
+				background: rgba(217, 31, 140, 0.09);
 			}
 			.shell {
+				position: relative;
+				z-index: 1;
 				width: 100%;
-				max-width: 26rem;
+				max-width: 1180px;
+				margin: 0 auto;
+				padding: 26px 24px 34px;
 			}
-			.brand {
+			.nav {
 				display: -webkit-box;
 				display: -ms-flexbox;
 				display: flex;
 				-webkit-box-align: center;
 				-ms-flex-align: center;
 				align-items: center;
-				margin-bottom: 1.25rem;
-				padding: 0 0.25rem;
+				-webkit-box-pack: justify;
+				-ms-flex-pack: justify;
+				justify-content: space-between;
+				padding: 10px 0;
 			}
-			.brand-mark {
-				width: 2.25rem;
-				height: 2.25rem;
-				border-radius: 0.65rem;
-				margin-right: 0.75rem;
-				background: -webkit-linear-gradient(135deg, #8b30ec 0%, #4a0173 55%, #e22c9a 100%);
-				background: linear-gradient(135deg, #8b30ec 0%, #4a0173 55%, #e22c9a 100%);
-				-webkit-box-shadow: 0 10px 24px rgba(74, 1, 115, 0.28);
-				box-shadow: 0 10px 24px rgba(74, 1, 115, 0.28);
+			.logo {
+				display: -webkit-box;
+				display: -ms-flexbox;
+				display: flex;
+				-webkit-box-align: center;
+				-ms-flex-align: center;
+				align-items: center;
+				min-width: 0;
 			}
-			.brand-name {
-				font-size: 1.05rem;
+			.logo-mark {
+				width: 48px;
+				height: 48px;
+				margin-right: 12px;
+				border-radius: 14px;
+				background: #ffffff;
+				border: 1px solid rgba(74, 1, 115, 0.1);
+				box-shadow: 0 12px 28px rgba(74, 1, 115, 0.12);
+				-o-object-fit: contain;
+				object-fit: contain;
+			}
+			.logo-wordmark {
+				width: 164px;
+				height: auto;
+				display: block;
+			}
+			.nav-note {
+				margin: 0;
+				font-size: 0.86rem;
 				font-weight: 700;
-				letter-spacing: -0.02em;
 				color: var(--primary);
+				text-align: right;
 			}
-			main {
-				background: var(--card);
-				border: 1px solid var(--border);
-				border-radius: 1rem;
-				padding: 1.75rem 1.5rem 1.5rem;
-				-webkit-box-shadow: 0 24px 48px rgba(20, 12, 32, 0.08);
-				box-shadow: 0 24px 48px rgba(20, 12, 32, 0.08);
+			.hero {
+				display: grid;
+				grid-template-columns: minmax(0, 1.06fr) minmax(340px, 0.94fr);
+				gap: 48px;
+				-webkit-box-align: center;
+				-ms-flex-align: center;
+				align-items: center;
+				min-height: calc(100vh - 132px);
+				padding: 42px 0 34px;
 			}
 			.eyebrow {
 				display: inline-block;
-				margin: 0 0 0.85rem;
-				padding: 0.28rem 0.65rem;
+				margin: 0 0 18px;
+				padding: 7px 11px;
+				border: 1px solid rgba(139, 48, 236, 0.22);
 				border-radius: 999px;
-				font-size: 0.7rem;
-				font-weight: 700;
-				letter-spacing: 0.1em;
+				background: rgba(255, 255, 255, 0.74);
+				color: var(--primary);
+				font-size: 0.75rem;
+				font-weight: 800;
+				letter-spacing: 0.08em;
 				text-transform: uppercase;
-				color: var(--primary-bright);
-				background: rgba(139, 48, 236, 0.1);
-				border: 1px solid rgba(139, 48, 236, 0.18);
 			}
 			h1 {
-				margin: 0 0 0.85rem;
-				font-size: 1.55rem;
-				line-height: 1.25;
-				letter-spacing: -0.03em;
+				max-width: 760px;
+				margin: 0;
+				font-size: clamp(2.55rem, 6vw, 5.15rem);
+				line-height: 0.98;
+				letter-spacing: 0;
 				color: var(--fg);
 			}
-			p {
-				margin: 0 0 0.85rem;
-				font-size: 0.95rem;
-				line-height: 1.55;
+			.lede {
+				max-width: 650px;
+				margin: 24px 0 0;
 				color: var(--muted);
+				font-size: 1.15rem;
+				line-height: 1.68;
 			}
-			ul {
-				margin: 0 0 1.35rem;
-				padding-left: 1.15rem;
-				color: var(--muted);
-				font-size: 0.95rem;
-				line-height: 1.55;
+			.lede strong {
+				color: var(--fg);
+				font-weight: 750;
 			}
-			li + li { margin-top: 0.35rem; }
-			strong { color: var(--fg); font-weight: 600; }
 			.actions {
 				display: -webkit-box;
 				display: -ms-flexbox;
 				display: flex;
-				-webkit-box-orient: vertical;
-				-webkit-box-direction: normal;
-				-ms-flex-direction: column;
-				flex-direction: column;
+				-ms-flex-wrap: wrap;
+				flex-wrap: wrap;
+				gap: 12px;
+				margin-top: 32px;
 			}
-			a.button {
-				display: block;
+			.button {
+				display: inline-block;
+				min-width: 164px;
+				padding: 14px 20px;
+				border-radius: 8px;
 				text-align: center;
-				font-size: 0.95rem;
-				font-weight: 600;
-				color: #fff;
 				text-decoration: none;
-				padding: 0.8rem 1.1rem;
-				border-radius: 0.7rem;
-				background: -webkit-linear-gradient(90deg, #4a0173 0%, #8b30ec 100%);
-				background: linear-gradient(90deg, #4a0173 0%, #8b30ec 100%);
-				-webkit-box-shadow: 0 10px 22px rgba(74, 1, 115, 0.28);
-				box-shadow: 0 10px 22px rgba(74, 1, 115, 0.28);
+				font-size: 0.98rem;
+				font-weight: 800;
+				border: 1px solid transparent;
 			}
-			a.button:focus {
-				outline: none;
-				-webkit-box-shadow: 0 0 0 3px var(--ring), 0 10px 22px rgba(74, 1, 115, 0.28);
-				box-shadow: 0 0 0 3px var(--ring), 0 10px 22px rgba(74, 1, 115, 0.28);
+			.button-primary {
+				color: #ffffff;
+				background: #4a0173;
+				box-shadow: 0 16px 34px rgba(74, 1, 115, 0.22);
 			}
-			a.secondary {
-				display: block;
-				margin-top: 0.65rem;
-				text-align: center;
-				font-size: 0.85rem;
-				font-weight: 600;
+			.button-secondary {
 				color: var(--primary);
-				text-decoration: none;
-				padding: 0.55rem 0.75rem;
+				background: rgba(255, 255, 255, 0.82);
+				border-color: var(--border-strong);
 			}
-			.footer-note {
-				margin: 1.1rem 0 0;
-				font-size: 0.78rem;
+			.button:focus {
+				outline: none;
+				box-shadow: 0 0 0 4px var(--ring);
+			}
+			.trust-row {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 14px;
+				max-width: 660px;
+				margin-top: 46px;
+			}
+			.trust-item {
+				padding-top: 14px;
+				border-top: 1px solid var(--border);
+			}
+			.trust-value {
+				display: block;
+				color: var(--primary);
+				font-size: 0.92rem;
+				font-weight: 850;
+			}
+			.trust-label {
+				display: block;
+				margin-top: 5px;
+				color: var(--soft);
+				font-size: 0.82rem;
 				line-height: 1.45;
-				color: #7a718c;
-				text-align: center;
+			}
+			.panel {
+				position: relative;
+				background: rgba(255, 255, 255, 0.88);
+				border: 1px solid rgba(232, 225, 240, 0.92);
+				border-radius: 18px;
+				box-shadow: var(--shadow);
+				overflow: hidden;
+			}
+			.panel-top {
+				padding: 24px 26px;
+				background:
+					linear-gradient(135deg, rgba(74, 1, 115, 0.96) 0%, rgba(139, 48, 236, 0.92) 72%),
+					#4a0173;
+				color: #ffffff;
+			}
+			.panel-kicker {
+				margin: 0 0 10px;
+				color: rgba(255, 255, 255, 0.72);
+				font-size: 0.77rem;
+				font-weight: 800;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+			}
+			.panel-title {
+				margin: 0;
+				font-size: 1.55rem;
+				line-height: 1.2;
+				font-weight: 850;
+			}
+			.status-card {
+				margin: 22px 26px 0;
+				padding: 18px;
+				border: 1px solid var(--border);
+				border-radius: 12px;
+				background: #ffffff;
+			}
+			.status-label {
+				margin: 0;
+				color: var(--primary);
+				font-size: 0.82rem;
+				font-weight: 850;
+				text-transform: uppercase;
+				letter-spacing: 0.06em;
+			}
+			.status-copy {
+				margin: 8px 0 0;
+				color: var(--muted);
+				font-size: 0.96rem;
+				line-height: 1.55;
+			}
+			.browser-list {
+				display: grid;
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+				gap: 12px;
+				padding: 22px 26px 8px;
+			}
+			.browser {
+				min-height: 108px;
+				padding: 16px;
+				border: 1px solid var(--border);
+				border-radius: 12px;
+				background: #ffffff;
+			}
+			.browser-logo {
+				display: block;
+				width: 34px;
+				height: 34px;
+				margin-bottom: 14px;
+			}
+			.browser-logo circle,
+			.browser-logo path {
+				vector-effect: non-scaling-stroke;
+			}
+			.browser-name {
+				display: block;
+				color: var(--fg);
+				font-size: 0.96rem;
+				font-weight: 850;
+			}
+			.browser-detail {
+				display: block;
+				margin-top: 4px;
+				color: var(--soft);
+				font-size: 0.82rem;
+				line-height: 1.35;
+			}
+			.steps {
+				margin: 8px 26px 26px;
+				padding: 18px 18px 18px 38px;
+				border-radius: 12px;
+				background: #faf8fd;
+				color: var(--muted);
+				font-size: 0.94rem;
+				line-height: 1.58;
+			}
+			.steps li + li {
+				margin-top: 8px;
+			}
+			.steps strong {
+				color: var(--fg);
+				font-weight: 750;
+			}
+			.footer {
+				display: -webkit-box;
+				display: -ms-flexbox;
+				display: flex;
+				-webkit-box-pack: justify;
+				-ms-flex-pack: justify;
+				justify-content: space-between;
+				gap: 18px;
+				padding-top: 22px;
+				border-top: 1px solid rgba(232, 225, 240, 0.9);
+				color: var(--soft);
+				font-size: 0.84rem;
+				line-height: 1.5;
+			}
+			.footer p {
+				margin: 0;
+			}
+			.footer a {
+				color: var(--primary);
+				font-weight: 800;
+				text-decoration: none;
+			}
+			@media (max-width: 860px) {
+				.shell {
+					padding: 18px 18px 28px;
+				}
+				.nav {
+					-webkit-box-align: start;
+					-ms-flex-align: start;
+					align-items: flex-start;
+					gap: 16px;
+				}
+				.logo-wordmark {
+					width: 138px;
+				}
+				.nav-note {
+					font-size: 0.78rem;
+				}
+				.hero {
+					display: block;
+					min-height: 0;
+					padding: 34px 0 26px;
+				}
+				h1 {
+					font-size: clamp(2.35rem, 13vw, 4rem);
+				}
+				.lede {
+					font-size: 1.02rem;
+				}
+				.trust-row {
+					grid-template-columns: 1fr;
+					margin: 34px 0;
+				}
+				.panel {
+					margin-top: 8px;
+				}
+			}
+			@media (max-width: 560px) {
+				.page:before,
+				.page:after {
+					display: none;
+				}
+				.shell {
+					padding: 16px;
+				}
+				.nav {
+					display: block;
+				}
+				.nav-note {
+					margin-top: 12px;
+					text-align: left;
+				}
+				.actions {
+					display: block;
+				}
+				.button {
+					display: block;
+					width: 100%;
+				}
+				.button + .button {
+					margin-top: 10px;
+				}
+				.panel-top,
+				.status-card,
+				.browser-list,
+				.steps {
+					margin-left: 18px;
+					margin-right: 18px;
+				}
+				.panel-top {
+					margin: 0;
+					padding: 22px 18px;
+				}
+				.browser-list {
+					grid-template-columns: 1fr;
+					padding-left: 0;
+					padding-right: 0;
+				}
+				.status-card {
+					margin-top: 18px;
+				}
+				.steps {
+					padding-left: 34px;
+					margin-bottom: 18px;
+				}
+				.footer {
+					display: block;
+				}
+				.footer p + p {
+					margin-top: 8px;
+				}
 			}
 		</style>
 	</head>
 	<body>
-		<div class="shell">
-			<div class="brand">
-				<div class="brand-mark" aria-hidden="true"></div>
-				<div class="brand-name">Quanby Legal</div>
+		<div class="page">
+			<div class="shell">
+				<header class="nav" aria-label="Quanby Legal browser support notice">
+					<div class="logo">
+						<img class="logo-mark" src="/LOGO.png" alt="" />
+						<img class="logo-wordmark" src="/qlegal_long.png" alt="Quanby Legal" />
+					</div>
+					<p class="nav-note">Secure electronic notarization works best on a modern browser.</p>
+				</header>
+
+				<main class="hero">
+					<section aria-labelledby="page-title">
+						<p class="eyebrow">Browser update needed</p>
+						<h1 id="page-title">This browser cannot run Quanby Legal</h1>
+						<p class="lede">
+							Your Safari version is too old for this site. Please use
+							<strong>Safari 15.1 or newer</strong>, or open the site in
+							<strong>Chrome, Edge, or Firefox</strong>.
+						</p>
+
+						<div class="actions" aria-label="Browser download links">
+							<a class="button button-primary" href="https://www.google.com/chrome/">Get Google Chrome</a>
+							<a class="button button-secondary" href="https://www.mozilla.org/firefox/">Get Firefox</a>
+						</div>
+
+						<div class="trust-row" aria-label="Platform requirements">
+							<div class="trust-item">
+								<span class="trust-value">Safari 15.1+</span>
+								<span class="trust-label">Required for Apple devices using Safari or WebKit.</span>
+							</div>
+							<div class="trust-item">
+								<span class="trust-value">Modern security</span>
+								<span class="trust-label">Updated browsers support the features used by the platform.</span>
+							</div>
+							<div class="trust-item">
+								<span class="trust-value">Same account</span>
+								<span class="trust-label">Switch browsers and sign in again to continue your work.</span>
+							</div>
+						</div>
+					</section>
+
+					<aside class="panel" aria-label="Recommended browser options">
+						<div class="panel-top">
+							<p class="panel-kicker">Compatibility check</p>
+							<h2 class="panel-title">Use one of these supported browser options to continue.</h2>
+						</div>
+
+						<div class="status-card">
+							<p class="status-label">What happened</p>
+							<p class="status-copy">
+								Quanby Legal detected an outdated Safari browser. Updating your browser helps keep
+								document review, identity checks, signing, and notarization workflows reliable.
+							</p>
+						</div>
+
+						<div class="browser-list">
+							<div class="browser">
+								<svg class="browser-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+									<circle cx="24" cy="24" r="21" fill="#ffffff" />
+									<path d="M24 3a21 21 0 0 1 18.2 10.5H24a10.5 10.5 0 0 0-9.1 5.25L8.6 7.9A20.9 20.9 0 0 1 24 3Z" fill="#ea4335" />
+									<path d="M42.2 13.5A21 21 0 0 1 24 45l9.1-15.75A10.5 10.5 0 0 0 24 13.5h18.2Z" fill="#fbbc05" />
+									<path d="M24 45A21 21 0 0 1 8.6 7.9l9.1 15.75A10.5 10.5 0 0 0 33.1 29.25L24 45Z" fill="#34a853" />
+									<circle cx="24" cy="24" r="9.2" fill="#4285f4" stroke="#ffffff" stroke-width="2" />
+								</svg>
+								<span class="browser-name">Google Chrome</span>
+								<span class="browser-detail">Recommended for desktop and mobile access.</span>
+							</div>
+							<div class="browser">
+								<svg class="browser-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+									<defs>
+										<linearGradient id="edge-a" x1="9" y1="8" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+											<stop offset="0" stop-color="#27d3d2" />
+											<stop offset="0.5" stop-color="#0aa6df" />
+											<stop offset="1" stop-color="#0a55c7" />
+										</linearGradient>
+									</defs>
+									<path d="M43 27.3c0 9.8-7.5 17.7-18.2 17.7C14.4 45 5 37.9 5 25.2 5 13.1 14.4 3 26.3 3 36.6 3 43 10.4 43 18.7c0 3.2-1 5.7-2.9 7.5-2.2-5.5-7.1-8.1-12.6-8.1-7.1 0-12.4 4.8-13.7 11.5 2.9-3.6 7.3-5.1 12.3-4.2 4.2.7 7.4 2.9 10.8 2.9 2.5 0 4.5-.8 6.1-1Z" fill="url(#edge-a)" />
+									<path d="M40.1 26.2c-2.1 2.5-5.4 3.8-9.4 3.8h-16c1.7 5.2 6.3 8.1 11.9 8.1 5.5 0 10.1-2.4 13.5-6.8A17.6 17.6 0 0 1 24.8 45C14.4 45 5 37.9 5 25.2c0 9 7.1 15.9 15.9 15.9 8.6 0 15.6-6.6 19.2-14.9Z" fill="#0b7bd3" opacity="0.88" />
+								</svg>
+								<span class="browser-name">Microsoft Edge</span>
+								<span class="browser-detail">Supported on current Windows and macOS versions.</span>
+							</div>
+							<div class="browser">
+								<svg class="browser-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+									<defs>
+										<linearGradient id="firefox-a" x1="11" y1="7" x2="38" y2="43" gradientUnits="userSpaceOnUse">
+											<stop offset="0" stop-color="#7f37ff" />
+											<stop offset="0.55" stop-color="#ff3d77" />
+											<stop offset="1" stop-color="#ffb000" />
+										</linearGradient>
+									</defs>
+									<circle cx="24" cy="25" r="18.5" fill="url(#firefox-a)" />
+									<path d="M39.1 15.2c3 6.6 1.3 14.9-4.6 20.2-6.5 5.9-16.6 5.8-23-.3-4.3-4.1-6.1-9.9-5.1-15.3 1.5 4.3 5.5 7.1 10.2 7.1h8.2c3.2 0 5.9-2.5 5.9-5.7 0-2.8-2-5-4.7-5.6 3.4-.9 6.5-.6 9.2.9l-1.7-7c2.3 1.2 4.2 3.1 5.6 5.7Z" fill="#ff8f00" />
+									<path d="M14.4 11.1c-4 3.3-6 8.4-5.1 13.5 1.2 6.8 7.2 11.8 14.2 11.8 6.9 0 12.6-4.8 13.9-11.2.7 7.5-5.2 14.9-13.7 15.5-9 .7-16.6-6.2-16.6-15.1 0-6.5 3.8-12.1 9.2-14.5h-1.9Z" fill="#ffd05a" opacity="0.9" />
+								</svg>
+								<span class="browser-name">Mozilla Firefox</span>
+								<span class="browser-detail">A supported alternative for most workflows.</span>
+							</div>
+							<div class="browser">
+								<svg class="browser-logo" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+									<circle cx="24" cy="24" r="20" fill="#f7fbff" stroke="#1f8bff" stroke-width="3" />
+									<circle cx="24" cy="24" r="14.5" fill="#ffffff" stroke="#dbeafe" stroke-width="1.5" />
+									<path d="M29.8 18.2 25.7 27.7 16.2 31.8 20.3 22.3 29.8 18.2Z" fill="#ef4444" />
+									<path d="M20.3 22.3 25.7 27.7 16.2 31.8 20.3 22.3Z" fill="#2563eb" />
+									<circle cx="24" cy="24" r="2.2" fill="#ffffff" stroke="#1f8bff" stroke-width="1" />
+									<path d="M24 7.5v3.8M24 36.7v3.8M7.5 24h3.8M36.7 24h3.8" stroke="#1f8bff" stroke-width="1.5" stroke-linecap="round" />
+								</svg>
+								<span class="browser-name">Safari 15.1+</span>
+								<span class="browser-detail">Update macOS or iOS, then reopen this site.</span>
+							</div>
+						</div>
+
+						<ol class="steps">
+							<li>Open <strong>quanbylegal.com</strong> in Chrome, Edge, or Firefox.</li>
+							<li>Or update Safari / macOS / iOS, then try again.</li>
+							<li>Need help? Contact your Quanby Legal administrator.</li>
+						</ol>
+					</aside>
+				</main>
+
+				<footer class="footer">
+					<p>&copy; 2026 Quanby Legal. All rights reserved.</p>
+					<p><a href="https://www.google.com/chrome/">Chrome</a> / <a href="https://www.mozilla.org/firefox/">Firefox</a></p>
+				</footer>
 			</div>
-			<main>
-				<p class="eyebrow">Browser update needed</p>
-				<h1>This browser cannot run Quanby Legal</h1>
-				<p>
-					Your Safari version is too old for this site. Please use Safari 15.1 or newer, or open
-					the site in Chrome, Edge, or Firefox.
-				</p>
-				<p>What you can do:</p>
-				<ul>
-					<li>Open <strong>quanbylegal.com</strong> in Chrome, Edge, or Firefox</li>
-					<li>Update Safari / macOS / iOS, then try again</li>
-				</ul>
-				<div class="actions">
-					<a class="button" href="https://www.google.com/chrome/">Get Google Chrome</a>
-					<a class="secondary" href="https://www.mozilla.org/firefox/">Or get Firefox</a>
-				</div>
-				<p class="footer-note">Need help? Contact your Quanby Legal administrator.</p>
-			</main>
 		</div>
 	</body>
 </html>
