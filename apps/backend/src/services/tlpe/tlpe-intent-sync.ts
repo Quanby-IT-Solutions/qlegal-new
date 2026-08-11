@@ -1,5 +1,6 @@
 import type { Logger } from "@nestjs/common"
 
+import { isTlpePaymentTerminalFailure, isTlpePaymentWaiting } from "./tlpe-status"
 import { syncTlpePayment } from "./tlpe-sync"
 import { tlpeSyncThrottle } from "./tlpe-sync-throttle"
 import { resolveTlpeSyncTransactionIds } from "./tlpe-sync-transaction-ids"
@@ -11,19 +12,56 @@ export interface TlpeIntentSyncInput {
 	transactionIdHint?: string | null
 	log: Logger
 	logLabel: string
-	/** Skip per-intent cooldown (e.g. immediately after AltPayNet redirect). */
+	/**
+	 * Prefer an immediate sync (e.g. right after AltPayNet return). Still respects
+	 * cooldown after a recent attempt/timeout so bursts cannot stampede TLPE.
+	 */
 	force?: boolean
 }
 
-const inflightSyncByIntent = new Map<
-	string,
-	Promise<{ paid: true; transactionId: string } | null>
->()
+export type TlpeIntentSyncResult =
+	| { paid: true; transactionId: string }
+	| { paid: false; terminal: true; statusCode: string; statusMessage: string }
 
-async function runTlpeIntentSync(
-	input: TlpeIntentSyncInput
-): Promise<{ paid: true; transactionId: string } | null> {
-	if (!input.force && !tlpeSyncThrottle.canSync(input.intentId)) return null
+const inflightSyncByIntent = new Map<string, Promise<TlpeIntentSyncResult | null>>()
+
+/** Cap how long callers wait on TLPE; underlying work may continue under the inflight lock. */
+const TLPE_INTENT_SYNC_TIMEOUT_MS = 8_000
+
+function awaitWithSoftTimeout(
+	work: Promise<TlpeIntentSyncResult | null>,
+	opts?: {
+		onTimeout?: () => void
+	}
+): Promise<TlpeIntentSyncResult | null> {
+	return new Promise(resolve => {
+		let settled = false
+		const timer = setTimeout(() => {
+			if (settled) return
+			settled = true
+			opts?.onTimeout?.()
+			resolve(null)
+		}, TLPE_INTENT_SYNC_TIMEOUT_MS)
+
+		work.then(
+			value => {
+				if (settled) return
+				settled = true
+				clearTimeout(timer)
+				resolve(value)
+			},
+			() => {
+				if (settled) return
+				settled = true
+				clearTimeout(timer)
+				resolve(null)
+			}
+		)
+	})
+}
+
+async function runTlpeIntentSync(input: TlpeIntentSyncInput): Promise<TlpeIntentSyncResult | null> {
+	if (!tlpeSyncThrottle.canSync(input.intentId)) return null
 
 	const transactionIds = resolveTlpeSyncTransactionIds({
 		externalId: input.externalId,
@@ -35,24 +73,38 @@ async function runTlpeIntentSync(
 		input.log.warn(
 			`${input.logLabel} for intent ${input.intentId}: no TLPE gateway transaction id to sync`
 		)
+		tlpeSyncThrottle.recordAttempt(input.intentId)
 		return null
 	}
 
 	for (const transactionId of transactionIds) {
 		try {
 			const remote = await syncTlpePayment(transactionId, {
-				/** Report catches paid cards when /sync still returns OK.01.00 (waiting). */
-				useReportFallback: true,
+				/**
+				 * /report doubles latency. Use it only on explicit force (AltPayNet return)
+				 * when /sync alone often lags behind a completed card charge.
+				 */
+				useReportFallback: Boolean(input.force),
 			})
 			if (!remote.paid) {
+				tlpeSyncThrottle.recordAttempt(input.intentId)
+				if (isTlpePaymentTerminalFailure(remote.statusCode, remote.statusMessage)) {
+					input.log.warn(
+						`${input.logLabel} for intent ${input.intentId} (${transactionId}): unpaid status=${remote.statusCode || "empty"} ${remote.statusMessage || ""}`.trim()
+					)
+					return {
+						paid: false,
+						terminal: true,
+						statusCode: remote.statusCode || "",
+						statusMessage: remote.statusMessage || "",
+					}
+				}
 				/** OK.01.00 = still at checkout — expected until the customer finishes paying. */
-				const waiting = remote.statusCode === "OK.01.00" || remote.statusCode === "OK.00.10"
-				if (!waiting) {
+				if (!isTlpePaymentWaiting(remote.statusCode)) {
 					input.log.warn(
 						`${input.logLabel} for intent ${input.intentId} (${transactionId}): unpaid status=${remote.statusCode || "empty"} ${remote.statusMessage || ""}`.trim()
 					)
 				}
-				// Keep polling while checkout is in-flight; only backoff on transport/API errors.
 				return null
 			}
 			tlpeSyncThrottle.clear(input.intentId)
@@ -73,15 +125,40 @@ async function runTlpeIntentSync(
 /** Poll TLPE /sync for a payment intent, with per-intent throttling. */
 export async function trySyncPaymentIntentFromTlpe(
 	input: TlpeIntentSyncInput
-): Promise<{ paid: true; transactionId: string } | null> {
-	const inflight = inflightSyncByIntent.get(input.intentId)
-	if (inflight) return inflight
+): Promise<TlpeIntentSyncResult | null> {
+	const existing = inflightSyncByIntent.get(input.intentId)
+	if (existing) {
+		/** Join in-flight work; no timeout log spam from joiners. */
+		return awaitWithSoftTimeout(existing)
+	}
 
-	const work = runTlpeIntentSync(input).finally(() => {
-		if (inflightSyncByIntent.get(input.intentId) === work) {
-			inflightSyncByIntent.delete(input.intentId)
-		}
+	/**
+	 * Register the slot synchronously before any await so concurrent polls share one TLPE call.
+	 * `force` no longer clears cooldown — that was re-stampingedeing TLPE every return poll.
+	 */
+	let settle!: (value: TlpeIntentSyncResult | null) => void
+	const work = new Promise<TlpeIntentSyncResult | null>(resolve => {
+		settle = resolve
 	})
 	inflightSyncByIntent.set(input.intentId, work)
-	return work
+
+	void runTlpeIntentSync(input)
+		.then(settle, () => settle(null))
+		.finally(() => {
+			if (inflightSyncByIntent.get(input.intentId) === work) {
+				inflightSyncByIntent.delete(input.intentId)
+			}
+		})
+
+	return awaitWithSoftTimeout(work, {
+		onTimeout: () => {
+			tlpeSyncThrottle.recordAttempt(input.intentId)
+			/** Only warn on explicit force syncs — background polls would flood logs when TLPE is slow. */
+			if (input.force) {
+				input.log.warn(
+					`${input.logLabel} for intent ${input.intentId}: TLPE sync timed out after ${TLPE_INTENT_SYNC_TIMEOUT_MS}ms`
+				)
+			}
+		},
+	})
 }

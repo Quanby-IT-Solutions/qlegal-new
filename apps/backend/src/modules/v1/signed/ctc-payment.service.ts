@@ -205,7 +205,7 @@ export class CtcPaymentService {
 			log: this.log,
 			logLabel: "TLPE CTC sync failed",
 		})
-		if (!remote) return null
+		if (!remote?.paid) return null
 
 		return this.markSucceeded(intent, clientUserId, enpUserId, remote.transactionId)
 	}
