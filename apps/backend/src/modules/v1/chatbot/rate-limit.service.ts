@@ -27,9 +27,11 @@ return 1
 `
 
 /**
- * Dedicated public-facing rate limiter for the site chatbot (burst + daily
- * tiers, keyed by client IP). Standalone sliding-window implementation —
- * intentionally not sharing code with any other feature's rate limiter.
+ * Dedicated public-facing rate limiter for the site chatbot (daily tier keyed
+ * by client IP, plus a session-keyed per-minute tier — see check() for why
+ * the IP-based burst/per-minute tiers were deliberately dropped). Standalone
+ * sliding-window implementation — intentionally not sharing code with any
+ * other feature's rate limiter.
  */
 @Injectable()
 export class ChatbotRateLimitService {
@@ -40,25 +42,10 @@ export class ChatbotRateLimitService {
 	constructor(private readonly redis: RedisService) {}
 
 	async check(clientIp: string, sessionId?: string): Promise<void> {
+		// IP-keyed burst (8/5min) and per-minute (3/min) tiers were removed by request —
+		// the daily IP cap below already bounds total damage per IP, and those two tiers
+		// were mainly causing false positives on legitimate rapid back-and-forth chat.
 		const tiers: { key: string; tier: Tier }[] = [
-			{
-				key: `chatbot:burst:${clientIp}`,
-				tier: {
-					name: "burst",
-					limit: env.CHATBOT_RATE_LIMIT_BURST_MAX,
-					windowMs: env.CHATBOT_RATE_LIMIT_BURST_WINDOW_MS,
-					message: "You're sending messages too quickly. Please wait a moment and try again.",
-				},
-			},
-			{
-				key: `chatbot:per-minute-ip:${clientIp}`,
-				tier: {
-					name: "per-minute-ip",
-					limit: env.CHATBOT_RATE_LIMIT_PER_MINUTE_MAX,
-					windowMs: env.CHATBOT_RATE_LIMIT_PER_MINUTE_WINDOW_MS,
-					message: "You're sending messages too quickly. Please wait a moment and try again.",
-				},
-			},
 			{
 				key: `chatbot:daily:${clientIp}`,
 				tier: {
