@@ -7,6 +7,7 @@ import { useForm } from "@tanstack/react-form"
 import { Button } from "@/core/components/ui/button"
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
+import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
 import { useLoginMutation } from "@/features/auth/login/api/login.hooks"
@@ -63,6 +64,7 @@ export function AuthEmailCredentialsForm({
 		defaultValues: {
 			name: prefillName,
 			email: prefillEmail,
+			phone: "",
 			password: "",
 		},
 		validators: {
@@ -78,6 +80,7 @@ export function AuthEmailCredentialsForm({
 				await registerMutation.mutateAsync({
 					name: value.name,
 					email: value.email,
+					phone: value.phone,
 					password: value.password,
 				})
 				return
@@ -150,6 +153,35 @@ export function AuthEmailCredentialsForm({
 											aria-invalid={isInvalid}
 											autoComplete="email"
 											placeholder="you@example.com"
+											required
+											disabled={isPending}
+											className={inputClassName}
+										/>
+										{isInvalid && <FieldError errors={field.state.meta.errors} />}
+									</Field>
+								)
+							}}
+						/>
+						<form.Field
+							name="phone"
+							children={field => {
+								const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
+								return (
+									<Field data-invalid={isInvalid} className="sm:col-span-2">
+										<FieldLabel htmlFor="auth-phone" className={labelClassName}>
+											Contact number
+										</FieldLabel>
+										<Input
+											id="auth-phone"
+											name={field.name}
+											type="tel"
+											inputMode="tel"
+											value={field.state.value}
+											onBlur={field.handleBlur}
+											onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
+											aria-invalid={isInvalid}
+											autoComplete="tel"
+											placeholder="09XXXXXXXXX or +639XXXXXXXXX"
 											required
 											disabled={isPending}
 											className={inputClassName}

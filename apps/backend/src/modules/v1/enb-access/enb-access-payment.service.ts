@@ -150,7 +150,7 @@ export class EnbAccessPaymentService {
 			log: this.log,
 			logLabel: "TLPE ENB access sync failed",
 		})
-		if (!remote) return null
+		if (!remote?.paid) return null
 
 		return this.markSucceeded(intent, requesterUserId, enpUserId, remote.transactionId)
 	}

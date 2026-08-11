@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
-import { ORPCError } from "@orpc/server"
 import { randomBytes } from "node:crypto"
+import { ORPCError } from "@orpc/server"
 import {
 	and,
 	count,
@@ -46,9 +46,9 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { env, publicAppUrl } from "@/config/env.config"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import { env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {

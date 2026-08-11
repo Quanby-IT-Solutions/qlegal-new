@@ -936,7 +936,9 @@ export function AdminSubOrgsContent() {
 						) : null}
 						{!membersQ.isPending && !membersQ.isError ? (
 							subOrgMembers.length === 0 ? (
-								<p className="text-muted-foreground text-sm">No members in this sub-organization.</p>
+								<p className="text-muted-foreground text-sm">
+									No members in this sub-organization.
+								</p>
 							) : (
 								<div className="overflow-hidden rounded-lg border">
 									<Table className="table-fixed">
@@ -955,10 +957,7 @@ export function AdminSubOrgsContent() {
 													<TableCell className="truncate px-3 font-medium" title={m.name}>
 														{m.name}
 													</TableCell>
-													<TableCell
-														className="truncate px-3 text-sm"
-														title={m.email || undefined}
-													>
+													<TableCell className="truncate px-3 text-sm" title={m.email || undefined}>
 														{m.email || "—"}
 													</TableCell>
 													<TableCell className="truncate px-3 text-sm">{m.role ?? "—"}</TableCell>
@@ -1081,9 +1080,7 @@ export function AdminSubOrgsContent() {
 												variant="ghost"
 												size="sm"
 												className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
-												aria-label={
-													showClientSecret ? "Hide client secret" : "Show client secret"
-												}
+												aria-label={showClientSecret ? "Hide client secret" : "Show client secret"}
 												onClick={() => setShowClientSecret(v => !v)}
 											>
 												<HugeiconsIcon
@@ -1136,10 +1133,7 @@ export function AdminSubOrgsContent() {
 								<> Checking members…</>
 							) : null}
 							{deleteMembersQ.isError ? (
-								<>
-									{" "}
-									Could not verify members. Close and try again, or open View members first.
-								</>
+								<> Could not verify members. Close and try again, or open View members first.</>
 							) : null}
 							{!deleteMembersQ.isPending &&
 							!deleteMembersQ.isFetching &&

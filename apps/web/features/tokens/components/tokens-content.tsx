@@ -117,9 +117,19 @@ export function TokensContent(_props: { role: "enp" }) {
 	const [buyOpen, setBuyOpen] = React.useState(false)
 	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
-	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(null)
+	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
+		typeof window !== "undefined" ? readStoredLastTokenPurchaseIntentId() : null
+	)
 	/** True after AltPayNet redirects back — poll until paid; do not create a new checkout. */
-	const [confirmingReturn, setConfirmingReturn] = React.useState(false)
+	const [confirmingReturn, setConfirmingReturn] = React.useState(() =>
+		typeof window !== "undefined"
+			? Boolean(
+					new URLSearchParams(window.location.search).get("payment") === "return" ||
+					new URLSearchParams(window.location.search).get("paymentIntentId")?.trim() ||
+					new URLSearchParams(window.location.search).get("transaction_id")?.trim()
+				)
+			: false
+	)
 
 	const prevLockedAmountRef = React.useRef<string>("")
 	const amountHydratedFromStatusRef = React.useRef(false)
@@ -155,6 +165,11 @@ export function TokensContent(_props: { role: "enp" }) {
 				patchTokenBalanceCache(queryClient, status.availableTokens, status.tokenDebt)
 			}
 			setConfirmingReturn(false)
+			toast.success(
+				typeof status.availableTokens === "number"
+					? `${formatTokens(status.tokensToCredit)} tokens credited · balance ${formatTokens(status.availableTokens)}`
+					: `${formatTokens(status.tokensToCredit)} tokens credited`
+			)
 			void balanceQ.refetch()
 		},
 	})
@@ -191,7 +206,7 @@ export function TokensContent(_props: { role: "enp" }) {
 	}, [buyOpen, lockedAmountKey, confirmingReturn])
 
 	const brandsQ = useTokenPaymentBrandsQuery(buyOpen && amountValid)
-	const brands = brandsQ.data?.brands ?? []
+	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
 
 	React.useEffect(() => {
 		if (!brands.length) return
@@ -329,6 +344,7 @@ export function TokensContent(_props: { role: "enp" }) {
 		if (paidHandledRef.current) return
 		paidHandledRef.current = true
 		setConfirmingReturn(false)
+		clearStoredLastTokenPurchaseIntentId()
 		if (typeof status?.availableTokens === "number") {
 			patchTokenBalanceCache(queryClient, status.availableTokens, status.tokenDebt)
 		}
@@ -339,7 +355,7 @@ export function TokensContent(_props: { role: "enp" }) {
 			})
 		}
 		void balanceQ.refetch()
-	}, [activeIntentId, balanceQ, paid, queryClient, status?.availableTokens])
+	}, [activeIntentId, balanceQ, paid, queryClient, status?.availableTokens, status?.tokenDebt])
 
 	function resetPurchaseState() {
 		createPayment.reset()

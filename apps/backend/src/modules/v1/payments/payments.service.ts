@@ -213,7 +213,24 @@ export class PaymentsService {
 			.set({ status: "cancelled", updatedAt: now })
 			.where(and(eq(paymentIntents.status, "pending"), lt(paymentIntents.createdAt, cutoff)))
 			.returning({ id: paymentIntents.id })
-		return updated.length
+
+		/**
+		 * Token purchases move to `processing` as soon as the TLPE checkout link is created.
+		 * Abandoned processing checkouts were never reaped and caused TLPE /sync storms.
+		 */
+		const staleTokenPurchases = await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.purpose, "token_purchase"),
+					eq(paymentIntents.status, "processing"),
+					lt(paymentIntents.createdAt, cutoff)
+				)
+			)
+			.returning({ id: paymentIntents.id })
+
+		return updated.length + staleTokenPurchases.length
 	}
 
 	async runSettlementCycle(): Promise<{ backfilled: number; settled: number }> {

@@ -4,7 +4,11 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft01Icon, CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowLeft01Icon,
+	CheckmarkCircle02Icon,
+	MoreHorizontalCircle01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
 
@@ -21,7 +25,6 @@ import {
 	type AppointmentAttachment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
-	type MeetingEnbSignatureRequest,
 	type MeetingEnbSigningStatus,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
@@ -47,6 +50,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuSeparator,
+	DropdownMenuTrigger,
+} from "@/core/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
@@ -63,7 +73,6 @@ import { useRecordAppointmentIenAttestationMutation } from "@/features/appointme
 import {
 	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
-	useMeetingEnbSignatureRequestsQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -245,12 +254,6 @@ export function AppointmentMeetingContent({
 		enabled: Boolean(payload?.sessionRoomId),
 		refetchInterval:
 			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
-	})
-	const enbRequestsQ = useMeetingEnbSignatureRequestsQuery(appointmentId, {
-		enabled:
-			Boolean(payload?.sessionRoomId) &&
-			isEnp &&
-			(apt?.enbSigningStatus ?? "not_started") === "active",
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
@@ -1008,12 +1011,30 @@ export function AppointmentMeetingContent({
 	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
 	const meetingEndsAt = (payload as JoinTokenPayload & { meetingEndsAt?: string | null })
 		.meetingEndsAt
+	const showInviteGuestAction = isEnp
+	const showEnbSignAction =
+		myEnbPending.length > 0 &&
+		enbSigningStatus === "active" &&
+		!ienLiveUsesDoconchainPrincipalSignature
+	const showEnbHandoffAction =
+		isEnp &&
+		enbSigningStatus === "active" &&
+		!enbSigningComplete &&
+		!ienLiveUsesDoconchainPrincipalSignature
+	const showEndSessionAction = isEnp
+	const hasMobileMeetingActions =
+		showInviteGuestAction ||
+		showEnbSignAction ||
+		showCompleteNotarization ||
+		showEnbHandoffAction ||
+		showEndSessionAction ||
+		showNoShowCancelButton
 
 	return (
 		<div className="mx-[calc(50%-50vw)] w-screen max-w-[100vw] min-w-0 shrink-0 overflow-x-hidden px-4 pt-4 pb-6 sm:px-6 sm:pt-5 lg:px-8 lg:pt-6">
 			<div className="flex flex-col gap-4 sm:gap-5">
-				<div className="flex flex-wrap items-center justify-between gap-3 border-b pt-0.5 pb-4">
-					<div className="flex min-w-0 flex-wrap items-center gap-3">
+				<div className="flex flex-col gap-3 border-b pt-0.5 pb-4 md:flex-row md:items-center md:justify-between">
+					<div className="flex min-w-0 flex-wrap items-center gap-2.5 md:gap-3">
 						<Link
 							href={appointmentsHomeHref}
 							className={cn(
@@ -1041,8 +1062,98 @@ export function AppointmentMeetingContent({
 							{payload.displayName}
 						</span>
 					</div>
-					<div className="flex shrink-0 flex-wrap items-center gap-2">
-						{isEnp ? (
+					<div className="flex w-full min-w-0 items-center gap-2 md:hidden">
+						{hasMobileMeetingActions ? (
+							<DropdownMenu>
+								<DropdownMenuTrigger
+									className={cn(
+										buttonVariants({ variant: "secondary", size: "sm" }),
+										"min-w-0 flex-1 justify-center"
+									)}
+									aria-label="Open meeting actions"
+								>
+									<HugeiconsIcon
+										icon={MoreHorizontalCircle01Icon}
+										strokeWidth={2}
+										className="size-4"
+									/>
+									Actions
+								</DropdownMenuTrigger>
+								<DropdownMenuContent align="end" className="w-[min(18rem,calc(100vw-2rem))]">
+									{showInviteGuestAction ? (
+										<DropdownMenuItem onClick={() => setInviteOpen(true)}>
+											Invite Witness / Principal
+										</DropdownMenuItem>
+									) : null}
+									{showEnbSignAction ? (
+										<DropdownMenuItem onClick={() => setEnbModalOpen(true)}>
+											Sign notarial book
+											{myEnbPending.length > 1 ? ` (${myEnbPending.length})` : ""}
+										</DropdownMenuItem>
+									) : null}
+									{showCompleteNotarization ? (
+										<DropdownMenuItem
+											disabled={completeNotarizationDisabled}
+											onClick={() => void onCompleteNotarization()}
+										>
+											{startEnbSigning.isPending
+												? "Starting..."
+												: enbSigningStatus === "active"
+													? `ENB signing (${enbSignedPrincipalCount}/${enbProgressTotal})`
+													: documentSignedPrincipalCount > 0
+														? `Complete notarization (${documentSignedPrincipalCount}/${enbProgressTotal} doc signed)`
+														: "Complete notarization"}
+										</DropdownMenuItem>
+									) : null}
+									{showEnbHandoffAction ? (
+										<DropdownMenuItem onClick={() => setEnbHandoffOpen(true)}>
+											QR / signing link
+										</DropdownMenuItem>
+									) : null}
+									{(showEndSessionAction || showNoShowCancelButton) &&
+									(showInviteGuestAction ||
+										showEnbSignAction ||
+										showCompleteNotarization ||
+										showEnbHandoffAction) ? (
+										<DropdownMenuSeparator />
+									) : null}
+									{showEndSessionAction ? (
+										<DropdownMenuItem
+											variant="destructive"
+											disabled={startSession.isPending || paymentBlocked || enbSigningBlocked}
+											onClick={() => void onEndSessionForEnp()}
+										>
+											End session
+										</DropdownMenuItem>
+									) : null}
+									{showNoShowCancelButton ? (
+										<DropdownMenuItem
+											variant="destructive"
+											disabled={applyClientNoShow.isPending}
+											onClick={() => setClientNoShowConfirmOpen(true)}
+										>
+											Cancel appointment
+										</DropdownMenuItem>
+									) : null}
+								</DropdownMenuContent>
+							</DropdownMenu>
+						) : null}
+						<Button
+							variant="outline"
+							size="sm"
+							className="min-w-0 flex-1"
+							onClick={onLeave}
+							title={
+								!isGuestParticipant && paymentBlocked && (isClient || isEnp)
+									? "Complete QRPH payment before leaving"
+									: "Leave and clear join credentials"
+							}
+						>
+							Leave meeting
+						</Button>
+					</div>
+					<div className="hidden shrink-0 flex-wrap items-center justify-end gap-2 md:flex">
+						{showInviteGuestAction ? (
 							<Button
 								variant="secondary"
 								size="sm"
@@ -1052,9 +1163,7 @@ export function AppointmentMeetingContent({
 								Invite Witness / Principal
 							</Button>
 						) : null}
-						{myEnbPending.length > 0 &&
-						enbSigningStatus === "active" &&
-						!ienLiveUsesDoconchainPrincipalSignature ? (
+						{showEnbSignAction ? (
 							<Button
 								variant="default"
 								size="sm"
@@ -1088,10 +1197,7 @@ export function AppointmentMeetingContent({
 											: "Complete notarization"}
 							</Button>
 						) : null}
-						{isEnp &&
-						enbSigningStatus === "active" &&
-						!enbSigningComplete &&
-						!ienLiveUsesDoconchainPrincipalSignature ? (
+						{showEnbHandoffAction ? (
 							<Button
 								variant="outline"
 								size="sm"
@@ -1101,7 +1207,7 @@ export function AppointmentMeetingContent({
 								QR / signing link
 							</Button>
 						) : null}
-						{isEnp ? (
+						{showEndSessionAction ? (
 							<Button
 								variant="destructive"
 								size="sm"

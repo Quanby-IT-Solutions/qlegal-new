@@ -342,9 +342,7 @@ export class AdminController {
 					throw new ORPCError("NOT_FOUND", { message: e.message })
 				}
 				const message =
-					e instanceof Error
-						? e.message
-						: "Failed to load DocOnChain sub-organization credentials"
+					e instanceof Error ? e.message : "Failed to load DocOnChain sub-organization credentials"
 				throw new ORPCError("BAD_REQUEST", { message })
 			}
 		})
@@ -358,8 +356,7 @@ export class AdminController {
 			try {
 				return await this.service.transferDoconchainCreditsToSubOrg(input, actorId)
 			} catch (e) {
-				const message =
-					e instanceof Error ? e.message : "Failed to transfer DocOnChain credits"
+				const message = e instanceof Error ? e.message : "Failed to transfer DocOnChain credits"
 				throw new ORPCError("BAD_REQUEST", { message })
 			}
 		})

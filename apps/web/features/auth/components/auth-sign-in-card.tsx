@@ -7,6 +7,7 @@ import { Button } from "@/core/components/ui/button"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
 import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
+import { saveOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -57,12 +58,18 @@ export function AuthSignInCard({
 		setGoogleConsentDialogOpen(true)
 	}, [])
 
-	const handleConfirmGoogleConsent = React.useCallback(() => {
-		setGoogleConsented(true)
-		setGoogleConsentDialogOpen(false)
-		markTermsConsented()
-		onGoogleSignIn()
-	}, [markTermsConsented, onGoogleSignIn])
+	const handleConfirmGoogleConsent = React.useCallback(
+		(data: { phone?: string }) => {
+			setGoogleConsented(true)
+			setGoogleConsentDialogOpen(false)
+			markTermsConsented()
+			if (data.phone) {
+				saveOAuthSignupPhone(data.phone)
+			}
+			onGoogleSignIn()
+		},
+		[markTermsConsented, onGoogleSignIn]
+	)
 
 	const googleButton = (
 		<Button

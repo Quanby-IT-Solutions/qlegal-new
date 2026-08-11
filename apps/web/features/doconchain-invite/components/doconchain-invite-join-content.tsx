@@ -108,7 +108,7 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 			/>
 			<div
 				aria-hidden
-				className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]"
+				className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)] [background-size:48px_48px] opacity-[0.35]"
 			/>
 
 			<header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
@@ -116,7 +116,7 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 				<p className="text-muted-foreground hidden text-sm sm:block">Invite to join</p>
 			</header>
 
-			<main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-16 pt-4">
+			<main className="relative z-10 flex flex-1 items-center justify-center px-4 pt-4 pb-16">
 				<motion.div
 					className="w-full max-w-md"
 					initial={reduceMotion ? false : "hidden"}
@@ -128,7 +128,7 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 							"bg-card/90 border-border/70 overflow-hidden rounded-3xl border shadow-[0_24px_80px_-32px_rgba(0,0,0,0.35)] backdrop-blur-md"
 						)}
 					>
-						<div className="from-primary/12 via-primary/5 to-transparent flex flex-col items-center gap-4 bg-linear-to-b px-6 pb-2 pt-8 text-center sm:px-8">
+						<div className="from-primary/12 via-primary/5 flex flex-col items-center gap-4 bg-linear-to-b to-transparent px-6 pt-8 pb-2 text-center sm:px-8">
 							{resolveQ.isPending ? (
 								<div className="bg-muted size-20 animate-pulse rounded-2xl" />
 							) : invite ? (
@@ -149,8 +149,8 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 								{invite ? (
 									<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
 										Enter your details to join{" "}
-										<span className="text-foreground font-medium">{invite.name}</span> on
-										Quanby Legal.
+										<span className="text-foreground font-medium">{invite.name}</span> on Quanby
+										Legal.
 									</p>
 								) : null}
 							</div>
@@ -177,10 +177,7 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 									<div className="flex flex-col gap-2.5">
 										<Link
 											href={registerHref}
-											className={cn(
-												buttonVariants({ size: "lg" }),
-												"h-11 w-full text-base"
-											)}
+											className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
 										>
 											Create Quanby account
 										</Link>
@@ -195,9 +192,9 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 										</Link>
 									</div>
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										Use <span className="text-foreground font-medium">{email.trim()}</span> so
-										it matches your DocOnChain membership. A DocOnChain invite email may also
-										arrive separately.
+										Use <span className="text-foreground font-medium">{email.trim()}</span> so it
+										matches your DocOnChain membership. A DocOnChain invite email may also arrive
+										separately.
 									</p>
 								</div>
 							) : (

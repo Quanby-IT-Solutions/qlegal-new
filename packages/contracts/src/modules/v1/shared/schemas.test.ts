@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { compareCalendarYmd, isCalendarYmd, OptionalPhoneSchema } from "./schemas.js"
+import {
+	compareCalendarYmd,
+	isCalendarYmd,
+	normalizePhilippineMobile,
+	OptionalPhoneSchema,
+	PhilippinePhoneSchema,
+} from "./schemas.js"
 
 describe("isCalendarYmd", () => {
 	it("accepts real calendar dates", () => {
@@ -33,17 +39,42 @@ describe("compareCalendarYmd", () => {
 	})
 })
 
+describe("normalizePhilippineMobile", () => {
+	it("normalizes local and E.164 PH mobiles", () => {
+		expect(normalizePhilippineMobile("09171234567")).toBe("+639171234567")
+		expect(normalizePhilippineMobile("+63 917 123 4567")).toBe("+639171234567")
+		expect(normalizePhilippineMobile("639171234567")).toBe("+639171234567")
+		expect(normalizePhilippineMobile("9171234567")).toBe("+639171234567")
+	})
+
+	it("rejects non-PH and invalid values", () => {
+		expect(normalizePhilippineMobile("")).toBeNull()
+		expect(normalizePhilippineMobile("+14155552671")).toBeNull()
+		expect(normalizePhilippineMobile("08171234567")).toBeNull()
+		expect(normalizePhilippineMobile("091712345")).toBeNull()
+	})
+})
+
+describe("PhilippinePhoneSchema", () => {
+	it("requires a valid Philippine mobile number", () => {
+		expect(PhilippinePhoneSchema.safeParse("09171234567").success).toBe(true)
+		expect(PhilippinePhoneSchema.safeParse("").success).toBe(false)
+		expect(PhilippinePhoneSchema.safeParse("+14155552671").success).toBe(false)
+	})
+})
+
 describe("OptionalPhoneSchema", () => {
-	it("accepts empty and formatted phone numbers", () => {
+	it("accepts empty and Philippine mobile numbers", () => {
 		expect(OptionalPhoneSchema.safeParse("").success).toBe(true)
 		expect(OptionalPhoneSchema.safeParse("+63 917 123 4567").success).toBe(true)
 		expect(OptionalPhoneSchema.safeParse("09171234567").success).toBe(true)
 		expect(OptionalPhoneSchema.safeParse("+639171234567").success).toBe(true)
 	})
 
-	it("rejects letters and too-short numbers", () => {
+	it("rejects letters, too-short, and non-PH numbers", () => {
 		expect(OptionalPhoneSchema.safeParse("call-me-now").success).toBe(false)
 		expect(OptionalPhoneSchema.safeParse("0917ABC4567").success).toBe(false)
 		expect(OptionalPhoneSchema.safeParse("12345").success).toBe(false)
+		expect(OptionalPhoneSchema.safeParse("+14155552671").success).toBe(false)
 	})
 })

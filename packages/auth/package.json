@@ -23,8 +23,8 @@
 		}
 	},
 	"scripts": {
-		"build": "tsc --incremental false",
-		"dev": "tsc --watch",
+		"build": "tsc -p tsconfig.build.json --incremental false",
+		"dev": "tsc -p tsconfig.build.json --watch",
 		"format": "prettier --write \"src/**/*.ts\"",
 		"lint": "eslint --flag unstable_native_nodejs_ts_config \"src/**/*.ts\" --fix",
 		"test": "vitest run",
