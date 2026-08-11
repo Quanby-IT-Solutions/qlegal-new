@@ -26,7 +26,9 @@ import {
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
+	type AdminListPartnerOrdersInput,
 	type AdminSalesLead,
+	type AdminPartnerOrder,
 	type AdminTicket,
 } from "@repo/contracts"
 import {
@@ -39,6 +41,7 @@ import {
 	enpProfiles,
 	hypervergeTransactions,
 	paymentIntents,
+	partnerOrders,
 	registryActs,
 	salesLeads,
 	subOrgs,
@@ -1213,6 +1216,123 @@ export class AdminService {
 		)
 
 		return this.toAdminSalesLead(updated)
+	}
+
+	private toAdminPartnerOrder(row: typeof partnerOrders.$inferSelect): AdminPartnerOrder {
+		return {
+			id: row.id,
+			fullLegalBusinessName: row.fullLegalBusinessName,
+			businessType: row.businessType,
+			businessTypeOther: row.businessTypeOther,
+			address: row.address,
+			authorizedRepresentative: row.authorizedRepresentative,
+			email: row.email,
+			mobile: row.mobile,
+			effectiveDate: row.effectiveDate,
+			initialTerm: row.initialTerm,
+			initialTermOther: row.initialTermOther,
+			includeWhiteLabel: row.includeWhiteLabel,
+			whiteLabelPreferredDomain: row.whiteLabelPreferredDomain,
+			whiteLabelDomainManagement: row.whiteLabelDomainManagement ?? null,
+			whiteLabelServiceDescription: row.whiteLabelServiceDescription,
+			includeApiIntegration: row.includeApiIntegration,
+			apiSystemForIntegration: row.apiSystemForIntegration,
+			apiHostingType: row.apiHostingType ?? null,
+			apiPreferredDomain: row.apiPreferredDomain,
+			apiDomainManagement: row.apiDomainManagement ?? null,
+			apiServiceDescription: row.apiServiceDescription,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listPartnerOrders(input: AdminListPartnerOrdersInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(partnerOrders.status, input.status))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(partnerOrders.fullLegalBusinessName, like),
+					ilike(partnerOrders.authorizedRepresentative, like),
+					ilike(partnerOrders.email, like),
+					ilike(partnerOrders.mobile, like),
+					ilike(partnerOrders.address, like),
+					ilike(partnerOrders.whiteLabelPreferredDomain, like),
+					ilike(partnerOrders.apiPreferredDomain, like),
+					ilike(partnerOrders.apiSystemForIntegration, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(partnerOrders).where(where)
+		const rows = await db
+			.select()
+			.from(partnerOrders)
+			.where(where)
+			.orderBy(desc(partnerOrders.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminPartnerOrder(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getPartnerOrder(id: number) {
+		const [row] = await db.select().from(partnerOrders).where(eq(partnerOrders.id, id)).limit(1)
+		if (!row) {
+			throw new NotFoundException(`Partner order ${id} not found`)
+		}
+
+		return this.toAdminPartnerOrder(row)
+	}
+
+	async updatePartnerOrderStatus(
+		id: number,
+		status: AdminPartnerOrder["status"],
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(partnerOrders)
+			.where(eq(partnerOrders.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Partner order ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(partnerOrders)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(partnerOrders.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`Partner order ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_partner_order_status_updated",
+			"partner_orders",
+			String(id),
+			{
+				from: existing.status,
+				to: status,
+			}
+		)
+
+		return this.toAdminPartnerOrder(updated)
 	}
 
 	async listSubOrgs() {

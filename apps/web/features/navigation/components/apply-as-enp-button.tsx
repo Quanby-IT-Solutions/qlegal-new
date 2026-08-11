@@ -17,9 +17,9 @@ import {
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
-import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
+import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 
 /** Temporary gate — set to `false` to re-enable ENP apply CTAs. */
 export const ENP_APPLY_TEMPORARILY_DISABLED = false
@@ -45,6 +45,7 @@ export function ApplyAsEnpButton({
 }) {
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
+	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 
 	const inProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
@@ -54,9 +55,7 @@ export function ApplyAsEnpButton({
 			return
 		}
 		if (!inProgress && profile && !isProfileKycVerified(profile.identityStatus)) {
-			const message = profileKycGateMessage(profile.role, "applyEnp")
-			toast.message("Identity verification required", { description: message })
-			router.push(profilePath(profile.role, { focus: "kyc", hashKyc: true }))
+			setKycGateOpen(true)
 			return
 		}
 		const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
@@ -109,15 +108,25 @@ export function ApplyAsEnpButton({
 	}
 
 	return (
-		<button
-			type="button"
-			id={id}
-			onClick={start}
-			disabled={bootstrap.isPending}
-			className={buttonClassName}
-		>
-			<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
-			{label}
-		</button>
+		<>
+			<button
+				type="button"
+				id={id}
+				onClick={start}
+				disabled={bootstrap.isPending}
+				className={buttonClassName}
+			>
+				<HugeiconsIcon icon={Award04FreeIcons} className="size-4" strokeWidth={2} />
+				{label}
+			</button>
+			{profile ? (
+				<ProfileKycRequiredDialog
+					open={kycGateOpen}
+					onOpenChange={setKycGateOpen}
+					profile={profile}
+					context="applyEnp"
+				/>
+			) : null}
+		</>
 	)
 }

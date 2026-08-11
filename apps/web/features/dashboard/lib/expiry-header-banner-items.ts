@@ -12,19 +12,20 @@ export type ExpiryHeaderBannerItem = {
 	linkLabel: string
 }
 
-function showGovernmentIdSuppressedBanner(
+function showGovernmentIdExpiringBanner(
 	validation: NonNullable<UserProfile["governmentIdValidation"]>
 ): boolean {
-	if (validation.blocked || validation.status === "expiring") return false
+	if (validation.blocked) return false
+	if (validation.status === "expiring" && validation.warningTier !== null) return true
 	const days = validation.daysRemaining
 	return days !== null && days > 0 && days <= 30 && validation.warningTier === null
 }
 
-function governmentIdSuppressedBannerMessage(
+function governmentIdExpiringBannerMessage(
 	validation: NonNullable<UserProfile["governmentIdValidation"]>,
 	expiryLabel: string
 ): string {
-	const days = validation.daysRemaining
+	const days = validation.daysRemaining ?? validation.warningTier
 	if (days === null) {
 		return `Your government-issued ID is expiring soon (valid until ${expiryLabel}). Renew your ID and complete identity verification again.`
 	}
@@ -73,10 +74,10 @@ export function collectExpiryHeaderBannerItems(
 					linkHref: "/profile?focus=kyc",
 					linkLabel: "Identity verification",
 				})
-			} else if (identityVerified && showGovernmentIdSuppressedBanner(validation)) {
+			} else if (identityVerified && showGovernmentIdExpiringBanner(validation)) {
 				items.push({
 					id: "government-id",
-					message: governmentIdSuppressedBannerMessage(validation, expiryLabel),
+					message: governmentIdExpiringBannerMessage(validation, expiryLabel),
 					linkHref: "/profile?focus=kyc",
 					linkLabel: "Identity verification",
 				})

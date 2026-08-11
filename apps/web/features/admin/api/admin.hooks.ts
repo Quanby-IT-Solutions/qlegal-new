@@ -13,14 +13,18 @@ import type {
 	AdminIdentityAudit,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
+	AdminListPartnerOrdersInput,
+	AdminListPartnerOrdersResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminSalesLead,
+	AdminPartnerOrder,
 	AdminScSyncStatus,
 	AdminTicket,
 	AdminUpdateSalesLeadStatusInput,
+	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
 	CreateMaintenanceWindowInput,
@@ -167,6 +171,45 @@ export function useUpdateAdminSalesLeadStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSalesLeads.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getSalesLead.key() })
+		},
+	})
+}
+
+export function useAdminPartnerOrdersQuery(input: AdminListPartnerOrdersInput) {
+	return useQuery<AdminListPartnerOrdersResult>({
+		...api.admin.listPartnerOrders.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminPartnerOrderQuery(id: number) {
+	return useQuery<AdminPartnerOrder>({
+		...api.admin.getPartnerOrder.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminPartnerOrderStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdatePartnerOrderStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updatePartnerOrderStatus: (
+							input: AdminUpdatePartnerOrderStatusInput
+						) => Promise<AdminPartnerOrder>
+					}
+				}
+			).admin.updatePartnerOrderStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listPartnerOrders.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getPartnerOrder.key() })
 		},
 	})
 }

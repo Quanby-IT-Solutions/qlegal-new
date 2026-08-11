@@ -31,6 +31,8 @@ import {
 	AdminListRefundRequestsSchema,
 	AdminListSalesLeadsInputSchema,
 	AdminListSalesLeadsResultSchema,
+	AdminListPartnerOrdersInputSchema,
+	AdminListPartnerOrdersResultSchema,
 	AdminListTicketsInputSchema,
 	AdminListTicketsResultSchema,
 	AdminListTokenTransactionsInputSchema,
@@ -44,6 +46,8 @@ import {
 	AdminReviewIdentitySchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
+	AdminPartnerOrderIdSchema,
+	AdminPartnerOrderSchema,
 	AdminScSyncStatusSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
@@ -52,6 +56,7 @@ import {
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateSalesLeadStatusSchema,
+	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateTicketStatusSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
@@ -136,6 +141,36 @@ export const adminContract = {
 		})
 		.input(AdminUpdateSalesLeadStatusSchema)
 		.output(AdminSalesLeadSchema),
+
+	listPartnerOrders: oc
+		.route({
+			method: "GET",
+			path: "/admin/partner-orders",
+			summary: "List partner order form submissions (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListPartnerOrdersInputSchema)
+		.output(AdminListPartnerOrdersResultSchema),
+
+	getPartnerOrder: oc
+		.route({
+			method: "GET",
+			path: "/admin/partner-orders/{id}",
+			summary: "Get partner order form submission detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminPartnerOrderIdSchema)
+		.output(AdminPartnerOrderSchema),
+
+	updatePartnerOrderStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/partner-orders/status",
+			summary: "Update partner order status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdatePartnerOrderStatusSchema)
+		.output(AdminPartnerOrderSchema),
 
 	updateUserRole: oc
 		.route({
