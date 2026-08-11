@@ -39,9 +39,7 @@ export class PartnerOrdersService {
 				apiSystemForIntegration: payload.includeApiIntegration
 					? payload.apiSystemForIntegration.trim() || null
 					: null,
-				apiHostingType: payload.includeApiIntegration
-					? (payload.apiHostingType ?? null)
-					: null,
+				apiHostingType: payload.includeApiIntegration ? (payload.apiHostingType ?? null) : null,
 				apiPreferredDomain: payload.includeApiIntegration
 					? payload.apiPreferredDomain.trim() || null
 					: null,

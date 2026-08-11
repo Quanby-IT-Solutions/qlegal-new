@@ -55,10 +55,7 @@ export const CreatePartnerOrderSchema = z
 		businessType: PartnerOrderBusinessTypeSchema,
 		businessTypeOther: z.string().max(255).optional().default(""),
 		address: z.string().min(1, "Address is required").max(500),
-		authorizedRepresentative: z
-			.string()
-			.min(1, "Authorized representative is required")
-			.max(255),
+		authorizedRepresentative: z.string().min(1, "Authorized representative is required").max(255),
 		email: z.string().email("Please enter a valid email"),
 		mobile: z.string().min(1, "Mobile number is required").max(50),
 		effectiveDate: z.string().min(1, "Effective date is required").max(32),

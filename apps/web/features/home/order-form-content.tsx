@@ -62,10 +62,7 @@ const StepPartnerSchema = z
 		businessType: BusinessTypeSchema,
 		businessTypeOther: z.string().max(255),
 		address: z.string().min(1, "Address is required").max(500),
-		authorizedRepresentative: z
-			.string()
-			.min(1, "Authorized representative is required")
-			.max(255),
+		authorizedRepresentative: z.string().min(1, "Authorized representative is required").max(255),
 		email: z.email("Please enter a valid email"),
 		mobile: z.string().min(1, "Mobile number is required").max(50),
 	})
@@ -334,9 +331,7 @@ export function OrderFormContent() {
 					includeWhiteLabel: value.includeWhiteLabel,
 					whiteLabelPreferredDomain: value.whiteLabelPreferredDomain.trim(),
 					whiteLabelDomainManagement:
-						value.whiteLabelDomainManagement === ""
-							? undefined
-							: value.whiteLabelDomainManagement,
+						value.whiteLabelDomainManagement === "" ? undefined : value.whiteLabelDomainManagement,
 					whiteLabelServiceDescription: value.whiteLabelServiceDescription.trim(),
 					includeApiIntegration: value.includeApiIntegration,
 					apiSystemForIntegration: value.apiSystemForIntegration.trim(),
@@ -415,7 +410,7 @@ export function OrderFormContent() {
 				}}
 			/>
 
-			<header className="border-border/60 relative z-20 flex h-14 items-center justify-between gap-3 border-b bg-background/70 px-4 backdrop-blur-md sm:px-6 lg:px-8 dark:border-white/8 dark:bg-[#121018]/80">
+			<header className="border-border/60 bg-background/70 relative z-20 flex h-14 items-center justify-between gap-3 border-b px-4 backdrop-blur-md sm:px-6 lg:px-8 dark:border-white/8 dark:bg-[#121018]/80">
 				<div className="flex min-w-0 items-center gap-2 sm:gap-3">
 					<button
 						type="button"
@@ -569,9 +564,7 @@ export function OrderFormContent() {
 																		<RadioGroup
 																			value={field.state.value}
 																			onValueChange={value =>
-																				field.handleChange(
-																					value as OrderFormValues["businessType"]
-																				)
+																				field.handleChange(value as OrderFormValues["businessType"])
 																			}
 																			disabled={isSubmitting}
 																			className="grid grid-cols-2 gap-2"
@@ -619,9 +612,7 @@ export function OrderFormContent() {
 																						name={field.name}
 																						value={field.state.value}
 																						onBlur={field.handleBlur}
-																						onChange={e =>
-																							field.handleChange(e.target.value)
-																						}
+																						onChange={e => field.handleChange(e.target.value)}
 																						aria-invalid={isInvalid}
 																						disabled={isSubmitting}
 																						className={fieldClass}
@@ -819,9 +810,7 @@ export function OrderFormContent() {
 																		<RadioGroup
 																			value={field.state.value}
 																			onValueChange={value =>
-																				field.handleChange(
-																					value as OrderFormValues["initialTerm"]
-																				)
+																				field.handleChange(value as OrderFormValues["initialTerm"])
 																			}
 																			disabled={isSubmitting}
 																			className="grid grid-cols-2 gap-2"
@@ -869,9 +858,7 @@ export function OrderFormContent() {
 																						name={field.name}
 																						value={field.state.value}
 																						onBlur={field.handleBlur}
-																						onChange={e =>
-																							field.handleChange(e.target.value)
-																						}
+																						onChange={e => field.handleChange(e.target.value)}
 																						aria-invalid={isInvalid}
 																						disabled={isSubmitting}
 																						className={fieldClass}
@@ -888,8 +875,8 @@ export function OrderFormContent() {
 														</form.Subscribe>
 
 														<p className="text-muted-foreground rounded-lg border border-dashed border-black/10 px-3 py-2.5 text-xs leading-relaxed dark:border-white/12 dark:text-white/45">
-															Automatic renewal unless 30 days&apos; written notice of
-															non-renewal is given.
+															Automatic renewal unless 30 days&apos; written notice of non-renewal
+															is given.
 														</p>
 													</>
 												) : null}
@@ -921,9 +908,7 @@ export function OrderFormContent() {
 																/>
 															</div>
 
-															<form.Subscribe
-																selector={state => state.values.includeWhiteLabel}
-															>
+															<form.Subscribe selector={state => state.values.includeWhiteLabel}>
 																{includeWhiteLabel =>
 																	includeWhiteLabel ? (
 																		<div className="bg-muted/25 space-y-3 rounded-xl border border-black/6 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
@@ -934,13 +919,9 @@ export function OrderFormContent() {
 																				name="whiteLabelPreferredDomain"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-1.5"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-1.5">
 																							<FieldLabel
 																								htmlFor={field.name}
 																								className="text-xs font-semibold"
@@ -952,18 +933,14 @@ export function OrderFormContent() {
 																								name={field.name}
 																								value={field.state.value}
 																								onBlur={field.handleBlur}
-																								onChange={e =>
-																									field.handleChange(e.target.value)
-																								}
+																								onChange={e => field.handleChange(e.target.value)}
 																								aria-invalid={isInvalid}
 																								disabled={isSubmitting}
 																								placeholder="notarize.partner.com"
 																								className={fieldClass}
 																							/>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -973,13 +950,9 @@ export function OrderFormContent() {
 																				name="whiteLabelDomainManagement"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-2"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-2">
 																							<RadioGroup
 																								value={field.state.value || undefined}
 																								onValueChange={value =>
@@ -990,32 +963,25 @@ export function OrderFormContent() {
 																								disabled={isSubmitting}
 																								className="grid gap-2"
 																							>
-																								{DOMAIN_MANAGEMENT_OPTIONS.map(
-																									option => (
-																										<label
-																											key={option.value}
-																											htmlFor={`wl-domain-${option.value}`}
-																											className={cn(
-																												optionCardClass,
-																												"items-start"
-																											)}
-																										>
-																											<RadioGroupItem
-																												value={option.value}
-																												id={`wl-domain-${option.value}`}
-																												className="mt-0.5"
-																											/>
-																											<span className="text-xs leading-snug sm:text-sm">
-																												{option.label}
-																											</span>
-																										</label>
-																									)
-																								)}
+																								{DOMAIN_MANAGEMENT_OPTIONS.map(option => (
+																									<label
+																										key={option.value}
+																										htmlFor={`wl-domain-${option.value}`}
+																										className={cn(optionCardClass, "items-start")}
+																									>
+																										<RadioGroupItem
+																											value={option.value}
+																											id={`wl-domain-${option.value}`}
+																											className="mt-0.5"
+																										/>
+																										<span className="text-xs leading-snug sm:text-sm">
+																											{option.label}
+																										</span>
+																									</label>
+																								))}
 																							</RadioGroup>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1025,13 +991,9 @@ export function OrderFormContent() {
 																				name="whiteLabelServiceDescription"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-1.5"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-1.5">
 																							<FieldLabel
 																								htmlFor={field.name}
 																								className="text-xs font-semibold"
@@ -1043,18 +1005,14 @@ export function OrderFormContent() {
 																								name={field.name}
 																								value={field.state.value}
 																								onBlur={field.handleBlur}
-																								onChange={e =>
-																									field.handleChange(e.target.value)
-																								}
+																								onChange={e => field.handleChange(e.target.value)}
 																								aria-invalid={isInvalid}
 																								disabled={isSubmitting}
 																								rows={3}
 																								className="bg-background/90 min-h-20 w-full dark:border-white/12 dark:bg-white/[0.04]"
 																							/>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1105,13 +1063,9 @@ export function OrderFormContent() {
 																				name="apiSystemForIntegration"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-1.5"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-1.5">
 																							<FieldLabel
 																								htmlFor={field.name}
 																								className="text-xs font-semibold"
@@ -1123,17 +1077,13 @@ export function OrderFormContent() {
 																								name={field.name}
 																								value={field.state.value}
 																								onBlur={field.handleBlur}
-																								onChange={e =>
-																									field.handleChange(e.target.value)
-																								}
+																								onChange={e => field.handleChange(e.target.value)}
 																								aria-invalid={isInvalid}
 																								disabled={isSubmitting}
 																								className={fieldClass}
 																							/>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1143,13 +1093,9 @@ export function OrderFormContent() {
 																				name="apiHostingType"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-2"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-2">
 																							<RadioGroup
 																								value={field.state.value || undefined}
 																								onValueChange={value =>
@@ -1160,28 +1106,24 @@ export function OrderFormContent() {
 																								disabled={isSubmitting}
 																								className="grid grid-cols-1 gap-2 sm:grid-cols-2"
 																							>
-																								{INTEGRATION_HOSTING_OPTIONS.map(
-																									option => (
-																										<label
-																											key={option.value}
-																											htmlFor={`api-hosting-${option.value}`}
-																											className={optionCardClass}
-																										>
-																											<RadioGroupItem
-																												value={option.value}
-																												id={`api-hosting-${option.value}`}
-																											/>
-																											<span className="text-xs sm:text-sm">
-																												{option.label}
-																											</span>
-																										</label>
-																									)
-																								)}
+																								{INTEGRATION_HOSTING_OPTIONS.map(option => (
+																									<label
+																										key={option.value}
+																										htmlFor={`api-hosting-${option.value}`}
+																										className={optionCardClass}
+																									>
+																										<RadioGroupItem
+																											value={option.value}
+																											id={`api-hosting-${option.value}`}
+																										/>
+																										<span className="text-xs sm:text-sm">
+																											{option.label}
+																										</span>
+																									</label>
+																								))}
 																							</RadioGroup>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1194,13 +1136,9 @@ export function OrderFormContent() {
 																				name="apiPreferredDomain"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-1.5"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-1.5">
 																							<FieldLabel
 																								htmlFor={field.name}
 																								className="text-xs font-semibold"
@@ -1212,17 +1150,13 @@ export function OrderFormContent() {
 																								name={field.name}
 																								value={field.state.value}
 																								onBlur={field.handleBlur}
-																								onChange={e =>
-																									field.handleChange(e.target.value)
-																								}
+																								onChange={e => field.handleChange(e.target.value)}
 																								aria-invalid={isInvalid}
 																								disabled={isSubmitting}
 																								className={fieldClass}
 																							/>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1232,13 +1166,9 @@ export function OrderFormContent() {
 																				name="apiDomainManagement"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-2"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-2">
 																							<RadioGroup
 																								value={field.state.value || undefined}
 																								onValueChange={value =>
@@ -1249,32 +1179,25 @@ export function OrderFormContent() {
 																								disabled={isSubmitting}
 																								className="grid gap-2"
 																							>
-																								{DOMAIN_MANAGEMENT_OPTIONS.map(
-																									option => (
-																										<label
-																											key={option.value}
-																											htmlFor={`api-domain-${option.value}`}
-																											className={cn(
-																												optionCardClass,
-																												"items-start"
-																											)}
-																										>
-																											<RadioGroupItem
-																												value={option.value}
-																												id={`api-domain-${option.value}`}
-																												className="mt-0.5"
-																											/>
-																											<span className="text-xs leading-snug sm:text-sm">
-																												{option.label}
-																											</span>
-																										</label>
-																									)
-																								)}
+																								{DOMAIN_MANAGEMENT_OPTIONS.map(option => (
+																									<label
+																										key={option.value}
+																										htmlFor={`api-domain-${option.value}`}
+																										className={cn(optionCardClass, "items-start")}
+																									>
+																										<RadioGroupItem
+																											value={option.value}
+																											id={`api-domain-${option.value}`}
+																											className="mt-0.5"
+																										/>
+																										<span className="text-xs leading-snug sm:text-sm">
+																											{option.label}
+																										</span>
+																									</label>
+																								))}
 																							</RadioGroup>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1284,13 +1207,9 @@ export function OrderFormContent() {
 																				name="apiServiceDescription"
 																				children={field => {
 																					const isInvalid =
-																						field.state.meta.isTouched &&
-																						!field.state.meta.isValid
+																						field.state.meta.isTouched && !field.state.meta.isValid
 																					return (
-																						<Field
-																							data-invalid={isInvalid}
-																							className="gap-1.5"
-																						>
+																						<Field data-invalid={isInvalid} className="gap-1.5">
 																							<FieldLabel
 																								htmlFor={field.name}
 																								className="text-xs font-semibold"
@@ -1302,18 +1221,14 @@ export function OrderFormContent() {
 																								name={field.name}
 																								value={field.state.value}
 																								onBlur={field.handleBlur}
-																								onChange={e =>
-																									field.handleChange(e.target.value)
-																								}
+																								onChange={e => field.handleChange(e.target.value)}
 																								aria-invalid={isInvalid}
 																								disabled={isSubmitting}
 																								rows={3}
 																								className="bg-background/90 min-h-20 w-full dark:border-white/12 dark:bg-white/[0.04]"
 																							/>
 																							{isInvalid ? (
-																								<FieldError
-																									errors={field.state.meta.errors}
-																								/>
+																								<FieldError errors={field.state.meta.errors} />
 																							) : null}
 																						</Field>
 																					)
@@ -1322,8 +1237,7 @@ export function OrderFormContent() {
 																		</div>
 																	) : (
 																		<p className="text-muted-foreground text-xs dark:text-white/40">
-																			Skipped — turn on Include to add API / integration
-																			details.
+																			Skipped — turn on Include to add API / integration details.
 																		</p>
 																	)
 																}

@@ -23,19 +23,9 @@ export const INTEGRATION_HOSTING_OPTIONS = [
 	{ value: "on_premise", label: "System is on premise" },
 	{ value: "web_based", label: "System is web based" },
 ] as const
-export const BusinessTypeSchema = z.enum([
-	"law_firm",
-	"enp_organization",
-	"corporation",
-	"other",
-])
+export const BusinessTypeSchema = z.enum(["law_firm", "enp_organization", "corporation", "other"])
 
-export const InitialTermSchema = z.enum([
-	"12_months",
-	"24_months",
-	"month_to_month",
-	"other",
-])
+export const InitialTermSchema = z.enum(["12_months", "24_months", "month_to_month", "other"])
 
 export const DomainManagementSchema = z.enum(["quanby", "partner"])
 export const IntegrationHostingSchema = z.enum(["on_premise", "web_based"])
@@ -46,10 +36,7 @@ export const OrderFormSchema = z
 		businessType: BusinessTypeSchema,
 		businessTypeOther: z.string().max(255),
 		address: z.string().min(1, "Address is required").max(500),
-		authorizedRepresentative: z
-			.string()
-			.min(1, "Authorized representative is required")
-			.max(255),
+		authorizedRepresentative: z.string().min(1, "Authorized representative is required").max(255),
 		email: z.email("Please enter a valid email"),
 		mobile: z.string().min(1, "Mobile number is required").max(50),
 
