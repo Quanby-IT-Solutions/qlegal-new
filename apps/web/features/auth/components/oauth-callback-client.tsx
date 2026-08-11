@@ -4,11 +4,35 @@ import * as React from "react"
 import { useRouter } from "next/navigation"
 import { motion } from "motion/react"
 
+import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 import { clearPendingOAuthRole } from "@/features/auth/lib/oauth-pending-role"
 import { takeOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
+import {
+	consumePostLoginRedirect,
+	peekPostLoginRedirect,
+} from "@/features/auth/lib/post-login-redirect"
+
+async function tryVerifyAdminSessionFromOAuth(): Promise<boolean> {
+	const pending = peekPostLoginRedirect()
+	if (pending !== "/admin" && !pending?.startsWith("/admin/")) return false
+
+	try {
+		const res = await fetch(`${getApiUrl()}/email/mfa/admin-session/verify`, {
+			method: "POST",
+			credentials: "include",
+		})
+		if (!res.ok) return false
+		consumePostLoginRedirect()
+		window.location.replace("/admin")
+		return true
+	} catch (error) {
+		console.error("[OAuth] admin session verify after Google sign-in failed", error)
+		return false
+	}
+}
 
 interface OAuthCallbackMfaClient {
 	emailMfa: {
@@ -60,6 +84,9 @@ export function OAuthCallbackClient() {
 			} catch (error) {
 				console.error("[OAuth] phone save after Google sign-up failed", error)
 			}
+
+			// Admin Google sign-in: same MFA skip as password `/admin/signin` when role is admin.
+			if (await tryVerifyAdminSessionFromOAuth()) return
 
 			try {
 				await profileClient.emailMfa.requestOtp()

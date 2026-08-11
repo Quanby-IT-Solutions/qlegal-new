@@ -49,13 +49,8 @@ export function PhoneRequiredModal() {
 			: null
 
 	return (
-		<Dialog open modal>
-			<DialogContent
-				showCloseButton={false}
-				onEscapeKeyDown={e => e.preventDefault()}
-				onPointerDownOutside={e => e.preventDefault()}
-				className="w-[min(94vw,28rem)] gap-5 sm:max-w-md"
-			>
+		<Dialog open disablePointerDismissal onOpenChange={() => {}}>
+			<DialogContent showCloseButton={false} className="w-[min(94vw,28rem)] gap-5 sm:max-w-md">
 				<DialogHeader className="gap-3 sm:text-left">
 					<div className="flex items-start gap-3">
 						<div className="bg-primary/15 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl">
