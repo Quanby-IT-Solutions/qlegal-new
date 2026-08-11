@@ -57,9 +57,14 @@ yarn-error.log*
 *.tfvars
 !*.tfvars.example
 
+
+#python files
+__pycache__/
+
 # local env files
 .env
 .env*.local
+.venv/
 
 # vercel
 .vercel
