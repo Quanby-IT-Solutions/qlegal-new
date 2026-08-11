@@ -1,6 +1,6 @@
 # FE-04 Meeting Signing Integration
 
-**Status:** Planned
+**Status:** Done
 
 **Goal:** Require the screen-share gate before all in-meeting signing entry points.
 

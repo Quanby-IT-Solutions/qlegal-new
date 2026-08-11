@@ -131,6 +131,10 @@ import { SessionChatPanel } from "./meeting/session-chat-panel"
 import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
 import { SessionRecordingsPanel } from "./meeting/session-recordings-panel"
+import {
+	SigningScreenShareGate,
+	type SigningScreenShareGateHandle,
+} from "./meeting/signing-screen-share-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -403,8 +407,26 @@ export function AppointmentMeetingContent({
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
 	const documentPlotting = useMeetingPlotting(appointmentId)
+	const signingScreenShareGateRef = React.useRef<SigningScreenShareGateHandle | null>(null)
 	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
+
+	const requireSigningScreenShare = React.useCallback(
+		(
+			input: Parameters<
+				SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]
+			>[0],
+			afterReady: () => Promise<void> | void
+		) => {
+			const gate = signingScreenShareGateRef.current
+			if (!gate) {
+				toast.error("Meeting controls are still loading. Try signing again in a moment.")
+				return
+			}
+			gate.requireScreenShareBeforeSigning(input, afterReady)
+		},
+		[]
+	)
 
 	function handleDeleteRecording(fileObjectId: string) {
 		void deleteRecording.mutateAsync({ fileObjectId }).then(
@@ -541,7 +563,14 @@ export function AppointmentMeetingContent({
 							notarizationType: apt.notarizationType,
 						})
 					) {
-						await documentSigning.handleSignClick(email, documentId, role)
+						requireSigningScreenShare(
+							{
+								targetKind: "document",
+								targetId: documentId,
+								signerRole: role,
+							},
+							() => documentSigning.handleSignClick(email, documentId, role)
+						)
 						return
 					}
 
@@ -555,7 +584,14 @@ export function AppointmentMeetingContent({
 								role,
 								acknowledged: true,
 							})
-							await documentSigning.handleSignClick(email, documentId, role)
+							requireSigningScreenShare(
+								{
+									targetKind: "document",
+									targetId: documentId,
+									signerRole: role,
+								},
+								() => documentSigning.handleSignClick(email, documentId, role)
+							)
 							return
 						} catch (e) {
 							toast.error(
@@ -572,7 +608,14 @@ export function AppointmentMeetingContent({
 				})()
 			},
 		}),
-		[appointmentId, apt, documentSigning, recordSignAttestation, renMeetingAttestationActive]
+		[
+			appointmentId,
+			apt,
+			documentSigning,
+			recordSignAttestation,
+			renMeetingAttestationActive,
+			requireSigningScreenShare,
+		]
 	)
 
 	async function recordEnpAttestationsForDocuments(): Promise<boolean> {
@@ -926,7 +969,14 @@ export function AppointmentMeetingContent({
 			setPendingSignAttestation(null)
 			pendingSignAttestationRef.current = null
 			setSignAttestationAcknowledged(false)
-			await documentSigning.handleSignClick(pending.email, pending.documentId, pending.role)
+			requireSigningScreenShare(
+				{
+					targetKind: "document",
+					targetId: pending.documentId,
+					signerRole: pending.role,
+				},
+				() => documentSigning.handleSignClick(pending.email, pending.documentId, pending.role)
+			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not record your acknowledgment."))
 		} finally {
@@ -934,7 +984,7 @@ export function AppointmentMeetingContent({
 		}
 	}
 
-	async function onSignEnbEntry(
+	async function signEnbEntryAfterScreenShare(
 		requestId: string,
 		acknowledgment: string,
 		signatureImageData: string | undefined
@@ -957,6 +1007,22 @@ export function AppointmentMeetingContent({
 		} finally {
 			setSigningEnbRequestId(null)
 		}
+	}
+
+	function onSignEnbEntry(
+		requestId: string,
+		acknowledgment: string,
+		signatureImageData: string | undefined
+	) {
+		const pendingRequest = enbModalPending.find(request => request.id === requestId)
+		requireSigningScreenShare(
+			{
+				targetKind: "enb_entry",
+				targetId: requestId,
+				signerRole: pendingRequest?.signerRole === "witness" ? "witness" : "principal",
+			},
+			() => signEnbEntryAfterScreenShare(requestId, acknowledgment, signatureImageData)
+		)
 	}
 
 	async function onEndSessionForEnp() {
@@ -1442,6 +1508,10 @@ export function AppointmentMeetingContent({
 					>
 						<ConnectionStateToast />
 						<RoomAudioRenderer />
+						<SigningScreenShareGate
+							ref={signingScreenShareGateRef}
+							appointmentId={appointmentId}
+						/>
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
 								enabled={!clientHasJoinedRoom}

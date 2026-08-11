@@ -15,7 +15,7 @@
    - `frontend/done-FE-03-livekit-signing-screen-share-gate.md`
 
 4. Meeting integration
-   - `frontend/FE-04-meeting-signing-integration.md`
+   - `frontend/done-FE-04-meeting-signing-integration.md`
 
 5. Final verification
    - `qa/QA-01-end-to-end-verification.md`
