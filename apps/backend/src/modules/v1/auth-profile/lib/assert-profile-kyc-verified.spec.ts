@@ -148,8 +148,7 @@ describe("assertProfileKycVerified", () => {
 
 			await expect(assertProfileKycVerified("client-1", "client", "applyEnp")).resolves.toEqual({
 				ok: false,
-				detail:
-					"Complete identity verification on your Profile before applying as an ENP.",
+				detail: "Complete identity verification on your Profile before applying as an ENP.",
 			})
 		})
 	})

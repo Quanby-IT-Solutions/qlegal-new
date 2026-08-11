@@ -16,10 +16,7 @@ import {
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import {
-	isProfileKycVerified,
-	profileKycGateMessage,
-} from "@/features/kyc/lib/profile-kyc-gate"
+import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
 import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
 	ENP_APPLY_TEMPORARILY_DISABLED,

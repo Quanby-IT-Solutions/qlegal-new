@@ -446,9 +446,7 @@ export function useMoveAdminDoconchainOrgMemberMutation() {
 			(
 				orpcClient as {
 					admin: {
-						moveDoconchainOrgMember: (
-							input: AdminDoconchainMoveMemberInput
-						) => Promise<unknown>
+						moveDoconchainOrgMember: (input: AdminDoconchainMoveMemberInput) => Promise<unknown>
 					}
 				}
 			).admin.moveDoconchainOrgMember({

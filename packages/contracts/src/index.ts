@@ -227,7 +227,10 @@ export {
 	CalendarYmdStringSchema,
 	compareCalendarYmd,
 	isCalendarYmd,
+	normalizePhilippineMobile,
 	OptionalPhoneSchema,
+	PHILIPPINE_MOBILE_DIGITS_REGEX,
+	PhilippinePhoneSchema,
 } from "./modules/v1/shared/schemas.js"
 export {
 	collectNotarialCredentialIssues,

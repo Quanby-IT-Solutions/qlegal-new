@@ -60,6 +60,11 @@ export const env = createEnv({
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: z.enum(["true", "false"]).default("true"),
 		/** Public URL for the landing-page product demo MP4 (S3 object or CDN). */
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: optionalUrl,
+		/** Mux Playback ID for the landing-page demo (adaptive HLS). Preferred over MP4 URL/stream. */
+		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z.string().min(1).optional()
+		),
 	},
 
 	/**
@@ -88,6 +93,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M: process.env.NEXT_PUBLIC_SESSION_GPS_MAX_ACCURACY_M,
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
+		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
 	},
 
 	/**

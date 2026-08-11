@@ -254,7 +254,7 @@ export function ProfilePageContent({
 	const notarialFormHasErrors = Object.keys(notarialFieldErrors).length > 0
 	const personalPhoneError = React.useMemo(() => {
 		if (isValidPhoneInput(form.phone)) return null
-		return "Enter a valid phone number using digits only (optional + and spaces/dashes, 10-15 digits)."
+		return "Enter a valid Philippine mobile number (e.g. 09XXXXXXXXX or +639XXXXXXXXX)."
 	}, [form.phone])
 
 	const scrollToProfileSection = React.useCallback((targetId: string) => {
@@ -320,7 +320,7 @@ export function ProfilePageContent({
 		}
 		const name = [firstName, middleName, lastName].filter(Boolean).join(" ").trim()
 		if (!isValidPhoneInput(form.phone)) {
-			toast.error("Enter a valid phone number before saving personal information.")
+			toast.error("Enter a valid Philippine mobile number before saving personal information.")
 			return false
 		}
 		const showAddress = profile?.role === "client" || profile?.role === "enp"
@@ -524,8 +524,9 @@ export function ProfilePageContent({
 										value={form.phone}
 										maxLength={32}
 										onChange={e => update("phone", sanitizePhoneInput(e.target.value))}
-										pattern="^\+?[\d\s\-()]*$"
-										title="Use numbers only. Optional + and spaces or dashes are allowed."
+										pattern="^(?:\+?63|0)?9[\d\s\-()]*$"
+										title="Philippine mobile only (e.g. 09XXXXXXXXX or +639XXXXXXXXX)."
+										placeholder="09XXXXXXXXX or +639XXXXXXXXX"
 										aria-invalid={personalPhoneError ? true : undefined}
 										aria-describedby={personalPhoneError ? "p-phone-error" : undefined}
 									/>

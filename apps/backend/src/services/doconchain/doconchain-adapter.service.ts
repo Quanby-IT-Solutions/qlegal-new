@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
+import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfApproxPageCount,
@@ -13,6 +14,11 @@ import {
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
+import {
+	buildDoconchainCreateProjectMultipart,
+	buildDoconchainMultipartBody,
+	DOCONCHAIN_UPLOAD_FILENAME,
+} from "./doconchain-multipart.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
@@ -59,33 +65,6 @@ function parseJwtExpMs(token: string): number | null {
 		return null
 	}
 	return null
-}
-
-function buildMultipartBody(
-	boundary: string,
-	fields: Record<string, string>,
-	files?: Record<string, { filename: string; contentType: string; data: Buffer }>
-): Buffer {
-	const chunks: Buffer[] = []
-	for (const [k, v] of Object.entries(fields)) {
-		chunks.push(
-			Buffer.from(
-				`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`,
-				"utf8"
-			)
-		)
-	}
-	if (files) {
-		for (const [k, f] of Object.entries(files)) {
-			const head = Buffer.from(
-				`--${boundary}\r\nContent-Disposition: form-data; name="${k}"; filename="${f.filename}"\r\nContent-Type: ${f.contentType}\r\n\r\n`,
-				"utf8"
-			)
-			chunks.push(head, f.data, Buffer.from("\r\n", "utf8"))
-		}
-	}
-	chunks.push(Buffer.from(`--${boundary}--\r\n`, "utf8"))
-	return Buffer.concat(chunks)
 }
 
 /**
@@ -245,7 +224,7 @@ export class DoconchainAdapterService {
 		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
 	> {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const multipartBody = buildMultipartBody(boundary, {
+		const multipartBody = buildDoconchainMultipartBody(boundary, {
 			client_key: clientKey,
 			client_secret: clientSecret,
 			email,
@@ -473,6 +452,10 @@ export class DoconchainAdapterService {
 	async createProjectFromPdf(args: {
 		token: string
 		pdf: Buffer
+		/**
+		 * Ignored for multipart upload. Create-project always sends
+		 * {@link DOCONCHAIN_UPLOAD_FILENAME} so document titles cannot corrupt the body.
+		 */
 		filename: string
 		documentStampJson: string
 		/** When true, project creator is not auto-queued as a signer until explicitly added. */
@@ -511,8 +494,13 @@ export class DoconchainAdapterService {
 		}
 		fields.document_password = documentPassword
 
-		const body = buildMultipartBody(boundary, fields, {
-			file: { filename: args.filename, contentType: "application/pdf", data: args.pdf },
+		// Guard at the API boundary: ignore caller filenames (titles break multipart) and
+		// reject bad/encrypted bytes before DocOnChain sees them.
+		assertDoconchainUploadablePdf(args.pdf)
+		const body = buildDoconchainCreateProjectMultipart({
+			boundary,
+			fields,
+			pdf: args.pdf,
 		})
 
 		const res = await fetch(
@@ -534,6 +522,14 @@ export class DoconchainAdapterService {
 			throw new Error(`DC create project non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
+			if (res.status === 400 && /corrupted|encrypted|unsupported/i.test(raw)) {
+				this.log.warn(
+					`DC create project rejected PDF bytes=${args.pdf.length} filename=${DOCONCHAIN_UPLOAD_FILENAME} body=${raw.slice(0, 200)}`
+				)
+				throw new Error(
+					`DC create project 400: DocOnChain rejected the PDF (corrupted, encrypted, or unsupported). Re-upload an unlocked PDF and try again.`
+				)
+			}
 			throw new Error(`DC create project ${res.status}: ${raw.slice(0, 400)}`)
 		}
 		const root = json as { data?: Record<string, unknown> }
@@ -652,7 +648,7 @@ export class DoconchainAdapterService {
 		if (!baseUrl || args.token.startsWith("mock_dc_token_")) return
 
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const body = buildMultipartBody(boundary, {
+		const body = buildDoconchainMultipartBody(boundary, {
 			"data[0][email]": args.email,
 			"data[0][first_name]": args.firstName,
 			"data[0][last_name]": args.lastName,
@@ -733,12 +729,7 @@ export class DoconchainAdapterService {
 						"Unknown",
 					email: this.readStringField(item, "email") ?? "",
 					role: this.readStringField(item, "role", "organization_role", "organizationRole"),
-					organizationId: this.readStringField(
-						item,
-						"organization_id",
-						"organizationId",
-						"org_id"
-					),
+					organizationId: this.readStringField(item, "organization_id", "organizationId", "org_id"),
 					status: this.readStringField(item, "status", "membership_status", "membershipStatus"),
 				}
 			})
@@ -865,7 +856,7 @@ export class DoconchainAdapterService {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const memberId = encodeURIComponent(args.memberId.trim())
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const body = buildMultipartBody(boundary, {
+		const body = buildDoconchainMultipartBody(boundary, {
 			organization_id: args.organizationId.trim(),
 			role: args.role.trim() || "Member",
 		})
@@ -3813,7 +3804,7 @@ export class DoconchainAdapterService {
 						},
 					}
 				: undefined
-		const body = buildMultipartBody(boundary, fields, files)
+		const body = buildDoconchainMultipartBody(boundary, fields, files)
 		const url = `${apiV2}/verifications/document/verify?user_type=ENTERPRISE_API`
 
 		let res: Response
@@ -4669,9 +4660,7 @@ export class DoconchainAdapterService {
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err)
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
-			this.log.warn(
-				"DC parent-org API returned 401; clearing org token cache and retrying once"
-			)
+			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
 			this.clearTokenCacheForEmail(orgEmail)
 			return await operation(await this.getParentOrgAccessToken())
 		}
@@ -4756,7 +4745,7 @@ export class DoconchainAdapterService {
 			organization_uuid: organizationUuid,
 		}
 		const files = input.photo ? { photo: this.decodeBase64Photo(input.photo) } : undefined
-		const body = buildMultipartBody(boundary, fields, files)
+		const body = buildDoconchainMultipartBody(boundary, fields, files)
 		const url = `${apiV2}/organizations/sub?user_type=ENTERPRISE_API`
 		this.log.log(
 			`DC create sub-org name=${fields.name} type=${fields.sub_organization_type_name} parent=${organizationUuid.slice(0, 8)}… photo=${Boolean(files)}`
@@ -4967,7 +4956,7 @@ export class DoconchainAdapterService {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const body = buildMultipartBody(boundary, {
+		const body = buildDoconchainMultipartBody(boundary, {
 			sub_org_uuid: subOrgUuid,
 			credits: String(credits),
 		})
@@ -4998,8 +4987,7 @@ export class DoconchainAdapterService {
 			throw new Error(`DC transfer credits failed (${res.status}): ${detail}`)
 		}
 		if (root && root.success === false) {
-			const message =
-				this.readStringField(root, "message", "error") ?? "Credit transfer failed"
+			const message = this.readStringField(root, "message", "error") ?? "Credit transfer failed"
 			throw new Error(message)
 		}
 		const data = this.asRecord(root?.data) ?? root
@@ -5019,11 +5007,7 @@ export class DoconchainAdapterService {
 				"transferred_credits",
 				"transferredCredits"
 			),
-			remainingCredits: this.readNumberField(
-				data ?? {},
-				"remaining_credits",
-				"remainingCredits"
-			),
+			remainingCredits: this.readNumberField(data ?? {}, "remaining_credits", "remainingCredits"),
 		}
 	}
 

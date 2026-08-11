@@ -19,6 +19,15 @@ export function consumePostLoginRedirect(): string | null {
 	}
 }
 
+/** Read pending redirect without clearing (e.g. OAuth admin Google handoff). */
+export function peekPostLoginRedirect(): string | null {
+	try {
+		return sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY)
+	} catch {
+		return null
+	}
+}
+
 export function readPostLoginRedirectFromQuery(
 	searchParams: URLSearchParams | null | undefined
 ): string | null {
