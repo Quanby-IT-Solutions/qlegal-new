@@ -45,6 +45,12 @@ jest.mock("@/common/database/database.client", () => ({
 	},
 }))
 
+jest.mock("./lib/assert-client-ena-dm-allowed", () => ({
+	assertClientEnaDmAllowed: jest.fn(async () => undefined),
+	isClientEnaDmPair: jest.fn(() => false),
+	resolveDmParticipantKind: jest.fn(async () => "other"),
+}))
+
 const mockDb = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock

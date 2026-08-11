@@ -17,14 +17,14 @@ import {
 	AdminDoconchainSubOrgCreateSchema,
 	AdminDoconchainSubOrgCredentialsInputSchema,
 	AdminDoconchainSubOrgCredentialsSchema,
-	AdminDoconchainTransferCreditsResultSchema,
-	AdminDoconchainTransferCreditsSchema,
 	AdminDoconchainSubOrgInviteEnsureSchema,
 	AdminDoconchainSubOrgInviteSchema,
 	AdminDoconchainSubOrgMemberSchema,
 	AdminDoconchainSubOrgMembersInputSchema,
 	AdminDoconchainSubOrgSchema,
 	AdminDoconchainSubOrgTypeSchema,
+	AdminDoconchainTransferCreditsResultSchema,
+	AdminDoconchainTransferCreditsSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
@@ -404,8 +404,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/sub-orgs/doconchain/invite",
-			summary:
-				"Get or create a reusable invite QR token for a DocOnChain sub-organization (admin)",
+			summary: "Get or create a reusable invite QR token for a DocOnChain sub-organization (admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainSubOrgInviteEnsureSchema)
@@ -446,8 +445,7 @@ export const adminContract = {
 		.route({
 			method: "DELETE",
 			path: "/admin/sub-orgs/doconchain/{subOrganizationUuid}",
-			summary:
-				"Delete a DocOnChain sub-organization (admin; only when it has no members/admins)",
+			summary: "Delete a DocOnChain sub-organization (admin; only when it has no members/admins)",
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainDeleteSubOrgSchema)

@@ -15,12 +15,7 @@ import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
-import {
-	Field,
-	FieldError,
-	FieldGroup,
-	FieldLabel,
-} from "@/core/components/ui/field"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
 import {
 	Select,
@@ -535,7 +530,7 @@ export function TalkToSalesContent() {
 															/>
 															<label
 																htmlFor={field.name}
-																className="text-muted-foreground min-w-0 flex-1 cursor-pointer select-none text-justify text-[11px] leading-relaxed dark:text-white/45"
+																className="text-muted-foreground min-w-0 flex-1 cursor-pointer text-justify text-[11px] leading-relaxed select-none dark:text-white/45"
 															>
 																By submitting this form you agree to our{" "}
 																<Link
@@ -557,9 +552,9 @@ export function TalkToSalesContent() {
 																>
 																	Privacy Policy
 																</Link>
-																, Electronic Notarization Data Sharing Guidelines and
-																processing under Republic Act No. 10173 or the
-																&ldquo;Data Privacy Act of 2012&rdquo;.
+																, Electronic Notarization Data Sharing Guidelines and processing
+																under Republic Act No. 10173 or the &ldquo;Data Privacy Act of
+																2012&rdquo;.
 															</label>
 														</span>
 														{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}

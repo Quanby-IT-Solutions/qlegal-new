@@ -3,9 +3,9 @@ import { and, eq, isNull } from "drizzle-orm"
 
 import { doconchainSubOrgInvites } from "@repo/db/schema"
 
+import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 
 @Injectable()
 export class DoconchainInviteService {
@@ -31,12 +31,7 @@ export class DoconchainInviteService {
 		}
 	}
 
-	async submit(input: {
-		token: string
-		firstName: string
-		lastName: string
-		email: string
-	}) {
+	async submit(input: { token: string; firstName: string; lastName: string; email: string }) {
 		const row = await this.findActiveInvite(input.token)
 		const email = input.email.trim().toLowerCase()
 		const firstName = input.firstName.trim()

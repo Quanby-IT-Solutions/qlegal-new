@@ -62,13 +62,23 @@ export function resolveTlpeTransactionIdForTokenPurchase(
 	)
 }
 
-function tokenPurchaseStatusRequest(paymentIntentId: string) {
+function tokenPurchaseStatusRequest(paymentIntentId: string, opts?: { forceSync?: boolean }) {
 	const tlpeTransactionId = resolveTlpeTransactionIdForTokenPurchase(paymentIntentId)
+	/**
+	 * Only force remote sync when explicitly requested (AltPayNet return).
+	 * Having a stored gateway id must not bypass throttle — that caused TLPE /sync storms.
+	 */
 	return {
 		paymentIntentId,
-		syncFromRemote: true as const,
+		...(opts?.forceSync ? { syncFromRemote: true as const } : {}),
 		...(tlpeTransactionId ? { tlpeTransactionId } : {}),
 	}
+}
+
+function isTerminalTokenPurchaseStatus(status: TokenPurchaseStatus | undefined): boolean {
+	if (!status) return false
+	if (status.paid || status.status === "succeeded") return true
+	return status.status === "failed" || status.status === "cancelled" || status.status === "refunded"
 }
 
 export function readStoredLastTokenPurchaseIntentId(): string | null {
@@ -208,9 +218,9 @@ export function useTokenPurchaseStatusQuery(
 		refetchInterval: query => {
 			if (query.state.fetchStatus === "fetching") return false
 			const data = query.state.data as TokenPurchaseStatus | undefined
-			if (!data || data.paid) return false
-			/** After AltPayNet return, poll faster until credited. */
-			if (resolveTlpeTransactionIdForTokenPurchase(id)) return 2_000
+			if (!data || isTerminalTokenPurchaseStatus(data)) return false
+			/** After AltPayNet return, poll a bit faster — remote sync is still throttled server-side. */
+			if (resolveTlpeTransactionIdForTokenPurchase(id)) return 4_000
 			return unpaidTlpePaymentPollMs(data)
 		},
 		queryFn: async () =>
@@ -252,11 +262,19 @@ export function useTokenPurchaseReturnFromAltPayNet(handlers?: {
 		}
 
 		try {
-			/** Burst sync on return — TLPE /sync can lag a few seconds behind the success page. */
+			/**
+			 * Return window: force remote sync sparingly (server cooldown ~20s).
+			 * Frequent polls refresh DB status only — webhook / background sync credit paid intents.
+			 */
 			let data: TokenPurchaseStatus | null = null
-			for (let attempt = 0; attempt < 4; attempt++) {
+			const deadline = Date.now() + 45_000
+			let attempt = 0
+			let lastForceAt = 0
+			while (Date.now() < deadline) {
+				const forceSync = attempt === 0 || Date.now() - lastForceAt >= 22_000
+				if (forceSync) lastForceAt = Date.now()
 				data = (await tokensApi().getPurchaseStatus(
-					tokenPurchaseStatusRequest(intentId)
+					tokenPurchaseStatusRequest(intentId, { forceSync })
 				)) as TokenPurchaseStatus
 				patchTokenPurchaseStatusCache(queryClient, intentId, data)
 				if (typeof data.availableTokens === "number") {
@@ -266,7 +284,12 @@ export function useTokenPurchaseReturnFromAltPayNet(handlers?: {
 					handlersRef.current?.onPaid?.(data)
 					break
 				}
-				if (attempt < 3) await new Promise(r => setTimeout(r, 1_500))
+				if (isTerminalTokenPurchaseStatus(data)) {
+					clearStoredLastTokenPurchaseIntentId()
+					break
+				}
+				attempt += 1
+				await new Promise(r => setTimeout(r, 3_000))
 			}
 		} catch {
 			/** Keep polling via status query after return. */

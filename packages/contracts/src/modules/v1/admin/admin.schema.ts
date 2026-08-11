@@ -550,8 +550,12 @@ export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
 export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
 export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
-export type AdminDoconchainSubOrgCreateResult = z.infer<typeof AdminDoconchainSubOrgCreateResultSchema>
-export type AdminDoconchainSubOrgCredentials = z.infer<typeof AdminDoconchainSubOrgCredentialsSchema>
+export type AdminDoconchainSubOrgCreateResult = z.infer<
+	typeof AdminDoconchainSubOrgCreateResultSchema
+>
+export type AdminDoconchainSubOrgCredentials = z.infer<
+	typeof AdminDoconchainSubOrgCredentialsSchema
+>
 export type AdminDoconchainTransferCreditsResult = z.infer<
 	typeof AdminDoconchainTransferCreditsResultSchema
 >

@@ -3550,7 +3550,7 @@ export class AppointmentsService {
 			logLabel: "TLPE payment sync failed",
 			force: opts?.force,
 		})
-		if (!remote) return null
+		if (!remote?.paid) return null
 
 		const gatewayId = remote.transactionId?.trim()
 		if (gatewayId && gatewayId !== intent.id && gatewayId !== intent.externalId) {
