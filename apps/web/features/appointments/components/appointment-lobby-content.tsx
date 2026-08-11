@@ -61,7 +61,12 @@ import { LobbyLocationBlocker } from "@/features/sessions/components/lobby-locat
 
 import { appointmentLobbyPath, usesAdminAppointmentShell } from "../lib/appointment-lobby-routes"
 import { storeJoinPayload } from "../lib/livekit-join-storage"
-import { canAccessMeetingLobby, isClientNoShowCancellation } from "../lib/meeting-access"
+import {
+	canAccessMeetingLobby,
+	isClientNoShowCancellation,
+	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	shouldRedirectEndedPrincipalLobby,
+} from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import {
@@ -237,16 +242,16 @@ export function AppointmentLobbyContent({
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
 	const lobbyReturnShell = adminShell ? "admin" : "site"
+	const currentUserId = session?.user?.id
 
 	const meetingAptEarly = apt
 	// Legacy-only compatibility: dedicated ENA commission hearings now use
 	// /commission-hearings/[id]/lobby. This redirect is for old appointment-backed rows.
 	const isCommissionHearingEarly = meetingAptEarly?.kind === "commission_hearing"
-	const currentUserIdEarly = session?.user?.id
 	const isEnaHostEarly =
 		isCommissionHearingEarly &&
 		Boolean(
-			meetingAptEarly && currentUserIdEarly && meetingAptEarly.clientId === currentUserIdEarly
+			meetingAptEarly && currentUserId && meetingAptEarly.clientId === currentUserId
 		)
 
 	React.useEffect(() => {
@@ -254,6 +259,17 @@ export function AppointmentLobbyContent({
 		if (!usesAdminAppointmentShell(profile.role) || !isEnaHostEarly) return
 		router.replace(appointmentLobbyPath(appointmentId, profile.role, { adminShell: true }))
 	}, [adminShell, appointmentId, isEnaHostEarly, isGuestInvite, meetingAptEarly, profile, router])
+
+	React.useEffect(() => {
+		if (isGuestInvite || !apt) return
+		if (!shouldRedirectEndedPrincipalLobby(apt, currentUserId)) return
+		try {
+			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
+		} catch {
+			/* ignore quota / private mode */
+		}
+		router.replace("/appointments" as Route)
+	}, [apt, currentUserId, isGuestInvite, router])
 
 	const enterGuestMeeting = React.useCallback(async () => {
 		if (!guestInviteToken) return
@@ -389,6 +405,10 @@ export function AppointmentLobbyContent({
 		)
 	}
 
+	if (!isGuestInvite && apt && shouldRedirectEndedPrincipalLobby(apt, currentUserId)) {
+		return <AppointmentLobbySkeleton />
+	}
+
 	if (!isGuestInvite && apt && !canAccessMeetingLobby(apt)) {
 		return (
 			<div className="space-y-4">
@@ -446,7 +466,6 @@ export function AppointmentLobbyContent({
 		issueJoin.isPending ||
 		issueGuestJoin.isPending ||
 		recordAttestation.isPending
-	const currentUserId = session?.user?.id
 	const isEnpForAppointment = Boolean(
 		!isGuestInvite && meetingApt && currentUserId && meetingApt.enpId === currentUserId
 	)
