@@ -16,7 +16,7 @@ export class PartnerOrdersService {
 				fullLegalBusinessName: payload.fullLegalBusinessName.trim(),
 				businessType: payload.businessType,
 				businessTypeOther:
-					payload.businessType === "other" ? payload.businessTypeOther.trim() || null : null,
+					payload.businessType === "other" ? payload.businessTypeOther?.trim() || null : null,
 				address: payload.address.trim(),
 				authorizedRepresentative: payload.authorizedRepresentative.trim(),
 				email: payload.email.trim().toLowerCase(),
@@ -24,30 +24,30 @@ export class PartnerOrdersService {
 				effectiveDate: payload.effectiveDate.trim(),
 				initialTerm: payload.initialTerm,
 				initialTermOther:
-					payload.initialTerm === "other" ? payload.initialTermOther.trim() || null : null,
+					payload.initialTerm === "other" ? payload.initialTermOther?.trim() || null : null,
 				includeWhiteLabel: payload.includeWhiteLabel,
 				whiteLabelPreferredDomain: payload.includeWhiteLabel
-					? payload.whiteLabelPreferredDomain.trim() || null
+					? payload.whiteLabelPreferredDomain?.trim() || null
 					: null,
 				whiteLabelDomainManagement: payload.includeWhiteLabel
 					? (payload.whiteLabelDomainManagement ?? null)
 					: null,
 				whiteLabelServiceDescription: payload.includeWhiteLabel
-					? payload.whiteLabelServiceDescription.trim() || null
+					? payload.whiteLabelServiceDescription?.trim() || null
 					: null,
 				includeApiIntegration: payload.includeApiIntegration,
 				apiSystemForIntegration: payload.includeApiIntegration
-					? payload.apiSystemForIntegration.trim() || null
+					? payload.apiSystemForIntegration?.trim() || null
 					: null,
 				apiHostingType: payload.includeApiIntegration ? (payload.apiHostingType ?? null) : null,
 				apiPreferredDomain: payload.includeApiIntegration
-					? payload.apiPreferredDomain.trim() || null
+					? payload.apiPreferredDomain?.trim() || null
 					: null,
 				apiDomainManagement: payload.includeApiIntegration
 					? (payload.apiDomainManagement ?? null)
 					: null,
 				apiServiceDescription: payload.includeApiIntegration
-					? payload.apiServiceDescription.trim() || null
+					? payload.apiServiceDescription?.trim() || null
 					: null,
 			})
 			.returning()
