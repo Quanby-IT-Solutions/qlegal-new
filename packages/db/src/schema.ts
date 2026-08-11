@@ -204,6 +204,47 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
+// PARTNER ORDERS (Order Form)
+// ============================================================================
+
+export const partnerOrders = createTable("partner_orders", t => ({
+	id: t.serial("id").primaryKey(),
+	fullLegalBusinessName: t.text("full_legal_business_name").notNull(),
+	businessType: t
+		.text("business_type")
+		.notNull()
+		.$type<"law_firm" | "enp_organization" | "corporation" | "other">(),
+	businessTypeOther: t.text("business_type_other"),
+	address: t.text("address").notNull(),
+	authorizedRepresentative: t.text("authorized_representative").notNull(),
+	email: t.text("email").notNull(),
+	mobile: t.text("mobile").notNull(),
+	effectiveDate: t.text("effective_date").notNull(),
+	initialTerm: t
+		.text("initial_term")
+		.notNull()
+		.$type<"12_months" | "24_months" | "month_to_month" | "other">(),
+	initialTermOther: t.text("initial_term_other"),
+	includeWhiteLabel: t.boolean("include_white_label").notNull().default(false),
+	whiteLabelPreferredDomain: t.text("white_label_preferred_domain"),
+	whiteLabelDomainManagement: t.text("white_label_domain_management").$type<"quanby" | "partner">(),
+	whiteLabelServiceDescription: t.text("white_label_service_description"),
+	includeApiIntegration: t.boolean("include_api_integration").notNull().default(false),
+	apiSystemForIntegration: t.text("api_system_for_integration"),
+	apiHostingType: t.text("api_hosting_type").$type<"on_premise" | "web_based">(),
+	apiPreferredDomain: t.text("api_preferred_domain"),
+	apiDomainManagement: t.text("api_domain_management").$type<"quanby" | "partner">(),
+	apiServiceDescription: t.text("api_service_description"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "contacted" | "qualified" | "closed">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
@@ -1539,6 +1580,45 @@ export const meetingSignatureRequests = createTable(
 			t.appointmentId,
 			t.documentFileObjectId,
 			t.signerUserId
+		),
+	]
+)
+
+/** Mandatory screen-share acknowledgments captured per active signing turn. */
+export const meetingSigningScreenShareAcknowledgments = createTable(
+	"meeting_signing_screen_share_acknowledgments",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		targetKind: t.text("target_kind").notNull().$type<"document" | "enb_entry">(),
+		targetId: t.text("target_id").notNull(),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		signerRole: t
+			.text("signer_role")
+			.notNull()
+			.$type<"notary" | "principal" | "witness" | "enp">(),
+		acknowledgedAt: t.timestamp("acknowledged_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("meeting_screen_share_ack_appointment_idx").on(t.appointmentId),
+		index("meeting_screen_share_ack_signer_idx").on(t.signerUserId),
+		uniqueIndex("meeting_screen_share_ack_target_signer_uidx").on(
+			t.appointmentId,
+			t.targetKind,
+			t.targetId,
+			t.signerUserId,
+			t.signerRole
 		),
 	]
 )
@@ -2884,6 +2964,7 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
+		partnerOrders,
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
@@ -2934,6 +3015,7 @@ export const relations = defineRelations(
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
+		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,
@@ -3393,6 +3475,16 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
+		meetingSigningScreenShareAcknowledgments: {
+			appointment: r.one.appointments({
+				from: r.meetingSigningScreenShareAcknowledgments.appointmentId,
+				to: r.appointments.id,
+			}),
+			signer: r.one.users({
+				from: r.meetingSigningScreenShareAcknowledgments.signerUserId,
+				to: r.users.id,
+			}),
+		},
 		meetingEnbSignatureRequests: {
 			appointment: r.one.appointments({
 				from: r.meetingEnbSignatureRequests.appointmentId,
@@ -3742,6 +3834,7 @@ export const schema = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
+		partnerOrders,
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
@@ -3792,6 +3885,7 @@ export const schema = Object.assign(
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
+		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,

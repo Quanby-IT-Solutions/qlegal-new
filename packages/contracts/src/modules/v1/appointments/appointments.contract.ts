@@ -11,6 +11,7 @@ import {
 import { ClientCancelPreviewSchema } from "../wallet/wallet.schema.js"
 import {
 	AcceptBookingQuoteSchema,
+	AcknowledgeSigningScreenShareSchema,
 	AppointmentAttachmentSchema,
 	AppointmentBookedDocumentTypeSchema,
 	AppointmentIdSchema,
@@ -34,6 +35,7 @@ import {
 	GetBookingQuotePaymentStatusInputSchema,
 	GetClientCancelPreviewInputSchema,
 	GetMeetingPaymentStatusInputSchema,
+	GetSigningScreenShareStatusSchema,
 	LinkMeetingDocumentInputSchema,
 	LinkMeetingRecordingInputSchema,
 	ListAppointmentsInputSchema,
@@ -47,6 +49,7 @@ import {
 	ResolvedBookingInviteSchema,
 	RotateBookingInviteResponseSchema,
 	SendBookingQuoteSchema,
+	SigningScreenShareStatusSchema,
 	UpdateAppointmentStatusSchema,
 	UpdateMeetingDocumentFeeInputSchema,
 	VisaSrcCheckoutInputSchema,
@@ -231,6 +234,26 @@ export const appointmentsContract = {
 		})
 		.input(DeleteMeetingRecordingInputSchema)
 		.output(z.object({ ok: z.boolean() })),
+
+	getSigningScreenShareStatus: oc
+		.route({
+			method: "GET",
+			path: "/appointments/{id}/signing-screen-share",
+			summary: "Get mandatory screen-share status for a signing turn",
+			tags: ["Appointments"],
+		})
+		.input(GetSigningScreenShareStatusSchema)
+		.output(SigningScreenShareStatusSchema),
+
+	acknowledgeSigningScreenShare: oc
+		.route({
+			method: "POST",
+			path: "/appointments/{id}/signing-screen-share",
+			summary: "Acknowledge mandatory screen sharing before signing",
+			tags: ["Appointments"],
+		})
+		.input(AcknowledgeSigningScreenShareSchema)
+		.output(SigningScreenShareStatusSchema),
 
 	getMeetingPaymentStatus: oc
 		.route({

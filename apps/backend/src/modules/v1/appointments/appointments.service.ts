@@ -47,6 +47,7 @@ import {
 	type NotaryDirectoryEntry,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
+	type SigningScreenShareStatus,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -59,7 +60,9 @@ import {
 	enpProfiles,
 	fileObjects,
 	livekitParticipantSessions,
+	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
+	meetingSigningScreenShareAcknowledgments,
 	paymentIntents,
 	paymentRefundRequests,
 	quicksignProjects,
@@ -101,6 +104,7 @@ import {
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -233,6 +237,18 @@ type MeetingNotarizationType =
 	| "oath_affirmation"
 	| "copy_certification"
 	| "signature_witnessing"
+
+type GetSigningScreenShareStatusInput =
+	V1Inputs["appointment"]["getSigningScreenShareStatus"]
+type AcknowledgeSigningScreenShareInput =
+	V1Inputs["appointment"]["acknowledgeSigningScreenShare"]
+
+function meetingSignatureRoleForScreenShare(
+	role: GetSigningScreenShareStatusInput["signerRole"]
+): "notary" | "principal" | "witness" {
+	if (role === "enp" || role === "notary") return "notary"
+	return role
+}
 
 function resolveMeetingNotarizationType(value: string | null | undefined): MeetingNotarizationType {
 	const snake = value?.trim().toLowerCase().replace(/-/g, "_") ?? ""
@@ -1483,6 +1499,139 @@ export class AppointmentsService {
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
 		})
+	}
+
+	async getSigningScreenShareStatus(
+		input: GetSigningScreenShareStatusInput,
+		ctx: QlegalSessionContext | null
+	): Promise<SigningScreenShareStatus> {
+		await this.assertSigningScreenShareSigner(input, ctx)
+		const appointmentId = String(input.id)
+		const targetId = String(input.targetId)
+		const [ack] = await db
+			.select({
+				acknowledgedAt: meetingSigningScreenShareAcknowledgments.acknowledgedAt,
+			})
+			.from(meetingSigningScreenShareAcknowledgments)
+			.where(
+				and(
+					eq(meetingSigningScreenShareAcknowledgments.appointmentId, appointmentId),
+					eq(meetingSigningScreenShareAcknowledgments.targetKind, input.targetKind),
+					eq(meetingSigningScreenShareAcknowledgments.targetId, targetId),
+					eq(meetingSigningScreenShareAcknowledgments.signerUserId, ctx!.userId),
+					eq(meetingSigningScreenShareAcknowledgments.signerRole, input.signerRole)
+				)
+			)
+			.limit(1)
+
+		return {
+			required: true,
+			acknowledged: Boolean(ack),
+			acknowledgedAt: ack ? dateToIsoOrEpoch(ack.acknowledgedAt) : null,
+			targetKind: input.targetKind,
+			targetId,
+			signerRole: input.signerRole,
+		}
+	}
+
+	async acknowledgeSigningScreenShare(
+		input: AcknowledgeSigningScreenShareInput,
+		ctx: QlegalSessionContext | null
+	): Promise<SigningScreenShareStatus> {
+		await this.assertSigningScreenShareSigner(input, ctx)
+
+		const now = new Date()
+		const appointmentId = String(input.id)
+		const targetId = String(input.targetId)
+		await db
+			.insert(meetingSigningScreenShareAcknowledgments)
+			.values({
+				appointmentId,
+				targetKind: input.targetKind,
+				targetId,
+				signerUserId: ctx!.userId,
+				signerRole: input.signerRole,
+				acknowledgedAt: now,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					meetingSigningScreenShareAcknowledgments.appointmentId,
+					meetingSigningScreenShareAcknowledgments.targetKind,
+					meetingSigningScreenShareAcknowledgments.targetId,
+					meetingSigningScreenShareAcknowledgments.signerUserId,
+					meetingSigningScreenShareAcknowledgments.signerRole,
+				],
+				set: {
+					acknowledgedAt: now,
+					updatedAt: now,
+				},
+			})
+
+		return {
+			required: true,
+			acknowledged: true,
+			acknowledgedAt: dateToIsoOrEpoch(now),
+			targetKind: input.targetKind,
+			targetId,
+			signerRole: input.signerRole,
+		}
+	}
+
+	private async assertSigningScreenShareSigner(
+		input: GetSigningScreenShareStatusInput,
+		ctx: QlegalSessionContext | null
+	): Promise<void> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const appointmentId = String(input.id)
+		const targetId = String(input.targetId)
+
+		if (input.targetKind === "document") {
+			const [row] = await db
+				.select({ id: meetingSignatureRequests.id })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, targetId),
+						eq(meetingSignatureRequests.signerUserId, ctx.userId),
+						eq(
+							meetingSignatureRequests.signerRole,
+							meetingSignatureRoleForScreenShare(input.signerRole)
+						),
+						eq(meetingSignatureRequests.status, "pending")
+					)
+				)
+				.limit(1)
+			if (!row) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Screen sharing is only required for the active signer",
+				})
+			}
+			return
+		}
+
+		const [row] = await db
+			.select({
+				id: meetingEnbSignatureRequests.id,
+				signerRole: meetingEnbSignatureRequests.signerRole,
+			})
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					eq(meetingEnbSignatureRequests.appointmentId, appointmentId),
+					eq(meetingEnbSignatureRequests.id, targetId),
+					eq(meetingEnbSignatureRequests.signerUserId, ctx.userId),
+					eq(meetingEnbSignatureRequests.status, "pending")
+				)
+			)
+			.limit(1)
+		if (!row || (input.signerRole !== "enp" && input.signerRole !== row.signerRole)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Screen sharing is only required for the active signer",
+			})
+		}
 	}
 
 	async listAllMeetingRecordings(ctx: QlegalSessionContext | null): Promise<MeetingRecording[]> {
