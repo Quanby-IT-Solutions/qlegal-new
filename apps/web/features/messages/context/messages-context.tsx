@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
@@ -64,6 +65,8 @@ const api = orpc as any
 
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const queryClient = useQueryClient()
+	const searchParams = useSearchParams()
+	const conversationParam = searchParams.get("conversation")
 	const { data: session } = authClient.useSession()
 	const userId = session?.user?.id ?? ""
 
@@ -95,25 +98,43 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	React.useEffect(() => {
 		markReadRef.current = markRead
 	}, [markRead])
+	const selectedIdRef = React.useRef(selectedId)
+	React.useEffect(() => {
+		selectedIdRef.current = selectedId
+	}, [selectedId])
 	const [typingByConversation, setTypingByConversation] = React.useState<
 		Record<string, { senderUserId: string; isTyping: boolean }>
 	>({})
 	const typingTimeoutsRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
 	React.useEffect(() => {
+		const deepLinkedConversation = conversationParam
+			? conversations.find(conversation => conversation.id === conversationParam)
+			: undefined
+
+		if (deepLinkedConversation) {
+			if (selectedId !== deepLinkedConversation.id) {
+				setSelectedId(deepLinkedConversation.id)
+			}
+			return
+		}
+
 		if (!selectedId && conversations[0]) {
 			if (typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches) {
 				setSelectedId(conversations[0].id)
 			}
 		}
-	}, [conversations, selectedId])
+	}, [conversationParam, conversations, selectedId])
 
 	React.useEffect(() => {
 		ensureQlegalSocketConnected()
 
-		const offMessage = subscribeQlegalEvent("dm:message", () => {
+		const offMessage = subscribeQlegalEvent("dm:message", payload => {
 			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
+			if (payload?.conversationId && payload.conversationId === selectedIdRef.current) {
+				markReadRef.current.mutate(payload.conversationId)
+			}
 		})
 		const offConversation = subscribeQlegalEvent("dm:conversation-updated", () => {
 			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
