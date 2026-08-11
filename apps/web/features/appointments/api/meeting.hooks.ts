@@ -10,6 +10,7 @@ import type {
 	MeetingPaymentStatus,
 	MeetingRecording,
 	SessionChatMessage,
+	SigningScreenShareStatus,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -18,6 +19,13 @@ import { uploadPrincipalMeetingDocumentFile } from "@/features/appointments/lib/
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
+
+type SigningScreenShareGateInput = {
+	appointmentId: string
+	targetKind: "document" | "enb_entry"
+	targetId: string
+	signerRole: "notary" | "principal" | "witness" | "enp"
+}
 
 export function useAppointmentAttachmentsQuery(
 	appointmentId: string | undefined,
@@ -575,6 +583,58 @@ export function useMeetingEnbSignatureRequestsQuery(
 			if (!data?.length) return false
 			if (data.some(r => r.status === "pending")) return 5_000
 			return false
+		},
+	})
+}
+
+export function useSigningScreenShareStatusQuery(
+	input: SigningScreenShareGateInput | null,
+	enabled = true
+) {
+	return useQuery({
+		...api.appointment.getSigningScreenShareStatus.queryOptions({
+			input: input
+				? {
+						id: input.appointmentId,
+						targetKind: input.targetKind,
+						targetId: input.targetId,
+						signerRole: input.signerRole,
+					}
+				: {
+						id: "__skip__",
+						targetKind: "document",
+						targetId: "__skip__",
+						signerRole: "principal",
+					},
+		}),
+		enabled: Boolean(enabled && input),
+		staleTime: 5_000,
+	})
+}
+
+export function useAcknowledgeSigningScreenShareMutation(appointmentId: string) {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: Omit<SigningScreenShareGateInput, "appointmentId">) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).appointment.acknowledgeSigningScreenShare({
+				id: appointmentId,
+				targetKind: input.targetKind,
+				targetId: input.targetId,
+				signerRole: input.signerRole,
+				screenShareActive: true,
+			}) as Promise<SigningScreenShareStatus>,
+		onSuccess: async (_data, input) => {
+			await queryClient.invalidateQueries({
+				queryKey: api.appointment.getSigningScreenShareStatus.key({
+					input: {
+						id: appointmentId,
+						targetKind: input.targetKind,
+						targetId: input.targetId,
+						signerRole: input.signerRole,
+					},
+				}),
+			})
 		},
 	})
 }

@@ -102,6 +102,7 @@ export type {
 	CreateMeetingPaymentResult,
 	TlpePaymentBrand,
 	MeetingPaymentBrands,
+	SigningScreenShareStatus,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
 	DirectorySearchSchema,
