@@ -131,6 +131,7 @@ services:
       # Omit or set a real URL — empty REDIS_URL is ignored by the backend.
       - REDIS_URL=${REDIS_URL:-}
       - DATABASE_POOL_MAX=${DATABASE_POOL_MAX:-5}
+      - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
     deploy:
       resources:
         limits:
