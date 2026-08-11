@@ -91,35 +91,33 @@ export function CancelAppointmentDialog({
 				<AlertDialogHeader>
 					<AlertDialogTitle>Cancel appointment?</AlertDialogTitle>
 					<AlertDialogDescription>
-						<div className="text-muted-foreground space-y-2 text-sm">
-							<p>
-								{appointmentTitle ? (
-									<>
-										You are about to cancel <strong>{appointmentTitle}</strong>.
-									</>
-								) : (
-									"You are about to cancel this appointment."
-								)}
-							</p>
-							{creditToTokenPhp > 0 ? (
-								<p>
-									Your online payment of{" "}
-									<strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong> will be saved as a
-									credit toward your next booking quote.
-								</p>
-							) : null}
-							{isFirstFreeCancellation ? (
-								<p>This is your first cancellation — no fee applies.</p>
-							) : deferredFeePhp > 0 ? (
-								<p>
-									A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
-									your next booking quote. It is not deducted from your saved credit now.
-								</p>
-							) : null}
-							<p>This cannot be undone.</p>
-						</div>
+						{appointmentTitle ? (
+							<>
+								You are about to cancel <strong>{appointmentTitle}</strong>.
+							</>
+						) : (
+							"You are about to cancel this appointment."
+						)}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
+				<div className="text-muted-foreground space-y-2 text-sm">
+					{creditToTokenPhp > 0 ? (
+						<div>
+							Your online payment of{" "}
+							<strong>₱{creditToTokenPhp.toLocaleString("en-PH")}</strong> will be saved as a
+							credit toward your next booking quote.
+						</div>
+					) : null}
+					{isFirstFreeCancellation ? (
+						<div>This is your first cancellation — no fee applies.</div>
+					) : deferredFeePhp > 0 ? (
+						<div>
+							A cancellation fee of ₱{deferredFeePhp.toLocaleString("en-PH")} will be added to
+							your next booking quote. It is not deducted from your saved credit now.
+						</div>
+					) : null}
+					<div>This cannot be undone.</div>
+				</div>
 				<div className="space-y-3">
 					<div className="space-y-2">
 						<Label htmlFor="client-cancel-reason">Reason</Label>

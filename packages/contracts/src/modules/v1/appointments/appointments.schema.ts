@@ -445,6 +445,33 @@ export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 
 export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
 
+export const SigningScreenShareTargetKindSchema = z.enum(["document", "enb_entry"])
+export const SigningScreenShareSignerRoleSchema = z.enum([
+	"notary",
+	"principal",
+	"witness",
+	"enp",
+])
+
+export const GetSigningScreenShareStatusSchema = AppointmentIdSchema.extend({
+	targetKind: SigningScreenShareTargetKindSchema,
+	targetId: z.string().min(1),
+	signerRole: SigningScreenShareSignerRoleSchema,
+})
+
+export const AcknowledgeSigningScreenShareSchema = GetSigningScreenShareStatusSchema.extend({
+	screenShareActive: z.literal(true),
+})
+
+export const SigningScreenShareStatusSchema = z.object({
+	required: z.boolean(),
+	acknowledged: z.boolean(),
+	acknowledgedAt: z.string().nullable(),
+	targetKind: SigningScreenShareTargetKindSchema,
+	targetId: z.string(),
+	signerRole: SigningScreenShareSignerRoleSchema,
+})
+
 export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 
 export const AcceptBookingQuoteSchema = AppointmentIdSchema.extend({
@@ -639,6 +666,7 @@ export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type SigningScreenShareStatus = z.infer<typeof SigningScreenShareStatusSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
 export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>
