@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { FilterHorizontalFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -12,16 +11,9 @@ import { toast } from "sonner"
 import type { UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
-import { Button, buttonVariants } from "@/core/components/ui/button"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
 import {
 	Sheet,
 	SheetContent,
@@ -49,8 +41,8 @@ import {
 	isEnpCommissionBlocked,
 	type EnpCommissionGateContext,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
-import { profilePath } from "@/features/profile/lib/profile-routes"
+import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import { env } from "@/env"
 
 import { toRowAppointment, type AppointmentRowModel } from "../lib/appointment-row-model"
@@ -528,27 +520,14 @@ export function AppointmentsContent() {
 				onSent={() => setActiveTab("quote_sent")}
 			/>
 
-			<Dialog open={kycGateOpen} onOpenChange={setKycGateOpen}>
-				<DialogContent className="sm:max-w-md">
-					<DialogHeader>
-						<DialogTitle>Identity verification required</DialogTitle>
-						<DialogDescription>
-							{profile ? profileKycGateMessage(profile.role, "respond") : ""}
-						</DialogDescription>
-					</DialogHeader>
-					<Link
-						href={
-							profile
-								? profilePath(profile.role, { hashKyc: true })
-								: ("/profile#profile-kyc-verification" as Route)
-						}
-						onClick={() => setKycGateOpen(false)}
-						className={cn(buttonVariants({ variant: "default" }), "self-start")}
-					>
-						Go to Profile verification
-					</Link>
-				</DialogContent>
-			</Dialog>
+			{profile ? (
+				<ProfileKycRequiredDialog
+					open={kycGateOpen}
+					onOpenChange={setKycGateOpen}
+					profile={profile}
+					context="respond"
+				/>
+			) : null}
 
 			{profile ? (
 				<EnpCommissionBlockedDialog

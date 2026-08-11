@@ -221,6 +221,28 @@ export class AppointmentsController {
 		})
 	}
 
+	@Implement(v1.appointment.getSigningScreenShareStatus)
+	async getSigningScreenShareStatus(@Session() session: UserSession) {
+		return implement(v1.appointment.getSigningScreenShareStatus).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.getSigningScreenShareStatus(input, qlegal)
+			}
+		)
+	}
+
+	@Implement(v1.appointment.acknowledgeSigningScreenShare)
+	async acknowledgeSigningScreenShare(@Session() session: UserSession) {
+		return implement(v1.appointment.acknowledgeSigningScreenShare).handler(
+			async ({ input, context }) => {
+				requireAuthSession(session)
+				const qlegal = resolveQlegalContext(context, session)
+				return this.service.acknowledgeSigningScreenShare(input, qlegal)
+			}
+		)
+	}
+
 	@Implement(v1.appointment.getMeetingPaymentStatus)
 	async getMeetingPaymentStatus(@Session() session: UserSession) {
 		return implement(v1.appointment.getMeetingPaymentStatus).handler(async ({ input, context }) => {
