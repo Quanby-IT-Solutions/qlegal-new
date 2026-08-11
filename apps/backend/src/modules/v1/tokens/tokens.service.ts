@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, asc, count, desc, eq, gt, inArray, isNotNull } from "drizzle-orm"
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, lt } from "drizzle-orm"
 
 import type {
 	CreateTokenPurchaseResult,
@@ -161,6 +161,12 @@ function paymentMetadata(row: PaymentIntentRow): {
 	}
 }
 
+/** Skip background TLPE sync storms when the tokens page/refetch hammers getBalance. */
+const PENDING_PURCHASE_SYNC_COOLDOWN_MS = 45_000
+/** Abandoned checkouts older than this are cancelled instead of synced. */
+const TOKEN_PURCHASE_STALE_MS = 45 * 60_000
+const lastPendingPurchaseSyncAt = new Map<string, number>()
+
 @Injectable()
 export class TokensService {
 	private readonly log = new Logger(TokensService.name)
@@ -186,7 +192,25 @@ export class TokensService {
 
 	async syncPendingPurchasesForUser(userId: string): Promise<void> {
 		if (!this.tlpe.isConfigured()) return
-		const rows = await db
+		const nowMs = Date.now()
+		const last = lastPendingPurchaseSyncAt.get(userId) ?? 0
+		if (nowMs - last < PENDING_PURCHASE_SYNC_COOLDOWN_MS) return
+		lastPendingPurchaseSyncAt.set(userId, nowMs)
+
+		const staleBefore = new Date(nowMs - TOKEN_PURCHASE_STALE_MS)
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: new Date() })
+			.where(
+				and(
+					eq(paymentIntents.userId, userId),
+					eq(paymentIntents.purpose, "token_purchase"),
+					inArray(paymentIntents.status, ["pending", "processing"]),
+					lt(paymentIntents.createdAt, staleBefore)
+				)
+			)
+
+		const [newest] = await db
 			.select()
 			.from(paymentIntents)
 			.where(
@@ -197,10 +221,8 @@ export class TokensService {
 				)
 			)
 			.orderBy(desc(paymentIntents.createdAt))
-			.limit(5)
-		for (const row of rows) {
-			await this.trySyncAndCredit(row)
-		}
+			.limit(1)
+		if (newest) await this.trySyncAndCredit(newest)
 	}
 
 	async listLedger(
@@ -297,6 +319,18 @@ export class TokensService {
 			.from(users)
 			.where(eq(users.id, ctx.userId))
 			.limit(1)
+
+		/** Cancel abandoned checkouts so status polls / balance sync cannot stampede TLPE. */
+		await db
+			.update(paymentIntents)
+			.set({ status: "cancelled", updatedAt: now })
+			.where(
+				and(
+					eq(paymentIntents.userId, ctx.userId),
+					eq(paymentIntents.purpose, "token_purchase"),
+					inArray(paymentIntents.status, ["pending", "processing"])
+				)
+			)
 
 		const [intent] = await db
 			.insert(paymentIntents)
@@ -402,9 +436,10 @@ export class TokensService {
 		let row = intent
 		if (row.status === "succeeded") {
 			await this.creditFromSucceededPurchase(row)
-		} else {
+		} else if ((row.status === "pending" || row.status === "processing") && opts?.syncFromRemote) {
+			/** Status polls are DB-only; TLPE sync only when the client explicitly asks (return flow). */
 			const synced = await this.trySyncAndCredit(row, {
-				force: Boolean(opts?.syncFromRemote) || Boolean(opts?.tlpeTransactionId?.trim()),
+				force: true,
 				transactionIdHint: opts?.tlpeTransactionId,
 			})
 			if (synced) row = synced
@@ -1459,9 +1494,23 @@ export class TokensService {
 			transactionIdHint: hint,
 			log: this.log,
 			logLabel: "TLPE token purchase sync failed",
-			force: opts?.force ?? true,
+			force: opts?.force ?? false,
 		})
 		if (!remote) return null
+
+		if (!remote.paid) {
+			const [failed] = await db
+				.update(paymentIntents)
+				.set({ status: "failed", updatedAt: new Date() })
+				.where(
+					and(
+						eq(paymentIntents.id, intent.id),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+				.returning()
+			return failed ?? { ...intent, status: "failed" as const }
+		}
 
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { assertProductionOAuthConfig, resolveOAuthCookieCleanupTargets } from "./config.js"
+import { assertProductionOAuthConfig, resolveAuthCookieCleanupTargets } from "./config.js"
 
-describe("resolveOAuthCookieCleanupTargets", () => {
-	it("expires OAuth state cookies across auth paths and configured parent domains", () => {
-		const targets = resolveOAuthCookieCleanupTargets({
+describe("resolveAuthCookieCleanupTargets", () => {
+	it("expires auth cookies across auth paths, configured parent domains, and secure variants", () => {
+		const targets = resolveAuthCookieCleanupTargets({
 			authCookieNames: ["better-auth.state", "better-auth.oauth_state"],
 			origins: [
 				"https://stg-qlegal.quanbyai.com",
@@ -28,10 +28,38 @@ describe("resolveOAuthCookieCleanupTargets", () => {
 			domain: ".ngrok-free.dev",
 			path: "/api/v1/auth",
 		})
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.state",
+			domain: ".quanbyai.com",
+			path: "/",
+		})
 		expect(targets).not.toContainEqual({
 			name: "better-auth.state",
 			domain: ".localhost",
 			path: "/",
+		})
+	})
+
+	it("includes stale session cookies so broken browser profiles can recover without manual clearing", () => {
+		const targets = resolveAuthCookieCleanupTargets({
+			authCookieNames: ["__Secure-better-auth.session_token"],
+			origins: ["https://stg-qlegal.quanbyai.com"],
+		})
+
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session_token",
+			domain: undefined,
+			path: "/",
+		})
+		expect(targets).toContainEqual({
+			name: "better-auth.session_token",
+			domain: undefined,
+			path: "/api/v1/auth",
+		})
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session_token",
+			domain: ".quanbyai.com",
+			path: "/api",
 		})
 	})
 })

@@ -19,6 +19,11 @@ import {
 } from "@/utils/quanby-legal-system-user"
 
 import { EventsService } from "../events/events.service"
+import {
+	assertClientEnaDmAllowed,
+	isClientEnaDmPair,
+	resolveDmParticipantKind,
+} from "./lib/assert-client-ena-dm-allowed"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
@@ -394,8 +399,24 @@ export class MessagesService {
 			)
 			.orderBy(desc(dmConversations.lastMessageAt), desc(dmConversations.updatedAt))
 
+		const viewerKind = await resolveDmParticipantKind(viewerUserId)
+		const peerIds = [
+			...new Set(
+				rows.map(row => (row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId))
+			),
+		]
+		const peerKinds = await Promise.all(
+			peerIds.map(async id => [id, await resolveDmParticipantKind(id)] as const)
+		)
+		const peerKindById = new Map(peerKinds)
+		const allowedRows = rows.filter(row => {
+			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
+			const peerKind = peerKindById.get(peerId) ?? "other"
+			return !isClientEnaDmPair(viewerKind, peerKind)
+		})
+
 		const userIds = new Set<string>()
-		for (const r of rows) {
+		for (const r of allowedRows) {
 			userIds.add(r.lowUserId)
 			userIds.add(r.highUserId)
 		}
@@ -405,7 +426,9 @@ export class MessagesService {
 		const { namesByUserId, verifiedByUserId } = await this.getUsersMeta([...userIds])
 
 		return Promise.all(
-			rows.map(row => this.mapConversation(row, viewerUserId, namesByUserId, verifiedByUserId))
+			allowedRows.map(row =>
+				this.mapConversation(row, viewerUserId, namesByUserId, verifiedByUserId)
+			)
 		)
 	}
 
@@ -423,6 +446,8 @@ export class MessagesService {
 		if (conv.lowUserId !== viewerUserId && conv.highUserId !== viewerUserId) {
 			throw new ForbiddenException("You are not a participant in this conversation")
 		}
+		const peerUserId = conv.lowUserId === viewerUserId ? conv.highUserId : conv.lowUserId
+		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
 
 		const limit = Math.min(options.limit ?? DM_MESSAGES_DEFAULT_PAGE_SIZE, 100)
 		let beforeCreatedAt: Date | null = null
@@ -519,6 +544,7 @@ export class MessagesService {
 				message: "Quanby Legal system messages appear automatically when documents are ready",
 			})
 		}
+		await assertClientEnaDmAllowed(viewerUserId, peerUserId)
 		const [peer] = await db
 			.select({ id: users.id })
 			.from(users)
@@ -586,6 +612,12 @@ export class MessagesService {
 		if (!peer) return null
 		if (isQuanbyLegalSystemUserId(peer.id)) return null
 
+		try {
+			await assertClientEnaDmAllowed(viewerUserId, peer.id)
+		} catch {
+			return null
+		}
+
 		const [existingConversation] = await db
 			.select({ id: dmConversations.id })
 			.from(dmConversations)
@@ -645,7 +677,15 @@ export class MessagesService {
 
 		if (peers.length === 0) return []
 
-		const keys = peers.map(peer => convKeyFor(viewerUserId, peer.id))
+		const viewerKind = await resolveDmParticipantKind(viewerUserId)
+		const allowedPeers: typeof peers = []
+		for (const peer of peers) {
+			const peerKind = await resolveDmParticipantKind(peer.id)
+			if (!isClientEnaDmPair(viewerKind, peerKind)) allowedPeers.push(peer)
+		}
+		if (allowedPeers.length === 0) return []
+
+		const keys = allowedPeers.map(peer => convKeyFor(viewerUserId, peer.id))
 		const existingConversations = await db
 			.select({ id: dmConversations.id, key: dmConversations.convKey })
 			.from(dmConversations)
@@ -653,7 +693,7 @@ export class MessagesService {
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
-		return peers.map(peer => ({
+		return allowedPeers.map(peer => ({
 			id: peer.id,
 			name: peer.name,
 			email: peer.email,
@@ -665,6 +705,10 @@ export class MessagesService {
 	}
 
 	async listSupportPeers(viewerUserId: string) {
+		const viewerKind = await resolveDmParticipantKind(viewerUserId)
+		// Clients may not start DMs with ENAs; ENPs (and others) still can.
+		if (viewerKind === "client") return []
+
 		const peers = await db
 			.select({
 				id: users.id,
@@ -786,6 +830,7 @@ export class MessagesService {
 			throw new ForbiddenException("You are not a participant in this conversation")
 		}
 		const peerUserId = conv.lowUserId === senderUserId ? conv.highUserId : conv.lowUserId
+		await assertClientEnaDmAllowed(senderUserId, peerUserId)
 		if (isQuanbyLegalSystemUserId(peerUserId)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "You cannot reply to Quanby Legal system messages",
