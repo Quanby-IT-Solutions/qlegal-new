@@ -56,6 +56,12 @@ export const env = createEnv({
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/**
+		 * Dev-only passwords for local operator bootstrap (`BootstrapModule`).
+		 * Ignored in production (module graph excludes bootstrap). Never commit real values.
+		 */
+		DEV_ADMIN_PASSWORD: z.string().min(8).optional(),
+		DEV_SUPER_ADMIN_PASSWORD: z.string().min(8).optional(),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
