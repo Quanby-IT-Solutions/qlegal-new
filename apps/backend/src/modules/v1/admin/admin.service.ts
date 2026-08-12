@@ -917,7 +917,9 @@ export class AdminService {
 							? ("documents" as const)
 							: row.entryType === "session_livekit"
 								? ("livekit" as const)
-								: null
+								: row.entryType === "session_time"
+									? ("time" as const)
+									: null
 				items.push({
 					...base,
 					sessionPart,
