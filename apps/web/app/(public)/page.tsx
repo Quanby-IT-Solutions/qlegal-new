@@ -7,7 +7,7 @@ import { Availability } from "@/features/home/availability"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 // import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
-import { DemoVideo } from "@/features/home/demo-video"
+import { DeferredDemoVideo } from "@/features/home/components/deferred-demo-video"
 import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
 import { FAQ } from "@/features/home/faq"
 import { Features } from "@/features/home/features"
@@ -70,7 +70,7 @@ export default async function Page() {
 				<TrustedBy />
 				<Problem />
 				<HowItWorks />
-				<DemoVideo />
+				<DeferredDemoVideo />
 				<Features />
 				<Availability />
 				<CTA />
