@@ -100,6 +100,11 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "Chatbot",
+		shortLabel: "Chatbot",
+		href: "/admin/chatbot" as Route,
+	},
+	{
 		label: "Sales Inquiries",
 		shortLabel: "Sales",
 		href: "/admin/sales-leads" as Route,

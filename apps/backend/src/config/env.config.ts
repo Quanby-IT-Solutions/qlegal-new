@@ -353,13 +353,14 @@ export const env = createEnv({
 		CHATBOT_MAX_MESSAGE_LENGTH: z.coerce.number().int().min(1).max(2000).default(500),
 		/** Cosine-similarity floor below which a query is treated as out of scope. */
 		CHATBOT_RETRIEVAL_SCORE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.2),
-		CHATBOT_RATE_LIMIT_BURST_MAX: z.coerce.number().int().min(1).max(1000).default(8),
-		CHATBOT_RATE_LIMIT_BURST_WINDOW_MS: z.coerce
+		/** Per-minute tier, keyed by client session id — checked only when the client sends one. */
+		CHATBOT_RATE_LIMIT_SESSION_PER_MINUTE_MAX: z.coerce.number().int().min(1).max(1000).default(3),
+		CHATBOT_RATE_LIMIT_SESSION_PER_MINUTE_WINDOW_MS: z.coerce
 			.number()
 			.int()
 			.min(1_000)
 			.max(60 * 60_000)
-			.default(5 * 60_000),
+			.default(60_000),
 		CHATBOT_RATE_LIMIT_DAILY_MAX: z.coerce.number().int().min(1).max(10_000).default(50),
 		CHATBOT_RATE_LIMIT_DAILY_WINDOW_MS: z.coerce
 			.number()

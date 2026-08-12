@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { ChatbotSectionSchema } from "../chatbot/chatbot.schema.js"
 import {
 	PartnerOrderBusinessTypeSchema,
 	PartnerOrderDomainManagementSchema,
@@ -346,6 +347,159 @@ export const AdminRegistryOversightEntrySchema = z.object({
 
 export type AdminRegistryOversightEntry = z.infer<typeof AdminRegistryOversightEntrySchema>
 
+export const ChatbotKnowledgeKindSchema = z.enum(["chunk", "quick_answer"])
+export const ChatbotKnowledgeSourceSchema = z.enum(["manual", "ocr"])
+
+export const ChatbotKnowledgeItemSchema = z.object({
+	id: z.number().int().positive(),
+	section: ChatbotSectionSchema,
+	kind: ChatbotKnowledgeKindSchema,
+	heading: z.string(),
+	question: z.string().nullable(),
+	answerText: z.string(),
+	source: ChatbotKnowledgeSourceSchema,
+	isFeatured: z.boolean(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+/** Max chips shown in the chatbot widget's greeting — keeps the curated list intentional. */
+export const CHATBOT_FEATURED_QUESTION_LIMIT = 3
+
+export const AdminSetChatbotKnowledgeItemFeaturedSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	isFeatured: z.boolean(),
+})
+
+export const AdminListChatbotKnowledgeInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+	section: ChatbotSectionSchema.optional(),
+	kind: ChatbotKnowledgeKindSchema.optional(),
+	q: z.string().trim().max(255).optional(),
+})
+
+export const AdminListChatbotKnowledgeResultSchema = z.object({
+	items: z.array(ChatbotKnowledgeItemSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminChatbotKnowledgeItemIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminCreateChatbotKnowledgeItemSchema = z.object({
+	section: ChatbotSectionSchema,
+	kind: ChatbotKnowledgeKindSchema,
+	heading: z.string().trim().min(1).max(200),
+	question: z.string().trim().min(1).max(300).nullable(),
+	answerText: z.string().trim().min(1).max(4000),
+})
+
+export const AdminUpdateChatbotKnowledgeItemSchema = AdminCreateChatbotKnowledgeItemSchema.extend({
+	id: z.coerce.number().int().positive(),
+})
+
+export const ChatbotMessageRoleSchema = z.enum(["user", "assistant"])
+export const ChatbotMatchedViaSchema = z.enum(["quick_answer", "llm", "out_of_scope"]).nullable()
+
+export const ChatbotConversationSummarySchema = z.object({
+	id: z.number().int().positive(),
+	sessionId: z.string(),
+	ip: z.string(),
+	startedAt: z.string(),
+	lastMessageAt: z.string(),
+	messageCount: z.number().int().nonnegative(),
+})
+
+export const ChatbotConversationMessageSchema = z.object({
+	id: z.number().int().positive(),
+	role: ChatbotMessageRoleSchema,
+	content: z.string(),
+	section: ChatbotSectionSchema.nullable(),
+	matchedVia: ChatbotMatchedViaSchema,
+	createdAt: z.string(),
+})
+
+export const ChatbotConversationDetailSchema = ChatbotConversationSummarySchema.extend({
+	messages: z.array(ChatbotConversationMessageSchema),
+})
+
+export const AdminListChatbotConversationsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+})
+
+export const AdminListChatbotConversationsResultSchema = z.object({
+	items: z.array(ChatbotConversationSummarySchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminChatbotConversationIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const ChatbotOcrStatusSchema = z.enum(["pending", "approved", "discarded"])
+
+export const ChatbotOcrUploadSchema = z.object({
+	id: z.number().int().positive(),
+	extractedText: z.string().nullable(),
+	status: ChatbotOcrStatusSchema,
+	createdAt: z.string(),
+})
+
+export const AdminChatbotOcrExtractSchema = z.object({
+	imageBase64: z.string().min(1).max(8_000_000),
+	mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]),
+})
+
+export const AdminChatbotOcrUploadIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminApproveChatbotOcrUploadSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	section: ChatbotSectionSchema,
+	kind: ChatbotKnowledgeKindSchema,
+	heading: z.string().trim().min(1).max(200),
+	question: z.string().trim().min(1).max(300).nullable(),
+	editedText: z.string().trim().min(1).max(4000),
+})
+
+export const ChatbotDocumentSourceTypeSchema = z.enum(["docx", "markdown", "text"])
+
+export const ChatbotDocumentUploadSchema = z.object({
+	id: z.number().int().positive(),
+	sourceType: ChatbotDocumentSourceTypeSchema,
+	fileName: z.string().nullable(),
+	extractedText: z.string().nullable(),
+	status: ChatbotOcrStatusSchema,
+	createdAt: z.string(),
+})
+
+export const AdminChatbotDocumentExtractSchema = z.object({
+	fileBase64: z.string().min(1).max(8_000_000),
+	mimeType: z.enum([
+		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+		"text/markdown",
+		"text/plain",
+	]),
+	fileName: z.string().trim().max(255).optional(),
+})
+
+export const AdminChatbotDocumentUploadIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminApproveChatbotDocumentUploadSchema = z.object({
+	id: z.coerce.number().int().positive(),
+	section: ChatbotSectionSchema,
+	kind: ChatbotKnowledgeKindSchema,
+	heading: z.string().trim().min(1).max(200),
+	question: z.string().trim().min(1).max(300).nullable(),
+	editedText: z.string().trim().min(1).max(4000),
+})
+
 export const AdminCancellationAnalyticsInputSchema = z.object({
 	from: z.string().min(1),
 	to: z.string().min(1),
@@ -423,6 +577,27 @@ export const AdminUpdateTicketStatusSchema = z.object({
 	id: z.coerce.number().int().positive(),
 	status: TicketStatusSchema,
 })
+
+export type ChatbotKnowledgeItem = z.infer<typeof ChatbotKnowledgeItemSchema>
+export type AdminListChatbotKnowledgeInput = z.infer<typeof AdminListChatbotKnowledgeInputSchema>
+export type AdminListChatbotKnowledgeResult = z.infer<typeof AdminListChatbotKnowledgeResultSchema>
+export type AdminCreateChatbotKnowledgeItemInput = z.infer<
+	typeof AdminCreateChatbotKnowledgeItemSchema
+>
+export type AdminUpdateChatbotKnowledgeItemInput = z.infer<
+	typeof AdminUpdateChatbotKnowledgeItemSchema
+>
+export type AdminSetChatbotKnowledgeItemFeaturedInput = z.infer<
+	typeof AdminSetChatbotKnowledgeItemFeaturedSchema
+>
+export type ChatbotConversationSummary = z.infer<typeof ChatbotConversationSummarySchema>
+export type ChatbotConversationDetail = z.infer<typeof ChatbotConversationDetailSchema>
+export type AdminListChatbotConversationsInput = z.infer<
+	typeof AdminListChatbotConversationsInputSchema
+>
+export type AdminListChatbotConversationsResult = z.infer<
+	typeof AdminListChatbotConversationsResultSchema
+>
 
 export type AdminCancellationAnalyticsInput = z.infer<typeof AdminCancellationAnalyticsInputSchema>
 export type AdminCancellationAnalytics = z.infer<typeof AdminCancellationAnalyticsSchema>
@@ -624,3 +799,11 @@ export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgType
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
 export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>
 export type AdminDoconchainSubOrgMember = z.infer<typeof AdminDoconchainSubOrgMemberSchema>
+export type ChatbotOcrUpload = z.infer<typeof ChatbotOcrUploadSchema>
+export type AdminChatbotOcrExtractInput = z.infer<typeof AdminChatbotOcrExtractSchema>
+export type AdminApproveChatbotOcrUploadInput = z.infer<typeof AdminApproveChatbotOcrUploadSchema>
+export type ChatbotDocumentUpload = z.infer<typeof ChatbotDocumentUploadSchema>
+export type AdminChatbotDocumentExtractInput = z.infer<typeof AdminChatbotDocumentExtractSchema>
+export type AdminApproveChatbotDocumentUploadInput = z.infer<
+	typeof AdminApproveChatbotDocumentUploadSchema
+>

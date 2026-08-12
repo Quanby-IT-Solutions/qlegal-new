@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common"
 
+import { ChatbotLoggingService } from "./chatbot-logging.service"
 import { ChatbotController } from "./chatbot.controller"
 import { ChatbotService } from "./chatbot.service"
 import { ChatbotKnowledgeIndexService } from "./knowledge-index.service"
@@ -13,6 +14,8 @@ import { ChatbotRateLimitService } from "./rate-limit.service"
 		ChatbotOpenAiClient,
 		ChatbotKnowledgeIndexService,
 		ChatbotRateLimitService,
+		ChatbotLoggingService,
 	],
+	exports: [ChatbotKnowledgeIndexService, ChatbotOpenAiClient],
 })
 export class ChatbotModule {}
