@@ -5,7 +5,7 @@ import type { ChatSiteBotInput, ChatSiteBotResult } from "@repo/contracts"
 
 import { env } from "@/config/env.config"
 
-import { matchFaq } from "./faq-answers"
+import { ChatbotLoggingService } from "./chatbot-logging.service"
 import {
 	buildChatbotSystemPrompt,
 	CHATBOT_OUT_OF_SCOPE_REPLY,
@@ -24,22 +24,37 @@ export class ChatbotService {
 	constructor(
 		private readonly openai: ChatbotOpenAiClient,
 		private readonly knowledgeIndex: ChatbotKnowledgeIndexService,
-		private readonly rateLimit: ChatbotRateLimitService
+		private readonly rateLimit: ChatbotRateLimitService,
+		private readonly logging: ChatbotLoggingService
 	) {}
 
+	getFeaturedQuestions() {
+		return this.knowledgeIndex.getFeaturedQuestions()
+	}
+
 	async chat(clientIp: string, input: ChatSiteBotInput): Promise<ChatSiteBotResult> {
+		// Every path — including quick answers, which now write conversation/message
+		// rows to the DB — must be rate-limited. This must run before any DB writes.
+		await this.rateLimit.check(clientIp, input.sessionId)
+
 		const message = input.message.trim().slice(0, env.CHATBOT_MAX_MESSAGE_LENGTH)
 
-		const faqMatch = matchFaq(message)
-		if (faqMatch) {
-			return { reply: faqMatch.entry.answer, section: faqMatch.section }
+		const quickAnswer = this.knowledgeIndex.matchQuickAnswer(message)
+		if (quickAnswer) {
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: quickAnswer.answerText,
+				section: quickAnswer.section,
+				matchedVia: "quick_answer",
+			})
+			return { reply: quickAnswer.answerText, section: quickAnswer.section }
 		}
 
 		if (!this.openai.isConfigured() || !this.knowledgeIndex.isReady()) {
 			return { reply: CHATBOT_UNAVAILABLE_REPLY, section: null }
 		}
-
-		await this.rateLimit.check(clientIp)
 
 		let queryEmbedding: number[]
 		try {
@@ -54,16 +69,34 @@ export class ChatbotService {
 		const retrieved = this.knowledgeIndex.retrieve(queryEmbedding, RETRIEVAL_TOP_K)
 		const topScore = retrieved[0]?.score ?? 0
 		if (topScore < env.CHATBOT_RETRIEVAL_SCORE_THRESHOLD) {
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: CHATBOT_OUT_OF_SCOPE_REPLY,
+				section: null,
+				matchedVia: "out_of_scope",
+			})
 			return { reply: CHATBOT_OUT_OF_SCOPE_REPLY, section: null }
 		}
 
 		const context = retrieved
-			.map(({ chunk }) => `[${chunk.section}] ${chunk.heading}: ${chunk.text}`)
+			.map(({ chunk }) => `[${chunk.section}] ${chunk.heading}: ${chunk.answerText}`)
 			.join("\n\n")
 
 		try {
 			const reply = await this.openai.chat(buildChatbotSystemPrompt(context), message)
-			return { reply: reply.trim(), section: retrieved[0]!.chunk.section }
+			const trimmedReply = reply.trim()
+			const section = retrieved[0]!.chunk.section
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: trimmedReply,
+				section,
+				matchedVia: "llm",
+			})
+			return { reply: trimmedReply, section }
 		} catch (error) {
 			this.logger.error(
 				`Chatbot completion failed: ${error instanceof Error ? error.message : String(error)}`

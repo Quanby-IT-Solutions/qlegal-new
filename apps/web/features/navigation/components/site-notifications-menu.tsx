@@ -26,10 +26,25 @@ function urgencyDotClass(urgency: SiteNotificationUrgency) {
 	}
 }
 
-function NotificationRow({ item }: { item: SiteNotificationItem }) {
+function NotificationRow({
+	item,
+	markRead,
+}: {
+	item: SiteNotificationItem
+	markRead: ReturnType<typeof useMarkConversationReadMutation>
+}) {
+	function handleClick() {
+		if (!item.id.startsWith("message-")) return
+		const conversationId = item.id.replace(/^message-/, "")
+		if (conversationId) {
+			markRead.mutate(conversationId)
+		}
+	}
+
 	return (
 		<Link
 			href={item.href as Route}
+			onClick={handleClick}
 			className="hover:bg-muted flex items-start gap-2.5 rounded-lg p-2.5 transition-colors"
 		>
 			<span className={cn("mt-1.5 size-2 shrink-0 rounded-full", urgencyDotClass(item.urgency))} />
@@ -96,7 +111,9 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 							No new notifications.
 						</p>
 					) : (
-						notifications.map(item => <NotificationRow key={item.id} item={item} />)
+						notifications.map(item => (
+							<NotificationRow key={item.id} item={item} markRead={markRead} />
+						))
 					)}
 				</div>
 			</PopoverContent>

@@ -1,8 +1,8 @@
 "use client"
 
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 
-import type { ChatSiteBotInput, ChatSiteBotResult } from "@repo/contracts"
+import type { ChatbotFeaturedQuestion, ChatSiteBotInput, ChatSiteBotResult } from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 
@@ -11,4 +11,10 @@ const api = orpc as any
 
 export function useChatbotMutation() {
 	return useMutation<ChatSiteBotResult, Error, ChatSiteBotInput>(api.chatbot.chat.mutationOptions())
+}
+
+export function useFeaturedQuestionsQuery() {
+	return useQuery<ChatbotFeaturedQuestion[]>({
+		...api.chatbot.featuredQuestions.queryOptions({ staleTime: 60 * 1000 }),
+	})
 }

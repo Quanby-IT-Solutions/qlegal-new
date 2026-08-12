@@ -78,9 +78,6 @@ import {
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
-import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
-import { HitpayService } from "@/services/hitpay/hitpay.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
@@ -274,7 +271,6 @@ export class AppointmentsService {
 		private readonly files: FilesService,
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
-		private readonly hitpay: HitpayService,
 		private readonly tlpe: TlpeService,
 		private readonly visaSrc: VisaSrcService,
 		private readonly paymentRefunds: PaymentRefundService,
@@ -3508,7 +3504,7 @@ export class AppointmentsService {
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
-			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
+			sandboxTestMode: undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
 			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
@@ -3594,7 +3590,7 @@ export class AppointmentsService {
 		intent: typeof paymentIntents.$inferSelect,
 		clientUserId: string,
 		enpUserId: string,
-		hitpayId?: string
+		gatewayExternalId?: string
 	): Promise<typeof paymentIntents.$inferSelect> {
 		const appointmentId = intent.appointmentId
 		if (!appointmentId) return intent
@@ -3606,12 +3602,12 @@ export class AppointmentsService {
 
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const shouldStoreExternalId =
-			Boolean(hitpayId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
+			Boolean(gatewayExternalId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
 				...capture,
-				...(shouldStoreExternalId && hitpayId ? { externalId: hitpayId } : {}),
+				...(shouldStoreExternalId && gatewayExternalId ? { externalId: gatewayExternalId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 			.returning()
@@ -3636,49 +3632,7 @@ export class AppointmentsService {
 		if (intent.provider === "tlpe") {
 			return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
 		}
-		if (intent.provider === "hitpay") {
-			return this.trySyncMeetingPaymentFromHitpay(intent, apt)
-		}
 		return null
-	}
-
-	private async trySyncMeetingPaymentFromHitpay(
-		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string }
-	): Promise<typeof paymentIntents.$inferSelect | null> {
-		if (!this.hitpay.isConfigured()) return null
-
-		const externalId = intent.externalId?.trim()
-		if (!externalId) return null
-
-		try {
-			const remote = await this.hitpay.getPaymentRequest(externalId)
-			if (!isHitpayPaymentRequestCompleted(remote.status)) return null
-
-			if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
-				this.log.warn(
-					`HitPay sync reference mismatch for intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
-				)
-				return null
-			}
-			if (Math.floor(intent.amount) !== remote.amountPhp) {
-				this.log.warn(
-					`HitPay sync amount mismatch for intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
-				)
-				return null
-			}
-
-			return await this.markMeetingPaymentIntentSucceeded(
-				intent,
-				apt.clientUserId,
-				apt.enpUserId,
-				remote.id
-			)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
-			return null
-		}
 	}
 
 	private async trySyncMeetingPaymentFromTlpe(
@@ -3765,7 +3719,7 @@ export class AppointmentsService {
 		}
 	}
 
-	/** Cancel in-flight HitPay requests when session document fees change. */
+	/** Cancel in-flight checkout when session document fees change. */
 	private async invalidateMeetingPaymentAfterFeeChange(
 		appointmentId: string,
 		clientUserId: string,
@@ -4894,42 +4848,9 @@ export class AppointmentsService {
 				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 			}
 
-			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: chargePhp,
-				referenceNumber: intent.id,
-				purpose: `Meeting fees · ${row.title}`,
-				email: clientUser?.email ?? undefined,
-				name: clientUser?.name ?? undefined,
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Unsupported meeting payment provider: ${provider}`,
 			})
-
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					externalId: hitpayResult.id,
-					status: "processing",
-					metadata: {
-						feeBreakdown: breakdown,
-						tokenCreditAppliedPhp: walletAppliedAfterCredit,
-						tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
-						quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-						outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
-						qrCode: hitpayResult.qrCode,
-						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
-						hitpayStatus: hitpayResult.status,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-
-			const finalRow = updated ?? intent
-			const shaped = this.shapeMeetingPaymentStatus(
-				appointmentId,
-				breakdown,
-				finalRow,
-				paymentCtxAfterCredit
-			)
-			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 		} catch (e) {
 			await db
 				.update(paymentIntents)

@@ -102,7 +102,7 @@ function buildMessageNotifications(
 				id: `message-${conversation.id}`,
 				message,
 				time: formatNotificationTime(conversation.lastMessageAt),
-				href: messagesHref,
+				href: `${messagesHref}?conversation=${conversation.id}`,
 				urgency: hearingPreview ? ("critical" as const) : ("info" as const),
 				sortAt: conversation.lastMessageAt ? new Date(conversation.lastMessageAt).getTime() : 0,
 			}

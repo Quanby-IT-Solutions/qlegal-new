@@ -22,9 +22,6 @@ import {
 
 import { buildCommissionHearingInviteEmail } from "@/services/email/commission-hearing-invite-email"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
-import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
-import { HitpayService } from "@/services/hitpay/hitpay.service"
 import { LiveKitEgressService } from "@/services/livekit/livekit-egress.service"
 import { LiveKitTokenService } from "@/services/livekit/livekit-token.service"
 import { db } from "@/common/database/database.client"
@@ -113,7 +110,6 @@ export class CommissionHearingsService {
 	constructor(
 		private readonly livekit: LiveKitTokenService,
 		private readonly egress: LiveKitEgressService,
-		private readonly hitpay: HitpayService,
 		private readonly events: EventsService,
 		private readonly messages: MessagesService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
@@ -542,111 +538,10 @@ export class CommissionHearingsService {
 
 		const active = await this.findActiveHearingPaymentIntent(row.id)
 		if (active) {
-			const synced = await this.trySyncHearingPaymentFromHitpay(active, row)
-			return this.shapeHearingPaymentStatus(row.id, true, synced ?? active, row.applicantUserId)
+			return this.shapeHearingPaymentStatus(row.id, true, active, row.applicantUserId)
 		}
 
 		return this.shapeHearingPaymentStatus(row.id, true, null, row.applicantUserId)
-	}
-
-	async createHearingPayment(
-		ctx: QlegalSessionContext,
-		id: string
-	): Promise<HearingPaymentStatusDto> {
-		await assertCommissionApplicationsModuleEnabled()
-		const row = await this.getVisibleRoom(ctx, id)
-		if (ctx.userId !== row.applicantUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the applicant can pay the commission hearing fee",
-			})
-		}
-		if (row.status !== "in_session") {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Payment is only available while the hearing is in session",
-			})
-		}
-
-		const existingPaid = await this.findSucceededHearingPaymentIntent(row.id)
-		if (existingPaid) {
-			return this.shapeHearingPaymentStatus(row.id, true, existingPaid, row.applicantUserId)
-		}
-
-		if (!this.hitpay.isConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "HitPay is not configured on this server",
-			})
-		}
-
-		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(
-				and(
-					eq(paymentIntents.hearingRoomId, row.id),
-					eq(paymentIntents.purpose, "commission_hearing"),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-
-		const [applicant] = await db
-			.select({ email: users.email, name: users.name })
-			.from(users)
-			.where(eq(users.id, row.applicantUserId))
-			.limit(1)
-
-		const [intent] = await db
-			.insert(paymentIntents)
-			.values({
-				userId: row.applicantUserId,
-				hearingRoomId: row.id,
-				amount: HEARING_FEE_PHP,
-				currency: "PHP",
-				status: "pending",
-				description: "Commission hearing fee",
-				purpose: "commission_hearing",
-				provider: "hitpay",
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!intent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
-		}
-
-		try {
-			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: HEARING_FEE_PHP,
-				referenceNumber: intent.id,
-				purpose: "Commission hearing fee",
-				email: applicant?.email ?? undefined,
-				name: applicant?.name ?? undefined,
-			})
-
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					externalId: hitpayResult.id,
-					status: "processing",
-					metadata: {
-						qrCode: hitpayResult.qrCode,
-						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
-						hitpayStatus: hitpayResult.status,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-
-			return this.shapeHearingPaymentStatus(row.id, true, updated ?? intent, row.applicantUserId)
-		} catch (e) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "failed", updatedAt: new Date() })
-				.where(eq(paymentIntents.id, intent.id))
-			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_GATEWAY", { message: `HitPay payment request failed: ${msg}` })
-		}
 	}
 
 	async applyHearingPaymentWithTokens(
@@ -756,76 +651,6 @@ export class CommissionHearingsService {
 
 			return intent
 		})
-
-		this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
-		return this.shapeHearingPaymentStatus(row.id, true, finalIntent, row.applicantUserId)
-	}
-
-	async simulateHearingPayment(
-		ctx: QlegalSessionContext,
-		id: string
-	): Promise<HearingPaymentStatusDto> {
-		await assertCommissionApplicationsModuleEnabled()
-		if (!hitpayDevSandboxTestEnabled()) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Hearing payment simulation is only available in development with HitPay sandbox",
-			})
-		}
-		const row = await this.getVisibleRoom(ctx, id)
-		if (ctx.userId !== row.applicantUserId) {
-			throw new ORPCError("FORBIDDEN", {
-				message: "Only the applicant can simulate commission hearing payment",
-			})
-		}
-
-		const succeeded = await this.findSucceededHearingPaymentIntent(row.id)
-		if (succeeded) {
-			return this.shapeHearingPaymentStatus(row.id, true, succeeded, row.applicantUserId)
-		}
-
-		const now = new Date()
-		const capture = buildPaymentCaptureUpdate({ provider: "hitpay" })
-		const active = await this.findActiveHearingPaymentIntent(row.id)
-		let finalIntent = active
-		if (active) {
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					...capture,
-					metadata: {
-						...(typeof active.metadata === "object" && active.metadata
-							? (active.metadata as Record<string, unknown>)
-							: {}),
-						simulatedSandbox: true,
-					},
-				})
-				.where(eq(paymentIntents.id, active.id))
-				.returning()
-			finalIntent = updated ?? active
-		} else {
-			const [inserted] = await db
-				.insert(paymentIntents)
-				.values({
-					userId: row.applicantUserId,
-					hearingRoomId: row.id,
-					amount: HEARING_FEE_PHP,
-					currency: "PHP",
-					...capture,
-					description: "Commission hearing fee (sandbox simulated)",
-					purpose: "commission_hearing",
-					provider: "hitpay",
-					metadata: { simulatedSandbox: true },
-					createdAt: now,
-				})
-				.returning()
-			finalIntent = inserted ?? null
-		}
-
-		if (!finalIntent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", {
-				message: "Could not record simulated payment",
-			})
-		}
 
 		this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
 		return this.shapeHearingPaymentStatus(row.id, true, finalIntent, row.applicantUserId)
@@ -1253,7 +1078,7 @@ export class CommissionHearingsService {
 			paymentIntentId: intent?.id ?? null,
 			qrCode: paid ? null : meta.qrCode,
 			checkoutUrl: paid ? null : meta.checkoutUrl,
-			sandboxTestMode: hitpayDevSandboxTestEnabled(),
+			sandboxTestMode: false,
 			paidAt: intent?.paidAt?.toISOString() ?? null,
 			tokensRequired: HEARING_FEE_TOKENS,
 			tokensAvailable,
@@ -1275,52 +1100,6 @@ export class CommissionHearingsService {
 		this.events.emitToUser(applicantUserId, "commission-hearing:payment-updated", payload)
 		if (enaUserId !== applicantUserId) {
 			this.events.emitToUser(enaUserId, "commission-hearing:payment-updated", payload)
-		}
-	}
-
-	private async trySyncHearingPaymentFromHitpay(
-		intent: HearingPaymentIntent,
-		row: HearingRow
-	): Promise<HearingPaymentIntent | null> {
-		if (!this.hitpay.isConfigured()) return null
-		if (intent.purpose !== "commission_hearing") return null
-		if (intent.status !== "pending" && intent.status !== "processing") return null
-		const externalId = intent.externalId?.trim()
-		if (!externalId) return null
-
-		try {
-			const remote = await this.hitpay.getPaymentRequest(externalId)
-			if (!isHitpayPaymentRequestCompleted(remote.status)) return null
-			if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
-				this.log.warn(
-					`HitPay sync reference mismatch for hearing intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
-				)
-				return null
-			}
-			if (Math.floor(intent.amount) !== remote.amountPhp) {
-				this.log.warn(
-					`HitPay sync amount mismatch for hearing intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
-				)
-				return null
-			}
-
-			const now = new Date()
-			const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					...capture,
-					...(remote.id && !intent.externalId ? { externalId: remote.id } : {}),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-			const finalIntent = updated ?? intent
-			this.emitHearingPaymentUpdated(row.id, row.applicantUserId, row.enaUserId, finalIntent.paidAt)
-			return finalIntent
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`HitPay hearing payment sync failed for intent ${intent.id}: ${msg}`)
-			return null
 		}
 	}
 

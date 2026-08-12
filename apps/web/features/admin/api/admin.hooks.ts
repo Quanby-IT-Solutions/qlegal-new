@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	AdminApproveChatbotDocumentUploadInput,
+	AdminApproveChatbotOcrUploadInput,
+	AdminChatbotDocumentExtractInput,
+	AdminChatbotOcrExtractInput,
+	AdminCreateChatbotKnowledgeItemInput,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
@@ -11,6 +16,10 @@ import type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminListChatbotConversationsInput,
+	AdminListChatbotConversationsResult,
+	AdminListChatbotKnowledgeInput,
+	AdminListChatbotKnowledgeResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
@@ -22,11 +31,17 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminSalesLead,
 	AdminScSyncStatus,
+	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminTicket,
+	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
+	ChatbotConversationDetail,
+	ChatbotDocumentUpload,
+	ChatbotKnowledgeItem,
+	ChatbotOcrUpload,
 	CreateMaintenanceWindowInput,
 	MaintenanceStatus,
 	MaintenanceWindow,
@@ -805,6 +820,234 @@ export function useMarkPaymentPaidMutation() {
 			).admin.markPaymentPaid({ paymentIntentId }),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPayments.key() })
+		},
+	})
+}
+
+export function useAdminChatbotKnowledgeQuery(input: AdminListChatbotKnowledgeInput) {
+	return useQuery<AdminListChatbotKnowledgeResult>({
+		...api.admin.listChatbotKnowledge.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useCreateChatbotKnowledgeItemMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateChatbotKnowledgeItemInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createChatbotKnowledgeItem: (
+							input: AdminCreateChatbotKnowledgeItemInput
+						) => Promise<ChatbotKnowledgeItem>
+					}
+				}
+			).admin.createChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useUpdateChatbotKnowledgeItemMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateChatbotKnowledgeItemInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateChatbotKnowledgeItem: (
+							input: AdminUpdateChatbotKnowledgeItemInput
+						) => Promise<ChatbotKnowledgeItem>
+					}
+				}
+			).admin.updateChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useDeleteChatbotKnowledgeItemMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: number }) =>
+			(
+				orpcClient as {
+					admin: { deleteChatbotKnowledgeItem: (input: { id: number }) => Promise<{ ok: true }> }
+				}
+			).admin.deleteChatbotKnowledgeItem(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useSetChatbotKnowledgeItemFeaturedMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSetChatbotKnowledgeItemFeaturedInput) =>
+			(
+				orpcClient as {
+					admin: {
+						setChatbotKnowledgeItemFeatured: (
+							input: AdminSetChatbotKnowledgeItemFeaturedInput
+						) => Promise<ChatbotKnowledgeItem>
+					}
+				}
+			).admin.setChatbotKnowledgeItemFeatured(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useAdminChatbotConversationsQuery(input: AdminListChatbotConversationsInput) {
+	return useQuery<AdminListChatbotConversationsResult>({
+		...api.admin.listChatbotConversations.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminChatbotConversationQuery(id: number) {
+	return useQuery<ChatbotConversationDetail>({
+		...api.admin.getChatbotConversation.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useChatbotOcrPendingQuery() {
+	return useQuery<ChatbotOcrUpload[]>({
+		...api.admin.listPendingChatbotOcrUploads.queryOptions({ staleTime: 15 * 1000 }),
+	})
+}
+
+export function useExtractChatbotOcrTextMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminChatbotOcrExtractInput) =>
+			(
+				orpcClient as {
+					admin: {
+						extractChatbotOcrText: (input: AdminChatbotOcrExtractInput) => Promise<ChatbotOcrUpload>
+					}
+				}
+			).admin.extractChatbotOcrText(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+		},
+	})
+}
+
+export function useApproveChatbotOcrUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminApproveChatbotOcrUploadInput) =>
+			(
+				orpcClient as {
+					admin: {
+						approveChatbotOcrUpload: (input: AdminApproveChatbotOcrUploadInput) => Promise<unknown>
+					}
+				}
+			).admin.approveChatbotOcrUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useDiscardChatbotOcrUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: number }) =>
+			(
+				orpcClient as {
+					admin: { discardChatbotOcrUpload: (input: { id: number }) => Promise<{ ok: true }> }
+				}
+			).admin.discardChatbotOcrUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotOcrUploads.key(),
+			})
+		},
+	})
+}
+
+export function useChatbotDocumentPendingQuery() {
+	return useQuery<ChatbotDocumentUpload[]>({
+		...api.admin.listPendingChatbotDocumentUploads.queryOptions({ staleTime: 15 * 1000 }),
+	})
+}
+
+export function useExtractChatbotDocumentTextMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminChatbotDocumentExtractInput) =>
+			(
+				orpcClient as {
+					admin: {
+						extractChatbotDocumentText: (
+							input: AdminChatbotDocumentExtractInput
+						) => Promise<ChatbotDocumentUpload>
+					}
+				}
+			).admin.extractChatbotDocumentText(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
+			})
+		},
+	})
+}
+
+export function useApproveChatbotDocumentUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminApproveChatbotDocumentUploadInput) =>
+			(
+				orpcClient as {
+					admin: {
+						approveChatbotDocumentUpload: (
+							input: AdminApproveChatbotDocumentUploadInput
+						) => Promise<unknown>
+					}
+				}
+			).admin.approveChatbotDocumentUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
+			})
+			await queryClient.invalidateQueries({ queryKey: api.admin.listChatbotKnowledge.key() })
+		},
+	})
+}
+
+export function useDiscardChatbotDocumentUploadMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: { id: number }) =>
+			(
+				orpcClient as {
+					admin: { discardChatbotDocumentUpload: (input: { id: number }) => Promise<{ ok: true }> }
+				}
+			).admin.discardChatbotDocumentUpload(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({
+				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
+			})
 		},
 	})
 }

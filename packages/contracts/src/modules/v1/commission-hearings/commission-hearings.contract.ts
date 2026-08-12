@@ -133,31 +133,11 @@ export const commissionHearingsContract = {
 		.input(CommissionHearingIdSchema)
 		.output(CommissionHearingPaymentStatusSchema),
 
-	createPayment: oc
-		.route({
-			method: "POST",
-			path: "/commission-hearings/{id}/payment",
-			summary: "Create commission hearing payment request",
-			tags,
-		})
-		.input(CommissionHearingIdSchema)
-		.output(CommissionHearingPaymentStatusSchema),
-
 	applyPaymentWithTokens: oc
 		.route({
 			method: "POST",
 			path: "/commission-hearings/{id}/payment/tokens",
 			summary: "Pay the commission hearing fee with tokens",
-			tags,
-		})
-		.input(CommissionHearingIdSchema)
-		.output(CommissionHearingPaymentStatusSchema),
-
-	simulatePayment: oc
-		.route({
-			method: "POST",
-			path: "/commission-hearings/{id}/payment/simulate",
-			summary: "Simulate commission hearing payment completion",
 			tags,
 		})
 		.input(CommissionHearingIdSchema)

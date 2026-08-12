@@ -15,7 +15,7 @@ import { Button } from "@/core/components/ui/button"
 import { Spinner } from "@/core/components/ui/spinner"
 import { cn } from "@/core/lib/utils"
 
-import { useChatbotMutation } from "../api/chatbot.hooks"
+import { useChatbotMutation, useFeaturedQuestionsQuery } from "../api/chatbot.hooks"
 import {
 	ChatMessageContent,
 	Conversation,
@@ -29,26 +29,38 @@ type ChatMessage = {
 	text: string
 }
 
-const SUGGESTED_QUESTIONS = [
-	"What is QLegal used for?",
-	"Is creating an account free?",
-	"How much does a notarization cost?",
-]
-
 function newId() {
 	return Math.random().toString(36).slice(2)
 }
 
+const SESSION_STORAGE_KEY = "qlegal-chatbot-session-id"
+
+function getSessionId(): string | undefined {
+	if (typeof window === "undefined") return undefined
+	try {
+		const existing = window.localStorage.getItem(SESSION_STORAGE_KEY)
+		if (existing) return existing
+		const created = crypto.randomUUID()
+		window.localStorage.setItem(SESSION_STORAGE_KEY, created)
+		return created
+	} catch {
+		return undefined
+	}
+}
+
 function SuggestedQuestions({
+	questions,
 	onSelect,
 	disabled,
 }: {
+	questions: string[]
 	onSelect: (question: string) => void
 	disabled: boolean
 }) {
+	if (questions.length === 0) return null
 	return (
 		<div className="flex flex-col gap-2">
-			{SUGGESTED_QUESTIONS.map(question => (
+			{questions.map(question => (
 				<motion.button
 					key={question}
 					type="button"
@@ -82,6 +94,8 @@ export function ChatbotWidget() {
 
 	const mutation = useChatbotMutation()
 	const pending = mutation.isPending
+	const featuredQuestionsQuery = useFeaturedQuestionsQuery()
+	const suggestedQuestions = (featuredQuestionsQuery.data ?? []).map(item => item.question)
 
 	function resetChat() {
 		mutation.reset()
@@ -102,10 +116,14 @@ export function ChatbotWidget() {
 
 		const history = messages
 			.slice(-6)
-			.map(message => ({ role: message.role, content: message.text }))
+			.map(message => ({ role: message.role, content: message.text.slice(0, 1000) }))
 
 		try {
-			const result = await mutation.mutateAsync({ message: trimmed, history })
+			const result = await mutation.mutateAsync({
+				message: trimmed,
+				history,
+				sessionId: getSessionId(),
+			})
 			setMessages(curr => [...curr, { id: newId(), role: "assistant", text: result.reply }])
 		} catch (caught) {
 			setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.")
@@ -209,7 +227,11 @@ export function ChatbotWidget() {
 							) : null}
 
 							{messages.length === 0 ? (
-								<SuggestedQuestions onSelect={question => void send(question)} disabled={pending} />
+								<SuggestedQuestions
+									questions={suggestedQuestions}
+									onSelect={question => void send(question)}
+									disabled={pending}
+								/>
 							) : null}
 
 							{messages.map(message =>
@@ -225,7 +247,11 @@ export function ChatbotWidget() {
 							)}
 
 							{messages.length > 0 && showFaqs ? (
-								<SuggestedQuestions onSelect={question => void send(question)} disabled={pending} />
+								<SuggestedQuestions
+									questions={suggestedQuestions}
+									onSelect={question => void send(question)}
+									disabled={pending}
+								/>
 							) : null}
 
 							{pending ? <ThinkingBubble /> : null}
@@ -266,18 +292,20 @@ export function ChatbotWidget() {
 										>
 											<HugeiconsIcon icon={RefreshIcon} className="size-3.5" strokeWidth={2} />
 										</button>
-										<button
-											type="button"
-											onClick={() => setShowFaqs(shown => !shown)}
-											aria-label="Show frequently asked questions"
-											title="Show FAQs"
-											className={cn(
-												"hover:bg-background text-muted-foreground hover:text-foreground flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
-												showFaqs && "bg-background text-foreground"
-											)}
-										>
-											<HugeiconsIcon icon={HelpCircleIcon} className="size-3.5" strokeWidth={2} />
-										</button>
+										{suggestedQuestions.length > 0 ? (
+											<button
+												type="button"
+												onClick={() => setShowFaqs(shown => !shown)}
+												aria-label="Show frequently asked questions"
+												title="Show FAQs"
+												className={cn(
+													"hover:bg-background text-muted-foreground hover:text-foreground flex size-7 shrink-0 items-center justify-center rounded-full transition-colors",
+													showFaqs && "bg-background text-foreground"
+												)}
+											>
+												<HugeiconsIcon icon={HelpCircleIcon} className="size-3.5" strokeWidth={2} />
+											</button>
+										) : null}
 									</div>
 									<Button
 										type="submit"

@@ -487,7 +487,9 @@ export function ProfilePageContent({
 									<Input
 										id="p-fn"
 										value={form.firstName}
-										onChange={e => update("firstName", e.target.value)}
+										onChange={e =>
+											update("firstName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+										}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -495,7 +497,9 @@ export function ProfilePageContent({
 									<Input
 										id="p-mn"
 										value={form.middleName}
-										onChange={e => update("middleName", e.target.value)}
+										onChange={e =>
+											update("middleName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+										}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -503,7 +507,9 @@ export function ProfilePageContent({
 									<Input
 										id="p-ln"
 										value={form.lastName}
-										onChange={e => update("lastName", e.target.value)}
+										onChange={e =>
+											update("lastName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+										}
 									/>
 								</div>
 								<div className="space-y-1.5">

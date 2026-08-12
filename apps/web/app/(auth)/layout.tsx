@@ -1,5 +1,3 @@
-import Link from "next/link"
-
 import { Logo } from "@/core/components/logo"
 import { getSession } from "@/services/better-auth/auth-server"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
@@ -50,14 +48,8 @@ export default async function AuthLayout({
 					<Logo href="/" size="default" />
 				</header>
 				<main className="flex flex-1 flex-col items-center justify-center py-10">{children}</main>
-				<footer className="text-muted-foreground flex flex-wrap items-center justify-between gap-3 pt-6 text-xs">
+				<footer className="text-muted-foreground pt-6 text-xs">
 					<span>© {year} Quanby Legal. All rights reserved.</span>
-					<Link
-						href="/session"
-						className="underline-offset-4 opacity-50 hover:underline hover:opacity-100"
-					>
-						Session debugger
-					</Link>
 				</footer>
 			</div>
 		</div>
