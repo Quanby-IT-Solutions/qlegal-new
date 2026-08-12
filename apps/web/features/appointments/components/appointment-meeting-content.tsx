@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -14,9 +15,6 @@ import {
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
-
-import "@livekit/components-styles"
 
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -141,6 +139,11 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+const LiveKitRoomBoundary = dynamic(
+	() => import("./meeting/livekit-room-boundary").then(mod => mod.LiveKitRoomBoundary),
+	{ ssr: false }
+)
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentId,
@@ -1516,19 +1519,14 @@ export function AppointmentMeetingContent({
 				</div>
 
 				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
-					<LiveKitRoom
+					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
-						connect
-						audio
-						video
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
-						<ConnectionStateToast />
-						<RoomAudioRenderer />
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
@@ -1688,7 +1686,7 @@ export function AppointmentMeetingContent({
 								</Tabs>
 							</div>
 						</div>
-					</LiveKitRoom>
+					</LiveKitRoomBoundary>
 				</div>
 			</div>
 
