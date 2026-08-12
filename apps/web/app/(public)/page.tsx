@@ -3,21 +3,11 @@ import type { Metadata } from "next"
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
-import { Availability } from "@/features/home/availability"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
+import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
 // import { Contact } from "@/features/home/contact"
-import { CTA } from "@/features/home/cta"
-import { DeferredDemoVideo } from "@/features/home/components/deferred-demo-video"
-import { EnsCommissionAnnouncement } from "@/features/home/ens-commission-announcement"
-import { FAQ } from "@/features/home/faq"
-import { Features } from "@/features/home/features"
-import { FinalCTA } from "@/features/home/final-cta"
-import { Footer } from "@/features/home/footer"
 import { Hero } from "@/features/home/hero"
-import { HowItWorks } from "@/features/home/how-it-works"
 import { Navbar } from "@/features/home/navbar"
-import { Problem } from "@/features/home/problem"
-import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
 	// 57 chars with the "| Quanby Legal" template applied.
@@ -64,20 +54,8 @@ export default async function Page() {
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
 				/>
-				{/* Time-sensitive ENS commission notice stays near the top while applications
-				    are about to open — Quanby-specific; Proof has no equivalent. */}
-				<EnsCommissionAnnouncement isLoggedIn={Boolean(user)} />
-				<TrustedBy />
-				<Problem />
-				<HowItWorks />
-				<DeferredDemoVideo />
-				<Features />
-				<Availability />
-				<CTA />
-				<FAQ />
-				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
+				<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} />
 			</main>
-			<Footer />
 			<ChatbotWidgetLoader />
 		</div>
 	)
