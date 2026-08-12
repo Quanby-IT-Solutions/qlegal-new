@@ -19,7 +19,6 @@ import { EnbAccessModule } from "./enb-access/enb-access.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EventsModule } from "./events/events.module"
-import { ExamplesModule } from "./examples/examples.module"
 import { FilesModule } from "./files/files.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
@@ -29,6 +28,7 @@ import { LivekitUsageModule } from "./livekit-usage/livekit-usage.module"
 import { MaintenanceModule } from "./maintenance/maintenance.module"
 import { MessagesModule } from "./messages/messages.module"
 import { OnboardingModule } from "./onboarding/onboarding.module"
+import { PartnerOrdersModule } from "./partner-orders/partner-orders.module"
 import { PaymentsModule } from "./payments/payments.module"
 import { PlatformModulesModule } from "./platform-modules/platform-modules.module"
 import { QuicksignModule } from "./quicksign/quicksign.module"
@@ -44,12 +44,12 @@ import { WalletModule } from "./wallet/wallet.module"
 
 @Module({
 	imports: [
-		ExamplesModule,
 		HealthModule,
 		HomeModule,
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,
+		PartnerOrdersModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,

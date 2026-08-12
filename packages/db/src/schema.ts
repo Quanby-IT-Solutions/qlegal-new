@@ -204,6 +204,148 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
+// PARTNER ORDERS (Order Form)
+// ============================================================================
+
+export const partnerOrders = createTable("partner_orders", t => ({
+	id: t.serial("id").primaryKey(),
+	fullLegalBusinessName: t.text("full_legal_business_name").notNull(),
+	businessType: t
+		.text("business_type")
+		.notNull()
+		.$type<"law_firm" | "enp_organization" | "corporation" | "other">(),
+	businessTypeOther: t.text("business_type_other"),
+	address: t.text("address").notNull(),
+	authorizedRepresentative: t.text("authorized_representative").notNull(),
+	email: t.text("email").notNull(),
+	mobile: t.text("mobile").notNull(),
+	effectiveDate: t.text("effective_date").notNull(),
+	initialTerm: t
+		.text("initial_term")
+		.notNull()
+		.$type<"12_months" | "24_months" | "month_to_month" | "other">(),
+	initialTermOther: t.text("initial_term_other"),
+	includeWhiteLabel: t.boolean("include_white_label").notNull().default(false),
+	whiteLabelPreferredDomain: t.text("white_label_preferred_domain"),
+	whiteLabelDomainManagement: t.text("white_label_domain_management").$type<"quanby" | "partner">(),
+	whiteLabelServiceDescription: t.text("white_label_service_description"),
+	includeApiIntegration: t.boolean("include_api_integration").notNull().default(false),
+	apiSystemForIntegration: t.text("api_system_for_integration"),
+	apiHostingType: t.text("api_hosting_type").$type<"on_premise" | "web_based">(),
+	apiPreferredDomain: t.text("api_preferred_domain"),
+	apiDomainManagement: t.text("api_domain_management").$type<"quanby" | "partner">(),
+	apiServiceDescription: t.text("api_service_description"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "contacted" | "qualified" | "closed">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
+// CHATBOT (site assistant: knowledge base, conversation logs, OCR intake)
+// ============================================================================
+
+export const chatbotKnowledgeItems = createTable("chatbot_knowledge_items", t => ({
+	id: t.serial("id").primaryKey(),
+	section: t
+		.text("section")
+		.notNull()
+		.$type<
+			| "how-it-works"
+			| "features"
+			| "verify"
+			| "compliance"
+			| "faqs"
+			| "contact"
+			| "enp-commission"
+			| "partners"
+			| "about"
+		>(),
+	kind: t.text("kind").notNull().$type<"chunk" | "quick_answer">(),
+	heading: t.text("heading").notNull(),
+	question: t.text("question"),
+	answerText: t.text("answer_text").notNull(),
+	source: t.text("source").notNull().default("manual").$type<"manual" | "ocr">(),
+	/** Shown as a suggested-question chip in the chatbot widget's greeting. quick_answer items only. */
+	isFeatured: t.boolean("is_featured").notNull().default(false),
+	createdBy: t.text("created_by").references(() => users.id, { onDelete: "set null" }),
+	updatedBy: t.text("updated_by").references(() => users.id, { onDelete: "set null" }),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export const chatbotConversations = createTable("chatbot_conversations", t => ({
+	id: t.serial("id").primaryKey(),
+	sessionId: t.text("session_id").notNull().unique(),
+	ip: t.text("ip").notNull(),
+	startedAt: t.timestamp("started_at").notNull().defaultNow(),
+	lastMessageAt: t.timestamp("last_message_at").notNull().defaultNow(),
+}))
+
+export const chatbotMessages = createTable(
+	"chatbot_messages",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		conversationId: t
+			.integer("conversation_id")
+			.notNull()
+			.references(() => chatbotConversations.id, { onDelete: "cascade" }),
+		role: t.text("role").notNull().$type<"user" | "assistant">(),
+		content: t.text("content").notNull(),
+		section: t.text("section"),
+		matchedVia: t.text("matched_via").$type<"quick_answer" | "llm" | "out_of_scope">(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [index("chatbot_messages_conversation_id_idx").on(t.conversationId)]
+)
+
+export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({
+	id: t.serial("id").primaryKey(),
+	/**
+	 * Base64-encoded source image. Never written to disk/S3 — this is a low-volume admin tool.
+	 * Cleared (set to null) once the upload is approved or discarded; only extracted text and
+	 * the eventual knowledge item need to persist long-term.
+	 */
+	imageData: t.text("image_data"),
+	mimeType: t.text("mime_type").notNull(),
+	extractedText: t.text("extracted_text"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("pending")
+		.$type<"pending" | "approved" | "discarded">(),
+	reviewedBy: t.text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+	knowledgeItemId: t.integer("knowledge_item_id").references(() => chatbotKnowledgeItems.id, {
+		onDelete: "set null",
+	}),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}))
+
+/**
+ * Document intake queue (DOCX / Markdown / plain text) — separate from chatbot_ocr_uploads
+ * on purpose. No image, no OpenAI vision call: text is extracted directly from the file.
+ */
+export const chatbotDocumentUploads = createTable("chatbot_document_uploads", t => ({
+	id: t.serial("id").primaryKey(),
+	sourceType: t.text("source_type").notNull().$type<"docx" | "markdown" | "text">(),
+	fileName: t.text("file_name"),
+	extractedText: t.text("extracted_text"),
+	status: t
+		.text("status")
+		.notNull()
+		.default("pending")
+		.$type<"pending" | "approved" | "discarded">(),
+	reviewedBy: t.text("reviewed_by").references(() => users.id, { onDelete: "set null" }),
+	knowledgeItemId: t.integer("knowledge_item_id").references(() => chatbotKnowledgeItems.id, {
+		onDelete: "set null",
+	}),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // PHASE 0 — Foundations (D1)
 // ============================================================================
 
@@ -1540,6 +1682,42 @@ export const meetingSignatureRequests = createTable(
 			t.appointmentId,
 			t.documentFileObjectId,
 			t.signerUserId
+		),
+	]
+)
+
+/** Mandatory screen-share acknowledgments captured per active signing turn. */
+export const meetingSigningScreenShareAcknowledgments = createTable(
+	"meeting_signing_screen_share_acknowledgments",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		appointmentId: t
+			.text("appointment_id")
+			.notNull()
+			.references(() => appointments.id, { onDelete: "cascade" }),
+		targetKind: t.text("target_kind").notNull().$type<"document" | "enb_entry">(),
+		targetId: t.text("target_id").notNull(),
+		signerUserId: t
+			.text("signer_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		signerRole: t.text("signer_role").notNull().$type<"notary" | "principal" | "witness" | "enp">(),
+		acknowledgedAt: t.timestamp("acknowledged_at").notNull().defaultNow(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("meeting_screen_share_ack_appointment_idx").on(t.appointmentId),
+		index("meeting_screen_share_ack_signer_idx").on(t.signerUserId),
+		uniqueIndex("meeting_screen_share_ack_target_signer_uidx").on(
+			t.appointmentId,
+			t.targetKind,
+			t.targetId,
+			t.signerUserId,
+			t.signerRole
 		),
 	]
 )
@@ -2890,6 +3068,12 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
+		partnerOrders,
+		chatbotKnowledgeItems,
+		chatbotConversations,
+		chatbotMessages,
+		chatbotOcrUploads,
+		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
@@ -2940,6 +3124,7 @@ export const relations = defineRelations(
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
+		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,
@@ -3399,6 +3584,16 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
+		meetingSigningScreenShareAcknowledgments: {
+			appointment: r.one.appointments({
+				from: r.meetingSigningScreenShareAcknowledgments.appointmentId,
+				to: r.appointments.id,
+			}),
+			signer: r.one.users({
+				from: r.meetingSigningScreenShareAcknowledgments.signerUserId,
+				to: r.users.id,
+			}),
+		},
 		meetingEnbSignatureRequests: {
 			appointment: r.one.appointments({
 				from: r.meetingEnbSignatureRequests.appointmentId,
@@ -3748,6 +3943,12 @@ export const schema = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
+		partnerOrders,
+		chatbotKnowledgeItems,
+		chatbotConversations,
+		chatbotMessages,
+		chatbotOcrUploads,
+		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
@@ -3798,6 +3999,7 @@ export const schema = Object.assign(
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
+		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,

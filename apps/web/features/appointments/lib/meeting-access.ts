@@ -15,6 +15,22 @@ export function canAccessMeetingLobby(apt: Appointment): boolean {
 	return apt.status === "confirmed" || (apt.status === "in_session" && apt.canRejoin)
 }
 
+/** True when a principal hits a lobby URL after the ENP has ended the session. */
+export function shouldRedirectEndedPrincipalLobby(
+	apt: Appointment,
+	currentUserId: string | undefined
+): boolean {
+	return apt.status === "ended" && Boolean(currentUserId && apt.clientId === currentUserId)
+}
+
+/** True when a principal hits a terminal session route that should return to appointments. */
+export function shouldRedirectUnavailablePrincipalSessionRoute(
+	apt: Appointment,
+	currentUserId: string | undefined
+): boolean {
+	return shouldRedirectEndedPrincipalLobby(apt, currentUserId)
+}
+
 /** True when the appointment was auto-cancelled because the client never joined after session start. */
 export function isClientNoShowCancellation(apt: Appointment): boolean {
 	return (

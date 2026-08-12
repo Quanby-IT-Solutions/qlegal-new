@@ -216,7 +216,8 @@ export function AdminUsersContent() {
 				q &&
 				!u.name.toLowerCase().includes(q) &&
 				!u.email.toLowerCase().includes(q) &&
-				!u.id.toLowerCase().includes(q)
+				!u.id.toLowerCase().includes(q) &&
+				!(u.phone?.toLowerCase().includes(q) ?? false)
 			) {
 				return false
 			}
@@ -308,7 +309,7 @@ export function AdminUsersContent() {
 
 					<div className="flex flex-wrap items-center gap-3">
 						<Input
-							placeholder="Search by name, email, or user ID…"
+							placeholder="Search by name, email, phone, or user ID…"
 							value={search}
 							onChange={e => setSearch(e.target.value)}
 							className="max-w-sm"
@@ -418,6 +419,11 @@ export function AdminUsersContent() {
 														<p className="text-muted-foreground text-xs leading-tight">
 															{user.email}
 														</p>
+														{user.phone ? (
+															<p className="text-muted-foreground text-xs leading-tight">
+																{user.phone}
+															</p>
+														) : null}
 														<p
 															className="text-muted-foreground/70 font-mono text-[0.65rem] leading-tight"
 															title={user.id}

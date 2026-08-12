@@ -22,23 +22,31 @@ export function DashboardHeader({ initialProfile }: { initialProfile: UserProfil
 				isEnp ? (
 					<StartEnpDashboardTourButton />
 				) : (
-					<div
-						aria-label="Dashboard quick actions"
-						className="mt-3 flex w-full items-center justify-center sm:mt-0 sm:w-auto"
-					>
-						<div className="border-border/70 bg-background/95 flex w-full items-center justify-center gap-2 rounded-lg border p-3 shadow-sm sm:w-auto">
-							<ApplyAsEnpButton
-								id="dashboard-mobile-enp-apply-btn"
-								profile={initialProfile}
-								visibility="mobile"
-								className="h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] font-medium"
-							/>
-							<span aria-hidden="true" className="text-muted-foreground/60 sm:hidden">
-								|
-							</span>
+					<>
+						<div
+							aria-label="Dashboard mobile quick actions"
+							className="mt-3 flex w-full items-center justify-center sm:hidden"
+						>
+							<div className="border-border/70 bg-background/95 flex w-full items-center justify-center gap-2 rounded-lg border p-3 shadow-sm">
+								<ApplyAsEnpButton
+									id="dashboard-mobile-enp-apply-btn"
+									profile={initialProfile}
+									visibility="mobile"
+									className="h-7 gap-1 rounded-[min(var(--radius-md),12px)] px-2.5 text-[0.8rem] font-medium"
+								/>
+								<span aria-hidden="true" className="text-muted-foreground/60">
+									|
+								</span>
+								<ClientDashboardGuidesMenu />
+							</div>
+						</div>
+						<div
+							aria-label="Dashboard quick actions"
+							className="hidden items-center justify-center gap-2 sm:flex"
+						>
 							<ClientDashboardGuidesMenu />
 						</div>
-					</div>
+					</>
 				)
 			}
 		/>

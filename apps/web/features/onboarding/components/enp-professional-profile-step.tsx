@@ -18,24 +18,44 @@ import { Label } from "@/core/components/ui/label"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
 
+function namePartsFromProfile(profile: UserProfile) {
+	const parts = profile.name.trim().split(/\s+/).filter(Boolean)
+	return {
+		firstName: profile.firstName?.trim() || parts[0] || "",
+		middleName:
+			profile.middleName?.trim() || (parts.length > 2 ? parts.slice(1, -1).join(" ") : ""),
+		lastName: profile.lastName?.trim() || (parts.length > 1 ? (parts[parts.length - 1] ?? "") : ""),
+	}
+}
+
 export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }) {
 	const update = useUpdateAuthProfileMutation()
+	const initialNames = namePartsFromProfile(profile)
 	const [namePrefix, setNamePrefix] = React.useState(profile.namePrefix ?? "")
+	const [firstName, setFirstName] = React.useState(initialNames.firstName)
+	const [middleName, setMiddleName] = React.useState(initialNames.middleName)
+	const [lastName, setLastName] = React.useState(initialNames.lastName)
 	const [phone, setPhone] = React.useState(profile.phone ?? "")
-	const [displayName, setDisplayName] = React.useState(profile.name ?? "")
 	const [localErr, setLocalErr] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
+		const next = namePartsFromProfile(profile)
 		setNamePrefix(profile.namePrefix ?? "")
+		setFirstName(next.firstName)
+		setMiddleName(next.middleName)
+		setLastName(next.lastName)
 		setPhone(profile.phone ?? "")
-		setDisplayName(profile.name ?? "")
 	}, [profile])
 
 	const save = () => {
 		setLocalErr(null)
+		const trimmedFirst = firstName.trim()
+		const trimmedMiddle = middleName.trim()
+		const trimmedLast = lastName.trim()
 		const trimmedPhone = phone.trim()
-		if (!displayName.trim()) {
-			setLocalErr("Add your full name as it should appear on records.")
+
+		if (!trimmedFirst || !trimmedLast) {
+			setLocalErr("First name and last name are required.")
 			return
 		}
 		if (!trimmedPhone) {
@@ -43,9 +63,14 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 			return
 		}
 
+		const name = [trimmedFirst, trimmedMiddle, trimmedLast].filter(Boolean).join(" ")
+
 		void update
 			.mutateAsync({
-				name: displayName.trim(),
+				name,
+				firstName: trimmedFirst,
+				middleName: trimmedMiddle,
+				lastName: trimmedLast,
 				namePrefix: namePrefix.trim() || undefined,
 				phone: trimmedPhone,
 			})
@@ -73,15 +98,37 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 						autoComplete="honorific-prefix"
 					/>
 				</div>
-				<div className="space-y-2">
-					<Label htmlFor="full-name">Full name</Label>
-					<Input
-						id="full-name"
-						placeholder="e.g. Juan Miguel Reyes"
-						value={displayName}
-						onChange={e => setDisplayName(e.target.value)}
-						autoComplete="name"
-					/>
+				<div className="grid gap-4 sm:grid-cols-3">
+					<div className="space-y-2">
+						<Label htmlFor="first-name">First name</Label>
+						<Input
+							id="first-name"
+							placeholder="e.g. Juan"
+							value={firstName}
+							onChange={e => setFirstName(e.target.value)}
+							autoComplete="given-name"
+						/>
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor="middle-name">Middle name</Label>
+						<Input
+							id="middle-name"
+							placeholder="e.g. Miguel"
+							value={middleName}
+							onChange={e => setMiddleName(e.target.value)}
+							autoComplete="additional-name"
+						/>
+					</div>
+					<div className="space-y-2">
+						<Label htmlFor="last-name">Last name</Label>
+						<Input
+							id="last-name"
+							placeholder="e.g. Reyes"
+							value={lastName}
+							onChange={e => setLastName(e.target.value)}
+							autoComplete="family-name"
+						/>
+					</div>
 				</div>
 				<div className="space-y-2">
 					<Label htmlFor="phone">Phone</Label>

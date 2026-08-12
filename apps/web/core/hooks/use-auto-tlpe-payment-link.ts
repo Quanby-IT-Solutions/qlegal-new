@@ -126,7 +126,7 @@ export function useAutoTlpePaymentLink({
 	}
 }
 
-/** Auto-create checkout when there is no TLPE brand picker (e.g. HitPay QRPH hearing fee). */
+/** Auto-create checkout when there is no TLPE brand picker. */
 export function useAutoSinglePaymentLink<TVariables extends void | TlpePaymentVariables = void>({
 	enabled,
 	paymentStatus,

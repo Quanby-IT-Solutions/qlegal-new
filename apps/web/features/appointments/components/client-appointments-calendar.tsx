@@ -1,13 +1,21 @@
 "use client"
 
 import * as React from "react"
-import { SearchIcon } from "@hugeicons/core-free-icons"
+import { Calendar03FreeIcons, SearchIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { format, isSameMonth, parseISO, startOfDay } from "date-fns"
 
 import type { Appointment } from "@repo/contracts"
 
+import { Button } from "@/core/components/ui/button"
 import { Calendar } from "@/core/components/ui/calendar"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 
@@ -126,6 +134,7 @@ export function ClientAppointmentsCalendar({
 	const [month, setMonth] = React.useState<Date>(() => selected ?? new Date())
 	const [search, setSearch] = React.useState("")
 	const [page, setPage] = React.useState(1)
+	const [calendarDialogOpen, setCalendarDialogOpen] = React.useState(false)
 	const deferredSearch = React.useDeferredValue(search)
 
 	React.useEffect(() => {
@@ -249,6 +258,92 @@ export function ClientAppointmentsCalendar({
 		selectedDayAppointments.length,
 	])
 
+	function handleSelectDate(date: Date | undefined) {
+		if (!date) return
+		setSelected(date)
+		setCalendarDialogOpen(false)
+	}
+
+	const calendarNode = (
+		<Calendar
+			mode="single"
+			required
+			month={month}
+			onMonthChange={setMonth}
+			selected={selected}
+			onSelect={handleSelectDate}
+			modifiers={{
+				sessionNotarization: sessionDayMarkers.notarizationOnly,
+				sessionConsultation: sessionDayMarkers.consultationOnly,
+				sessionMixed: sessionDayMarkers.mixed,
+			}}
+			modifiersClassNames={{
+				sessionNotarization:
+					"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:after:bg-sky-200",
+				sessionConsultation:
+					"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-amber-500 after:content-[''] data-[selected-single=true]:after:bg-amber-200",
+				sessionMixed:
+					"relative before:absolute before:bottom-1.5 before:left-[calc(50%-0.28rem)] before:z-20 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-amber-500 before:content-[''] after:absolute after:bottom-1.5 after:left-[calc(50%+0.28rem)] after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:before:bg-amber-200 data-[selected-single=true]:after:bg-sky-200",
+			}}
+			className={cn(
+				"mx-auto w-full max-w-md bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(11)] lg:max-w-none",
+				"[&_[data-slot=calendar]]:w-full",
+				"[&_button]:rounded-(--cell-radius)",
+				"[&_button]:text-base [&_button]:tabular-nums",
+				"[&_button]:transition-colors",
+				"[&_button:not([data-selected-single=true]):hover]:bg-muted/80",
+				"[&_button[data-selected-single=true]]:bg-primary",
+				"[&_button[data-selected-single=true]]:text-primary-foreground",
+				"[&_button[data-selected-single=true]]:font-semibold",
+				"[&_button[data-selected-single=true]:hover]:bg-primary",
+				"[&_button[data-selected-single=true]:hover]:text-primary-foreground"
+			)}
+			classNames={{
+				root: "w-full",
+				months: "relative w-full",
+				month: "w-full gap-4",
+				nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between gap-1",
+				button_previous: "size-10",
+				button_next: "size-10",
+				month_caption:
+					"pointer-events-none relative z-0 flex h-10 w-full items-center justify-center px-12",
+				caption_label: "truncate text-base font-semibold tracking-tight",
+				table: "w-full",
+				weekdays: "mb-1 w-full",
+				weekday: "text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase",
+				week: "mt-1.5 w-full",
+				day: "aspect-square w-full p-0.5",
+				today:
+					"rounded-(--cell-radius) font-semibold [&_button]:font-semibold [&_button]:ring-2 [&_button]:ring-inset [&_button]:ring-primary data-[selected=true]:[&_button]:ring-primary-foreground",
+				outside: "text-muted-foreground/40",
+			}}
+		/>
+	)
+
+	const calendarLegend = (
+		<div className="bg-muted/40 mt-5 rounded-xl border px-4 py-3">
+			<p className="text-foreground text-sm font-medium">
+				{monthDayCount === 0
+					? `Nothing scheduled in ${format(month, "MMMM")}`
+					: `${formatCount(monthSessionCount, "session")} · ${formatCount(monthDayCount, "busy day")}`}
+			</p>
+			<ul className="text-muted-foreground mt-3 space-y-2.5 text-sm">
+				<li className="flex items-center gap-2.5">
+					<span className="size-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden />
+					Notarization
+				</li>
+				<li className="flex items-center gap-2.5">
+					<span className="size-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
+					Consultation
+				</li>
+				<li className="flex items-center gap-2.5">
+					<span className="ring-primary size-4 shrink-0 rounded-md ring-2 ring-inset" aria-hidden />
+					Today
+				</li>
+			</ul>
+		</div>
+	)
+
 	return (
 		<div className="from-card via-card to-muted/30 overflow-hidden rounded-2xl border bg-gradient-to-br shadow-xs">
 			<div className="bg-muted/20 border-b px-5 py-4 sm:px-6">
@@ -272,91 +367,12 @@ export function ClientAppointmentsCalendar({
 			</div>
 
 			<div className="grid lg:grid-cols-[minmax(22rem,26rem)_minmax(0,1fr)] lg:items-stretch">
-				<aside className="border-b p-5 sm:p-6 lg:border-r lg:border-b-0">
+				<aside className="hidden p-5 sm:p-6 lg:block lg:border-r">
 					<p className="text-muted-foreground mb-3 text-sm font-medium">
 						Pick a day to see its sessions
 					</p>
-					<Calendar
-						mode="single"
-						required
-						month={month}
-						onMonthChange={setMonth}
-						selected={selected}
-						onSelect={date => {
-							if (!date) return
-							setSelected(date)
-						}}
-						modifiers={{
-							sessionNotarization: sessionDayMarkers.notarizationOnly,
-							sessionConsultation: sessionDayMarkers.consultationOnly,
-							sessionMixed: sessionDayMarkers.mixed,
-						}}
-						modifiersClassNames={{
-							sessionNotarization:
-								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:after:bg-sky-200",
-							sessionConsultation:
-								"relative after:absolute after:bottom-1.5 after:left-1/2 after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-amber-500 after:content-[''] data-[selected-single=true]:after:bg-amber-200",
-							sessionMixed:
-								"relative before:absolute before:bottom-1.5 before:left-[calc(50%-0.28rem)] before:z-20 before:size-1.5 before:-translate-x-1/2 before:rounded-full before:bg-amber-500 before:content-[''] after:absolute after:bottom-1.5 after:left-[calc(50%+0.28rem)] after:z-20 after:size-1.5 after:-translate-x-1/2 after:rounded-full after:bg-sky-500 after:content-[''] data-[selected-single=true]:before:bg-amber-200 data-[selected-single=true]:after:bg-sky-200",
-						}}
-						className={cn(
-							"mx-auto w-full max-w-md bg-transparent p-0 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(11)] lg:max-w-none",
-							"[&_[data-slot=calendar]]:w-full",
-							"[&_button]:rounded-(--cell-radius)",
-							"[&_button]:text-base [&_button]:tabular-nums",
-							"[&_button]:transition-colors",
-							"[&_button:not([data-selected-single=true]):hover]:bg-muted/80",
-							"[&_button[data-selected-single=true]]:bg-primary",
-							"[&_button[data-selected-single=true]]:text-primary-foreground",
-							"[&_button[data-selected-single=true]]:font-semibold",
-							"[&_button[data-selected-single=true]:hover]:bg-primary",
-							"[&_button[data-selected-single=true]:hover]:text-primary-foreground"
-						)}
-						classNames={{
-							root: "w-full",
-							months: "relative w-full",
-							month: "w-full gap-4",
-							nav: "absolute inset-x-0 top-0 z-10 flex w-full items-center justify-between gap-1",
-							button_previous: "size-10",
-							button_next: "size-10",
-							month_caption:
-								"pointer-events-none relative z-0 flex h-10 w-full items-center justify-center px-12",
-							caption_label: "truncate text-base font-semibold tracking-tight",
-							table: "w-full",
-							weekdays: "mb-1 w-full",
-							weekday: "text-muted-foreground text-xs font-semibold tracking-[0.06em] uppercase",
-							week: "mt-1.5 w-full",
-							day: "aspect-square w-full p-0.5",
-							today:
-								"rounded-(--cell-radius) font-semibold [&_button]:font-semibold [&_button]:ring-2 [&_button]:ring-inset [&_button]:ring-primary data-[selected=true]:[&_button]:ring-primary-foreground",
-							outside: "text-muted-foreground/40",
-						}}
-					/>
-
-					<div className="bg-muted/40 mt-5 rounded-xl border px-4 py-3">
-						<p className="text-foreground text-sm font-medium">
-							{monthDayCount === 0
-								? `Nothing scheduled in ${format(month, "MMMM")}`
-								: `${formatCount(monthSessionCount, "session")} · ${formatCount(monthDayCount, "busy day")}`}
-						</p>
-						<ul className="text-muted-foreground mt-3 space-y-2.5 text-sm">
-							<li className="flex items-center gap-2.5">
-								<span className="size-2.5 shrink-0 rounded-full bg-sky-500" aria-hidden />
-								Notarization
-							</li>
-							<li className="flex items-center gap-2.5">
-								<span className="size-2.5 shrink-0 rounded-full bg-amber-500" aria-hidden />
-								Consultation
-							</li>
-							<li className="flex items-center gap-2.5">
-								<span
-									className="ring-primary size-4 shrink-0 rounded-md ring-2 ring-inset"
-									aria-hidden
-								/>
-								Today
-							</li>
-						</ul>
-					</div>
+					{calendarNode}
+					{calendarLegend}
 				</aside>
 
 				<section className="flex min-h-0 min-w-0 flex-col lg:max-h-[min(48rem,80vh)]">
@@ -379,22 +395,35 @@ export function ClientAppointmentsCalendar({
 								</p>
 							</div>
 
-							{hasDaySessions ? (
-								<div className="relative w-full max-w-sm shrink-0 sm:max-w-xs">
-									<HugeiconsIcon
-										icon={SearchIcon}
-										strokeWidth={2}
-										className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
-									/>
-									<Input
-										value={search}
-										onChange={event => setSearch(event.target.value)}
-										placeholder="Search notary, document, or status…"
-										className="h-9 pl-8 text-sm"
-										aria-label="Search sessions on this day"
-									/>
-								</div>
-							) : null}
+							<div className="flex w-full items-center gap-2 sm:w-auto">
+								{hasDaySessions ? (
+									<div className="relative min-w-0 flex-1 sm:w-full sm:max-w-xs sm:shrink-0">
+										<HugeiconsIcon
+											icon={SearchIcon}
+											strokeWidth={2}
+											className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2"
+										/>
+										<Input
+											value={search}
+											onChange={event => setSearch(event.target.value)}
+											placeholder="Search notary, document, or status…"
+											className="h-9 pl-8 text-sm"
+											aria-label="Search sessions on this day"
+										/>
+									</div>
+								) : null}
+								<Button
+									type="button"
+									variant="outline"
+									size="icon-sm"
+									className="shrink-0 lg:hidden"
+									onClick={() => setCalendarDialogOpen(true)}
+									aria-label="Open calendar filter"
+									title="Open calendar filter"
+								>
+									<HugeiconsIcon icon={Calendar03FreeIcons} strokeWidth={2} className="size-4" />
+								</Button>
+							</div>
 						</div>
 					</div>
 
@@ -442,6 +471,17 @@ export function ClientAppointmentsCalendar({
 					) : null}
 				</section>
 			</div>
+
+			<Dialog open={calendarDialogOpen} onOpenChange={setCalendarDialogOpen}>
+				<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+					<DialogHeader>
+						<DialogTitle>Choose a day</DialogTitle>
+						<DialogDescription>Pick a date to filter your appointments.</DialogDescription>
+					</DialogHeader>
+					{calendarNode}
+					{calendarLegend}
+				</DialogContent>
+			</Dialog>
 		</div>
 	)
 }

@@ -8,6 +8,12 @@ import type { Appointment } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { buttonVariants } from "@/core/components/ui/button"
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipProvider,
+	TooltipTrigger,
+} from "@/core/components/ui/tooltip"
 import { cn } from "@/core/lib/utils"
 
 import type { ClientAppointmentsLayout } from "../lib/client-appointments-layout"
@@ -64,12 +70,9 @@ export function ClientAppointmentCard({
 	if (a.status === "pending") {
 		statusHint =
 			"Your notary will review your documents and send a quote. Review and pay under Book Appointment, then join here once confirmed."
-	} else if (meetingConfirmed && kycVerified) {
-		statusHint = "Join will be enabled once the notary starts this meeting."
 	}
 
-	const hasNotices =
-		Boolean(a.appliedSavedPaymentCredit) || a.status === "confirmed" || a.status === "cancelled"
+	const hasFooterNotices = Boolean(a.appliedSavedPaymentCredit) || a.status === "cancelled"
 	const showReceipt = a.status === "ended"
 
 	const statusBadge = (
@@ -85,6 +88,9 @@ export function ClientAppointmentCard({
 			>
 				{STATUS_LABELS[a.status]}
 			</Badge>
+			{a.status === "confirmed" ? (
+				<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
+			) : null}
 		</>
 	)
 
@@ -104,18 +110,34 @@ export function ClientAppointmentCard({
 						Join meeting
 					</Link>
 				) : (
-					<button
-						type="button"
-						disabled
-						aria-disabled="true"
-						title="The notary hasn't started this meeting yet"
-						className={cn(
-							buttonVariants({ size: joinButtonSize, variant: "default" }),
-							"inline-flex cursor-not-allowed opacity-50"
-						)}
-					>
-						Join meeting
-					</button>
+					<TooltipProvider delay={150}>
+						<Tooltip>
+							<TooltipTrigger
+								render={
+									<button
+										type="button"
+										aria-disabled="true"
+										className={cn(
+											buttonVariants({ size: joinButtonSize, variant: "default" }),
+											"inline-flex cursor-not-allowed opacity-50"
+										)}
+									>
+										Join meeting
+									</button>
+								}
+							/>
+							<TooltipContent
+								side="top"
+								align="end"
+								className="max-w-72 flex-col items-start text-left"
+							>
+								<p className="font-medium">Waiting for your notary to start</p>
+								<p className="text-background/80 mt-1 text-xs leading-relaxed">
+									The Join button will unlock as soon as the meeting is opened.
+								</p>
+							</TooltipContent>
+						</Tooltip>
+					</TooltipProvider>
 				)
 			) : null}
 			{showKycHint ? (
@@ -141,13 +163,10 @@ export function ClientAppointmentCard({
 		/>
 	) : null
 
-	const noticeFooter = hasNotices ? (
+	const noticeFooter = hasFooterNotices ? (
 		<div className={cn("border-t", isCalendar ? "mt-3 space-y-2 pt-3" : "mt-5 space-y-3 pt-5")}>
 			{a.appliedSavedPaymentCredit ? (
 				<AppointmentAppliedSavedPaymentNotice appointment={a} />
-			) : null}
-			{a.status === "confirmed" ? (
-				<AppointmentQuotePaymentHoldNotice appointmentId={a.id} status={a.status} />
 			) : null}
 			{a.status === "cancelled" && a.refundRequestStatus ? (
 				<AppointmentRefundStatusNotice status={a.refundRequestStatus} />

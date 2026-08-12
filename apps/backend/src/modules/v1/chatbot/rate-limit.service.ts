@@ -27,9 +27,11 @@ return 1
 `
 
 /**
- * Dedicated public-facing rate limiter for the site chatbot (burst + daily
- * tiers, keyed by client IP). Standalone sliding-window implementation —
- * intentionally not sharing code with any other feature's rate limiter.
+ * Dedicated public-facing rate limiter for the site chatbot (daily tier keyed
+ * by client IP, plus a session-keyed per-minute tier — see check() for why
+ * the IP-based burst/per-minute tiers were deliberately dropped). Standalone
+ * sliding-window implementation — intentionally not sharing code with any
+ * other feature's rate limiter.
  */
 @Injectable()
 export class ChatbotRateLimitService {
@@ -39,24 +41,39 @@ export class ChatbotRateLimitService {
 
 	constructor(private readonly redis: RedisService) {}
 
-	async check(clientIp: string): Promise<void> {
-		const tiers: Tier[] = [
+	async check(clientIp: string, sessionId?: string): Promise<void> {
+		// IP-keyed burst (8/5min) and per-minute (3/min) tiers were removed by request —
+		// the daily IP cap below already bounds total damage per IP, and those two tiers
+		// were mainly causing false positives on legitimate rapid back-and-forth chat.
+		const tiers: { key: string; tier: Tier }[] = [
 			{
-				name: "burst",
-				limit: env.CHATBOT_RATE_LIMIT_BURST_MAX,
-				windowMs: env.CHATBOT_RATE_LIMIT_BURST_WINDOW_MS,
-				message: "You're sending messages too quickly. Please wait a moment and try again.",
-			},
-			{
-				name: "daily",
-				limit: env.CHATBOT_RATE_LIMIT_DAILY_MAX,
-				windowMs: env.CHATBOT_RATE_LIMIT_DAILY_WINDOW_MS,
-				message: "You've reached today's question limit. Please try again tomorrow.",
+				key: `chatbot:daily:${clientIp}`,
+				tier: {
+					name: "daily",
+					limit: env.CHATBOT_RATE_LIMIT_DAILY_MAX,
+					windowMs: env.CHATBOT_RATE_LIMIT_DAILY_WINDOW_MS,
+					message: "You've reached today's question limit. Please try again tomorrow.",
+				},
 			},
 		]
 
-		for (const tier of tiers) {
-			await this.checkTier(`chatbot:${tier.name}:${clientIp}`, tier)
+		// Session tier is only checked when the client sends a session id — it's a UX-fairness
+		// tier (keeps one chatty visitor from exhausting a shared office IP's quota), not the
+		// primary abuse control, since a client can freely mint a new session id.
+		if (sessionId) {
+			tiers.push({
+				key: `chatbot:per-minute-session:${sessionId}`,
+				tier: {
+					name: "per-minute-session",
+					limit: env.CHATBOT_RATE_LIMIT_SESSION_PER_MINUTE_MAX,
+					windowMs: env.CHATBOT_RATE_LIMIT_SESSION_PER_MINUTE_WINDOW_MS,
+					message: "You're sending messages too quickly. Please wait a moment and try again.",
+				},
+			})
+		}
+
+		for (const { key, tier } of tiers) {
+			await this.checkTier(key, tier)
 		}
 	}
 
