@@ -7,6 +7,7 @@ const repoRoot = path.resolve(import.meta.dirname, "../../..")
 const baseUrl = `http://127.0.0.1:${port}`
 const routes = [
 	"/",
+	"/recordings",
 	"/login",
 	"/register",
 	"/dashboard",
@@ -64,7 +65,11 @@ function waitForReady(child) {
 		function onExit(code, signal) {
 			if (ready) return
 			cleanup()
-			reject(new Error(`Next dev server exited before ready: code=${code} signal=${signal}`))
+			reject(
+				new Error(
+					`Next dev server exited before ready: code=${code} signal=${signal}. Stop any running apps/web dev server before benchmarking because Next uses a single .next/dev lock.`
+				)
+			)
 		}
 
 		function onError(error) {
