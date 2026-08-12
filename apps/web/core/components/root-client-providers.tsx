@@ -13,7 +13,7 @@ export function RootClientProviders({ children }: Readonly<{ children: React.Rea
 		<AuthProvider>
 			<QueryProvider>
 				<NavigationLayoutProvider>
-					<ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+					<ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
 						<BreakpointIndicator />
 						<LegacyBrowserBanner />
 						{children}

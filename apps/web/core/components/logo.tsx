@@ -6,6 +6,7 @@ import Image from "next/image"
 import Link from "next/link"
 
 import { cn } from "@/core/lib/utils"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 	size?: "sm" | "default" | "lg"
@@ -23,11 +24,12 @@ export const LogoIcon = React.memo(({ size = "default", className, ...props }: L
 	return (
 		<div className={cn("flex items-center justify-center", className)} {...props}>
 			<Image
-				src="/LOGO.png"
-				alt="Quanby Legal Logo"
+				src="/notarioph-icon.png?v=primary-21"
+				alt={LANDING_BRAND.name}
 				width={width}
 				height={width}
 				priority
+				unoptimized
 				className="object-contain"
 			/>
 		</div>
@@ -44,7 +46,7 @@ export interface LogoProps {
 }
 
 export function Logo({
-	text = "Quanby Legal",
+	text = LANDING_BRAND.name,
 	href,
 	size = "lg",
 	showIcon = true,
@@ -53,7 +55,7 @@ export function Logo({
 	const content = (
 		<div className="flex items-center gap-2">
 			{showIcon && <LogoIcon size={size} />}
-			{text && <span className="font-semibold">{text}</span>}
+			{text ? <span className="font-semibold">{text}</span> : null}
 		</div>
 	)
 

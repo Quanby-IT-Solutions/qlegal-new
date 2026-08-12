@@ -1,0 +1,119 @@
+/**
+ * Landing-only brand palette.
+ *
+ * Light: white canvas, navy type, royal CTAs.
+ * Dark: deep midnight blue canvas (darker than brand navy), royal for CTAs/glow.
+ *
+ * Navy #021A4A · Royal #0346B4 · Red #BA1318 · Light Gray #EEF1F6 · White #FFFFFF · Dark Gray #2E2E2E
+ */
+
+.landing-brand {
+	--brand-navy: #021a4a;
+	--brand-royal: #0346b4;
+	--brand-royal-soft: #5b8dff;
+	--brand-red: #ba1318;
+	--brand-gold: #eef1f6;
+	--brand-white: #ffffff;
+	--brand-dark-gray: #2e2e2e;
+	/* Dark surfaces — midnight blue, deeper than brand navy #021A4A */
+	--brand-midnight: #010d28;
+	--brand-midnight-elevated: #061433;
+	--brand-midnight-muted: #0a1a3d;
+	/* Hero grid: white lines on midnight (mirrors light navy-on-white) */
+	--grid-line: #ffffff;
+
+	/* Dark: deep midnight canvas + royal accents; light-gray/red sparingly */
+	--background: var(--brand-midnight);
+	--foreground: #f2f4f8;
+	--primary: var(--brand-royal);
+	--primary-foreground: var(--brand-white);
+	--secondary: var(--brand-midnight-muted);
+	--secondary-foreground: var(--foreground);
+	--accent: #0f2248;
+	--accent-foreground: var(--foreground);
+	--muted: var(--brand-midnight-elevated);
+	--muted-foreground: #9aa8c0;
+	--card: var(--brand-midnight-elevated);
+	--card-foreground: var(--foreground);
+	--popover: var(--brand-midnight-elevated);
+	--popover-foreground: var(--foreground);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--input: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--ring: var(--brand-royal-soft);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-royal-soft);
+	--chart-3: var(--brand-navy);
+	--chart-4: var(--brand-gold);
+	--chart-5: var(--brand-red);
+	--sidebar: var(--brand-midnight-elevated);
+	--sidebar-foreground: var(--foreground);
+	--sidebar-primary: var(--brand-royal);
+	--sidebar-primary-foreground: var(--brand-white);
+	--sidebar-accent: #0f2248;
+	--sidebar-accent-foreground: var(--foreground);
+	--sidebar-border: color-mix(in srgb, var(--brand-royal) 22%, var(--brand-midnight-elevated));
+	--sidebar-ring: var(--brand-royal-soft);
+
+	color: var(--foreground);
+	background-color: var(--background);
+}
+
+/* Light: white canvas, navy type, royal primary; light-gray/red accents only */
+html.light .landing-brand {
+	--background: var(--brand-white);
+	--foreground: var(--brand-dark-gray);
+	--primary: var(--brand-royal);
+	--primary-foreground: var(--brand-white);
+	--secondary: #e8eef8;
+	--secondary-foreground: var(--brand-navy);
+	--accent: #eef1f6;
+	--accent-foreground: var(--brand-navy);
+	--muted: #eef1f6;
+	--muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 72%, var(--brand-white));
+	--card: var(--brand-white);
+	--card-foreground: var(--brand-dark-gray);
+	--popover: var(--brand-white);
+	--popover-foreground: var(--brand-dark-gray);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--input: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--ring: var(--brand-royal);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-navy);
+	--chart-3: var(--brand-royal-soft);
+	--chart-4: var(--brand-gold);
+	--chart-5: var(--brand-red);
+	--sidebar: var(--brand-white);
+	--sidebar-foreground: var(--brand-dark-gray);
+	--sidebar-primary: var(--brand-royal);
+	--sidebar-primary-foreground: var(--brand-white);
+	--sidebar-accent: #eef1f6;
+	--sidebar-accent-foreground: var(--brand-navy);
+	--sidebar-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--sidebar-ring: var(--brand-royal);
+	--grid-line: var(--brand-navy);
+}
+
+@keyframes partner-marquee {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-50%);
+	}
+}
+
+.landing-brand .partner-marquee-track {
+	animation: partner-marquee 32s linear infinite;
+}
+
+.landing-brand .partner-marquee-track:hover {
+	animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.landing-brand .partner-marquee-track {
+		animation: none;
+	}
+}

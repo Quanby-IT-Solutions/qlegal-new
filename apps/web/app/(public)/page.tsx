@@ -3,6 +3,10 @@ import type { Metadata } from "next"
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
+import "@/features/home/landing-brand.css"
+
 import { Availability } from "@/features/home/availability"
 import { ChatbotWidget } from "@/features/home/chatbot/components/chatbot-widget"
 // import { Contact } from "@/features/home/contact"
@@ -20,18 +24,15 @@ import { Problem } from "@/features/home/problem"
 import { TrustedBy } from "@/features/home/trusted-by"
 
 export const metadata: Metadata = {
-	// 57 chars with the "| Quanby Legal" template applied.
-	title: "24/7 Electronic Notarization Philippines",
-	// 154 chars — benefit + CTA, per the landing-page SEO target.
+	title: { absolute: "NotarioPH" },
 	description:
-		"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
+		"NotarioPH — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 	alternates: { canonical: "/" },
-	// Next shallow-merges `openGraph`, so the layout's type/siteName/locale are restated here.
 	openGraph: {
 		type: "website",
-		siteName: "Quanby Legal",
+		siteName: LANDING_BRAND.name,
 		locale: "en_PH",
-		title: "24/7 Electronic Notarization in the Philippines | Quanby Legal",
+		title: "24/7 Electronic Notarization in the Philippines | NotarioPH",
 		description:
 			"Notarize legal documents online anytime, anywhere in the Philippines. Supreme Court–aligned workflows, verified identity, and sealed records. Start free.",
 		url: "/",
@@ -45,7 +46,7 @@ export default async function Page() {
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
-		<div className="relative">
+		<div className="landing-brand relative min-h-dvh">
 			<a
 				href="#main"
 				className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"
