@@ -37,6 +37,7 @@ describe("RecordingPreviewDialog", () => {
 
 		expect(screen.getByText("Preparing playback…")).toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: "Download" })).not.toBeInTheDocument()
+		expect(resolveRecordingPlaybackUrl).toHaveBeenCalledWith("file-1")
 
 		await act(async () => {
 			playback.resolve("https://example.com/signing-session.mp4")
@@ -48,10 +49,9 @@ describe("RecordingPreviewDialog", () => {
 			"src",
 			"https://example.com/signing-session.mp4"
 		)
-		expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute(
-			"href",
-			"https://example.com/signing-session.mp4"
-		)
+		const download = screen.getByRole("link", { name: "Download" })
+		expect(download).toHaveAttribute("href", "https://example.com/signing-session.mp4")
+		expect(download).toHaveAttribute("download", "signing-session.mp4")
 	})
 
 	it("shows the playback error when URL resolution rejects", async () => {
