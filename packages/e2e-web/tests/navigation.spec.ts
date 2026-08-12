@@ -11,10 +11,6 @@ test.describe("protected route guards", () => {
 	test("redirects /dashboard to home when unauthenticated", async ({ page }) => {
 		await expectProtectedRouteRedirectsHome(page, "/dashboard")
 	})
-
-	test("redirects /examples/todos to home when unauthenticated", async ({ page }) => {
-		await expectProtectedRouteRedirectsHome(page, "/examples/todos")
-	})
 })
 
 test.describe("auth page cross-links", () => {

@@ -124,36 +124,3 @@ test.describe("authenticated client workflow entry points", () => {
 		await expect(page.getByRole("link", { name: /return to dashboard/i })).toBeVisible()
 	})
 })
-
-test.describe("authenticated session page", () => {
-	test.beforeEach(async ({ page }) => {
-		await page.goto("/session")
-	})
-
-	test("loads without redirecting to login", async ({ page }) => {
-		await expect(page).toHaveURL(/\/session/)
-	})
-
-	test("displays session information", async ({ page }) => {
-		await expect(page.getByText("Server Session")).toBeVisible()
-		await expect(page.getByText("Client Session")).toBeVisible()
-	})
-
-	test("server session is not null", async ({ page }) => {
-		// Session JSON is rendered inside a <pre> in the Server Session card.
-		await expect(page.locator("pre").first()).not.toContainText('"null"')
-	})
-
-	test("server session includes user email", async ({ page }) => {
-		const testEmail = process.env.E2E_TEST_EMAIL ?? "test@gmail.com"
-		await expect(page.locator("pre").first()).toContainText(testEmail)
-	})
-})
-
-test.describe("authenticated todos example", () => {
-	test("shows the todos API example docs page", async ({ page }) => {
-		await page.goto("/examples/todos")
-		await expect(page.getByText(/todos api example/i)).toBeVisible()
-		await expect(page.getByRole("link", { name: /go to dashboard/i })).toBeVisible()
-	})
-})

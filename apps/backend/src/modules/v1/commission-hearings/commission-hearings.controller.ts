@@ -142,17 +142,6 @@ export class CommissionHearingsController {
 		})
 	}
 
-	@Implement(v1.commissionHearing.createPayment)
-	async createPayment(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.commissionHearing.createPayment).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			return this.service.createHearingPayment(
-				resolveQlegalContext(context, session, req),
-				input.id
-			)
-		})
-	}
-
 	@Implement(v1.commissionHearing.applyPaymentWithTokens)
 	async applyPaymentWithTokens(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.commissionHearing.applyPaymentWithTokens).handler(
@@ -164,17 +153,6 @@ export class CommissionHearingsController {
 				)
 			}
 		)
-	}
-
-	@Implement(v1.commissionHearing.simulatePayment)
-	async simulatePayment(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.commissionHearing.simulatePayment).handler(async ({ input, context }) => {
-			requireAuthSession(session)
-			return this.service.simulateHearingPayment(
-				resolveQlegalContext(context, session, req),
-				input.id
-			)
-		})
 	}
 
 	@Implement(v1.commissionHearing.listChat)

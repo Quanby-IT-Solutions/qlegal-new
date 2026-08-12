@@ -96,12 +96,6 @@ export const env = createEnv({
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
-		/** HitPay (QRPH meeting payments). Sandbox: https://api.sandbox.hit-pay.com */
-		HITPAY_API_KEY: z.string().optional(),
-		HITPAY_API_URL: z.string().url().optional(),
-		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
-		HITPAY_WEBHOOK_SALT: z.string().optional(),
-
 		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
 		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
@@ -111,12 +105,16 @@ export const env = createEnv({
 		/** AltPayNet PESONET MDR flat pass-through (PHP per transaction; proposal: ₱120 @ T+3). */
 		MEETING_PESONET_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(120),
 
-		/** Meeting session payments: hitpay (sandbox dev) or tlpe (AltPayNet production). */
-		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
+		/** Meeting session payments use AltPayNet TLPE. Leftover `hitpay` values are coerced. */
+		MEETING_PAYMENT_PROVIDER: z.preprocess((value) => {
+			const raw = typeof value === "string" ? value.trim().toLowerCase() : value
+			if (raw === "hitpay" || raw === "" || raw == null) return "tlpe"
+			return raw
+		}, z.enum(["tlpe"]).default("tlpe")),
 
 		/**
 		 * When `true` and NODE_ENV is `development`, allow simulating REN in-session meeting
-		 * payments without a real HitPay or TLPE charge (local testing only).
+		 * payments without a real TLPE charge (local testing only).
 		 */
 		MEETING_PAYMENT_DEV_SKIP: z.enum(["true", "false"]).optional(),
 

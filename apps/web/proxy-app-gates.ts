@@ -42,7 +42,6 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/order-form",
 	"/oauth",
 	"/sso",
-	"/session",
 	"/onboarding",
 ]
 
