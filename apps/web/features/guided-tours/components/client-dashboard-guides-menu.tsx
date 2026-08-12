@@ -7,6 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Button } from "@/core/components/ui/button"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/core/components/ui/hover-card"
 import { StartClientDashboardTourButton } from "@/features/guided-tours/components/start-client-dashboard-tour-button"
+import { StartEnpApplyTourButton } from "@/features/guided-tours/components/start-enp-apply-tour-button"
 
 export function ClientDashboardGuidesMenu() {
 	const [open, setOpen] = useState(false)
@@ -29,6 +30,7 @@ export function ClientDashboardGuidesMenu() {
 				onClick={() => setOpen(false)}
 			>
 				<StartClientDashboardTourButton />
+				<StartEnpApplyTourButton />
 			</HoverCardContent>
 		</HoverCard>
 	)

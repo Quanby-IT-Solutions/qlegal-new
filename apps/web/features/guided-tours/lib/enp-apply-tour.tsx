@@ -35,7 +35,7 @@ export const enpApplyTour: Tour = {
 			icon: tourIcon.books,
 			title: "Certification on QLearn",
 			content:
-				"Next is certification. The Mastering Quanby Legal course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
+				"Next is certification. The Quanby Legal Enp Certification course lives on QLearn — finish every module and the Final Quiz, then sync your progress back here.",
 			selector: `#${tourAnchors.enpApplyCourseCard}`,
 			side: "top",
 		},
