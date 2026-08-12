@@ -21,6 +21,7 @@ export type AdminUsersExportMeta = {
 type ExportRow = {
 	name: string
 	email: string
+	phone: string
 	userId: string
 	createdAt: string
 	role: string
@@ -47,6 +48,7 @@ function toExportRows(users: AdminUser[]): ExportRow[] {
 	return users.map(user => ({
 		name: user.name,
 		email: user.email,
+		phone: user.phone?.trim() || "—",
 		userId: user.id,
 		createdAt: formatCreatedAt(user.createdAt),
 		role: ROLE_LABELS[user.role] ?? user.role,
@@ -97,6 +99,7 @@ export function downloadAdminUsersCsv(users: AdminUser[], meta: AdminUsersExport
 	const headers = [
 		"Name",
 		"Email",
+		"Phone",
 		"User ID",
 		"Created at",
 		"Role",
@@ -117,6 +120,7 @@ export function downloadAdminUsersCsv(users: AdminUser[], meta: AdminUsersExport
 			[
 				row.name,
 				row.email,
+				row.phone,
 				row.userId,
 				row.createdAt,
 				row.role,
@@ -164,16 +168,17 @@ export async function downloadAdminUsersPdf(
 	const headerHeight = 18
 
 	const columns: { key: keyof ExportRow; label: string; width: number }[] = [
-		{ key: "name", label: "Name", width: 90 },
-		{ key: "email", label: "Email", width: 130 },
-		{ key: "userId", label: "User ID", width: 70 },
-		{ key: "createdAt", label: "Created", width: 78 },
-		{ key: "role", label: "Role", width: 58 },
-		{ key: "account", label: "Account", width: 58 },
-		{ key: "identity", label: "Identity", width: 58 },
-		{ key: "auditAccess", label: "Audit", width: 36 },
-		{ key: "scStatus", label: "SC status", width: 70 },
-		{ key: "certificateId", label: "Certificate", width: 96 },
+		{ key: "name", label: "Name", width: 82 },
+		{ key: "email", label: "Email", width: 118 },
+		{ key: "phone", label: "Phone", width: 78 },
+		{ key: "userId", label: "User ID", width: 64 },
+		{ key: "createdAt", label: "Created", width: 72 },
+		{ key: "role", label: "Role", width: 52 },
+		{ key: "account", label: "Account", width: 54 },
+		{ key: "identity", label: "Identity", width: 54 },
+		{ key: "auditAccess", label: "Audit", width: 34 },
+		{ key: "scStatus", label: "SC status", width: 64 },
+		{ key: "certificateId", label: "Certificate", width: 86 },
 	]
 
 	const ink = rgb(0.12, 0.12, 0.14)

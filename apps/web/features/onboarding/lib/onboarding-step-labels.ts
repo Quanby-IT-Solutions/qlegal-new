@@ -47,11 +47,11 @@ export function onboardingCurrentSupportingCopy(
 	options?: { lmsIntegration?: boolean }
 ): string {
 	if (step === "professional_profile") {
-		return "Add your full name and phone number so we can reach you during ENP setup."
+		return "Add your first, middle, and last name plus phone number so we can reach you during ENP setup."
 	}
 	if (step === "certification_course") {
 		if (options?.lmsIntegration) {
-			return "Complete all modules and the Final Quiz on QLearn (Mastering Quanby Legal). When status is passed, qLegal syncs automatically."
+			return "Complete all modules and the Final Quiz on QLearn (Quanby Legal Enp Certification). When status is passed, qLegal syncs automatically."
 		}
 		return "Work through the five modules (nine lessons), then take the multiple-choice certification exam."
 	}

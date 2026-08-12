@@ -77,12 +77,21 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 }
 
 describe("DashboardHeader", () => {
-	it("places the client ENP application action before the tour action", () => {
+	it("shows only the tour action in the desktop client action group", () => {
 		render(<DashboardHeader initialProfile={profile()} />)
 
 		expect(screen.getByRole("heading", { name: "Welcome back, Maya" })).toBeInTheDocument()
 
 		const actions = screen.getByLabelText("Dashboard quick actions")
+		const buttons = within(actions).getAllByRole("button")
+
+		expect(buttons.map(button => button.textContent)).toEqual(["Take a Tour"])
+	})
+
+	it("keeps the ENP application action in the mobile client action group", () => {
+		render(<DashboardHeader initialProfile={profile()} />)
+
+		const actions = screen.getByLabelText("Dashboard mobile quick actions")
 		const buttons = within(actions).getAllByRole("button")
 
 		expect(buttons.map(button => button.textContent)).toEqual(["Apply as ENP", "Take a Tour"])

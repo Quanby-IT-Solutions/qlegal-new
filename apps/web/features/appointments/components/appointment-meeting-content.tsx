@@ -2,17 +2,19 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
+	AlertCircleFreeIcons,
 	ArrowLeft01Icon,
+	Calendar03FreeIcons,
 	CheckmarkCircle02Icon,
 	MoreHorizontalCircle01Icon,
+	RefreshIcon,
+	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
-
-import "@livekit/components-styles"
 
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -47,6 +49,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -105,16 +108,21 @@ import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
-import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
-import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
-import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
-import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
-import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
-import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
+import {
+	DynamicEnbSigningModal,
+	DynamicInviteGuestDialog,
+	DynamicMeetingPaymentPanel,
+	DynamicNotarialAttestationDialog,
+	DynamicPlotConfirmDialog,
+	DynamicSessionDocumentsPanel,
+	DynamicSessionRecordingsPanel,
+	DynamicSignConfirmDialog,
+} from "./meeting/meeting-dynamic-panels"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
@@ -123,12 +131,122 @@ import {
 import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
-import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
-import { SessionRecordingsPanel } from "./meeting/session-recordings-panel"
+import {
+	SigningScreenShareGate,
+	type SigningScreenShareGateHandle,
+} from "./meeting/signing-screen-share-gate"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+const LiveKitRoomBoundary = dynamic(
+	() => import("./meeting/livekit-room-boundary").then(mod => mod.LiveKitRoomBoundary),
+	{ ssr: false }
+)
+
+export function AppointmentMeetingConnectionIssueDialog({
+	appointmentId,
+	appointmentsHomeHref,
+	error,
+	isGuestInvite = false,
+	onRetry,
+}: {
+	appointmentId: string
+	appointmentsHomeHref: Route
+	error: string
+	isGuestInvite?: boolean
+	onRetry: () => void
+}) {
+	const lobbyHref = `/appointments/${appointmentId}/lobby` as Route
+
+	return (
+		<Dialog open>
+			<DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+				<div className="space-y-5 p-6">
+					<DialogHeader className="gap-4">
+						<div className="flex items-start gap-4">
+							<div className="bg-destructive/10 text-destructive grid size-11 shrink-0 place-items-center rounded-lg">
+								<HugeiconsIcon icon={AlertCircleFreeIcons} className="size-5" strokeWidth={2} />
+							</div>
+							<div className="min-w-0 space-y-2">
+								<DialogTitle className="text-xl leading-tight">
+									Meeting connection needs attention
+								</DialogTitle>
+								<DialogDescription className="text-sm leading-6">
+									We could not open the encrypted video room. Your appointment is still available;
+									use the lobby to recheck session readiness, identity, location, and device access.
+								</DialogDescription>
+							</div>
+						</div>
+					</DialogHeader>
+
+					<div className="border-destructive/20 bg-destructive/5 text-destructive rounded-lg border px-3 py-2 text-sm">
+						{error}
+					</div>
+
+					<div className="grid gap-3 sm:grid-cols-3">
+						<div className="rounded-lg border p-3">
+							<HugeiconsIcon icon={Video01Icon} className="text-primary size-4" strokeWidth={2} />
+							<p className="mt-2 text-sm font-medium">Video room</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-5">
+								Connection credentials or media access need another pass.
+							</p>
+						</div>
+						<div className="rounded-lg border p-3">
+							<HugeiconsIcon icon={RefreshIcon} className="text-primary size-4" strokeWidth={2} />
+							<p className="mt-2 text-sm font-medium">Retry</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-5">
+								Try again after allowing camera and microphone permissions.
+							</p>
+						</div>
+						<div className="rounded-lg border p-3">
+							<HugeiconsIcon
+								icon={Calendar03FreeIcons}
+								className="text-primary size-4"
+								strokeWidth={2}
+							/>
+							<p className="mt-2 text-sm font-medium">Lobby</p>
+							<p className="text-muted-foreground mt-1 text-xs leading-5">
+								Reopen checks before entering the meeting room.
+							</p>
+						</div>
+					</div>
+
+					{!isGuestInvite ? (
+						<details className="group bg-muted/30 rounded-lg border p-3">
+							<summary className="text-muted-foreground hover:text-foreground cursor-pointer text-xs font-medium">
+								Show technical details
+							</summary>
+							<p className="text-muted-foreground mt-3 text-xs leading-5">
+								For local development, set <span className="font-mono">LIVEKIT_URL</span>,{" "}
+								<span className="font-mono">LIVEKIT_API_KEY</span>, and{" "}
+								<span className="font-mono">LIVEKIT_API_SECRET</span> on the backend. Without
+								Hyperverge / ENP IDV gates, use{" "}
+								<span className="font-mono">SESSION_DEV_RELAX_IDENTITY=true</span> in development
+								only.
+							</p>
+						</details>
+					) : null}
+				</div>
+
+				<DialogFooter className="items-stretch sm:items-center">
+					<Link href={appointmentsHomeHref} className={buttonVariants({ variant: "ghost" })}>
+						Back to appointments
+					</Link>
+					<Button type="button" variant="outline" onClick={onRetry}>
+						Try again
+					</Button>
+					{!isGuestInvite ? (
+						<Link href={lobbyHref} className={buttonVariants()}>
+							Open session lobby
+						</Link>
+					) : null}
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
+}
 
 export function AppointmentMeetingContent({
 	appointmentId,
@@ -180,6 +298,7 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const currentUserId = session?.user?.id
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -295,8 +414,24 @@ export function AppointmentMeetingContent({
 	const recordings = (recordingsQ.data as MeetingRecording[] | undefined) ?? []
 	const documentSigning = useDocumentSigning(appointmentId)
 	const documentPlotting = useMeetingPlotting(appointmentId)
+	const signingScreenShareGateRef = React.useRef<SigningScreenShareGateHandle | null>(null)
 	const signDialogOpen = Boolean(documentSigning.signConfirmDocumentId)
 	const plotDialogOpen = Boolean(documentPlotting.plotConfirmDocumentId)
+
+	const requireSigningScreenShare = React.useCallback(
+		(
+			input: Parameters<SigningScreenShareGateHandle["requireScreenShareBeforeSigning"]>[0],
+			afterReady: () => Promise<void> | void
+		) => {
+			const gate = signingScreenShareGateRef.current
+			if (!gate) {
+				toast.error("Meeting controls are still loading. Try signing again in a moment.")
+				return
+			}
+			gate.requireScreenShareBeforeSigning(input, afterReady)
+		},
+		[]
+	)
 
 	function handleDeleteRecording(fileObjectId: string) {
 		void deleteRecording.mutateAsync({ fileObjectId }).then(
@@ -433,7 +568,14 @@ export function AppointmentMeetingContent({
 							notarizationType: apt.notarizationType,
 						})
 					) {
-						await documentSigning.handleSignClick(email, documentId, role)
+						requireSigningScreenShare(
+							{
+								targetKind: "document",
+								targetId: documentId,
+								signerRole: role,
+							},
+							() => documentSigning.handleSignClick(email, documentId, role)
+						)
 						return
 					}
 
@@ -447,7 +589,14 @@ export function AppointmentMeetingContent({
 								role,
 								acknowledged: true,
 							})
-							await documentSigning.handleSignClick(email, documentId, role)
+							requireSigningScreenShare(
+								{
+									targetKind: "document",
+									targetId: documentId,
+									signerRole: role,
+								},
+								() => documentSigning.handleSignClick(email, documentId, role)
+							)
 							return
 						} catch (e) {
 							toast.error(
@@ -464,7 +613,14 @@ export function AppointmentMeetingContent({
 				})()
 			},
 		}),
-		[appointmentId, apt, documentSigning, recordSignAttestation, renMeetingAttestationActive]
+		[
+			appointmentId,
+			apt,
+			documentSigning,
+			recordSignAttestation,
+			renMeetingAttestationActive,
+			requireSigningScreenShare,
+		]
 	)
 
 	async function recordEnpAttestationsForDocuments(): Promise<boolean> {
@@ -513,6 +669,18 @@ export function AppointmentMeetingContent({
 	}, [appointmentId, appointmentsHomeHref, aptQ, router])
 
 	React.useEffect(() => {
+		if (isGuestParticipant || !apt) return
+		if (!shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)) return
+		try {
+			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
+		} catch {
+			/* ignore quota / private mode */
+		}
+		clearJoinPayload(appointmentId)
+		router.replace(appointmentsHomeHref)
+	}, [appointmentId, appointmentsHomeHref, apt, currentUserId, isGuestParticipant, router])
+
+	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
 			if (p.appointmentId !== appointmentId) return
 			void paymentQ.refetch()
@@ -552,6 +720,45 @@ export function AppointmentMeetingContent({
 		})) as JoinTokenPayload
 		storeJoinPayload(appointmentId, join)
 		setPayload(join)
+	}
+
+	function retryMeetingConnection() {
+		clearJoinPayload(appointmentId)
+		setPayload(null)
+		setError(null)
+
+		if (isGuestInvite) {
+			guestPreparedRef.current = false
+			setGuestPrejoinReady(false)
+			setGuestGeoOk(false)
+			void prepareGuestJoin().catch(e => {
+				setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
+			})
+			return
+		}
+
+		preparedRef.current = false
+		void (async () => {
+			try {
+				if (!apt || !canAccessMeetingLobby(apt)) {
+					setError("Open the session lobby first, then try entering the meeting again.")
+					return
+				}
+				if (apt.status === "confirmed") {
+					await startSession.mutateAsync({ id: appointmentId, status: "in_session" })
+				}
+				const join = (await issueJoin.mutateAsync(appointmentId)) as JoinTokenPayload
+				storeJoinPayload(appointmentId, join)
+				setPayload(join)
+			} catch (e) {
+				setError(
+					getOrpcMutationErrorMessage(
+						e,
+						"Could not prepare the meeting connection. Open the session lobby first, then try again."
+					)
+				)
+			}
+		})()
 	}
 
 	React.useEffect(() => {
@@ -779,7 +986,14 @@ export function AppointmentMeetingContent({
 			setPendingSignAttestation(null)
 			pendingSignAttestationRef.current = null
 			setSignAttestationAcknowledged(false)
-			await documentSigning.handleSignClick(pending.email, pending.documentId, pending.role)
+			requireSigningScreenShare(
+				{
+					targetKind: "document",
+					targetId: pending.documentId,
+					signerRole: pending.role,
+				},
+				() => documentSigning.handleSignClick(pending.email, pending.documentId, pending.role)
+			)
 		} catch (e) {
 			toast.error(getOrpcMutationErrorMessage(e, "Could not record your acknowledgment."))
 		} finally {
@@ -787,7 +1001,7 @@ export function AppointmentMeetingContent({
 		}
 	}
 
-	async function onSignEnbEntry(
+	async function signEnbEntryAfterScreenShare(
 		requestId: string,
 		acknowledgment: string,
 		signatureImageData: string | undefined
@@ -810,6 +1024,22 @@ export function AppointmentMeetingContent({
 		} finally {
 			setSigningEnbRequestId(null)
 		}
+	}
+
+	function onSignEnbEntry(
+		requestId: string,
+		acknowledgment: string,
+		signatureImageData: string | undefined
+	) {
+		const pendingRequest = enbModalPending.find(request => request.id === requestId)
+		requireSigningScreenShare(
+			{
+				targetKind: "enb_entry",
+				targetId: requestId,
+				signerRole: pendingRequest?.signerRole === "witness" ? "witness" : "principal",
+			},
+			() => signEnbEntryAfterScreenShare(requestId, acknowledgment, signatureImageData)
+		)
 	}
 
 	async function onEndSessionForEnp() {
@@ -931,6 +1161,13 @@ export function AppointmentMeetingContent({
 			/>
 		)
 	}
+	if (
+		!isGuestParticipant &&
+		apt &&
+		shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)
+	) {
+		return <p className="text-muted-foreground px-4 py-8 text-sm">Redirecting…</p>
+	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (
 			<div className="space-y-4">
@@ -956,47 +1193,33 @@ export function AppointmentMeetingContent({
 		)
 	}
 	if (error || !payload?.token || !payload.livekitUrl?.trim()) {
+		const connectionError =
+			error ??
+			(isGuestInvite
+				? "Could not join the meeting. Ask the notary for a new invite link."
+				: "Missing join credentials. Open the session lobby first.")
+
 		return (
-			<div className="mx-auto max-w-xl space-y-4 px-4 py-8">
-				<p className="text-destructive text-sm">
-					{error ??
-						(isGuestInvite
-							? "Could not join the meeting. Ask the notary for a new invite link."
-							: "Missing join credentials. Open the session lobby first.")}
-				</p>
-				{!isGuestInvite ? (
-					<>
-						<p className="text-muted-foreground text-xs">
-							Tips: set <span className="font-mono">LIVEKIT_URL</span>,{" "}
-							<span className="font-mono">LIVEKIT_API_KEY</span>, and{" "}
-							<span className="font-mono">LIVEKIT_API_SECRET</span> on the backend. For local dev
-							without Hyperverge / ENP IDV gates, try{" "}
-							<span className="font-mono">SESSION_DEV_RELAX_IDENTITY=true</span> (development only).
-						</p>
-						<Link
-							href={`/appointments/${appointmentId}/lobby` as Route}
-							className={buttonVariants({ variant: "outline" })}
-						>
-							Open session lobby
-						</Link>
-					</>
-				) : (
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							guestPreparedRef.current = false
-							setGuestPrejoinReady(false)
-							setGuestGeoOk(false)
-							setError(null)
-							void prepareGuestJoin().catch(e => {
-								setError(getOrpcMutationErrorMessage(e, "Could not join the meeting."))
-							})
-						}}
-					>
-						Try again
-					</Button>
-				)}
+			<div className="bg-muted/20 flex min-h-dvh items-center justify-center px-4 py-10">
+				<div className="mx-auto max-w-md text-center">
+					<div className="border-border/70 bg-muted/30 mx-auto grid aspect-video w-full max-w-sm place-items-center rounded-lg border">
+						<div className="space-y-3">
+							<div className="bg-background mx-auto grid size-12 place-items-center rounded-lg border shadow-sm">
+								<HugeiconsIcon icon={Video01Icon} className="text-muted-foreground size-6" />
+							</div>
+							<p className="text-muted-foreground text-sm">
+								Waiting for a stable meeting connection
+							</p>
+						</div>
+					</div>
+				</div>
+				<AppointmentMeetingConnectionIssueDialog
+					appointmentId={appointmentId}
+					appointmentsHomeHref={appointmentsHomeHref}
+					error={connectionError}
+					isGuestInvite={isGuestInvite}
+					onRetry={retryMeetingConnection}
+				/>
 			</div>
 		)
 	}
@@ -1296,19 +1519,15 @@ export function AppointmentMeetingContent({
 				</div>
 
 				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
-					<LiveKitRoom
+					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
-						connect
-						audio
-						video
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
-						<ConnectionStateToast />
-						<RoomAudioRenderer />
+						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
 								enabled={!clientHasJoinedRoom}
@@ -1419,7 +1638,7 @@ export function AppointmentMeetingContent({
 										value="docs"
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
 									>
-										<SessionDocumentsPanel
+										<DynamicSessionDocumentsPanel
 											appointmentId={appointmentId}
 											isEnp={isEnp}
 											isClient={isClient}
@@ -1435,7 +1654,7 @@ export function AppointmentMeetingContent({
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 										>
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-												<MeetingPaymentPanel
+												<DynamicMeetingPaymentPanel
 													appointmentId={appointmentId}
 													isClient={isClient}
 													isEnp={isEnp}
@@ -1448,7 +1667,7 @@ export function AppointmentMeetingContent({
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 									>
 										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-											<SessionRecordingsPanel
+											<DynamicSessionRecordingsPanel
 												recordings={recordings}
 												getRecordingHref={fileObjectId =>
 													`${env.NEXT_PUBLIC_API_BASE_URL.replace(
@@ -1467,11 +1686,11 @@ export function AppointmentMeetingContent({
 								</Tabs>
 							</div>
 						</div>
-					</LiveKitRoom>
+					</LiveKitRoomBoundary>
 				</div>
 			</div>
 
-			<SignConfirmDialog
+			<DynamicSignConfirmDialog
 				open={signDialogOpen}
 				onOpenChange={open => {
 					if (!open && !documentSigning.isConfirmingSign) {
@@ -1483,7 +1702,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void documentSigning.handleConfirmSignDone()}
 			/>
 
-			<PlotConfirmDialog
+			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
 				onOpenChange={open => {
 					if (!open && !documentPlotting.isConfirmingPlot) {
@@ -1495,7 +1714,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
 			/>
 
-			<NotarialAttestationDialog
+			<DynamicNotarialAttestationDialog
 				open={enpAttestationOpen}
 				onOpenChange={open => {
 					if (!open && !isSubmittingEnpAttestation) {
@@ -1515,7 +1734,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
-			<NotarialAttestationDialog
+			<DynamicNotarialAttestationDialog
 				open={signAttestationOpen}
 				onOpenChange={open => {
 					if (!open && !isSubmittingSignAttestation) {
@@ -1550,7 +1769,7 @@ export function AppointmentMeetingContent({
 				</Dialog>
 			) : null}
 
-			<EnbSigningModal
+			<DynamicEnbSigningModal
 				open={enbModalOpen && enbModalPending.length > 0}
 				onOpenChange={setEnbModalOpen}
 				pending={enbModalPending}
@@ -1565,7 +1784,7 @@ export function AppointmentMeetingContent({
 			/>
 
 			{isEnp ? (
-				<InviteGuestDialog
+				<DynamicInviteGuestDialog
 					appointmentId={appointmentId}
 					open={inviteOpen}
 					onOpenChange={setInviteOpen}
@@ -1578,29 +1797,27 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>End session without the client?</AlertDialogTitle>
 							<AlertDialogDescription>
-								<div className="text-muted-foreground space-y-2 text-sm">
-									<p>
-										{apt?.clientName ? (
-											<>
-												<strong>{apt.clientName}</strong> has not joined this meeting yet.
-											</>
-										) : (
-											"The client has not joined this meeting yet."
-										)}
-									</p>
-									<p>
-										Ending now closes the session as completed. It does <strong>not</strong> apply
-										the client no-show fee.
-									</p>
-									<p>
-										To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s
-										next quote), wait for the grace prompt or use{" "}
-										<span className="text-foreground font-medium">Cancel appointment</span> after
-										choosing Keep waiting.
-									</p>
-								</div>
+								{apt?.clientName ? (
+									<>
+										<strong>{apt.clientName}</strong> has not joined this meeting yet.
+									</>
+								) : (
+									"The client has not joined this meeting yet."
+								)}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								Ending now closes the session as completed. It does <strong>not</strong> apply the
+								client no-show fee.
+							</div>
+							<div>
+								To cancel as a no-show (₱{CLIENT_CANCELLATION_FEE_PHP} billed on the client’s next
+								quote), wait for the grace prompt or use{" "}
+								<span className="text-foreground font-medium">Cancel appointment</span> after
+								choosing Keep waiting.
+							</div>
+						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={startSession.isPending}>Keep waiting</AlertDialogCancel>
 							<AlertDialogAction
@@ -1639,34 +1856,32 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Client still has not joined</AlertDialogTitle>
 							<AlertDialogDescription>
-								<div className="text-muted-foreground space-y-2 text-sm">
-									<p>
-										{apt?.clientName ? (
-											<>
-												<strong>{apt.clientName}</strong> did not join within the{" "}
-												{clientNoShowGraceMinutes}-minute grace period.
-											</>
-										) : (
-											<>
-												The client did not join within the {clientNoShowGraceMinutes}-minute grace
-												period.
-											</>
-										)}
-									</p>
-									<p>
-										<strong>Keep waiting</strong> leaves the meeting open and shows a{" "}
-										<span className="text-foreground font-medium">Cancel appointment</span> button
-										so you can cancel as a no-show later.
-									</p>
-									<p>
-										<strong>Cancel appointment immediately</strong> applies the no-show cancel now.
-										A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
-										(credited to your earnings when they pay). Any held online payment is credited
-										in full to their wallet.
-									</p>
-								</div>
+								{apt?.clientName ? (
+									<>
+										<strong>{apt.clientName}</strong> did not join within the{" "}
+										{clientNoShowGraceMinutes}-minute grace period.
+									</>
+								) : (
+									<>
+										The client did not join within the {clientNoShowGraceMinutes}-minute grace
+										period.
+									</>
+								)}
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						<div className="text-muted-foreground space-y-2 text-sm">
+							<div>
+								<strong>Keep waiting</strong> leaves the meeting open and shows a{" "}
+								<span className="text-foreground font-medium">Cancel appointment</span> button so
+								you can cancel as a no-show later.
+							</div>
+							<div>
+								<strong>Cancel appointment immediately</strong> applies the no-show cancel now. A ₱
+								{CLIENT_CANCELLATION_FEE_PHP} fee is added to the client’s next booking quote
+								(credited to your earnings when they pay). Any held online payment is credited in
+								full to their wallet.
+							</div>
+						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting
@@ -1692,16 +1907,14 @@ export function AppointmentMeetingContent({
 						<AlertDialogHeader>
 							<AlertDialogTitle>Cancel as client no-show?</AlertDialogTitle>
 							<AlertDialogDescription>
-								<div className="text-muted-foreground space-y-2 text-sm">
-									<p>
-										This cancels the appointment because the client never joined. A ₱
-										{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and
-										credited to your earnings when they pay. Any held online payment is returned in
-										full to their wallet.
-									</p>
-								</div>
+								This cancels the appointment because the client never joined.
 							</AlertDialogDescription>
 						</AlertDialogHeader>
+						<div className="text-muted-foreground text-sm">
+							A ₱{CLIENT_CANCELLATION_FEE_PHP} fee is added to their next booking quote and credited
+							to your earnings when they pay. Any held online payment is returned in full to their
+							wallet.
+						</div>
 						<AlertDialogFooter>
 							<AlertDialogCancel disabled={applyClientNoShow.isPending}>
 								Keep waiting

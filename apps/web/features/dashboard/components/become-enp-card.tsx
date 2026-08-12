@@ -16,19 +16,20 @@ import {
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { isProfileKycVerified, profileKycGateMessage } from "@/features/kyc/lib/profile-kyc-gate"
+import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
+import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
 import {
 	ENP_APPLY_COMING_SOON_MESSAGE,
 	ENP_APPLY_TEMPORARILY_DISABLED,
 } from "@/features/navigation/components/apply-as-enp-button"
 import { useBootstrapRoleMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
-import { profilePath } from "@/features/profile/lib/profile-routes"
 
 function useBecomeEnpAction(profile: UserProfile) {
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
 	const [err, setErr] = React.useState<string | null>(null)
+	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 
 	const inProgress = profile.hasEnpProfile && shouldRedirectToOnboarding(profile)
 
@@ -38,10 +39,7 @@ function useBecomeEnpAction(profile: UserProfile) {
 			return
 		}
 		if (!inProgress && !isProfileKycVerified(profile.identityStatus)) {
-			const message = profileKycGateMessage(profile.role, "applyEnp")
-			setErr(message)
-			toast.message("Identity verification required", { description: message })
-			router.push(profilePath(profile.role, { focus: "kyc", hashKyc: true }))
+			setKycGateOpen(true)
 			return
 		}
 		setErr(null)
@@ -61,7 +59,7 @@ function useBecomeEnpAction(profile: UserProfile) {
 			})
 	}
 
-	return { inProgress, start, err, isPending: bootstrap.isPending }
+	return { inProgress, start, err, isPending: bootstrap.isPending, kycGateOpen, setKycGateOpen }
 }
 
 /** Compact ENP CTA for the profile header card. */
@@ -72,86 +70,39 @@ export function BecomeEnpPromo({
 	profile: UserProfile
 	className?: string
 }) {
-	const { inProgress, start, err, isPending } = useBecomeEnpAction(profile)
+	const { inProgress, start, err, isPending, kycGateOpen, setKycGateOpen } =
+		useBecomeEnpAction(profile)
 
 	if (profile.role !== "client") return null
 
 	return (
-		<div
-			className={cn(
-				"border-primary/20 bg-primary/5 flex flex-col justify-center gap-3 rounded-xl border p-4",
-				className
-			)}
-		>
-			<div className="space-y-1">
-				<p className="text-sm font-semibold">
-					{ENP_APPLY_TEMPORARILY_DISABLED
-						? "Apply as ENP"
-						: inProgress
-							? "Continue ENP setup"
-							: "Apply as ENP"}
-				</p>
-				<p className="text-muted-foreground text-xs leading-relaxed">
-					{ENP_APPLY_TEMPORARILY_DISABLED
-						? ENP_APPLY_COMING_SOON_MESSAGE
-						: inProgress
-							? "Finish certification to offer electronic notarization on qLegal."
-							: "Offer notarization, manage appointments, and registry listing after certification."}
-				</p>
-			</div>
-			<div className="flex flex-col gap-2">
-				<Button
-					type="button"
-					className="min-h-10 w-full"
-					disabled={ENP_APPLY_TEMPORARILY_DISABLED || isPending}
-					onClick={start}
-				>
-					{ENP_APPLY_TEMPORARILY_DISABLED
-						? "Coming soon"
-						: isPending
-							? "Starting…"
+		<>
+			<div
+				className={cn(
+					"border-primary/20 bg-primary/5 flex flex-col justify-center gap-3 rounded-xl border p-4",
+					className
+				)}
+			>
+				<div className="space-y-1">
+					<p className="text-sm font-semibold">
+						{ENP_APPLY_TEMPORARILY_DISABLED
+							? "Apply as ENP"
 							: inProgress
-								? "Continue setup"
+								? "Continue ENP setup"
 								: "Apply as ENP"}
-				</Button>
-				{!ENP_APPLY_TEMPORARILY_DISABLED && inProgress ? (
-					<CancelEnpOnboardingButton variant="outline" className="min-h-10 w-full" />
-				) : null}
-			</div>
-			{err ? <p className="text-destructive text-xs">{err}</p> : null}
-		</div>
-	)
-}
-
-export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
-	const { inProgress, start, err, isPending } = useBecomeEnpAction(profile)
-
-	if (profile.role !== "client") return null
-
-	return (
-		<Card className="border-primary/25 bg-primary/5 border shadow-sm">
-			<CardHeader>
-				<CardTitle className="text-base">
-					{ENP_APPLY_TEMPORARILY_DISABLED
-						? "Apply as ENP"
-						: inProgress
-							? "Continue ENP setup"
-							: "Apply as ENP"}
-				</CardTitle>
-				<CardDescription className="text-muted-foreground leading-relaxed">
-					{ENP_APPLY_TEMPORARILY_DISABLED
-						? ENP_APPLY_COMING_SOON_MESSAGE
-						: inProgress
-							? "Finish practice details, certification course, and exam to perform electronic notarization on qLegal. Identity verification is available anytime from Profile."
-							: "Offer electronic notarization, manage appointments, QuickSign, and registry listing after certification."}
-				</CardDescription>
-			</CardHeader>
-			<CardContent className="space-y-3">
-				<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+					</p>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						{ENP_APPLY_TEMPORARILY_DISABLED
+							? ENP_APPLY_COMING_SOON_MESSAGE
+							: inProgress
+								? "Finish certification to offer electronic notarization on qLegal."
+								: "Offer notarization, manage appointments, and registry listing after certification."}
+					</p>
+				</div>
+				<div className="flex flex-col gap-2">
 					<Button
 						type="button"
-						size="lg"
-						className="min-h-11"
+						className="min-h-10 w-full"
 						disabled={ENP_APPLY_TEMPORARILY_DISABLED || isPending}
 						onClick={start}
 					>
@@ -164,11 +115,76 @@ export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
 									: "Apply as ENP"}
 					</Button>
 					{!ENP_APPLY_TEMPORARILY_DISABLED && inProgress ? (
-						<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />
+						<CancelEnpOnboardingButton variant="outline" className="min-h-10 w-full" />
 					) : null}
 				</div>
-				{err ? <p className="text-destructive text-sm">{err}</p> : null}
-			</CardContent>
-		</Card>
+				{err ? <p className="text-destructive text-xs">{err}</p> : null}
+			</div>
+			<ProfileKycRequiredDialog
+				open={kycGateOpen}
+				onOpenChange={setKycGateOpen}
+				profile={profile}
+				context="applyEnp"
+			/>
+		</>
+	)
+}
+
+export function BecomeEnpCard({ profile }: { profile: UserProfile }) {
+	const { inProgress, start, err, isPending, kycGateOpen, setKycGateOpen } =
+		useBecomeEnpAction(profile)
+
+	if (profile.role !== "client") return null
+
+	return (
+		<>
+			<Card className="border-primary/25 bg-primary/5 border shadow-sm">
+				<CardHeader>
+					<CardTitle className="text-base">
+						{ENP_APPLY_TEMPORARILY_DISABLED
+							? "Apply as ENP"
+							: inProgress
+								? "Continue ENP setup"
+								: "Apply as ENP"}
+					</CardTitle>
+					<CardDescription className="text-muted-foreground leading-relaxed">
+						{ENP_APPLY_TEMPORARILY_DISABLED
+							? ENP_APPLY_COMING_SOON_MESSAGE
+							: inProgress
+								? "Finish practice details, certification course, and exam to perform electronic notarization on qLegal. Identity verification is available anytime from Profile."
+								: "Offer electronic notarization, manage appointments, QuickSign, and registry listing after certification."}
+					</CardDescription>
+				</CardHeader>
+				<CardContent className="space-y-3">
+					<div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+						<Button
+							type="button"
+							size="lg"
+							className="min-h-11"
+							disabled={ENP_APPLY_TEMPORARILY_DISABLED || isPending}
+							onClick={start}
+						>
+							{ENP_APPLY_TEMPORARILY_DISABLED
+								? "Coming soon"
+								: isPending
+									? "Starting…"
+									: inProgress
+										? "Continue setup"
+										: "Apply as ENP"}
+						</Button>
+						{!ENP_APPLY_TEMPORARILY_DISABLED && inProgress ? (
+							<CancelEnpOnboardingButton variant="outline" size="lg" className="min-h-11" />
+						) : null}
+					</div>
+					{err ? <p className="text-destructive text-sm">{err}</p> : null}
+				</CardContent>
+			</Card>
+			<ProfileKycRequiredDialog
+				open={kycGateOpen}
+				onOpenChange={setKycGateOpen}
+				profile={profile}
+				context="applyEnp"
+			/>
+		</>
 	)
 }

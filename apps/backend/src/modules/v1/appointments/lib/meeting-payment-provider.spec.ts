@@ -25,38 +25,18 @@ jest.mock("@/config/env.config", () => ({
 	},
 }))
 
-const hitpayConfigured = jest.fn()
 const tlpeConfigured = jest.fn()
-
-jest.mock("@/services/hitpay/hitpay.client", () => ({
-	hitpayConfigured: () => hitpayConfigured(),
-}))
 
 jest.mock("@/services/tlpe/tlpe.client", () => ({
 	tlpeConfigured: () => tlpeConfigured(),
 }))
 
 describe("getMeetingPaymentProvider", () => {
-	beforeEach(() => {
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "tlpe"
-	})
-
-	it("returns hitpay when configured", () => {
+	it("always uses TLPE", () => {
+		expect(getMeetingPaymentProvider()).toBe("tlpe")
 		mutableEnv.MEETING_PAYMENT_PROVIDER = "hitpay"
-		expect(getMeetingPaymentProvider()).toBe("hitpay")
-	})
-
-	it("is case-insensitive for hitpay", () => {
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "  HitPay  "
-		expect(getMeetingPaymentProvider()).toBe("hitpay")
-	})
-
-	it("defaults to tlpe for other values and undefined", () => {
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "visa_src"
 		expect(getMeetingPaymentProvider()).toBe("tlpe")
 		mutableEnv.MEETING_PAYMENT_PROVIDER = undefined
-		expect(getMeetingPaymentProvider()).toBe("tlpe")
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "anything"
 		expect(getMeetingPaymentProvider()).toBe("tlpe")
 	})
 })
@@ -64,14 +44,11 @@ describe("getMeetingPaymentProvider", () => {
 describe("isMeetingPaymentProviderConfigured", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
-		hitpayConfigured.mockReturnValue(true)
 		tlpeConfigured.mockReturnValue(true)
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "tlpe"
 	})
 
-	it("checks hitpay when provider is hitpay", () => {
-		expect(isMeetingPaymentProviderConfigured("hitpay")).toBe(true)
-		expect(hitpayConfigured).toHaveBeenCalled()
+	it("never treats leftover HitPay as configured", () => {
+		expect(isMeetingPaymentProviderConfigured("hitpay")).toBe(false)
 		expect(tlpeConfigured).not.toHaveBeenCalled()
 	})
 
@@ -79,13 +56,6 @@ describe("isMeetingPaymentProviderConfigured", () => {
 		expect(isMeetingPaymentProviderConfigured("tlpe")).toBe(true)
 		expect(isMeetingPaymentProviderConfigured("visa_src")).toBe(true)
 		expect(tlpeConfigured).toHaveBeenCalledTimes(2)
-		expect(hitpayConfigured).not.toHaveBeenCalled()
-	})
-
-	it("uses getMeetingPaymentProvider when provider omitted", () => {
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "hitpay"
-		hitpayConfigured.mockReturnValue(false)
-		expect(isMeetingPaymentProviderConfigured()).toBe(false)
 	})
 })
 
@@ -147,25 +117,18 @@ describe("renMeetingSessionDevSimulateEnabled", () => {
 })
 
 describe("assertActiveMeetingPaymentProviderConfigured", () => {
-	const services = {
-		hitpay: {} as never,
-		tlpe: {} as never,
-	}
-
 	beforeEach(() => {
 		jest.clearAllMocks()
-		mutableEnv.MEETING_PAYMENT_PROVIDER = "tlpe"
 		tlpeConfigured.mockReturnValue(true)
-		hitpayConfigured.mockReturnValue(true)
 	})
 
-	it("returns the active provider when configured", () => {
-		expect(assertActiveMeetingPaymentProviderConfigured(services)).toBe("tlpe")
+	it("returns tlpe when configured", () => {
+		expect(assertActiveMeetingPaymentProviderConfigured()).toBe("tlpe")
 	})
 
-	it("throws when the active provider is not configured", () => {
+	it("throws when TLPE is not configured", () => {
 		tlpeConfigured.mockReturnValue(false)
-		expect(() => assertActiveMeetingPaymentProviderConfigured(services)).toThrow(
+		expect(() => assertActiveMeetingPaymentProviderConfigured()).toThrow(
 			/AltPayNet TLPE is not configured on this server \(MEETING_PAYMENT_PROVIDER=tlpe\)/
 		)
 	})

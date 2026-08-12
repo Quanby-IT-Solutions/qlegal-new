@@ -4,9 +4,18 @@ import { z } from "zod"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
+	AdminApproveChatbotDocumentUploadSchema,
+	AdminApproveChatbotOcrUploadSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
+	AdminChatbotConversationIdSchema,
+	AdminChatbotDocumentExtractSchema,
+	AdminChatbotDocumentUploadIdSchema,
+	AdminChatbotKnowledgeItemIdSchema,
+	AdminChatbotOcrExtractSchema,
+	AdminChatbotOcrUploadIdSchema,
+	AdminCreateChatbotKnowledgeItemSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -28,6 +37,12 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminListChatbotConversationsInputSchema,
+	AdminListChatbotConversationsResultSchema,
+	AdminListChatbotKnowledgeInputSchema,
+	AdminListChatbotKnowledgeResultSchema,
+	AdminListPartnerOrdersInputSchema,
+	AdminListPartnerOrdersResultSchema,
 	AdminListRefundRequestsSchema,
 	AdminListSalesLeadsInputSchema,
 	AdminListSalesLeadsResultSchema,
@@ -36,6 +51,8 @@ import {
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
 	AdminMarkPaymentPaidSchema,
+	AdminPartnerOrderIdSchema,
+	AdminPartnerOrderSchema,
 	AdminRefundExecutionResultSchema,
 	AdminRefundPaymentSchema,
 	AdminRefundRequestIdSchema,
@@ -45,17 +62,24 @@ import {
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
+	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
 	AdminTicketIdSchema,
 	AdminTicketSchema,
+	AdminUpdateChatbotKnowledgeItemSchema,
+	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
 	AdminUpdateUserRoleSchema,
 	AdminUserIdParamSchema,
 	AdminUserSchema,
+	ChatbotConversationDetailSchema,
+	ChatbotDocumentUploadSchema,
+	ChatbotKnowledgeItemSchema,
+	ChatbotOcrUploadSchema,
 } from "./admin.schema.js"
 
 export const adminContract = {
@@ -136,6 +160,36 @@ export const adminContract = {
 		})
 		.input(AdminUpdateSalesLeadStatusSchema)
 		.output(AdminSalesLeadSchema),
+
+	listPartnerOrders: oc
+		.route({
+			method: "GET",
+			path: "/admin/partner-orders",
+			summary: "List partner order form submissions (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListPartnerOrdersInputSchema)
+		.output(AdminListPartnerOrdersResultSchema),
+
+	getPartnerOrder: oc
+		.route({
+			method: "GET",
+			path: "/admin/partner-orders/{id}",
+			summary: "Get partner order form submission detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminPartnerOrderIdSchema)
+		.output(AdminPartnerOrderSchema),
+
+	updatePartnerOrderStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/partner-orders/status",
+			summary: "Update partner order status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdatePartnerOrderStatusSchema)
+		.output(AdminPartnerOrderSchema),
 
 	updateUserRole: oc
 		.route({
@@ -499,4 +553,153 @@ export const adminContract = {
 		})
 		.input(AdminCancellationAnalyticsInputSchema)
 		.output(AdminCancellationAnalyticsSchema),
+
+	listChatbotKnowledge: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/knowledge",
+			summary: "List chatbot knowledge base items",
+			tags: ["Admin"],
+		})
+		.input(AdminListChatbotKnowledgeInputSchema)
+		.output(AdminListChatbotKnowledgeResultSchema),
+
+	createChatbotKnowledgeItem: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/knowledge",
+			summary: "Create a chatbot knowledge base item",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateChatbotKnowledgeItemSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	updateChatbotKnowledgeItem: oc
+		.route({
+			method: "PUT",
+			path: "/admin/chatbot/knowledge",
+			summary: "Update a chatbot knowledge base item",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateChatbotKnowledgeItemSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	deleteChatbotKnowledgeItem: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/knowledge/delete",
+			summary: "Delete a chatbot knowledge base item",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotKnowledgeItemIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	setChatbotKnowledgeItemFeatured: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/knowledge/featured",
+			summary: "Feature/unfeature a quick-answer item as a chatbot widget greeting chip",
+			tags: ["Admin"],
+		})
+		.input(AdminSetChatbotKnowledgeItemFeaturedSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	listChatbotConversations: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/conversations",
+			summary: "List chatbot conversations",
+			tags: ["Admin"],
+		})
+		.input(AdminListChatbotConversationsInputSchema)
+		.output(AdminListChatbotConversationsResultSchema),
+
+	getChatbotConversation: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/conversations/{id}",
+			summary: "Get a chatbot conversation transcript",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotConversationIdSchema)
+		.output(ChatbotConversationDetailSchema),
+
+	extractChatbotOcrText: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/ocr/extract",
+			summary: "Run OCR on an uploaded image and queue it for review",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotOcrExtractSchema)
+		.output(ChatbotOcrUploadSchema),
+
+	listPendingChatbotOcrUploads: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/ocr/pending",
+			summary: "List OCR uploads awaiting review",
+			tags: ["Admin"],
+		})
+		.output(z.array(ChatbotOcrUploadSchema)),
+
+	approveChatbotOcrUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/ocr/approve",
+			summary: "Approve an OCR upload into the knowledge base",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveChatbotOcrUploadSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	discardChatbotOcrUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/ocr/discard",
+			summary: "Discard an OCR upload",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotOcrUploadIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	extractChatbotDocumentText: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/documents/extract",
+			summary:
+				"Extract text from an uploaded DOCX/Markdown/plain-text file and queue it for review",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotDocumentExtractSchema)
+		.output(ChatbotDocumentUploadSchema),
+
+	listPendingChatbotDocumentUploads: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/documents/pending",
+			summary: "List document uploads awaiting review",
+			tags: ["Admin"],
+		})
+		.output(z.array(ChatbotDocumentUploadSchema)),
+
+	approveChatbotDocumentUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/documents/approve",
+			summary: "Approve a document upload into the knowledge base",
+			tags: ["Admin"],
+		})
+		.input(AdminApproveChatbotDocumentUploadSchema)
+		.output(ChatbotKnowledgeItemSchema),
+
+	discardChatbotDocumentUpload: oc
+		.route({
+			method: "POST",
+			path: "/admin/chatbot/documents/discard",
+			summary: "Discard a document upload",
+			tags: ["Admin"],
+		})
+		.input(AdminChatbotDocumentUploadIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
 }

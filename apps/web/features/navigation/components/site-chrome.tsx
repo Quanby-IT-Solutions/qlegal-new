@@ -3,7 +3,6 @@
 import { usePathname } from "next/navigation"
 
 import { EnpCommissionExpiryNotice } from "@/features/dashboard/components/enp-commission-expiry-notice"
-import { GovernmentIdExpiryNotice } from "@/features/dashboard/components/government-id-expiry-notice"
 import {
 	HeaderExpiryWarningsProvider,
 	HeaderExpiryWarningStrip,
@@ -14,6 +13,9 @@ import { isMeetingSessionPath } from "@/features/navigation/lib/navigation-layou
 /**
  * Client shell for authenticated site routes. Keeps query-dependent notices
  * inside a stable client boundary below QueryClientProvider.
+ *
+ * Government ID / KYC expiry uses the header strip only — no auto-open modal on
+ * refresh. Gated actions (e.g. Apply as ENP) prompt verification when attempted.
  */
 export function SiteChrome({ children }: { children: React.ReactNode }) {
 	const pathname = usePathname()
@@ -24,7 +26,6 @@ export function SiteChrome({ children }: { children: React.ReactNode }) {
 	return (
 		<HeaderExpiryWarningsProvider>
 			{showTopStrip ? <HeaderExpiryWarningStrip /> : null}
-			{!hideNotices ? <GovernmentIdExpiryNotice hideInlineBanner /> : null}
 			{!hideNotices ? <EnpCommissionExpiryNotice hideInlineBanner /> : null}
 			{children}
 		</HeaderExpiryWarningsProvider>

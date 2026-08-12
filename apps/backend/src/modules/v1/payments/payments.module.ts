@@ -1,14 +1,11 @@
 import { forwardRef, Module } from "@nestjs/common"
 
-import { HitpayModule } from "@/services/hitpay/hitpay.module"
 import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
 import { EventsModule } from "../events/events.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
-import { PaymentHitpayWebhookController } from "./payment-hitpay-webhook.controller"
-import { PaymentHitpayWebhookService } from "./payment-hitpay-webhook.service"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
 import { PaymentIntentSettlementCron } from "./payment-intent-settlement.cron"
 import { PaymentRefundSyncCron } from "./payment-refund-sync.cron"
@@ -22,24 +19,17 @@ import { PaymentsService } from "./payments.service"
 
 @Module({
 	imports: [
-		HitpayModule,
 		TlpeModule,
 		VisaSrcModule,
 		EventsModule,
 		forwardRef(() => WalletModule),
 		forwardRef(() => TokensModule),
 	],
-	controllers: [
-		PaymentsController,
-		PaymentWebhookController,
-		PaymentHitpayWebhookController,
-		PaymentTlpeWebhookController,
-	],
+	controllers: [PaymentsController, PaymentWebhookController, PaymentTlpeWebhookController],
 	providers: [
 		PaymentsService,
 		PaymentRefundService,
 		PaymentWebhookService,
-		PaymentHitpayWebhookService,
 		PaymentTlpeWebhookService,
 		PaymentIntentReaperCron,
 		PaymentIntentSettlementCron,

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
@@ -9,7 +10,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
-import { AuthDevAccessCollapsible } from "@/features/auth/components/auth-dev-access-collapsible"
 import { AuthSignInCard } from "@/features/auth/components/auth-sign-in-card"
 import { getOAuthCallbackUrl, getOAuthErrorUrl } from "@/features/auth/lib/oauth-urls"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
@@ -17,6 +17,14 @@ import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth
 import { env } from "@/env"
 
 const AUTH_HOME_HREF = "/" as Route
+
+const AuthDevAccessCollapsible = dynamic(
+	() =>
+		import("@/features/auth/components/auth-dev-access-collapsible").then(
+			mod => mod.AuthDevAccessCollapsible
+		),
+	{ ssr: false }
+)
 
 interface SSOErrorDetails {
 	message: string

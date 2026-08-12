@@ -1,28 +1,24 @@
-import { hitpayConfigured } from "@/services/hitpay/hitpay.client"
-import type { HitpayService } from "@/services/hitpay/hitpay.service"
 import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
-import type { TlpeService } from "@/services/tlpe/tlpe.service"
 import { env } from "@/config/env.config"
 
 import { renMeetingSessionDevSimulateAllowed } from "./booking-quote-payment"
 
 export type MeetingPaymentProviderName = "hitpay" | "tlpe" | "visa_src"
 
-export function getMeetingPaymentProvider(): MeetingPaymentProviderName {
-	const raw = env.MEETING_PAYMENT_PROVIDER?.trim().toLowerCase()
-	if (raw === "hitpay") return "hitpay"
+export function getMeetingPaymentProvider(): "tlpe" {
 	return "tlpe"
 }
 
 export function isMeetingPaymentProviderConfigured(
 	provider: MeetingPaymentProviderName = getMeetingPaymentProvider()
 ): boolean {
-	return provider === "hitpay" ? hitpayConfigured() : tlpeConfigured()
+	if (provider === "hitpay") return false
+	return tlpeConfigured()
 }
 
 export function meetingPaymentProviderLabel(provider: MeetingPaymentProviderName): string {
-	if (provider === "hitpay") return "HitPay"
 	if (provider === "visa_src") return "Visa Click to Pay"
+	if (provider === "hitpay") return "HitPay"
 	return "AltPayNet TLPE"
 }
 
@@ -40,14 +36,7 @@ export function renMeetingSessionDevSimulateEnabled(
 	return renMeetingSessionDevSimulateAllowed(sessionMode) && meetingPaymentDevSkipConfigured()
 }
 
-export interface MeetingProviderServices {
-	hitpay: HitpayService
-	tlpe: TlpeService
-}
-
-export function assertActiveMeetingPaymentProviderConfigured(
-	services: MeetingProviderServices
-): MeetingPaymentProviderName {
+export function assertActiveMeetingPaymentProviderConfigured(): "tlpe" {
 	const provider = getMeetingPaymentProvider()
 	if (!isMeetingPaymentProviderConfigured(provider)) {
 		throw new Error(

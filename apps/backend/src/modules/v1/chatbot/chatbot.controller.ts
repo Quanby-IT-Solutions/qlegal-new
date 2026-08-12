@@ -20,4 +20,12 @@ export class ChatbotController {
 			this.service.chat(getClientIp(req), input)
 		)
 	}
+
+	@Implement(v1.chatbot.featuredQuestions)
+	@AllowAnonymous()
+	async featuredQuestions() {
+		return implement(v1.chatbot.featuredQuestions).handler(() =>
+			this.service.getFeaturedQuestions()
+		)
+	}
 }
