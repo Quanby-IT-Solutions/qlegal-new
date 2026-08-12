@@ -16,6 +16,7 @@
 		"prebuild": "pnpm sync:pdf-worker",
 		"start": "next start -p 3001",
 		"sync:pdf-worker": "node -e \"const fs=require('fs');const path=require('path');fs.copyFileSync(require.resolve('pdfjs-dist/build/pdf.worker.min.mjs'),path.join('public','pdf.worker.min.mjs'));console.log('Synced pdf.worker.min.mjs')\"",
+		"report:heavy-imports": "node scripts/report-heavy-imports.mjs",
 		"test": "vitest run",
 		"test:cov": "vitest run --coverage",
 		"test:watch": "vitest",
