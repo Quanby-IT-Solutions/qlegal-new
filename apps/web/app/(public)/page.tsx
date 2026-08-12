@@ -5,7 +5,7 @@ import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 import { LandingDeferredSections } from "@/features/home/components/landing-deferred-sections"
-// import { Contact } from "@/features/home/contact"
+import { FAQ } from "@/features/home/faq"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
 
@@ -54,7 +54,7 @@ export default async function Page() {
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
 				/>
-				<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} />
+				<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
 			</main>
 			<ChatbotWidgetLoader />
 		</div>

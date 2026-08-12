@@ -23,7 +23,6 @@ vi.mock("@/features/home/availability", () => ({
 	Availability: () => <section data-testid="availability" />,
 }))
 vi.mock("@/features/home/cta", () => ({ CTA: () => <section data-testid="cta" /> }))
-vi.mock("@/features/home/faq", () => ({ FAQ: () => <section data-testid="faq" /> }))
 vi.mock("@/features/home/final-cta", () => ({
 	FinalCTA: ({ homeHref }: { homeHref: string }) => (
 		<section data-testid="final-cta">Final {homeHref}</section>
@@ -32,8 +31,28 @@ vi.mock("@/features/home/final-cta", () => ({
 vi.mock("@/features/home/footer", () => ({ Footer: () => <footer data-testid="footer" /> }))
 
 describe("LandingDeferredSections", () => {
+	it("renders landing hash targets before deferred section modules load", () => {
+		render(
+			<LandingDeferredSections
+				isLoggedIn={false}
+				homeHref="/admin"
+				faq={<section id="faqs" data-testid="faq" />}
+			/>
+		)
+
+		for (const id of ["how-it-works", "solutions", "get-started", "faqs", "demo", "contact"]) {
+			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
+		}
+	})
+
 	it("renders below-hero sections in the landing order and passes through props", async () => {
-		render(<LandingDeferredSections isLoggedIn homeHref="/dashboard" />)
+		render(
+			<LandingDeferredSections
+				isLoggedIn
+				homeHref="/dashboard"
+				faq={<section id="faqs" data-testid="faq" />}
+			/>
+		)
 
 		const ids = [
 			"ens",

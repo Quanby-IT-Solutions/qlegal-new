@@ -1,11 +1,12 @@
 "use client"
 
 import dynamic from "next/dynamic"
+import type { ReactNode } from "react"
 
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
-const SectionFallback = ({ className = "min-h-64" }: { className?: string }) => (
-	<div className={className} aria-hidden />
+const SectionFallback = ({ className = "min-h-64", id }: { className?: string; id?: string }) => (
+	<div id={id} className={className} aria-hidden />
 )
 
 const EnsCommissionAnnouncement = dynamic(
@@ -27,19 +28,21 @@ const HowItWorks = dynamic(
 	() => import("@/features/home/how-it-works").then(mod => mod.HowItWorks),
 	{
 		ssr: false,
-		loading: () => <SectionFallback className="min-h-[760px]" />,
+		loading: () => <SectionFallback id="how-it-works" className="min-h-[760px]" />,
 	}
 )
 const DeferredDemoVideo = dynamic(
 	() => import("@/features/home/components/deferred-demo-video").then(mod => mod.DeferredDemoVideo),
 	{
 		ssr: false,
-		loading: () => <SectionFallback className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]" />,
+		loading: () => (
+			<SectionFallback id="demo" className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]" />
+		),
 	}
 )
 const Features = dynamic(() => import("@/features/home/features").then(mod => mod.Features), {
 	ssr: false,
-	loading: () => <SectionFallback className="min-h-[760px]" />,
+	loading: () => <SectionFallback id="solutions" className="min-h-[760px]" />,
 })
 const Availability = dynamic(
 	() => import("@/features/home/availability").then(mod => mod.Availability),
@@ -50,11 +53,7 @@ const Availability = dynamic(
 )
 const CTA = dynamic(() => import("@/features/home/cta").then(mod => mod.CTA), {
 	ssr: false,
-	loading: () => <SectionFallback className="min-h-[520px]" />,
-})
-const FAQ = dynamic(() => import("@/features/home/faq").then(mod => mod.FAQ), {
-	ssr: false,
-	loading: () => <SectionFallback className="min-h-[760px]" />,
+	loading: () => <SectionFallback id="get-started" className="min-h-[520px]" />,
 })
 const FinalCTA = dynamic(() => import("@/features/home/final-cta").then(mod => mod.FinalCTA), {
 	ssr: false,
@@ -62,15 +61,17 @@ const FinalCTA = dynamic(() => import("@/features/home/final-cta").then(mod => m
 })
 const Footer = dynamic(() => import("@/features/home/footer").then(mod => mod.Footer), {
 	ssr: false,
-	loading: () => <SectionFallback className="min-h-[520px]" />,
+	loading: () => <SectionFallback id="contact" className="min-h-[520px]" />,
 })
 
 export function LandingDeferredSections({
 	isLoggedIn,
 	homeHref,
+	faq,
 }: {
 	isLoggedIn: boolean
 	homeHref: LandingHomeHref
+	faq: ReactNode
 }) {
 	return (
 		<>
@@ -82,7 +83,7 @@ export function LandingDeferredSections({
 			<Features />
 			<Availability />
 			<CTA />
-			<FAQ />
+			{faq}
 			<FinalCTA isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<Footer />
 		</>
