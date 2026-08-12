@@ -1,0 +1,1 @@
+ALTER TABLE "chatbot_knowledge_items" ADD COLUMN IF NOT EXISTS "is_featured" boolean DEFAULT false NOT NULL;

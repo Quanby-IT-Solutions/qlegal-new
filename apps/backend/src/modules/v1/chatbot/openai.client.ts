@@ -50,4 +50,32 @@ export class ChatbotOpenAiClient {
 		}
 		return content
 	}
+
+	async extractTextFromImage(imageBase64: string, mimeType: string): Promise<string> {
+		if (!this.client) {
+			throw new Error("Chatbot OpenAI client is not configured")
+		}
+		const completion = await this.client.chat.completions.create({
+			model: env.CHATBOT_OPENAI_MODEL,
+			max_tokens: 1500,
+			temperature: 0,
+			messages: [
+				{
+					role: "user",
+					content: [
+						{
+							type: "text",
+							text: "Extract all readable text from this image, verbatim. Return only the extracted text, no commentary.",
+						},
+						{ type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
+					],
+				},
+			],
+		})
+		const content = completion.choices[0]?.message?.content
+		if (!content) {
+			throw new Error("OpenAI returned no extraction content")
+		}
+		return content
+	}
 }

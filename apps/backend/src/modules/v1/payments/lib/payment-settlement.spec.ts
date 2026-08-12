@@ -155,7 +155,7 @@ describe("payment-settlement", () => {
 			expect(capture.settlementDueAt).not.toBeNull()
 		})
 
-		it("HitPay webhook capture marks pending settlement with due date", () => {
+		it("historical HitPay captures still mark pending settlement with due date", () => {
 			const capture = buildPaymentCaptureUpdate({ provider: "hitpay", now: paidAt })
 			expect(capture.settlementStatus).toBe("pending")
 			expect(capture.settlementDueAt?.toISOString().slice(0, 10)).toBe("2026-06-04")

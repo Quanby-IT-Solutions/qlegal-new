@@ -153,15 +153,15 @@ function CertificationCourseScreen() {
 			currentIndex={1}
 			stepCountLabel="Step 2 of 3"
 			headline="Certification course"
-			supporting="Finish the Mastering Quanby Legal course and Final Quiz on QLearn, then sync your progress to get certified."
+			supporting="Finish the Quanby Legal Enp Certification course and Final Quiz on QLearn, then sync your progress to get certified."
 		>
 			<Card id={tourAnchors.enpApplyCourseCard} className="border-border/80 w-full shadow-md">
 				<CardHeader className="space-y-1">
 					<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 					<CardDescription>
-						Click below to open <strong>Mastering Quanby Legal</strong> on QLearn in a new tab. Work
-						through every module, then complete the <strong>Final Quiz</strong> at the bottom of the
-						course. When you&apos;re done, return here and sync progress.
+						Click below to open <strong>Quanby Legal Enp Certification</strong> on QLearn in a new
+						tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
+						bottom of the course. When you&apos;re done, return here and sync progress.
 						<br />
 						<br />
 						Open the course on{" "}
