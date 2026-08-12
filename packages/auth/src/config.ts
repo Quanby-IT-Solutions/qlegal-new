@@ -171,26 +171,37 @@ interface ResolveOAuthCookieCleanupTargetsInput {
 interface AssertProductionOAuthConfigInput {
 	nodeEnv: string | undefined
 	betterAuthUrl: string | undefined
-	googleOAuthEnabled: boolean
 }
 
+/**
+ * Production must always have an https BETTER_AUTH_URL (AUTH-05 / ATH-5).
+ * Independent of Google OAuth — email/password-only deploys must not skip this.
+ */
 export function assertProductionOAuthConfig({
 	nodeEnv,
 	betterAuthUrl,
-	googleOAuthEnabled,
 }: AssertProductionOAuthConfigInput): void {
-	if (nodeEnv !== "production" || !googleOAuthEnabled) return
+	if (nodeEnv !== "production") return
 
 	const trimmedUrl = betterAuthUrl?.trim()
 	if (!trimmedUrl) {
 		throw new Error(
-			"BETTER_AUTH_URL is required in production when Google OAuth is enabled. Set it to the browser-visible auth origin, for example https://stg-qlegal.quanbyai.com."
+			"BETTER_AUTH_URL is required in production. Set it to the browser-visible https auth origin, for example https://stg-qlegal.quanbyai.com."
 		)
 	}
 
 	if (!trimmedUrl.startsWith("https://")) {
-		throw new Error("BETTER_AUTH_URL must use https:// in production when Google OAuth is enabled.")
+		throw new Error("BETTER_AUTH_URL must use https:// in production.")
 	}
+}
+
+/** Session cookies must be Secure in production even if baseURL is unset (AUTH-05 / ATH-5). */
+export function resolveUseSecureCookies(opts: {
+	nodeEnv: string | undefined
+	baseURL: string | undefined
+}): boolean {
+	const isProduction = opts.nodeEnv === "production"
+	return isProduction || (opts.baseURL?.startsWith("https://") ?? false)
 }
 
 function isLocalhostOrIp(hostname: string): boolean {
@@ -365,11 +376,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 	assertProductionOAuthConfig({
 		nodeEnv: process.env.NODE_ENV,
 		betterAuthUrl: authEnv.BETTER_AUTH_URL,
-		googleOAuthEnabled: Boolean(googleOAuthCredentials),
 	})
 
 	const baseURL = resolveBetterAuthBaseURL()
-	const useSecureCookies = baseURL?.startsWith("https://") ?? false
+	const useSecureCookies = resolveUseSecureCookies({
+		nodeEnv: process.env.NODE_ENV,
+		baseURL,
+	})
 
 	return betterAuth({
 		database: drizzleAdapter(db, {
