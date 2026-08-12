@@ -1,19 +1,20 @@
 "use client"
 
 import * as React from "react"
+import dynamic from "next/dynamic"
 
 import type { MeetingRecording } from "@repo/contracts"
 
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
-import { resolveRecordingPlaybackUrl } from "@/features/appointments/lib/resolve-recording-playback-url"
+
+const RecordingPreviewDialog = dynamic(
+	() =>
+		import("@/features/recordings/components/recording-preview-dialog").then(
+			mod => mod.RecordingPreviewDialog
+		),
+	{ ssr: false }
+)
 
 function formatBytes(bytes: number): string {
 	if (!bytes || bytes <= 0) return "0 B"
@@ -38,8 +39,6 @@ function RecordingCard({
 	onDeleteRecording,
 	isDeleting,
 	onView,
-	onDownload,
-	isPreparingDownload,
 }: {
 	recording: MeetingRecording
 	variant: "session" | "library"
@@ -47,8 +46,6 @@ function RecordingCard({
 	onDeleteRecording?: (fileObjectId: string) => void
 	isDeleting?: boolean
 	onView: () => void
-	onDownload: () => void
-	isPreparingDownload?: boolean
 }) {
 	const title =
 		variant === "library" && recording.appointmentTitle
@@ -82,17 +79,7 @@ function RecordingCard({
 						>
 							Download
 						</a>
-					) : (
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							disabled={isPreparingDownload}
-							onClick={onDownload}
-						>
-							{isPreparingDownload ? "Preparing…" : "Download"}
-						</Button>
-					)}
+					) : null}
 					{onDeleteRecording ? (
 						<Button
 							type="button"
@@ -119,7 +106,7 @@ export function SessionRecordingsPanel({
 	showHeader = true,
 }: {
 	recordings: MeetingRecording[]
-	/** Fallback API file URL (used only if signed URL resolution fails for download). */
+	/** Stable API file URL used for list downloads. */
 	getRecordingHref: (fileObjectId: string) => string
 	onDeleteRecording?: (fileObjectId: string) => void
 	isDeletingRecording?: (fileObjectId: string) => boolean
@@ -127,100 +114,6 @@ export function SessionRecordingsPanel({
 	showHeader?: boolean
 }) {
 	const [preview, setPreview] = React.useState<MeetingRecording | null>(null)
-	const [playbackUrl, setPlaybackUrl] = React.useState<string | null>(null)
-	const [playbackError, setPlaybackError] = React.useState<string | null>(null)
-	const [playbackLoading, setPlaybackLoading] = React.useState(false)
-	const [downloadUrls, setDownloadUrls] = React.useState<Record<string, string>>({})
-	const [preparingDownloadId, setPreparingDownloadId] = React.useState<string | null>(null)
-	const blobUrlsRef = React.useRef<Set<string>>(new Set())
-
-	const revokeBlobUrl = React.useCallback((url: string | null) => {
-		if (!url || !url.startsWith("blob:")) return
-		URL.revokeObjectURL(url)
-		blobUrlsRef.current.delete(url)
-	}, [])
-
-	const trackBlobUrl = React.useCallback((url: string) => {
-		if (url.startsWith("blob:")) blobUrlsRef.current.add(url)
-	}, [])
-
-	React.useEffect(() => {
-		return () => {
-			for (const url of blobUrlsRef.current) {
-				URL.revokeObjectURL(url)
-			}
-			blobUrlsRef.current.clear()
-		}
-	}, [])
-
-	React.useEffect(() => {
-		if (!preview) {
-			setPlaybackUrl(null)
-			setPlaybackError(null)
-			setPlaybackLoading(false)
-			return
-		}
-
-		let cancelled = false
-		setPlaybackLoading(true)
-		setPlaybackError(null)
-		setPlaybackUrl(null)
-
-		void resolveRecordingPlaybackUrl(preview.fileObjectId)
-			.then(url => {
-				if (cancelled) {
-					if (url.startsWith("blob:")) URL.revokeObjectURL(url)
-					return
-				}
-				trackBlobUrl(url)
-				setPlaybackUrl(url)
-				setDownloadUrls(prev => ({ ...prev, [preview.fileObjectId]: url }))
-			})
-			.catch(e => {
-				if (cancelled) return
-				setPlaybackError(e instanceof Error ? e.message : "Could not load recording.")
-			})
-			.finally(() => {
-				if (!cancelled) setPlaybackLoading(false)
-			})
-
-		return () => {
-			cancelled = true
-		}
-	}, [preview, trackBlobUrl])
-
-	React.useEffect(() => {
-		return () => {
-			if (playbackUrl?.startsWith("blob:")) {
-				revokeBlobUrl(playbackUrl)
-			}
-		}
-	}, [playbackUrl, revokeBlobUrl])
-
-	async function prepareDownload(recording: MeetingRecording) {
-		const cached = downloadUrls[recording.fileObjectId]
-		if (cached && !cached.startsWith("blob:")) {
-			window.open(cached, "_blank", "noopener,noreferrer")
-			return
-		}
-		setPreparingDownloadId(recording.fileObjectId)
-		try {
-			const url = await resolveRecordingPlaybackUrl(recording.fileObjectId)
-			trackBlobUrl(url)
-			setDownloadUrls(prev => ({ ...prev, [recording.fileObjectId]: url }))
-			const a = document.createElement("a")
-			a.href = url
-			a.download = recording.fileName
-			a.rel = "noopener"
-			document.body.appendChild(a)
-			a.click()
-			a.remove()
-		} catch {
-			window.open(getRecordingHref(recording.fileObjectId), "_blank", "noopener,noreferrer")
-		} finally {
-			setPreparingDownloadId(null)
-		}
-	}
 
 	const emptyMessage =
 		variant === "library"
@@ -254,55 +147,23 @@ export function SessionRecordingsPanel({
 								key={recording.id}
 								recording={recording}
 								variant={variant}
-								downloadHref={
-									downloadUrls[recording.fileObjectId] &&
-									!downloadUrls[recording.fileObjectId]!.startsWith("blob:")
-										? downloadUrls[recording.fileObjectId]
-										: undefined
-								}
+								downloadHref={getRecordingHref(recording.fileObjectId)}
 								onDeleteRecording={onDeleteRecording}
 								isDeleting={Boolean(isDeletingRecording?.(recording.fileObjectId))}
 								onView={() => setPreview(recording)}
-								onDownload={() => void prepareDownload(recording)}
-								isPreparingDownload={preparingDownloadId === recording.fileObjectId}
 							/>
 						))}
 					</div>
 				)}
 			</div>
 
-			<Dialog open={preview !== null} onOpenChange={open => !open && setPreview(null)}>
-				<DialogContent className="flex w-[min(96vw,56rem)] max-w-[min(96vw,56rem)] flex-col gap-4 p-5 sm:max-w-[56rem] sm:p-6">
-					<DialogHeader>
-						<DialogTitle className="text-lg">
-							{preview?.appointmentTitle ?? preview?.fileName ?? "Recording"}
-						</DialogTitle>
-						{preview ? (
-							<DialogDescription className="text-sm">
-								{formatRecordedAt(preview.linkedAt)}
-								{preview.sizeBytes ? ` · ${formatBytes(preview.sizeBytes)}` : ""}
-							</DialogDescription>
-						) : null}
-					</DialogHeader>
-					{playbackLoading ? (
-						<p className="text-muted-foreground text-sm">Loading recording…</p>
-					) : null}
-					{playbackError ? (
-						<p className="text-destructive text-sm leading-relaxed">{playbackError}</p>
-					) : null}
-					{playbackUrl ? (
-						<video
-							key={playbackUrl}
-							className="bg-muted max-h-[min(80vh,720px)] w-full rounded-lg"
-							src={playbackUrl}
-							controls
-							autoPlay
-							playsInline
-							preload="metadata"
-						/>
-					) : null}
-				</DialogContent>
-			</Dialog>
+			<RecordingPreviewDialog
+				recording={preview}
+				open={Boolean(preview)}
+				onOpenChange={open => {
+					if (!open) setPreview(null)
+				}}
+			/>
 		</>
 	)
 }
