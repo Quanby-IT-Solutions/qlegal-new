@@ -18,10 +18,18 @@ import {
 } from "drizzle-orm"
 
 import {
+	CHATBOT_FEATURED_QUESTION_LIMIT,
 	labelForCancelReasonCode,
 	resolveCancelReasonCodeFromStored,
+	type AdminApproveChatbotDocumentUploadInput,
+	type AdminApproveChatbotOcrUploadInput,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
+	type AdminChatbotDocumentExtractInput,
+	type AdminChatbotOcrExtractInput,
+	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminListChatbotConversationsInput,
+	type AdminListChatbotKnowledgeInput,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
@@ -29,11 +37,22 @@ import {
 	type AdminListTokenTransactionsResult,
 	type AdminPartnerOrder,
 	type AdminSalesLead,
+	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
+	type AdminUpdateChatbotKnowledgeItemInput,
+	type ChatbotConversationDetail,
+	type ChatbotDocumentUpload,
+	type ChatbotKnowledgeItem,
+	type ChatbotOcrUpload,
 } from "@repo/contracts"
 import {
 	appointments,
 	auditEvents,
+	chatbotConversations,
+	chatbotDocumentUploads,
+	chatbotKnowledgeItems,
+	chatbotMessages,
+	chatbotOcrUploads,
 	clientProfiles,
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
@@ -58,6 +77,12 @@ import {
 	persistEnpScCommissionStatus,
 	syncEnpScCommissionStatusFromSc,
 } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+import {
+	extractDocumentText,
+	resolveDocumentSourceType,
+} from "@/modules/v1/chatbot/document-text-extractor"
+import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
+import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import {
@@ -136,7 +161,9 @@ export class AdminService {
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
 		private readonly wallet: WalletService,
-		private readonly dc: DoconchainAdapterService
+		private readonly dc: DoconchainAdapterService,
+		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService,
+		private readonly chatbotOpenai: ChatbotOpenAiClient
 	) {}
 
 	private async insertAudit(
@@ -1886,5 +1913,541 @@ export class AdminService {
 		})
 
 		return { totals, reasonBreakdown, trend, recent }
+	}
+
+	private toChatbotKnowledgeItem(
+		row: typeof chatbotKnowledgeItems.$inferSelect
+	): ChatbotKnowledgeItem {
+		return {
+			id: row.id,
+			section: row.section,
+			kind: row.kind,
+			heading: row.heading,
+			question: row.question,
+			answerText: row.answerText,
+			source: row.source,
+			isFeatured: row.isFeatured,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listChatbotKnowledgeItems(input: AdminListChatbotKnowledgeInput) {
+		const filters: SQL[] = []
+
+		if (input.section) {
+			filters.push(eq(chatbotKnowledgeItems.section, input.section))
+		}
+		if (input.kind) {
+			filters.push(eq(chatbotKnowledgeItems.kind, input.kind))
+		}
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(chatbotKnowledgeItems.heading, like),
+					ilike(chatbotKnowledgeItems.answerText, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(chatbotKnowledgeItems).where(where)
+		const rows = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(where)
+			.orderBy(desc(chatbotKnowledgeItems.updatedAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toChatbotKnowledgeItem(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async createChatbotKnowledgeItem(
+		input: AdminCreateChatbotKnowledgeItemInput,
+		actorUserId: string
+	) {
+		const [row] = await db
+			.insert(chatbotKnowledgeItems)
+			.values({
+				section: input.section,
+				kind: input.kind,
+				heading: input.heading,
+				question: input.question,
+				answerText: input.answerText,
+				source: "manual",
+				createdBy: actorUserId,
+				updatedBy: actorUserId,
+			})
+			.returning()
+
+		await this.chatbotKnowledgeIndex.reembedItem(row!.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_knowledge_created",
+			"chatbot_knowledge_items",
+			String(row!.id),
+			{ section: row!.section, kind: row!.kind, heading: row!.heading }
+		)
+		return this.toChatbotKnowledgeItem(row!)
+	}
+
+	async updateChatbotKnowledgeItem(
+		input: AdminUpdateChatbotKnowledgeItemInput,
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Chatbot knowledge item ${input.id} not found`)
+		}
+
+		const [updated] = await db
+			.update(chatbotKnowledgeItems)
+			.set({
+				section: input.section,
+				kind: input.kind,
+				heading: input.heading,
+				question: input.question,
+				answerText: input.answerText,
+				updatedBy: actorUserId,
+				updatedAt: new Date(),
+			})
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.returning()
+
+		await this.chatbotKnowledgeIndex.reembedItem(input.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_knowledge_updated",
+			"chatbot_knowledge_items",
+			String(input.id),
+			{
+				section: { from: existing.section, to: updated!.section },
+				answerText: { from: existing.answerText, to: updated!.answerText },
+			}
+		)
+		return this.toChatbotKnowledgeItem(updated!)
+	}
+
+	async deleteChatbotKnowledgeItem(id: number, actorUserId: string): Promise<void> {
+		const [existing] = await db
+			.select({ id: chatbotKnowledgeItems.id })
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Chatbot knowledge item ${id} not found`)
+		}
+		await db.delete(chatbotKnowledgeItems).where(eq(chatbotKnowledgeItems.id, id))
+		this.chatbotKnowledgeIndex.removeItem(id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_knowledge_deleted",
+			"chatbot_knowledge_items",
+			String(id),
+			{}
+		)
+	}
+
+	async setChatbotKnowledgeItemFeatured(
+		input: AdminSetChatbotKnowledgeItemFeaturedInput,
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(chatbotKnowledgeItems)
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`Chatbot knowledge item ${input.id} not found`)
+		}
+
+		if (input.isFeatured) {
+			if (existing.kind !== "quick_answer") {
+				throw new BadRequestException(
+					"Only quick_answer items can be featured — they're the ones with a real question to show as a chip."
+				)
+			}
+			if (!existing.isFeatured) {
+				const [featuredCountRow] = await db
+					.select({ n: count() })
+					.from(chatbotKnowledgeItems)
+					.where(eq(chatbotKnowledgeItems.isFeatured, true))
+				if (Number(featuredCountRow?.n ?? 0) >= CHATBOT_FEATURED_QUESTION_LIMIT) {
+					throw new BadRequestException(
+						`Only ${CHATBOT_FEATURED_QUESTION_LIMIT} questions can be featured at once — unfeature one first.`
+					)
+				}
+			}
+		}
+
+		const [updated] = await db
+			.update(chatbotKnowledgeItems)
+			.set({ isFeatured: input.isFeatured, updatedBy: actorUserId, updatedAt: new Date() })
+			.where(eq(chatbotKnowledgeItems.id, input.id))
+			.returning()
+
+		await this.chatbotKnowledgeIndex.reembedItem(input.id)
+		await this.insertAudit(
+			actorUserId,
+			input.isFeatured ? "admin_chatbot_knowledge_featured" : "admin_chatbot_knowledge_unfeatured",
+			"chatbot_knowledge_items",
+			String(input.id),
+			{}
+		)
+		return this.toChatbotKnowledgeItem(updated!)
+	}
+
+	async listChatbotConversations(input: AdminListChatbotConversationsInput) {
+		const [countRow] = await db.select({ n: count() }).from(chatbotConversations)
+		const rows = await db
+			.select({
+				id: chatbotConversations.id,
+				sessionId: chatbotConversations.sessionId,
+				ip: chatbotConversations.ip,
+				startedAt: chatbotConversations.startedAt,
+				lastMessageAt: chatbotConversations.lastMessageAt,
+				messageCount: count(chatbotMessages.id),
+			})
+			.from(chatbotConversations)
+			.leftJoin(chatbotMessages, eq(chatbotMessages.conversationId, chatbotConversations.id))
+			.groupBy(chatbotConversations.id)
+			.orderBy(desc(chatbotConversations.lastMessageAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => ({
+				id: row.id,
+				sessionId: row.sessionId,
+				ip: row.ip,
+				startedAt: row.startedAt.toISOString(),
+				lastMessageAt: row.lastMessageAt.toISOString(),
+				messageCount: Number(row.messageCount),
+			})),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getChatbotConversation(id: number): Promise<ChatbotConversationDetail> {
+		const [conversation] = await db
+			.select()
+			.from(chatbotConversations)
+			.where(eq(chatbotConversations.id, id))
+			.limit(1)
+		if (!conversation) {
+			throw new NotFoundException(`Chatbot conversation ${id} not found`)
+		}
+
+		const messages = await db
+			.select()
+			.from(chatbotMessages)
+			.where(eq(chatbotMessages.conversationId, id))
+			.orderBy(chatbotMessages.createdAt)
+
+		return {
+			id: conversation.id,
+			sessionId: conversation.sessionId,
+			ip: conversation.ip,
+			startedAt: conversation.startedAt.toISOString(),
+			lastMessageAt: conversation.lastMessageAt.toISOString(),
+			messageCount: messages.length,
+			messages: messages.map(m => ({
+				id: m.id,
+				role: m.role,
+				content: m.content,
+				section: m.section as ChatbotConversationDetail["messages"][number]["section"],
+				matchedVia: m.matchedVia,
+				createdAt: m.createdAt.toISOString(),
+			})),
+		}
+	}
+
+	private toChatbotOcrUpload(
+		row: Pick<
+			typeof chatbotOcrUploads.$inferSelect,
+			"id" | "extractedText" | "status" | "createdAt"
+		>
+	): ChatbotOcrUpload {
+		return {
+			id: row.id,
+			extractedText: row.extractedText,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	async extractChatbotOcrText(input: AdminChatbotOcrExtractInput): Promise<ChatbotOcrUpload> {
+		if (!this.chatbotOpenai.isConfigured()) {
+			throw new BadRequestException(
+				"OCR extraction is unavailable — CHATBOT_OPENAI_API_KEY is not configured."
+			)
+		}
+
+		let extractedText: string
+		try {
+			extractedText = await this.chatbotOpenai.extractTextFromImage(
+				input.imageBase64,
+				input.mimeType
+			)
+		} catch (error) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Could not extract text from image: ${error instanceof Error ? error.message : String(error)}`,
+			})
+		}
+
+		const [row] = await db
+			.insert(chatbotOcrUploads)
+			.values({
+				imageData: input.imageBase64,
+				mimeType: input.mimeType,
+				extractedText,
+				status: "pending",
+			})
+			.returning()
+		return this.toChatbotOcrUpload(row!)
+	}
+
+	async listPendingChatbotOcrUploads(): Promise<ChatbotOcrUpload[]> {
+		// Explicit columns only — must NOT select imageData/mimeType here. This query is
+		// polled by the admin review UI and must not pull multi-MB image blobs out of
+		// Postgres on every request; toChatbotOcrUpload never reads those fields anyway.
+		const rows = await db
+			.select({
+				id: chatbotOcrUploads.id,
+				extractedText: chatbotOcrUploads.extractedText,
+				status: chatbotOcrUploads.status,
+				createdAt: chatbotOcrUploads.createdAt,
+			})
+			.from(chatbotOcrUploads)
+			.where(eq(chatbotOcrUploads.status, "pending"))
+			.orderBy(desc(chatbotOcrUploads.createdAt))
+		return rows.map(row => this.toChatbotOcrUpload(row))
+	}
+
+	async approveChatbotOcrUpload(input: AdminApproveChatbotOcrUploadInput, actorUserId: string) {
+		const [upload] = await db
+			.select()
+			.from(chatbotOcrUploads)
+			.where(eq(chatbotOcrUploads.id, input.id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`OCR upload ${input.id} not found`)
+		}
+		if (upload.status !== "pending") {
+			throw new BadRequestException(`OCR upload ${input.id} is already ${upload.status}`)
+		}
+
+		// Transactional: if the upload-status update fails after the knowledge item
+		// insert, a retry would re-pass the pending-status guard above and create a
+		// duplicate knowledge item.
+		const knowledgeItem = await db.transaction(async tx => {
+			const [inserted] = await tx
+				.insert(chatbotKnowledgeItems)
+				.values({
+					section: input.section,
+					kind: input.kind,
+					heading: input.heading,
+					question: input.question,
+					answerText: input.editedText,
+					source: "ocr",
+					createdBy: actorUserId,
+					updatedBy: actorUserId,
+				})
+				.returning()
+
+			await tx
+				.update(chatbotOcrUploads)
+				.set({
+					status: "approved",
+					reviewedBy: actorUserId,
+					knowledgeItemId: inserted!.id,
+					// Source image no longer needed once review is done — only the
+					// extracted text and the new knowledge item persist.
+					imageData: null,
+				})
+				.where(eq(chatbotOcrUploads.id, input.id))
+
+			return inserted!
+		})
+
+		// Kept outside the transaction — it does its own DB read plus a network call to
+		// OpenAI for embeddings, and there's no reason to hold the knowledge-item
+		// transaction open across that.
+		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_ocr_approved",
+			"chatbot_ocr_uploads",
+			String(input.id),
+			{ knowledgeItemId: knowledgeItem.id, section: knowledgeItem.section }
+		)
+		return this.toChatbotKnowledgeItem(knowledgeItem)
+	}
+
+	async discardChatbotOcrUpload(id: number, actorUserId: string): Promise<void> {
+		const [upload] = await db
+			.select({ id: chatbotOcrUploads.id })
+			.from(chatbotOcrUploads)
+			.where(eq(chatbotOcrUploads.id, id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`OCR upload ${id} not found`)
+		}
+		await db
+			.update(chatbotOcrUploads)
+			.set({ status: "discarded", reviewedBy: actorUserId, imageData: null })
+			.where(eq(chatbotOcrUploads.id, id))
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_ocr_discarded",
+			"chatbot_ocr_uploads",
+			String(id),
+			{}
+		)
+	}
+
+	private toChatbotDocumentUpload(
+		row: Pick<
+			typeof chatbotDocumentUploads.$inferSelect,
+			"id" | "sourceType" | "fileName" | "extractedText" | "status" | "createdAt"
+		>
+	): ChatbotDocumentUpload {
+		return {
+			id: row.id,
+			sourceType: row.sourceType,
+			fileName: row.fileName,
+			extractedText: row.extractedText,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+		}
+	}
+
+	async extractChatbotDocumentText(
+		input: AdminChatbotDocumentExtractInput
+	): Promise<ChatbotDocumentUpload> {
+		const sourceType = resolveDocumentSourceType(input.mimeType)
+		if (!sourceType) {
+			throw new BadRequestException(`Unsupported document MIME type "${input.mimeType}"`)
+		}
+
+		let extractedText: string
+		try {
+			const buffer = Buffer.from(input.fileBase64, "base64")
+			extractedText = await extractDocumentText(buffer, sourceType)
+		} catch (error) {
+			throw new ORPCError("INTERNAL_SERVER_ERROR", {
+				message: `Could not extract text from document: ${error instanceof Error ? error.message : String(error)}`,
+			})
+		}
+
+		const [row] = await db
+			.insert(chatbotDocumentUploads)
+			.values({
+				sourceType,
+				fileName: input.fileName ?? null,
+				extractedText,
+				status: "pending",
+			})
+			.returning()
+		return this.toChatbotDocumentUpload(row!)
+	}
+
+	async listPendingChatbotDocumentUploads(): Promise<ChatbotDocumentUpload[]> {
+		const rows = await db
+			.select({
+				id: chatbotDocumentUploads.id,
+				sourceType: chatbotDocumentUploads.sourceType,
+				fileName: chatbotDocumentUploads.fileName,
+				extractedText: chatbotDocumentUploads.extractedText,
+				status: chatbotDocumentUploads.status,
+				createdAt: chatbotDocumentUploads.createdAt,
+			})
+			.from(chatbotDocumentUploads)
+			.where(eq(chatbotDocumentUploads.status, "pending"))
+			.orderBy(desc(chatbotDocumentUploads.createdAt))
+		return rows.map(row => this.toChatbotDocumentUpload(row))
+	}
+
+	async approveChatbotDocumentUpload(
+		input: AdminApproveChatbotDocumentUploadInput,
+		actorUserId: string
+	) {
+		const [upload] = await db
+			.select({ id: chatbotDocumentUploads.id, status: chatbotDocumentUploads.status })
+			.from(chatbotDocumentUploads)
+			.where(eq(chatbotDocumentUploads.id, input.id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`Document upload ${input.id} not found`)
+		}
+		if (upload.status !== "pending") {
+			throw new BadRequestException(`Document upload ${input.id} is already ${upload.status}`)
+		}
+
+		const knowledgeItem = await db.transaction(async tx => {
+			const [inserted] = await tx
+				.insert(chatbotKnowledgeItems)
+				.values({
+					section: input.section,
+					kind: input.kind,
+					heading: input.heading,
+					question: input.question,
+					answerText: input.editedText,
+					source: "manual",
+					createdBy: actorUserId,
+					updatedBy: actorUserId,
+				})
+				.returning()
+
+			await tx
+				.update(chatbotDocumentUploads)
+				.set({ status: "approved", reviewedBy: actorUserId, knowledgeItemId: inserted!.id })
+				.where(eq(chatbotDocumentUploads.id, input.id))
+
+			return inserted!
+		})
+
+		await this.chatbotKnowledgeIndex.reembedItem(knowledgeItem.id)
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_document_approved",
+			"chatbot_document_uploads",
+			String(input.id),
+			{ knowledgeItemId: knowledgeItem.id, section: knowledgeItem.section }
+		)
+		return this.toChatbotKnowledgeItem(knowledgeItem)
+	}
+
+	async discardChatbotDocumentUpload(id: number, actorUserId: string): Promise<void> {
+		const [upload] = await db
+			.select({ id: chatbotDocumentUploads.id })
+			.from(chatbotDocumentUploads)
+			.where(eq(chatbotDocumentUploads.id, id))
+			.limit(1)
+		if (!upload) {
+			throw new NotFoundException(`Document upload ${id} not found`)
+		}
+		await db
+			.update(chatbotDocumentUploads)
+			.set({ status: "discarded", reviewedBy: actorUserId })
+			.where(eq(chatbotDocumentUploads.id, id))
+		await this.insertAudit(
+			actorUserId,
+			"admin_chatbot_document_discarded",
+			"chatbot_document_uploads",
+			String(id),
+			{}
+		)
 	}
 }

@@ -33,7 +33,7 @@ function formatFeePhp(amount: number): string {
 	return `₱${amount.toLocaleString("en-PH")}`
 }
 
-/** Applicant-facing hearing fee — tokens only (no HitPay / QR). */
+/** Applicant-facing hearing fee — tokens only. */
 export function CommissionHearingPaymentPanel({ hearingRoomId }: { hearingRoomId: string }) {
 	const profileQ = useAuthProfileMeQuery()
 	const role = profileQ.data?.role

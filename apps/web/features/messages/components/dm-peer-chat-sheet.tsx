@@ -6,6 +6,7 @@ import {
 	Attachment01Icon,
 	Cancel01Icon,
 	Sent02Icon,
+	Tick01Icon,
 	TickDouble01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -595,7 +596,7 @@ function DmMessageBubble({
 						<span>{formatShortTime(message.createdAt)}</span>
 						{isMe ? (
 							<HugeiconsIcon
-								icon={TickDouble01Icon}
+								icon={message.isRead ? TickDouble01Icon : Tick01Icon}
 								className={`ml-1 inline size-3 ${message.isRead ? "text-primary" : "text-muted-foreground"}`}
 							/>
 						) : null}

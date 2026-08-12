@@ -3,14 +3,11 @@ AltPayNet TLPE — meeting session + CTC payments (Checkout)
 
 Docs: https://developers.tlpe.io/
 
-Provider switch
----------------
-Meeting payments use MEETING_PAYMENT_PROVIDER (default: tlpe).
-
-  MEETING_PAYMENT_PROVIDER=tlpe   # AltPayNet TLPE (production default)
-  MEETING_PAYMENT_PROVIDER=hitpay # Roll back to HitPay without code changes
-
-Restart the API after changing the provider.
+Meeting payments
+----------------
+Meeting session checkout uses AltPayNet TLPE (`MEETING_PAYMENT_PROVIDER=tlpe`).
+Leftover `MEETING_PAYMENT_PROVIDER=hitpay` values are coerced to TLPE on boot.
+Historical `provider=hitpay` payment_intents remain readable for settlement.
 
 Environment (apps/backend/.env)
 -------------------------------
@@ -78,8 +75,3 @@ Docs:
 - Client appointment cancel creates `payment_refund_requests` (admin approval required)
 - Admin approve or direct refund calls `PaymentRefundService.executeRefund()`
 - Pending TLPE responses polled hourly via POST /sync (`payment-refund-sync.cron.ts`)
-
-Rollback to HitPay
-------------------
-Set MEETING_PAYMENT_PROVIDER=hitpay and configure HITPAY_* (see HITPAY_IMPLEMENTATION.txt).
-In-flight HitPay intents still complete via /api/v1/payments/hitpay/webhook.
