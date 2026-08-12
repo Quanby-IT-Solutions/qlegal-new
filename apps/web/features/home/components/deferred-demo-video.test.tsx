@@ -1,8 +1,8 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/features/home/demo-video", () => ({
-	DemoVideo: () => <section data-testid="demo-video">Demo video loaded</section>,
+	DemoVideo: () => <section id="demo" data-testid="demo-video">Demo video loaded</section>,
 }))
 
 import { DeferredDemoVideo } from "./deferred-demo-video"
@@ -10,9 +10,11 @@ import { DeferredDemoVideo } from "./deferred-demo-video"
 class MockIntersectionObserver {
 	static instances: MockIntersectionObserver[] = []
 	readonly callback: IntersectionObserverCallback
+	readonly options: IntersectionObserverInit | undefined
 
-	constructor(callback: IntersectionObserverCallback) {
+	constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
 		this.callback = callback
+		this.options = options
 		MockIntersectionObserver.instances.push(this)
 	}
 
@@ -35,8 +37,14 @@ describe("DeferredDemoVideo", () => {
 		render(<DeferredDemoVideo />)
 
 		expect(screen.queryByTestId("demo-video")).not.toBeInTheDocument()
-		MockIntersectionObserver.instances[0]?.intersect()
+		expect(document.querySelectorAll("#demo")).toHaveLength(1)
+		const observer = MockIntersectionObserver.instances[0]
+		expect(observer?.observe).toHaveBeenCalledTimes(1)
+		expect(observer?.options).toEqual({ rootMargin: "600px 0px" })
+		await act(async () => observer?.intersect())
 
 		await waitFor(() => expect(screen.getByTestId("demo-video")).toBeInTheDocument())
+		expect(document.querySelectorAll("#demo")).toHaveLength(1)
+		expect(observer?.disconnect).toHaveBeenCalled()
 	})
 })

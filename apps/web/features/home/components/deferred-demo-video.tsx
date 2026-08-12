@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react"
 
 const DemoVideo = dynamic(() => import("@/features/home/demo-video").then(mod => mod.DemoVideo), {
 	ssr: false,
-	loading: () => <div id="demo" className="min-h-[420px]" aria-busy="true" />,
+	loading: () => (
+		<div id="demo" className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]" aria-busy="true" />
+	),
 })
 
 export function DeferredDemoVideo() {
@@ -32,8 +34,16 @@ export function DeferredDemoVideo() {
 	}, [shouldLoad])
 
 	return (
-		<div ref={ref} id="demo">
-			{shouldLoad ? <DemoVideo /> : <div className="min-h-[420px]" aria-hidden />}
+		<div ref={ref}>
+			{shouldLoad ? (
+				<DemoVideo />
+			) : (
+				<div
+					id="demo"
+					className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]"
+					aria-hidden
+				/>
+			)}
 		</div>
 	)
 }
