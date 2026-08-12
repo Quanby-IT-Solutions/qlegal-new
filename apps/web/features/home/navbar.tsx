@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react"
 import type { Route } from "next"
 import Link from "next/link"
+import { Menu01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Logo } from "@/core/components/logo"
-import { ThemeSwitcherLoader } from "@/core/components/theme-switcher-loader"
+import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Sheet,
@@ -16,8 +18,7 @@ import {
 	SheetTrigger,
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
-import { LandingAccountMenuLoader } from "@/features/home/components/landing-account-menu-loader"
-import type { LandingAccountUser } from "@/features/home/landing-account-menu"
+import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
 
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
@@ -90,9 +91,9 @@ export function Navbar({
 					)}
 				</div>
 				<div className="ml-auto flex items-center gap-2 lg:ml-2">
-					<ThemeSwitcherLoader />
+					<ThemeSwitcher />
 					{user ? (
-						<LandingAccountMenuLoader user={user} homeHref={homeHref} />
+						<LandingAccountMenu user={user} homeHref={homeHref} />
 					) : (
 						<>
 							<Link
@@ -121,11 +122,7 @@ export function Navbar({
 								/>
 							}
 						>
-							<span className="flex size-4 flex-col justify-center gap-1" aria-hidden>
-								<span className="bg-current block h-0.5 w-4 rounded-full" />
-								<span className="bg-current block h-0.5 w-4 rounded-full" />
-								<span className="bg-current block h-0.5 w-4 rounded-full" />
-							</span>
+							<HugeiconsIcon icon={Menu01Icon} strokeWidth={2} />
 						</SheetTrigger>
 						<SheetContent side="right" className="w-72">
 							<SheetHeader>
