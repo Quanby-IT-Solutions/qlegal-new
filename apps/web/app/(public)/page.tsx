@@ -4,7 +4,7 @@ import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { Availability } from "@/features/home/availability"
-import { ChatbotWidget } from "@/features/home/chatbot/components/chatbot-widget"
+import { ChatbotWidgetLoader } from "@/features/home/chatbot/components/chatbot-widget-loader"
 // import { Contact } from "@/features/home/contact"
 import { CTA } from "@/features/home/cta"
 import { DemoVideo } from "@/features/home/demo-video"
@@ -78,7 +78,7 @@ export default async function Page() {
 				<FinalCTA isLoggedIn={Boolean(user)} homeHref={homeHref} />
 			</main>
 			<Footer />
-			<ChatbotWidget />
+			<ChatbotWidgetLoader />
 		</div>
 	)
 }
