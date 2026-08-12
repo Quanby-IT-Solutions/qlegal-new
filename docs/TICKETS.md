@@ -343,14 +343,14 @@ Source: Pre-Production Security Audit (2026-08-11). Every ticket cites its audit
 
 Moved to one-ticket-per-file execution docs:
 
-- [EDG-1 Remove the public backend port binding](tickets/edg-1-remove-public-backend-port-binding.md)
-- [EDG-2 Disable Swagger in production; token-gate metrics](tickets/edg-2-disable-swagger-in-production-token-gate-metrics.md)
-- [EDG-3 Consolidated Nginx edge hardening and deny rules](tickets/edg-3-consolidated-nginx-edge-hardening-and-deny-rules.md)
-- [EDG-4 Security headers on web and backend responses](tickets/edg-4-security-headers-on-web-and-backend-responses.md)
-- [EDG-5 Validate CORS origin lists](tickets/edg-5-validate-cors-origin-lists.md)
-- [EDG-6 Fail-closed, exact-match proxy MFA gate](tickets/edg-6-fail-closed-exact-match-proxy-mfa-gate.md)
-- [EDG-7 Minimal public health response](tickets/edg-7-minimal-public-health-response.md)
-- [EDG-8 Whitelist error details keys in production](tickets/edg-8-whitelist-error-details-keys-in-production.md)
+- [EDG-1 Remove the public backend port binding](tickets/egde/edg-1-remove-public-backend-port-binding-DONE.md)
+- [EDG-2 Disable Swagger in production; token-gate metrics](tickets/egde/edg-2-disable-swagger-in-production-token-gate-metrics-DONE.md)
+- [EDG-3 Consolidated Nginx edge hardening and deny rules](tickets/egde/edg-3-consolidated-nginx-edge-hardening-and-deny-rules.md)
+- [EDG-4 Security headers on web and backend responses](tickets/egde/edg-4-security-headers-on-web-and-backend-responses.md)
+- [EDG-5 Validate CORS origin lists](tickets/egde/edg-5-validate-cors-origin-lists.md)
+- [EDG-6 Fail-closed, exact-match proxy MFA gate](tickets/egde/edg-6-fail-closed-exact-match-proxy-mfa-gate.md)
+- [EDG-7 Minimal public health response](tickets/egde/edg-7-minimal-public-health-response.md)
+- [EDG-8 Whitelist error details keys in production](tickets/egde/edg-8-whitelist-error-details-keys-in-production.md)
 
 ---
 

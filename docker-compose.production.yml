@@ -100,6 +100,7 @@ services:
       - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://qlegal.quanbyit.com/appointments}
       - REDIS_URL=${REDIS_URL:-}
       - DATABASE_POOL_MAX=${DATABASE_POOL_MAX:-5}
+      - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
     deploy:
       resources:
         limits:
