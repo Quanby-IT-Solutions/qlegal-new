@@ -5,22 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useAdminLoginMutation } from "./admin-login.hooks"
 
 const mocks = vi.hoisted(() => ({
+	emailMfaRequestOtp: vi.fn(),
 	ensureGuestAuthOrNavigate: vi.fn(),
-	fetch: vi.fn(),
-	routerRefresh: vi.fn(),
+	navigateToMfa: vi.fn(),
 	routerReplace: vi.fn(),
+	savePostLoginRedirect: vi.fn(),
 	signInEmail: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({
-		refresh: mocks.routerRefresh,
 		replace: mocks.routerReplace,
 	}),
-}))
-
-vi.mock("@/core/lib/utils", () => ({
-	getApiUrl: () => "http://localhost:3080/api/v1",
 }))
 
 vi.mock("@/services/better-auth/auth-client", () => ({
@@ -31,8 +27,21 @@ vi.mock("@/services/better-auth/auth-client", () => ({
 	},
 }))
 
+vi.mock("@/services/orpc/client", () => ({
+	orpcClient: {
+		emailMfa: {
+			requestOtp: mocks.emailMfaRequestOtp,
+		},
+	},
+}))
+
 vi.mock("@/features/auth/lib/navigate-after-auth", () => ({
 	ensureGuestAuthOrNavigate: mocks.ensureGuestAuthOrNavigate,
+	navigateToMfa: mocks.navigateToMfa,
+}))
+
+vi.mock("@/features/auth/lib/post-login-redirect", () => ({
+	savePostLoginRedirect: mocks.savePostLoginRedirect,
 }))
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -46,17 +55,18 @@ function wrapper({ children }: { children: React.ReactNode }) {
 	return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 }
 
-describe("useAdminLoginMutation", () => {
+describe("useAdminLoginMutation (ATH-2)", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
-		mocks.fetch.mockResolvedValue({ ok: true })
+		mocks.emailMfaRequestOtp.mockResolvedValue({})
 		mocks.signInEmail.mockResolvedValue({ data: { user: { id: "admin-1" } }, error: null })
-		vi.stubGlobal("fetch", mocks.fetch)
-		vi.stubGlobal("location", { replace: vi.fn() })
 	})
 
-	it("uses a document reload after successful admin sign-in", async () => {
+	it("routes through real MFA OTP instead of admin-session/verify", async () => {
+		const fetchSpy = vi.fn()
+		vi.stubGlobal("fetch", fetchSpy)
+
 		const { result } = renderHook(() => useAdminLoginMutation(), { wrapper })
 
 		await result.current.mutateAsync({
@@ -65,9 +75,12 @@ describe("useAdminLoginMutation", () => {
 		})
 
 		await waitFor(() => {
-			expect(window.location.replace).toHaveBeenCalledWith("/admin")
+			expect(mocks.savePostLoginRedirect).toHaveBeenCalledWith("/admin")
+			expect(mocks.emailMfaRequestOtp).toHaveBeenCalled()
+			expect(mocks.navigateToMfa).toHaveBeenCalledWith(expect.anything(), "/admin", {
+				documentReload: true,
+			})
 		})
-		expect(mocks.routerReplace).not.toHaveBeenCalled()
-		expect(mocks.routerRefresh).not.toHaveBeenCalled()
+		expect(fetchSpy).not.toHaveBeenCalled()
 	})
 })
