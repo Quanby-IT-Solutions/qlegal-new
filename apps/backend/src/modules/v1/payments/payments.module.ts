@@ -25,11 +25,7 @@ import { PaymentsService } from "./payments.service"
 		forwardRef(() => WalletModule),
 		forwardRef(() => TokensModule),
 	],
-	controllers: [
-		PaymentsController,
-		PaymentWebhookController,
-		PaymentTlpeWebhookController,
-	],
+	controllers: [PaymentsController, PaymentWebhookController, PaymentTlpeWebhookController],
 	providers: [
 		PaymentsService,
 		PaymentRefundService,

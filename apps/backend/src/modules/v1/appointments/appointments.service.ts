@@ -3602,15 +3602,12 @@ export class AppointmentsService {
 
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const shouldStoreExternalId =
-			Boolean(gatewayExternalId?.trim()) &&
-			(!intent.externalId || intent.externalId === intent.id)
+			Boolean(gatewayExternalId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
 				...capture,
-				...(shouldStoreExternalId && gatewayExternalId
-					? { externalId: gatewayExternalId }
-					: {}),
+				...(shouldStoreExternalId && gatewayExternalId ? { externalId: gatewayExternalId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 			.returning()

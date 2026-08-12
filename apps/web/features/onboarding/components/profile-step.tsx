@@ -42,9 +42,7 @@ export function ProfileStep({ onComplete }: ProfileStepProps) {
 							<Input
 								id="middleName"
 								value={form.middleName}
-								onChange={e =>
-									update("middleName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
-								}
+								onChange={e => update("middleName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))}
 							/>
 						</div>
 						<div className="space-y-1.5">
