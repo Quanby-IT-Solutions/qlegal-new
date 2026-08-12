@@ -106,11 +106,14 @@ export const env = createEnv({
 		MEETING_PESONET_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(120),
 
 		/** Meeting session payments use AltPayNet TLPE. Leftover `hitpay` values are coerced. */
-		MEETING_PAYMENT_PROVIDER: z.preprocess((value) => {
-			const raw = typeof value === "string" ? value.trim().toLowerCase() : value
-			if (raw === "hitpay" || raw === "" || raw == null) return "tlpe"
-			return raw
-		}, z.enum(["tlpe"]).default("tlpe")),
+		MEETING_PAYMENT_PROVIDER: z.preprocess(
+			value => {
+				const raw = typeof value === "string" ? value.trim().toLowerCase() : value
+				if (raw === "hitpay" || raw === "" || raw == null) return "tlpe"
+				return raw
+			},
+			z.enum(["tlpe"]).default("tlpe")
+		),
 
 		/**
 		 * When `true` and NODE_ENV is `development`, allow simulating REN in-session meeting

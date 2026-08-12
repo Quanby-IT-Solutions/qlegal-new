@@ -250,9 +250,7 @@ export function AppointmentLobbyContent({
 	const isCommissionHearingEarly = meetingAptEarly?.kind === "commission_hearing"
 	const isEnaHostEarly =
 		isCommissionHearingEarly &&
-		Boolean(
-			meetingAptEarly && currentUserId && meetingAptEarly.clientId === currentUserId
-		)
+		Boolean(meetingAptEarly && currentUserId && meetingAptEarly.clientId === currentUserId)
 
 	React.useEffect(() => {
 		if (adminShell || isGuestInvite || !profile || !meetingAptEarly) return

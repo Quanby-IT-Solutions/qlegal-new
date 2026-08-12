@@ -113,7 +113,7 @@ function KnowledgeItemRow({
 						className={
 							item.isFeatured
 								? "size-4.5 fill-amber-400 text-amber-500"
-								: "size-4.5 text-muted-foreground"
+								: "text-muted-foreground size-4.5"
 						}
 						strokeWidth={2}
 					/>
