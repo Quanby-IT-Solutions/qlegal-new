@@ -36,13 +36,19 @@ export function RecordingPreviewDialog({
 		}
 
 		let cancelled = false
+		let resolvedUrl: string | null = null
 		setPlaybackLoading(true)
 		setPlaybackError(null)
 		setPlaybackUrl(null)
 
 		void resolveRecordingPlaybackUrl(recording.fileObjectId)
 			.then(url => {
-				if (!cancelled) setPlaybackUrl(url)
+				if (cancelled) {
+					if (url.startsWith("blob:")) URL.revokeObjectURL(url)
+					return
+				}
+				resolvedUrl = url
+				setPlaybackUrl(url)
 			})
 			.catch(e => {
 				if (!cancelled) {
@@ -55,6 +61,7 @@ export function RecordingPreviewDialog({
 
 		return () => {
 			cancelled = true
+			if (resolvedUrl?.startsWith("blob:")) URL.revokeObjectURL(resolvedUrl)
 		}
 	}, [open, recording])
 
