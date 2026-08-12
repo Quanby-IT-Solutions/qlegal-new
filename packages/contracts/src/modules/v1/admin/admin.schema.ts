@@ -35,6 +35,8 @@ export const AdminUserSchema = z.object({
 	id: z.string(),
 	email: z.string(),
 	name: z.string(),
+	/** E.164 mobile from ENP/client profile when set. */
+	phone: z.string().nullable(),
 	role: UserRoleEnum,
 	complianceAuditAccess: z.boolean(),
 	identityStatus: IdentityStatusEnum,

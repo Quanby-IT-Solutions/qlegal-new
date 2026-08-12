@@ -15,6 +15,14 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent } from "@/core/components/ui/card"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
 	Sheet,
 	SheetContent,
 	SheetHeader,
@@ -170,6 +178,7 @@ export function AppointmentsContent() {
 	const [quoteTarget, setQuoteTarget] = React.useState<Appointment | null>(null)
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
 	const [commissionGateOpen, setCommissionGateOpen] = React.useState(false)
+	const [enpEndedDialogOpen, setEnpEndedDialogOpen] = React.useState(false)
 	const [commissionGateContext, setCommissionGateContext] =
 		React.useState<EnpCommissionGateContext>("generic")
 	const commissionBlocked = isEnpCommissionBlocked(profile)
@@ -209,7 +218,7 @@ export function AppointmentsContent() {
 		try {
 			if (sessionStorage.getItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY) === "1") {
 				sessionStorage.removeItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY)
-				toast.info("The notary ended this meeting.")
+				setEnpEndedDialogOpen(true)
 			}
 		} catch {
 			/* ignore */
@@ -338,6 +347,22 @@ export function AppointmentsContent() {
 					</p>
 				)}
 				<ClientPendingCancellationFeeBanner fee={pendingCancellationFee} />
+				<Dialog open={enpEndedDialogOpen} onOpenChange={setEnpEndedDialogOpen}>
+					<DialogContent className="sm:max-w-md">
+						<DialogHeader>
+							<DialogTitle>The ENP ended the session</DialogTitle>
+							<DialogDescription>
+								You have been returned to your appointments. The ended session remains available
+								here for follow-up actions and records.
+							</DialogDescription>
+						</DialogHeader>
+						<DialogFooter>
+							<Button type="button" onClick={() => setEnpEndedDialogOpen(false)}>
+								OK
+							</Button>
+						</DialogFooter>
+					</DialogContent>
+				</Dialog>
 				{listQuery.isLoading || !layoutReady ? (
 					<ClientAppointmentsSkeleton
 						layout={clientRenderLayout === "calendar" ? "list" : clientRenderLayout}

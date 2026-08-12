@@ -70,6 +70,7 @@ export default function RootLayout({
 		<html lang="en" className={`${figtree.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
+				suppressHydrationWarning
 			>
 				<AuthProvider>
 					<QueryProvider>

@@ -45,6 +45,8 @@ export function PrincipalIenSigningCard({
 	const signAction = item.canSignNow ? (
 		<Link
 			href={buildIenSignHref(item)}
+			target="_blank"
+			rel="noopener noreferrer"
 			className={cn(
 				buttonVariants({ size: "sm" }),
 				"inline-flex",

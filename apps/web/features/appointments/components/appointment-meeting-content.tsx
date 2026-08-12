@@ -110,6 +110,7 @@ import {
 	canAccessMeetingLobby,
 	isClientNoShowCancellation,
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
+	shouldRedirectUnavailablePrincipalSessionRoute,
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
@@ -292,6 +293,7 @@ export function AppointmentMeetingContent({
 	const apt = aptQ.data as Appointment | undefined
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
+	const currentUserId = session?.user?.id
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -660,6 +662,18 @@ export function AppointmentMeetingContent({
 		})
 		return () => off()
 	}, [appointmentId, appointmentsHomeHref, aptQ, router])
+
+	React.useEffect(() => {
+		if (isGuestParticipant || !apt) return
+		if (!shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)) return
+		try {
+			sessionStorage.setItem(MEETING_ENDED_BY_NOTARY_STORAGE_KEY, "1")
+		} catch {
+			/* ignore quota / private mode */
+		}
+		clearJoinPayload(appointmentId)
+		router.replace(appointmentsHomeHref)
+	}, [appointmentId, appointmentsHomeHref, apt, currentUserId, isGuestParticipant, router])
 
 	React.useEffect(() => {
 		const offPayment = subscribeQlegalEvent("appointments:payment-updated", p => {
@@ -1141,6 +1155,13 @@ export function AppointmentMeetingContent({
 				appointmentsHref={appointmentsHomeHref}
 			/>
 		)
+	}
+	if (
+		!isGuestParticipant &&
+		apt &&
+		shouldRedirectUnavailablePrincipalSessionRoute(apt, currentUserId)
+	) {
+		return <p className="text-muted-foreground px-4 py-8 text-sm">Redirecting…</p>
 	}
 	if (!isGuestParticipant && apt && !canAccessMeetingLobby(apt)) {
 		return (
