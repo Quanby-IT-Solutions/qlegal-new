@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
@@ -14,9 +15,6 @@ import {
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { ConnectionStateToast, LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react"
-
-import "@livekit/components-styles"
 
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -114,13 +112,17 @@ import {
 } from "../lib/meeting-access"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
-import { EnbSigningModal } from "./meeting/dialogs/enb-signing-modal"
-import { NotarialAttestationDialog } from "./meeting/dialogs/notarial-attestation-dialog"
-import { PlotConfirmDialog } from "./meeting/dialogs/plot-confirm-dialog"
-import { SignConfirmDialog } from "./meeting/dialogs/sign-confirm-dialog"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
-import { InviteGuestDialog } from "./meeting/invite-guest-dialog"
-import { MeetingPaymentPanel } from "./meeting/meeting-payment-panel"
+import {
+	DynamicEnbSigningModal,
+	DynamicInviteGuestDialog,
+	DynamicMeetingPaymentPanel,
+	DynamicNotarialAttestationDialog,
+	DynamicPlotConfirmDialog,
+	DynamicSessionDocumentsPanel,
+	DynamicSessionRecordingsPanel,
+	DynamicSignConfirmDialog,
+} from "./meeting/meeting-dynamic-panels"
 import { MeetingPaymentStatusStrip } from "./meeting/meeting-payment-status-strip"
 import {
 	MeetingPausedOverlay,
@@ -129,9 +131,7 @@ import {
 import { MeetingRenCountdown } from "./meeting/meeting-ren-countdown"
 import { MeetingVideoStage } from "./meeting/meeting-video-stage"
 import { SessionChatPanel } from "./meeting/session-chat-panel"
-import { SessionDocumentsPanel } from "./meeting/session-documents-panel"
 import { SessionParticipantsPanel } from "./meeting/session-participants-panel"
-import { SessionRecordingsPanel } from "./meeting/session-recordings-panel"
 import {
 	SigningScreenShareGate,
 	type SigningScreenShareGateHandle,
@@ -139,6 +139,11 @@ import {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
+
+const LiveKitRoomBoundary = dynamic(
+	() => import("./meeting/livekit-room-boundary").then(mod => mod.LiveKitRoomBoundary),
+	{ ssr: false }
+)
 
 export function AppointmentMeetingConnectionIssueDialog({
 	appointmentId,
@@ -1514,19 +1519,14 @@ export function AppointmentMeetingContent({
 				</div>
 
 				<div className="ring-border bg-background h-[min(85vh,calc(100vh-10rem))] min-h-[380px] min-w-0 overflow-hidden rounded-xl border shadow-md lg:min-h-[420px]">
-					<LiveKitRoom
+					<LiveKitRoomBoundary
 						serverUrl={payload.livekitUrl}
 						token={payload.token}
-						connect
-						audio
-						video
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
 						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
-						<ConnectionStateToast />
-						<RoomAudioRenderer />
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
 						{isEnp ? (
 							<ClientJoinPresenceWatcher
@@ -1638,7 +1638,7 @@ export function AppointmentMeetingContent({
 										value="docs"
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-3 pt-0.5 pb-2"
 									>
-										<SessionDocumentsPanel
+										<DynamicSessionDocumentsPanel
 											appointmentId={appointmentId}
 											isEnp={isEnp}
 											isClient={isClient}
@@ -1654,7 +1654,7 @@ export function AppointmentMeetingContent({
 											className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 										>
 											<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-												<MeetingPaymentPanel
+												<DynamicMeetingPaymentPanel
 													appointmentId={appointmentId}
 													isClient={isClient}
 													isEnp={isEnp}
@@ -1667,7 +1667,7 @@ export function AppointmentMeetingContent({
 										className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1 pt-0.5 pb-2"
 									>
 										<div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
-											<SessionRecordingsPanel
+											<DynamicSessionRecordingsPanel
 												recordings={recordings}
 												getRecordingHref={fileObjectId =>
 													`${env.NEXT_PUBLIC_API_BASE_URL.replace(
@@ -1686,11 +1686,11 @@ export function AppointmentMeetingContent({
 								</Tabs>
 							</div>
 						</div>
-					</LiveKitRoom>
+					</LiveKitRoomBoundary>
 				</div>
 			</div>
 
-			<SignConfirmDialog
+			<DynamicSignConfirmDialog
 				open={signDialogOpen}
 				onOpenChange={open => {
 					if (!open && !documentSigning.isConfirmingSign) {
@@ -1702,7 +1702,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void documentSigning.handleConfirmSignDone()}
 			/>
 
-			<PlotConfirmDialog
+			<DynamicPlotConfirmDialog
 				open={plotDialogOpen}
 				onOpenChange={open => {
 					if (!open && !documentPlotting.isConfirmingPlot) {
@@ -1714,7 +1714,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void documentPlotting.handleConfirmPlotDone()}
 			/>
 
-			<NotarialAttestationDialog
+			<DynamicNotarialAttestationDialog
 				open={enpAttestationOpen}
 				onOpenChange={open => {
 					if (!open && !isSubmittingEnpAttestation) {
@@ -1734,7 +1734,7 @@ export function AppointmentMeetingContent({
 				onConfirm={() => void onConfirmEnpAttestation()}
 			/>
 
-			<NotarialAttestationDialog
+			<DynamicNotarialAttestationDialog
 				open={signAttestationOpen}
 				onOpenChange={open => {
 					if (!open && !isSubmittingSignAttestation) {
@@ -1769,7 +1769,7 @@ export function AppointmentMeetingContent({
 				</Dialog>
 			) : null}
 
-			<EnbSigningModal
+			<DynamicEnbSigningModal
 				open={enbModalOpen && enbModalPending.length > 0}
 				onOpenChange={setEnbModalOpen}
 				pending={enbModalPending}
@@ -1784,7 +1784,7 @@ export function AppointmentMeetingContent({
 			/>
 
 			{isEnp ? (
-				<InviteGuestDialog
+				<DynamicInviteGuestDialog
 					appointmentId={appointmentId}
 					open={inviteOpen}
 					onOpenChange={setInviteOpen}
