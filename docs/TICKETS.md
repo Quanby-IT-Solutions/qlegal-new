@@ -341,130 +341,16 @@ Source: Pre-Production Security Audit (2026-08-11). Every ticket cites its audit
 
 ### Epic: `EDG`
 
----
+Moved to one-ticket-per-file execution docs:
 
-**Title:** [EDG-1] Remove the public backend port binding
-**Epic:** `EDG`
-**Problem / context:** INFRA-01. Staging and production compose publish the backend on `0.0.0.0:3000` (`docker-compose.production.yml:68-69`; `docker-compose.staging.yml:73-74`), bypassing the Nginx edge — the reachability path that makes API-02/API-03/RL-02 internet-exploitable.
-**User story:** As the platform operator, I want the backend reachable only through the edge so that every request passes the edge's controls.
-**Acceptance criteria:**
-- *Given* both compose files, *when* deployed, *then* the backend has `expose:` only — no `ports:` mapping.
-- *Given* the host's public interface, *when* port 3000 is probed, *then* nothing answers.
-- *Given* the edge, *when* proxying, *then* app traffic works unchanged.
-**In scope:** Both compose files; a deploy smoke check for the closed port.
-**Out of scope:** Edge deny rules (EDG-3); dev compose bindings (BLG/INFRA-07).
-**Technical notes:** Quick win; verify the edge resolves the backend by service name on the compose network.
-**Definition of done:** as standard, plus port probe evidence from staging.
-**Dependencies:** none.
-
----
-
-**Title:** [EDG-2] Disable Swagger in production; token-gate metrics
-**Epic:** `EDG`
-**Problem / context:** API-02, API-03. OpenAPI spec + Scalar UI mount unauthenticated (`swagger.config.ts:53-59, 67-80`; `bootstrap.ts:259`) including the full Better Auth surface; `/api/v1/metrics` is `@AllowAnonymous()` (`metrics.controller.ts:7-17`).
-**User story:** As the platform operator, I want docs absent and metrics token-gated in production so that the API surface and operational data are not public reconnaissance.
-**Acceptance criteria:**
-- *Given* production, *when* booting, *then* `setupSwagger` is skipped and `/docs` + `/spec.json` return 404 from the app itself.
-- *Given* `/api/v1/metrics`, *when* called without `Authorization: Bearer ${METRICS_SCRAPE_TOKEN}`, *then* 401; with it, metrics return.
-- *Given* non-production, *when* booting, *then* docs still mount for developers.
-**In scope:** Env-gated Swagger; scrape-token guard on metrics + env var; tests.
-**Out of scope:** Edge-level deny for the same paths (EDG-3 — defense in depth, both land).
-**Technical notes:** Gate via validated env per convention. Add `METRICS_SCRAPE_TOKEN` to the env schema (coordinates with CFG-7's compose contract).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [EDG-3] Consolidated Nginx edge hardening and deny rules
-**Epic:** `EDG`
-**Problem / context:** API-08, API-11, INFRA-04, RL-08 (one consolidated change per the audit). The edge has no `limit_req`/`limit_conn`, no `client_max_body_size`, no `server_tokens off`, and the blanket `/api/:path*` rewrite exposes metrics/docs/internal routes (`docker/nginx/staging-edge.conf:18-51`; `next.config.ts:29-36`).
-**User story:** As the platform operator, I want the edge to deny internal paths, bound request rates and body sizes, and hide server tokens so that the single public reach path enforces the platform's outer limits.
-**Acceptance criteria:**
-- *Given* `/api/v1/(metrics|docs|spec.json|internal/.*)`, *when* requested from outside, *then* the edge returns 403/404 before the app sees it (including via the Next rewrite).
-- *Given* the edge config, *when* deployed, *then* `server_tokens off`, `client_max_body_size` (reconciled with FIL-5's largest legitimate route), and `limit_req_zone`+`limit_req` on auth-class paths are active.
-- *Given* a request past `limit_req`, *when* sent, *then* 429 from the edge.
-- *Given* legitimate uploads at the configured max size, *when* sent, *then* they pass.
-**In scope:** One edge-config change covering all four findings; a `production-edge.conf` is NOT created here (INFRA-06 is backlog) but the deny/limit block is shared so it applies wherever mounted; curl-based deploy checks.
-**Out of scope:** App-level rate limiting (THR-1..3); security headers (EDG-4); per-route multer (FIL-5).
-**Technical notes:** Owns `client_max_body_size` per the cross-epic rule — FIL-5 must match it. Internal AI routes (API-11) stay shared-token-protected in-app *and* edge-denied.
-**Definition of done:** as standard, plus staging curl evidence for each denied path.
-**Dependencies:** EDG-1.
-
----
-
-**Title:** [EDG-4] Security headers on web and backend responses
-**Epic:** `EDG`
-**Problem / context:** API-01. Zero security headers anywhere (`next.config.ts:16-85`; `bootstrap.ts:235-268`; edge conf): no CSP, HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy.
-**User story:** As a user of the platform, I want standard browser protections asserted on every response so that framing, sniffing, and mixed-content classes of attack are cut off.
-**Acceptance criteria:**
-- *Given* any web response, *when* inspected, *then* it carries CSP (report-only first, then enforced after a burn-in with zero violations), HSTS, `X-Frame-Options: DENY` (or frame-ancestors), `X-Content-Type-Options: nosniff`, Referrer-Policy, Permissions-Policy.
-- *Given* any backend API response, *when* inspected, *then* helmet's baseline headers are present.
-- *Given* the LiveKit/embed surfaces, *when* CSP enforces, *then* required origins are allowlisted and sessions still function (e2e).
-**In scope:** `headers()` block in `next.config.ts`; helmet in `bootstrap.ts`; CSP report-only rollout plan; e2e checks.
-**Out of scope:** HSTS at the load balancer (residual, cloud-side).
-**Technical notes:** CSP is the only risky piece — report-only burn-in avoids breaking notarisation sessions.
-**Definition of done:** as standard, plus enforced-CSP flip recorded after burn-in.
-**Dependencies:** none.
-
----
-
-**Title:** [EDG-5] Validate CORS origin lists
-**Epic:** `EDG`
-**Problem / context:** API-04 (🟠). Origins are split from env with no empty/wildcard rejection (`app.config.ts:35-38`).
-**User story:** As the platform operator, I want malformed origin config to fail loudly so that a stray comma or `*` can never widen CORS.
-**Acceptance criteria:**
-- *Given* the parsed origin list, *when* it contains an empty string, `*`, or a non-https origin in production, *then* boot fails with a clear error.
-- *Given* a valid list, *when* parsed, *then* entries are trimmed and behaviour is unchanged.
-**In scope:** Validation + filtering in config; tests.
-**Out of scope:** The allowlist mechanism itself (correct per audit Area 7).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [EDG-6] Fail-closed, exact-match proxy MFA gate
-**Epic:** `EDG`
-**Problem / context:** API-05 (🟠). The web proxy's MFA gate fails open and `isAllowedPath` uses `startsWith` (`proxy-app-gates.ts:15-29, 109-136`) — same bug class as AUTH-03, different layer.
-**User story:** As the platform operator, I want the proxy gate to allow only exact-matched paths and deny on error so that the client-side gate can't be widened by prefix tricks.
-**Acceptance criteria:**
-- *Given* the allowlist, *when* matched, *then* comparison is exact (or exact-prefix with terminator), never bare `startsWith`.
-- *Given* a gate evaluation error, *when* it occurs, *then* the request is denied, relying on the fixed server guard (ATH-3) as authority.
-- *Given* the AUTH-03-style bypass inputs, *when* replayed against the proxy, *then* they are denied (shared regression suite with ATH-3).
-**In scope:** Matching + fail-closed change; tests.
-**Out of scope:** Server-side guard (ATH-3).
-**Technical notes:** **Flow C** applies at this layer too.
-**Definition of done:** as standard.
-**Dependencies:** ATH-3.
-
----
-
-**Title:** [EDG-7] Minimal public health response
-**Epic:** `EDG`
-**Problem / context:** API-06 (🟠). `/health` returns version, uptime and environment unauthenticated (`health.service.ts:15-23`).
-**User story:** As the platform operator, I want the public probe to reveal only liveness so that version/environment intel isn't free.
-**Acceptance criteria:**
-- *Given* the public probe, *when* called, *then* it returns `{status, timestamp}` only.
-- *Given* internal monitoring, *when* it needs detail, *then* a token-gated or internal-only detailed endpoint provides it.
-- *Given* compose healthchecks, *when* the change lands, *then* they still pass.
-**In scope:** Response slimming; detailed variant gating; healthcheck compatibility.
-**Out of scope:** Edge healthcheck target (BLG/INFRA-08).
-**Definition of done:** as standard.
-**Dependencies:** none.
-
----
-
-**Title:** [EDG-8] Whitelist error `details` keys in production
-**Epic:** `EDG`
-**Problem / context:** API-07 (🟠). `http-exception.filter.ts:41-55` echoes arbitrary non-standard exception keys to clients.
-**User story:** As the platform operator, I want production error bodies limited to known-safe keys so that internal context can't leak through exception shapes.
-**Acceptance criteria:**
-- *Given* production, *when* an exception serializes, *then* only whitelisted keys (`message`, `code`, validation issues) are echoed.
-- *Given* development, *when* serializing, *then* full detail remains for debugging.
-- *Given* existing clients, *when* handling errors, *then* the whitelisted shape is sufficient (verify against frontend error handling).
-**In scope:** Key whitelist in the filter; tests.
-**Out of scope:** none adjacent (no stack traces leak today — audit positive assurance).
-**Definition of done:** as standard.
-**Dependencies:** none.
+- [EDG-1 Remove the public backend port binding](tickets/edg-1-remove-public-backend-port-binding.md)
+- [EDG-2 Disable Swagger in production; token-gate metrics](tickets/edg-2-disable-swagger-in-production-token-gate-metrics.md)
+- [EDG-3 Consolidated Nginx edge hardening and deny rules](tickets/edg-3-consolidated-nginx-edge-hardening-and-deny-rules.md)
+- [EDG-4 Security headers on web and backend responses](tickets/edg-4-security-headers-on-web-and-backend-responses.md)
+- [EDG-5 Validate CORS origin lists](tickets/edg-5-validate-cors-origin-lists.md)
+- [EDG-6 Fail-closed, exact-match proxy MFA gate](tickets/edg-6-fail-closed-exact-match-proxy-mfa-gate.md)
+- [EDG-7 Minimal public health response](tickets/edg-7-minimal-public-health-response.md)
+- [EDG-8 Whitelist error details keys in production](tickets/edg-8-whitelist-error-details-keys-in-production.md)
 
 ---
 
