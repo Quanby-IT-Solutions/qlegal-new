@@ -1020,6 +1020,7 @@ export type ClientTokenLedgerEntryType =
 	| "session_documents"
 	| "session_livekit"
 	| "session_kyc"
+	| "session_time"
 	| "debt_repay"
 	| "wallet_migration"
 	| "cancel_credit"
@@ -2360,6 +2361,11 @@ export const sessionRooms = createTable(
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
+		/**
+		 * REN: how many 30-minute ENP token blocks have already been charged
+		 * (1 token per block). Extended as the meeting continues past each window.
+		 */
+		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),

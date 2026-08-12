@@ -147,12 +147,14 @@ export type {
 	MeetingEnbSigningWsEvent,
 	MeetingSigningWsEvent,
 	MeetingSignerParticipant,
+	SessionMeetingTimeBlockWsEvent,
 	SignMeetingEnbEntryInput,
 	NotarialSession,
 	SessionChatMessage,
 	SessionRecordingNotice,
 	SessionGuestIntendedRole,
 	SessionStatus,
+	SyncMeetingTimeBlockResult,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	CheckVpnInput,

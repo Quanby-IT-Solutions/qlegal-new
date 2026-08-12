@@ -7,6 +7,7 @@ import type {
 	MeetingEnbSigningWsEvent,
 	MeetingSigningWsEvent,
 	SessionChatMessage,
+	SessionMeetingTimeBlockWsEvent,
 	SessionRecordingNotice,
 } from "@repo/contracts"
 
@@ -93,6 +94,8 @@ export type QlegalServerToClientEvents = {
 	"session:enb-signing": (payload: MeetingEnbSigningWsEvent) => void
 	/** Live session: document signing order or signer status changed */
 	"session:meeting-signing-updated": (payload: MeetingSigningWsEvent) => void
+	/** Live session: ENP 30-minute meeting token block charged / timer extended */
+	"session:meeting-time-block": (payload: SessionMeetingTimeBlockWsEvent) => void
 	/** Commission hearing room: ENA opened the hearing */
 	"commission-hearing:opened": (payload: { hearingRoomId: string }) => void
 	/** Commission hearing: ENA scheduled the virtual summary hearing */
@@ -243,6 +246,7 @@ function attachBufferedEventForwarders(instance: Socket): void {
 	forward("session:meeting-resumed")
 	forward("session:enb-signing")
 	forward("session:meeting-signing-updated")
+	forward("session:meeting-time-block")
 	forward("commission-hearing:opened")
 	forward("commission-hearing:scheduled")
 	forward("commission-hearing:ended")
