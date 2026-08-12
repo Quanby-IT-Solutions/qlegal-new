@@ -347,8 +347,7 @@ export class AdminService {
 				.where(eq(clientProfiles.userId, u.id))
 				.limit(1)
 			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
-			const phone =
-				(enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
+			const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 			let identityStatus: (typeof out)[number]["identityStatus"] = "unverified"
 			let certificateStatus: (typeof out)[number]["certificateStatus"] = "none"
