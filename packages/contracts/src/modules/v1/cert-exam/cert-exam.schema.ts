@@ -3,6 +3,13 @@ import { z } from "zod"
 import { ExamAttemptStatusEnum } from "../shared/enums.js"
 import { TimestampFields } from "../shared/schemas.js"
 
+export const EXAM_ANSWER_MAX_COUNT = 200
+const ExamAnswersSchema = z
+	.record(z.string().min(1).max(120), z.string().min(1).max(20))
+	.refine(answers => Object.keys(answers).length <= EXAM_ANSWER_MAX_COUNT, {
+		message: `Answers may contain at most ${EXAM_ANSWER_MAX_COUNT} entries`,
+	})
+
 export const ExamSchema = z.object({
 	id: z.string(),
 	title: z.string(),
@@ -25,7 +32,7 @@ export const ExamAttemptSchema = z.object({
 	completedAt: z.string().nullable(),
 	expiresAt: z.string().nullable(),
 	sectionsCompleted: z.number().int().min(0).max(10),
-	answers: z.record(z.string(), z.string()).nullable(),
+	answers: ExamAnswersSchema.nullable(),
 	...TimestampFields,
 })
 
@@ -50,7 +57,7 @@ export const StartExamResponseSchema = z.object({
 
 export const SubmitExamInputSchema = z.object({
 	attemptId: z.string(),
-	answers: z.record(z.string(), z.string()),
+	answers: ExamAnswersSchema,
 })
 
 export const ExamResultBreakdownItemSchema = z.object({
@@ -74,7 +81,7 @@ export const ExamResultSchema = z.object({
 export const SubmitExamSectionInputSchema = z.object({
 	attemptId: z.string(),
 	sectionIndex: z.number().int().min(1).max(10),
-	answers: z.record(z.string(), z.string()),
+	answers: ExamAnswersSchema,
 })
 
 export const SubmitExamSectionResponseSchema = z.object({

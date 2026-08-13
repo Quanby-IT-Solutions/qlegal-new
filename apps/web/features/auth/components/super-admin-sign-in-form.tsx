@@ -35,7 +35,7 @@ export function SuperAdminSignInForm() {
 
 	const form = useForm({
 		defaultValues: {
-			username: "superadmin",
+			username: "",
 			password: "",
 		},
 		validators: {
@@ -81,7 +81,7 @@ export function SuperAdminSignInForm() {
 										onChange={e => field.handleChange(e.target.value)}
 										aria-invalid={isInvalid}
 										autoComplete="username"
-										placeholder="superadmin"
+										placeholder="Username"
 										required
 										disabled={isPending}
 										className="h-11"

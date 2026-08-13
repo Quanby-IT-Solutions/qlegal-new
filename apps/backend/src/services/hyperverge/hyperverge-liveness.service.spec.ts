@@ -1,3 +1,11 @@
+import {
+	extractDecisionInputsFromLinkKycResults,
+	extractWorkflowFlagsFromResults,
+	formatHypervergeModuleLabel,
+	isSparseFailDecision,
+	makeLivenessDecision,
+} from "./hyperverge-liveness.service"
+
 jest.mock("@/config/env.config", () => ({
 	env: {
 		HYPERVERGE_APP_ID: "test-app-id",
@@ -6,14 +14,6 @@ jest.mock("@/config/env.config", () => ({
 		HYPERVERGE_IDV_REGION: "ind",
 	},
 }))
-
-import {
-	extractDecisionInputsFromLinkKycResults,
-	extractWorkflowFlagsFromResults,
-	formatHypervergeModuleLabel,
-	isSparseFailDecision,
-	makeLivenessDecision,
-} from "./hyperverge-liveness.service"
 
 describe("formatHypervergeModuleLabel", () => {
 	it("maps facematch module ids to Face Match", () => {
@@ -104,9 +104,7 @@ describe("makeLivenessDecision", () => {
 		expect(decision.isLive).toBe(true)
 		expect(decision.isApproved).toBe(false)
 		expect(decision.message).toBe("Face Match: Face match failed with high confidence")
-		expect(decision.qualityIssues).toEqual([
-			"Face Match: Face match failed with high confidence",
-		])
+		expect(decision.qualityIssues).toEqual(["Face Match: Face match failed with high confidence"])
 	})
 
 	it("keeps no-live-face message only when there are no workflow flags", () => {

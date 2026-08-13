@@ -9,8 +9,8 @@ import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import {
 	isValidTokenPurchaseAmountPhp,
 	TOKEN_PHP_PER_TOKEN,
-	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
 	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
 } from "@/modules/v1/tokens/lib/token-purchase"
 
 import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"

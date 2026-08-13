@@ -8,7 +8,6 @@ import { DocusignEsignService } from "@/services/docusign/docusign-esign.service
 import { db } from "@/common/database/database.client"
 import {
 	doconchainDevMockOnFailure,
-	env,
 	publicAppUrl,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
@@ -176,7 +175,7 @@ export class DoconchainProjectProvisionService {
 				this.dc.clearTokenCacheForEmail(enp.email)
 			}
 			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
-			if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)
 			}
 			const { uuid } = await this.dc.createProjectFromPdf({
@@ -201,7 +200,7 @@ export class DoconchainProjectProvisionService {
 				projectUuid: uuid,
 			})
 			if (apiIntegrated !== false) {
-				if (env.DOCONCHAIN_LOG_SENSITIVE === "true") {
+				if (this.dc.isSensitiveLoggingEnabled()) {
 					this.log.warn(`DC PROJECT (sensitive) ${args.logContext} uuid=${uuid} email=${enp.email}`)
 				} else {
 					this.log.debug(

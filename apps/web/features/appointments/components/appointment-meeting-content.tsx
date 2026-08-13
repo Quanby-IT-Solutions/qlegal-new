@@ -15,7 +15,6 @@ import {
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 

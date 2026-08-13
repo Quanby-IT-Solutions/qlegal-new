@@ -12,11 +12,11 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
-import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import {
 	assertCommissionExpiryOnOrAfterRollDate,
@@ -49,6 +49,7 @@ import {
 	syncEnpIdentityFromClientIfNeeded,
 } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
@@ -221,7 +222,8 @@ export class AuthProfileService {
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
-		private readonly doconchainInvites: DoconchainInviteService
+		private readonly doconchainInvites: DoconchainInviteService,
+		private readonly lmsSync: LmsSyncService
 	) {}
 
 	private async ensureMiddleNameColumns(): Promise<void> {
@@ -976,6 +978,10 @@ export class AuthProfileService {
 			.from(users)
 			.where(eq(users.id, userId))
 			.limit(1)
+
+		if (enpAfter) {
+			void this.lmsSync.syncEnpProfileToQlearn(userId)
+		}
 
 		return this.getProfile(
 			userId,

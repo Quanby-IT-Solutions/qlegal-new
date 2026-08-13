@@ -26,7 +26,9 @@ describe("root layout compile surface", () => {
 			"NavigationLayoutProvider",
 			"ThemeProvider",
 		]
-		const providerIndexes = providerOrder.map(provider => rootClientProviders.indexOf(`<${provider}`))
+		const providerIndexes = providerOrder.map(provider =>
+			rootClientProviders.indexOf(`<${provider}`)
+		)
 
 		expect(providerIndexes.every(index => index >= 0)).toBe(true)
 		expect(providerIndexes).toEqual([...providerIndexes].sort((a, b) => a - b))

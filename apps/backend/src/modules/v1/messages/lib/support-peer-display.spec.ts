@@ -21,7 +21,7 @@ describe("supportPeerDisplay", () => {
 	})
 
 	it("leaves other roles unchanged", () => {
-		expect(resolveSupportPeerDisplayName("user", "Jane Doe")).toBe("Jane Doe")
-		expect(resolveSupportPeerTag("user")).toBeNull()
+		expect(resolveSupportPeerDisplayName("none", "Jane Doe")).toBe("Jane Doe")
+		expect(resolveSupportPeerTag("none")).toBeNull()
 	})
 })

@@ -443,12 +443,7 @@ export class HypervergeLivenessService {
 			)
 		}
 
-		const decision = makeLivenessDecision(
-			liveFaceValue,
-			finalAction,
-			qualityChecks,
-			workflowFlags
-		)
+		const decision = makeLivenessDecision(liveFaceValue, finalAction, qualityChecks, workflowFlags)
 
 		return { ...result, decision }
 	}

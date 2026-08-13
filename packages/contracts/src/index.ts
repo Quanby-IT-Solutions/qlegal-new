@@ -295,6 +295,7 @@ export type {
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
+	AdminSyncQlearnEnpProfilesResult,
 	AdminSalesLead,
 	AdminPartnerOrder,
 	AdminSetChatbotKnowledgeItemFeaturedInput,

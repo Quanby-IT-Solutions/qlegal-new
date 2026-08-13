@@ -71,9 +71,7 @@ function LivenessDecisionFlags({
 	const textSize = compact ? "text-xs" : "text-sm"
 	const flags = Array.from(new Set(decision.qualityIssues ?? [])).filter(Boolean)
 	const onlyEmptyFlagsMessage =
-		approved &&
-		flags.length === 1 &&
-		flags[0]!.toLowerCase().includes("no flags were found")
+		approved && flags.length === 1 && flags[0]!.toLowerCase().includes("no flags were found")
 
 	// Fail: show workflow flags (or message fallback). Pass: only the Flags empty-state.
 	const showMessage =
@@ -109,9 +107,7 @@ function LivenessDecisionFlags({
 								key={issue}
 								className={cn(
 									"break-words",
-									approved
-										? "text-emerald-800 dark:text-emerald-200"
-										: "text-destructive"
+									approved ? "text-emerald-800 dark:text-emerald-200" : "text-destructive"
 								)}
 							>
 								{issue}
@@ -242,9 +238,7 @@ export function LobbyHypervergeLivenessCheck({
 							compact ? "text-xs" : "text-sm"
 						)}
 					>
-						{compact
-							? "Confirm location next."
-							: "Confirm your location below to continue."}
+						{compact ? "Confirm location next." : "Confirm your location below to continue."}
 					</p>
 				) : null}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}

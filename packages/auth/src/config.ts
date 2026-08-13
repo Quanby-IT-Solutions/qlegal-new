@@ -9,6 +9,7 @@ import { z } from "zod"
 import { createDBClient } from "@repo/db/client"
 import { accounts, sessions, users, verifications } from "@repo/db/schema"
 
+import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "./auth-secret.js"
 import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 
 /**
@@ -20,7 +21,9 @@ import { isEmailMfaRequiredForUser } from "./mfa-requirement.js"
 export const authEnv = createEnv({
 	server: {
 		// Authentication
-		BETTER_AUTH_SECRET: z.string(),
+		BETTER_AUTH_SECRET: z.string().refine(value => !isWeakBetterAuthSecret(value), {
+			message: `BETTER_AUTH_SECRET is missing, too short, or looks like a placeholder. ${BETTER_AUTH_SECRET_HINT}`,
+		}),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
 		BETTER_AUTH_COOKIE_DOMAIN: z.string().optional(),
 		/**
@@ -36,7 +39,10 @@ export const authEnv = createEnv({
 		GOOGLE_CLIENT_SECRET: z.string().optional(),
 	},
 	runtimeEnv: process.env,
-	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
+	// Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
+	// `CI` alone must never bypass validation (CFG-1).
+	skipValidation:
+		process.env.npm_lifecycle_event === "build" || process.env.npm_lifecycle_event === "lint",
 })
 
 /**

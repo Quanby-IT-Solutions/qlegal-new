@@ -487,7 +487,7 @@ export function ProfilePageContent({
 						return editing ? (
 							<div className="grid gap-4 sm:grid-cols-3">
 								{nameLocked ? (
-									<div className="text-muted-foreground sm:col-span-3 text-xs">
+									<div className="text-muted-foreground text-xs sm:col-span-3">
 										Name is locked to your verified government ID and cannot be edited.
 									</div>
 								) : null}

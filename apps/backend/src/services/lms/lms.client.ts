@@ -8,6 +8,7 @@ import {
 	looksLikeQlegalOrpcErrorBody,
 	validateLmsIntegrationBaseUrl,
 } from "./lms-base-url"
+import { LMS_BULK_UPDATE_MAX } from "./lms-bulk-update"
 import {
 	buildLmsSsoCreateCodeRequestBody,
 	resolveSsoCodeExpiresInSeconds,
@@ -24,9 +25,9 @@ const SSO_TOKEN_TTL_SECONDS = 120
  * Thin HTTP client for the QLearn LMS integration API (draft §1, §2, §4, §5).
  *
  * Modes:
- *   - **Real mode** (when `LMS_INTEGRATION_BASE_URL` is set): POSTs JSON to
- *     `{baseUrl}/integration/{users/upsert|course-enrollments|progress/query|certificates/query}`
- *     with an optional `Authorization: Bearer ${LMS_INTEGRATION_API_KEY}` header.
+ *   - **Real mode** (when `LMS_INTEGRATION_BASE_URL` is set): JSON to
+ *     `{baseUrl}/integration/{users/upsert|users/profile|…}` with
+ *     `Authorization: Bearer` and `X-API-Key` when `LMS_INTEGRATION_API_KEY` is set.
  *   - **Stub mode** (when unset): returns deterministic responses so QLegal's
  *     onboarding flow runs end-to-end without a live QLearn deployment.
  *
@@ -41,12 +42,15 @@ const SSO_TOKEN_TTL_SECONDS = 120
 /** From draft §1: KYC status reported to LMS for audit. */
 export type LmsKycStatus = "UNVERIFIED" | "PENDING" | "VERIFIED" | "REJECTED"
 
-/** From draft §1 body. */
+/** From draft §1 body (+ canonical `name` for certificates). */
 export interface LmsUpsertUserInput {
 	/** QLegal user id; LMS uses it as the universal identifier in subsequent calls. */
 	id: string
 	email: string
+	/** Full legal name QLearn stores as `users.name` (certificate generation / reissue). */
+	name: string
 	firstName: string
+	/** Empty string clears middle name on QLearn. */
 	middleName: string | null
 	lastName: string
 	phoneNumber: string | null
@@ -66,6 +70,61 @@ export interface LmsUpsertUserResult {
 	action: "created" | "updated"
 }
 
+/** `PATCH /integration/users/profile` — post-KYC profile save sync. */
+export type LmsUpdateProfileInput = Pick<
+	LmsUpsertUserInput,
+	| "id"
+	| "email"
+	| "firstName"
+	| "middleName"
+	| "lastName"
+	| "phoneNumber"
+	| "address"
+	| "homeStreet"
+	| "barangay"
+	| "cityProvince"
+	| "kycStatus"
+	| "kycVerifiedAt"
+>
+
+export interface LmsUpdateProfileResult {
+	lmsUserId: string
+	externalId?: string
+	name?: string
+	email?: string
+	action: "updated"
+}
+
+/** Partial per-user entry for `POST /integration/users/bulk-update` (max 500 / request). */
+export type LmsBulkUpdateUserEntry = {
+	id: string
+	email?: string
+	firstName?: string
+	middleName?: string
+	lastName?: string
+	phoneNumber?: string
+	address?: string
+	homeStreet?: string
+	barangay?: string
+	cityProvince?: string
+	kycStatus?: LmsKycStatus
+	kycVerifiedAt?: string
+}
+
+export type LmsBulkUpdateRequestBody = {
+	users: LmsBulkUpdateUserEntry[]
+}
+
+export type LmsBulkUpdateFailure = {
+	id: string
+	message: string
+}
+
+export type LmsBulkUpdateResult = {
+	updated: number
+	failed: LmsBulkUpdateFailure[]
+}
+
 /** From draft §2 body. */
 export interface LmsEnrollInput {
 	id: string
@@ -77,6 +136,7 @@ export interface LmsEnrollInput {
 export type LmsUpsertRequestBody = {
 	id: string
 	email: string
+	name: string
 	firstName: string
 	middleName: string
 	lastName: string
@@ -86,6 +146,22 @@ export type LmsUpsertRequestBody = {
 	barangay: string
 	cityProvince: string
 	role: "PRINCIPAL"
+	kycStatus: LmsKycStatus
+	kycVerifiedAt?: string
+}
+
+/** QLearn `PATCH /integration/users/profile` request body. */
+export type LmsUpdateProfileRequestBody = {
+	id: string
+	email: string
+	firstName: string
+	middleName: string
+	lastName: string
+	phoneNumber: string
+	address?: string
+	homeStreet: string
+	barangay: string
+	cityProvince: string
 	kycStatus: LmsKycStatus
 	kycVerifiedAt?: string
 }
@@ -557,6 +633,7 @@ export class LmsClient implements OnModuleInit {
 		const body: LmsUpsertRequestBody = {
 			id: input.id,
 			email: input.email,
+			name: input.name.trim(),
 			firstName: input.firstName,
 			middleName: LmsClient.nonNullString(input.middleName),
 			lastName: input.lastName,
@@ -571,6 +648,26 @@ export class LmsClient implements OnModuleInit {
 		if (input.kycVerifiedAt) {
 			body.kycVerifiedAt = input.kycVerifiedAt
 		}
+		return body
+	}
+
+	/** Maps profile sync input to QLearn `PATCH /integration/users/profile`. */
+	toUpdateProfileRequestBody(input: LmsUpdateProfileInput): LmsUpdateProfileRequestBody {
+		const body: LmsUpdateProfileRequestBody = {
+			id: input.id,
+			email: input.email,
+			firstName: input.firstName,
+			middleName: LmsClient.nonNullString(input.middleName),
+			lastName: input.lastName,
+			phoneNumber: LmsClient.nonNullString(input.phoneNumber),
+			homeStreet: LmsClient.nonNullString(input.homeStreet),
+			barangay: LmsClient.nonNullString(input.barangay),
+			cityProvince: LmsClient.nonNullString(input.cityProvince),
+			kycStatus: input.kycStatus,
+		}
+		const address = input.address?.trim()
+		if (address) body.address = address
+		if (input.kycVerifiedAt) body.kycVerifiedAt = input.kycVerifiedAt
 		return body
 	}
 
@@ -622,13 +719,21 @@ export class LmsClient implements OnModuleInit {
 		return !this.baseUrl
 	}
 
+	private async post<T>(path: string, body: unknown): Promise<T> {
+		return this.requestJson<T>("POST", path, body)
+	}
+
+	private async patchJson<T>(path: string, body: unknown): Promise<T> {
+		return this.requestJson<T>("PATCH", path, body)
+	}
+
 	/**
-	 * Internal helper: POST JSON to `{baseUrl}{path}` with the optional API key header,
+	 * Internal helper: JSON to `{baseUrl}{path}` with the optional API key headers,
 	 * and return parsed JSON. Throws with QLearn's error envelope when the response isn't 2xx.
 	 */
-	private async post<T>(path: string, body: unknown): Promise<T> {
+	private async requestJson<T>(method: "POST" | "PATCH", path: string, body: unknown): Promise<T> {
 		if (!this.baseUrl) {
-			throw new Error(`LmsClient.post called in stub mode (path=${path})`)
+			throw new Error(`LmsClient.requestJson called in stub mode (path=${path})`)
 		}
 		const url = `${this.baseUrl}${path}`
 		const headers: Record<string, string> = {
@@ -636,18 +741,21 @@ export class LmsClient implements OnModuleInit {
 			"accept": "application/json",
 		}
 		const apiKey = env.LMS_INTEGRATION_API_KEY?.trim()
-		if (apiKey) headers.authorization = `Bearer ${apiKey}`
+		if (apiKey) {
+			headers.authorization = `Bearer ${apiKey}`
+			headers["x-api-key"] = apiKey
+		}
 
 		let res: Response
 		try {
 			res = await fetch(url, {
-				method: "POST",
+				method,
 				headers,
 				body: JSON.stringify(body),
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			this.logger.error(`[lms] POST ${path} network error: ${msg}`)
+			this.logger.error(`[lms] ${method} ${path} network error: ${msg}`)
 			throw new Error(`LMS network error on ${path}: ${msg}`)
 		}
 
@@ -664,11 +772,11 @@ export class LmsClient implements OnModuleInit {
 			this.throwIfQlegalApiResponse(path, res.status, text)
 			const code = envelope?.error?.code ?? `HTTP_${res.status}`
 			const message = envelope?.error?.message ?? (text.slice(0, 500) || res.statusText)
-			this.logger.warn(`[lms] POST ${path} -> ${res.status} ${code}: ${message}`)
-			if (path === "/integration/users/upsert") {
+			this.logger.warn(`[lms] ${method} ${path} -> ${res.status} ${code}: ${message}`)
+			if (path === "/integration/users/upsert" || path === "/integration/users/profile") {
 				const request = body as Partial<LmsUpsertUserInput>
 				this.logger.warn(
-					`[lms] upsert payload debug id=${request.id ?? ""} email=${request.email ? maskEmail(request.email) : ""} role=${request.role ?? ""} kycStatus=${request.kycStatus ?? ""} hasKycVerifiedAt=${!!request.kycVerifiedAt}`
+					`[lms] user payload debug id=${request.id ?? ""} email=${request.email ? maskEmail(request.email) : ""} role=${request.role ?? ""} kycStatus=${request.kycStatus ?? ""} hasKycVerifiedAt=${!!request.kycVerifiedAt}`
 				)
 			}
 			if (path === "/integration/sso/create-code") {
@@ -679,7 +787,7 @@ export class LmsClient implements OnModuleInit {
 			throw new Error(`LMS ${path} failed (${res.status} ${code}): ${message}`)
 		}
 
-		this.logger.debug(`[lms] POST ${path} -> ${res.status}`)
+		this.logger.debug(`[lms] ${method} ${path} -> ${res.status}`)
 		return parsed as T
 	}
 
@@ -722,6 +830,109 @@ export class LmsClient implements OnModuleInit {
 			)
 		}
 		return { lmsUserId, action }
+	}
+
+	/** QLearn `PATCH /integration/users/profile` — sync name/contact after KYC / profile save. */
+	async updateUserProfile(input: LmsUpdateProfileInput): Promise<LmsUpdateProfileResult> {
+		if (this.isStubMode) {
+			this.logger.debug(`[stub] users/profile ${input.id} (${input.email})`)
+			return {
+				lmsUserId: input.id,
+				externalId: input.id,
+				email: input.email,
+				action: "updated",
+			}
+		}
+		const body = this.toUpdateProfileRequestBody(input)
+		const raw = await this.patchJson<Record<string, unknown> | null>(
+			"/integration/users/profile",
+			body
+		)
+		const data = this.unwrapLmsPayload(raw)
+		const lmsUserId =
+			(typeof data.lmsUserId === "string" && data.lmsUserId) ||
+			(typeof data.externalId === "string" && data.externalId) ||
+			(typeof data.id === "string" && data.id) ||
+			input.id
+		return {
+			lmsUserId,
+			externalId: typeof data.externalId === "string" ? data.externalId : undefined,
+			name: typeof data.name === "string" ? data.name : undefined,
+			email: typeof data.email === "string" ? data.email : input.email,
+			action: "updated",
+		}
+	}
+
+	/**
+	 * Map a full upsert/profile payload to a bulk-update row (name parts + contact + KYC).
+	 * Omits empty optional strings so QLearn treats them as “leave unchanged” where applicable;
+	 * `middleName` is always sent (empty string clears it).
+	 */
+	toBulkUpdateUserEntry(input: LmsUpdateProfileInput): LmsBulkUpdateUserEntry {
+		const entry: LmsBulkUpdateUserEntry = {
+			id: input.id,
+			email: input.email,
+			firstName: input.firstName,
+			middleName: LmsClient.nonNullString(input.middleName),
+			lastName: input.lastName,
+		}
+		const phone = input.phoneNumber?.trim()
+		if (phone) entry.phoneNumber = phone
+		const address = input.address?.trim()
+		if (address) entry.address = address
+		const homeStreet = input.homeStreet?.trim()
+		if (homeStreet) entry.homeStreet = homeStreet
+		const barangay = input.barangay?.trim()
+		if (barangay) entry.barangay = barangay
+		const cityProvince = input.cityProvince?.trim()
+		if (cityProvince) entry.cityProvince = cityProvince
+		entry.kycStatus = input.kycStatus
+		if (input.kycVerifiedAt) entry.kycVerifiedAt = input.kycVerifiedAt
+		return entry
+	}
+
+	/** QLearn `POST /integration/users/bulk-update` — up to 500 existing learners per call. */
+	async bulkUpdateUsers(users: LmsBulkUpdateUserEntry[]): Promise<LmsBulkUpdateResult> {
+		if (users.length === 0) return { updated: 0, failed: [] }
+		if (users.length > LMS_BULK_UPDATE_MAX) {
+			throw new Error(
+				`LMS bulk-update accepts at most ${LMS_BULK_UPDATE_MAX} users per request (got ${users.length})`
+			)
+		}
+		if (this.isStubMode) {
+			this.logger.debug(`[stub] users/bulk-update count=${users.length}`)
+			return { updated: users.length, failed: [] }
+		}
+		const body: LmsBulkUpdateRequestBody = { users }
+		const raw = await this.post<Record<string, unknown> | null>(
+			"/integration/users/bulk-update",
+			body
+		)
+		const data = this.unwrapLmsPayload(raw)
+		const updated =
+			typeof data.updated === "number"
+				? data.updated
+				: typeof data.updatedCount === "number"
+					? data.updatedCount
+					: 0
+		const failedRaw = Array.isArray(data.failed) ? data.failed : []
+		const failed: LmsBulkUpdateFailure[] = []
+		for (const row of failedRaw) {
+			if (!row || typeof row !== "object") continue
+			const r = row as Record<string, unknown>
+			const id = typeof r.id === "string" ? r.id : null
+			const message =
+				typeof r.message === "string"
+					? r.message
+					: typeof r.error === "string"
+						? r.error
+						: "unknown error"
+			if (id) failed.push({ id, message })
+		}
+		this.logger.log(
+			`[lms] users/bulk-update -> updated=${updated} failed=${failed.length} sent=${users.length}`
+		)
+		return { updated, failed }
 	}
 
 	async enroll(input: LmsEnrollInput): Promise<LmsEnrollResult> {

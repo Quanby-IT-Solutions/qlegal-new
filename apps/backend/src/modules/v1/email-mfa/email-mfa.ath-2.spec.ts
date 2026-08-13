@@ -1,7 +1,6 @@
+import { MODULE_METADATA } from "@nestjs/common/constants"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-
-import { MODULE_METADATA } from "@nestjs/common/constants"
 
 describe("ATH-2: admin MFA bypass removed", () => {
 	const dir = __dirname

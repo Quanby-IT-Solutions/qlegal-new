@@ -11,6 +11,7 @@ import {
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import {
@@ -78,7 +79,8 @@ export class OnboardingService {
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		private readonly lmsSync: LmsSyncService
 	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
@@ -277,6 +279,7 @@ export class OnboardingService {
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			}
 			return { ok: true as const }
 		}
@@ -398,6 +401,7 @@ export class OnboardingService {
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 		}
 
 		return { ok: true as const }
