@@ -133,6 +133,7 @@ const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
 @Injectable()
 export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
+	private sensitiveLoggingProductionWarningEmitted = false
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
@@ -180,7 +181,7 @@ export class DoconchainAdapterService {
 
 	private formatBearerForLogs(token: string): string {
 		const t = token.trim()
-		if (this.logSensitiveEnabled()) return t
+		if (this.isSensitiveLoggingEnabled()) return t
 		if (t.length <= 18) return `${t.slice(0, 4)}…`
 		return `${t.slice(0, 10)}…${t.slice(-8)}`
 	}
@@ -326,7 +327,7 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 
-				if (this.logSensitiveEnabled()) {
+				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
