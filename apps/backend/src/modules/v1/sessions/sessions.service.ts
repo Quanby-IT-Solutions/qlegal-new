@@ -44,6 +44,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
 function sha256Hex(value: string): string {
@@ -72,6 +73,7 @@ export class SessionsService {
 		private readonly events: EventsService,
 		private readonly contentFilter: ContentFilterService,
 		private readonly livekitUsage: LivekitUsageService,
+		private readonly tokens: TokensService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		@Inject(forwardRef(() => AppointmentsService))
 		private readonly appointments: AppointmentsService
@@ -340,23 +342,61 @@ export class SessionsService {
 	async startServerRecording(
 		ctx: QlegalSessionContext | null,
 		sessionRoomId: string
-	): Promise<{ recordingActive: boolean }> {
+	): Promise<{
+		recordingActive: boolean
+		reason: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+		message: string | null
+		recordingStartedAt: string | null
+	}> {
 		await this.assertSessionChatAccess(ctx, sessionRoomId)
-		return { recordingActive: await this.ensureServerRecording(sessionRoomId) }
+		return this.ensureServerRecording(sessionRoomId)
 	}
 
-	private async ensureServerRecording(sessionRoomId: string): Promise<boolean> {
-		if (!this.egress.isConfigured()) return false
+	private async ensureServerRecording(sessionRoomId: string): Promise<{
+		recordingActive: boolean
+		reason: "started" | "already_active" | "not_configured" | "ended" | "finalized" | "failed"
+		message: string | null
+		recordingStartedAt: string | null
+	}> {
+		if (!this.egress.isConfigured()) {
+			return {
+				recordingActive: false,
+				reason: "not_configured",
+				message: "Server recording is not configured for this environment.",
+				recordingStartedAt: null,
+			}
+		}
 
 		const [room] = await db
 			.select()
 			.from(sessionRooms)
 			.where(eq(sessionRooms.id, sessionRoomId))
 			.limit(1)
-		if (!room || room.endedAt) return false
+		if (!room || room.endedAt) {
+			return {
+				recordingActive: false,
+				reason: "ended",
+				message: "This meeting has ended.",
+				recordingStartedAt: room?.recordingStartedAt?.toISOString() ?? null,
+			}
+		}
 		// One recording per appointment: never start again after finalize.
-		if (room.recordingStoppedAt) return false
-		if (room.recordingEgressId) return true
+		if (room.recordingStoppedAt) {
+			return {
+				recordingActive: false,
+				reason: "finalized",
+				message: "Session recording already finalized.",
+				recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+			}
+		}
+		if (room.recordingEgressId) {
+			return {
+				recordingActive: true,
+				reason: "already_active",
+				message: null,
+				recordingStartedAt: room.recordingStartedAt?.toISOString() ?? null,
+			}
+		}
 
 		try {
 			const now = new Date()
@@ -376,11 +416,21 @@ export class SessionsService {
 						isNull(sessionRooms.recordingStoppedAt)
 					)
 				)
-			return true
+			return {
+				recordingActive: true,
+				reason: "started",
+				message: null,
+				recordingStartedAt: now.toISOString(),
+			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.warn(`Could not start LiveKit egress for session ${sessionRoomId}: ${msg}`)
-			return false
+			return {
+				recordingActive: false,
+				reason: "failed",
+				message: msg,
+				recordingStartedAt: null,
+			}
 		}
 	}
 
@@ -824,9 +874,11 @@ export class SessionsService {
 
 		const [roomMeta] = await db
 			.select({
+				appointmentId: sessionRooms.appointmentId,
 				startedAt: sessionRooms.startedAt,
 				meetingEndsAt: sessionRooms.meetingEndsAt,
 				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
 			})
 			.from(sessionRooms)
 			.innerJoin(appointments, eq(appointments.id, sessionRooms.appointmentId))
@@ -836,7 +888,9 @@ export class SessionsService {
 		if (!roomMeta) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
 
 		let meetingEndsAt = roomMeta.meetingEndsAt
-		const isRen = roomMeta.sessionMode !== "in_person"
+		const isRen =
+			roomMeta.sessionMode !== "in_person" &&
+			(roomMeta.appointmentPurpose ?? "notarization") !== "consultation"
 		if (isRen && !meetingEndsAt) {
 			const computed = new Date(roomMeta.startedAt.getTime() + REN_MEETING_DURATION_MS)
 			await db
@@ -844,6 +898,21 @@ export class SessionsService {
 				.set({ meetingEndsAt: computed, updatedAt: new Date() })
 				.where(and(eq(sessionRooms.id, lobby.sessionRoomId), isNull(sessionRooms.meetingEndsAt)))
 			meetingEndsAt = computed
+		}
+
+		if (isRen) {
+			try {
+				const synced = await this.tokens.syncMeetingTimeBlocks(roomMeta.appointmentId)
+				if (synced.meetingEndsAt) {
+					meetingEndsAt = new Date(synced.meetingEndsAt)
+				}
+			} catch (e) {
+				this.log.warn(
+					`Meeting time-block sync failed for ${roomMeta.appointmentId}: ${
+						e instanceof Error ? e.message : String(e)
+					}`
+				)
+			}
 		}
 
 		let token: string
@@ -1208,5 +1277,48 @@ export class SessionsService {
 				updatedAt: r.updatedAt,
 			}
 		})
+	}
+
+	/** ENP (or any meeting party): charge elapsed 30-min token blocks and extend the shared timer. */
+	async syncMeetingTimeBlock(ctx: QlegalSessionContext | null, appointmentId: string) {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		const [apt] = await db
+			.select({
+				id: appointments.id,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+				sessionMode: appointments.sessionMode,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
+
+		const isParty = ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId
+		if (!isParty) {
+			const [guest] = await db
+				.select({ userId: sessionRoomGuests.userId })
+				.from(sessionRoomGuests)
+				.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuests.sessionRoomId))
+				.where(
+					and(
+						eq(sessionRooms.appointmentId, appointmentId),
+						eq(sessionRoomGuests.userId, ctx.userId)
+					)
+				)
+				.limit(1)
+			if (!guest) {
+				throw new ORPCError("FORBIDDEN", { message: "Not a participant of this meeting" })
+			}
+		}
+
+		if (apt.sessionMode === "in_person") {
+			throw new ORPCError("PRECONDITION_FAILED", {
+				message: "Meeting time tokens apply to remote sessions only",
+			})
+		}
+
+		return this.tokens.syncMeetingTimeBlocks(appointmentId)
 	}
 }

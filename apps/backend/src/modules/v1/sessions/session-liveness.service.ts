@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common"
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import {
 	appointments,
@@ -24,6 +24,7 @@ import {
 } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	HypervergeLivenessService,
+	isSparseFailDecision,
 	type LivenessDecisionResult,
 } from "@/services/hyperverge/hyperverge-liveness.service"
 import { workflowKindFromTxnRaw } from "@/services/hyperverge/hyperverge-workflow"
@@ -55,6 +56,37 @@ function stripDataUrlPrefix(base64OrDataUrl: string): string {
 		return parts[1] ?? base64OrDataUrl
 	}
 	return base64OrDataUrl
+}
+
+function sanitizeDecision(
+	rawDecision: LivenessDecisionResult | null | undefined
+): LivenessDecisionResult | null {
+	if (
+		!rawDecision ||
+		typeof rawDecision !== "object" ||
+		typeof rawDecision.message !== "string" ||
+		typeof rawDecision.isApproved !== "boolean"
+	) {
+		return null
+	}
+
+	return {
+		isLive: Boolean(rawDecision.isLive),
+		actionPassed: Boolean(rawDecision.actionPassed),
+		isApproved: Boolean(rawDecision.isApproved),
+		message: rawDecision.message,
+		qualityIssues: Array.isArray(rawDecision.qualityIssues)
+			? rawDecision.qualityIssues.filter((v): v is string => typeof v === "string")
+			: [],
+		liveFaceValue:
+			rawDecision.liveFaceValue === "yes" || rawDecision.liveFaceValue === "no"
+				? rawDecision.liveFaceValue
+				: ("unknown" as const),
+		summaryAction:
+			rawDecision.summaryAction === "pass" || rawDecision.summaryAction === "fail"
+				? rawDecision.summaryAction
+				: ("unknown" as const),
+	}
 }
 
 @Injectable()
@@ -554,6 +586,7 @@ export class SessionLivenessService {
 				isVerified: true,
 				verifiedAt: new Date().toISOString(),
 				transactionId: "DEV_LIVENESS_BYPASS",
+				decision: null,
 			}
 		}
 
@@ -564,16 +597,48 @@ export class SessionLivenessService {
 				and(
 					eq(livenessValidations.userId, userId),
 					eq(livenessValidations.appointmentId, appointmentId),
-					eq(livenessValidations.status, "pass")
+					inArray(livenessValidations.status, ["pass", "fail"])
 				)
 			)
 			.orderBy(desc(livenessValidations.createdAt))
 			.limit(1)
 
+		const isVerified = row?.status === "pass"
+		let rawDecision = row?.decisionJson as LivenessDecisionResult | null | undefined
+
+		// Older rows only stored /v1/output (status only) → misleading "No live face".
+		// Re-fetch link-kyc/results flags so lobby matches the HyperVerge dashboard.
+		if (row?.transactionId && isSparseFailDecision(sanitizeDecision(rawDecision))) {
+			try {
+				const output = await this.hypervergeLiveness.getWorkflowOutput(row.transactionId)
+				if (output.decision && !isSparseFailDecision(output.decision)) {
+					rawDecision = output.decision
+					await db
+						.update(livenessValidations)
+						.set({
+							errorMessage: output.decision.isApproved ? null : output.decision.message,
+							decisionJson: output.decision,
+							rawResultJson: output,
+							updatedAt: new Date(),
+						})
+						.where(eq(livenessValidations.id, row.id))
+				}
+			} catch (e) {
+				this.logger.warn(
+					`Could not refresh sparse liveness decision for ${row.transactionId}: ${
+						e instanceof Error ? e.message : String(e)
+					}`
+				)
+			}
+		}
+
+		const decision = sanitizeDecision(rawDecision)
+
 		return {
-			isVerified: !!row,
-			verifiedAt: row?.createdAt?.toISOString() ?? null,
+			isVerified,
+			verifiedAt: isVerified ? (row?.createdAt?.toISOString() ?? null) : null,
 			transactionId: row?.transactionId ?? null,
+			decision,
 		}
 	}
 
@@ -607,7 +672,7 @@ export class SessionLivenessService {
 
 		if (existing.status === "pass" || existing.status === "fail") {
 			const decision = existing.decisionJson as LivenessDecisionResult | null
-			if (decision) {
+			if (decision && !isSparseFailDecision(decision)) {
 				return {
 					transactionId: tid,
 					status: decision.isApproved ? "VERIFIED" : "REJECTED",

@@ -85,6 +85,7 @@ import {
 	useSignMeetingEnbEntryMutation,
 	useStartMeetingEnbSigningMutation,
 	useStartSessionRecordingMutation,
+	useSyncMeetingTimeBlockMutation,
 } from "@/features/appointments/api/meeting.hooks"
 import { useIssueGuestJoinTokenMutation } from "@/features/appointments/api/session-guest.hooks"
 import { useDocumentSigning } from "@/features/appointments/api/use-document-signing"
@@ -274,6 +275,8 @@ export function AppointmentMeetingContent({
 	const pauseMeeting = usePauseMeetingMutation()
 	const resumeMeeting = useResumeMeetingMutation()
 	const [serverRecordingActive, setServerRecordingActive] = React.useState(false)
+	const [recordingStartedAt, setRecordingStartedAt] = React.useState<string | null>(null)
+	const [recordingStartFailed, setRecordingStartFailed] = React.useState(false)
 	const [error, setError] = React.useState<string | null>(null)
 	const [guestGeoOk, setGuestGeoOk] = React.useState(false)
 	const [guestPrejoinReady, setGuestPrejoinReady] = React.useState(false)
@@ -299,6 +302,91 @@ export function AppointmentMeetingContent({
 	const isEnp = payload?.participantRole === "enp"
 	const isClient = payload?.participantRole === "client"
 	const currentUserId = session?.user?.id
+	const syncMeetingTimeBlock = useSyncMeetingTimeBlockMutation()
+	const [liveMeetingEndsAt, setLiveMeetingEndsAt] = React.useState<string | null>(
+		() => payload?.meetingEndsAt ?? null
+	)
+	const [timeBlockNotice, setTimeBlockNotice] = React.useState<string | null>(null)
+	const timeBlockNoticeKeyRef = React.useRef<string | null>(null)
+	const timeBlockSyncInFlightRef = React.useRef(false)
+
+	const isRenMeetingTimeBilling =
+		apt !== undefined &&
+		apt.sessionMode !== "in_person" &&
+		(apt.appointmentPurpose ?? "notarization") !== "consultation"
+
+	React.useEffect(() => {
+		setLiveMeetingEndsAt(payload?.meetingEndsAt ?? null)
+		timeBlockNoticeKeyRef.current = null
+	}, [payload?.meetingEndsAt, appointmentId])
+
+	const showTimeBlockNotice = React.useCallback(
+		(input: {
+			message: string | null | undefined
+			tokensCharged: number
+			meetingEndsAt: string | null | undefined
+			blocksKey: number
+		}) => {
+			if (!isEnp || !input.message || input.tokensCharged <= 0) return
+			const key = `${input.meetingEndsAt ?? ""}:${input.blocksKey}`
+			if (timeBlockNoticeKeyRef.current === key) return
+			timeBlockNoticeKeyRef.current = key
+			setTimeBlockNotice(input.message)
+		},
+		[isEnp]
+	)
+
+	const runMeetingTimeBlockSync = React.useCallback(async () => {
+		if (!isEnp || !isRenMeetingTimeBilling || timeBlockSyncInFlightRef.current) return
+		timeBlockSyncInFlightRef.current = true
+		try {
+			const result = await syncMeetingTimeBlock.mutateAsync(appointmentId)
+			if (result.meetingEndsAt) {
+				setLiveMeetingEndsAt(result.meetingEndsAt)
+			}
+			showTimeBlockNotice({
+				message: result.message,
+				tokensCharged: result.tokensCharged,
+				meetingEndsAt: result.meetingEndsAt,
+				blocksKey: result.blocksChargedTotal,
+			})
+		} catch (e) {
+			toast.error(getOrpcMutationErrorMessage(e, "Could not extend meeting time."))
+		} finally {
+			timeBlockSyncInFlightRef.current = false
+		}
+	}, [
+		appointmentId,
+		isEnp,
+		isRenMeetingTimeBilling,
+		showTimeBlockNotice,
+		syncMeetingTimeBlock.mutateAsync,
+	])
+
+	React.useEffect(() => {
+		if (!isEnp || !isRenMeetingTimeBilling || !payload?.sessionRoomId) return
+		void runMeetingTimeBlockSync()
+		// Intentionally once per room join — not on every callback identity change.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- initial ENP sync after join
+	}, [isEnp, isRenMeetingTimeBilling, payload?.sessionRoomId, appointmentId])
+
+	React.useEffect(() => {
+		const roomId = payload?.sessionRoomId
+		if (!roomId) return
+		const off = subscribeQlegalEvent("session:meeting-time-block", event => {
+			if (event.sessionRoomId !== roomId && event.appointmentId !== appointmentId) return
+			if (event.meetingEndsAt) {
+				setLiveMeetingEndsAt(event.meetingEndsAt)
+			}
+			showTimeBlockNotice({
+				message: event.message,
+				tokensCharged: event.tokensCharged,
+				meetingEndsAt: event.meetingEndsAt,
+				blocksKey: event.timeBlocksCharged,
+			})
+		})
+		return off
+	}, [appointmentId, payload?.sessionRoomId, showTimeBlockNotice])
 
 	React.useEffect(() => {
 		setKeepWaitingAfterNoShow(readNoShowKeepWaiting(appointmentId))
@@ -882,13 +970,27 @@ export function AppointmentMeetingContent({
 			.catch(() => undefined)
 			.then(async () => {
 				const result = await startSessionRecording.mutateAsync(roomId)
-				if (result.recordingActive) setServerRecordingActive(true)
+				if (result.recordingActive) {
+					setServerRecordingActive(true)
+					setRecordingStartFailed(false)
+					setRecordingStartedAt(result.recordingStartedAt ?? new Date().toISOString())
+				} else {
+					setServerRecordingActive(false)
+					setRecordingStartFailed(true)
+					const detail = result.message?.trim()
+					toast.error(
+						detail
+							? `Session recording did not start: ${detail}`
+							: "Session recording did not start."
+					)
+				}
 				if (isEnp) {
 					await resumeMeeting.mutateAsync(roomId).catch(() => undefined)
 				}
 			})
 			.catch(e => {
 				recordingStartRequestedRef.current = false
+				setRecordingStartFailed(true)
 				toast.error(getOrpcMutationErrorMessage(e, "Could not start session recording."))
 			})
 	}
@@ -1232,8 +1334,9 @@ export function AppointmentMeetingContent({
 				: "Principal"
 
 	// NOTE: `meetingEndsAt` is a newer backend field; keep the UI tolerant during package rebuilds.
-	const meetingEndsAt = (payload as JoinTokenPayload & { meetingEndsAt?: string | null })
-		.meetingEndsAt
+	const meetingEndsAt =
+		liveMeetingEndsAt ??
+		(payload as JoinTokenPayload & { meetingEndsAt?: string | null }).meetingEndsAt
 	const showInviteGuestAction = isEnp
 	const showEnbSignAction =
 		myEnbPending.length > 0 &&
@@ -1279,6 +1382,8 @@ export function AppointmentMeetingContent({
 							<MeetingRecordingStatusBanner
 								sessionRoomId={payload.sessionRoomId}
 								recordingActive={serverRecordingActive}
+								recordingStartedAt={recordingStartedAt}
+								recordingFailed={recordingStartFailed}
 							/>
 						) : null}
 						<span className="text-muted-foreground truncate text-xs" title={payload.displayName}>
@@ -1544,7 +1649,16 @@ export function AppointmentMeetingContent({
 									<span title="Camera and screen share in a single grid">Conference view</span>
 								</div>
 								<div className="absolute top-2 right-3 z-[1]">
-									<MeetingRenCountdown meetingEndsAt={meetingEndsAt} />
+									<MeetingRenCountdown
+										meetingEndsAt={meetingEndsAt}
+										onBlockExpired={
+											isEnp && isRenMeetingTimeBilling
+												? () => {
+														void runMeetingTimeBlockSync()
+													}
+												: undefined
+										}
+									/>
 								</div>
 								{payload.sessionRoomId ? (
 									<MeetingPausedOverlay
@@ -1557,6 +1671,12 @@ export function AppointmentMeetingContent({
 										apt !== undefined &&
 										apt.kind !== "commission_hearing" &&
 										apt.sessionMode !== "in_person"
+									}
+									requireScreenShare={
+										apt !== undefined &&
+										apt.kind !== "commission_hearing" &&
+										apt.sessionMode !== "in_person" &&
+										(apt.appointmentPurpose ?? "notarization") !== "consultation"
 									}
 								/>
 							</div>
@@ -1646,6 +1766,12 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
+											requireScreenShare={
+												apt !== undefined &&
+												apt.kind !== "commission_hearing" &&
+												apt.sessionMode !== "in_person" &&
+												(apt.appointmentPurpose ?? "notarization") !== "consultation"
+											}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (
@@ -1782,6 +1908,30 @@ export function AppointmentMeetingContent({
 					void onSignEnbEntry(requestId, acknowledgment, signatureImageData)
 				}
 			/>
+
+			{isEnp ? (
+				<AlertDialog
+					open={Boolean(timeBlockNotice)}
+					onOpenChange={open => {
+						if (!open) setTimeBlockNotice(null)
+					}}
+				>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Meeting time token</AlertDialogTitle>
+							<AlertDialogDescription>
+								{timeBlockNotice ??
+									"The next 30 minutes will charge 1 token. Your meeting time has been extended."}
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<AlertDialogFooter>
+							<AlertDialogAction onClick={() => setTimeBlockNotice(null)}>
+								Continue
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+			) : null}
 
 			{isEnp ? (
 				<DynamicInviteGuestDialog

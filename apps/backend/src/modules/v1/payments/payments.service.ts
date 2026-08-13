@@ -2,10 +2,16 @@ import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
 
-import { paymentIntents, paymentRefundRequests } from "@repo/db/schema"
+import { auditEvents, paymentIntents, paymentRefundRequests } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import {
+	isValidTokenPurchaseAmountPhp,
+	TOKEN_PHP_PER_TOKEN,
+	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
+	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
+} from "@/modules/v1/tokens/lib/token-purchase"
 
 import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"
 
@@ -62,20 +68,64 @@ export class PaymentsService {
 		return this.rowToDto(row)
 	}
 
+	/**
+	 * PMT-2: amount/purpose/description are derived server-side from the priced entity.
+	 * Prefer domain create endpoints (tokens.createPurchase, meeting fees, CTC/ENB) for
+	 * live checkout; this route only creates a priced stub intent for authorized packs.
+	 */
 	async create(userId: string, data: CreateInput): Promise<PaymentDto> {
+		if (TOKEN_PURCHASE_TEMPORARILY_DISABLED) {
+			throw new ORPCError("FORBIDDEN", { message: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
+		}
+
+		if (data.entity !== "token_pack") {
+			await db.insert(auditEvents).values({
+				actorUserId: userId,
+				subOrgId: null,
+				eventType: "payment_create_denied",
+				targetTable: "payment_intents",
+				targetId: null,
+				payload: { reason: "unsupported_entity", entity: (data as { entity?: string }).entity },
+			})
+			throw new ORPCError("FORBIDDEN", {
+				message: "Unsupported payment entity. Use the domain-specific purchase endpoint.",
+			})
+		}
+
+		const tokenCount = Math.floor(data.tokenCount)
+		const amountPhp = tokenCount * TOKEN_PHP_PER_TOKEN
+		if (!isValidTokenPurchaseAmountPhp(amountPhp)) {
+			await db.insert(auditEvents).values({
+				actorUserId: userId,
+				subOrgId: null,
+				eventType: "payment_create_denied",
+				targetTable: "payment_intents",
+				targetId: null,
+				payload: { reason: "invalid_token_pack", tokenCount, amountPhp },
+			})
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Token pack must total a multiple of ₱${TOKEN_PHP_PER_TOKEN} within the allowed purchase range.`,
+			})
+		}
+
 		const now = new Date()
 		const [row] = await db
 			.insert(paymentIntents)
 			.values({
 				userId,
-				amount: data.amount,
+				amount: amountPhp,
 				currency: data.currency ?? "PHP",
 				status: "pending",
-				description: data.description,
-				purpose: data.purpose ?? "other",
+				description: `Token pack — ${tokenCount} token${tokenCount === 1 ? "" : "s"}`,
+				purpose: "token_purchase",
 				provider: "stub",
 				externalId: `stub_${now.getTime()}`,
-				metadata: { checkoutHint: "Use webhook to mark succeeded in development" },
+				metadata: {
+					entity: "token_pack",
+					tokenCount,
+					phpPerToken: TOKEN_PHP_PER_TOKEN,
+					checkoutHint: "Use domain token purchase for live TLPE checkout",
+				},
 			})
 			.returning()
 		if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Failed to create payment" })
