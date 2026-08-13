@@ -1,6 +1,8 @@
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
+import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "@repo/auth/auth-secret"
+
 /**
  * Type-safe environment variable validation for Backend API
  *
@@ -54,7 +56,9 @@ export const env = createEnv({
 			}),
 
 		// Authentication
-		BETTER_AUTH_SECRET: z.string(),
+		BETTER_AUTH_SECRET: z.string().refine(value => !isWeakBetterAuthSecret(value), {
+			message: `BETTER_AUTH_SECRET is missing, too short, or looks like a placeholder. ${BETTER_AUTH_SECRET_HINT}`,
+		}),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
 		/**
 		 * Dev-only passwords for local operator bootstrap (`BootstrapModule`).
@@ -496,7 +500,10 @@ export const env = createEnv({
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
 	},
 	runtimeEnv: process.env,
-	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
+	// Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
+	// `CI` alone must never bypass validation (CFG-1).
+	skipValidation:
+		process.env.npm_lifecycle_event === "build" || process.env.npm_lifecycle_event === "lint",
 })
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
