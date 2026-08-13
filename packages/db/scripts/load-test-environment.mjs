@@ -13,7 +13,8 @@ const safeEnvironment = {
 	PORT: "3080",
 	CORS_ORIGINS: "http://localhost:3001,http://127.0.0.1:3001",
 	DATABASE_URL: "postgres://qlegal_load_test:qlegal_load_test@127.0.0.1:55432/qlegal_load_test",
-	BETTER_AUTH_SECRET: "load-test-only-secret-at-least-32-characters",
+	// Disposable, random, load-test-only — not a real secret. Must not match CFG-1's placeholder markers.
+	BETTER_AUTH_SECRET: "6df2052b4128b02ea3faabf7a42a60435203f9fe8266b17f9448aa7d0867340d",
 	BETTER_AUTH_URL: "http://localhost:3001",
 	BETTER_AUTH_TRUSTED_ORIGINS: "http://localhost:3001,http://127.0.0.1:3001",
 	PUBLIC_APP_URL: "http://localhost:3001",

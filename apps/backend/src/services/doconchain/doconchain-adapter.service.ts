@@ -145,13 +145,16 @@ export class DoconchainAdapterService {
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
+	private sensitiveLoggingWarned = false
 
-	isSensitiveLoggingEnabled(): boolean {
+	private logSensitiveEnabled(): boolean {
 		if (env.DOCONCHAIN_LOG_SENSITIVE !== "true") return false
 		if (env.NODE_ENV === "production") {
-			if (!this.sensitiveLoggingProductionWarningEmitted) {
-				this.sensitiveLoggingProductionWarningEmitted = true
-				this.log.warn("DOCONCHAIN_LOG_SENSITIVE=true ignored in production")
+			if (!this.sensitiveLoggingWarned) {
+				this.sensitiveLoggingWarned = true
+				this.log.warn(
+					"DOCONCHAIN_LOG_SENSITIVE=true is set in production; refusing to log sensitive DocOnChain values."
+				)
 			}
 			return false
 		}

@@ -59,7 +59,9 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 | Route | Method | Body / params |
 |-------|--------|----------------|
-| `/integration/users/upsert` | POST | `{ id, email, firstName, …, kycStatus, kycVerifiedAt? }` |
+| `/integration/users/upsert` | POST | `{ id, email, name, firstName, middleName, lastName, …, kycStatus, kycVerifiedAt? }` |
+| `/integration/users/profile` | PATCH | Profile sync after KYC / profile save (same name fields; no `role`) |
+| `/integration/users/bulk-update` | POST | `{ users: [...] }` — up to 500 existing learners (backfill / scheduled) |
 | `/integration/sso/create-code` | POST | `{ id, email, redirectUri, classCode }` |
 | `/integration/progress/query` | POST | `{ id, classCode }` |
 | `/integration/certificates/query` | POST | `{ id, classCode }` |

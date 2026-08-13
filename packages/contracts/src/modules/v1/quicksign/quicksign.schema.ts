@@ -80,7 +80,7 @@ export const QuicksignProjectSchema = z.object({
 
 export const CreateQuicksignProjectSchema = z.object({
 	title: z.string().min(1).max(255),
-	description: z.string().optional(),
+	description: z.string().max(5000).optional(),
 	documentFileId: z.string().min(1),
 	signer: QuicksignSignerInputSchema.optional(),
 	/** Optional witnesses (IEN acts that require witness attestation). Registered before signing. */

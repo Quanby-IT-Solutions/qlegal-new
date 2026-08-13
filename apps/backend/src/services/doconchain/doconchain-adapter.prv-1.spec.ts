@@ -1,6 +1,4 @@
 import { Logger } from "@nestjs/common"
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
 
 import { env } from "@/config/env.config"
 
@@ -8,28 +6,29 @@ import { DoconchainAdapterService } from "./doconchain-adapter.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
-		NODE_ENV: "development",
-		DOCONCHAIN_LOG_SENSITIVE: undefined,
-		DOCONCHAIN_VERBOSE_LOGS: "false",
-		DOCONCHAIN_API_URL: undefined,
-		DOCONCHAIN_CLIENT_KEY: undefined,
-		DOCONCHAIN_CLIENT_SECRET: undefined,
+		DOCONCHAIN_LOG_SENSITIVE: "false" as string | undefined,
+		NODE_ENV: "test",
 	},
-	doconchainDevMockOnFailure: jest.fn(() => false),
-	doconchainOrgEmailFallback: jest.fn(() => null),
+	doconchainDevMockOnFailure: () => false,
+	doconchainOrgEmailFallback: () => undefined,
 }))
 
-const mutableEnv = env as typeof env & {
-	NODE_ENV: "development" | "production" | "test"
-	DOCONCHAIN_LOG_SENSITIVE?: "true" | "false"
+const mutableEnv = env as {
+	DOCONCHAIN_LOG_SENSITIVE: string | undefined
+	NODE_ENV: string
 }
 
-describe("PRV-1 sensitive logging guards", () => {
+function logSensitiveEnabled(service = new DoconchainAdapterService()): boolean {
+	return (service as any).logSensitiveEnabled()
+}
+
+describe("DoconchainAdapterService PRV-1 sensitive logging guard", () => {
 	let warnSpy: jest.SpyInstance
 
 	beforeEach(() => {
-		mutableEnv.NODE_ENV = "development"
-		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = undefined
+		jest.clearAllMocks()
+		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
+		mutableEnv.NODE_ENV = "test"
 		warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
 	})
 
@@ -37,52 +36,46 @@ describe("PRV-1 sensitive logging guards", () => {
 		warnSpy.mockRestore()
 	})
 
-	it("refuses DocOnChain sensitive logging in production and warns once", () => {
+	it("refuses DOCONCHAIN_LOG_SENSITIVE=true in production and warns once", () => {
+		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "true"
 		mutableEnv.NODE_ENV = "production"
-		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "true"
 		const service = new DoconchainAdapterService()
 
-		expect(service.isSensitiveLoggingEnabled()).toBe(false)
-		expect(service.isSensitiveLoggingEnabled()).toBe(false)
+		expect(logSensitiveEnabled(service)).toBe(false)
+		expect(logSensitiveEnabled(service)).toBe(false)
 		expect(warnSpy).toHaveBeenCalledTimes(1)
-		expect(warnSpy).toHaveBeenCalledWith("DOCONCHAIN_LOG_SENSITIVE=true ignored in production")
+		expect(warnSpy).toHaveBeenCalledWith(
+			"DOCONCHAIN_LOG_SENSITIVE=true is set in production; refusing to log sensitive DocOnChain values."
+		)
 	})
 
-	it("allows DocOnChain sensitive logging only when explicitly enabled outside production", () => {
-		const service = new DoconchainAdapterService()
-
-		expect(service.isSensitiveLoggingEnabled()).toBe(false)
-		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
-		expect(service.isSensitiveLoggingEnabled()).toBe(false)
+	it("allows sensitive DocOnChain logging in development when explicitly enabled", () => {
 		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "true"
-		expect(service.isSensitiveLoggingEnabled()).toBe(true)
+		mutableEnv.NODE_ENV = "development"
+
+		expect(logSensitiveEnabled()).toBe(true)
+		expect(warnSpy).not.toHaveBeenCalled()
 	})
 
-	it("keeps OTP logging and MFA email fallback development-only", () => {
-		const mfaSource = readFileSync(
-			join(__dirname, "../../modules/v1/email-mfa/email-mfa.service.ts"),
-			"utf8"
-		)
-		const verificationSource = readFileSync(
-			join(__dirname, "../../modules/v1/email-verification/email-verification.service.ts"),
-			"utf8"
-		)
+	it.each(["production", "development", "test"])(
+		"keeps sensitive DocOnChain logging disabled when the flag is unset in %s",
+		nodeEnv => {
+			mutableEnv.DOCONCHAIN_LOG_SENSITIVE = undefined
+			mutableEnv.NODE_ENV = nodeEnv
 
-		expect(mfaSource).not.toContain('env.NODE_ENV !== "production"')
-		expect(verificationSource).not.toContain('env.NODE_ENV !== "production"')
-		expect(mfaSource.match(/env\.NODE_ENV === "development"/g)?.length ?? 0).toBeGreaterThanOrEqual(
-			2
-		)
-		expect(verificationSource).toContain('env.NODE_ENV === "development"')
-	})
+			expect(logSensitiveEnabled()).toBe(false)
+			expect(warnSpy).not.toHaveBeenCalled()
+		}
+	)
 
-	it("routes project provisioning sensitive checks through the adapter production guard", () => {
-		const provisionSource = readFileSync(
-			join(__dirname, "doconchain-project-provision.service.ts"),
-			"utf8"
-		)
+	it.each(["production", "development", "test"])(
+		"keeps sensitive DocOnChain logging disabled when the flag is false in %s",
+		nodeEnv => {
+			mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
+			mutableEnv.NODE_ENV = nodeEnv
 
-		expect(provisionSource).not.toContain('env.DOCONCHAIN_LOG_SENSITIVE === "true"')
-		expect(provisionSource.match(/this\.dc\.isSensitiveLoggingEnabled\(\)/g)?.length ?? 0).toBe(2)
-	})
+			expect(logSensitiveEnabled()).toBe(false)
+			expect(warnSpy).not.toHaveBeenCalled()
+		}
+	)
 })

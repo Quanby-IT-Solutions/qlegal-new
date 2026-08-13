@@ -92,11 +92,15 @@ describe("OnboardingService", () => {
 			assertMinimumAvailableTokens: jest.fn(async () => undefined),
 			chargeKycToken: jest.fn(async () => ({ charged: true, availableTokens: 0, tokenDebt: 0 })),
 		}
+		const lmsSync = {
+			syncEnpProfileToQlearn: jest.fn(async () => undefined),
+		}
 		service = new OnboardingService(
 			hypervergeClient as never,
 			integration as never,
 			{} as never,
-			tokens as never
+			tokens as never,
+			lmsSync as never
 		)
 	})
 

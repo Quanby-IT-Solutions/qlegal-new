@@ -3,12 +3,15 @@ import { z } from "zod"
 import { TimestampFields } from "../shared/schemas.js"
 
 export const SubOrgKindEnum = z.enum(["personal", "firm"])
+export const SUB_ORG_DESCRIPTION_MAX_LENGTH = 2000
+
+const SubOrgDescriptionSchema = z.string().max(SUB_ORG_DESCRIPTION_MAX_LENGTH)
 
 export const SubOrgSchema = z.object({
 	id: z.string(),
 	name: z.string(),
 	slug: z.string(),
-	description: z.string().nullable(),
+	description: SubOrgDescriptionSchema.nullable(),
 	logoUrl: z.string().nullable(),
 	kind: SubOrgKindEnum,
 	ownerName: z.string(),
@@ -29,7 +32,7 @@ export const SubOrgMemberSchema = z.object({
 
 export const CreateSubOrgSchema = z.object({
 	name: z.string().min(1).max(255),
-	description: z.string().optional(),
+	description: SubOrgDescriptionSchema.optional(),
 })
 
 export const SubOrgIdSchema = z.object({

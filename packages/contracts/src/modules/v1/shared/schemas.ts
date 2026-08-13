@@ -71,6 +71,61 @@ export const OptionalPhoneSchema = z
 		}
 	)
 
+export const BOUNDED_JSON_RECORD_MAX_KEYS = 200
+export const BOUNDED_JSON_RECORD_KEY_MAX_LENGTH = 120
+export const BOUNDED_JSON_STRING_MAX_LENGTH = 5000
+export const BOUNDED_JSON_ARRAY_MAX_ITEMS = 100
+export const BOUNDED_JSON_MAX_DEPTH = 5
+
+export type BoundedJsonValue =
+	| string
+	| number
+	| boolean
+	| null
+	| BoundedJsonValue[]
+	| { [key: string]: BoundedJsonValue }
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+	if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+	const prototype = Object.getPrototypeOf(value)
+	return prototype === Object.prototype || prototype === null
+}
+
+function isBoundedJsonRecord(value: unknown, depth = 0): value is Record<string, unknown> {
+	if (!isPlainRecord(value)) return false
+	if (depth > BOUNDED_JSON_MAX_DEPTH) return false
+
+	const entries = Object.entries(value)
+	if (entries.length > BOUNDED_JSON_RECORD_MAX_KEYS) return false
+
+	return entries.every(
+		([key, entryValue]) =>
+			key.length > 0 &&
+			key.length <= BOUNDED_JSON_RECORD_KEY_MAX_LENGTH &&
+			isBoundedJsonValue(entryValue, depth + 1)
+	)
+}
+
+function isBoundedJsonValue(value: unknown, depth: number): value is BoundedJsonValue {
+	if (value === null) return true
+	if (typeof value === "string") return value.length <= BOUNDED_JSON_STRING_MAX_LENGTH
+	if (typeof value === "number") return Number.isFinite(value)
+	if (typeof value === "boolean") return true
+
+	if (Array.isArray(value)) {
+		return (
+			value.length <= BOUNDED_JSON_ARRAY_MAX_ITEMS &&
+			value.every(entry => isBoundedJsonValue(entry, depth + 1))
+		)
+	}
+
+	return isBoundedJsonRecord(value, depth)
+}
+
+export const BoundedJsonRecordSchema = z.custom<Record<string, unknown>>(isBoundedJsonRecord, {
+	message: `Expected a JSON object with at most ${BOUNDED_JSON_RECORD_MAX_KEYS} keys and bounded JSON values`,
+})
+
 export const IdParamSchema = z.object({
 	id: z.coerce.string(),
 })

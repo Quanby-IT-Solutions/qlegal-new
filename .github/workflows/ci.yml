@@ -62,6 +62,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Workspace dependency check (sherif)
+        run: pnpm lint:ws
+
       - name: Format Check
         run: pnpm format
 
@@ -71,6 +74,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
+    env:
+      # Disposable CI-only values — required so backend env validation (CFG-1: `CI` alone no
+      # longer skips it) has something to validate. Not real credentials, never used to connect.
+      CORS_ORIGINS: http://localhost:3001,http://localhost:3000
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/qlegal_test
+      BETTER_AUTH_SECRET: 98b998cb88eec2efeec90d414a3075326f7734ff78ab60a5839e5e2a19ebab90
+      BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3001,http://localhost:3000
 
     steps:
       - name: Check out code
@@ -254,7 +264,8 @@ jobs:
       # Disposable CI database only — placeholder credentials, never production secrets.
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/qlegal_e2e
       E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/qlegal_e2e
-      BETTER_AUTH_SECRET: e2e-ci-placeholder-secret-min-32-chars-long
+      # Disposable, random, CI-only — not a real secret. Must not match CFG-1's placeholder markers.
+      BETTER_AUTH_SECRET: 98b998cb88eec2efeec90d414a3075326f7734ff78ab60a5839e5e2a19ebab90
       BETTER_AUTH_URL: http://localhost:3001
       BETTER_AUTH_TRUSTED_ORIGINS: http://localhost:3001,http://127.0.0.1:3001
       COMPLIANCE_EXPORT_SIGNING_KEY: e2e-ci-placeholder-signing-key
