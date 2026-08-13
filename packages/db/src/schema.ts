@@ -903,6 +903,10 @@ export const paymentIntents = createTable(
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
 		index("payment_intents_settlement_due_idx").on(t.settlementStatus, t.settlementDueAt),
+		/** PMT-1: one gateway external_id may settle at most one succeeded intent. */
+		uniqueIndex("payment_intents_external_id_uidx")
+			.on(t.externalId)
+			.where(sql`${t.externalId} is not null and ${t.status} = 'succeeded'`),
 	]
 )
 
@@ -1162,6 +1166,7 @@ export type ClientTokenLedgerEntryType =
 	| "session_documents"
 	| "session_livekit"
 	| "session_kyc"
+	| "session_time"
 	| "debt_repay"
 	| "wallet_migration"
 	| "cancel_credit"
@@ -2538,6 +2543,11 @@ export const sessionRooms = createTable(
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
+		/**
+		 * REN: how many 30-minute ENP token blocks have already been charged
+		 * (1 token per block). Extended as the meeting continues past each window.
+		 */
+		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),

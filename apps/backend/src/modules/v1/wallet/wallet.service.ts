@@ -37,6 +37,10 @@ import { computeMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/me
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { EventsService } from "@/modules/v1/events/events.service"
+import {
+	atomicAdjustClientWalletPhp,
+	atomicAdjustEnpWalletPhp,
+} from "@/modules/v1/payments/lib/atomic-balance"
 import { PaymentRefundService } from "@/modules/v1/payments/payment-refund.service"
 
 import {
@@ -1236,16 +1240,17 @@ export class WalletService {
 
 		let balanceAfter = await this.loadEnpAvailableBalancePhpTx(tx, input.userId)
 		if (input.amountPhp !== 0) {
-			balanceAfter = balanceAfter + input.amountPhp
-			if (balanceAfter < 0) {
+			const updated = await atomicAdjustEnpWalletPhp(tx, {
+				userId: input.userId,
+				deltaPhp: input.amountPhp,
+				now,
+			})
+			if (updated === null) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Insufficient ENP earnings balance",
 				})
 			}
-			await tx
-				.update(enpWallets)
-				.set({ availableBalancePhp: balanceAfter, updatedAt: now })
-				.where(eq(enpWallets.userId, input.userId))
+			balanceAfter = updated
 		}
 
 		await tx.insert(enpWalletLedger).values({
@@ -1282,16 +1287,17 @@ export class WalletService {
 
 		let balanceAfter = await this.loadAvailableBalancePhpTx(tx, input.userId)
 		if (!input.skipBalanceUpdate && input.amountPhp !== 0) {
-			balanceAfter = balanceAfter + input.amountPhp
-			if (balanceAfter < 0) {
+			const updated = await atomicAdjustClientWalletPhp(tx, {
+				userId: input.userId,
+				deltaPhp: input.amountPhp,
+				now,
+			})
+			if (updated === null) {
 				throw new ORPCError("BAD_REQUEST", {
 					message: "Insufficient QLegal Wallet balance",
 				})
 			}
-			await tx
-				.update(clientWallets)
-				.set({ availableBalancePhp: balanceAfter, updatedAt: now })
-				.where(eq(clientWallets.userId, input.userId))
+			balanceAfter = updated
 		}
 
 		await tx.insert(clientWalletLedger).values({

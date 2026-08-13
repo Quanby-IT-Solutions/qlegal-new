@@ -59,7 +59,14 @@ function isUsableTlpeGatewayId(
 	return Boolean(id && id !== intentId.trim())
 }
 
-/** IDs to pass to TLPE POST /sync for a payment intent. */
+/**
+ * IDs to pass to TLPE POST /sync for a payment intent.
+ *
+ * PMT-1 / Flow A: a client `transactionIdHint` may *confirm* a stored gateway id,
+ * never *override* it. When no stored id exists yet (fresh checkout return), the
+ * hint may be used as a candidate — ownership (merchant ref + amount) is still
+ * enforced by `assertGatewayOwnsIntent` before capture.
+ */
 export function resolveTlpeSyncTransactionIds(input: {
 	externalId?: string | null
 	intentId: string
@@ -67,22 +74,35 @@ export function resolveTlpeSyncTransactionIds(input: {
 	transactionIdHint?: string | null
 }): string[] {
 	const intentId = input.intentId.trim()
-	const hinted = input.transactionIdHint?.trim()
-	if (isUsableTlpeGatewayId(hinted, intentId)) return [hinted]
+	const stored: string[] = []
 
 	const externalId = input.externalId?.trim()
 	// Only sync with a real TLPE gateway id — internal UUIDs always return ER.02.30.
-	if (isUsableTlpeGatewayId(externalId, intentId)) return [externalId]
+	if (isUsableTlpeGatewayId(externalId, intentId)) stored.push(externalId)
 
 	const metadataId = readMetadataTlpeTransactionId(input.metadata)
-	if (isUsableTlpeGatewayId(metadataId, intentId)) return [metadataId]
+	if (isUsableTlpeGatewayId(metadataId, intentId) && !stored.includes(metadataId)) {
+		stored.push(metadataId)
+	}
 
 	const fromCheckoutUrl = extractTlpeTransactionIdFromCheckoutUrl(
 		readMetadataCheckoutUrl(input.metadata)
 	)
-	if (isUsableTlpeGatewayId(fromCheckoutUrl, intentId)) return [fromCheckoutUrl]
+	if (isUsableTlpeGatewayId(fromCheckoutUrl, intentId) && !stored.includes(fromCheckoutUrl)) {
+		stored.push(fromCheckoutUrl)
+	}
 
-	return []
+	const hinted = input.transactionIdHint?.trim()
+	if (!isUsableTlpeGatewayId(hinted, intentId)) {
+		return stored
+	}
+
+	// Hint confirms only: if we already have stored ids, ignore a different hint.
+	if (stored.length > 0) {
+		return stored.includes(hinted) ? stored : stored
+	}
+
+	return [hinted]
 }
 
 /** Resolve the TLPE transaction id for POST /reversal or POST /refund. */

@@ -84,6 +84,15 @@ export function useStartSessionRecordingMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.startRecording({ id: sessionRoomId }) as Promise<{
 				recordingActive: boolean
+				reason?:
+					| "started"
+					| "already_active"
+					| "not_configured"
+					| "ended"
+					| "finalized"
+					| "failed"
+				message?: string | null
+				recordingStartedAt?: string | null
 			}>,
 	})
 }
@@ -110,6 +119,27 @@ export function useResumeMeetingMutation() {
 				paused: boolean
 				pausedAt: string | null
 				pausedByUserId: string | null
+			}>,
+	})
+}
+
+export function useSyncMeetingTimeBlockMutation() {
+	return useMutation({
+		mutationFn: async (appointmentId: string) =>
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+			(orpcClient as any).session.syncMeetingTimeBlock({
+				appointmentId,
+			}) as Promise<{
+				charged: boolean
+				blocksChargedTotal: number
+				blocksJustCharged: number
+				tokensCharged: number
+				meetingEndsAt: string | null
+				nextBlockWillChargeTokens: number
+				message: string | null
+				availableTokens: number
+				tokenDebt: number
+				sessionRoomId: string | null
 			}>,
 	})
 }

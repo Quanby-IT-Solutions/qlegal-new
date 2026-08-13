@@ -13,6 +13,7 @@ import { EventsModule } from "../events/events.module"
 import { FilesModule } from "../files/files.module"
 import { LivekitUsageModule } from "../livekit-usage/livekit-usage.module"
 import { RegistryModule } from "../registry/registry.module"
+import { TokensModule } from "../tokens/tokens.module"
 import { LocationVerificationController } from "./location-verification.controller"
 import { LocationVerificationService } from "./location-verification.service"
 import { MeetingDocumentNotarizedController } from "./meeting-document-notarized.controller"
@@ -37,6 +38,7 @@ import { SessionsService } from "./sessions.service"
 		forwardRef(() => require("../messages/messages.module").MessagesModule),
 		RegistryModule,
 		LivekitUsageModule,
+		TokensModule,
 	],
 	controllers: [
 		SessionsController,

@@ -19,13 +19,20 @@ function formatElapsed(totalSeconds: number) {
 export function MeetingRecordingStatusBanner({
 	sessionRoomId,
 	recordingActive,
+	recordingStartedAt,
+	recordingFailed,
 }: {
 	sessionRoomId: string
 	/** True after server egress start succeeded for this join. */
 	recordingActive: boolean
+	/** ISO timestamp from the server so elapsed time survives refresh/rejoin. */
+	recordingStartedAt?: string | null
+	/** True when start was attempted but egress did not become active. */
+	recordingFailed?: boolean
 }) {
 	const [paused, setPaused] = React.useState(false)
-	const [elapsedSeconds, setElapsedSeconds] = React.useState(0)
+	const [nowMs, setNowMs] = React.useState(() => Date.now())
+	const localStartedAtRef = React.useRef<number | null>(null)
 
 	React.useEffect(() => {
 		const offPaused = subscribeQlegalEvent("session:meeting-paused", payload => {
@@ -42,16 +49,21 @@ export function MeetingRecordingStatusBanner({
 		}
 	}, [sessionRoomId])
 
+	const startedAtMs = React.useMemo(() => {
+		if (!recordingStartedAt) return null
+		const ms = Date.parse(recordingStartedAt)
+		return Number.isFinite(ms) ? ms : null
+	}, [recordingStartedAt])
+
 	React.useEffect(() => {
 		if (!recordingActive) {
-			setElapsedSeconds(0)
+			localStartedAtRef.current = null
 			return
 		}
-		const startedAt = Date.now()
-		setElapsedSeconds(0)
-		const id = window.setInterval(() => {
-			setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000))
-		}, 1000)
+		if (localStartedAtRef.current == null) {
+			localStartedAtRef.current = Date.now()
+		}
+		const id = window.setInterval(() => setNowMs(Date.now()), 1000)
 		return () => window.clearInterval(id)
 	}, [recordingActive])
 
@@ -67,21 +79,47 @@ export function MeetingRecordingStatusBanner({
 		)
 	}
 
-	if (!recordingActive) return null
+	if (recordingActive) {
+		const elapsedSeconds = Math.max(
+			0,
+			Math.floor((nowMs - (startedAtMs ?? localStartedAtRef.current ?? nowMs)) / 1000)
+		)
+		const elapsedLabel = formatElapsed(elapsedSeconds)
+		return (
+			<span
+				className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-600 tabular-nums dark:text-red-400"
+				role="status"
+				aria-live="polite"
+				aria-label={`Recording ${elapsedLabel}`}
+				title={`Recording ${elapsedLabel}`}
+			>
+				<span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden />
+				Recording
+				<span className="font-semibold tracking-tight">{elapsedLabel}</span>
+			</span>
+		)
+	}
 
-	const elapsedLabel = formatElapsed(elapsedSeconds)
+	if (recordingFailed) {
+		return (
+			<span
+				className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-800 dark:text-amber-200"
+				role="status"
+				aria-live="polite"
+				title="Server recording did not start. The session is still live."
+			>
+				Not recording
+			</span>
+		)
+	}
 
 	return (
 		<span
-			className="inline-flex items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-600 tabular-nums dark:text-red-400"
+			className="text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
 			role="status"
 			aria-live="polite"
-			aria-label={`Recording ${elapsedLabel}`}
-			title={`Recording ${elapsedLabel}`}
 		>
-			<span className="size-2 animate-pulse rounded-full bg-red-500" aria-hidden />
-			Recording
-			<span className="font-semibold tracking-tight">{elapsedLabel}</span>
+			Starting recording…
 		</span>
 	)
 }

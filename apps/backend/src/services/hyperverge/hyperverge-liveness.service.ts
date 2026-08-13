@@ -49,6 +49,26 @@ interface OutputAPIResponse {
 	decision?: LivenessDecisionResult
 }
 
+type QualityChecks = {
+	eyesClosed?: { value: "yes" | "no" }
+	occlusion?: { value: "yes" | "no" }
+	multipleFaces?: { value: "yes" | "no" }
+}
+
+export type LivenessDecisionInputs = {
+	liveFaceValue: "yes" | "no" | "unknown"
+	summaryAction: "pass" | "fail" | "unknown"
+	qualityChecks?: QualityChecks
+	workflowFlags: string[]
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+	typeof v === "object" && v !== null && !Array.isArray(v)
+
+/** HyperVerge QC dashboard empty-state under "Flags From Workflow". */
+export const HYPERVERGE_NO_FLAGS_MESSAGE =
+	"Nothing suspicious was detected. Hence, no flags were found."
+
 function validateCredentials(): void {
 	if (!env.HYPERVERGE_APP_ID?.trim() || !env.HYPERVERGE_APP_KEY?.trim()) {
 		throw new Error(
@@ -57,32 +77,137 @@ function validateCredentials(): void {
 	}
 }
 
+/** Match HyperVerge dashboard module labels (e.g. "Face Match"). */
+export function formatHypervergeModuleLabel(moduleId: string): string {
+	const id = moduleId.toLowerCase().replace(/^module_/, "")
+	if (id.includes("facematch") || id.includes("face_match") || id.includes("face-match")) {
+		return "Face Match"
+	}
+	if (id.includes("liveness")) return "Liveness"
+	if (id.includes("ocr") || id === "id") return "ID"
+	return id
+		.split(/[_-]+/)
+		.filter(Boolean)
+		.map(part => part.charAt(0).toUpperCase() + part.slice(1))
+		.join(" ")
+}
+
+/** Pull "Flags From Workflow" strings from link-kyc/results `flagsFound`. */
+export function extractWorkflowFlagsFromResults(result: unknown): string[] {
+	if (!isRecord(result) || !Array.isArray(result.flagsFound)) return []
+
+	const flags: string[] = []
+	for (const entry of result.flagsFound) {
+		if (!isRecord(entry)) continue
+		const moduleId = typeof entry.module === "string" ? entry.module : "Workflow"
+		const label = formatHypervergeModuleLabel(moduleId)
+		const flagMap = entry.flags
+		if (!isRecord(flagMap)) continue
+		for (const message of Object.values(flagMap)) {
+			if (typeof message !== "string" || !message.trim()) continue
+			flags.push(`${label}: ${message.trim()}`)
+		}
+	}
+	return flags
+}
+
+function yesNoValue(v: unknown): "yes" | "no" | undefined {
+	if (!isRecord(v)) return undefined
+	return v.value === "yes" || v.value === "no" ? v.value : undefined
+}
+
+/**
+ * Prefer link-kyc/results over /v1/output: output often only has application status
+ * (auto_declined) while results include module_liveness + module_facematch + flagsFound.
+ */
+export function extractDecisionInputsFromLinkKycResults(
+	payload: unknown
+): LivenessDecisionInputs | null {
+	if (!isRecord(payload) || !isRecord(payload.result)) return null
+	const result = payload.result
+
+	let liveFaceValue: "yes" | "no" | "unknown" = "unknown"
+	let qualityChecks: QualityChecks | undefined
+	let moduleFail = false
+
+	if (Array.isArray(result.results)) {
+		for (const entry of result.results) {
+			if (!isRecord(entry)) continue
+			const moduleId = typeof entry.moduleId === "string" ? entry.moduleId.toLowerCase() : ""
+			const apiResponse = entry.apiResponse
+			if (!isRecord(apiResponse) || !isRecord(apiResponse.result)) continue
+			const moduleResult = apiResponse.result
+			const details = isRecord(moduleResult.details) ? moduleResult.details : null
+			const summary = isRecord(moduleResult.summary) ? moduleResult.summary : null
+			if (summary?.action === "fail") moduleFail = true
+
+			if (moduleId.includes("liveness") && details) {
+				const live = yesNoValue(details.liveFace)
+				if (live) liveFaceValue = live
+				const qc = isRecord(details.qualityChecks) ? details.qualityChecks : null
+				if (qc) {
+					qualityChecks = {
+						eyesClosed: yesNoValue(qc.eyesClosed)
+							? { value: yesNoValue(qc.eyesClosed)! }
+							: undefined,
+						occlusion: yesNoValue(qc.faceOccluded ?? qc.occlusion)
+							? { value: yesNoValue(qc.faceOccluded ?? qc.occlusion)! }
+							: undefined,
+						multipleFaces: yesNoValue(qc.multipleFaces)
+							? { value: yesNoValue(qc.multipleFaces)! }
+							: undefined,
+					}
+				}
+			}
+
+			// Module-level flag object (same text as dashboard)
+			if (isRecord(entry.flag) && typeof entry.flag.message === "string" && entry.flag.message) {
+				// collected via flagsFound below; keep moduleFail accurate
+				moduleFail = true
+			}
+		}
+	}
+
+	const workflowFlags = extractWorkflowFlagsFromResults(result)
+	const applicationStatus =
+		typeof result.applicationStatus === "string" ? result.applicationStatus : undefined
+	const summaryAction = mapStatusToAction(
+		applicationStatus ?? (moduleFail ? "fail" : liveFaceValue === "yes" ? "pass" : undefined)
+	)
+
+	return { liveFaceValue, summaryAction, qualityChecks, workflowFlags }
+}
+
 export function makeLivenessDecision(
 	liveFaceValue: string | undefined,
 	summaryAction: string | undefined,
-	qualityChecks?: {
-		eyesClosed?: { value: "yes" | "no" }
-		occlusion?: { value: "yes" | "no" }
-		multipleFaces?: { value: "yes" | "no" }
-	}
+	qualityChecks?: QualityChecks,
+	workflowFlags: string[] = []
 ): LivenessDecisionResult {
 	const isLive =
 		liveFaceValue === "yes" || (liveFaceValue === "unknown" && summaryAction === "pass")
 	const actionPassed = summaryAction === "pass"
 	const isApproved = actionPassed
 
-	const qualityIssues: string[] = []
+	const qualityIssues: string[] = [...workflowFlags]
 	if (qualityChecks?.eyesClosed?.value === "yes") qualityIssues.push("Eyes closed detected")
 	if (qualityChecks?.occlusion?.value === "yes") qualityIssues.push("Face occlusion detected")
 	if (qualityChecks?.multipleFaces?.value === "yes") qualityIssues.push("Multiple faces detected")
 
+	// Match HyperVerge dashboard "Flags From Workflow" empty state on approve.
+	if (isApproved && qualityIssues.length === 0) {
+		qualityIssues.push(HYPERVERGE_NO_FLAGS_MESSAGE)
+	}
+
 	let message: string
 	if (isApproved) {
 		message = "Liveness verification successful."
+	} else if (qualityIssues.length > 0) {
+		message = qualityIssues[0]!
 	} else if (!isLive && !actionPassed) {
 		message = "Liveness verification failed. No live face detected."
 	} else if (!actionPassed) {
-		message = `Liveness check failed${qualityIssues.length ? `: ${qualityIssues.join(", ")}` : "."}`
+		message = "Liveness verification failed."
 	} else {
 		message = "Unable to determine liveness status."
 	}
@@ -96,6 +221,16 @@ export function makeLivenessDecision(
 		liveFaceValue: liveFaceValue === "yes" || liveFaceValue === "no" ? liveFaceValue : "unknown",
 		summaryAction: summaryAction === "pass" || summaryAction === "fail" ? summaryAction : "unknown",
 	}
+}
+
+/** True when we only have a coarse fail and likely missed Face Match / workflow flags. */
+export function isSparseFailDecision(decision: LivenessDecisionResult | null | undefined): boolean {
+	if (!decision || decision.isApproved) return false
+	if (decision.qualityIssues.length > 0) return false
+	return (
+		decision.liveFaceValue === "unknown" ||
+		decision.message.toLowerCase().includes("no live face detected")
+	)
 }
 
 function mapStatusToAction(status: string | undefined): "pass" | "fail" | "unknown" {
@@ -191,6 +326,50 @@ export class HypervergeLivenessService {
 		return result
 	}
 
+	/** Full module results + flagsFound (what the HyperVerge QC dashboard shows). */
+	async getLinkKycResults(transactionId: string): Promise<unknown> {
+		validateCredentials()
+		const appId = env.HYPERVERGE_APP_ID!.trim()
+		const appKey = env.HYPERVERGE_APP_KEY!.trim()
+
+		const requestBody = {
+			transactionId,
+			sendUserDetails: "yes",
+			generateNewLinks: "no",
+			bucketPathFlag: "no",
+			sendFlag: "yes",
+			includePreviousAttempts: "yes",
+		}
+
+		const post = async (url: string) =>
+			fetch(url, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", appId, appKey },
+				body: JSON.stringify(requestBody),
+			})
+
+		const idvBase = hypervergeIdvApiBase()
+		const primary = `${idvBase}/v1/link-kyc/results`
+		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/results`
+
+		let response: Response
+		try {
+			response = await post(primary)
+		} catch (e) {
+			this.logger.warn(`Primary link-kyc/results failed: ${String(e)}`)
+			response = await post(fallback)
+		}
+
+		const responseText = await response.text()
+		if (!response.ok) {
+			throw new Error(
+				`HyperVerge link-kyc/results error: ${response.status} - ${responseText.slice(0, 400)}`
+			)
+		}
+
+		return JSON.parse(responseText) as unknown
+	}
+
 	async getWorkflowOutput(transactionId: string): Promise<OutputAPIResponse> {
 		validateCredentials()
 		const appId = env.HYPERVERGE_APP_ID!.trim()
@@ -229,13 +408,8 @@ export class HypervergeLivenessService {
 		}
 
 		let liveFaceValue: "yes" | "no" | "unknown" = "unknown"
-		let qualityChecks:
-			| {
-					eyesClosed?: { value: "yes" | "no" }
-					occlusion?: { value: "yes" | "no" }
-					multipleFaces?: { value: "yes" | "no" }
-			  }
-			| undefined
+		let qualityChecks: QualityChecks | undefined
+		let workflowFlags: string[] = []
 
 		if (result.result?.details && Array.isArray(result.result.details)) {
 			for (const detail of result.result.details) {
@@ -250,8 +424,31 @@ export class HypervergeLivenessService {
 			}
 		}
 
-		const finalAction = result.result?.summary?.action ?? mapStatusToAction(result.result?.status)
-		const decision = makeLivenessDecision(liveFaceValue, finalAction, qualityChecks)
+		let finalAction = result.result?.summary?.action ?? mapStatusToAction(result.result?.status)
+
+		// /v1/output often returns only { status: auto_declined } with no module details.
+		// Enrich from link-kyc/results so Face Match flags match the HyperVerge dashboard.
+		try {
+			const logs = await this.getLinkKycResults(transactionId)
+			const enriched = extractDecisionInputsFromLinkKycResults(logs)
+			if (enriched) {
+				if (enriched.liveFaceValue !== "unknown") liveFaceValue = enriched.liveFaceValue
+				if (enriched.qualityChecks) qualityChecks = enriched.qualityChecks
+				if (enriched.workflowFlags.length) workflowFlags = enriched.workflowFlags
+				if (enriched.summaryAction !== "unknown") finalAction = enriched.summaryAction
+			}
+		} catch (e) {
+			this.logger.warn(
+				`Could not enrich liveness decision from link-kyc/results: ${e instanceof Error ? e.message : String(e)}`
+			)
+		}
+
+		const decision = makeLivenessDecision(
+			liveFaceValue,
+			finalAction,
+			qualityChecks,
+			workflowFlags
+		)
 
 		return { ...result, decision }
 	}
