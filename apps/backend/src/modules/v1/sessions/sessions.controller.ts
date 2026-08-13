@@ -237,6 +237,15 @@ export class SessionsController {
 		})
 	}
 
+	@Implement(v1.session.syncMeetingTimeBlock)
+	async syncMeetingTimeBlock(@Session() session: UserSession) {
+		return implement(v1.session.syncMeetingTimeBlock).handler(async ({ input, context }) => {
+			requireAuthSession(session)
+			const qlegal = resolveQlegalContext(context, session)
+			return this.service.syncMeetingTimeBlock(qlegal, input.appointmentId)
+		})
+	}
+
 	@Implement(v1.session.listMeetingSignerParticipants)
 	async listMeetingSignerParticipants(@Session() session: UserSession) {
 		return implement(v1.session.listMeetingSignerParticipants).handler(

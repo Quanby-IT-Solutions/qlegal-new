@@ -118,6 +118,27 @@ export function buildSessionTokenDebits(input: {
 	return debits
 }
 
+/** REN meetings: 1 ENP token per 30-minute block. */
+export const REN_MEETING_TOKEN_BLOCK_MS = 30 * 60_000
+export const REN_MEETING_TOKEN_PER_BLOCK = 1 as const
+
+/**
+ * How many 30-minute token blocks should be charged by `nowMs`.
+ * Block 1 covers [0, 30m); at exactly 30m block 2 begins.
+ */
+export function expectedMeetingTimeBlocks(startedAtMs: number, nowMs: number): number {
+	const started = Number(startedAtMs)
+	const now = Number(nowMs)
+	if (!Number.isFinite(started) || !Number.isFinite(now)) return 1
+	const elapsed = Math.max(0, now - started)
+	return Math.floor(elapsed / REN_MEETING_TOKEN_BLOCK_MS) + 1
+}
+
+export function meetingEndsAtForTimeBlocks(startedAtMs: number, blocksCharged: number): Date {
+	const blocks = Math.max(1, Math.floor(blocksCharged))
+	return new Date(startedAtMs + blocks * REN_MEETING_TOKEN_BLOCK_MS)
+}
+
 /** Totals for previews / summaries from a debit list. */
 export function summarizeSessionTokenDebits(debits: SessionTokenDebit[]): {
 	livenessTokens: number

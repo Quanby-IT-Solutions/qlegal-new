@@ -81,12 +81,17 @@ export const PaymentIntentSchema = z.object({
 	...TimestampFields,
 })
 
-export const CreatePaymentIntentSchema = z.object({
-	amount: z.number().int().positive(),
-	currency: z.string().default("PHP"),
-	description: z.string().min(1),
-	purpose: PaymentIntentPurposeEnum.optional().default("other"),
-})
+export const CreatePaymentIntentSchema = z
+	.object({
+		/**
+		 * PMT-2: clients name a priced entity, never an amount/purpose/description.
+		 * Token packs are priced server-side at ₱30 per token.
+		 */
+		entity: z.literal("token_pack"),
+		tokenCount: z.number().int().min(1).max(1_666),
+		currency: z.string().default("PHP").optional(),
+	})
+	.strict()
 
 export const PaymentIdSchema = z.object({
 	id: z.coerce.string(),

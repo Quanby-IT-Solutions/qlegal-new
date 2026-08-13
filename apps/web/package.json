@@ -4,7 +4,7 @@
 	"type": "module",
 	"private": true,
 	"scripts": {
-		"build": "next build",
+		"build": "next build --webpack",
 		"benchmark:page-compiles": "node scripts/benchmark-page-compiles.mjs",
 		"clean": "git clean -xdf .cache .next .turbo node_modules",
 		"dev": "next dev --turbopack -p 3001",

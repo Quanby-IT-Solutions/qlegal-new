@@ -47,6 +47,8 @@ import {
 	StartMeetingEnbSigningResultSchema,
 	StartSessionRecordingResultSchema,
 	StopSessionRecordingResultSchema,
+	SyncMeetingTimeBlockInputSchema,
+	SyncMeetingTimeBlockResultSchema,
 	UpdateSessionStatusSchema,
 } from "./sessions.schema.js"
 
@@ -221,6 +223,17 @@ export const sessionsContract = {
 		})
 		.input(SessionIdSchema)
 		.output(SessionMeetingPauseStateSchema),
+
+	syncMeetingTimeBlock: oc
+		.route({
+			method: "POST",
+			path: "/sessions/meeting-time-block/sync",
+			summary:
+				"Charge ENP 1 token per 30-minute REN meeting block and extend meetingEndsAt when needed",
+			tags: ["Sessions"],
+		})
+		.input(SyncMeetingTimeBlockInputSchema)
+		.output(SyncMeetingTimeBlockResultSchema),
 
 	listMeetingSignerParticipants: oc
 		.route({

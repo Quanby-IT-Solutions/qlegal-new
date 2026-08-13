@@ -299,8 +299,10 @@ function clearAuthCookies(ctx: {
 	for (const target of targets) {
 		const attributes = cookieAttributesByName.get(target.name)
 		if (!attributes) continue
+		const { domain: _ignoredDomain, ...attributesWithoutDomain } = attributes
+		void _ignoredDomain
 		const cookieAttributes: Record<string, unknown> = {
-			...attributes,
+			...attributesWithoutDomain,
 			path: target.path,
 			maxAge: 0,
 		}
@@ -464,7 +466,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			errorURL: baseURL ? `${baseURL.replace(/\/$/, "")}/oauth/error` : "/oauth/error",
 			onError: error => {
 				const message = error instanceof Error ? error.message : String(error)
-				// eslint-disable-next-line no-console -- intentional auth API error visibility
+				// Auth API failures need an always-on server log (no app logger in this package).
+				// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
 				console.error(`[better-auth] API error: ${message}`, error)
 			},
 		},
