@@ -176,7 +176,7 @@ export class EmailMfaService {
 			})
 			.returning({ id: emailVerificationOtps.id })
 
-		if (env.NODE_ENV !== "production") {
+		if (env.NODE_ENV === "development") {
 			this.log.log(
 				`[dev-otp] purpose=login_mfa email=${user.email} userId=${opts.userId} sessionId=${opts.sessionId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
 			)
@@ -189,7 +189,7 @@ export class EmailMfaService {
 				name: user.name ?? "",
 			})
 		} catch (error) {
-			if (env.NODE_ENV !== "production") {
+			if (env.NODE_ENV === "development") {
 				const msg = error instanceof Error ? error.message : String(error)
 				this.log.warn(
 					`MFA email send failed in development; keeping OTP active — use [dev-otp] above. (${msg})`
