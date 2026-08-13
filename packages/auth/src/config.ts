@@ -470,7 +470,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		 */
 		onAPIError: {
 			errorURL: baseURL ? `${baseURL.replace(/\/$/, "")}/oauth/error` : "/oauth/error",
-			onError: error => {
+			onError: (error, _ctx) => {
 				const message = error instanceof Error ? error.message : String(error)
 				// Auth API failures need an always-on server log (no app logger in this package).
 				// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
@@ -512,7 +512,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				path: "/reference",
 			}),
 		],
-	})
+		// better-auth's plugin/hook types make Auth<T> effectively invariant in T, so the literal
+		// options type inferred here isn't structurally comparable to the broader
+		// Auth<BetterAuthOptions> this function declares, even though the runtime value is a
+		// normal Auth instance either way. Widening via `unknown` also avoids naming the fully
+		// inferred type directly, which would otherwise require better-call (a better-auth-internal
+		// dependency) to be portable.
+	}) as unknown as ReturnType<typeof betterAuth>
 }
 
 /**
