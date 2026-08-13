@@ -21,6 +21,7 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+import { BoundedJsonRecordSchema } from "../shared/schemas.js"
 import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
@@ -132,7 +133,7 @@ export const AdminAuditEventSchema = z.object({
 	targetTable: z.string().nullable(),
 	targetId: z.string().nullable(),
 	occurredAt: z.string(),
-	payload: z.record(z.string(), z.unknown()).nullable().optional(),
+	payload: BoundedJsonRecordSchema.nullable().optional(),
 })
 
 export const AdminMarkPaymentPaidSchema = z.object({

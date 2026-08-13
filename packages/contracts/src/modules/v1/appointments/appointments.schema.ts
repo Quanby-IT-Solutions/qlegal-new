@@ -6,7 +6,12 @@ import {
 	PaymentSettlementFieldsSchema,
 } from "../payments/payments.schema.js"
 import { AppointmentStatusEnum } from "../shared/enums.js"
-import { PaginatedResponseMeta, PaginationInputSchema, TimestampFields } from "../shared/schemas.js"
+import {
+	BoundedJsonRecordSchema,
+	PaginatedResponseMeta,
+	PaginationInputSchema,
+	TimestampFields,
+} from "../shared/schemas.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -17,6 +22,11 @@ export const AppointmentNotarizationTypeEnum = z.enum([
 ])
 
 export const AppointmentSessionModeEnum = z.enum(["remote", "in_person", "hybrid"])
+export const APPOINTMENT_TITLE_MAX_LENGTH = 255
+export const APPOINTMENT_DESCRIPTION_MAX_LENGTH = 5000
+export const APPOINTMENT_LOCATION_MAX_LENGTH = 255
+export const APPOINTMENT_NOTES_MAX_LENGTH = 5000
+export const APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH = 120
 
 /** Booking purpose: notarization enables DocOnChain; consultation REN is view-only. */
 export const AppointmentPurposeEnum = z.enum(["notarization", "consultation"])
@@ -93,13 +103,13 @@ export const AppointmentSchema = z.object({
 export const CreateAppointmentSchema = z.object({
 	/** Target ENP (user id with certified ENP profile) */
 	enpId: z.string().min(1),
-	title: z.string().min(1),
-	description: z.string().optional(),
+	title: z.string().min(1).max(APPOINTMENT_TITLE_MAX_LENGTH),
+	description: z.string().max(APPOINTMENT_DESCRIPTION_MAX_LENGTH).optional(),
 	scheduledAt: z.string(),
 	durationMinutes: z.number().int().positive().default(60),
-	location: z.string().optional(),
+	location: z.string().max(APPOINTMENT_LOCATION_MAX_LENGTH).optional(),
 	meetingUrl: z.string().url().optional(),
-	notes: z.string().optional(),
+	notes: z.string().max(APPOINTMENT_NOTES_MAX_LENGTH).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum,
 	sessionMode: AppointmentSessionModeEnum,
 	appointmentPurpose: AppointmentPurposeEnum.default("notarization").optional(),
@@ -110,13 +120,13 @@ export const CreateAppointmentSchema = z.object({
 		.array(
 			z.object({
 				fileObjectId: z.string().min(1),
-				displayName: z.string().min(1).optional(),
+				displayName: z.string().min(1).max(255).optional(),
 			})
 		)
 		.min(1)
 		.max(20),
 	/** Plaintext invite token when booking via an ENP share link */
-	bookingInviteToken: z.string().min(8).optional(),
+	bookingInviteToken: z.string().min(8).max(128).optional(),
 })
 
 export const AppointmentIdSchema = z.object({
@@ -416,7 +426,7 @@ export const CreateMeetingPaymentInputSchema = AppointmentIdSchema.extend({
 export const UpdateAppointmentStatusSchema = z.object({
 	id: z.coerce.string(),
 	status: AppointmentStatusEnum,
-	declineReason: z.string().min(1).optional(),
+	declineReason: z.string().min(1).max(2000).optional(),
 	/** Preset cancel/decline reason code when status is cancelled or declined. */
 	reasonCode: z.string().min(1).max(64).optional(),
 })
@@ -478,7 +488,7 @@ export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.exten
 	/** Bypass TLPE sync throttle after AltPayNet browser return. */
 	syncFromRemote: z.coerce.boolean().optional(),
 	/** TLPE gateway transaction id from hosted checkout return URL. */
-	tlpeTransactionId: z.string().min(1).optional(),
+	tlpeTransactionId: z.string().min(1).max(255).optional(),
 })
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
@@ -556,7 +566,7 @@ export const VisaSrcCheckoutInputSchema = AppointmentIdSchema.extend({
 	intentId: z.string().min(1),
 	srcCorrelationId: z.string().min(1),
 	srcDigitalCardId: z.string().min(1).optional(),
-	assuranceData: z.record(z.string(), z.unknown()).optional(),
+	assuranceData: BoundedJsonRecordSchema.optional(),
 })
 
 export const VisaSrcCheckoutResultSchema = z.object({
@@ -568,16 +578,16 @@ export const VisaSrcCheckoutResultSchema = z.object({
 		})
 		.nullable()
 		.optional(),
-	checkoutPayload: z.record(z.string(), z.unknown()).optional(),
+	checkoutPayload: BoundedJsonRecordSchema.optional(),
 })
 
 export const CompleteVisaSrcPaymentInputSchema = AppointmentIdSchema.extend({
 	intentId: z.string().min(1),
 	srcCorrelationId: z.string().min(1),
-	checkoutPayload: z.record(z.string(), z.unknown()).optional(),
+	checkoutPayload: BoundedJsonRecordSchema.optional(),
 	srcDigitalCardId: z.string().min(1).optional(),
 	maskedPanLastFour: z.string().min(4).max(4).optional(),
-	assuranceData: z.record(z.string(), z.unknown()).optional(),
+	assuranceData: BoundedJsonRecordSchema.optional(),
 })
 
 export const CompleteVisaSrcPaymentResultSchema = z.object({
@@ -591,7 +601,7 @@ export const BookingQuotePaymentStatusSchema = MeetingPaymentStatusSchema
 export const CreateBookingQuotePaymentResultSchema = CreateMeetingPaymentResultSchema
 
 export const DirectorySearchSchema = z.object({
-	city: z.string().optional(),
+	city: z.string().max(APPOINTMENT_DIRECTORY_CITY_MAX_LENGTH).optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),

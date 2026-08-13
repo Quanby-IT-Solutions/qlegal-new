@@ -9,10 +9,10 @@ export const TicketStatusSchema = z.enum(["received", "in_progress", "resolved",
 const baseTicketSchema = z.object({
 	id: z.number().int().positive(),
 	name: z.string().min(1, "Name is required").max(255, "Name too long"),
-	email: z.string().email("Invalid email address"),
+	email: z.string().max(320).email("Invalid email address"),
 	subject: z.string().min(1, "Subject is required").max(255, "Subject too long"),
 	priority: TicketPrioritySchema.default("medium"),
-	concern: z.string().min(1, "Concern is required"),
+	concern: z.string().min(1, "Concern is required").max(5000, "Concern too long"),
 	status: TicketStatusSchema.default("received"),
 	authorId: z.string().nullable(),
 	createdAt: z
