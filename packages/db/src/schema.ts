@@ -397,6 +397,9 @@ export const doconchainSubOrgInvites = createTable(
 			.default(sql`gen_random_uuid()::text`),
 		subOrganizationUuid: t.text("sub_organization_uuid").notNull().unique(),
 		doconchainOrganizationId: t.text("doconchain_organization_id").notNull(),
+		qlegalSubOrgId: t
+			.text("qlegal_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
 		name: t.text("name").notNull(),
 		token: t.text("token").notNull().unique(),
 		createdByUserId: t
@@ -409,6 +412,36 @@ export const doconchainSubOrgInvites = createTable(
 	t => [
 		index("doconchain_sub_org_invites_token_idx").on(t.token),
 		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
+		index("doconchain_sub_org_invites_qlegal_sub_org_idx").on(t.qlegalSubOrgId),
+	]
+)
+
+/** Pending Quanby sub-org assignment after a public DocOnChain invite form submit. */
+export const doconchainSubOrgInviteClaims = createTable(
+	"doconchain_sub_org_invite_claims",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		inviteId: t
+			.text("invite_id")
+			.notNull()
+			.references(() => doconchainSubOrgInvites.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		firstName: t.text("first_name").notNull(),
+		lastName: t.text("last_name").notNull(),
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		doconchainJoinedAt: t.timestamp("doconchain_joined_at").notNull(),
+		claimedAt: t.timestamp("claimed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("doconchain_sub_org_invite_claims_invite_idx").on(t.inviteId),
+		index("doconchain_sub_org_invite_claims_email_idx").on(t.email),
+		index("doconchain_sub_org_invite_claims_user_idx").on(t.userId),
+		uniqueIndex("doconchain_sub_org_invite_claims_invite_email_unique").on(t.inviteId, t.email),
 	]
 )
 
@@ -3081,6 +3114,7 @@ export const relations = defineRelations(
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
+		doconchainSubOrgInviteClaims,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -3956,6 +3990,7 @@ export const schema = Object.assign(
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
+		doconchainSubOrgInviteClaims,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,

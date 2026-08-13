@@ -198,6 +198,16 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		try {
 			await HyperKYCModule.launch(config, (result: { status: string }) => {
 				const raw = (result?.status ?? "").trim()
+				const previousDisplayName = [
+					profile.firstName?.trim() ?? "",
+					profile.middleName?.trim() ?? "",
+					profile.lastName?.trim() ?? "",
+				]
+					.filter(Boolean)
+					.join(" ")
+					|| profile.name?.trim()
+					|| ""
+
 				void (
 					syncMut.mutateAsync as unknown as (input: {
 						transactionId: string
@@ -207,12 +217,39 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 					transactionId: attempt.transactionId,
 					status: raw || "unknown",
 				})
-					.then(() => {
+					.then(async () => {
 						const s = raw.toLowerCase().replace(/\s+/g, "_")
 						if (s === "auto_approved" || s === "approved" || s === "success") {
 							toast.success(
 								"Verification recorded — your status will update when processing completes."
 							)
+							if (workflow === "onboarding") {
+								try {
+									const refreshed = await profileQ.refetch()
+									const next = refreshed.data as UserProfile | undefined
+									const nextDisplayName = next
+										? [
+												next.firstName?.trim() ?? "",
+												next.middleName?.trim() ?? "",
+												next.lastName?.trim() ?? "",
+											]
+												.filter(Boolean)
+												.join(" ") ||
+											next.name?.trim() ||
+											""
+										: ""
+									if (
+										nextDisplayName &&
+										previousDisplayName &&
+										nextDisplayName.replace(/\s+/g, " ").toLowerCase() !==
+											previousDisplayName.replace(/\s+/g, " ").toLowerCase()
+									) {
+										toast.success("Your name was updated from your verified ID.")
+									}
+								} catch {
+									// Profile refetch is best-effort; verification already succeeded.
+								}
+							}
 						} else if (s === "auto_declined" || s === "declined") {
 							toast.error("Verification was declined. You can try again with clearer documents.")
 						} else if (s === "needs_review" || s === "manual_review") {
@@ -241,7 +278,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			setStatus("done")
 			onCompleteRef.current?.("error")
 		}
-	}, [dismissMut, profileQ.data, skipExpiryGate, startMut, syncMut, workflow])
+	}, [dismissMut, profileQ, skipExpiryGate, startMut, syncMut, workflow])
 
 	const isLoading =
 		status === "loading" || status === "launching" || startMut.isPending || dismissMut.isPending

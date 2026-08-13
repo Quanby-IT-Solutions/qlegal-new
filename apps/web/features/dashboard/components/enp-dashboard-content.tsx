@@ -148,7 +148,7 @@ function onboardingCopy(step: UserProfile["onboardingStep"]): { title: string; s
 		return { title: "Complete", subtitle: "All steps complete" }
 	}
 	if (step === "client_profile") {
-		return { title: "Client profile", subtitle: "Add phone and optional organization details" }
+		return { title: "Client profile", subtitle: "Optional organization details" }
 	}
 	if (step === "profile") {
 		return { title: "Get started", subtitle: "Account setup" }

@@ -689,7 +689,19 @@ export class DoconchainAdapterService {
 			status: string | null
 		}>
 	> {
-		const token = await this.getParentOrgAccessToken()
+		return this.withParentOrgAuthRetry(token => this.fetchOrganizationMembersWithToken(token))
+	}
+
+	private async fetchOrganizationMembersWithToken(token: string): Promise<
+		Array<{
+			id: string
+			name: string
+			email: string
+			role: string | null
+			organizationId: string | null
+			status: string | null
+		}>
+	> {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/organization/members?user_type=ENTERPRISE_API`
 		const res = await fetch(url, {
@@ -852,7 +864,30 @@ export class DoconchainAdapterService {
 		name: string | null
 		status: string | null
 	}> {
-		const token = await this.getParentOrgAccessToken()
+		return this.withParentOrgAuthRetry(token =>
+			this.moveOrganizationMemberWithToken(token, {
+				memberId: args.memberId,
+				organizationId: args.organizationId,
+				role: args.role,
+			})
+		)
+	}
+
+	private async moveOrganizationMemberWithToken(
+		token: string,
+		args: {
+			memberId: string
+			organizationId: string
+			role: string
+		}
+	): Promise<{
+		id: string
+		organizationId: string | null
+		role: string | null
+		email: string | null
+		name: string | null
+		status: string | null
+	}> {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const memberId = encodeURIComponent(args.memberId.trim())
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
@@ -909,15 +944,75 @@ export class DoconchainAdapterService {
 		role: string
 		organizationId: string
 	}): Promise<void> {
-		const token = await this.getParentOrgAccessToken()
-		await this.autoJoinMemberInOrganization({
-			token,
-			email: args.email.trim(),
-			firstName: args.firstName.trim(),
-			lastName: args.lastName.trim(),
-			role: args.role.trim() || "Member",
-			organizationId: args.organizationId.trim(),
+		await this.withParentOrgAuthRetry(async token => {
+			await this.autoJoinMemberInOrganization({
+				token,
+				email: args.email.trim(),
+				firstName: args.firstName.trim(),
+				lastName: args.lastName.trim(),
+				role: args.role.trim() || "Member",
+				organizationId: args.organizationId.trim(),
+			})
 		})
+	}
+
+	/**
+	 * Add a member to a DocOnChain sub-org via parent org join + move (reliable for nested sub-orgs).
+	 */
+	async joinMemberToDoconchainSubOrganization(args: {
+		email: string
+		firstName: string
+		lastName: string
+		role?: string
+		doconchainOrganizationId: string
+		subOrganizationUuid: string
+	}): Promise<void> {
+		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
+		if (!parentOrganizationId) {
+			throw new Error(
+				"DocOnChain parent organization ID is not configured (DOCONCHAIN_ORGANIZATION_ID)."
+			)
+		}
+
+		const email = args.email.trim().toLowerCase()
+		const role = args.role?.trim() || "Member"
+		const targetOrgId = args.doconchainOrganizationId.trim()
+		const subUuid = args.subOrganizationUuid.trim()
+		if (!email || !targetOrgId || !subUuid) {
+			throw new Error("Email, DocOnChain organization id, and sub-organization UUID are required")
+		}
+
+		await this.withParentOrgAuthRetry(async token => {
+			await this.autoJoinMemberInOrganization({
+				token,
+				email: args.email,
+				firstName: args.firstName,
+				lastName: args.lastName,
+				role,
+				organizationId: parentOrganizationId,
+			})
+
+			const members = await this.fetchOrganizationMembersWithToken(token)
+			const match = members.find(m => m.email.trim().toLowerCase() === email)
+			if (!match) {
+				throw new Error(
+					`Joined parent org but could not find member ${email} to move into the sub-organization`
+				)
+			}
+
+			await this.moveOrganizationMemberWithToken(token, {
+				memberId: match.id,
+				organizationId: targetOrgId,
+				role,
+			})
+		})
+
+		const subMembers = await this.fetchSubOrganizationMembers(subUuid)
+		if (!subMembers.some(m => m.email.trim().toLowerCase() === email)) {
+			throw new Error(
+				`Member ${email} was moved but does not appear in the sub-organization member list`
+			)
+		}
 	}
 
 	/**
