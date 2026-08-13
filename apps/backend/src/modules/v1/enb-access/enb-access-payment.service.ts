@@ -23,6 +23,7 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 
 @Injectable()
 export class EnbAccessPaymentService {
@@ -151,6 +152,18 @@ export class EnbAccessPaymentService {
 			logLabel: "TLPE ENB access sync failed",
 		})
 		if (!remote?.paid) return null
+
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: requesterUserId,
+			source: "enb-access.trySyncFromTlpe",
+		})
+		if (!owned) return null
 
 		return this.markSucceeded(intent, requesterUserId, enpUserId, remote.transactionId)
 	}

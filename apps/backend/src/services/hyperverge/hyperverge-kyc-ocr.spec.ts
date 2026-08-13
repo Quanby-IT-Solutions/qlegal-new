@@ -2,8 +2,11 @@ import {
 	extractExpiryDateFromLogs,
 	extractExpiryDateFromOcr,
 	extractIdTypeFromLogs,
+	extractLegalNameFromLogs,
+	extractLegalNameFromOcr,
 	findExpiryDateInNode,
 	normalizeExpiryToYmd,
+	parseFullNameToLegalParts,
 	pickOcrFieldsFromLogs,
 } from "./hyperverge-kyc-ocr"
 
@@ -132,6 +135,83 @@ describe("hyperverge-kyc-ocr", () => {
 				fullName: "DOE, JANE",
 			})
 			expect(extractExpiryDateFromOcr(ocr!)).toBe("2032-03-01")
+		})
+	})
+
+	describe("parseFullNameToLegalParts", () => {
+		it("parses PH LAST, FIRST MIDDLE", () => {
+			expect(parseFullNameToLegalParts("DOE, JANE A")).toEqual({
+				firstName: "JANE",
+				middleName: "A",
+				lastName: "DOE",
+				displayName: "JANE A DOE",
+			})
+		})
+
+		it("parses western FIRST MIDDLE LAST", () => {
+			expect(parseFullNameToLegalParts("Jane A Doe")).toEqual({
+				firstName: "Jane",
+				middleName: "A",
+				lastName: "Doe",
+				displayName: "Jane A Doe",
+			})
+		})
+
+		it("rejects placeholders", () => {
+			expect(parseFullNameToLegalParts("N/A")).toBeNull()
+			expect(parseFullNameToLegalParts("-")).toBeNull()
+		})
+	})
+
+	describe("extractLegalNameFromOcr / extractLegalNameFromLogs", () => {
+		it("prefers structured first/middle/last", () => {
+			expect(
+				extractLegalNameFromOcr({
+					first_name: "Jane",
+					middle_name: "A",
+					last_name: "Doe",
+					fullName: "IGNORED",
+				})
+			).toEqual({
+				firstName: "Jane",
+				middleName: "A",
+				lastName: "Doe",
+				displayName: "Jane A Doe",
+			})
+		})
+
+		it("falls back to fullName when parts missing", () => {
+			expect(extractLegalNameFromOcr({ fullName: "DOE, JANE" })).toEqual({
+				firstName: "JANE",
+				middleName: "",
+				lastName: "DOE",
+				displayName: "JANE DOE",
+			})
+		})
+
+		it("returns null when no usable name", () => {
+			expect(extractLegalNameFromOcr({ expiryDate: "2030-01-01" })).toBeNull()
+			expect(extractLegalNameFromOcr({ fullName: "null" })).toBeNull()
+		})
+
+		it("reads name from logs fieldsExtracted", () => {
+			const logs = {
+				status: "success",
+				result: {
+					results: [
+						{
+							module: "id_validation",
+							fieldsExtracted: { fullName: "Christian Montesor" },
+						},
+					],
+				},
+			}
+			expect(extractLegalNameFromLogs(logs)).toEqual({
+				firstName: "Christian",
+				middleName: "",
+				lastName: "Montesor",
+				displayName: "Christian Montesor",
+			})
 		})
 	})
 })

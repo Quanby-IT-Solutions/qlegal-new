@@ -40,6 +40,70 @@ const EXPIRY_FIELD_KEYS = [
 	"dl_expiry",
 ] as const
 
+const FULL_NAME_FIELD_KEYS = [
+	"fullName",
+	"full_name",
+	"name",
+	"completeName",
+	"complete_name",
+	"legalName",
+	"legal_name",
+	"cardName",
+	"card_name",
+	"cardholderName",
+	"cardholder_name",
+] as const
+
+const FIRST_NAME_FIELD_KEYS = [
+	"firstName",
+	"first_name",
+	"givenName",
+	"given_name",
+	"givenNames",
+	"given_names",
+	"firstname",
+] as const
+
+const MIDDLE_NAME_FIELD_KEYS = [
+	"middleName",
+	"middle_name",
+	"middleInitial",
+	"middle_initial",
+	"middleNames",
+	"middle_names",
+] as const
+
+const LAST_NAME_FIELD_KEYS = [
+	"lastName",
+	"last_name",
+	"surname",
+	"familyName",
+	"family_name",
+	"lastname",
+] as const
+
+const PLACEHOLDER_NAME_VALUES = new Set([
+	"",
+	"-",
+	".",
+	"_",
+	"n/a",
+	"na",
+	"none",
+	"null",
+	"undefined",
+	"unknown",
+	"user",
+	"test",
+])
+
+export type LegalNameFromOcr = {
+	firstName: string
+	middleName: string
+	lastName: string
+	displayName: string
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
 
@@ -357,6 +421,118 @@ export function extractExpiryDateFromLogs(logs: HyperVergeLogsApiResponse): stri
 		if (fromOcr) return fromOcr
 	}
 	return findExpiryDateInNode(logs)
+}
+
+function sanitizeNamePart(raw: string | undefined | null): string | null {
+	if (!raw) return null
+	const collapsed = raw.replace(/\s+/g, " ").trim()
+	if (!collapsed) return null
+	if (PLACEHOLDER_NAME_VALUES.has(collapsed.toLowerCase())) return null
+	return collapsed
+}
+
+function composeLegalDisplayName(parts: {
+	firstName: string
+	middleName?: string
+	lastName: string
+}): string {
+	return [parts.firstName, parts.middleName?.trim() ?? "", parts.lastName]
+		.map(p => p.trim())
+		.filter(Boolean)
+		.join(" ")
+}
+
+/**
+ * Parse a free-form OCR full name into first/middle/last.
+ * Supports PH `LAST, FIRST MIDDLE` and western `FIRST MIDDLE LAST`.
+ */
+export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | null {
+	const cleaned = sanitizeNamePart(fullName)
+	if (!cleaned) return null
+
+	if (cleaned.includes(",")) {
+		const [lastRaw, restRaw] = cleaned.split(",", 2)
+		const lastName = sanitizeNamePart(lastRaw)
+		const rest = sanitizeNamePart(restRaw)
+		if (!lastName || !rest) return null
+		const restParts = rest.split(/\s+/).filter(Boolean)
+		const firstName = restParts[0]!
+		const middleName = restParts.slice(1).join(" ")
+		return {
+			firstName,
+			middleName,
+			lastName,
+			displayName: composeLegalDisplayName({ firstName, middleName, lastName }),
+		}
+	}
+
+	const parts = cleaned.split(/\s+/).filter(Boolean)
+	if (parts.length === 1) {
+		return {
+			firstName: parts[0]!,
+			middleName: "",
+			lastName: ".",
+			displayName: parts[0]!,
+		}
+	}
+	if (parts.length === 2) {
+		return {
+			firstName: parts[0]!,
+			middleName: "",
+			lastName: parts[1]!,
+			displayName: composeLegalDisplayName({ firstName: parts[0]!, lastName: parts[1]! }),
+		}
+	}
+	const firstName = parts[0]!
+	const lastName = parts[parts.length - 1]!
+	const middleName = parts.slice(1, -1).join(" ")
+	return {
+		firstName,
+		middleName,
+		lastName,
+		displayName: composeLegalDisplayName({ firstName, middleName, lastName }),
+	}
+}
+
+export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalNameFromOcr | null {
+	const firstName = sanitizeNamePart(extractFieldFromOcr(ocr, FIRST_NAME_FIELD_KEYS))
+	const middleName = sanitizeNamePart(extractFieldFromOcr(ocr, MIDDLE_NAME_FIELD_KEYS)) ?? ""
+	const lastName = sanitizeNamePart(extractFieldFromOcr(ocr, LAST_NAME_FIELD_KEYS))
+
+	if (firstName && lastName) {
+		return {
+			firstName,
+			middleName,
+			lastName,
+			displayName: composeLegalDisplayName({ firstName, middleName, lastName }),
+		}
+	}
+
+	const fullName = sanitizeNamePart(extractFieldFromOcr(ocr, FULL_NAME_FIELD_KEYS))
+	if (fullName) return parseFullNameToLegalParts(fullName)
+
+	// Structured first-only is not enough for platform lastName NOT NULL constraints.
+	if (firstName && !lastName) {
+		return {
+			firstName,
+			middleName,
+			lastName: ".",
+			displayName: composeLegalDisplayName({
+				firstName,
+				middleName,
+				lastName: "",
+			}),
+		}
+	}
+
+	return null
+}
+
+/** Parse legal name from Logs API response (module OCR). */
+export function extractLegalNameFromLogs(logs: HyperVergeLogsApiResponse): LegalNameFromOcr | null {
+	const ocr = pickOcrFieldsFromLogs(logs)
+	if (!ocr) return null
+	return extractLegalNameFromOcr(ocr)
 }
 
 const keyMatches = (value: unknown, needle: string): boolean =>

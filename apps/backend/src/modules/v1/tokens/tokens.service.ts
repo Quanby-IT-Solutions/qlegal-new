@@ -45,12 +45,21 @@ import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import {
+	atomicCreditTokenWalletAgainstDebt,
+	atomicDebitTokenWallet,
+	atomicApplySessionTokenDebit,
+} from "@/modules/v1/payments/lib/atomic-balance"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
 	applySessionTokenDebit,
-	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
+	expectedMeetingTimeBlocks,
+	meetingEndsAtForTimeBlocks,
+	REN_MEETING_TOKEN_BLOCK_MS,
+	REN_MEETING_TOKEN_PER_BLOCK,
 	isValidTokenPurchaseAmountPhp,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
@@ -79,6 +88,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"session_documents",
 		"session_livekit",
 		"session_kyc",
+		"session_time",
 		"debt_repay",
 		"wallet_migration",
 		"cancel_credit",
@@ -122,6 +132,8 @@ function outstandingDebtLabel(entryType: string): string {
 			return "Session documents"
 		case "session_kyc":
 			return "Session KYC"
+		case "session_time":
+			return "Meeting time (30 min)"
 		case "session_fee":
 			return "Session fee"
 		case "kyc":
@@ -499,21 +511,11 @@ export class TokensService {
 
 				await this.ensureWalletTx(tx, intent.userId)
 				const now = new Date()
-				const before = await this.loadWalletStateTx(tx, intent.userId)
-				const applied = applyTokenCreditAgainstDebt({
-					availableTokens: before.availableTokens,
-					tokenDebt: before.tokenDebt,
+				const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+					userId: intent.userId,
 					creditTokens: tokensToCredit,
+					now,
 				})
-
-				await tx
-					.update(clientTokenWallets)
-					.set({
-						availableTokens: applied.availableTokens,
-						tokenDebt: applied.tokenDebt,
-						updatedAt: now,
-					})
-					.where(eq(clientTokenWallets.userId, intent.userId))
 
 				try {
 					await tx.insert(clientTokenLedger).values({
@@ -642,11 +644,17 @@ export class TokensService {
 				}
 
 				const now = new Date()
-				const availableTokens = before.availableTokens - 1
-				await tx
-					.update(clientTokenWallets)
-					.set({ availableTokens, updatedAt: now })
-					.where(eq(clientTokenWallets.userId, input.userId))
+				const debited = await atomicDebitTokenWallet(tx, {
+					userId: input.userId,
+					tokens: 1,
+					now,
+				})
+				if (!debited) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Buy at least 1 token (₱30) to complete identity verification.",
+					})
+				}
+				const availableTokens = debited.availableTokens
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
@@ -661,7 +669,7 @@ export class TokensService {
 				return {
 					charged: true,
 					availableTokens,
-					tokenDebt: before.tokenDebt,
+					tokenDebt: debited.tokenDebt,
 				}
 			})
 
@@ -905,21 +913,17 @@ export class TokensService {
 					if (dup) continue
 
 					await this.ensureWalletTx(tx, debit.userId)
-					const before = await this.loadWalletStateTx(tx, debit.userId)
-					const applied = applySessionTokenDebit({
-						availableTokens: before.availableTokens,
-						tokenDebt: before.tokenDebt,
+					const applied = await atomicApplySessionTokenDebit(tx, {
+						userId: debit.userId,
 						chargeTokens: debit.amountTokens,
+						now,
+						apply: before =>
+							applySessionTokenDebit({
+								availableTokens: before.availableTokens,
+								tokenDebt: before.tokenDebt,
+								chargeTokens: debit.amountTokens,
+							}),
 					})
-
-					await tx
-						.update(clientTokenWallets)
-						.set({
-							availableTokens: applied.availableTokens,
-							tokenDebt: applied.tokenDebt,
-							updatedAt: now,
-						})
-						.where(eq(clientTokenWallets.userId, debit.userId))
 
 					await tx.insert(clientTokenLedger).values({
 						userId: debit.userId,
@@ -968,6 +972,240 @@ export class TokensService {
 			totalTokens: chargedTokens,
 			availableTokens: enpWallet.availableTokens,
 			tokenDebt: enpWallet.tokenDebt,
+		}
+	}
+
+	/**
+	 * Charge 1 ENP token per elapsed 30-minute REN meeting block (idempotent).
+	 * Extends `meetingEndsAt` to cover charged blocks and notifies the ENP.
+	 */
+	async syncMeetingTimeBlocks(appointmentId: string): Promise<{
+		charged: boolean
+		blocksChargedTotal: number
+		blocksJustCharged: number
+		tokensCharged: number
+		meetingEndsAt: string | null
+		nextBlockWillChargeTokens: number
+		message: string | null
+		availableTokens: number
+		tokenDebt: number
+		sessionRoomId: string | null
+	}> {
+		const [row] = await db
+			.select({
+				appointmentId: appointments.id,
+				enpUserId: appointments.enpUserId,
+				sessionMode: appointments.sessionMode,
+				appointmentPurpose: appointments.appointmentPurpose,
+				roomId: sessionRooms.id,
+				startedAt: sessionRooms.startedAt,
+				meetingEndsAt: sessionRooms.meetingEndsAt,
+				endedAt: sessionRooms.endedAt,
+				timeBlocksCharged: sessionRooms.timeBlocksCharged,
+			})
+			.from(appointments)
+			.leftJoin(sessionRooms, eq(sessionRooms.appointmentId, appointments.id))
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+
+		if (!row?.roomId || !row.startedAt) {
+			const emptyWallet = row?.enpUserId
+				? await this.loadWalletState(row.enpUserId)
+				: { availableTokens: 0, tokenDebt: 0 }
+			return {
+				charged: false,
+				blocksChargedTotal: 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: null,
+				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
+				message: null,
+				...emptyWallet,
+				sessionRoomId: null,
+			}
+		}
+
+		const startedAt = row.startedAt
+		const roomId = row.roomId
+
+		const isRen =
+			row.sessionMode !== "in_person" &&
+			(row.appointmentPurpose ?? "notarization") !== "consultation"
+		if (!isRen || row.endedAt) {
+			const wallet = await this.loadWalletState(row.enpUserId)
+			return {
+				charged: false,
+				blocksChargedTotal: row.timeBlocksCharged ?? 0,
+				blocksJustCharged: 0,
+				tokensCharged: 0,
+				meetingEndsAt: row.meetingEndsAt?.toISOString() ?? null,
+				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
+				message: null,
+				...wallet,
+				sessionRoomId: roomId,
+			}
+		}
+
+		const now = new Date()
+		const expected = expectedMeetingTimeBlocks(startedAt.getTime(), now.getTime())
+		let chargedBlocks = Math.max(0, row.timeBlocksCharged ?? 0)
+		let blocksJustCharged = 0
+		let tokensCharged = 0
+		let availableTokens = 0
+		let tokenDebt = 0
+
+		if (chargedBlocks < expected) {
+			await db.transaction(async tx => {
+				await this.ensureWalletTx(tx, row.enpUserId)
+				const existingTimeRows = await tx
+					.select({
+						id: clientTokenLedger.id,
+						metadata: clientTokenLedger.metadata,
+					})
+					.from(clientTokenLedger)
+					.where(
+						and(
+							eq(clientTokenLedger.appointmentId, appointmentId),
+							eq(clientTokenLedger.userId, row.enpUserId),
+							eq(clientTokenLedger.entryType, "session_time")
+						)
+					)
+				const chargedIndexes = new Set(
+					existingTimeRows
+						.map(r => Number((r.metadata as Record<string, unknown> | null)?.blockIndex))
+						.filter(n => Number.isFinite(n) && n > 0)
+				)
+
+				while (chargedBlocks < expected) {
+					const nextBlock = chargedBlocks + 1
+					if (!chargedIndexes.has(nextBlock)) {
+						const before = await this.loadWalletStateTx(tx, row.enpUserId)
+						const applied = applySessionTokenDebit({
+							availableTokens: before.availableTokens,
+							tokenDebt: before.tokenDebt,
+							chargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
+						})
+						await tx
+							.update(clientTokenWallets)
+							.set({
+								availableTokens: applied.availableTokens,
+								tokenDebt: applied.tokenDebt,
+								updatedAt: now,
+							})
+							.where(eq(clientTokenWallets.userId, row.enpUserId))
+						await tx.insert(clientTokenLedger).values({
+							userId: row.enpUserId,
+							amountTokens: -REN_MEETING_TOKEN_PER_BLOCK,
+							balanceAfterTokens: applied.availableTokens,
+							entryType: "session_time" satisfies ClientTokenLedgerEntryType,
+							appointmentId,
+							metadata: {
+								blockIndex: nextBlock,
+								blockMs: REN_MEETING_TOKEN_BLOCK_MS,
+								debitedFromBalance: applied.debitedFromBalance,
+								addedToDebt: applied.addedToDebt,
+								tokenDebtAfter: applied.tokenDebt,
+							},
+							createdAt: now,
+						})
+						chargedIndexes.add(nextBlock)
+						tokensCharged += REN_MEETING_TOKEN_PER_BLOCK
+						availableTokens = applied.availableTokens
+						tokenDebt = applied.tokenDebt
+					}
+
+					chargedBlocks = nextBlock
+					blocksJustCharged += 1
+				}
+
+				const endsAt = meetingEndsAtForTimeBlocks(startedAt.getTime(), chargedBlocks)
+				await tx
+					.update(sessionRooms)
+					.set({
+						timeBlocksCharged: chargedBlocks,
+						meetingEndsAt: endsAt,
+						updatedAt: now,
+					})
+					.where(eq(sessionRooms.id, roomId))
+			})
+		} else {
+			const endsAt = meetingEndsAtForTimeBlocks(startedAt.getTime(), chargedBlocks)
+			if (
+				!row.meetingEndsAt ||
+				row.meetingEndsAt.getTime() !== endsAt.getTime() ||
+				(row.timeBlocksCharged ?? 0) !== chargedBlocks
+			) {
+				await db
+					.update(sessionRooms)
+					.set({
+						timeBlocksCharged: chargedBlocks,
+						meetingEndsAt: endsAt,
+						updatedAt: now,
+					})
+					.where(eq(sessionRooms.id, roomId))
+			}
+			const wallet = await this.loadWalletState(row.enpUserId)
+			availableTokens = wallet.availableTokens
+			tokenDebt = wallet.tokenDebt
+		}
+
+		if (blocksJustCharged > 0) {
+			const wallet =
+				tokensCharged > 0
+					? { availableTokens, tokenDebt }
+					: await this.loadWalletState(row.enpUserId)
+			availableTokens = wallet.availableTokens
+			tokenDebt = wallet.tokenDebt
+			this.emitBalance(row.enpUserId, availableTokens, tokenDebt, { appointmentId })
+		} else {
+			const wallet = await this.loadWalletState(row.enpUserId)
+			availableTokens = wallet.availableTokens
+			tokenDebt = wallet.tokenDebt
+		}
+
+		const meetingEndsAt = meetingEndsAtForTimeBlocks(
+			startedAt.getTime(),
+			chargedBlocks
+		).toISOString()
+
+		let message: string | null = null
+		if (tokensCharged > 0 && chargedBlocks <= 1) {
+			message = "1 token charged for the first 30 minutes of this meeting."
+		} else if (tokensCharged > 0) {
+			message =
+				"The next 30 minutes will charge 1 token. Your meeting time has been extended."
+		} else if (blocksJustCharged > 0 && chargedBlocks > 1) {
+			message = "Meeting time extended for the next 30 minutes."
+		}
+
+		if (blocksJustCharged > 0 || chargedBlocks > 0) {
+			const payload = {
+				sessionRoomId: roomId,
+				appointmentId,
+				meetingEndsAt,
+				timeBlocksCharged: chargedBlocks,
+				blocksJustCharged,
+				tokensCharged,
+				nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
+				message,
+				availableTokens,
+				tokenDebt,
+			}
+			this.events.emitToUser(row.enpUserId, "session:meeting-time-block", payload)
+			this.events.emitToSession(roomId, "session:meeting-time-block", payload)
+		}
+
+		return {
+			charged: blocksJustCharged > 0,
+			blocksChargedTotal: chargedBlocks,
+			blocksJustCharged,
+			tokensCharged,
+			meetingEndsAt,
+			nextBlockWillChargeTokens: REN_MEETING_TOKEN_PER_BLOCK,
+			message,
+			availableTokens,
+			tokenDebt,
+			sessionRoomId: roomId,
 		}
 	}
 
@@ -1029,21 +1267,11 @@ export class TokensService {
 
 			const now = new Date()
 			await this.ensureWalletTx(tx, input.userId)
-			const before = await this.loadWalletStateTx(tx, input.userId)
-			const applied = applyTokenCreditAgainstDebt({
-				availableTokens: before.availableTokens,
-				tokenDebt: before.tokenDebt,
+			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+				userId: input.userId,
 				creditTokens,
+				now,
 			})
-
-			await tx
-				.update(clientTokenWallets)
-				.set({
-					availableTokens: applied.availableTokens,
-					tokenDebt: applied.tokenDebt,
-					updatedAt: now,
-				})
-				.where(eq(clientTokenWallets.userId, input.userId))
 
 			const existingMeta =
 				input.intent.metadata && typeof input.intent.metadata === "object"
@@ -1247,21 +1475,12 @@ export class TokensService {
 				}
 
 				await this.ensureWalletTx(tx, input.userId)
-				const before = await this.loadWalletStateTx(tx, input.userId)
-				const applied = applyTokenCreditAgainstDebt({
-					availableTokens: before.availableTokens,
-					tokenDebt: before.tokenDebt,
-					creditTokens: restoreTokens,
-				})
 				const now = new Date()
-				await tx
-					.update(clientTokenWallets)
-					.set({
-						availableTokens: applied.availableTokens,
-						tokenDebt: applied.tokenDebt,
-						updatedAt: now,
-					})
-					.where(eq(clientTokenWallets.userId, input.userId))
+				const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+					userId: input.userId,
+					creditTokens: restoreTokens,
+					now,
+				})
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
@@ -1483,9 +1702,10 @@ export class TokensService {
 		if (!this.tlpe.isConfigured()) return null
 
 		const hint = opts?.transactionIdHint?.trim() || null
-		if (hint && hint !== intent.id) {
-			intent = await this.persistTlpeGatewayHint(intent, hint)
-		}
+		/**
+		 * PMT-1: never persist a client-supplied gateway id before ownership verify.
+		 * Hint may only confirm a stored id (or seed sync when none is stored yet).
+		 */
 
 		const remote = await trySyncPaymentIntentFromTlpe({
 			intentId: intent.id,
@@ -1512,6 +1732,18 @@ export class TokensService {
 			return failed ?? { ...intent, status: "failed" as const }
 		}
 
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: intent.userId,
+			source: "tokens.trySyncAndCredit",
+		})
+		if (!owned) return null
+
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
@@ -1534,36 +1766,6 @@ export class TokensService {
 			await this.creditFromSucceededPurchase(finalRow)
 		}
 		return finalRow
-	}
-
-	/** Keep return-URL gateway ids on the intent so later polls still sync without the hint. */
-	private async persistTlpeGatewayHint(
-		intent: PaymentIntentRow,
-		gatewayId: string
-	): Promise<PaymentIntentRow> {
-		const meta =
-			typeof intent.metadata === "object" && intent.metadata
-				? ({ ...(intent.metadata as Record<string, unknown>) } as Record<string, unknown>)
-				: {}
-		const already =
-			meta.tlpeTransactionId === gatewayId &&
-			(intent.externalId === gatewayId ||
-				Boolean(intent.externalId && intent.externalId !== intent.id))
-		if (already) return intent
-
-		const [updated] = await db
-			.update(paymentIntents)
-			.set({
-				...(!intent.externalId || intent.externalId === intent.id ? { externalId: gatewayId } : {}),
-				metadata: {
-					...meta,
-					tlpeTransactionId: gatewayId,
-				},
-				updatedAt: new Date(),
-			})
-			.where(eq(paymentIntents.id, intent.id))
-			.returning()
-		return updated ?? intent
 	}
 
 	private async loadFromCancellationTokens(
@@ -1637,17 +1839,16 @@ export class TokensService {
 		}
 
 		await this.ensureWalletTx(tx, input.userId)
-		const before = await this.loadWalletStateTx(tx, input.userId)
-		if (before.availableTokens < tokens) {
+		const now = new Date()
+		const debited = await atomicDebitTokenWallet(tx, {
+			userId: input.userId,
+			tokens,
+			now,
+		})
+		if (!debited) {
 			throw new ORPCError("BAD_REQUEST", { message: "Insufficient token balance" })
 		}
-
-		const now = new Date()
-		const availableTokens = before.availableTokens - tokens
-		await tx
-			.update(clientTokenWallets)
-			.set({ availableTokens, updatedAt: now })
-			.where(eq(clientTokenWallets.userId, input.userId))
+		const availableTokens = debited.availableTokens
 
 		const credits = await tx
 			.select()

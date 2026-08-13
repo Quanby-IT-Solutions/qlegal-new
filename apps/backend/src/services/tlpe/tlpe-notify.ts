@@ -39,6 +39,7 @@ export interface TlpeNotifyPayload extends Record<string, unknown> {
 		transaction_id?: string
 		payment?: {
 			merchant_reference_id?: string
+			amount?: string | number
 		}
 		result?: {
 			statusCode?: string
@@ -52,12 +53,15 @@ export interface ParsedTlpeNotify {
 	referenceNumber: string | null
 	statusCode: string
 	paid: boolean
+	/** Remote amount in whole PHP when present on the notify payload. */
+	amountPhp: number | null
 }
 
 function extractNotifyFields(decoded: TlpeNotifyPayload): {
 	transactionId: string | null
 	referenceNumber: string | null
 	statusCode: string
+	amountPhp: number | null
 } {
 	const nested = decoded.data
 	const transactionId =
@@ -81,7 +85,16 @@ function extractNotifyFields(decoded: TlpeNotifyPayload): {
 		(typeof nested?.result?.statusCode === "string" ? nested.result.statusCode.trim() : "") ||
 		(typeof decoded.status_code === "string" ? decoded.status_code.trim() : "")
 
-	return { transactionId, referenceNumber, statusCode }
+	const rawAmount = nested?.payment?.amount ?? decoded.amount
+	let amountPhp: number | null = null
+	if (typeof rawAmount === "number" && Number.isFinite(rawAmount)) {
+		amountPhp = Math.floor(rawAmount)
+	} else if (typeof rawAmount === "string" && rawAmount.trim()) {
+		const n = Number(rawAmount.trim())
+		if (Number.isFinite(n)) amountPhp = Math.floor(n)
+	}
+
+	return { transactionId, referenceNumber, statusCode, amountPhp }
 }
 
 /**
@@ -117,7 +130,7 @@ export function parseTlpeNotifyBody(
 	const decoded = verifyTlpeJwt<TlpeNotifyPayload>(jwtToken, secret, authorization)
 	if (!decoded || !isTlpeJwtNotExpired(decoded)) return null
 
-	const { transactionId, referenceNumber, statusCode } = extractNotifyFields(decoded)
+	const { transactionId, referenceNumber, statusCode, amountPhp } = extractNotifyFields(decoded)
 	if (!transactionId && !referenceNumber) return null
 
 	return {
@@ -125,5 +138,6 @@ export function parseTlpeNotifyBody(
 		referenceNumber,
 		statusCode,
 		paid: isTlpePaymentSucceeded(statusCode),
+		amountPhp,
 	}
 }

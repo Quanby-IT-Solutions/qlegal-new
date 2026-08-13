@@ -4,6 +4,7 @@ import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4"
 import { apiReference } from "@scalar/nestjs-api-reference"
 
 import { API_VERSIONS, getVersionKeys, type VersionKey } from "@/config/api-versions.config"
+import { env } from "@/config/env.config"
 import { mergeBetterAuthSchema } from "@/utils/openapi"
 
 const logger = new Logger("SwaggerConfig")
@@ -65,6 +66,11 @@ async function setupVersionedDocs(app: INestApplication, version: VersionKey): P
  * Set up documentation for all registered API versions
  */
 export async function setupSwagger(app: INestApplication): Promise<void> {
+	if (env.NODE_ENV === "production") {
+		logger.log("Skipping API documentation setup in production")
+		return
+	}
+
 	const versions = getVersionKeys()
 
 	if (versions.length === 0) {

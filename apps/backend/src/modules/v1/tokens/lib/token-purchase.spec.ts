@@ -2,7 +2,10 @@ import {
 	applySessionTokenDebit,
 	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
+	expectedMeetingTimeBlocks,
 	isValidTokenPurchaseAmountPhp,
+	meetingEndsAtForTimeBlocks,
+	REN_MEETING_TOKEN_BLOCK_MS,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
@@ -249,5 +252,34 @@ describe("token debt helpers", () => {
 				createdAt: "",
 			},
 		])
+	})
+})
+
+describe("REN meeting time token blocks", () => {
+	const started = Date.parse("2026-08-12T10:00:00.000Z")
+
+	it("charges block 1 from meeting start through just under 30 minutes", () => {
+		expect(expectedMeetingTimeBlocks(started, started)).toBe(1)
+		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS - 1)).toBe(1)
+	})
+
+	it("starts block 2 at exactly 30 minutes elapsed", () => {
+		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS)).toBe(2)
+		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS * 2 - 1)).toBe(
+			2
+		)
+		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS * 2)).toBe(3)
+	})
+
+	it("extends meetingEndsAt by one block per charged block", () => {
+		expect(meetingEndsAtForTimeBlocks(started, 1).toISOString()).toBe(
+			new Date(started + REN_MEETING_TOKEN_BLOCK_MS).toISOString()
+		)
+		expect(meetingEndsAtForTimeBlocks(started, 3).toISOString()).toBe(
+			new Date(started + REN_MEETING_TOKEN_BLOCK_MS * 3).toISOString()
+		)
+		expect(meetingEndsAtForTimeBlocks(started, 0).toISOString()).toBe(
+			new Date(started + REN_MEETING_TOKEN_BLOCK_MS).toISOString()
+		)
 	})
 })

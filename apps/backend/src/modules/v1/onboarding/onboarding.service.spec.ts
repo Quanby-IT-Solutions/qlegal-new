@@ -13,6 +13,10 @@ jest.mock("./lib/sync-government-id-expiry-from-kyc", () => ({
 	syncGovernmentIdExpiryFromKyc: jest.fn(async () => ({ saved: false, expiryYmd: null })),
 }))
 
+jest.mock("./lib/sync-platform-name-from-kyc", () => ({
+	syncPlatformNameFromKyc: jest.fn(async () => ({ saved: false, displayName: null })),
+}))
+
 jest.mock("@orpc/server", () => ({
 	__esModule: true,
 	ORPCError: class ORPCError extends Error {
@@ -62,6 +66,8 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 	expireClientIdentityIfNeeded: jest.fn(async () => {}),
 	expireIdentityIfGovernmentIdExpired: jest.fn(async () => {}),
 }))
+
+import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 describe("OnboardingService", () => {
 	const hypervergeClient = {
@@ -281,6 +287,11 @@ describe("OnboardingService", () => {
 				userId: "u1",
 				hypervergeTransactionId: "hv-row-1",
 			})
+			expect(syncPlatformNameFromKyc).toHaveBeenCalledWith(
+				expect.anything(),
+				"u1",
+				"tid-1"
+			)
 		})
 
 		it("does not charge when identity verification fails", async () => {
@@ -341,6 +352,7 @@ describe("OnboardingService", () => {
 
 			expect(out).toEqual({ ok: true })
 			expect((service as any).tokens.chargeKycToken).not.toHaveBeenCalled()
+			expect(syncPlatformNameFromKyc).not.toHaveBeenCalled()
 		})
 	})
 })

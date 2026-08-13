@@ -54,6 +54,16 @@ jest.mock("../appointments/appointments.service", () => ({
 	AppointmentsService: class AppointmentsService {},
 }))
 
+jest.mock("../tokens/tokens.service", () => ({
+	TokensService: class TokensService {},
+}))
+
+jest.mock("@/services/livekit/livekit-egress.service", () => ({
+	LiveKitEgressService: class LiveKitEgressService {},
+}))
+
+jest.mock("@repo/contracts", () => ({}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
@@ -104,6 +114,7 @@ describe("SessionsService content filtering", () => {
 			events as never,
 			contentFilter,
 			{ finalizeRoomUsage: jest.fn() } as never,
+			{} as never,
 			{} as never,
 			{} as never
 		)

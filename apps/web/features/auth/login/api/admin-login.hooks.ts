@@ -3,23 +3,14 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { resolveAdminUsernameEmail } from "@/features/auth/lib/admin-username"
-import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
+import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 import type { AdminLogin } from "./admin-login.schema"
-
-async function verifyAdminSession(): Promise<void> {
-	const res = await fetch(`${getApiUrl()}/email/mfa/admin-session/verify`, {
-		method: "POST",
-		credentials: "include",
-	})
-	if (!res.ok) {
-		throw new Error("Admin access is required.")
-	}
-}
 
 export function useAdminLoginMutation() {
 	const router = useRouter()
@@ -27,7 +18,7 @@ export function useAdminLoginMutation() {
 
 	return useMutation({
 		mutationFn: async (data: AdminLogin) => {
-			const canSignIn = await ensureGuestAuthOrNavigate(router)
+			const canSignIn = await ensureGuestAuthOrNavigate(router, "/admin")
 			if (!canSignIn) return { skipped: true as const }
 
 			const email = resolveAdminUsernameEmail(data.username)
@@ -63,7 +54,6 @@ export function useAdminLoginMutation() {
 						: message || "Invalid username or password."
 				)
 			}
-			await verifyAdminSession()
 			return result
 		},
 		onSuccess: async result => {
@@ -71,7 +61,18 @@ export function useAdminLoginMutation() {
 
 			queryClient.removeQueries()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
-			window.location.replace("/admin")
+
+			// Persist /admin so MFA success lands in the admin app (same as Google admin sign-in).
+			savePostLoginRedirect("/admin")
+
+			// Real OTP path only (ATH-2) — never mark MFA verified without OTP.
+			try {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
+				await (orpcClient as any).emailMfa.requestOtp()
+			} catch {
+				// Ignore; /mfa page can request if needed.
+			}
+			await navigateToMfa(router, "/admin", { documentReload: true })
 		},
 	})
 }

@@ -8,6 +8,7 @@ import { Badge } from "@/core/components/ui/badge"
 import { Separator } from "@/core/components/ui/separator"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useDmPeerProfileQuery, type DmPeerProfile } from "@/features/messages/api/messages.hooks"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
@@ -57,10 +58,19 @@ export function MessagesDetailsPanel() {
 				<p className="mt-3 text-sm font-semibold">
 					{systemSenderDisplayName(profile?.name ?? "…")}
 				</p>
-				<div className="mt-1 flex items-center gap-1">
-					<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-						{isQuanbyLegal ? "System" : (profile?.role ?? "User")}
-					</Badge>
+				<div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+					{isQuanbyLegal ? (
+						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							System
+						</Badge>
+					) : (
+						<SupportPeerTag tag={profile?.supportTag} />
+					)}
+					{!isQuanbyLegal && !profile?.supportTag ? (
+						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+							{profile?.role ?? "User"}
+						</Badge>
+					) : null}
 					{!isQuanbyLegal && profile?.isVerified ? (
 						<Badge variant="outline" className="px-1.5 py-0 text-[10px]">
 							Verified
@@ -85,7 +95,10 @@ export function MessagesDetailsPanel() {
 					<p className="text-sm font-semibold">Contact Information</p>
 					<div className="mt-3 space-y-3">
 						<DetailField label="Email" value={profile?.email ?? "—"} />
-						<DetailField label="Role" value={profile?.role ?? "—"} />
+						<DetailField
+							label="Role"
+							value={profile?.supportTag ?? profile?.role ?? "—"}
+						/>
 						<DetailField
 							label="Joined Date"
 							value={profile?.joinedAt ? format(new Date(profile.joinedAt), "MMMM d, yyyy") : "—"}
