@@ -4,6 +4,8 @@ import prettier from "eslint-config-prettier"
 import { defineConfig } from "eslint/config"
 import tseslint from "typescript-eslint"
 
+import { restrictedSqlRawRule } from "./security-rules.mjs"
+
 /**
  * ESLint config preset for shared packages and libraries
  * Includes: base TypeScript rules and Prettier integration
@@ -40,6 +42,7 @@ export const packageConfig = defineConfig(
 			"no-implied-eval": "error",
 			"no-new-func": "error",
 			"no-script-url": "error",
+			...restrictedSqlRawRule,
 
 			// TypeScript-specific rules
 			"@typescript-eslint/array-type": "off",
