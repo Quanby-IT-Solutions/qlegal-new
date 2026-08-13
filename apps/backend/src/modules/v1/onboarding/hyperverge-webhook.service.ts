@@ -14,10 +14,10 @@ import {
 	mergeTxnRawWithWebhook,
 	workflowKindFromTxnRaw,
 } from "@/services/hyperverge/hyperverge-workflow"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
-import { LmsSyncService } from "@/services/lms/lms-sync.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {

@@ -70,11 +70,7 @@ export function AdminQlearnSyncSettings() {
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-4">
-					<Button
-						type="button"
-						disabled={sync.isPending}
-						onClick={() => setConfirmOpen(true)}
-					>
+					<Button type="button" disabled={sync.isPending} onClick={() => setConfirmOpen(true)}>
 						{sync.isPending ? "Syncing to QLearn…" : "Sync ENP profiles to QLearn"}
 					</Button>
 

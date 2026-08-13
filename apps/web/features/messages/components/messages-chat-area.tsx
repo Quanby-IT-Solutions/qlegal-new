@@ -212,8 +212,7 @@ export function MessagesChatArea() {
 		peerProfile?.name ?? getPeerName(selectedConversation, userId)
 	)
 	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
-	const peerSupportTag =
-		peerProfile?.supportTag ?? getPeerSupportTag(selectedConversation, userId)
+	const peerSupportTag = peerProfile?.supportTag ?? getPeerSupportTag(selectedConversation, userId)
 	const peerImage = peerProfile?.image ?? null
 	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
 

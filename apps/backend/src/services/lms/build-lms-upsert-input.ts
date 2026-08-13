@@ -75,8 +75,7 @@ export function buildLmsUpsertInput(user: UserRow, enp: EnpRow): LmsUpsertUserIn
 	const firstName = enp.firstName?.trim() || fallback.firstName
 	const middleName = enp.middleName?.trim() || fallback.middleName || ""
 	const lastName = enp.lastName?.trim() || fallback.lastName
-	const name =
-		user.name?.trim() || composeLmsCanonicalName({ firstName, middleName, lastName })
+	const name = user.name?.trim() || composeLmsCanonicalName({ firstName, middleName, lastName })
 
 	return {
 		id: user.id,

@@ -24,10 +24,7 @@ import {
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
-import {
-	resolveSupportPeerDisplayName,
-	resolveSupportPeerTag,
-} from "./lib/support-peer-display"
+import { resolveSupportPeerDisplayName, resolveSupportPeerTag } from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
@@ -462,11 +459,19 @@ export class MessagesService {
 		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
 			await getOrCreateQuanbyLegalSystemUserId()
 		}
-		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([...userIds])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
+			...userIds,
+		])
 
 		return Promise.all(
 			allowedRows.map(row =>
-				this.mapConversation(row, viewerUserId, namesByUserId, verifiedByUserId, supportTagsByUserId)
+				this.mapConversation(
+					row,
+					viewerUserId,
+					namesByUserId,
+					verifiedByUserId,
+					supportTagsByUserId
+				)
 			)
 		)
 	}

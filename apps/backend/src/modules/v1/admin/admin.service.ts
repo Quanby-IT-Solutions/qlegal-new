@@ -625,13 +625,19 @@ export class AdminService {
 	/** Super-admin: bulk push ENP profiles to QLearn (`POST /integration/users/bulk-update`). */
 	async syncQlearnEnpProfiles(adminActorId: string) {
 		const result = await this.lmsSync.bulkSyncEnpProfilesToQlearn()
-		await this.insertAudit(adminActorId, "admin_qlearn_enp_profiles_bulk_synced", "enp_profiles", null, {
-			sent: result.sent,
-			updated: result.updated,
-			upserted: result.upserted,
-			failedCount: result.failed.length,
-			failedSample: result.failed.slice(0, 20),
-		})
+		await this.insertAudit(
+			adminActorId,
+			"admin_qlearn_enp_profiles_bulk_synced",
+			"enp_profiles",
+			null,
+			{
+				sent: result.sent,
+				updated: result.updated,
+				upserted: result.upserted,
+				failedCount: result.failed.length,
+				failedSample: result.failed.slice(0, 20),
+			}
+		)
 		return result
 	}
 

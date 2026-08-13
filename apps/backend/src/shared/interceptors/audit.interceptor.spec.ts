@@ -2,10 +2,10 @@ import type { CallHandler, ExecutionContext } from "@nestjs/common"
 import type { Request } from "express"
 import { lastValueFrom, of } from "rxjs"
 
+import { db } from "../../common/database/database.client"
 import { persistAuditEvent } from "../audit/audit-event-persistence"
 import type { AuditEventConfig } from "../decorators/audit-event.decorator"
 import { AuditInterceptor } from "./audit.interceptor"
-import { db } from "../../common/database/database.client"
 
 jest.mock("../../common/database/database.client", () => ({
 	db: {

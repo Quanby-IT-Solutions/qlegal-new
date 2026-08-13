@@ -29,10 +29,7 @@ export type GatewayOwnershipResult =
 	| { ok: true }
 	| {
 			ok: false
-			reason:
-				| "merchant_reference_mismatch"
-				| "amount_mismatch"
-				| "missing_ownership_proof"
+			reason: "merchant_reference_mismatch" | "amount_mismatch" | "missing_ownership_proof"
 			detail: string
 	  }
 

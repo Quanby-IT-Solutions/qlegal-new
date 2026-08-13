@@ -375,9 +375,7 @@ export function DmPeerChatSheet({
 								) : null}
 							</div>
 							<SheetDescription className="truncate text-xs">
-								{contextLabel
-									? `Re: ${contextLabel}`
-									: (peerSupportTag ?? "Direct message")}
+								{contextLabel ? `Re: ${contextLabel}` : (peerSupportTag ?? "Direct message")}
 							</SheetDescription>
 						</div>
 					</div>

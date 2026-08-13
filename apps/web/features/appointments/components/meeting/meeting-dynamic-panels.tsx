@@ -28,10 +28,7 @@ export const DynamicEnbSigningModal = dynamic(
 )
 
 export const DynamicNotarialAttestationDialog = dynamic(
-	() =>
-		import("./dialogs/notarial-attestation-dialog").then(
-			mod => mod.NotarialAttestationDialog
-		),
+	() => import("./dialogs/notarial-attestation-dialog").then(mod => mod.NotarialAttestationDialog),
 	{ ssr: false }
 )
 

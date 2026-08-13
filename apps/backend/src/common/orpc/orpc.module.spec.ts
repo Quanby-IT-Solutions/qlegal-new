@@ -1,7 +1,10 @@
 import type { Request } from "express"
 
+import {
+	attachAuditEventToRequest,
+	isAuditHandledByOrpc,
+} from "../../shared/audit/audit-event-persistence"
 import { db } from "../database/database.client"
-import { isAuditHandledByOrpc, attachAuditEventToRequest } from "../../shared/audit/audit-event-persistence"
 import { persistAuditedOrpcResponse } from "./orpc-audit.interceptor"
 
 jest.mock("../database/database.client", () => ({

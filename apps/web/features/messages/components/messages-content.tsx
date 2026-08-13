@@ -24,12 +24,12 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import {
 	isQuanbyLegalConversation,
 	QUANBY_LEGAL_SENDER_INITIALS,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
-import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""

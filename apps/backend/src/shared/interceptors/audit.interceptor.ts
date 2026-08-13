@@ -13,10 +13,7 @@ import { tap, type Observable } from "rxjs"
 import { auditEvents } from "@repo/db/schema"
 
 import { db } from "../../common/database/database.client"
-import {
-	AUDIT_EVENT_KEY,
-	type AuditEventConfig,
-} from "../decorators/audit-event.decorator"
+import { AUDIT_EVENT_KEY, type AuditEventConfig } from "../decorators/audit-event.decorator"
 
 type AuditTargetPayload =
 	| {

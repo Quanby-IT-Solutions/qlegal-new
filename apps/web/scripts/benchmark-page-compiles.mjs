@@ -6,15 +6,7 @@ const port = Number(process.env.BENCH_PORT ?? 3011)
 const bundler = process.env.BENCH_BUNDLER === "turbopack" ? "turbopack" : "webpack"
 const repoRoot = path.resolve(import.meta.dirname, "../../..")
 const baseUrl = `http://127.0.0.1:${port}`
-const routes = [
-	"/",
-	"/recordings",
-	"/login",
-	"/register",
-	"/dashboard",
-	"/admin",
-	"/appointments/x/meeting",
-]
+const routes = ["/", "/login", "/register", "/dashboard", "/admin", "/appointments/x/meeting"]
 
 const logs = []
 

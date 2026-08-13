@@ -1,3 +1,4 @@
+import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 import { OnboardingService } from "./onboarding.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -66,8 +67,6 @@ jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => (
 	expireClientIdentityIfNeeded: jest.fn(async () => {}),
 	expireIdentityIfGovernmentIdExpired: jest.fn(async () => {}),
 }))
-
-import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 describe("OnboardingService", () => {
 	const hypervergeClient = {
@@ -291,11 +290,7 @@ describe("OnboardingService", () => {
 				userId: "u1",
 				hypervergeTransactionId: "hv-row-1",
 			})
-			expect(syncPlatformNameFromKyc).toHaveBeenCalledWith(
-				expect.anything(),
-				"u1",
-				"tid-1"
-			)
+			expect(syncPlatformNameFromKyc).toHaveBeenCalledWith(expect.anything(), "u1", "tid-1")
 		})
 
 		it("does not charge when identity verification fails", async () => {

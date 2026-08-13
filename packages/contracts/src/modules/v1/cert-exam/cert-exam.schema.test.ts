@@ -19,10 +19,7 @@ describe("SubmitExamInputSchema", () => {
 		const result = SubmitExamInputSchema.safeParse({
 			attemptId: "attempt-1",
 			answers: Object.fromEntries(
-				Array.from({ length: EXAM_ANSWER_MAX_COUNT + 1 }, (_, index) => [
-					`question_${index}`,
-					"A",
-				])
+				Array.from({ length: EXAM_ANSWER_MAX_COUNT + 1 }, (_, index) => [`question_${index}`, "A"])
 			),
 		})
 
