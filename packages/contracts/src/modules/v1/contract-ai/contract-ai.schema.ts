@@ -1,10 +1,15 @@
 import { z } from "zod"
 
-import { TimestampFields } from "../shared/schemas.js"
+import { BoundedJsonRecordSchema, TimestampFields } from "../shared/schemas.js"
+
+const AI_TEMPLATE_TYPE_MAX_LENGTH = 120
+const AI_CHAT_MESSAGE_MAX_LENGTH = 5000
+const AI_CHAT_CONTEXT_MAX_LENGTH = 20000
+const AI_CONVERSATION_ID_MAX_LENGTH = 128
 
 export const AiGenerateInputSchema = z.object({
-	templateType: z.string(),
-	parameters: z.record(z.string(), z.unknown()),
+	templateType: z.string().min(1).max(AI_TEMPLATE_TYPE_MAX_LENGTH),
+	parameters: BoundedJsonRecordSchema,
 	language: z.enum(["en", "fil"]).default("en"),
 })
 
@@ -46,10 +51,10 @@ export const AiChatMessageSchema = z.object({
 })
 
 export const AiChatInputSchema = z.object({
-	message: z.string().min(1),
-	conversationId: z.string().optional(),
+	message: z.string().min(1).max(AI_CHAT_MESSAGE_MAX_LENGTH),
+	conversationId: z.string().max(AI_CONVERSATION_ID_MAX_LENGTH).optional(),
 	/** Inline excerpt when no uploaded file is bound to the thread. */
-	context: z.string().optional(),
+	context: z.string().max(AI_CHAT_CONTEXT_MAX_LENGTH).optional(),
 	/** When set, Nest + AI service pull contract text from storage (same flow as analyze). */
 	fileObjectId: z.string().min(1).optional(),
 })
@@ -61,13 +66,13 @@ export const AiChatResponseSchema = z.object({
 })
 
 export const AgenticSummarizeInputSchema = z.object({
-	appointment: z.record(z.string(), z.unknown()),
-	enpUser: z.record(z.string(), z.unknown()),
+	appointment: BoundedJsonRecordSchema,
+	enpUser: BoundedJsonRecordSchema,
 })
 
 export const AgenticSummarizeResultSchema = z.object({
 	success: z.boolean(),
-	summary: z.record(z.string(), z.unknown()).optional(),
+	summary: BoundedJsonRecordSchema.optional(),
 	error: z.string().optional(),
 })
 
