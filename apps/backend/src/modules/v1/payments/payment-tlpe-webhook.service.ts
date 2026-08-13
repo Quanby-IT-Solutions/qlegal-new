@@ -6,7 +6,7 @@ import {
 	Logger,
 	UnauthorizedException,
 } from "@nestjs/common"
-import { eq, or, sql } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
 import { appointments, enbAccessRequests, paymentIntents } from "@repo/db/schema"
 
@@ -17,6 +17,7 @@ import { db } from "@/common/database/database.client"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/appointments/lib/confirm-booking-quote-payment"
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
@@ -80,20 +81,6 @@ export class PaymentTlpeWebhookService {
 				.then(rows => rows[0])
 		}
 
-		if (!intent && transactionId) {
-			intent = await db
-				.select()
-				.from(paymentIntents)
-				.where(
-					or(
-						sql`${paymentIntents.metadata}->>'tlpeTransactionId' = ${transactionId}`,
-						sql`${paymentIntents.metadata}->>'tlpeGatewayTransactionId' = ${transactionId}`
-					)
-				)
-				.limit(1)
-				.then(rows => rows[0])
-		}
-
 		if (!intent) {
 			throw new BadRequestException("Unknown payment intent for TLPE webhook")
 		}
@@ -101,6 +88,21 @@ export class PaymentTlpeWebhookService {
 			this.log.warn(`TLPE webhook for non-TLPE intent ${intent.id} (provider=${intent.provider})`)
 			return
 		}
+
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId,
+				merchantReferenceId: reference,
+				amountPhp: parsed.amountPhp,
+			},
+			actorUserId: intent.userId,
+			source: "payment-tlpe-webhook",
+		})
+		if (!owned) {
+			throw new BadRequestException("TLPE notify does not match payment intent ownership")
+		}
+
 		const now = new Date()
 		const alreadySucceeded = intent.status === "succeeded"
 

@@ -5,14 +5,13 @@ import { AUTH_BASE_PATH } from "@repo/auth"
 import { users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { env } from "@/config/env.config"
 
 import {
 	DEV_ADMIN_EMAIL,
 	DEV_ADMIN_NAME,
-	DEV_ADMIN_PASSWORD,
 	DEV_SUPER_ADMIN_EMAIL,
 	DEV_SUPER_ADMIN_NAME,
-	DEV_SUPER_ADMIN_PASSWORD,
 } from "./dev-admin.constants"
 
 type OperatorAccount = {
@@ -22,34 +21,58 @@ type OperatorAccount = {
 	platformRole: "admin" | "super_admin"
 }
 
-const OPERATOR_ACCOUNTS: OperatorAccount[] = [
-	{
-		email: DEV_ADMIN_EMAIL,
-		password: DEV_ADMIN_PASSWORD,
-		name: DEV_ADMIN_NAME,
-		platformRole: "admin",
-	},
-	{
-		email: DEV_SUPER_ADMIN_EMAIL,
-		password: DEV_SUPER_ADMIN_PASSWORD,
-		name: DEV_SUPER_ADMIN_NAME,
-		platformRole: "super_admin",
-	},
-]
+function resolveOperatorAccounts(): OperatorAccount[] {
+	const accounts: OperatorAccount[] = []
+
+	if (env.DEV_ADMIN_PASSWORD) {
+		accounts.push({
+			email: DEV_ADMIN_EMAIL,
+			password: env.DEV_ADMIN_PASSWORD,
+			name: DEV_ADMIN_NAME,
+			platformRole: "admin",
+		})
+	}
+
+	if (env.DEV_SUPER_ADMIN_PASSWORD) {
+		accounts.push({
+			email: DEV_SUPER_ADMIN_EMAIL,
+			password: env.DEV_SUPER_ADMIN_PASSWORD,
+			name: DEV_SUPER_ADMIN_NAME,
+			platformRole: "super_admin",
+		})
+	}
+
+	return accounts
+}
 
 /**
  * Ensures operator accounts exist (email/password) with the correct platform_role.
- * Uses fixed credentials from dev-admin.constants — same pattern as /admin/signin (no env vars).
+ * Dev-only: passwords come from `DEV_ADMIN_PASSWORD` / `DEV_SUPER_ADMIN_PASSWORD`.
+ * Production never registers this provider (`BootstrapModule` module-graph gate).
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
 	private readonly logger = new Logger(DevAdminBootstrapService.name)
 
 	async onModuleInit(): Promise<void> {
+		// Belt-and-suspenders: module gate should already exclude this in production.
+		if (env.NODE_ENV === "production") {
+			this.logger.warn("DevAdminBootstrapService loaded in production — skipping")
+			return
+		}
+
+		const accounts = resolveOperatorAccounts()
+		if (accounts.length === 0) {
+			this.logger.warn(
+				"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD and/or DEV_SUPER_ADMIN_PASSWORD"
+			)
+			return
+		}
+
 		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
 		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
 
-		for (const account of OPERATOR_ACCOUNTS) {
+		for (const account of accounts) {
 			try {
 				const [existing] = await db
 					.select({ id: users.id })

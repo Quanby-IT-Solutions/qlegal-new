@@ -29,6 +29,24 @@ describe("syncTlpePayment", () => {
 		expect(result.paid).toBe(true)
 		expect(result.statusCode).toBe(TLPE_STATUS_SUCCEEDED)
 		expect(result.statusMessage).toBe("Payment successful")
+		expect(result.merchantReferenceId).toBeNull()
+		expect(result.amountPhp).toBeNull()
+	})
+
+	it("parses merchant reference and amount for Flow A ownership (PMT-1)", () => {
+		tlpeRequest.mockResolvedValue({
+			data: {
+				transaction_id: "TRX-100",
+				status_code: TLPE_STATUS_SUCCEEDED,
+				payment: { merchant_reference_id: "intent-1", amount: "305.50" },
+			},
+		})
+
+		return syncTlpePayment("TRX-100").then(result => {
+			expect(result.paid).toBe(true)
+			expect(result.merchantReferenceId).toBe("intent-1")
+			expect(result.amountPhp).toBe(305)
+		})
 	})
 
 	it("parses flat status_code when data wrapper is absent", async () => {

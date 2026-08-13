@@ -116,6 +116,7 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-owns-intent"
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
@@ -3653,6 +3654,18 @@ export class AppointmentsService {
 		})
 		if (!remote?.paid) return null
 
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: apt.clientUserId,
+			source: "appointments.trySyncMeetingPaymentFromTlpe",
+		})
+		if (!owned) return null
+
 		const gatewayId = remote.transactionId?.trim()
 		if (gatewayId && gatewayId !== intent.id && gatewayId !== intent.externalId) {
 			const existingMeta =
@@ -4492,10 +4505,8 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			}
 			const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
-				force:
-					active.status === "processing" ||
-					active.status === "pending" ||
-					Boolean(opts?.syncFromRemote),
+				/** Force (incl. /report) only when the client asks — usually AltPayNet return. */
+				force: Boolean(opts?.syncFromRemote),
 				transactionIdHint: opts?.tlpeTransactionId,
 			})
 			const intent = synced ?? active

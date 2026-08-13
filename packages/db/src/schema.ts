@@ -397,6 +397,9 @@ export const doconchainSubOrgInvites = createTable(
 			.default(sql`gen_random_uuid()::text`),
 		subOrganizationUuid: t.text("sub_organization_uuid").notNull().unique(),
 		doconchainOrganizationId: t.text("doconchain_organization_id").notNull(),
+		qlegalSubOrgId: t
+			.text("qlegal_sub_org_id")
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
 		name: t.text("name").notNull(),
 		token: t.text("token").notNull().unique(),
 		createdByUserId: t
@@ -409,6 +412,36 @@ export const doconchainSubOrgInvites = createTable(
 	t => [
 		index("doconchain_sub_org_invites_token_idx").on(t.token),
 		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
+		index("doconchain_sub_org_invites_qlegal_sub_org_idx").on(t.qlegalSubOrgId),
+	]
+)
+
+/** Pending Quanby sub-org assignment after a public DocOnChain invite form submit. */
+export const doconchainSubOrgInviteClaims = createTable(
+	"doconchain_sub_org_invite_claims",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		inviteId: t
+			.text("invite_id")
+			.notNull()
+			.references(() => doconchainSubOrgInvites.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		firstName: t.text("first_name").notNull(),
+		lastName: t.text("last_name").notNull(),
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		doconchainJoinedAt: t.timestamp("doconchain_joined_at").notNull(),
+		claimedAt: t.timestamp("claimed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("doconchain_sub_org_invite_claims_invite_idx").on(t.inviteId),
+		index("doconchain_sub_org_invite_claims_email_idx").on(t.email),
+		index("doconchain_sub_org_invite_claims_user_idx").on(t.userId),
+		uniqueIndex("doconchain_sub_org_invite_claims_invite_email_unique").on(t.inviteId, t.email),
 	]
 )
 
@@ -903,6 +936,10 @@ export const paymentIntents = createTable(
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
 		index("payment_intents_settlement_due_idx").on(t.settlementStatus, t.settlementDueAt),
+		/** PMT-1: one gateway external_id may settle at most one succeeded intent. */
+		uniqueIndex("payment_intents_external_id_uidx")
+			.on(t.externalId)
+			.where(sql`${t.externalId} is not null and ${t.status} = 'succeeded'`),
 	]
 )
 
@@ -1162,6 +1199,7 @@ export type ClientTokenLedgerEntryType =
 	| "session_documents"
 	| "session_livekit"
 	| "session_kyc"
+	| "session_time"
 	| "debt_repay"
 	| "wallet_migration"
 	| "cancel_credit"
@@ -2538,6 +2576,11 @@ export const sessionRooms = createTable(
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
+		/**
+		 * REN: how many 30-minute ENP token blocks have already been charged
+		 * (1 token per block). Extended as the meeting continues past each window.
+		 */
+		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),
@@ -3071,6 +3114,7 @@ export const relations = defineRelations(
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
+		doconchainSubOrgInviteClaims,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -3946,6 +3990,7 @@ export const schema = Object.assign(
 		subOrgs,
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
+		doconchainSubOrgInviteClaims,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { assertProductionOAuthConfig, resolveAuthCookieCleanupTargets } from "./config.js"
+import {
+	assertProductionOAuthConfig,
+	resolveAuthCookieCleanupTargets,
+	resolveUseSecureCookies,
+} from "./config.js"
 
 describe("resolveAuthCookieCleanupTargets", () => {
 	it("expires auth cookies across auth paths, configured parent domains, and secure variants", () => {
@@ -64,40 +68,95 @@ describe("resolveAuthCookieCleanupTargets", () => {
 	})
 })
 
-describe("assertProductionOAuthConfig", () => {
-	it("requires an HTTPS Better Auth URL when Google OAuth is enabled in production", () => {
+describe("assertProductionOAuthConfig (ATH-5)", () => {
+	it("requires an HTTPS Better Auth URL in production regardless of Google OAuth", () => {
 		expect(() =>
 			assertProductionOAuthConfig({
 				nodeEnv: "production",
 				betterAuthUrl: undefined,
-				googleOAuthEnabled: true,
 			})
-		).toThrow("BETTER_AUTH_URL is required")
+		).toThrow("BETTER_AUTH_URL is required in production")
 
 		expect(() =>
 			assertProductionOAuthConfig({
 				nodeEnv: "production",
 				betterAuthUrl: "http://stg-qlegal.quanbyai.com",
-				googleOAuthEnabled: true,
 			})
-		).toThrow("BETTER_AUTH_URL must use https://")
-	})
-
-	it("allows development and production without Google OAuth credentials", () => {
-		expect(() =>
-			assertProductionOAuthConfig({
-				nodeEnv: "development",
-				betterAuthUrl: undefined,
-				googleOAuthEnabled: true,
-			})
-		).not.toThrow()
+		).toThrow("BETTER_AUTH_URL must use https:// in production")
 
 		expect(() =>
 			assertProductionOAuthConfig({
 				nodeEnv: "production",
-				betterAuthUrl: undefined,
-				googleOAuthEnabled: false,
+				betterAuthUrl: "https://stg-qlegal.quanbyai.com",
 			})
 		).not.toThrow()
+	})
+
+	it("does not change development http / unset URL behaviour", () => {
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: "development",
+				betterAuthUrl: undefined,
+			})
+		).not.toThrow()
+
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: "development",
+				betterAuthUrl: "http://localhost:3001",
+			})
+		).not.toThrow()
+
+		expect(() =>
+			assertProductionOAuthConfig({
+				nodeEnv: undefined,
+				betterAuthUrl: undefined,
+			})
+		).not.toThrow()
+	})
+})
+
+describe("resolveUseSecureCookies (ATH-5)", () => {
+	it("forces Secure cookies in production even when baseURL is missing", () => {
+		expect(
+			resolveUseSecureCookies({
+				nodeEnv: "production",
+				baseURL: undefined,
+			})
+		).toBe(true)
+	})
+
+	it("keeps Secure cookies when production has an https baseURL", () => {
+		expect(
+			resolveUseSecureCookies({
+				nodeEnv: "production",
+				baseURL: "https://stg-qlegal.quanbyai.com",
+			})
+		).toBe(true)
+	})
+
+	it("leaves local http development non-Secure (Google/local login unchanged)", () => {
+		expect(
+			resolveUseSecureCookies({
+				nodeEnv: "development",
+				baseURL: "http://localhost:3001",
+			})
+		).toBe(false)
+
+		expect(
+			resolveUseSecureCookies({
+				nodeEnv: undefined,
+				baseURL: "http://localhost:3001",
+			})
+		).toBe(false)
+	})
+
+	it("enables Secure cookies for https tunnels in non-production", () => {
+		expect(
+			resolveUseSecureCookies({
+				nodeEnv: "development",
+				baseURL: "https://causal-clapping-urgent.ngrok-free.dev",
+			})
+		).toBe(true)
 	})
 })

@@ -51,6 +51,7 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import {
 	uploadDmAttachmentFile,
 	validateDmAttachmentFile,
@@ -160,6 +161,7 @@ export function DmPeerChatSheet({
 	const displayName = peerProfile?.name ?? peerName
 	const peerImage = peerProfile?.image ?? null
 	const peerVerified = peerProfile?.isVerified ?? false
+	const peerSupportTag = peerProfile?.supportTag ?? null
 
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const pendingScrollRestoreRef = React.useRef<number | null>(null)
@@ -365,6 +367,7 @@ export function DmPeerChatSheet({
 						<div className="min-w-0 flex-1 text-left">
 							<div className="flex items-center gap-1.5">
 								<SheetTitle className="truncate text-sm">{displayName}</SheetTitle>
+								<SupportPeerTag tag={peerSupportTag} />
 								{peerVerified ? (
 									<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 										Verified
@@ -372,7 +375,9 @@ export function DmPeerChatSheet({
 								) : null}
 							</div>
 							<SheetDescription className="truncate text-xs">
-								{contextLabel ? `Re: ${contextLabel}` : "Direct message"}
+								{contextLabel
+									? `Re: ${contextLabel}`
+									: (peerSupportTag ?? "Direct message")}
 							</SheetDescription>
 						</div>
 					</div>

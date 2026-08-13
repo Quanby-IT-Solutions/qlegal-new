@@ -102,12 +102,6 @@ export const StartHostedLivenessResponseSchema = z.object({
 	alreadyVerified: z.boolean().optional(),
 })
 
-export const SessionLivenessStatusSchema = z.object({
-	isVerified: z.boolean(),
-	verifiedAt: z.string().nullable(),
-	transactionId: z.string().nullable(),
-})
-
 export const LivenessDecisionSchema = z.object({
 	isLive: z.boolean(),
 	actionPassed: z.boolean(),
@@ -116,6 +110,17 @@ export const LivenessDecisionSchema = z.object({
 	qualityIssues: z.array(z.string()),
 	liveFaceValue: z.enum(["yes", "no", "unknown"]),
 	summaryAction: z.enum(["pass", "fail", "unknown"]),
+})
+
+export const SessionLivenessStatusSchema = z.object({
+	isVerified: z.boolean(),
+	verifiedAt: z.string().nullable(),
+	transactionId: z.string().nullable(),
+	/**
+	 * Latest HyperVerge decision for this appointment (pass or fail).
+	 * Optional/null when no completed attempt, or when an older API omits the field.
+	 */
+	decision: LivenessDecisionSchema.nullish(),
 })
 
 export const CompleteSessionLivenessInputSchema = z.object({
@@ -180,6 +185,9 @@ export const SendSessionChatInputSchema = z.object({
 
 export const StartSessionRecordingResultSchema = z.object({
 	recordingActive: z.boolean(),
+	reason: z.enum(["started", "already_active", "not_configured", "ended", "finalized", "failed"]).optional(),
+	message: z.string().nullable().optional(),
+	recordingStartedAt: z.string().datetime().nullable().optional(),
 })
 
 export const StopSessionRecordingResultSchema = z.object({
@@ -192,6 +200,37 @@ export const SessionMeetingPauseStateSchema = z.object({
 	paused: z.boolean(),
 	pausedAt: z.string().datetime().nullable(),
 	pausedByUserId: z.string().nullable(),
+})
+
+/** ENP: sync/charge 30-minute meeting token blocks and extend meetingEndsAt. */
+export const SyncMeetingTimeBlockInputSchema = z.object({
+	appointmentId: z.string().min(1),
+})
+
+export const SyncMeetingTimeBlockResultSchema = z.object({
+	charged: z.boolean(),
+	blocksChargedTotal: z.number().int().nonnegative(),
+	blocksJustCharged: z.number().int().nonnegative(),
+	tokensCharged: z.number().int().nonnegative(),
+	meetingEndsAt: z.string().datetime().nullable(),
+	nextBlockWillChargeTokens: z.number().int().nonnegative(),
+	message: z.string().nullable(),
+	availableTokens: z.number().int().nonnegative(),
+	tokenDebt: z.number().int().nonnegative(),
+	sessionRoomId: z.string().nullable(),
+})
+
+export const SessionMeetingTimeBlockWsEventSchema = z.object({
+	sessionRoomId: z.string(),
+	appointmentId: z.string(),
+	meetingEndsAt: z.string().datetime().nullable(),
+	timeBlocksCharged: z.number().int().nonnegative(),
+	blocksJustCharged: z.number().int().nonnegative(),
+	tokensCharged: z.number().int().nonnegative(),
+	nextBlockWillChargeTokens: z.number().int().nonnegative(),
+	message: z.string().nullable().optional(),
+	availableTokens: z.number().int().nonnegative().optional(),
+	tokenDebt: z.number().int().nonnegative().optional(),
 })
 
 export const SessionMeetingPauseNoticeSchema = z.object({
@@ -439,6 +478,8 @@ export type StartSessionRecordingResult = z.infer<typeof StartSessionRecordingRe
 export type StopSessionRecordingResult = z.infer<typeof StopSessionRecordingResultSchema>
 export type SessionMeetingPauseState = z.infer<typeof SessionMeetingPauseStateSchema>
 export type SessionMeetingPauseNotice = z.infer<typeof SessionMeetingPauseNoticeSchema>
+export type SyncMeetingTimeBlockResult = z.infer<typeof SyncMeetingTimeBlockResultSchema>
+export type SessionMeetingTimeBlockWsEvent = z.infer<typeof SessionMeetingTimeBlockWsEventSchema>
 export type MeetingSignerParticipant = z.infer<typeof MeetingSignerParticipantSchema>
 export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 	typeof ListMeetingDocumentSignerAssignmentsResultSchema

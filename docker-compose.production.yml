@@ -1,13 +1,12 @@
 # ==========================================================
 # PRODUCTION DEPLOYMENT - EC2 behind ALB (ASG)
 # ==========================================================
-# Runs web (port 3001) and backend (port 3100) containers.
+# Runs an edge proxy on port 3001 with web and backend on the compose network.
 # ALB handles subdomain routing + SSL termination.
-# Containers bind to 0.0.0.0 so ALB health checks can reach them.
+# Only the edge binds to 0.0.0.0; backend is reachable through the edge only.
 #
-# Each app gets its own subdomain via host nginx / ALB:
+# Public routing via host nginx / ALB:
 #   - turbo.quanbyit.com      → edge:3001 (nginx routes / → web, /socket.io → backend)
-#   - turbo-be.quanbyit.com   → backend:3100
 #
 # This file is stored in SSM Parameter Store (base64) and
 # pulled by EC2 instances on boot via the deploy script.
@@ -65,8 +64,6 @@ services:
   backend:
     image: ${ECR_REGISTRY}/${ECR_REPOSITORY_BACKEND}:${IMAGE_TAG:-latest}
     container_name: production-backend
-    ports:
-      - "0.0.0.0:${BACKEND_HOST_PORT:-3000}:${BACKEND_PORT:-3100}"
     expose:
       - "${BACKEND_PORT:-3100}"
     environment:
@@ -103,6 +100,7 @@ services:
       - TLPE_CALLBACK_URL=${TLPE_CALLBACK_URL:-https://qlegal.quanbyit.com/appointments}
       - REDIS_URL=${REDIS_URL:-}
       - DATABASE_POOL_MAX=${DATABASE_POOL_MAX:-5}
+      - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN}
     deploy:
       resources:
         limits:
