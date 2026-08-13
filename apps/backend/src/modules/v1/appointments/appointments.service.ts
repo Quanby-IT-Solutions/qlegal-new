@@ -7,7 +7,6 @@ import {
 	count,
 	desc,
 	eq,
-	ilike,
 	inArray,
 	isNotNull,
 	isNull,
@@ -112,6 +111,7 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { buildDirectorySearchWhereClause } from "./lib/directory-search-filters"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -588,33 +588,6 @@ export class AppointmentsService {
 	}
 
 	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
-		const conditions = [
-			eq(enpProfiles.certificateStatus, "certified"),
-			isNull(users.deletedAt),
-		] as const
-
-		const extra: ReturnType<typeof and>[] = []
-		if (input.city?.trim()) {
-			extra.push(ilike(enpProfiles.cityProvince, `%${input.city.trim()}%`))
-		}
-		if (input.maxBaseFee !== undefined) {
-			extra.push(lte(enpProfiles.directoryBaseFeePhp, input.maxBaseFee))
-		}
-		if (input.notarizationType) {
-			const t = input.notarizationType.replace(/'/g, "''")
-			extra.push(
-				sql.raw(
-					`(cardinality(enp_profiles.directory_specializations) = 0 OR enp_profiles.directory_specializations @> ARRAY['${t}']::text[])`
-				)
-			)
-		}
-		if (input.sessionMode) {
-			const m = input.sessionMode.replace(/'/g, "''")
-			extra.push(sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`))
-		}
-
-		const whereClause = extra.length ? and(...conditions, ...extra) : and(...conditions)
-
 		const rows = await db
 			.select({
 				userId: enpProfiles.userId,
@@ -628,7 +601,7 @@ export class AppointmentsService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(whereClause)
+			.where(buildDirectorySearchWhereClause(input))
 
 		return rows.map(r => {
 			const [city, province = ""] = splitCityProvince(r.cityProvince)
