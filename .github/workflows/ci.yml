@@ -62,6 +62,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Workspace dependency check (sherif)
+        run: pnpm lint:ws
+
       - name: Format Check
         run: pnpm format
 
