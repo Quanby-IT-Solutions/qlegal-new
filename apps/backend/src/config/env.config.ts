@@ -43,10 +43,25 @@ export const env = createEnv({
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
+		/** Bearer token required to scrape `/api/v1/metrics`; required in production. */
+		METRICS_SCRAPE_TOKEN: z
+			.preprocess(
+				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+				z.string().min(16).optional()
+			)
+			.refine(value => process.env.NODE_ENV !== "production" || Boolean(value), {
+				message: "METRICS_SCRAPE_TOKEN is required in production",
+			}),
 
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/**
+		 * Dev-only passwords for local operator bootstrap (`BootstrapModule`).
+		 * Ignored in production (module graph excludes bootstrap). Never commit real values.
+		 */
+		DEV_ADMIN_PASSWORD: z.string().min(8).optional(),
+		DEV_SUPER_ADMIN_PASSWORD: z.string().min(8).optional(),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),

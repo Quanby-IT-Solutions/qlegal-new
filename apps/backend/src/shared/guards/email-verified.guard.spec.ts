@@ -56,6 +56,20 @@ describe("EmailVerifiedGuard", () => {
 		expect(mockSelect).not.toHaveBeenCalled()
 	})
 
+	it("does not allowlist the removed admin-session MFA bypass path (ATH-2)", async () => {
+		mockLimit.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: null }])
+
+		const guard = new EmailVerifiedGuard()
+		await expect(
+			guard.canActivate(
+				makeContext({
+					originalUrl: "/api/v1/email/mfa/admin-session/verify",
+					qlegalSessionContext: { userId: "u1", sessionId: "s1" },
+				})
+			)
+		).rejects.toThrow(ForbiddenException)
+	})
+
 	it("allows dev bootstrap endpoints without DB checks", async () => {
 		const guard = new EmailVerifiedGuard()
 		await expect(
