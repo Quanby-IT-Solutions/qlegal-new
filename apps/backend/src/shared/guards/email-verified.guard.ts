@@ -6,6 +6,7 @@ import {
 	type CanActivate,
 	type ExecutionContext,
 } from "@nestjs/common"
+import { Reflector } from "@nestjs/core"
 import { eq } from "drizzle-orm"
 import type { Request } from "express"
 
@@ -14,12 +15,19 @@ import { auditEvents, sessions, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
+/** Metadata keys set by `@thallesp/nestjs-better-auth` `@AllowAnonymous()` / `@OptionalAuth()`. */
+const BETTER_AUTH_PUBLIC_KEY = "PUBLIC"
+const BETTER_AUTH_OPTIONAL_KEY = "OPTIONAL"
+
 function isAllowedPath(pathname: string): boolean {
 	// Only applies to versioned API routes; auth routes are excluded by SessionContextMiddleware.
 	if (!pathname.startsWith("/api/")) return true
 
 	// Better Auth is handled before Nest, but keep its routes explicitly outside this global guard.
 	if (/^\/api\/(?:v\d+\/)?auth(?:\/|$)/.test(pathname)) return true
+
+	// Liveness/readiness probes are unauthenticated (ALB, compose, CI, web proxy).
+	if (/^\/api\/(?:v\d+\/)?health(?:\/|$)/.test(pathname)) return true
 
 	// Allow verification endpoints.
 	if (/^\/api\/v\d+\/email\/verification\//.test(pathname)) return true
@@ -39,14 +47,20 @@ function isAllowedPath(pathname: string): boolean {
 export class EmailVerifiedGuard implements CanActivate {
 	private readonly logger = new Logger(EmailVerifiedGuard.name)
 
+	constructor(private readonly reflector: Reflector) {}
+
 	async canActivate(context: ExecutionContext): Promise<boolean> {
 		const req = context.switchToHttp().getRequest<Request>()
 		const pathname = (req.originalUrl ?? req.url ?? "").split("?", 1)[0] ?? ""
 
 		if (isAllowedPath(pathname)) return true
+		if (this.isPublicRoute(context)) return true
+
+		const isOptional = this.isOptionalRoute(context)
 
 		const userId = req.qlegalSessionContext?.userId
 		if (!userId) {
+			if (isOptional) return true
 			await this.auditMissingSessionContext(req, pathname)
 			throw new UnauthorizedException("Authentication required")
 		}
@@ -77,6 +91,21 @@ export class EmailVerifiedGuard implements CanActivate {
 		if (row.emailVerified === true) return true
 
 		throw new ForbiddenException("Email verification required")
+	}
+
+	private isPublicRoute(context: ExecutionContext): boolean {
+		return this.readBetterAuthFlag(context, BETTER_AUTH_PUBLIC_KEY)
+	}
+
+	private isOptionalRoute(context: ExecutionContext): boolean {
+		return this.readBetterAuthFlag(context, BETTER_AUTH_OPTIONAL_KEY)
+	}
+
+	private readBetterAuthFlag(context: ExecutionContext, key: string): boolean {
+		return (
+			this.reflector.getAllAndOverride<boolean>(key, [context.getHandler(), context.getClass()]) ===
+			true
+		)
 	}
 
 	private async auditMissingSessionContext(req: Request, pathname: string): Promise<void> {
