@@ -20,6 +20,7 @@ import {
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -78,7 +79,8 @@ export class OnboardingService {
 		private readonly hypervergeClient: HypervergeClient,
 		private readonly integration: IntegrationService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		private readonly lmsSync: LmsSyncService
 	) {}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
@@ -277,6 +279,7 @@ export class OnboardingService {
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			}
 			return { ok: true as const }
 		}
@@ -398,6 +401,7 @@ export class OnboardingService {
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 		}
 
 		return { ok: true as const }
