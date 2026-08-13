@@ -31,6 +31,7 @@ import type {
 	AdminRegistryOversightEntry,
 	AdminSalesLead,
 	AdminScSyncStatus,
+	AdminSyncQlearnEnpProfilesResult,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
@@ -351,6 +352,19 @@ export function useSoftDeleteUserMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listUsers.key() })
 		},
+	})
+}
+
+export function useSyncQlearnEnpProfilesMutation() {
+	return useMutation({
+		mutationFn: async () =>
+			(
+				orpcClient as {
+					admin: {
+						syncQlearnEnpProfiles: () => Promise<AdminSyncQlearnEnpProfilesResult>
+					}
+				}
+			).admin.syncQlearnEnpProfiles(),
 	})
 }
 
