@@ -15,7 +15,6 @@ export const ticketContract = {
 			summary: "List all tickets",
 			description: "Retrieve all support tickets",
 			tags: ["Tickets"],
-			spec: spec => ({ ...spec, security: [] }),
 		})
 		.output(z.array(TicketSchema)),
 
