@@ -108,9 +108,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					await db
 						.update(accounts)
 						.set({ password: passwordHash, updatedAt: new Date() })
-						.where(
-							and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential"))
-						)
+						.where(and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential")))
 				}
 
 				await db

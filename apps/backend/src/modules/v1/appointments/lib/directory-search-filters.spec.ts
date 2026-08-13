@@ -88,7 +88,13 @@ describe("directory search filters", () => {
 
 		const query = render(buildDirectorySearchWhereClause(input))
 
-		expect(query.params).toEqual(["certified", "%Quezon's%", 750, input.notarizationType, input.sessionMode])
+		expect(query.params).toEqual([
+			"certified",
+			"%Quezon's%",
+			750,
+			input.notarizationType,
+			input.sessionMode,
+		])
 		expect(query.sql).not.toContain("Quezon's")
 		expect(query.sql).not.toContain(input.notarizationType)
 		expect(query.sql).not.toContain(input.sessionMode)

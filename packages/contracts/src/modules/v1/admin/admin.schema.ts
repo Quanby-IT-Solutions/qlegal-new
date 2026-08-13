@@ -800,7 +800,9 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
-export type AdminSyncQlearnEnpProfilesResult = z.infer<typeof AdminSyncQlearnEnpProfilesResultSchema>
+export type AdminSyncQlearnEnpProfilesResult = z.infer<
+	typeof AdminSyncQlearnEnpProfilesResultSchema
+>
 export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
 export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
 export type AdminDoconchainSubOrgCreateResult = z.infer<

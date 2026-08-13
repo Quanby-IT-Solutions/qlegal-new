@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto"
-
 import { Logger } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, users } from "@repo/db/schema"
@@ -63,7 +62,10 @@ async function resolveLegalNameFromLogs(
 }
 
 function namesMatch(previous: string, next: string): boolean {
-	return previous.trim().replace(/\s+/g, " ").toLowerCase() === next.trim().replace(/\s+/g, " ").toLowerCase()
+	return (
+		previous.trim().replace(/\s+/g, " ").toLowerCase() ===
+		next.trim().replace(/\s+/g, " ").toLowerCase()
+	)
 }
 
 /**

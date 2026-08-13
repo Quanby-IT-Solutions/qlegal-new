@@ -1,6 +1,6 @@
 import { Controller, Get, Header, Headers, Res, UnauthorizedException } from "@nestjs/common"
-import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import { timingSafeEqual } from "node:crypto"
+import { AllowAnonymous } from "@thallesp/nestjs-better-auth"
 import type { Response } from "express"
 
 import { env } from "@/config/env.config"
@@ -16,7 +16,9 @@ function bearerToken(authorization?: string): string | undefined {
 function tokenMatches(actual: string, expected: string): boolean {
 	const actualBuffer = Buffer.from(actual)
 	const expectedBuffer = Buffer.from(expected)
-	return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
+	return (
+		actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer)
+	)
 }
 
 @Controller({ path: "metrics", version: "1" })

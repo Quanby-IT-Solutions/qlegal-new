@@ -44,12 +44,12 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
-import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import {
+	atomicApplySessionTokenDebit,
 	atomicCreditTokenWalletAgainstDebt,
 	atomicDebitTokenWallet,
-	atomicApplySessionTokenDebit,
 } from "@/modules/v1/payments/lib/atomic-balance"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
@@ -57,10 +57,10 @@ import {
 	applySessionTokenDebit,
 	buildSessionTokenDebits,
 	expectedMeetingTimeBlocks,
+	isValidTokenPurchaseAmountPhp,
 	meetingEndsAtForTimeBlocks,
 	REN_MEETING_TOKEN_BLOCK_MS,
 	REN_MEETING_TOKEN_PER_BLOCK,
-	isValidTokenPurchaseAmountPhp,
 	resolveOutstandingTokenDebts,
 	shouldCreditTokenPurchase,
 	summarizeSessionTokenDebits,
@@ -1172,8 +1172,7 @@ export class TokensService {
 		if (tokensCharged > 0 && chargedBlocks <= 1) {
 			message = "1 token charged for the first 30 minutes of this meeting."
 		} else if (tokensCharged > 0) {
-			message =
-				"The next 30 minutes will charge 1 token. Your meeting time has been extended."
+			message = "The next 30 minutes will charge 1 token. Your meeting time has been extended."
 		} else if (blocksJustCharged > 0 && chargedBlocks > 1) {
 			message = "Meeting time extended for the next 30 minutes."
 		}

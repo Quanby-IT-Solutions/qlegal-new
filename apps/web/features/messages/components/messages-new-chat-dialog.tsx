@@ -23,8 +23,8 @@ import {
 	useSupportPeersQuery,
 	type DmPeer,
 } from "@/features/messages/api/messages.hooks"
-import { useMessagesContext } from "@/features/messages/context/messages-context"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
+import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	ENA_SUPPORT_TAG,
 	isLegalSupportTag,
@@ -62,9 +62,7 @@ function PeerRow({
 					) : null}
 				</div>
 				{isTechSupportTag(peer.supportTag) ? (
-					<p className="text-muted-foreground text-xs">
-						Platform bugs, login, and app access help
-					</p>
+					<p className="text-muted-foreground text-xs">Platform bugs, login, and app access help</p>
 				) : isLegalSupportTag(peer.supportTag) ? (
 					<p className="text-muted-foreground text-xs">
 						Notarial process, compliance, and legal admin help

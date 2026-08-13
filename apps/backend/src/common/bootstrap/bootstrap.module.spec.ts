@@ -1,7 +1,6 @@
+import { MODULE_METADATA } from "@nestjs/common/constants"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-
-import { MODULE_METADATA } from "@nestjs/common/constants"
 
 describe("BootstrapModule env gating (ATH-1)", () => {
 	afterEach(() => {

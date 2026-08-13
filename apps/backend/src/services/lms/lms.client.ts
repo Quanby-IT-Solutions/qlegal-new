@@ -738,7 +738,7 @@ export class LmsClient implements OnModuleInit {
 		const url = `${this.baseUrl}${path}`
 		const headers: Record<string, string> = {
 			"content-type": "application/json",
-			accept: "application/json",
+			"accept": "application/json",
 		}
 		const apiKey = env.LMS_INTEGRATION_API_KEY?.trim()
 		if (apiKey) {

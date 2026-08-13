@@ -1,5 +1,7 @@
 import type { INestApplication } from "@nestjs/common"
 
+import { setupSwagger } from "./swagger.config"
+
 const apiReference = jest.fn(() => "scalar-handler")
 const generate = jest.fn(async () => ({ openapi: "3.1.0" }))
 const mergeBetterAuthSchema = jest.fn(async (doc: unknown) => doc)
@@ -32,8 +34,6 @@ jest.mock("@/utils/openapi", () => ({
 jest.mock("@/config/env.config", () => ({
 	env: mockEnv,
 }))
-
-import { setupSwagger } from "./swagger.config"
 
 function createMockApp(): INestApplication {
 	const adapter = {

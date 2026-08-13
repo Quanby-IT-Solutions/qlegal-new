@@ -11,6 +11,7 @@ import {
 	type HypervergeWorkflowKind,
 } from "@/services/hyperverge/hyperverge-workflow"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import {
@@ -20,7 +21,6 @@ import {
 } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
-import { LmsSyncService } from "@/services/lms/lms-sync.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
