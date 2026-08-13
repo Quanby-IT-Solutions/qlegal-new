@@ -24,6 +24,7 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
 	const lower = name.toLowerCase()
@@ -124,6 +125,7 @@ export class HypervergeWebhookService {
 					hypervergeTransactionId: txn.id,
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			}
 			return
 		}
@@ -235,6 +237,7 @@ export class HypervergeWebhookService {
 				hypervergeTransactionId: txn.id,
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 		}
 	}
 }

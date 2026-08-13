@@ -28,6 +28,7 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 const STEP_ORDER = [
 	"profile",
@@ -275,6 +276,7 @@ export class OnboardingService {
 					hypervergeTransactionId: txn.id,
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			}
 			return { ok: true as const }
 		}
@@ -395,6 +397,7 @@ export class OnboardingService {
 				hypervergeTransactionId: txn.id,
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 		}
 
 		return { ok: true as const }
