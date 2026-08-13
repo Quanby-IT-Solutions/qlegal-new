@@ -13,8 +13,11 @@ function formatMmSs(totalSeconds: number): string {
 
 export function MeetingRenCountdown({
 	meetingEndsAt,
+	onBlockExpired,
 }: {
 	meetingEndsAt: string | null | undefined
+	/** Fires once per `meetingEndsAt` value when the countdown reaches zero (e.g. charge next block). */
+	onBlockExpired?: () => void
 }) {
 	const endsAtMs = React.useMemo(() => {
 		if (!meetingEndsAt) return null
@@ -23,12 +26,26 @@ export function MeetingRenCountdown({
 	}, [meetingEndsAt])
 
 	const [nowMs, setNowMs] = React.useState(() => Date.now())
+	const onBlockExpiredRef = React.useRef(onBlockExpired)
+	const firedForEndsAtRef = React.useRef<number | null>(null)
+
+	React.useEffect(() => {
+		onBlockExpiredRef.current = onBlockExpired
+	}, [onBlockExpired])
 
 	React.useEffect(() => {
 		if (!endsAtMs) return
 		const id = window.setInterval(() => setNowMs(Date.now()), 1000)
 		return () => window.clearInterval(id)
 	}, [endsAtMs])
+
+	React.useEffect(() => {
+		if (!endsAtMs) return
+		if (nowMs < endsAtMs) return
+		if (firedForEndsAtRef.current === endsAtMs) return
+		firedForEndsAtRef.current = endsAtMs
+		onBlockExpiredRef.current?.()
+	}, [endsAtMs, nowMs])
 
 	if (!endsAtMs) return null
 

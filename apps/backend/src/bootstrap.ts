@@ -15,6 +15,7 @@ import { configureAppWithOptions, configureCors } from "@/config/app.config"
 import { setupBetterAuth } from "@/config/auth.config"
 import { env } from "@/config/env.config"
 import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
+import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
 
@@ -248,6 +249,7 @@ async function createApplication(): Promise<INestApplication> {
 	}
 
 	configureCors(app)
+	configureSecurityHeaders(app)
 
 	// IMPORTANT: Better Auth must be registered BEFORE express.json() body parser.
 	// Better Auth's toNodeHandler reads the raw request stream for body parsing.

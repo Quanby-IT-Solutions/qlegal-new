@@ -9,5 +9,6 @@ import { DoconchainInviteService } from "./doconchain-invite.service"
 	imports: [DoconchainModule],
 	controllers: [DoconchainInviteController],
 	providers: [DoconchainInviteService],
+	exports: [DoconchainInviteService],
 })
 export class DoconchainInviteModule {}

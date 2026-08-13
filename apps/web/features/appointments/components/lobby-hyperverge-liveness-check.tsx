@@ -19,6 +19,23 @@ import {
 	useStartHostedLivenessMutation,
 } from "@/features/appointments/api/session-liveness.hooks"
 
+interface LivenessDecision {
+	isLive: boolean
+	actionPassed: boolean
+	isApproved: boolean
+	message: string
+	qualityIssues: string[]
+	liveFaceValue: "yes" | "no" | "unknown"
+	summaryAction: "pass" | "fail" | "unknown"
+}
+
+interface SessionLivenessStatus {
+	isVerified?: boolean
+	verifiedAt?: string | null
+	transactionId?: string | null
+	decision?: LivenessDecision | null
+}
+
 interface LobbyHypervergeLivenessCheckProps {
 	appointmentId: string
 	guestInviteToken?: string | null
@@ -29,6 +46,93 @@ interface LobbyHypervergeLivenessCheckProps {
 	className?: string
 	/** Denser card for bento / side-by-side gates. */
 	compact?: boolean
+}
+
+function decisionBadgeLabel(decision: LivenessDecision | null | undefined, isVerified: boolean) {
+	if (decision?.isApproved === true || isVerified) return "Complete"
+	if (decision?.isApproved === false) return "Not approved"
+	return "Required"
+}
+
+function liveFaceLabel(value: LivenessDecision["liveFaceValue"]) {
+	if (value === "yes") return "Live face detected"
+	if (value === "no") return "No live face detected"
+	return "Live face: unknown"
+}
+
+function LivenessDecisionFlags({
+	decision,
+	compact,
+}: {
+	decision: LivenessDecision
+	compact: boolean
+}) {
+	const approved = decision.isApproved
+	const textSize = compact ? "text-xs" : "text-sm"
+	const flags = Array.from(new Set(decision.qualityIssues ?? [])).filter(Boolean)
+	const onlyEmptyFlagsMessage =
+		approved &&
+		flags.length === 1 &&
+		flags[0]!.toLowerCase().includes("no flags were found")
+
+	// Fail: show workflow flags (or message fallback). Pass: only the Flags empty-state.
+	const showMessage =
+		!approved &&
+		Boolean(decision.message?.trim()) &&
+		!flags.some(flag => flag.toLowerCase() === decision.message.trim().toLowerCase())
+
+	const showLiveFace = !approved && !onlyEmptyFlagsMessage
+
+	return (
+		<div
+			className={cn(
+				"space-y-2 rounded-lg border px-3 py-2",
+				approved
+					? "border-emerald-200 bg-emerald-50/80 dark:border-emerald-900/50 dark:bg-emerald-950/30"
+					: "border-destructive/30 bg-destructive/5"
+			)}
+			role="status"
+			aria-live="polite"
+		>
+			<span className={cn("font-medium", textSize)}>HyperVerge result</span>
+			{showMessage ? (
+				<p className={cn(textSize, "text-destructive leading-snug break-words")}>
+					{decision.message}
+				</p>
+			) : null}
+			<div className="space-y-1">
+				<p className={cn("text-muted-foreground font-medium", textSize)}>Flags</p>
+				{flags.length > 0 ? (
+					<ul className={cn("list-disc space-y-0.5 pl-4", textSize)}>
+						{flags.map(issue => (
+							<li
+								key={issue}
+								className={cn(
+									"break-words",
+									approved
+										? "text-emerald-800 dark:text-emerald-200"
+										: "text-destructive"
+								)}
+							>
+								{issue}
+							</li>
+						))}
+					</ul>
+				) : (
+					<p className={cn("text-muted-foreground leading-snug", textSize)}>
+						{approved
+							? "Nothing suspicious was detected. Hence, no flags were found."
+							: "No flags returned for this attempt."}
+					</p>
+				)}
+			</div>
+			{showLiveFace ? (
+				<p className={cn("text-muted-foreground", textSize)}>
+					{liveFaceLabel(decision.liveFaceValue)}
+				</p>
+			) : null}
+		</div>
+	)
 }
 
 export function LobbyHypervergeLivenessCheck({
@@ -44,8 +148,9 @@ export function LobbyHypervergeLivenessCheck({
 	const startMut = useStartHostedLivenessMutation()
 	const [lastError, setLastError] = React.useState<string | null>(null)
 
-	const statusData = statusQ.data as { isVerified?: boolean } | undefined
+	const statusData = statusQ.data as SessionLivenessStatus | undefined
 	const isVerified = statusData?.isVerified === true
+	const decision = statusData?.decision ?? null
 	const busy = startMut.isPending || statusQ.isFetching
 
 	React.useEffect(() => {
@@ -106,16 +211,31 @@ export function LobbyHypervergeLivenessCheck({
 					<span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
 						Liveness
 					</span>
-					<Badge variant="outline">
-						{statusQ.isLoading ? "Checking…" : isVerified ? "Complete" : "Required"}
+					<Badge
+						variant={
+							statusQ.isLoading
+								? "outline"
+								: decision?.isApproved === false
+									? "destructive"
+									: "outline"
+						}
+					>
+						{statusQ.isLoading ? "Checking…" : decisionBadgeLabel(decision, isVerified)}
 					</Badge>
 				</div>
+				{decision ? <LivenessDecisionFlags decision={decision} compact={compact} /> : null}
 				<div className="flex flex-wrap gap-2">
 					<Button type="button" size="sm" disabled={busy} onClick={() => void runHostedLiveness()}>
-						{busy ? "Starting…" : isVerified ? "Re-run liveness check" : "Run liveness check"}
+						{busy
+							? "Starting…"
+							: isVerified
+								? "Re-run liveness check"
+								: decision?.isApproved === false
+									? "Try liveness check again"
+									: "Run liveness check"}
 					</Button>
 				</div>
-				{isVerified && (
+				{isVerified ? (
 					<p
 						className={cn(
 							"text-emerald-600 dark:text-emerald-400",
@@ -123,10 +243,10 @@ export function LobbyHypervergeLivenessCheck({
 						)}
 					>
 						{compact
-							? "Liveness complete. Confirm location next."
-							: "Liveness check complete for this booking. Confirm your location below to continue."}
+							? "Confirm location next."
+							: "Confirm your location below to continue."}
 					</p>
-				)}
+				) : null}
 				{lastError ? <p className="text-destructive text-sm break-words">{lastError}</p> : null}
 			</CardContent>
 		</Card>

@@ -6,6 +6,10 @@ export interface TlpeSyncResult {
 	statusCode: string
 	statusMessage: string
 	paid: boolean
+	/** Merchant reference (our payment intent id) when present on the remote payload. */
+	merchantReferenceId: string | null
+	/** Remote amount in whole PHP when present. */
+	amountPhp: number | null
 }
 
 type JsonRecord = Record<string, unknown>
@@ -23,6 +27,19 @@ function readString(record: JsonRecord | null, ...keys: string[]): string {
 	return ""
 }
 
+function readAmountPhp(record: JsonRecord | null, ...keys: string[]): number | null {
+	if (!record) return null
+	for (const key of keys) {
+		const value = record[key]
+		if (typeof value === "number" && Number.isFinite(value)) return Math.floor(value)
+		if (typeof value === "string" && value.trim()) {
+			const n = Number(value.trim())
+			if (Number.isFinite(n)) return Math.floor(n)
+		}
+	}
+	return null
+}
+
 /**
  * TLPE /sync payloads vary by environment: snake_case `status_code`, camelCase
  * `statusCode`, nested `result`, or a stringified `data` blob.
@@ -38,6 +55,7 @@ export function parseTlpeSyncResponse(raw: unknown, fallbackTransactionId: strin
 		}
 	}
 	const result = asRecord(data?.result) ?? asRecord(root.result)
+	const payment = asRecord(data?.payment) ?? asRecord(root.payment)
 
 	const dataStatus =
 		readString(data, "status_code", "statusCode") || readString(root, "status_code", "statusCode")
@@ -59,11 +77,24 @@ export function parseTlpeSyncResponse(raw: unknown, fallbackTransactionId: strin
 		readString(root, "transaction_id", "transactionId") ||
 		fallbackTransactionId
 
+	const merchantReferenceId =
+		readString(payment, "merchant_reference_id", "merchantReferenceId") ||
+		readString(data, "merchant_reference_id", "merchantReferenceId", "reference") ||
+		readString(root, "merchant_reference_id", "merchantReferenceId", "reference") ||
+		null
+
+	const amountPhp =
+		readAmountPhp(payment, "amount") ??
+		readAmountPhp(data, "amount") ??
+		readAmountPhp(root, "amount")
+
 	return {
 		transactionId,
 		statusCode,
 		statusMessage,
 		paid: isTlpePaymentSucceeded(statusCode),
+		merchantReferenceId: merchantReferenceId || null,
+		amountPhp,
 	}
 }
 

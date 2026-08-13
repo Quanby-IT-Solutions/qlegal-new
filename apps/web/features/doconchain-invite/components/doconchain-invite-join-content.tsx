@@ -89,16 +89,8 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 	const invite = resolveQ.data
 	const formDisabled = !invite || submitM.isPending
 
-	const joinedFullName = `${firstName.trim()} ${lastName.trim()}`.trim()
-	const joinedEmail = email.trim()
-	const authQuery = new URLSearchParams({
-		redirect: "/onboarding",
-		...(joinedEmail ? { email: joinedEmail } : {}),
-	})
-	const registerQuery = new URLSearchParams(authQuery)
-	if (joinedFullName) registerQuery.set("name", joinedFullName)
-	const registerHref = `/register?${registerQuery.toString()}` as Route
-	const loginHref = `/login?${authQuery.toString()}` as Route
+	const registerHref = "/register?redirect=%2Fonboarding" as Route
+	const loginHref = "/login?redirect=%2Fonboarding" as Route
 
 	return (
 		<div className="relative flex min-h-screen flex-col overflow-hidden">
@@ -192,9 +184,8 @@ export function DoconchainInviteJoinContent({ token }: { token: string }) {
 										</Link>
 									</div>
 									<p className="text-muted-foreground text-xs leading-relaxed">
-										Use <span className="text-foreground font-medium">{email.trim()}</span> so it
-										matches your DocOnChain membership. A DocOnChain invite email may also arrive
-										separately.
+										Sign in or register with the same email you used above so it matches your
+										DocOnChain membership.
 									</p>
 								</div>
 							) : (

@@ -1,6 +1,8 @@
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
+import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "@repo/auth/auth-secret"
+
 /**
  * Type-safe environment variable validation for Backend API
  *
@@ -43,10 +45,27 @@ export const env = createEnv({
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
+		/** Bearer token required to scrape `/api/v1/metrics`; required in production. */
+		METRICS_SCRAPE_TOKEN: z
+			.preprocess(
+				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+				z.string().min(16).optional()
+			)
+			.refine(value => process.env.NODE_ENV !== "production" || Boolean(value), {
+				message: "METRICS_SCRAPE_TOKEN is required in production",
+			}),
 
 		// Authentication
-		BETTER_AUTH_SECRET: z.string(),
+		BETTER_AUTH_SECRET: z.string().refine(value => !isWeakBetterAuthSecret(value), {
+			message: `BETTER_AUTH_SECRET is missing, too short, or looks like a placeholder. ${BETTER_AUTH_SECRET_HINT}`,
+		}),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/**
+		 * Dev-only passwords for local operator bootstrap (`BootstrapModule`).
+		 * Ignored in production (module graph excludes bootstrap). Never commit real values.
+		 */
+		DEV_ADMIN_PASSWORD: z.string().min(8).optional(),
+		DEV_SUPER_ADMIN_PASSWORD: z.string().min(8).optional(),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
@@ -481,7 +500,10 @@ export const env = createEnv({
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
 	},
 	runtimeEnv: process.env,
-	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
+	// Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
+	// `CI` alone must never bypass validation (CFG-1).
+	skipValidation:
+		process.env.npm_lifecycle_event === "build" || process.env.npm_lifecycle_event === "lint",
 })
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */

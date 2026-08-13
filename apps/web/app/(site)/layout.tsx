@@ -1,12 +1,10 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
-import { PhoneRequiredModal } from "@/features/auth/components/phone-required-modal"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
-import { loadPhoneStatus } from "@/features/auth/server/load-phone-status"
-import { loadTermsStatus } from "@/features/auth/server/load-terms-status"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 
@@ -21,24 +19,27 @@ export default async function SiteLayout({
 		redirect("/")
 	}
 
-	// Enforce MFA for every login session when platform MFA is required.
-	if (auth.kind === "authenticated") {
-		const mfa = await loadEmailMfaStatus()
-		if (mfa && mfa.mfaVerified === false) {
-			redirect("/mfa")
-		}
+	/**
+	 * Run MFA + profile gates in parallel. Terms derive from the same
+	 * cached `/profile/me` so we do not waterfall identical Nest calls
+	 * on every protected navigation.
+	 */
+	const [mfa, profile] = await Promise.all([
+		auth.kind === "authenticated" ? loadEmailMfaStatus() : Promise.resolve(null),
+		auth.kind === "authenticated" ? loadDashboardProfile() : Promise.resolve(null),
+	])
+
+	if (auth.kind === "authenticated" && mfa && mfa.mfaVerified === false) {
+		redirect("/mfa")
 	}
 
-	// Check if the user has accepted T&C (only for fully authenticated sessions).
 	const needsTermsAcceptance =
-		auth.kind === "authenticated" ? (await loadTermsStatus()) === false : false
-	const needsPhone = auth.kind === "authenticated" ? (await loadPhoneStatus()) === false : false
+		auth.kind === "authenticated" ? (profile ? Boolean(!profile.termsAcceptedAt) : false) : false
 
 	const shell = (
 		<SiteChrome>
 			<SiteNavServer>{children}</SiteNavServer>
 			{needsTermsAcceptance && <TermsAcceptanceModal />}
-			{!needsTermsAcceptance && needsPhone ? <PhoneRequiredModal /> : null}
 		</SiteChrome>
 	)
 

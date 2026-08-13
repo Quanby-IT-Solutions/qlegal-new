@@ -199,11 +199,19 @@ export function useBookingQuotePaymentStatusQuery(
 			const tlpeTransactionId = appointmentId
 				? resolveTlpeTransactionIdForAppointment(appointmentId)
 				: undefined
+			const search = typeof window !== "undefined" ? window.location.search : ""
+			const params = new URLSearchParams(search)
+			const returningFromAltPayNet =
+				params.get("payment") === "return" ||
+				Boolean(params.get("transaction_id")?.trim() || params.get("transactionId")?.trim())
+			/**
+			 * Pass gateway id as a hint always; force /sync+/report only on AltPayNet return.
+			 * Tab-focus refetch / return burst handlers set syncFromRemote explicitly.
+			 */
 			const input = bookingQuotePaymentStatusInput(id, {
 				paymentOptionCode: paymentOptionCodeRef.current,
-				...(tlpeTransactionId
-					? { tlpeTransactionId, syncFromRemote: true }
-					: { syncFromRemote: true }),
+				...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+				...(returningFromAltPayNet ? { syncFromRemote: true } : {}),
 			})
 			return (orpcClient as any).appointment.getBookingQuotePaymentStatus(
 				input
@@ -239,32 +247,58 @@ export function useBookingQuotePaymentReturnFromAltPayNet(
 		const appointmentId = params.get("appointmentId")?.trim() || readLastTlpeCheckoutAppointmentId()
 		if (!appointmentId) return
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
-		const input = bookingQuotePaymentStatusInput(appointmentId, {
-			...(tlpeTransactionId ? { tlpeTransactionId } : {}),
-			syncFromRemote: true,
-		})
-		const data = (await queryClient.fetchQuery({
-			...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
-			queryFn: async () =>
-				(orpcClient as any).appointment.getBookingQuotePaymentStatus(
-					input
-				) as Promise<BookingQuotePaymentStatus>,
-		})) as BookingQuotePaymentStatus
-		const cleared = data.paid
-			? {
-					...data,
-					outstandingCancellationFeePhp: undefined,
-					outstandingCancellationFeeCount: undefined,
-					amountDuePhp: 0,
-				}
-			: data
-		patchBookingQuotePaymentStatusCache(queryClient, appointmentId, cleared)
+
+		/** Burst until paid — TLPE /sync can lag several seconds behind the success page. */
+		let data: BookingQuotePaymentStatus | null = null
+		const deadline = Date.now() + 45_000
+		let attempt = 0
+		let lastForceAt = 0
+		while (Date.now() < deadline) {
+			const forceSync = attempt === 0 || Date.now() - lastForceAt >= 5_000
+			if (forceSync) lastForceAt = Date.now()
+			const input = bookingQuotePaymentStatusInput(appointmentId, {
+				...(tlpeTransactionId ? { tlpeTransactionId } : {}),
+				...(forceSync ? { syncFromRemote: true } : {}),
+			})
+			data = (await queryClient.fetchQuery({
+				...api.appointment.getBookingQuotePaymentStatus.queryOptions({ input }),
+				queryFn: async () =>
+					(orpcClient as any).appointment.getBookingQuotePaymentStatus(
+						input
+					) as Promise<BookingQuotePaymentStatus>,
+				staleTime: 0,
+			})) as BookingQuotePaymentStatus
+
+			const cleared = data.paid
+				? {
+						...data,
+						outstandingCancellationFeePhp: undefined,
+						outstandingCancellationFeeCount: undefined,
+						amountDuePhp: 0,
+					}
+				: data
+			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, cleared)
+			if (data.paid) {
+				await queryClient.invalidateQueries({
+					queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+				})
+				await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+				await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+				onSyncedRef.current?.({ appointmentId, status: cleared })
+				return
+			}
+			attempt += 1
+			await new Promise(r => setTimeout(r, 2_500))
+		}
+
+		if (data) {
+			patchBookingQuotePaymentStatusCache(queryClient, appointmentId, data)
+			onSyncedRef.current?.({ appointmentId, status: data })
+		}
 		await queryClient.invalidateQueries({
 			queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
 		})
 		await queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
-		await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
-		onSyncedRef.current?.({ appointmentId, status: cleared })
 	}, [queryClient])
 
 	useTlpePaymentReturnRefetch(refetch, returnPath)
