@@ -24,6 +24,10 @@ import {
 	isClientEnaDmPair,
 	resolveDmParticipantKind,
 } from "./lib/assert-client-ena-dm-allowed"
+import {
+	resolveSupportPeerDisplayName,
+	resolveSupportPeerTag,
+} from "./lib/support-peer-display"
 
 const MESSAGE_BLOCKED_ERROR_CODE = "MESSAGE_BLOCKED"
 
@@ -319,11 +323,13 @@ export class MessagesService {
 		conv: typeof dmConversations.$inferSelect,
 		viewerUserId: string,
 		names: Map<string, string>,
-		verifiedByUserId: Map<string, boolean>
+		verifiedByUserId: Map<string, boolean>,
+		supportTagsByUserId: Map<string, string | null>
 	): Promise<{
 		id: string
 		participantIds: string[]
 		participantNames: string[]
+		participantSupportTags: (string | null)[]
 		participantVerified: boolean[]
 		lastMessagePreview: string | null
 		lastMessageAt: string | null
@@ -331,12 +337,15 @@ export class MessagesService {
 		createdAt: string
 		updatedAt: string
 	}> {
-		const peerId = viewerUserId === conv.lowUserId ? conv.highUserId : conv.lowUserId
 		const unreadCount = await this.unreadCountFor(conv.id, viewerUserId, conv)
 		return {
 			id: conv.id,
 			participantIds: [conv.lowUserId, conv.highUserId],
 			participantNames: [names.get(conv.lowUserId) ?? "User", names.get(conv.highUserId) ?? "User"],
+			participantSupportTags: [
+				supportTagsByUserId.get(conv.lowUserId) ?? null,
+				supportTagsByUserId.get(conv.highUserId) ?? null,
+			],
 			participantVerified: [
 				verifiedByUserId.get(conv.lowUserId) ?? false,
 				verifiedByUserId.get(conv.highUserId) ?? false,
@@ -349,11 +358,35 @@ export class MessagesService {
 		}
 	}
 
+	private mapDmPeer(
+		peer: {
+			id: string
+			name: string
+			email: string
+			platformRole: (typeof users.$inferSelect)["platformRole"] | null
+			clientIdentityStatus: string | null
+			enpIdentityStatus: string | null
+		},
+		existingConversationId: string | null
+	) {
+		return {
+			id: peer.id,
+			name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
+			email: peer.email,
+			isVerified: Boolean(
+				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
+			),
+			existingConversationId,
+			supportTag: resolveSupportPeerTag(peer.platformRole),
+		}
+	}
+
 	private async getUsersMeta(userIds: string[]) {
 		if (userIds.length === 0) {
 			return {
 				namesByUserId: new Map<string, string>(),
 				verifiedByUserId: new Map<string, boolean>(),
+				supportTagsByUserId: new Map<string, string | null>(),
 			}
 		}
 
@@ -361,6 +394,7 @@ export class MessagesService {
 			.select({
 				id: users.id,
 				name: users.name,
+				platformRole: users.platformRole,
 				emailVerified: users.emailVerified,
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
@@ -374,8 +408,13 @@ export class MessagesService {
 		const namesByUserId = new Map(
 			rows.map(row => [
 				row.id,
-				isQuanbyLegalSystemUserId(row.id) ? QUANBY_LEGAL_SYSTEM_SENDER : row.name,
+				isQuanbyLegalSystemUserId(row.id)
+					? QUANBY_LEGAL_SYSTEM_SENDER
+					: resolveSupportPeerDisplayName(row.platformRole, row.name),
 			])
+		)
+		const supportTagsByUserId = new Map(
+			rows.map(row => [row.id, resolveSupportPeerTag(row.platformRole)])
 		)
 		const verifiedByUserId = new Map(
 			rows.map(row => [
@@ -384,7 +423,7 @@ export class MessagesService {
 			])
 		)
 
-		return { namesByUserId, verifiedByUserId }
+		return { namesByUserId, verifiedByUserId, supportTagsByUserId }
 	}
 
 	async listConversations(viewerUserId: string) {
@@ -423,11 +462,11 @@ export class MessagesService {
 		if ([...userIds].some(id => isQuanbyLegalSystemUserId(id))) {
 			await getOrCreateQuanbyLegalSystemUserId()
 		}
-		const { namesByUserId, verifiedByUserId } = await this.getUsersMeta([...userIds])
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([...userIds])
 
 		return Promise.all(
 			allowedRows.map(row =>
-				this.mapConversation(row, viewerUserId, namesByUserId, verifiedByUserId)
+				this.mapConversation(row, viewerUserId, namesByUserId, verifiedByUserId, supportTagsByUserId)
 			)
 		)
 	}
@@ -493,13 +532,15 @@ export class MessagesService {
 			senderIds.length === 0
 				? []
 				: await db
-						.select({ id: users.id, name: users.name })
+						.select({ id: users.id, name: users.name, platformRole: users.platformRole })
 						.from(users)
 						.where(inArray(users.id, senderIds))
 		const senderNames = new Map(
 			senders.map(s => [
 				s.id,
-				isQuanbyLegalSystemUserId(s.id) ? QUANBY_LEGAL_SYSTEM_SENDER : s.name,
+				isQuanbyLegalSystemUserId(s.id)
+					? QUANBY_LEGAL_SYSTEM_SENDER
+					: resolveSupportPeerDisplayName(s.platformRole, s.name),
 			])
 		)
 
@@ -575,11 +616,17 @@ export class MessagesService {
 			conv = inserted!
 		}
 
-		const { namesByUserId, verifiedByUserId } = await this.getUsersMeta([
+		const { namesByUserId, verifiedByUserId, supportTagsByUserId } = await this.getUsersMeta([
 			conv.lowUserId,
 			conv.highUserId,
 		])
-		return this.mapConversation(conv, viewerUserId, namesByUserId, verifiedByUserId)
+		return this.mapConversation(
+			conv,
+			viewerUserId,
+			namesByUserId,
+			verifiedByUserId,
+			supportTagsByUserId
+		)
 	}
 
 	async resolvePeerByEmail(viewerUserId: string, email: string) {
@@ -591,6 +638,7 @@ export class MessagesService {
 				id: users.id,
 				name: users.name,
 				email: users.email,
+				platformRole: users.platformRole,
 				emailVerified: users.emailVerified,
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
@@ -624,15 +672,7 @@ export class MessagesService {
 			.where(eq(dmConversations.convKey, convKeyFor(viewerUserId, peer.id)))
 			.limit(1)
 
-		return {
-			id: peer.id,
-			name: peer.name,
-			email: peer.email,
-			isVerified: Boolean(
-				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
-			),
-			existingConversationId: existingConversation?.id ?? null,
-		}
+		return this.mapDmPeer(peer, existingConversation?.id ?? null)
 	}
 
 	async searchPeers(viewerUserId: string, query: string) {
@@ -647,6 +687,7 @@ export class MessagesService {
 				id: users.id,
 				name: users.name,
 				email: users.email,
+				platformRole: users.platformRole,
 				emailVerified: users.emailVerified,
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
@@ -693,15 +734,9 @@ export class MessagesService {
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
-		return allowedPeers.map(peer => ({
-			id: peer.id,
-			name: peer.name,
-			email: peer.email,
-			isVerified: Boolean(
-				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
-			),
-			existingConversationId: conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null,
-		}))
+		return allowedPeers.map(peer =>
+			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
+		)
 	}
 
 	async listSupportPeers(viewerUserId: string) {
@@ -714,6 +749,7 @@ export class MessagesService {
 				id: users.id,
 				name: users.name,
 				email: users.email,
+				platformRole: users.platformRole,
 				clientIdentityStatus: clientProfiles.identityStatus,
 				enpIdentityStatus: enpProfiles.identityStatus,
 			})
@@ -741,15 +777,9 @@ export class MessagesService {
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
-		return peers.map(peer => ({
-			id: peer.id,
-			name: peer.name,
-			email: peer.email,
-			isVerified: Boolean(
-				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
-			),
-			existingConversationId: conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null,
-		}))
+		return peers.map(peer =>
+			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
+		)
 	}
 
 	async getPeerProfile(viewerUserId: string, peerUserId: string) {
@@ -802,16 +832,30 @@ export class MessagesService {
 						? "Client"
 						: "User"
 
+		const supportPresentation =
+			peer.platformRole === "admin" || peer.platformRole === "super_admin"
+				? {
+						name: resolveSupportPeerDisplayName(peer.platformRole, peer.name),
+						supportTag: resolveSupportPeerTag(peer.platformRole),
+					}
+				: null
+
 		return {
 			id: peer.id,
-			name: peer.name,
+			name: supportPresentation?.name ?? peer.name,
 			email: peer.email,
 			image: peer.image ?? null,
 			role,
+			supportTag: supportPresentation?.supportTag ?? null,
 			isVerified: Boolean(
 				peer.clientIdentityStatus === "verified" || peer.enpIdentityStatus === "verified"
 			),
-			bio: null,
+			bio:
+				peer.platformRole === "super_admin"
+					? "Platform and technical support from the Quanby Legal team."
+					: peer.platformRole === "admin"
+						? "Supreme Court Electronic Notarial Archive (ENA) support for notarial matters."
+						: null,
 			joinedAt: peer.createdAt.toISOString(),
 		}
 	}

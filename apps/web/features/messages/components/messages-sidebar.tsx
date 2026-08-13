@@ -11,10 +11,12 @@ import { Input } from "@/core/components/ui/input"
 import { cn, getInitials } from "@/core/lib/utils"
 import {
 	getPeerName,
+	getPeerSupportTag,
 	getPeerVerified,
 	type Conversation,
 } from "@/features/messages/api/messages.hooks"
 import { MessagesNewChatDialog } from "@/features/messages/components/messages-new-chat-dialog"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
@@ -122,6 +124,7 @@ function ConversationRow({
 		? systemSenderDisplayName(getPeerName(conversation, currentUserId))
 		: "…"
 	const peerVerified = currentUserId ? getPeerVerified(conversation, currentUserId) : false
+	const peerSupportTag = currentUserId ? getPeerSupportTag(conversation, currentUserId) : null
 	const isQuanbyLegal =
 		Boolean(currentUserId) && isQuanbyLegalConversation(conversation, currentUserId)
 
@@ -147,7 +150,10 @@ function ConversationRow({
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								System
 							</Badge>
-						) : peerVerified ? (
+						) : (
+							<SupportPeerTag tag={peerSupportTag} />
+						)}
+						{!isQuanbyLegal && !peerSupportTag && peerVerified ? (
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								Verified
 							</Badge>

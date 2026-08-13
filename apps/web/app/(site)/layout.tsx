@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
-import { PhoneRequiredModal } from "@/features/auth/components/phone-required-modal"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
@@ -21,8 +20,8 @@ export default async function SiteLayout({
 	}
 
 	/**
-	 * Run MFA + profile gates in parallel. Terms/phone derive from the same
-	 * cached `/profile/me` so we do not waterfall three identical Nest calls
+	 * Run MFA + profile gates in parallel. Terms derive from the same
+	 * cached `/profile/me` so we do not waterfall identical Nest calls
 	 * on every protected navigation.
 	 */
 	const [mfa, profile] = await Promise.all([
@@ -36,22 +35,11 @@ export default async function SiteLayout({
 
 	const needsTermsAcceptance =
 		auth.kind === "authenticated" ? (profile ? Boolean(!profile.termsAcceptedAt) : false) : false
-	const needsPhone =
-		auth.kind === "authenticated" && profile
-			? (() => {
-					const role = profile.role ?? ""
-					if (role === "admin" || role === "super_admin" || role === "sub_org_admin") {
-						return false
-					}
-					return !profile.phone?.trim()
-				})()
-			: false
 
 	const shell = (
 		<SiteChrome>
 			<SiteNavServer>{children}</SiteNavServer>
 			{needsTermsAcceptance && <TermsAcceptanceModal />}
-			{!needsTermsAcceptance && needsPhone ? <PhoneRequiredModal /> : null}
 		</SiteChrome>
 	)
 
