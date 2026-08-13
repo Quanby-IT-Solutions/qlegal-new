@@ -1,14 +1,11 @@
 import type { CallHandler, ExecutionContext } from "@nestjs/common"
-import type { Reflector } from "@nestjs/core"
 import type { Request } from "express"
 import { lastValueFrom, of } from "rxjs"
 
+import { persistAuditEvent } from "../audit/audit-event-persistence"
+import type { AuditEventConfig } from "../decorators/audit-event.decorator"
+import { AuditInterceptor } from "./audit.interceptor"
 import { db } from "../../common/database/database.client"
-import { AuditInterceptor, resolveAuditTarget } from "./audit.interceptor"
-
-jest.mock("@repo/db/schema", () => ({
-	auditEvents: {},
-}))
 
 jest.mock("../../common/database/database.client", () => ({
 	db: {
@@ -16,192 +13,122 @@ jest.mock("../../common/database/database.client", () => ({
 	},
 }))
 
-const mockDb = db as unknown as { insert: jest.Mock }
-
-function req(overrides: Partial<Request> & { body?: unknown } = {}): Request {
+function createRequest(overrides: Partial<Request> = {}): Request {
 	return {
+		params: {},
+		body: {},
+		query: {},
 		originalUrl: "/api/v1/test",
 		url: "/api/v1/test",
-		params: {},
-		query: {},
 		qlegalSessionContext: {
 			userId: "actor-1",
 			sessionId: "session-1",
-			role: "enp",
-			subOrgIds: ["sub-org-1"],
+			role: "admin",
+			subOrgIds: ["sub-1"],
 			complianceAuditAccess: false,
 		},
 		...overrides,
-	} as Request
+	} as unknown as Request
 }
 
-describe("resolveAuditTarget", () => {
+describe("AuditInterceptor target id extraction", () => {
+	const values = jest.fn().mockResolvedValue(undefined)
+	let interceptor: AuditInterceptor
+
 	beforeEach(() => {
 		jest.clearAllMocks()
+		;(db.insert as jest.Mock).mockReturnValue({ values })
+		interceptor = new AuditInterceptor({ get: jest.fn() } as never)
 	})
 
-	it("captures targetId from route params for REST-style audited mutations", () => {
-		const resolved = resolveAuditTarget(
-			req({ params: { id: "file-1" } }),
+	async function persist(
+		req: Request,
+		meta: AuditEventConfig,
+		response: unknown = undefined
+	): Promise<Record<string, unknown>> {
+		await persistAuditEvent(req, meta, response)
+		return values.mock.calls[0]![0] as Record<string, unknown>
+	}
+
+	it("captures targetId from route params", async () => {
+		const row = await persist(
+			createRequest({ params: { id: "file-1" } as never }),
 			{ eventType: "files.soft_deleted", targetTable: "file_objects" },
 			undefined
 		)
 
-		expect(resolved.targetId).toBe("file-1")
-		expect(resolved.payload.auditTarget).toEqual({
-			kind: "single",
-			source: "route-param",
-		})
+		expect(row).toEqual(expect.objectContaining({ targetId: "file-1" }))
 	})
 
-	it("captures targetId from a response entity id", () => {
-		const resolved = resolveAuditTarget(
-			req(),
-			{ eventType: "registry.act_created", targetTable: "registry_acts" },
-			{ id: "act-1", title: "Deed of Sale" }
+	it("captures targetId from response entity ids", async () => {
+		const row = await persist(
+			createRequest(),
+			{ eventType: "payment.intent_created", targetTable: "payment_intents" },
+			{ id: "pay-1" }
 		)
 
-		expect(resolved.targetId).toBe("act-1")
-		expect(resolved.payload.auditTarget).toEqual({
-			kind: "single",
-			source: "response",
-		})
+		expect(row).toEqual(expect.objectContaining({ targetId: "pay-1" }))
 	})
 
-	it("captures targetId from a response runId", () => {
-		const resolved = resolveAuditTarget(
-			req(),
-			{ eventType: "contract_copilot.create", targetTable: "contract_copilot_runs" },
-			{ runId: "run-1", draft: "Contract draft" }
-		)
-
-		expect(resolved.targetId).toBe("run-1")
-		expect(resolved.payload.auditTarget).toEqual({
-			kind: "single",
-			source: "response",
-		})
-	})
-
-	it("uses explicit response paths for nonstandard response ids", () => {
-		const resolved = resolveAuditTarget(
-			req(),
-			{
-				eventType: "contract_ai.analyze",
-				targetTable: "file_objects",
-				targetIdResponsePath: "fileObjectId",
+	it("captures targetId from resolved oRPC handler output", async () => {
+		const meta = { eventType: "payment.intent_created", targetTable: "payment_intents" }
+		const reflector = { get: jest.fn().mockReturnValue(meta) }
+		const req = createRequest()
+		const context = {
+			getHandler: jest.fn(),
+			switchToHttp: () => ({ getRequest: () => req }),
+		} as unknown as ExecutionContext
+		const procedure = {
+			"~orpc": {
+				handler: jest.fn().mockResolvedValue({ id: "pay-orpc-1" }),
 			},
-			{ id: "analysis-1", fileObjectId: "file-1" }
-		)
+		}
+		const next = { handle: () => of(procedure) } as unknown as CallHandler
+		interceptor = new AuditInterceptor(reflector as never)
 
-		expect(resolved.targetId).toBe("file-1")
-		expect(resolved.payload.auditTarget).toEqual({
-			kind: "single",
-			source: "response",
-		})
+		await expect(lastValueFrom(interceptor.intercept(context, next))).resolves.toBe(procedure)
+		await expect(procedure["~orpc"].handler({ input: {} })).resolves.toEqual({ id: "pay-orpc-1" })
+		await new Promise(resolve => setImmediate(resolve))
+
+		expect(values).toHaveBeenCalledWith(expect.objectContaining({ targetId: "pay-orpc-1" }))
 	})
 
-	it("applies the composite target convention for multi-record mutations", () => {
-		const resolved = resolveAuditTarget(
-			req(),
+	it("honors explicit target id source metadata before defaults", async () => {
+		const row = await persist(
+			createRequest({
+				body: { requestId: "enb-request-1" },
+				params: { id: "route-id" } as never,
+			} as never),
 			{
-				eventType: "registry.sc_bulk_sync",
-				targetTable: "registry_acts",
-				compositeTarget: {
-					prefix: "multi:registry_acts",
-					responsePaths: ["results.actId"],
-				},
+				eventType: "enb.granted_entry_viewed",
+				targetTable: "enb_access_requests",
+				targetIdSource: "body.requestId",
 			},
+			{ id: "response-id" }
+		)
+
+		expect(row).toEqual(expect.objectContaining({ targetId: "enb-request-1" }))
+	})
+
+	it("builds labeled composite target ids from metadata parts", async () => {
+		const row = await persist(
+			createRequest({ body: { appointmentId: "appt-1", userId: "user-1" } } as never),
 			{
-				results: [
-					{ actId: "act-2", success: true },
-					{ actId: "act-1", success: false },
+				eventType: "session.participant_changed",
+				targetTable: "appointment_participants",
+				targetIdParts: [
+					{ label: "appointment", source: "body.appointmentId" },
+					{ label: "user", source: "body.userId" },
 				],
 			}
 		)
 
-		expect(resolved.targetId).toMatch(/^multi:registry_acts:[a-f0-9]{16}$/)
-		expect(resolved.payload.auditTarget).toEqual({
-			kind: "composite",
-			source: "multi:registry_acts",
-			components: {
-				"response.results.actId": ["act-1", "act-2"],
-			},
-			targetIds: ["act-1", "act-2"],
-		})
+		expect(row).toEqual(expect.objectContaining({ targetId: "appointment:appt-1:user:user-1" }))
 	})
 
-	it("applies composite targets with actor-scoped request components", () => {
-		const resolved = resolveAuditTarget(
-			req({ body: { bookYearKey: "2026-08", destination: "scp" } }),
-			{
-				eventType: "registry.monthly_book_submit_requested",
-				targetTable: "registry_acts",
-				compositeTarget: {
-					prefix: "monthly-book:registry_acts",
-					requestPaths: ["bookYearKey", "destination"],
-					includeActor: true,
-				},
-			},
-			{ status: "placeholder" }
-		)
+	it("keeps null targetId only when no target can be resolved", async () => {
+		const row = await persist(createRequest(), { eventType: "aggregate.list" }, undefined)
 
-		expect(resolved.targetId).toMatch(/^monthly-book:registry_acts:[a-f0-9]{16}$/)
-		expect(resolved.payload.auditTarget).toEqual({
-			kind: "composite",
-			source: "monthly-book:registry_acts",
-			components: {
-				"request.bookYearKey": "2026-08",
-				"request.destination": "scp",
-				"actorUserId": "actor-1",
-			},
-			targetIds: ["2026-08", "actor-1", "scp"],
-		})
-	})
-})
-
-describe("AuditInterceptor", () => {
-	beforeEach(() => {
-		jest.clearAllMocks()
-	})
-
-	it("writes the resolved targetId into the audit row", async () => {
-		const values = jest.fn().mockResolvedValue(undefined)
-		mockDb.insert.mockReturnValue({ values })
-
-		const reflector = {
-			get: jest.fn().mockReturnValue({
-				eventType: "files.soft_deleted",
-				targetTable: "file_objects",
-			}),
-		} as unknown as Reflector
-		const request = req({ params: { id: "file-1" } })
-		const context = {
-			getHandler: jest.fn(),
-			switchToHttp: jest.fn().mockReturnValue({
-				getRequest: jest.fn().mockReturnValue(request),
-			}),
-		} as unknown as ExecutionContext
-		const next = {
-			handle: jest.fn().mockReturnValue(of({ ok: true })),
-		} as unknown as CallHandler
-
-		const interceptor = new AuditInterceptor(reflector)
-		await lastValueFrom(interceptor.intercept(context, next))
-
-		expect(values).toHaveBeenCalledWith(
-			expect.objectContaining({
-				actorUserId: "actor-1",
-				eventType: "files.soft_deleted",
-				targetTable: "file_objects",
-				targetId: "file-1",
-				payload: {
-					path: "/api/v1/test",
-					auditTarget: {
-						kind: "single",
-						source: "route-param",
-					},
-				},
-			})
-		)
+		expect(row).toEqual(expect.objectContaining({ targetId: null }))
 	})
 })

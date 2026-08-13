@@ -6,14 +6,24 @@ import {
 	type NestInterceptor,
 } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
-import { randomUUID } from "node:crypto"
 import type { Request } from "express"
 import { tap, type Observable } from "rxjs"
 
-import { auditEvents } from "@repo/db/schema"
-
-import { db } from "../../common/database/database.client"
+import {
+	attachAuditEventToRequest,
+	isAuditHandledByOrpc,
+	persistAuditEvent,
+} from "../audit/audit-event-persistence"
 import { AUDIT_EVENT_KEY, type AuditEventConfig } from "../decorators/audit-event.decorator"
+
+const ORPC_AUDIT_WRAPPED = Symbol("qlegal.audit.orpcWrapped")
+
+type OrpcProcedureWithHandler = {
+	"~orpc"?: {
+		handler?: (...args: unknown[]) => unknown
+		[ORPC_AUDIT_WRAPPED]?: boolean
+	}
+}
 
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
@@ -30,25 +40,36 @@ export class AuditInterceptor implements NestInterceptor {
 			return next.handle()
 		}
 		const req = context.switchToHttp().getRequest<Request>()
+		attachAuditEventToRequest(req, meta)
 		return next.handle().pipe(
-			tap(() => {
-				void this.persist(req, meta).catch(error => {
-					this.logger.warn(`audit_events insert failed: ${String(error)}`)
-				})
+			tap(response => {
+				if (isAuditHandledByOrpc(req)) return
+				if (this.wrapOrpcHandler(req, meta, response)) return
+				this.persistSafely(req, meta, response)
 			})
 		)
 	}
 
-	private async persist(req: Request, meta: AuditEventConfig): Promise<void> {
-		const q = req.qlegalSessionContext
-		await db.insert(auditEvents).values({
-			id: randomUUID(),
-			actorUserId: q?.userId ?? null,
-			subOrgId: q?.subOrgIds[0] ?? null,
-			eventType: meta.eventType,
-			targetTable: meta.targetTable ?? null,
-			targetId: null,
-			payload: { path: req.originalUrl ?? req.url },
+	private persistSafely(req: Request, meta: AuditEventConfig, response: unknown): void {
+		void persistAuditEvent(req, meta, response).catch(error => {
+			this.logger.warn(`audit_events insert failed: ${String(error)}`)
 		})
+	}
+
+	private wrapOrpcHandler(req: Request, meta: AuditEventConfig, response: unknown): boolean {
+		if (!response || typeof response !== "object") return false
+
+		const orpc = (response as OrpcProcedureWithHandler)["~orpc"]
+		if (!orpc || typeof orpc.handler !== "function") return false
+		if (orpc[ORPC_AUDIT_WRAPPED]) return true
+
+		const originalHandler = orpc.handler
+		orpc[ORPC_AUDIT_WRAPPED] = true
+		orpc.handler = async (...args: unknown[]) => {
+			const result = await originalHandler(...args)
+			this.persistSafely(req, meta, result)
+			return result
+		}
+		return true
 	}
 }

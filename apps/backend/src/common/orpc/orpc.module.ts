@@ -4,6 +4,7 @@ import type { Request, Response } from "express"
 
 import type { QlegalSessionContext } from "../session/qlegal-session.types"
 import { SessionContextService } from "../session/session-context.service"
+import { persistAuditedOrpcResponse } from "./orpc-audit.interceptor"
 
 declare module "@orpc/nest" {
 	interface ORPCGlobalContext {
@@ -18,6 +19,7 @@ declare module "@orpc/nest" {
 		ORPCModule.forRootAsync({
 			inject: [SessionContextService],
 			useFactory: (sessionContext: SessionContextService) => ({
+				sendResponseInterceptors: [persistAuditedOrpcResponse],
 				context: async (clientContext: object) => {
 					const ctx = clientContext as Partial<{
 						req: Request
