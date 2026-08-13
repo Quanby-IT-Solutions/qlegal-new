@@ -1,0 +1,53 @@
+import { UnauthorizedException } from "@nestjs/common"
+import { GUARDS_METADATA } from "@nestjs/common/constants"
+
+import { ROLES_KEY } from "@/shared/decorators/roles.decorator"
+import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
+import { RoleGuard } from "@/shared/guards/role.guard"
+
+import { TicketsController } from "./tickets.controller"
+
+jest.mock("@/common/database/database.client", () => ({
+	db: { insert: jest.fn() },
+}))
+
+jest.mock("@repo/db/schema", () => ({
+	auditEvents: "audit_events",
+}))
+
+jest.mock("@/config/api-versions.config", () => ({
+	v1: { ticket: { list: {}, get: {}, submit: {} } },
+}))
+
+jest.mock("@orpc/nest", () => ({
+	Implement: () => () => undefined,
+}))
+
+jest.mock("@orpc/server", () => ({
+	implement: () => ({ handler: (handler: unknown) => handler }),
+}))
+
+jest.mock("@thallesp/nestjs-better-auth", () => ({
+	AllowAnonymous: () => () => undefined,
+}))
+
+describe("TicketsController read authorization", () => {
+	it.each(["listTickets", "getTicket"] as const)(
+		"protects %s with session and admin role guards",
+		handlerName => {
+			const handler = TicketsController.prototype[handlerName]
+
+			expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([QlegalSessionGuard, RoleGuard])
+			expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual(["admin", "super_admin"])
+		}
+	)
+
+	it("rejects an unauthenticated request before role authorization", () => {
+		const guard = new QlegalSessionGuard()
+		const context = {
+			switchToHttp: () => ({ getRequest: () => ({}) }),
+		} as Parameters<QlegalSessionGuard["canActivate"]>[0]
+
+		expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
+	})
+})

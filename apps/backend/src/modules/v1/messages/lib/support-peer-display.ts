@@ -3,10 +3,12 @@ import type { users } from "@repo/db/schema"
 type PlatformRole = (typeof users.$inferSelect)["platformRole"]
 
 export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
-export const ENA_SUPPORT_TAG = "Supreme Court ENA"
+/** Shown in chat UI — what this contact is for. */
+export const ENA_SUPPORT_TAG = "Legal / notarial issues"
 
 export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
-export const QUANBY_TECH_SUPPORT_TAG = "Quanby Legal tech"
+/** Shown in chat UI — what this contact is for. */
+export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 
 export function supportPeerPresentation(platformRole: PlatformRole | null | undefined): {
 	displayName: string

@@ -1,4 +1,5 @@
-import { ForbiddenException } from "@nestjs/common"
+import { ForbiddenException, type ExecutionContext } from "@nestjs/common"
+import { type Reflector } from "@nestjs/core"
 
 const mockLimit = jest.fn()
 const mockWhere = jest.fn(() => ({ limit: mockLimit }))
@@ -45,7 +46,20 @@ describe("EmailVerifiedGuard", () => {
 			switchToHttp: () => ({
 				getRequest: () => req,
 			}),
-		} as Parameters<InstanceType<typeof EmailVerifiedGuard>["canActivate"]>[0]
+			getHandler: () => Function.prototype,
+			getClass: () => Function,
+		} as unknown as ExecutionContext
+	}
+
+	function makeGuard(flags: { public?: boolean; optional?: boolean } = {}) {
+		const reflector = {
+			getAllAndOverride: jest.fn((key: string) => {
+				if (key === "PUBLIC") return flags.public ?? false
+				if (key === "OPTIONAL") return flags.optional ?? false
+				return undefined
+			}),
+		} as unknown as Reflector
+		return new EmailVerifiedGuard(reflector)
 	}
 
 	beforeEach(() => {
@@ -54,7 +68,7 @@ describe("EmailVerifiedGuard", () => {
 	})
 
 	it("denies and audits a protected API when session context is absent", async () => {
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(
 				makeContext({
@@ -76,8 +90,35 @@ describe("EmailVerifiedGuard", () => {
 		)
 	})
 
+	it("allows health probes without requiring session context", async () => {
+		const guard = makeGuard()
+		await expect(
+			guard.canActivate(makeContext({ method: "GET", originalUrl: "/api/v1/health/ready" }))
+		).resolves.toBe(true)
+		await expect(
+			guard.canActivate(makeContext({ method: "GET", originalUrl: "/api/v1/health/live" }))
+		).resolves.toBe(true)
+		expect(mockInsert).not.toHaveBeenCalled()
+	})
+
+	it("allows @AllowAnonymous routes without requiring session context", async () => {
+		const guard = makeGuard({ public: true })
+		await expect(
+			guard.canActivate(makeContext({ method: "GET", originalUrl: "/api/v1/maintenance/status" }))
+		).resolves.toBe(true)
+		expect(mockInsert).not.toHaveBeenCalled()
+	})
+
+	it("allows @OptionalAuth routes without a session", async () => {
+		const guard = makeGuard({ optional: true })
+		await expect(
+			guard.canActivate(makeContext({ method: "GET", originalUrl: "/api/v1/some-optional" }))
+		).resolves.toBe(true)
+		expect(mockInsert).not.toHaveBeenCalled()
+	})
+
 	it("allows genuine auth paths without requiring session context", async () => {
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(makeContext({ originalUrl: "/api/v1/auth/sign-in?next=/dashboard" }))
 		).resolves.toBe(true)
@@ -85,7 +126,7 @@ describe("EmailVerifiedGuard", () => {
 	})
 
 	it("allows MFA endpoints without DB checks", async () => {
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(makeContext({ originalUrl: "/api/v1/email/mfa/status" }))
 		).resolves.toBe(true)
@@ -95,7 +136,7 @@ describe("EmailVerifiedGuard", () => {
 	it("does not allowlist the removed admin-session MFA bypass path (ATH-2)", async () => {
 		mockLimit.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: null }])
 
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(
 				makeContext({
@@ -107,7 +148,7 @@ describe("EmailVerifiedGuard", () => {
 	})
 
 	it("allows dev bootstrap endpoints without DB checks", async () => {
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(makeContext({ originalUrl: "/api/v1/dev/sync-admin-role" }))
 		).resolves.toBe(true)
@@ -119,7 +160,7 @@ describe("EmailVerifiedGuard", () => {
 			.mockResolvedValueOnce([{ mfaRequiredAt: null, mfaVerifiedAt: null }])
 			.mockResolvedValueOnce([{ emailVerified: true }])
 
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(
 				makeContext({
@@ -133,7 +174,7 @@ describe("EmailVerifiedGuard", () => {
 	it("blocks protected APIs when an MFA-required session is not verified", async () => {
 		mockLimit.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: null }])
 
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(
 				makeContext({
@@ -149,7 +190,7 @@ describe("EmailVerifiedGuard", () => {
 			.mockResolvedValueOnce([{ mfaRequiredAt: new Date(), mfaVerifiedAt: new Date() }])
 			.mockResolvedValueOnce([{ emailVerified: true }])
 
-		const guard = new EmailVerifiedGuard()
+		const guard = makeGuard()
 		await expect(
 			guard.canActivate(
 				makeContext({

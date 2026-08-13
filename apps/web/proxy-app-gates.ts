@@ -21,6 +21,9 @@ function isAllowedPath(pathname: string): boolean {
 	if (pathname === "/") return true
 	if (pathname.startsWith("/login")) return true
 	if (pathname.startsWith("/register")) return true
+	// Operator sign-in must stay reachable even with another user's MFA-pending cookie.
+	if (pathname.startsWith("/admin/signin")) return true
+	if (pathname.startsWith("/superadmin")) return true
 	if (pathname.startsWith("/talk-to-sales")) return true
 	if (pathname.startsWith("/order-form")) return true
 	if (pathname.startsWith("/oauth/callback")) return true
@@ -34,6 +37,7 @@ const MAINTENANCE_BYPASS_PREFIXES = [
 	"/unsupported-browser",
 	"/unsupported-browser.html",
 	"/admin",
+	"/superadmin",
 	"/login",
 	"/register",
 	"/mfa",

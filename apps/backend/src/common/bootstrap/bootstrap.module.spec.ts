@@ -64,3 +64,14 @@ describe("dev-admin.constants (ATH-1)", () => {
 		expect(source).not.toMatch(/PASSWORD\s*=\s*"/)
 	})
 })
+
+describe("dev-admin-bootstrap.service (ATH-1)", () => {
+	it("loads operator passwords from env and never embeds literals", () => {
+		const source = readFileSync(join(__dirname, "dev-admin-bootstrap.service.ts"), "utf8")
+		expect(source).toMatch(/DEV_ADMIN_PASSWORD/)
+		expect(source).toMatch(/DEV_SUPER_ADMIN_PASSWORD/)
+		expect(source).toMatch(/hashPassword/)
+		expect(source).not.toMatch(/admin12345/)
+		expect(source).not.toMatch(/superadmin12345/)
+	})
+})
