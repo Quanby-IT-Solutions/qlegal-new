@@ -156,7 +156,7 @@ export function ChatbotWidget() {
 							transition: { type: "spring", stiffness: 420, damping: 30 },
 						}}
 						exit={{ opacity: 0, y: 8, scale: 0.95, transition: { duration: 0.12, ease: "easeIn" } }}
-						className="bg-background absolute right-0 bottom-full mb-3 flex w-64 items-start gap-2 rounded-2xl border p-3 shadow-lg"
+						className="bg-background absolute right-2 bottom-[calc(100%-0.5rem)] flex w-60 items-start gap-2 rounded-2xl border p-3 pb-4 shadow-lg sm:right-3"
 					>
 						<button
 							type="button"
@@ -173,6 +173,8 @@ export function ChatbotWidget() {
 						>
 							<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" strokeWidth={2} />
 						</button>
+						{/* Tail pointing down at the avatar's head. */}
+						<span className="bg-background border-border absolute -bottom-1.5 right-9 size-3 rotate-45 border-r border-b sm:right-11" />
 					</motion.div>
 				) : null}
 			</AnimatePresence>
@@ -194,8 +196,14 @@ export function ChatbotWidget() {
 					>
 						<div className="from-primary to-primary/85 text-primary-foreground relative shrink-0 bg-gradient-to-br px-5 pt-5 pb-6">
 							<div className="flex items-start gap-3 pr-8">
-								<div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-white p-1.5 shadow-md ring-2 ring-white/25">
-									<Image src="/LOGO.png" alt="" fill sizes="48px" className="object-contain" />
+								<div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-white shadow-md ring-2 ring-white/25">
+									<Image
+										src="/chatbot-avatar.png"
+										alt=""
+										fill
+										sizes="48px"
+										className="object-cover object-top"
+									/>
 								</div>
 								<div className="min-w-0 flex-1 pt-1">
 									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
@@ -324,24 +332,26 @@ export function ChatbotWidget() {
 						key="fab"
 						type="button"
 						onClick={openChat}
-						initial={{ opacity: 0, scale: 0.85 }}
+						initial={{ opacity: 0, scale: 0.85, y: 12 }}
 						animate={{
 							opacity: 1,
 							scale: 1,
+							y: 0,
 							transition: { type: "spring", stiffness: 420, damping: 24 },
 						}}
-						exit={{ opacity: 0, scale: 0.85, transition: { duration: 0.12, ease: "easeIn" } }}
-						whileHover={{ scale: 1.06 }}
+						exit={{ opacity: 0, scale: 0.85, y: 12, transition: { duration: 0.12, ease: "easeIn" } }}
+						whileHover={{ scale: 1.05, y: -2 }}
 						whileTap={{ scale: 0.96 }}
 						aria-label="Open chat"
-						className="ring-primary/15 relative size-14 shrink-0 overflow-hidden rounded-full bg-white p-2 shadow-lg ring-4"
+						className="relative size-24 shrink-0 sm:size-28"
 					>
 						<Image
-							src="/LOGO.png"
+							src="/chatbot-avatar.png"
 							alt="Chat with QLegal Assistant"
 							fill
-							sizes="56px"
-							className="object-contain"
+							sizes="(min-width: 640px) 112px, 96px"
+							className="object-contain object-bottom drop-shadow-xl"
+							priority
 						/>
 					</motion.button>
 				)}
