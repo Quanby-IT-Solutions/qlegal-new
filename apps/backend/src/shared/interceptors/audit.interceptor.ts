@@ -6,13 +6,15 @@ import {
 	type NestInterceptor,
 } from "@nestjs/common"
 import { Reflector } from "@nestjs/core"
-import { createHash, randomUUID } from "node:crypto"
+import { createHash } from "node:crypto"
 import type { Request } from "express"
 import { tap, type Observable } from "rxjs"
 
-import { auditEvents } from "@repo/db/schema"
-
-import { db } from "../../common/database/database.client"
+import {
+	attachAuditEventToRequest,
+	isAuditHandledByOrpc,
+	persistAuditEvent,
+} from "../audit/audit-event-persistence"
 import { AUDIT_EVENT_KEY, type AuditEventConfig } from "../decorators/audit-event.decorator"
 
 type AuditTargetPayload =
