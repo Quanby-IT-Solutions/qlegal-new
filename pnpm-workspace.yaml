@@ -8,8 +8,8 @@ catalog:
   "@eslint/js": ^9.39.2
   "@nestjs/common": ^11.1.11
   "@nestjs/core": ^11.1.11
-  "@orpc/contract": ^1.13.4
-  "@orpc/nest": ^1.13.4
+  "@orpc/contract": ^1.15.0
+  "@orpc/nest": ^1.15.0
   "@tailwindcss/postcss": ^4.1.18
   "@tanstack/eslint-plugin-query": ^5.91.2
   "@tanstack/react-form": ^1.27.7
@@ -63,6 +63,11 @@ overrides:
   "@types/minimatch": 5.1.2
   "@types/react": 19.2.7
   "@types/react-dom": 19.2.3
+  # Transitive via drizzle-orm > gel (unused Gel-DB peer driver, not the Postgres driver this
+  # app runs on). Forces the shell-quote DoS/escaping fixes without touching drizzle-orm itself
+  # (pinned to a beta build, tracked separately under BLG/DEP-02). GHSA-w7jw-789q-3m8p (critical),
+  # GHSA-395f-4hp3-45gv (high).
+  shell-quote: ^1.10.0
 
 publicHoistPattern:
   - "@ianvs/prettier-plugin-sort-imports"
