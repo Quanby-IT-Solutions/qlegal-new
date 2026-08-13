@@ -17,6 +17,7 @@ import {
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import {
@@ -67,7 +68,8 @@ function extractTransactionId(o: Record<string, unknown>): string {
 export class HypervergeWebhookService {
 	constructor(
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		private readonly lmsSync: LmsSyncService
 	) {}
 
 	assertValidSignature(headers: Record<string, unknown>, rawBody: Buffer): void {
@@ -126,6 +128,7 @@ export class HypervergeWebhookService {
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			}
 			return
 		}
@@ -238,6 +241,7 @@ export class HypervergeWebhookService {
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 		}
 	}
 }

@@ -121,6 +121,18 @@ export const AdminGrantExamRetakeResultSchema = z.object({
 	paymentIntentId: z.string(),
 })
 
+export const AdminSyncQlearnEnpProfilesResultSchema = z.object({
+	sent: z.number().int().nonnegative(),
+	updated: z.number().int().nonnegative(),
+	upserted: z.number().int().nonnegative(),
+	failed: z.array(
+		z.object({
+			id: z.string(),
+			message: z.string(),
+		})
+	),
+})
+
 export const AdminUserIdParamSchema = z.object({
 	userId: z.string().min(1),
 })
@@ -787,6 +799,7 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
+export type AdminSyncQlearnEnpProfilesResult = z.infer<typeof AdminSyncQlearnEnpProfilesResultSchema>
 export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
 export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
 export type AdminDoconchainSubOrgCreateResult = z.infer<
