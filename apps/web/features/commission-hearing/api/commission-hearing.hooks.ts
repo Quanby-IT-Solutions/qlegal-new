@@ -229,28 +229,6 @@ export function useCommissionHearingPaymentStatusQuery(hearingRoomId: string | n
 	})
 }
 
-export function useCreateCommissionHearingPaymentMutation(hearingRoomId: string) {
-	const queryClient = useQueryClient()
-	return useMutation<
-		CommissionHearingPaymentStatus,
-		Error,
-		{ paymentOptionCode?: string } | undefined
-	>({
-		mutationFn: async () =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).commissionHearing.createPayment({
-				id: hearingRoomId,
-			}) as Promise<CommissionHearingPaymentStatus>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.commissionHearing.getPaymentStatus.key({
-					input: { id: hearingRoomId },
-				}),
-			})
-		},
-	})
-}
-
 export function useApplyCommissionHearingPaymentWithTokensMutation(hearingRoomId: string) {
 	const queryClient = useQueryClient()
 	return useMutation<CommissionHearingPaymentStatus, Error>({
@@ -273,24 +251,6 @@ export function useApplyCommissionHearingPaymentWithTokensMutation(hearingRoomId
 				}),
 				queryClient.invalidateQueries({ queryKey: ["tokens"] }),
 			])
-		},
-	})
-}
-
-export function useSimulateCommissionHearingPaymentMutation(hearingRoomId: string) {
-	const queryClient = useQueryClient()
-	return useMutation<CommissionHearingPaymentStatus, Error>({
-		mutationFn: async () =>
-			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
-			(orpcClient as any).commissionHearing.simulatePayment({
-				id: hearingRoomId,
-			}) as Promise<CommissionHearingPaymentStatus>,
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: api.commissionHearing.getPaymentStatus.key({
-					input: { id: hearingRoomId },
-				}),
-			})
 		},
 	})
 }

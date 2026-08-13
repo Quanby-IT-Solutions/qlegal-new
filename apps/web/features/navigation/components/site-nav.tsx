@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import dynamic from "next/dynamic"
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -31,12 +32,7 @@ import { useThemeTransition } from "@/core/context/theme-provider"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { BookNotarizationTourLauncher } from "@/features/guided-tours/components/book-notarization-tour-launcher"
-import { ClientDashboardTourLauncher } from "@/features/guided-tours/components/client-dashboard-tour-launcher"
-import { EnpDashboardTourLauncher } from "@/features/guided-tours/components/enp-dashboard-tour-launcher"
 import { GuidedToursProvider } from "@/features/guided-tours/components/guided-tours-provider"
-import { IenLiveEnpTourLauncher } from "@/features/guided-tours/components/ien-live-enp-tour-launcher"
-import { NotarialBookTourLauncher } from "@/features/guided-tours/components/notarial-book-tour-launcher"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
@@ -60,6 +56,14 @@ import {
 } from "@/features/navigation/nav-config"
 import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime-client"
+
+const GuidedTourLaunchers = dynamic(
+	() =>
+		import("@/features/guided-tours/components/guided-tour-launchers").then(
+			mod => mod.GuidedTourLaunchers
+		),
+	{ ssr: false }
+)
 
 // Premium Inline SVGs for Visual Identity
 const LogoIcon = () => (
@@ -321,11 +325,7 @@ export function SiteNav({
 				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
 				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				{node}
-				{isClientRole ? <ClientDashboardTourLauncher /> : null}
-				{isClientRole ? <BookNotarizationTourLauncher /> : null}
-				{isEnpRole ? <EnpDashboardTourLauncher /> : null}
-				{isEnpRole ? <IenLiveEnpTourLauncher /> : null}
-				{isEnpRole ? <NotarialBookTourLauncher /> : null}
+				<GuidedTourLaunchers role={activeRole} />
 			</GuidedToursProvider>
 		)
 	}

@@ -16,6 +16,7 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { emitQlegalClientEvent, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	getPeerName,
+	getPeerSupportTag,
 	useConversationMessagesQuery,
 	useConversationsQuery,
 	useMarkConversationReadMutation,
@@ -28,6 +29,7 @@ import {
 	QUANBY_LEGAL_SENDER_INITIALS,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -136,10 +138,15 @@ export function MessagesContent() {
 							</AvatarFallback>
 						</Avatar>
 						<div className="flex-1">
-							<p className="text-sm font-medium">
-								{systemSenderDisplayName(getPeerName(selected, userId))}
+							<div className="flex items-center gap-1">
+								<p className="text-sm font-medium">
+									{systemSenderDisplayName(getPeerName(selected, userId))}
+								</p>
+								<SupportPeerTag tag={getPeerSupportTag(selected, userId)} />
+							</div>
+							<p className="text-muted-foreground text-xs">
+								{getPeerSupportTag(selected, userId) ?? "Direct message"}
 							</p>
-							<p className="text-muted-foreground text-xs">Direct message</p>
 						</div>
 					</div>
 
@@ -201,6 +208,7 @@ function ConversationRow({
 	const peer = currentUserId
 		? systemSenderDisplayName(getPeerName(conversation, currentUserId))
 		: "…"
+	const peerSupportTag = currentUserId ? getPeerSupportTag(conversation, currentUserId) : null
 	const isQuanbyLegal =
 		Boolean(currentUserId) && isQuanbyLegalConversation(conversation, currentUserId)
 	return (
@@ -219,7 +227,10 @@ function ConversationRow({
 			</Avatar>
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center justify-between">
-					<span className="truncate text-sm font-medium">{peer}</span>
+					<div className="flex min-w-0 items-center gap-1">
+						<span className="truncate text-sm font-medium">{peer}</span>
+						{!isQuanbyLegal ? <SupportPeerTag tag={peerSupportTag} /> : null}
+					</div>
 					<span
 						className={cn(
 							"ml-2 shrink-0 text-xs",

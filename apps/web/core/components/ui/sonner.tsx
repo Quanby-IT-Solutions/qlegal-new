@@ -1,15 +1,53 @@
 "use client"
 
-import {
-	Alert02Icon,
-	CheckmarkCircle02Icon,
-	InformationCircleIcon,
-	Loading03Icon,
-	MultiplicationSignCircleIcon,
-} from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
+
+function SuccessIcon(props: React.ComponentProps<"svg">) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+			<path d="M20 6 9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+		</svg>
+	)
+}
+
+function InfoIcon(props: React.ComponentProps<"svg">) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+			<circle cx="12" cy="12" r="9" />
+			<path d="M12 10v6" strokeLinecap="round" />
+			<path d="M12 7h.01" strokeLinecap="round" />
+		</svg>
+	)
+}
+
+function WarningIcon(props: React.ComponentProps<"svg">) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+			<path d="m12 3 10 18H2L12 3Z" strokeLinejoin="round" />
+			<path d="M12 9v5" strokeLinecap="round" />
+			<path d="M12 17h.01" strokeLinecap="round" />
+		</svg>
+	)
+}
+
+function ErrorIcon(props: React.ComponentProps<"svg">) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+			<circle cx="12" cy="12" r="9" />
+			<path d="m15 9-6 6" strokeLinecap="round" />
+			<path d="m9 9 6 6" strokeLinecap="round" />
+		</svg>
+	)
+}
+
+function LoadingIcon(props: React.ComponentProps<"svg">) {
+	return (
+		<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} {...props}>
+			<path d="M21 12a9 9 0 1 1-6.2-8.6" strokeLinecap="round" />
+		</svg>
+	)
+}
 
 const Toaster = ({ ...props }: ToasterProps) => {
 	const { theme = "system" } = useTheme()
@@ -19,15 +57,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
 			theme={theme as ToasterProps["theme"]}
 			className="toaster group"
 			icons={{
-				success: <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} className="size-4" />,
-				info: <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-4" />,
-				warning: <HugeiconsIcon icon={Alert02Icon} strokeWidth={2} className="size-4" />,
-				error: (
-					<HugeiconsIcon icon={MultiplicationSignCircleIcon} strokeWidth={2} className="size-4" />
-				),
-				loading: (
-					<HugeiconsIcon icon={Loading03Icon} strokeWidth={2} className="size-4 animate-spin" />
-				),
+				success: <SuccessIcon className="size-4" aria-hidden="true" />,
+				info: <InfoIcon className="size-4" aria-hidden="true" />,
+				warning: <WarningIcon className="size-4" aria-hidden="true" />,
+				error: <ErrorIcon className="size-4" aria-hidden="true" />,
+				loading: <LoadingIcon className="size-4 animate-spin" aria-hidden="true" />,
 			}}
 			style={
 				{

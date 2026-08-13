@@ -83,6 +83,7 @@ services:
       # Server Configuration
       - NODE_ENV=development
       - PORT=3000
+      - METRICS_SCRAPE_TOKEN=${METRICS_SCRAPE_TOKEN:-local-metrics-scrape-token}
       # Uncomment when using `docker compose --profile redis up`
       # - REDIS_URL=redis://redis:6379/0
       # - DATABASE_POOL_MAX=5

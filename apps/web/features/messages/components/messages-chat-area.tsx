@@ -6,6 +6,7 @@ import {
 	Attachment01Icon,
 	Cancel01Icon,
 	Sent02Icon,
+	Tick01Icon,
 	TickDouble01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -24,12 +25,14 @@ import { cn, getInitials } from "@/core/lib/utils"
 import {
 	DM_MESSAGE_MAX_LENGTH,
 	getPeerName,
+	getPeerSupportTag,
 	getPeerVerified,
 	useDmPeerProfileQuery,
 	type DmPeerProfile,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
 	isQuanbyLegalConversation,
@@ -209,6 +212,8 @@ export function MessagesChatArea() {
 		peerProfile?.name ?? getPeerName(selectedConversation, userId)
 	)
 	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
+	const peerSupportTag =
+		peerProfile?.supportTag ?? getPeerSupportTag(selectedConversation, userId)
 	const peerImage = peerProfile?.image ?? null
 	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
 
@@ -240,7 +245,10 @@ export function MessagesChatArea() {
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								System
 							</Badge>
-						) : peerVerified ? (
+						) : (
+							<SupportPeerTag tag={peerSupportTag} />
+						)}
+						{!isQuanbyLegalChat && !peerSupportTag && peerVerified ? (
 							<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 								Verified
 							</Badge>
@@ -249,9 +257,11 @@ export function MessagesChatArea() {
 					<p className="text-muted-foreground truncate text-xs">
 						{isQuanbyLegalChat
 							? "Automated notices from Quanby Legal"
-							: isPeerTyping
-								? `${typingParticipantName ?? peerName} is typing…`
-								: "Direct message"}
+							: peerSupportTag
+								? peerSupportTag
+								: isPeerTyping
+									? `${typingParticipantName ?? peerName} is typing…`
+									: "Direct message"}
 					</p>
 				</div>
 			</div>
@@ -593,7 +603,7 @@ function MessageBubble({
 						<span>{formatShortTime(message.createdAt)}</span>
 						{isMe ? (
 							<HugeiconsIcon
-								icon={TickDouble01Icon}
+								icon={message.isRead ? TickDouble01Icon : Tick01Icon}
 								className={cn(
 									"ml-1 inline size-3",
 									message.isRead ? "text-primary" : "text-muted-foreground"

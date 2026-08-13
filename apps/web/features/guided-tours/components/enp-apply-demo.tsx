@@ -28,7 +28,9 @@ import {
 import { HorizontalStepper } from "@/features/onboarding/components/horizontal-stepper"
 
 const APPLICANT = {
-	fullName: "Juan Miguel Reyes",
+	firstName: "Juan",
+	middleName: "Miguel",
+	lastName: "Reyes",
 	phone: "+63 917 123 4567",
 } as const
 
@@ -92,7 +94,7 @@ function PracticeProfileScreen() {
 			currentIndex={0}
 			stepCountLabel="Step 1 of 3"
 			headline="Your practice details"
-			supporting="Add your full name and phone number so we can reach you during ENP setup."
+			supporting="Add your first, middle, and last name plus phone number so we can reach you during ENP setup."
 		>
 			<Card id={tourAnchors.enpApplyPracticeProfile} className="border-border/80 w-full shadow-md">
 				<CardHeader className="space-y-1">
@@ -113,9 +115,19 @@ function PracticeProfileScreen() {
 							readOnly
 						/>
 					</div>
-					<div className="space-y-2">
-						<Label htmlFor="demo-full-name">Full name</Label>
-						<Input id="demo-full-name" value={APPLICANT.fullName} tabIndex={-1} readOnly />
+					<div className="grid gap-4 sm:grid-cols-3">
+						<div className="space-y-2">
+							<Label htmlFor="demo-first-name">First name</Label>
+							<Input id="demo-first-name" value={APPLICANT.firstName} tabIndex={-1} readOnly />
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="demo-middle-name">Middle name</Label>
+							<Input id="demo-middle-name" value={APPLICANT.middleName} tabIndex={-1} readOnly />
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="demo-last-name">Last name</Label>
+							<Input id="demo-last-name" value={APPLICANT.lastName} tabIndex={-1} readOnly />
+						</div>
 					</div>
 					<div className="space-y-2">
 						<Label htmlFor="demo-phone">Phone</Label>
@@ -141,15 +153,15 @@ function CertificationCourseScreen() {
 			currentIndex={1}
 			stepCountLabel="Step 2 of 3"
 			headline="Certification course"
-			supporting="Finish the Mastering Quanby Legal course and Final Quiz on QLearn, then sync your progress to get certified."
+			supporting="Finish the Quanby Legal Enp Certification course and Final Quiz on QLearn, then sync your progress to get certified."
 		>
 			<Card id={tourAnchors.enpApplyCourseCard} className="border-border/80 w-full shadow-md">
 				<CardHeader className="space-y-1">
 					<CardTitle className="text-xl">Certification course on QLearn</CardTitle>
 					<CardDescription>
-						Click below to open <strong>Mastering Quanby Legal</strong> on QLearn in a new tab. Work
-						through every module, then complete the <strong>Final Quiz</strong> at the bottom of the
-						course. When you&apos;re done, return here and sync progress.
+						Click below to open <strong>Quanby Legal Enp Certification</strong> on QLearn in a new
+						tab. Work through every module, then complete the <strong>Final Quiz</strong> at the
+						bottom of the course. When you&apos;re done, return here and sync progress.
 						<br />
 						<br />
 						Open the course on{" "}

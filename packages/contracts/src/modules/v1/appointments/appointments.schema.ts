@@ -317,9 +317,9 @@ export const MeetingPaymentStatusSchema = z.object({
 	checkoutUrl: z.string().nullable(),
 	/** True when document fees changed after the QR was generated; client must refresh payment. */
 	qrStale: z.boolean().optional(),
-	/** Active or intent payment provider for meeting session fees. */
+	/** Active or historical payment provider for meeting session fees. */
 	paymentProvider: z.enum(["hitpay", "tlpe", "visa_src"]).optional(),
-	/** True in local dev when HitPay sandbox is configured (QRPH checkout may not complete). */
+	/** Unused leftover from HitPay sandbox; always omitted for new checkouts. */
 	sandboxTestMode: z.boolean().optional(),
 	/** True in local dev when TLPE test API is configured. */
 	tlpeTestMode: z.boolean().optional(),
@@ -444,6 +444,28 @@ export const CancelAppointmentSchema = AppointmentIdSchema.extend({
 })
 
 export const GetClientCancelPreviewInputSchema = AppointmentIdSchema
+
+export const SigningScreenShareTargetKindSchema = z.enum(["document", "enb_entry"])
+export const SigningScreenShareSignerRoleSchema = z.enum(["notary", "principal", "witness", "enp"])
+
+export const GetSigningScreenShareStatusSchema = AppointmentIdSchema.extend({
+	targetKind: SigningScreenShareTargetKindSchema,
+	targetId: z.string().min(1),
+	signerRole: SigningScreenShareSignerRoleSchema,
+})
+
+export const AcknowledgeSigningScreenShareSchema = GetSigningScreenShareStatusSchema.extend({
+	screenShareActive: z.literal(true),
+})
+
+export const SigningScreenShareStatusSchema = z.object({
+	required: z.boolean(),
+	acknowledged: z.boolean(),
+	acknowledgedAt: z.string().nullable(),
+	targetKind: SigningScreenShareTargetKindSchema,
+	targetId: z.string(),
+	signerRole: SigningScreenShareSignerRoleSchema,
+})
 
 export const BookingPaymentMethodEnum = z.enum(["cash", "online"])
 
@@ -639,6 +661,7 @@ export type SendBookingQuote = z.infer<typeof SendBookingQuoteSchema>
 export type DeclineBookingQuote = z.infer<typeof DeclineBookingQuoteSchema>
 export type CancelAppointment = z.infer<typeof CancelAppointmentSchema>
 export type AcceptBookingQuote = z.infer<typeof AcceptBookingQuoteSchema>
+export type SigningScreenShareStatus = z.infer<typeof SigningScreenShareStatusSchema>
 export type BookingQuotePaymentStatus = z.infer<typeof BookingQuotePaymentStatusSchema>
 export type CreateBookingQuotePaymentResult = z.infer<typeof CreateBookingQuotePaymentResultSchema>
 export type ListAppointmentsInput = z.infer<typeof ListAppointmentsInputSchema>

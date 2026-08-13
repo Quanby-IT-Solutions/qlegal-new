@@ -20,6 +20,7 @@ export const TokenLedgerEntryTypeEnum = z.enum([
 	"session_documents",
 	"session_livekit",
 	"session_kyc",
+	"session_time",
 	"debt_repay",
 	"wallet_migration",
 	"cancel_credit",

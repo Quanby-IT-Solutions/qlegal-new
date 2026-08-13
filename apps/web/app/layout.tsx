@@ -1,13 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
 
-import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
-import { LegacyBrowserBanner } from "@/core/components/legacy-browser-banner"
-import { Toaster } from "@/core/components/ui/sonner"
-import { ThemeProvider } from "@/core/context/theme-provider"
-import { AuthProvider } from "@/services/better-auth/context/auth-provider"
-import { QueryProvider } from "@/services/tanstack-query/provider"
-import { NavigationLayoutProvider } from "@/features/navigation/context/navigation-layout-provider"
+import { RootClientProviders } from "@/core/components/root-client-providers"
 import { env } from "@/env"
 
 import "@/core/styles/globals.css"
@@ -70,19 +64,9 @@ export default function RootLayout({
 		<html lang="en" className={`${figtree.variable} scroll-smooth`} suppressHydrationWarning>
 			<body
 				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
+				suppressHydrationWarning
 			>
-				<AuthProvider>
-					<QueryProvider>
-						<NavigationLayoutProvider>
-							<ThemeProvider attribute="class" defaultTheme="light" enableSystem>
-								<BreakpointIndicator />
-								<LegacyBrowserBanner />
-								{children}
-								<Toaster richColors closeButton />
-							</ThemeProvider>
-						</NavigationLayoutProvider>
-					</QueryProvider>
-				</AuthProvider>
+				<RootClientProviders>{children}</RootClientProviders>
 			</body>
 		</html>
 	)

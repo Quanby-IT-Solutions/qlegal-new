@@ -314,7 +314,8 @@ export function ProfilePageContent({
 		const firstName = form.firstName.trim()
 		const middleName = form.middleName.trim()
 		const lastName = form.lastName.trim()
-		if (!firstName || !lastName) {
+		const nameLocked = profile?.identityStatus === "verified"
+		if (!nameLocked && (!firstName || !lastName)) {
 			toast.error("First name and last name are required.")
 			return false
 		}
@@ -326,18 +327,20 @@ export function ProfilePageContent({
 		const showAddress = profile?.role === "client" || profile?.role === "enp"
 		try {
 			await updateProfile.mutateAsync({
-				name,
-				firstName,
-				middleName,
-				lastName,
+				...(nameLocked
+					? {}
+					: {
+							name,
+							firstName,
+							middleName,
+							lastName,
+						}),
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress.trim() } : {}),
 			})
 			setSavedFormSnapshot(previous => ({
 				...previous,
-				firstName,
-				middleName,
-				lastName,
+				...(nameLocked ? {} : { firstName, middleName, lastName }),
 				email: form.email,
 				phone: form.phone.trim(),
 				...(showAddress ? { residentialAddress: form.residentialAddress } : {}),
@@ -479,15 +482,27 @@ export function ProfilePageContent({
 					onSave={savePersonal}
 					onCancel={() => resetFields(PERSONAL_FIELDS)}
 				>
-					{editing =>
-						editing ? (
+					{editing => {
+						const nameLocked = profile.identityStatus === "verified"
+						return editing ? (
 							<div className="grid gap-4 sm:grid-cols-3">
+								{nameLocked ? (
+									<div className="text-muted-foreground sm:col-span-3 text-xs">
+										Name is locked to your verified government ID and cannot be edited.
+									</div>
+								) : null}
 								<div className="space-y-1.5">
 									<Label htmlFor="p-fn">First Name</Label>
 									<Input
 										id="p-fn"
 										value={form.firstName}
-										onChange={e => update("firstName", e.target.value)}
+										disabled={nameLocked}
+										readOnly={nameLocked}
+										onChange={e =>
+											nameLocked
+												? undefined
+												: update("firstName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+										}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -495,7 +510,13 @@ export function ProfilePageContent({
 									<Input
 										id="p-mn"
 										value={form.middleName}
-										onChange={e => update("middleName", e.target.value)}
+										disabled={nameLocked}
+										readOnly={nameLocked}
+										onChange={e =>
+											nameLocked
+												? undefined
+												: update("middleName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+										}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -503,7 +524,13 @@ export function ProfilePageContent({
 									<Input
 										id="p-ln"
 										value={form.lastName}
-										onChange={e => update("lastName", e.target.value)}
+										disabled={nameLocked}
+										readOnly={nameLocked}
+										onChange={e =>
+											nameLocked
+												? undefined
+												: update("lastName", e.target.value.replace(/[^\p{L}\s'.-]/gu, ""))
+										}
 									/>
 								</div>
 								<div className="space-y-1.5">
@@ -563,7 +590,7 @@ export function ProfilePageContent({
 								) : null}
 							</div>
 						)
-					}
+					}}
 				</EditableCard>
 			</div>
 

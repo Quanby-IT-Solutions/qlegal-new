@@ -181,12 +181,20 @@ export type DismissGovernmentIdExpiryWarning = z.infer<
 export const SnoozeGovernmentIdExpiryWarningSchema = SnoozeCommissionExpiryWarningSchema
 export type SnoozeGovernmentIdExpiryWarning = z.infer<typeof SnoozeGovernmentIdExpiryWarningSchema>
 
+const NAME_PATTERN = /^[\p{L}\s'.-]+$/u
+const OptionalNameSchema = z
+	.string()
+	.max(255)
+	.regex(NAME_PATTERN, "Only letters are allowed")
+	.optional()
+	.or(z.literal(""))
+
 export const UpdateProfileSchema = z
 	.object({
 		name: z.string().min(1).max(255).optional(),
-		firstName: z.string().max(255).optional(),
-		middleName: z.string().max(255).optional(),
-		lastName: z.string().max(255).optional(),
+		firstName: OptionalNameSchema,
+		middleName: OptionalNameSchema,
+		lastName: OptionalNameSchema,
 		phone: OptionalPhoneSchema.optional(),
 		avatarUrl: z.string().url().optional(),
 		organization: z.string().max(500).optional(),

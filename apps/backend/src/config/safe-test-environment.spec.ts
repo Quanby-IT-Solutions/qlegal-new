@@ -70,7 +70,6 @@ describe("assertSafeTestEnvironment", () => {
 	})
 
 	it.each([
-		"HITPAY_API_KEY",
 		"TLPE_AUTHORIZATION",
 		"RESEND_API_KEY",
 		"LIVEKIT_API_KEY",

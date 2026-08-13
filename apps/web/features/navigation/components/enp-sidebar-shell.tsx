@@ -102,6 +102,9 @@ const enpNavGroups = [
 
 const enpNavItemsByHref = new Map(enpNavItems.map(item => [item.href, item]))
 
+const accountMenuItemClass =
+	"hover:!bg-primary hover:!text-primary-foreground focus:!bg-primary focus:!text-primary-foreground data-highlighted:!bg-primary data-highlighted:!text-primary-foreground hover:[&_svg]:!text-primary-foreground focus:[&_svg]:!text-primary-foreground data-highlighted:[&_svg]:!text-primary-foreground dark:hover:!bg-accent dark:hover:!text-accent-foreground dark:focus:!bg-accent dark:focus:!text-accent-foreground dark:data-highlighted:!bg-accent dark:data-highlighted:!text-accent-foreground dark:hover:[&_svg]:!text-accent-foreground dark:focus:[&_svg]:!text-accent-foreground dark:data-highlighted:[&_svg]:!text-accent-foreground"
+
 /** Maps each ENP nav route to the DOM id the ENP dashboard guided tour targets. */
 const enpNavTourAnchorByHref: Record<string, string> = {
 	"/dashboard": tourAnchors.enpSidebarDashboard,
@@ -256,26 +259,38 @@ function EnpUserMenu({ user }: { user: { name: string; email: string; image?: st
 					</Badge>
 				</div>
 				<DropdownMenuSeparator />
-				<DropdownMenuItem render={<Link href="/profile" className="gap-2" />}>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/profile" className="gap-2" />}
+				>
 					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
 					My Profile
 				</DropdownMenuItem>
-				<DropdownMenuItem render={<Link href="/settings" className="gap-2" />}>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/settings" className="gap-2" />}
+				>
 					<HugeiconsIcon icon={Settings01FreeIcons} className="size-4" strokeWidth={2} />
 					Settings
 				</DropdownMenuItem>
-				<DropdownMenuItem render={<Link href="/profile?focus=kyc" className="gap-2" />}>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/profile?focus=kyc" className="gap-2" />}
+				>
 					<HugeiconsIcon icon={Shield01FreeIcons} className="size-4" strokeWidth={2} />
 					Compliance & Privacy
 				</DropdownMenuItem>
-				<DropdownMenuItem render={<Link href="/submit-ticket" className="gap-2" />}>
+				<DropdownMenuItem
+					className={accountMenuItemClass}
+					render={<Link href="/submit-ticket" className="gap-2" />}
+				>
 					<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 					Help & Support
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
 				<DropdownMenuItem
 					variant="destructive"
-					className="gap-2"
+					className={cn(accountMenuItemClass, "gap-2")}
 					onClick={() => signOut.mutate()}
 					disabled={signOut.isPending}
 				>

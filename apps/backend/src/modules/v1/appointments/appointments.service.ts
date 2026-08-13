@@ -47,6 +47,7 @@ import {
 	type NotaryDirectoryEntry,
 	type ResolvedBookingInvite,
 	type SendBookingQuote,
+	type SigningScreenShareStatus,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -59,7 +60,9 @@ import {
 	enpProfiles,
 	fileObjects,
 	livekitParticipantSessions,
+	meetingEnbSignatureRequests,
 	meetingSignatureRequests,
+	meetingSigningScreenShareAcknowledgments,
 	paymentIntents,
 	paymentRefundRequests,
 	quicksignProjects,
@@ -75,9 +78,6 @@ import {
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { isHitpayPaymentRequestCompleted } from "@/services/hitpay/hitpay-get-payment-request"
-import { hitpayDevSandboxTestEnabled } from "@/services/hitpay/hitpay.client"
-import { HitpayService } from "@/services/hitpay/hitpay.service"
 import {
 	isTlpeBrandUnavailableOnTestApi,
 	tlpeBrandUnavailableMessage,
@@ -101,6 +101,7 @@ import {
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
@@ -115,6 +116,7 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-owns-intent"
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
@@ -234,6 +236,16 @@ type MeetingNotarizationType =
 	| "copy_certification"
 	| "signature_witnessing"
 
+type GetSigningScreenShareStatusInput = V1Inputs["appointment"]["getSigningScreenShareStatus"]
+type AcknowledgeSigningScreenShareInput = V1Inputs["appointment"]["acknowledgeSigningScreenShare"]
+
+function meetingSignatureRoleForScreenShare(
+	role: GetSigningScreenShareStatusInput["signerRole"]
+): "notary" | "principal" | "witness" {
+	if (role === "enp" || role === "notary") return "notary"
+	return role
+}
+
 function resolveMeetingNotarizationType(value: string | null | undefined): MeetingNotarizationType {
 	const snake = value?.trim().toLowerCase().replace(/-/g, "_") ?? ""
 	switch (snake) {
@@ -260,7 +272,6 @@ export class AppointmentsService {
 		private readonly files: FilesService,
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
-		private readonly hitpay: HitpayService,
 		private readonly tlpe: TlpeService,
 		private readonly visaSrc: VisaSrcService,
 		private readonly paymentRefunds: PaymentRefundService,
@@ -1483,6 +1494,139 @@ export class AppointmentsService {
 			if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 			return out
 		})
+	}
+
+	async getSigningScreenShareStatus(
+		input: GetSigningScreenShareStatusInput,
+		ctx: QlegalSessionContext | null
+	): Promise<SigningScreenShareStatus> {
+		await this.assertSigningScreenShareSigner(input, ctx)
+		const appointmentId = String(input.id)
+		const targetId = String(input.targetId)
+		const [ack] = await db
+			.select({
+				acknowledgedAt: meetingSigningScreenShareAcknowledgments.acknowledgedAt,
+			})
+			.from(meetingSigningScreenShareAcknowledgments)
+			.where(
+				and(
+					eq(meetingSigningScreenShareAcknowledgments.appointmentId, appointmentId),
+					eq(meetingSigningScreenShareAcknowledgments.targetKind, input.targetKind),
+					eq(meetingSigningScreenShareAcknowledgments.targetId, targetId),
+					eq(meetingSigningScreenShareAcknowledgments.signerUserId, ctx!.userId),
+					eq(meetingSigningScreenShareAcknowledgments.signerRole, input.signerRole)
+				)
+			)
+			.limit(1)
+
+		return {
+			required: true,
+			acknowledged: Boolean(ack),
+			acknowledgedAt: ack ? dateToIsoOrEpoch(ack.acknowledgedAt) : null,
+			targetKind: input.targetKind,
+			targetId,
+			signerRole: input.signerRole,
+		}
+	}
+
+	async acknowledgeSigningScreenShare(
+		input: AcknowledgeSigningScreenShareInput,
+		ctx: QlegalSessionContext | null
+	): Promise<SigningScreenShareStatus> {
+		await this.assertSigningScreenShareSigner(input, ctx)
+
+		const now = new Date()
+		const appointmentId = String(input.id)
+		const targetId = String(input.targetId)
+		await db
+			.insert(meetingSigningScreenShareAcknowledgments)
+			.values({
+				appointmentId,
+				targetKind: input.targetKind,
+				targetId,
+				signerUserId: ctx!.userId,
+				signerRole: input.signerRole,
+				acknowledgedAt: now,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: [
+					meetingSigningScreenShareAcknowledgments.appointmentId,
+					meetingSigningScreenShareAcknowledgments.targetKind,
+					meetingSigningScreenShareAcknowledgments.targetId,
+					meetingSigningScreenShareAcknowledgments.signerUserId,
+					meetingSigningScreenShareAcknowledgments.signerRole,
+				],
+				set: {
+					acknowledgedAt: now,
+					updatedAt: now,
+				},
+			})
+
+		return {
+			required: true,
+			acknowledged: true,
+			acknowledgedAt: dateToIsoOrEpoch(now),
+			targetKind: input.targetKind,
+			targetId,
+			signerRole: input.signerRole,
+		}
+	}
+
+	private async assertSigningScreenShareSigner(
+		input: GetSigningScreenShareStatusInput,
+		ctx: QlegalSessionContext | null
+	): Promise<void> {
+		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		const appointmentId = String(input.id)
+		const targetId = String(input.targetId)
+
+		if (input.targetKind === "document") {
+			const [row] = await db
+				.select({ id: meetingSignatureRequests.id })
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, targetId),
+						eq(meetingSignatureRequests.signerUserId, ctx.userId),
+						eq(
+							meetingSignatureRequests.signerRole,
+							meetingSignatureRoleForScreenShare(input.signerRole)
+						),
+						eq(meetingSignatureRequests.status, "pending")
+					)
+				)
+				.limit(1)
+			if (!row) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Screen sharing is only required for the active signer",
+				})
+			}
+			return
+		}
+
+		const [row] = await db
+			.select({
+				id: meetingEnbSignatureRequests.id,
+				signerRole: meetingEnbSignatureRequests.signerRole,
+			})
+			.from(meetingEnbSignatureRequests)
+			.where(
+				and(
+					eq(meetingEnbSignatureRequests.appointmentId, appointmentId),
+					eq(meetingEnbSignatureRequests.id, targetId),
+					eq(meetingEnbSignatureRequests.signerUserId, ctx.userId),
+					eq(meetingEnbSignatureRequests.status, "pending")
+				)
+			)
+			.limit(1)
+		if (!row || (input.signerRole !== "enp" && input.signerRole !== row.signerRole)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Screen sharing is only required for the active signer",
+			})
+		}
 	}
 
 	async listAllMeetingRecordings(ctx: QlegalSessionContext | null): Promise<MeetingRecording[]> {
@@ -3361,7 +3505,7 @@ export class AppointmentsService {
 			checkoutUrl: paid || qrStaleFinal ? null : meta.checkoutUrl,
 			qrStale: qrStaleFinal,
 			paymentProvider,
-			sandboxTestMode: paymentProvider === "hitpay" ? hitpayDevSandboxTestEnabled() : undefined,
+			sandboxTestMode: undefined,
 			tlpeTestMode: paymentProvider === "tlpe" ? this.tlpe.isDevSimulateEnabled() : undefined,
 			selectedPaymentBrand: isCashSettlement ? "Cash" : meta.paymentBrandLabel,
 			visaSrcCheckout: paymentProvider === "visa_src" && !paid ? meta.visaSrcCheckout : null,
@@ -3447,7 +3591,7 @@ export class AppointmentsService {
 		intent: typeof paymentIntents.$inferSelect,
 		clientUserId: string,
 		enpUserId: string,
-		hitpayId?: string
+		gatewayExternalId?: string
 	): Promise<typeof paymentIntents.$inferSelect> {
 		const appointmentId = intent.appointmentId
 		if (!appointmentId) return intent
@@ -3459,12 +3603,12 @@ export class AppointmentsService {
 
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const shouldStoreExternalId =
-			Boolean(hitpayId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
+			Boolean(gatewayExternalId?.trim()) && (!intent.externalId || intent.externalId === intent.id)
 		const [updated] = await db
 			.update(paymentIntents)
 			.set({
 				...capture,
-				...(shouldStoreExternalId && hitpayId ? { externalId: hitpayId } : {}),
+				...(shouldStoreExternalId && gatewayExternalId ? { externalId: gatewayExternalId } : {}),
 			})
 			.where(eq(paymentIntents.id, intent.id))
 			.returning()
@@ -3489,49 +3633,7 @@ export class AppointmentsService {
 		if (intent.provider === "tlpe") {
 			return this.trySyncMeetingPaymentFromTlpe(intent, apt, opts)
 		}
-		if (intent.provider === "hitpay") {
-			return this.trySyncMeetingPaymentFromHitpay(intent, apt)
-		}
 		return null
-	}
-
-	private async trySyncMeetingPaymentFromHitpay(
-		intent: typeof paymentIntents.$inferSelect,
-		apt: { clientUserId: string; enpUserId: string }
-	): Promise<typeof paymentIntents.$inferSelect | null> {
-		if (!this.hitpay.isConfigured()) return null
-
-		const externalId = intent.externalId?.trim()
-		if (!externalId) return null
-
-		try {
-			const remote = await this.hitpay.getPaymentRequest(externalId)
-			if (!isHitpayPaymentRequestCompleted(remote.status)) return null
-
-			if (remote.referenceNumber && remote.referenceNumber !== intent.id) {
-				this.log.warn(
-					`HitPay sync reference mismatch for intent ${intent.id}: expected ${intent.id}, got ${remote.referenceNumber}`
-				)
-				return null
-			}
-			if (Math.floor(intent.amount) !== remote.amountPhp) {
-				this.log.warn(
-					`HitPay sync amount mismatch for intent ${intent.id}: expected ${intent.amount}, got ${remote.amountPhp}`
-				)
-				return null
-			}
-
-			return await this.markMeetingPaymentIntentSucceeded(
-				intent,
-				apt.clientUserId,
-				apt.enpUserId,
-				remote.id
-			)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.warn(`HitPay payment sync failed for intent ${intent.id}: ${msg}`)
-			return null
-		}
 	}
 
 	private async trySyncMeetingPaymentFromTlpe(
@@ -3551,6 +3653,18 @@ export class AppointmentsService {
 			force: opts?.force,
 		})
 		if (!remote?.paid) return null
+
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: apt.clientUserId,
+			source: "appointments.trySyncMeetingPaymentFromTlpe",
+		})
+		if (!owned) return null
 
 		const gatewayId = remote.transactionId?.trim()
 		if (gatewayId && gatewayId !== intent.id && gatewayId !== intent.externalId) {
@@ -3618,7 +3732,7 @@ export class AppointmentsService {
 		}
 	}
 
-	/** Cancel in-flight HitPay requests when session document fees change. */
+	/** Cancel in-flight checkout when session document fees change. */
 	private async invalidateMeetingPaymentAfterFeeChange(
 		appointmentId: string,
 		clientUserId: string,
@@ -4391,10 +4505,8 @@ export class AppointmentsService {
 				enpUserId: row.enpUserId,
 			}
 			const synced = await this.trySyncMeetingPaymentFromRemote(active, aptCtx, {
-				force:
-					active.status === "processing" ||
-					active.status === "pending" ||
-					Boolean(opts?.syncFromRemote),
+				/** Force (incl. /report) only when the client asks — usually AltPayNet return. */
+				force: Boolean(opts?.syncFromRemote),
 				transactionIdHint: opts?.tlpeTransactionId,
 			})
 			const intent = synced ?? active
@@ -4747,42 +4859,9 @@ export class AppointmentsService {
 				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 			}
 
-			const hitpayResult = await this.hitpay.createQrphPaymentRequest({
-				amountPhp: chargePhp,
-				referenceNumber: intent.id,
-				purpose: `Meeting fees · ${row.title}`,
-				email: clientUser?.email ?? undefined,
-				name: clientUser?.name ?? undefined,
+			throw new ORPCError("BAD_REQUEST", {
+				message: `Unsupported meeting payment provider: ${provider}`,
 			})
-
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					externalId: hitpayResult.id,
-					status: "processing",
-					metadata: {
-						feeBreakdown: breakdown,
-						tokenCreditAppliedPhp: walletAppliedAfterCredit,
-						tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
-						quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
-						outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
-						qrCode: hitpayResult.qrCode,
-						checkoutUrl: hitpayResult.checkoutUrl ?? hitpayResult.url,
-						hitpayStatus: hitpayResult.status,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-
-			const finalRow = updated ?? intent
-			const shaped = this.shapeMeetingPaymentStatus(
-				appointmentId,
-				breakdown,
-				finalRow,
-				paymentCtxAfterCredit
-			)
-			return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
 		} catch (e) {
 			await db
 				.update(paymentIntents)

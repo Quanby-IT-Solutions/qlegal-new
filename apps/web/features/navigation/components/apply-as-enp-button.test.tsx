@@ -87,14 +87,19 @@ describe("ApplyAsEnpButton", () => {
 		mutateAsync.mockReset()
 	})
 
-	it("redirects to Profile KYC instead of bootstrapping when unverified", async () => {
+	it("opens KYC dialog instead of bootstrapping when unverified", async () => {
 		const user = userEvent.setup()
 		render(<ApplyAsEnpButton profile={profile()} visibility="mobile" />)
 
 		await user.click(screen.getByRole("button", { name: /apply as enp/i }))
 
 		expect(mutateAsync).not.toHaveBeenCalled()
-		expect(push).toHaveBeenCalledWith("/profile?focus=kyc#profile-kyc-verification")
+		expect(push).not.toHaveBeenCalled()
+		expect(screen.getByRole("heading", { name: /identity verification required/i })).toBeTruthy()
+		expect(screen.getByRole("link", { name: /go to profile verification/i })).toHaveAttribute(
+			"href",
+			"/profile?focus=kyc#profile-kyc-verification"
+		)
 	})
 
 	it("bootstraps ENP when KYC is verified", async () => {

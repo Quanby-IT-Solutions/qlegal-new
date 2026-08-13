@@ -21,6 +21,7 @@ import { env } from "@/env"
 const NPC_SEAL_SRC = "/compliance/npc-dpo-dps-seal.png?v=2"
 const NPC_SEAL_ALT =
 	"National Privacy Commission DPO/DPS Registration Seal, valid until January 14, 2027"
+const COPYRIGHT_YEAR = 2026
 
 /** Prefer in-app policy pages; allow env overrides for external hosting. */
 const legalLinks = [
@@ -53,6 +54,7 @@ const footerGroups = [
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
 			{ title: "Contact sales", href: "/talk-to-sales" },
+			{ title: "Order form", href: "/order-form" },
 		],
 	},
 	{
@@ -398,7 +400,7 @@ export function Footer() {
 							)}
 						</div>
 						<p className="text-muted-foreground text-xs">
-							&copy; {new Date().getFullYear()} Quanby Legal. All rights reserved.
+							&copy; {COPYRIGHT_YEAR} Quanby Legal. All rights reserved.
 						</p>
 					</div>
 				</div>
