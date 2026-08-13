@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 
+import { BOUNDED_JSON_RECORD_MAX_KEYS } from "../shared/schemas.js"
 import {
 	BuiltInTemplateIdSchema,
 	LegalTemplateFieldSchema,
@@ -8,9 +9,11 @@ import {
 	LegalTemplateFormDraftSchema,
 	LegalTemplateFormSchema,
 	LegalTemplateRenderRequestSchema,
+	LegalTemplateUpsertFormDraftSchema,
 	LegalTemplateUploadAccessSchema,
 	LegalTemplateValidateUploadResponseSchema,
 	TemplateIdSchema,
+	UpsertDraftInputSchema,
 } from "./legal-templates.schema.js"
 
 const currentWebTemplateIds = [
@@ -223,5 +226,35 @@ describe("legal template placeholder schemas", () => {
 		})
 
 		expect(result.draftData).toEqual({ client_name: "Ada", agreed: true })
+	})
+
+	it("rejects render values over the bounded record key-count cap", () => {
+		expect(() =>
+			LegalTemplateRenderRequestSchema.parse({
+				formId: "550e8400-e29b-41d4-a716-446655440001",
+				format: "pdf",
+				values: Object.fromEntries(
+					Array.from({ length: BOUNDED_JSON_RECORD_MAX_KEYS + 1 }, (_, index) => [
+						`field_${index}`,
+						"value",
+					])
+				),
+			})
+		).toThrow()
+	})
+
+	it("rejects unsupported draft value types", () => {
+		expect(() =>
+			LegalTemplateUpsertFormDraftSchema.parse({
+				formId: "550e8400-e29b-41d4-a716-446655440001",
+				draftData: { signedAt: new Date() },
+			})
+		).toThrow()
+		expect(() =>
+			UpsertDraftInputSchema.parse({
+				templateId: "affidavit-of-loss",
+				data: { signedAt: new Date() },
+			})
+		).toThrow()
 	})
 })

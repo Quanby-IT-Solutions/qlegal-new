@@ -20,17 +20,17 @@ type DevLoginVariant = "admin" | "super-admin"
 
 const VARIANT_CONFIG = {
 	"admin": {
-		defaultUsername: "admin",
 		usernameId: "admin-username",
 		passwordId: "admin-password",
+		usernamePlaceholder: "admin",
 		submitLabel: "Open ENA panel",
 		buttonClassName:
 			"bg-amber-600 text-white hover:bg-amber-600/90 dark:bg-amber-500 dark:hover:bg-amber-500/90",
 	},
 	"super-admin": {
-		defaultUsername: "superadmin",
 		usernameId: "superadmin-username",
 		passwordId: "superadmin-password",
+		usernamePlaceholder: "superadmin",
 		submitLabel: "Open super admin panel",
 		buttonClassName:
 			"bg-indigo-600 text-white hover:bg-indigo-600/90 dark:bg-indigo-500 dark:hover:bg-indigo-500/90",
@@ -52,7 +52,7 @@ export function LandingDevLoginFormFields({
 }) {
 	const config = VARIANT_CONFIG[variant]
 	const defaultValues: z.infer<typeof DevLoginSchema> = {
-		username: config.defaultUsername,
+		username: "",
 		password: "",
 	}
 
@@ -101,6 +101,7 @@ export function LandingDevLoginFormFields({
 									aria-invalid={isInvalid}
 									disabled={isPending}
 									required
+									placeholder={config.usernamePlaceholder}
 									className="h-10"
 								/>
 								{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}

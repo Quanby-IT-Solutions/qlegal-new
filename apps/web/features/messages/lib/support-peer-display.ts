@@ -1,10 +1,10 @@
 import type { Conversation } from "@/features/messages/api/messages.hooks"
 
 export const ENA_SUPPORT_DISPLAY_NAME = "Electronic Notarial Admin"
-export const ENA_SUPPORT_TAG = "Supreme Court ENA"
+export const ENA_SUPPORT_TAG = "Legal / notarial issues"
 
 export const QUANBY_TECH_SUPPORT_DISPLAY_NAME = "Quanby Legal Tech Team"
-export const QUANBY_TECH_SUPPORT_TAG = "Quanby Legal tech"
+export const QUANBY_TECH_SUPPORT_TAG = "Tech issues"
 
 export function getPeerSupportTag(
 	conversation: Conversation,
@@ -13,4 +13,12 @@ export function getPeerSupportTag(
 	const idx = conversation.participantIds.findIndex(id => id !== currentUserId)
 	const i = idx >= 0 ? idx : 0
 	return conversation.participantSupportTags?.[i] ?? null
+}
+
+export function isTechSupportTag(tag: string | null | undefined): boolean {
+	return tag === QUANBY_TECH_SUPPORT_TAG
+}
+
+export function isLegalSupportTag(tag: string | null | undefined): boolean {
+	return tag === ENA_SUPPORT_TAG
 }

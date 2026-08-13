@@ -21,6 +21,7 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
+import { BoundedJsonRecordSchema } from "../shared/schemas.js"
 import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
@@ -121,6 +122,18 @@ export const AdminGrantExamRetakeResultSchema = z.object({
 	paymentIntentId: z.string(),
 })
 
+export const AdminSyncQlearnEnpProfilesResultSchema = z.object({
+	sent: z.number().int().nonnegative(),
+	updated: z.number().int().nonnegative(),
+	upserted: z.number().int().nonnegative(),
+	failed: z.array(
+		z.object({
+			id: z.string(),
+			message: z.string(),
+		})
+	),
+})
+
 export const AdminUserIdParamSchema = z.object({
 	userId: z.string().min(1),
 })
@@ -132,7 +145,7 @@ export const AdminAuditEventSchema = z.object({
 	targetTable: z.string().nullable(),
 	targetId: z.string().nullable(),
 	occurredAt: z.string(),
-	payload: z.record(z.string(), z.unknown()).nullable().optional(),
+	payload: BoundedJsonRecordSchema.nullable().optional(),
 })
 
 export const AdminMarkPaymentPaidSchema = z.object({
@@ -787,6 +800,7 @@ export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
+export type AdminSyncQlearnEnpProfilesResult = z.infer<typeof AdminSyncQlearnEnpProfilesResultSchema>
 export type AdminDoconchainParentOrg = z.infer<typeof AdminDoconchainParentOrgSchema>
 export type AdminDoconchainSubOrg = z.infer<typeof AdminDoconchainSubOrgSchema>
 export type AdminDoconchainSubOrgCreateResult = z.infer<

@@ -741,8 +741,9 @@ export class MessagesService {
 
 	async listSupportPeers(viewerUserId: string) {
 		const viewerKind = await resolveDmParticipantKind(viewerUserId)
-		// Clients may not start DMs with ENAs; ENPs (and others) still can.
-		if (viewerKind === "client") return []
+		// Clients: tech support only. ENPs (and operators): tech + ENA/admin.
+		const allowedRoles =
+			viewerKind === "client" ? (["super_admin"] as const) : (["admin", "super_admin"] as const)
 
 		const peers = await db
 			.select({
@@ -761,7 +762,7 @@ export class MessagesService {
 					isNull(users.deletedAt),
 					ne(users.id, viewerUserId),
 					ne(users.id, QUANBY_LEGAL_SYSTEM_USER_ID),
-					inArray(users.platformRole, ["admin", "super_admin"])
+					inArray(users.platformRole, [...allowedRoles])
 				)
 			)
 			.orderBy(users.name)
@@ -769,7 +770,13 @@ export class MessagesService {
 
 		if (peers.length === 0) return []
 
-		const keys = peers.map(peer => convKeyFor(viewerUserId, peer.id))
+		// Tech support first, then legal/ENA.
+		const ordered = peers.toSorted((a, b) => {
+			const rank = (role: string | null) => (role === "super_admin" ? 0 : role === "admin" ? 1 : 2)
+			return rank(a.platformRole) - rank(b.platformRole) || a.name.localeCompare(b.name)
+		})
+
+		const keys = ordered.map(peer => convKeyFor(viewerUserId, peer.id))
 		const existingConversations = await db
 			.select({ id: dmConversations.id, key: dmConversations.convKey })
 			.from(dmConversations)
@@ -777,7 +784,7 @@ export class MessagesService {
 
 		const conversationByKey = new Map(existingConversations.map(row => [row.key, row.id]))
 
-		return peers.map(peer =>
+		return ordered.map(peer =>
 			this.mapDmPeer(peer, conversationByKey.get(convKeyFor(viewerUserId, peer.id)) ?? null)
 		)
 	}
@@ -852,9 +859,9 @@ export class MessagesService {
 			),
 			bio:
 				peer.platformRole === "super_admin"
-					? "Platform and technical support from the Quanby Legal team."
+					? "Chat here for platform and technical issues (login, bugs, app access)."
 					: peer.platformRole === "admin"
-						? "Supreme Court Electronic Notarial Archive (ENA) support for notarial matters."
+						? "Chat here for notarial and legal matters with the Electronic Notarial Admin."
 						: null,
 			joinedAt: peer.createdAt.toISOString(),
 		}

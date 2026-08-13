@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
 import {
+	BOUNDED_JSON_RECORD_MAX_KEYS,
+	BOUNDED_JSON_STRING_MAX_LENGTH,
+	BoundedJsonRecordSchema,
 	compareCalendarYmd,
 	isCalendarYmd,
 	normalizePhilippineMobile,
@@ -76,5 +79,53 @@ describe("OptionalPhoneSchema", () => {
 		expect(OptionalPhoneSchema.safeParse("0917ABC4567").success).toBe(false)
 		expect(OptionalPhoneSchema.safeParse("12345").success).toBe(false)
 		expect(OptionalPhoneSchema.safeParse("+14155552671").success).toBe(false)
+	})
+})
+
+describe("BoundedJsonRecordSchema", () => {
+	it("accepts sampled form-style JSON values", () => {
+		const result = BoundedJsonRecordSchema.parse({
+			client_name: "Ada",
+			page_count: 2,
+			agreed: true,
+			notes: null,
+			witnesses: ["Ben", "Cara"],
+			address: {
+				city: "Makati",
+				province: "Metro Manila",
+			},
+		})
+
+		expect(result).toEqual({
+			client_name: "Ada",
+			page_count: 2,
+			agreed: true,
+			notes: null,
+			witnesses: ["Ben", "Cara"],
+			address: {
+				city: "Makati",
+				province: "Metro Manila",
+			},
+		})
+	})
+
+	it("rejects records over the key-count cap", () => {
+		const tooManyKeys = Object.fromEntries(
+			Array.from({ length: BOUNDED_JSON_RECORD_MAX_KEYS + 1 }, (_, index) => [
+				`field_${index}`,
+				"value",
+			])
+		)
+
+		expect(BoundedJsonRecordSchema.safeParse(tooManyKeys).success).toBe(false)
+	})
+
+	it("rejects unsupported values and oversize strings", () => {
+		expect(BoundedJsonRecordSchema.safeParse({ signedAt: new Date() }).success).toBe(false)
+		expect(
+			BoundedJsonRecordSchema.safeParse({
+				notes: "x".repeat(BOUNDED_JSON_STRING_MAX_LENGTH + 1),
+			}).success
+		).toBe(false)
 	})
 })

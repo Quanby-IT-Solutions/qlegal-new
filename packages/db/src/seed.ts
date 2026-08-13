@@ -22,7 +22,8 @@ const ADMIN_USER_ID = "seed-user-admin"
 const ADMIN_ACCOUNT_ID = "seed-account-admin-credential"
 const ADMIN_NAME = "Electronic Notary Administrator"
 const ADMIN_EMAIL = "admin@qlegal.local"
-const ADMIN_PASSWORD = "admin12345"
+/** Operator password must come from env — never commit a literal (ATH-1). */
+const ADMIN_PASSWORD = process.env.DEV_ADMIN_PASSWORD?.trim() ?? ""
 
 const PRINCIPAL_ONE_USER_ID = "seed-user-principal-one"
 const PRINCIPAL_ONE_ACCOUNT_ID = "seed-account-principal-one-credential"
@@ -62,6 +63,12 @@ async function seedDatabase() {
 	}
 
 	assertSeedDatabaseUrl(connectionString)
+
+	if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 8) {
+		throw new Error(
+			"Set DEV_ADMIN_PASSWORD (min 8 chars) before seeding operator credentials. See apps/backend/.env.example."
+		)
+	}
 
 	const pool = new Pool({ connectionString })
 	const db = drizzle({ client: pool, schema })

@@ -178,6 +178,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.syncQlearnEnpProfiles)
+	async syncQlearnEnpProfiles(@Session() session: UserSession) {
+		return implement(v1.admin.syncQlearnEnpProfiles).handler(async () => {
+			const adminId = session.user?.id
+			if (!adminId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.syncQlearnEnpProfiles(adminId)
+		})
+	}
+
 	@Implement(v1.admin.softDeleteUser)
 	async softDeleteUser(@Session() session: UserSession) {
 		return implement(v1.admin.softDeleteUser).handler(async ({ input }) => {

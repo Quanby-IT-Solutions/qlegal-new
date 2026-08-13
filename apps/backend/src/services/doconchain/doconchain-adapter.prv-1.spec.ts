@@ -1,0 +1,81 @@
+import { Logger } from "@nestjs/common"
+
+import { env } from "@/config/env.config"
+
+import { DoconchainAdapterService } from "./doconchain-adapter.service"
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		DOCONCHAIN_LOG_SENSITIVE: "false" as string | undefined,
+		NODE_ENV: "test",
+	},
+	doconchainDevMockOnFailure: () => false,
+	doconchainOrgEmailFallback: () => undefined,
+}))
+
+const mutableEnv = env as {
+	DOCONCHAIN_LOG_SENSITIVE: string | undefined
+	NODE_ENV: string
+}
+
+function logSensitiveEnabled(service = new DoconchainAdapterService()): boolean {
+	return (service as any).logSensitiveEnabled()
+}
+
+describe("DoconchainAdapterService PRV-1 sensitive logging guard", () => {
+	let warnSpy: jest.SpyInstance
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
+		mutableEnv.NODE_ENV = "test"
+		warnSpy = jest.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined)
+	})
+
+	afterEach(() => {
+		warnSpy.mockRestore()
+	})
+
+	it("refuses DOCONCHAIN_LOG_SENSITIVE=true in production and warns once", () => {
+		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "true"
+		mutableEnv.NODE_ENV = "production"
+		const service = new DoconchainAdapterService()
+
+		expect(logSensitiveEnabled(service)).toBe(false)
+		expect(logSensitiveEnabled(service)).toBe(false)
+		expect(warnSpy).toHaveBeenCalledTimes(1)
+		expect(warnSpy).toHaveBeenCalledWith(
+			"DOCONCHAIN_LOG_SENSITIVE=true is set in production; refusing to log sensitive DocOnChain values."
+		)
+	})
+
+	it("allows sensitive DocOnChain logging in development when explicitly enabled", () => {
+		mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "true"
+		mutableEnv.NODE_ENV = "development"
+
+		expect(logSensitiveEnabled()).toBe(true)
+		expect(warnSpy).not.toHaveBeenCalled()
+	})
+
+	it.each(["production", "development", "test"])(
+		"keeps sensitive DocOnChain logging disabled when the flag is unset in %s",
+		nodeEnv => {
+			mutableEnv.DOCONCHAIN_LOG_SENSITIVE = undefined
+			mutableEnv.NODE_ENV = nodeEnv
+
+			expect(logSensitiveEnabled()).toBe(false)
+			expect(warnSpy).not.toHaveBeenCalled()
+		}
+	)
+
+	it.each(["production", "development", "test"])(
+		"keeps sensitive DocOnChain logging disabled when the flag is false in %s",
+		nodeEnv => {
+			mutableEnv.DOCONCHAIN_LOG_SENSITIVE = "false"
+			mutableEnv.NODE_ENV = nodeEnv
+
+			expect(logSensitiveEnabled()).toBe(false)
+			expect(warnSpy).not.toHaveBeenCalled()
+		}
+	)
+})

@@ -83,13 +83,13 @@ export const RegistryActSchema = z.object({
 })
 
 export const SessionDraftInputSchema = z.object({
-	documentTitle: z.string().min(1),
-	notarizationType: z.string().min(1),
-	parties: z.string().min(1),
-	pageNo: z.string().min(1),
-	bookNo: z.string().min(1),
-	fee: z.string().min(1),
-	description: z.string().optional(),
+	documentTitle: z.string().min(1).max(255),
+	notarizationType: z.string().min(1).max(120),
+	parties: z.string().min(1).max(2000),
+	pageNo: z.string().min(1).max(32),
+	bookNo: z.string().min(1).max(32),
+	fee: z.string().min(1).max(32),
+	description: z.string().max(2000).optional(),
 })
 
 export const FinalizeSessionDraftInputSchema = z.object({
@@ -100,8 +100,8 @@ export const FinalizeSessionDraftInputSchema = z.object({
 
 export const CreateRegistryActSchema = z.object({
 	actType: ActTypeEnum,
-	title: z.string().min(1),
-	parties: z.array(z.object({ name: z.string(), role: z.string() })),
+	title: z.string().min(1).max(255),
+	parties: z.array(z.object({ name: z.string().max(255), role: z.string().max(120) })),
 	executedAt: z.string(),
 	documentUrl: z.string().url().optional(),
 })

@@ -249,20 +249,20 @@ export const MeetingNotarizationTypeSchema = z.enum([
 
 export const UploadMeetingDocumentInputSchema = z.object({
 	meetingId: z.string().min(1),
-	name: z.string().min(1, "Document name is required"),
+	name: z.string().min(1, "Document name is required").max(255),
 	file: z.string().min(1), // base64
-	mimeType: z.string().min(1),
+	mimeType: z.string().min(1).max(120),
 	size: z.number().int().positive(),
-	description: z.string().optional(),
+	description: z.string().max(2000).optional(),
 	notarizationType: MeetingNotarizationTypeSchema,
 	fees: z.number().positive(),
 })
 
 export const ImportVaultFolderFileSchema = z.object({
-	name: z.string().min(1),
+	name: z.string().min(1).max(255),
 	path: z.string().min(1),
 	file: z.string().min(1), // base64
-	mimeType: z.string().min(1),
+	mimeType: z.string().min(1).max(120),
 	size: z.number().int().positive(),
 })
 
@@ -270,7 +270,7 @@ export const ImportVaultFolderToMeetingInputSchema = z.object({
 	meetingId: z.string().min(1),
 	folderId: z.string().min(1),
 	notarizationType: MeetingNotarizationTypeSchema,
-	description: z.string().optional(),
+	description: z.string().max(2000).optional(),
 	fees: z.number().positive(),
 	files: z.array(ImportVaultFolderFileSchema).max(200),
 })
