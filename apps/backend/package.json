@@ -7,7 +7,6 @@
 	"license": "UNLICENSED",
 	"scripts": {
 		"build": "nest build",
-		"predev": "pnpm -F @repo/db build && pnpm -F @repo/auth build && pnpm -F @repo/contracts build",
 		"dev": "nest start --watch",
 		"format": "prettier --write \"src/**/*.ts\"",
 		"start": "node dist/main.js",
