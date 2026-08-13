@@ -8,6 +8,8 @@ import reactHooks from "eslint-plugin-react-hooks"
 import { defineConfig } from "eslint/config"
 import tseslint from "typescript-eslint"
 
+import { restrictedSqlRawRule } from "./security-rules.mjs"
+
 /**
  * ESLint config preset for Next.js applications
  * Includes: base TypeScript rules, React, Next.js, TanStack Query, and Prettier integration
@@ -44,6 +46,7 @@ export const appConfig = defineConfig(
 			"no-implied-eval": "error",
 			"no-new-func": "error",
 			"no-script-url": "error",
+			...restrictedSqlRawRule,
 
 			// TypeScript-specific rules
 			"@typescript-eslint/array-type": "off",
