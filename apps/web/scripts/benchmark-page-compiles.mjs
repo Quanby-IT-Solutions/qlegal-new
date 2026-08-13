@@ -3,16 +3,10 @@ import path from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 
 const port = Number(process.env.BENCH_PORT ?? 3011)
+const bundler = process.env.BENCH_BUNDLER === "turbopack" ? "turbopack" : "webpack"
 const repoRoot = path.resolve(import.meta.dirname, "../../..")
 const baseUrl = `http://127.0.0.1:${port}`
-const routes = [
-	"/",
-	"/login",
-	"/register",
-	"/dashboard",
-	"/admin",
-	"/appointments/x/meeting",
-]
+const routes = ["/", "/login", "/register", "/dashboard", "/admin", "/appointments/x/meeting"]
 
 const logs = []
 
@@ -23,9 +17,10 @@ function appendLogs(chunk, output) {
 }
 
 function startServer() {
+	const bundlerFlag = bundler === "turbopack" ? "--turbopack" : "--webpack"
 	const child = spawn(
 		"pnpm",
-		["--filter", "@repo/web", "exec", "next", "dev", "--turbopack", "-p", String(port)],
+		["--filter", "@repo/web", "exec", "next", "dev", bundlerFlag, "-p", String(port)],
 		{
 			cwd: repoRoot,
 			env: process.env,
@@ -33,8 +28,8 @@ function startServer() {
 		}
 	)
 
-	child.stdout.on("data", (chunk) => appendLogs(chunk, process.stdout))
-	child.stderr.on("data", (chunk) => appendLogs(chunk, process.stderr))
+	child.stdout.on("data", chunk => appendLogs(chunk, process.stdout))
+	child.stderr.on("data", chunk => appendLogs(chunk, process.stderr))
 
 	return child
 }
@@ -104,7 +99,7 @@ function findCompileSeconds(route) {
 	const methods = [`GET ${route} `, `HEAD ${route} `]
 
 	for (const line of logs.slice().reverse()) {
-		if (!methods.some((method) => line.includes(method))) continue
+		if (!methods.some(method => line.includes(method))) continue
 
 		return compileSecondsFromLogLine(line)
 	}
@@ -138,6 +133,7 @@ try {
 	}
 
 	console.log("\nPAGE_COMPILE_BENCHMARK")
+	console.log(JSON.stringify({ bundler }))
 	for (const result of results) {
 		console.log(JSON.stringify(result))
 	}
