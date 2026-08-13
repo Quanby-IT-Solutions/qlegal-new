@@ -24,15 +24,14 @@ import {
 	type DmPeer,
 } from "@/features/messages/api/messages.hooks"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
+import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 
 function PeerRow({
 	peer,
-	badge,
 	disabled,
 	onPick,
 }: {
 	peer: DmPeer
-	badge?: string
 	disabled: boolean
 	onPick: (peer: DmPeer) => void
 }) {
@@ -49,11 +48,7 @@ function PeerRow({
 			<div className="min-w-0 flex-1">
 				<div className="flex items-center gap-1">
 					<p className="truncate text-sm font-medium">{peer.name}</p>
-					{badge ? (
-						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
-							{badge}
-						</Badge>
-					) : null}
+					<SupportPeerTag tag={peer.supportTag} />
 					{peer.isVerified ? (
 						<Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
 							Verified
@@ -115,7 +110,8 @@ export function MessagesNewChatDialog() {
 				<DialogHeader>
 					<DialogTitle>Start a new conversation</DialogTitle>
 					<DialogDescription>
-						Message the ENA or search for someone by name or email.
+						Message the Quanby Legal Tech Team for platform issues, or the Electronic Notarial
+						Admin for notarial matters. You can also search for someone by name or email.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="relative">
@@ -138,20 +134,19 @@ export function MessagesNewChatDialog() {
 								<p className="text-muted-foreground px-1 py-2 text-xs">Loading contacts…</p>
 							) : (
 								<p className="text-muted-foreground px-1 py-2 text-xs">
-									No ENA contacts available. Search by name or email (at least 2 characters).
+									No support contacts available. Search by name or email (at least 2 characters).
 								</p>
 							)
 						) : (
 							<div className="space-y-2">
 								<p className="text-muted-foreground px-1 text-[11px] font-medium tracking-wide uppercase">
-									ENA / Admin
+									Support contacts
 								</p>
 								<ul className="space-y-1">
 									{enaPeers.map(peer => (
 										<li key={peer.id}>
 											<PeerRow
 												peer={peer}
-												badge="ENA"
 												disabled={isOpeningConversation}
 												onPick={peer => void handlePick(peer)}
 											/>

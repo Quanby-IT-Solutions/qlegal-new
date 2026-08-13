@@ -150,4 +150,6 @@ export function getPeerVerified(conversation: Conversation, currentUserId: strin
 	return conversation.participantVerified[i] ?? false
 }
 
+export { getPeerSupportTag } from "@/features/messages/lib/support-peer-display"
+
 export type { Conversation, DmPeer, DmPeerProfile, Message, MessageListResponse }

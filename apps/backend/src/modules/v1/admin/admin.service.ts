@@ -1518,6 +1518,18 @@ export class AdminService {
 			.limit(1)
 
 		if (existing && !existing.revokedAt) {
+			const qlegalSubOrgId = await this.ensureQlegalFirmSubOrgForDoconchainInvite(
+				name,
+				actorUserId,
+				existing.qlegalSubOrgId
+			)
+			if (qlegalSubOrgId !== existing.qlegalSubOrgId) {
+				const now = new Date()
+				await db
+					.update(doconchainSubOrgInvites)
+					.set({ qlegalSubOrgId, updatedAt: now })
+					.where(eq(doconchainSubOrgInvites.id, existing.id))
+			}
 			return {
 				subOrganizationUuid: existing.subOrganizationUuid,
 				doconchainOrganizationId: existing.doconchainOrganizationId,
@@ -1528,6 +1540,11 @@ export class AdminService {
 			}
 		}
 
+		const qlegalSubOrgId = await this.ensureQlegalFirmSubOrgForDoconchainInvite(
+			name,
+			actorUserId,
+			null
+		)
 		const token = randomBytes(24).toString("base64url")
 		const now = new Date()
 
@@ -1536,6 +1553,7 @@ export class AdminService {
 				.update(doconchainSubOrgInvites)
 				.set({
 					doconchainOrganizationId: orgId,
+					qlegalSubOrgId,
 					name,
 					token,
 					createdByUserId: actorUserId,
@@ -1567,6 +1585,7 @@ export class AdminService {
 			.values({
 				subOrganizationUuid: uuid,
 				doconchainOrganizationId: orgId,
+				qlegalSubOrgId,
 				name,
 				token,
 				createdByUserId: actorUserId,
@@ -1590,6 +1609,35 @@ export class AdminService {
 			inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
 			createdAt: row.createdAt.toISOString(),
 		}
+	}
+
+	private async ensureQlegalFirmSubOrgForDoconchainInvite(
+		name: string,
+		actorUserId: string,
+		existingQlegalSubOrgId: string | null
+	): Promise<string> {
+		if (existingQlegalSubOrgId) {
+			const [existing] = await db
+				.select()
+				.from(subOrgs)
+				.where(eq(subOrgs.id, existingQlegalSubOrgId))
+				.limit(1)
+			if (existing && !existing.deletedAt) return existing.id
+		}
+
+		const now = new Date()
+		const [row] = await db
+			.insert(subOrgs)
+			.values({
+				ownerId: actorUserId,
+				name: name.trim(),
+				kind: "firm",
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!row) throw new Error("Failed to create Quanby firm sub-organization for invite")
+		return row.id
 	}
 
 	async deleteDoconchainSubOrg(subOrganizationUuid: string, actorUserId: string) {

@@ -16,6 +16,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
+import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import {
 	assertCommissionExpiryOnOrAfterRollDate,
@@ -219,7 +220,8 @@ export class AuthProfileService {
 
 	constructor(
 		private readonly dc: DoconchainAdapterService,
-		private readonly tokens: TokensService
+		private readonly tokens: TokensService,
+		private readonly doconchainInvites: DoconchainInviteService
 	) {}
 
 	private async ensureMiddleNameColumns(): Promise<void> {
@@ -335,23 +337,30 @@ export class AuthProfileService {
 			.limit(1)
 		const identitySeed = enpIdentitySeedFromClient(clientBeforeEnp ?? null, now)
 		const chargeSeededKyc = clientBeforeEnp?.identityStatus === "verified"
+		const firmClaim = await this.doconchainInvites.findPendingFirmClaimForEmail(userRow.email)
 
 		await db.transaction(async tx => {
-			const [sub] = await tx
-				.insert(subOrgs)
-				.values({
-					ownerId: userId,
-					name: `${firstName} ${lastName}`.trim() || "ENP workspace",
-					kind: "personal",
-					createdAt: now,
-					updatedAt: now,
-				})
-				.returning()
-			if (!sub) throw new NotFoundException("Failed to create sub-organization for ENP")
+			let subOrgId: string
+			if (firmClaim) {
+				subOrgId = firmClaim.qlegalSubOrgId
+			} else {
+				const [sub] = await tx
+					.insert(subOrgs)
+					.values({
+						ownerId: userId,
+						name: `${firstName} ${lastName}`.trim() || "ENP workspace",
+						kind: "personal",
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
+				if (!sub) throw new NotFoundException("Failed to create sub-organization for ENP")
+				subOrgId = sub.id
+			}
 
 			await tx.insert(enpProfiles).values({
 				userId,
-				subOrgId: sub.id,
+				subOrgId,
 				firstName,
 				middleName,
 				lastName,
@@ -360,6 +369,10 @@ export class AuthProfileService {
 				updatedAt: now,
 			})
 		})
+
+		if (firmClaim) {
+			await this.doconchainInvites.markClaimClaimed(firmClaim.claimId, userId)
+		}
 
 		if (chargeSeededKyc) {
 			await this.tokens.chargeEnpBootstrapKycToken({
@@ -436,6 +449,8 @@ export class AuthProfileService {
 		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		await this.doconchainInvites.claimPendingInvitesForUser(userId, userRow.email)
 
 		// Google OAuth users should be treated as verified.
 		let emailVerified = Boolean(userRow.emailVerified)
