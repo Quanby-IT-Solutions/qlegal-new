@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { BoundedJsonRecordSchema } from "../shared/schemas.js"
+
 export const TemplateIdSchema = z.enum([
 	"affidavit-of-loss",
 	"affidavit-of-discrepancy",
@@ -56,6 +58,11 @@ export const LegalTemplateExportFormatSchema = z.enum(["docx", "pdf"])
 
 export type LegalTemplateExportFormat = z.infer<typeof LegalTemplateExportFormatSchema>
 
+export const LEGAL_TEMPLATE_TITLE_MAX_LENGTH = 160
+export const LEGAL_TEMPLATE_DESCRIPTION_MAX_LENGTH = 2000
+export const LEGAL_TEMPLATE_FILE_NAME_MAX_LENGTH = 255
+export const LEGAL_TEMPLATE_CONTENT_TYPE_MAX_LENGTH = 120
+
 export const LegalTemplateFormatSchema = z.enum(["docx", "pdf", "unknown"])
 
 export type LegalTemplateFormat = z.infer<typeof LegalTemplateFormatSchema>
@@ -85,11 +92,11 @@ export const LegalTemplateFormSchema = z.object({
 	id: z.string().min(1),
 	templateId: BuiltInTemplateIdSchema.optional(),
 	source: LegalTemplateFormSourceSchema,
-	title: z.string().min(1),
-	description: z.string().nullable().optional(),
+	title: z.string().min(1).max(LEGAL_TEMPLATE_TITLE_MAX_LENGTH),
+	description: z.string().max(LEGAL_TEMPLATE_DESCRIPTION_MAX_LENGTH).nullable().optional(),
 	fileObjectId: z.string().min(1).optional(),
-	fileName: z.string().min(1),
-	contentType: z.string().min(1),
+	fileName: z.string().min(1).max(LEGAL_TEMPLATE_FILE_NAME_MAX_LENGTH),
+	contentType: z.string().min(1).max(LEGAL_TEMPLATE_CONTENT_TYPE_MAX_LENGTH),
 	sizeBytes: z.number().int().nonnegative(),
 	upload: LegalTemplateFormUploadSchema.optional(),
 	uploadedByUserId: z.string().nullable(),
@@ -107,11 +114,11 @@ export const ListLegalTemplateFormsInputSchema = z.object({
 export type ListLegalTemplateFormsInput = z.infer<typeof ListLegalTemplateFormsInputSchema>
 
 export const CreateCustomLegalTemplateFormInputSchema = z.object({
-	title: z.string().min(1),
-	description: z.string().nullable().optional(),
+	title: z.string().min(1).max(LEGAL_TEMPLATE_TITLE_MAX_LENGTH),
+	description: z.string().max(LEGAL_TEMPLATE_DESCRIPTION_MAX_LENGTH).nullable().optional(),
 	fileObjectId: z.string().min(1),
-	fileName: z.string().min(1),
-	contentType: z.string().min(1),
+	fileName: z.string().min(1).max(LEGAL_TEMPLATE_FILE_NAME_MAX_LENGTH),
+	contentType: z.string().min(1).max(LEGAL_TEMPLATE_CONTENT_TYPE_MAX_LENGTH),
 	sizeBytes: z.number().int().nonnegative(),
 })
 
@@ -121,11 +128,11 @@ export type CreateCustomLegalTemplateFormInput = z.infer<
 
 export const RegisterLegalTemplateUploadInputSchema = z.object({
 	templateId: BuiltInTemplateIdSchema,
-	title: z.string().min(1).optional(),
-	description: z.string().nullable().optional(),
+	title: z.string().min(1).max(LEGAL_TEMPLATE_TITLE_MAX_LENGTH).optional(),
+	description: z.string().max(LEGAL_TEMPLATE_DESCRIPTION_MAX_LENGTH).nullable().optional(),
 	fileObjectId: z.string().min(1),
-	fileName: z.string().min(1),
-	contentType: z.string().min(1),
+	fileName: z.string().min(1).max(LEGAL_TEMPLATE_FILE_NAME_MAX_LENGTH),
+	contentType: z.string().min(1).max(LEGAL_TEMPLATE_CONTENT_TYPE_MAX_LENGTH),
 	sizeBytes: z.number().int().nonnegative(),
 	activateAfterValidation: z.boolean().optional(),
 })
@@ -213,7 +220,7 @@ export type LegalTemplateDraftByFormId = z.infer<typeof LegalTemplateDraftByForm
 
 export const LegalTemplateFormDraftSchema = z.object({
 	formId: z.uuid(),
-	draftData: z.record(z.string(), z.unknown()),
+	draftData: BoundedJsonRecordSchema,
 	updatedAt: DateLikeSchema.nullable(),
 })
 
@@ -228,7 +235,7 @@ export type LegalTemplateFormPreview = z.infer<typeof LegalTemplateFormPreviewSc
 
 export const LegalTemplateUpsertFormDraftSchema = z.object({
 	formId: z.uuid(),
-	draftData: z.record(z.string(), z.unknown()),
+	draftData: BoundedJsonRecordSchema,
 })
 
 export type LegalTemplateUpsertFormDraft = z.infer<typeof LegalTemplateUpsertFormDraftSchema>
@@ -236,7 +243,7 @@ export type LegalTemplateUpsertFormDraft = z.infer<typeof LegalTemplateUpsertFor
 export const LegalTemplateRenderRequestSchema = z.object({
 	formId: z.uuid(),
 	format: LegalTemplateExportFormatSchema,
-	values: z.record(z.string(), z.unknown()),
+	values: BoundedJsonRecordSchema,
 })
 
 export type LegalTemplateRenderRequest = z.infer<typeof LegalTemplateRenderRequestSchema>
@@ -276,7 +283,7 @@ export const LegalTemplateDraftSchema = z.object({
 	id: z.string(),
 	userId: z.string(),
 	templateId: TemplateIdSchema,
-	data: z.record(z.string(), z.unknown()),
+	data: BoundedJsonRecordSchema,
 	updatedAt: z.string().datetime(),
 	createdAt: z.string().datetime(),
 })
@@ -289,5 +296,5 @@ export const GetDraftInputSchema = z.object({
 
 export const UpsertDraftInputSchema = z.object({
 	templateId: TemplateIdSchema,
-	data: z.record(z.string(), z.unknown()),
+	data: BoundedJsonRecordSchema,
 })

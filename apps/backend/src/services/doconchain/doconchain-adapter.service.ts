@@ -133,6 +133,7 @@ const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
 @Injectable()
 export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
+	private sensitiveLoggingProductionWarningEmitted = false
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
@@ -144,9 +145,20 @@ export class DoconchainAdapterService {
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
+	private sensitiveLoggingWarned = false
 
 	private logSensitiveEnabled(): boolean {
-		return env.DOCONCHAIN_LOG_SENSITIVE === "true"
+		if (env.DOCONCHAIN_LOG_SENSITIVE !== "true") return false
+		if (env.NODE_ENV === "production") {
+			if (!this.sensitiveLoggingWarned) {
+				this.sensitiveLoggingWarned = true
+				this.log.warn(
+					"DOCONCHAIN_LOG_SENSITIVE=true is set in production; refusing to log sensitive DocOnChain values."
+				)
+			}
+			return false
+		}
+		return true
 	}
 
 	private logDcVerbose(message: string): void {
@@ -169,7 +181,7 @@ export class DoconchainAdapterService {
 
 	private formatBearerForLogs(token: string): string {
 		const t = token.trim()
-		if (this.logSensitiveEnabled()) return t
+		if (this.isSensitiveLoggingEnabled()) return t
 		if (t.length <= 18) return `${t.slice(0, 4)}…`
 		return `${t.slice(0, 10)}…${t.slice(-8)}`
 	}
@@ -315,7 +327,7 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 
-				if (this.logSensitiveEnabled()) {
+				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)

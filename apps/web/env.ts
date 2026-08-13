@@ -97,7 +97,9 @@ export const env = createEnv({
 	},
 
 	/**
-	 * Skip validation during CI or linting to prevent errors in non-build contexts
+	 * Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
+	 * `CI` alone must never bypass validation (CFG-1).
 	 */
-	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
+	skipValidation:
+		process.env.npm_lifecycle_event === "build" || process.env.npm_lifecycle_event === "lint",
 })

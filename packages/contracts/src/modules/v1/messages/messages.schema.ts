@@ -13,7 +13,7 @@ export const ConversationSchema = z.object({
 	id: z.string(),
 	participantIds: z.array(z.string()),
 	participantNames: z.array(z.string()),
-	/** Role tag for support contacts (ENA / Quanby Legal tech), aligned with participantIds. */
+	/** Issue-type labels for support contacts (Tech issues / Legal / notarial), aligned with participantIds. */
 	participantSupportTags: z.array(z.string().nullable()).optional(),
 	participantVerified: z.array(z.boolean()),
 	lastMessagePreview: z.string().nullable(),
@@ -97,7 +97,7 @@ export const DmPeerSchema = z.object({
 	email: z.string().email(),
 	isVerified: z.boolean(),
 	existingConversationId: z.string().nullable(),
-	/** e.g. Supreme Court ENA or Quanby Legal tech */
+	/** e.g. Tech issues or Legal / notarial issues */
 	supportTag: z.string().nullable().optional(),
 })
 
@@ -111,7 +111,7 @@ export const DmPeerProfileSchema = z.object({
 	email: z.string().email(),
 	image: z.string().nullable(),
 	role: z.enum(["ENP", "Client", "Admin", "User", "System"]),
-	/** e.g. Supreme Court ENA or Quanby Legal tech */
+	/** e.g. Tech issues or Legal / notarial issues */
 	supportTag: z.string().nullable().optional(),
 	isVerified: z.boolean(),
 	bio: z.string().nullable(),

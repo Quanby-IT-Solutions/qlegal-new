@@ -1,8 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
-import { eq } from "drizzle-orm"
+import { hashPassword } from "better-auth/crypto"
+import { and, eq } from "drizzle-orm"
 
 import { AUTH_BASE_PATH } from "@repo/auth"
-import { users } from "@repo/db/schema"
+import { accounts, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
@@ -22,10 +23,10 @@ type OperatorAccount = {
 }
 
 function resolveOperatorAccounts(): OperatorAccount[] {
-	const accounts: OperatorAccount[] = []
+	const operatorAccounts: OperatorAccount[] = []
 
 	if (env.DEV_ADMIN_PASSWORD) {
-		accounts.push({
+		operatorAccounts.push({
 			email: DEV_ADMIN_EMAIL,
 			password: env.DEV_ADMIN_PASSWORD,
 			name: DEV_ADMIN_NAME,
@@ -34,7 +35,7 @@ function resolveOperatorAccounts(): OperatorAccount[] {
 	}
 
 	if (env.DEV_SUPER_ADMIN_PASSWORD) {
-		accounts.push({
+		operatorAccounts.push({
 			email: DEV_SUPER_ADMIN_EMAIL,
 			password: env.DEV_SUPER_ADMIN_PASSWORD,
 			name: DEV_SUPER_ADMIN_NAME,
@@ -42,7 +43,7 @@ function resolveOperatorAccounts(): OperatorAccount[] {
 		})
 	}
 
-	return accounts
+	return operatorAccounts
 }
 
 /**
@@ -61,8 +62,8 @@ export class DevAdminBootstrapService implements OnModuleInit {
 			return
 		}
 
-		const accounts = resolveOperatorAccounts()
-		if (accounts.length === 0) {
+		const operatorAccounts = resolveOperatorAccounts()
+		if (operatorAccounts.length === 0) {
 			this.logger.warn(
 				"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD and/or DEV_SUPER_ADMIN_PASSWORD"
 			)
@@ -72,7 +73,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
 		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
 
-		for (const account of accounts) {
+		for (const account of operatorAccounts) {
 			try {
 				const [existing] = await db
 					.select({ id: users.id })
@@ -101,11 +102,24 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					} else {
 						this.logger.log(`Operator account ready (${account.email})`)
 					}
+				} else {
+					// Keep local password in sync with env (no committed literals).
+					const passwordHash = await hashPassword(account.password)
+					await db
+						.update(accounts)
+						.set({ password: passwordHash, updatedAt: new Date() })
+						.where(
+							and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential"))
+						)
 				}
 
 				await db
 					.update(users)
-					.set({ platformRole: account.platformRole, updatedAt: new Date() })
+					.set({
+						platformRole: account.platformRole,
+						emailMfaEnabled: false,
+						updatedAt: new Date(),
+					})
 					.where(eq(users.email, account.email))
 			} catch (error: unknown) {
 				this.logger.warn(

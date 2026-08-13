@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.js"
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
+import { BoundedJsonRecordSchema } from "../shared/schemas.js"
 
 /** ₱30 = 1 token. Purchase amount must be a multiple of this value. */
 export const TOKEN_PHP_PER_TOKEN = 30 as const
@@ -38,7 +39,7 @@ export const TokenLedgerEntrySchema = z.object({
 	paymentIntentId: z.string().nullable(),
 	appointmentId: z.string().nullable().optional(),
 	hypervergeTransactionId: z.string().nullable().optional(),
-	metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+	metadata: BoundedJsonRecordSchema.nullable().optional(),
 	createdAt: z.string(),
 })
 

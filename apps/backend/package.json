@@ -132,6 +132,7 @@
 			"^@repo/db/(.*)$": "<rootDir>/../../../packages/db/src/$1",
 			"^@repo/contracts$": "<rootDir>/../../../packages/contracts/src/index.ts",
 			"^@repo/auth/mfa-requirement$": "<rootDir>/../../../packages/auth/src/mfa-requirement.ts",
+			"^@repo/auth/auth-secret$": "<rootDir>/../../../packages/auth/src/auth-secret.ts",
 			"^(\\.{1,2}/.*)\\.js$": "$1",
 			"^@/(.*)$": "<rootDir>/$1"
 		}
