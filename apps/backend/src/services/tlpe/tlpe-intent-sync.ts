@@ -20,7 +20,12 @@ export interface TlpeIntentSyncInput {
 }
 
 export type TlpeIntentSyncResult =
-	| { paid: true; transactionId: string }
+	| {
+			paid: true
+			transactionId: string
+			merchantReferenceId: string | null
+			amountPhp: number | null
+	  }
 	| { paid: false; terminal: true; statusCode: string; statusMessage: string }
 
 const inflightSyncByIntent = new Map<string, Promise<TlpeIntentSyncResult | null>>()
@@ -122,7 +127,12 @@ async function runTlpeIntentSync(input: TlpeIntentSyncInput): Promise<TlpeIntent
 				return null
 			}
 			tlpeSyncThrottle.clear(input.intentId)
-			return { paid: true, transactionId: remote.transactionId }
+			return {
+				paid: true,
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			}
 		} catch (e) {
 			tlpeSyncThrottle.recordAttempt(input.intentId, e)
 			const msg = e instanceof Error ? e.message : String(e)

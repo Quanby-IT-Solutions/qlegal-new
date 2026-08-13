@@ -115,6 +115,7 @@ describe("SessionsService content filtering", () => {
 			contentFilter,
 			{ finalizeRoomUsage: jest.fn() } as never,
 			{} as never,
+			{} as never,
 			{} as never
 		)
 		;(service as unknown as { assertSessionChatAccess: jest.Mock }).assertSessionChatAccess = jest

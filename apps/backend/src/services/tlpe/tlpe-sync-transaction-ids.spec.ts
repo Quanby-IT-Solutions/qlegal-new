@@ -94,7 +94,7 @@ describe("resolveTlpeSyncTransactionIds", () => {
 		).toEqual(["260709024859EER3846"])
 	})
 
-	it("prefers explicit transaction id hint", () => {
+	it("uses hint only when no stored gateway id exists", () => {
 		expect(
 			resolveTlpeSyncTransactionIds({
 				externalId: null,
@@ -102,5 +102,25 @@ describe("resolveTlpeSyncTransactionIds", () => {
 				transactionIdHint: "260709024859EER3846",
 			})
 		).toEqual(["260709024859EER3846"])
+	})
+
+	it("ignores hint that differs from stored gateway id (PMT-1)", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: "260618025336MPV1496",
+				intentId: "intent-1",
+				transactionIdHint: "DIFFERENT-TRX",
+			})
+		).toEqual(["260618025336MPV1496"])
+	})
+
+	it("keeps stored id when hint confirms the same gateway id", () => {
+		expect(
+			resolveTlpeSyncTransactionIds({
+				externalId: "260618025336MPV1496",
+				intentId: "intent-1",
+				transactionIdHint: "260618025336MPV1496",
+			})
+		).toEqual(["260618025336MPV1496"])
 	})
 })

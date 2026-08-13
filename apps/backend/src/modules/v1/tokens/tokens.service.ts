@@ -45,11 +45,16 @@ import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import {
+	atomicCreditTokenWalletAgainstDebt,
+	atomicDebitTokenWallet,
+	atomicApplySessionTokenDebit,
+} from "@/modules/v1/payments/lib/atomic-balance"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import {
 	applySessionTokenDebit,
-	applyTokenCreditAgainstDebt,
 	buildSessionTokenDebits,
 	expectedMeetingTimeBlocks,
 	meetingEndsAtForTimeBlocks,
@@ -506,21 +511,11 @@ export class TokensService {
 
 				await this.ensureWalletTx(tx, intent.userId)
 				const now = new Date()
-				const before = await this.loadWalletStateTx(tx, intent.userId)
-				const applied = applyTokenCreditAgainstDebt({
-					availableTokens: before.availableTokens,
-					tokenDebt: before.tokenDebt,
+				const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+					userId: intent.userId,
 					creditTokens: tokensToCredit,
+					now,
 				})
-
-				await tx
-					.update(clientTokenWallets)
-					.set({
-						availableTokens: applied.availableTokens,
-						tokenDebt: applied.tokenDebt,
-						updatedAt: now,
-					})
-					.where(eq(clientTokenWallets.userId, intent.userId))
 
 				try {
 					await tx.insert(clientTokenLedger).values({
@@ -649,11 +644,17 @@ export class TokensService {
 				}
 
 				const now = new Date()
-				const availableTokens = before.availableTokens - 1
-				await tx
-					.update(clientTokenWallets)
-					.set({ availableTokens, updatedAt: now })
-					.where(eq(clientTokenWallets.userId, input.userId))
+				const debited = await atomicDebitTokenWallet(tx, {
+					userId: input.userId,
+					tokens: 1,
+					now,
+				})
+				if (!debited) {
+					throw new ORPCError("FORBIDDEN", {
+						message: "Buy at least 1 token (₱30) to complete identity verification.",
+					})
+				}
+				const availableTokens = debited.availableTokens
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
@@ -668,7 +669,7 @@ export class TokensService {
 				return {
 					charged: true,
 					availableTokens,
-					tokenDebt: before.tokenDebt,
+					tokenDebt: debited.tokenDebt,
 				}
 			})
 
@@ -912,21 +913,17 @@ export class TokensService {
 					if (dup) continue
 
 					await this.ensureWalletTx(tx, debit.userId)
-					const before = await this.loadWalletStateTx(tx, debit.userId)
-					const applied = applySessionTokenDebit({
-						availableTokens: before.availableTokens,
-						tokenDebt: before.tokenDebt,
+					const applied = await atomicApplySessionTokenDebit(tx, {
+						userId: debit.userId,
 						chargeTokens: debit.amountTokens,
+						now,
+						apply: before =>
+							applySessionTokenDebit({
+								availableTokens: before.availableTokens,
+								tokenDebt: before.tokenDebt,
+								chargeTokens: debit.amountTokens,
+							}),
 					})
-
-					await tx
-						.update(clientTokenWallets)
-						.set({
-							availableTokens: applied.availableTokens,
-							tokenDebt: applied.tokenDebt,
-							updatedAt: now,
-						})
-						.where(eq(clientTokenWallets.userId, debit.userId))
 
 					await tx.insert(clientTokenLedger).values({
 						userId: debit.userId,
@@ -1270,21 +1267,11 @@ export class TokensService {
 
 			const now = new Date()
 			await this.ensureWalletTx(tx, input.userId)
-			const before = await this.loadWalletStateTx(tx, input.userId)
-			const applied = applyTokenCreditAgainstDebt({
-				availableTokens: before.availableTokens,
-				tokenDebt: before.tokenDebt,
+			const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+				userId: input.userId,
 				creditTokens,
+				now,
 			})
-
-			await tx
-				.update(clientTokenWallets)
-				.set({
-					availableTokens: applied.availableTokens,
-					tokenDebt: applied.tokenDebt,
-					updatedAt: now,
-				})
-				.where(eq(clientTokenWallets.userId, input.userId))
 
 			const existingMeta =
 				input.intent.metadata && typeof input.intent.metadata === "object"
@@ -1488,21 +1475,12 @@ export class TokensService {
 				}
 
 				await this.ensureWalletTx(tx, input.userId)
-				const before = await this.loadWalletStateTx(tx, input.userId)
-				const applied = applyTokenCreditAgainstDebt({
-					availableTokens: before.availableTokens,
-					tokenDebt: before.tokenDebt,
-					creditTokens: restoreTokens,
-				})
 				const now = new Date()
-				await tx
-					.update(clientTokenWallets)
-					.set({
-						availableTokens: applied.availableTokens,
-						tokenDebt: applied.tokenDebt,
-						updatedAt: now,
-					})
-					.where(eq(clientTokenWallets.userId, input.userId))
+				const applied = await atomicCreditTokenWalletAgainstDebt(tx, {
+					userId: input.userId,
+					creditTokens: restoreTokens,
+					now,
+				})
 
 				await tx.insert(clientTokenLedger).values({
 					userId: input.userId,
@@ -1724,9 +1702,10 @@ export class TokensService {
 		if (!this.tlpe.isConfigured()) return null
 
 		const hint = opts?.transactionIdHint?.trim() || null
-		if (hint && hint !== intent.id) {
-			intent = await this.persistTlpeGatewayHint(intent, hint)
-		}
+		/**
+		 * PMT-1: never persist a client-supplied gateway id before ownership verify.
+		 * Hint may only confirm a stored id (or seed sync when none is stored yet).
+		 */
 
 		const remote = await trySyncPaymentIntentFromTlpe({
 			intentId: intent.id,
@@ -1753,6 +1732,18 @@ export class TokensService {
 			return failed ?? { ...intent, status: "failed" as const }
 		}
 
+		const owned = await verifyGatewayOwnsIntentOrReject({
+			intent,
+			remote: {
+				transactionId: remote.transactionId,
+				merchantReferenceId: remote.merchantReferenceId,
+				amountPhp: remote.amountPhp,
+			},
+			actorUserId: intent.userId,
+			source: "tokens.trySyncAndCredit",
+		})
+		if (!owned) return null
+
 		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
 		const [updated] = await db
 			.update(paymentIntents)
@@ -1775,36 +1766,6 @@ export class TokensService {
 			await this.creditFromSucceededPurchase(finalRow)
 		}
 		return finalRow
-	}
-
-	/** Keep return-URL gateway ids on the intent so later polls still sync without the hint. */
-	private async persistTlpeGatewayHint(
-		intent: PaymentIntentRow,
-		gatewayId: string
-	): Promise<PaymentIntentRow> {
-		const meta =
-			typeof intent.metadata === "object" && intent.metadata
-				? ({ ...(intent.metadata as Record<string, unknown>) } as Record<string, unknown>)
-				: {}
-		const already =
-			meta.tlpeTransactionId === gatewayId &&
-			(intent.externalId === gatewayId ||
-				Boolean(intent.externalId && intent.externalId !== intent.id))
-		if (already) return intent
-
-		const [updated] = await db
-			.update(paymentIntents)
-			.set({
-				...(!intent.externalId || intent.externalId === intent.id ? { externalId: gatewayId } : {}),
-				metadata: {
-					...meta,
-					tlpeTransactionId: gatewayId,
-				},
-				updatedAt: new Date(),
-			})
-			.where(eq(paymentIntents.id, intent.id))
-			.returning()
-		return updated ?? intent
 	}
 
 	private async loadFromCancellationTokens(
@@ -1878,17 +1839,16 @@ export class TokensService {
 		}
 
 		await this.ensureWalletTx(tx, input.userId)
-		const before = await this.loadWalletStateTx(tx, input.userId)
-		if (before.availableTokens < tokens) {
+		const now = new Date()
+		const debited = await atomicDebitTokenWallet(tx, {
+			userId: input.userId,
+			tokens,
+			now,
+		})
+		if (!debited) {
 			throw new ORPCError("BAD_REQUEST", { message: "Insufficient token balance" })
 		}
-
-		const now = new Date()
-		const availableTokens = before.availableTokens - tokens
-		await tx
-			.update(clientTokenWallets)
-			.set({ availableTokens, updatedAt: now })
-			.where(eq(clientTokenWallets.userId, input.userId))
+		const availableTokens = debited.availableTokens
 
 		const credits = await tx
 			.select()

@@ -903,6 +903,10 @@ export const paymentIntents = createTable(
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
 		index("payment_intents_settlement_due_idx").on(t.settlementStatus, t.settlementDueAt),
+		/** PMT-1: one gateway external_id may settle at most one succeeded intent. */
+		uniqueIndex("payment_intents_external_id_uidx")
+			.on(t.externalId)
+			.where(sql`${t.externalId} is not null and ${t.status} = 'succeeded'`),
 	]
 )
 
