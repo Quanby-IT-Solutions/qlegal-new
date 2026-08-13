@@ -297,9 +297,14 @@ export const chatbotMessages = createTable(
 		content: t.text("content").notNull(),
 		section: t.text("section"),
 		matchedVia: t.text("matched_via").$type<"quick_answer" | "llm" | "out_of_scope">(),
+		/** Top retrieval cosine score for this turn (llm/out_of_scope only; null for quick_answer). */
+		topScore: t.real("top_score"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
-	t => [index("chatbot_messages_conversation_id_idx").on(t.conversationId)]
+	t => [
+		index("chatbot_messages_conversation_id_idx").on(t.conversationId),
+		index("chatbot_messages_role_matched_via_idx").on(t.role, t.matchedVia),
+	]
 )
 
 export const chatbotOcrUploads = createTable("chatbot_ocr_uploads", t => ({

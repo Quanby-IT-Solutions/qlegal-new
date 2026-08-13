@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import Image from "next/image"
 import {
 	ArrowRight01Icon,
@@ -91,6 +91,19 @@ export function ChatbotWidget() {
 	const [showFaqs, setShowFaqs] = useState(false)
 	const [showGreeting, setShowGreeting] = useState(true)
 	const textareaRef = useRef<HTMLTextAreaElement>(null)
+	const fabRef = useRef<HTMLButtonElement>(null)
+	const panelHeadingId = useId()
+
+	// Only fires on the open transition — isOpen starts false, so this correctly does
+	// nothing on initial mount (no unsolicited focus steal on page load).
+	useEffect(() => {
+		if (isOpen) textareaRef.current?.focus()
+	}, [isOpen])
+
+	function closeChat() {
+		setIsOpen(false)
+		fabRef.current?.focus()
+	}
 
 	const mutation = useChatbotMutation()
 	const pending = mutation.isPending
@@ -156,25 +169,28 @@ export function ChatbotWidget() {
 							transition: { type: "spring", stiffness: 420, damping: 30 },
 						}}
 						exit={{ opacity: 0, y: 8, scale: 0.95, transition: { duration: 0.12, ease: "easeIn" } }}
-						className="bg-background absolute right-2 bottom-[calc(100%-0.5rem)] flex w-60 items-start gap-2 rounded-2xl border p-3 pb-4 shadow-lg sm:right-3"
+						className="from-primary/15 border-primary/10 absolute right-2 bottom-[calc(100%-0.5rem)] w-64 rounded-2xl border bg-gradient-to-br to-transparent p-3 pb-5 shadow-xl backdrop-blur-sm sm:right-3"
 					>
-						<button
-							type="button"
-							onClick={openChat}
-							className="flex-1 text-left text-sm leading-snug"
-						>
-							Hello! How can QLegal assist you today?
-						</button>
-						<button
-							type="button"
-							onClick={() => setShowGreeting(false)}
-							aria-label="Dismiss"
-							className="hover:bg-muted text-muted-foreground shrink-0 rounded-full p-1 transition-colors"
-						>
-							<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" strokeWidth={2} />
-						</button>
+						<div className="flex items-start gap-2.5">
+							<button type="button" onClick={openChat} className="min-w-0 flex-1 text-left">
+								<p className="text-primary text-[10px] font-bold tracking-[0.14em] uppercase">
+									QLegal Assistant
+								</p>
+								<p className="mt-0.5 text-sm leading-snug font-medium">
+									Hello! How can I help you today? 👋
+								</p>
+							</button>
+							<button
+								type="button"
+								onClick={() => setShowGreeting(false)}
+								aria-label="Dismiss"
+								className="hover:bg-background/60 text-muted-foreground hover:text-foreground shrink-0 rounded-full p-1 transition-colors"
+							>
+								<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" strokeWidth={2} />
+							</button>
+						</div>
 						{/* Tail pointing down at the avatar's head. */}
-						<span className="bg-background border-border absolute -bottom-1.5 right-9 size-3 rotate-45 border-r border-b sm:right-11" />
+						<span className="from-primary/15 border-primary/10 absolute -bottom-1.5 right-9 size-3 rotate-45 border-r border-b bg-gradient-to-br to-transparent sm:right-11" />
 					</motion.div>
 				) : null}
 			</AnimatePresence>
@@ -192,6 +208,12 @@ export function ChatbotWidget() {
 						}}
 						exit={{ opacity: 0, scale: 0.9, y: 16, transition: { duration: 0.12, ease: "easeIn" } }}
 						style={{ transformOrigin: "bottom right" }}
+						role="dialog"
+						aria-modal="false"
+						aria-labelledby={panelHeadingId}
+						onKeyDown={event => {
+							if (event.key === "Escape") closeChat()
+						}}
 						className="bg-background flex h-[34rem] max-h-[calc(100vh-6rem)] w-[23rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-3xl border shadow-2xl"
 					>
 						<div className="from-primary to-primary/85 text-primary-foreground relative shrink-0 bg-gradient-to-br px-5 pt-5 pb-6">
@@ -209,14 +231,16 @@ export function ChatbotWidget() {
 									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
 										QLegal Assistant
 									</p>
-									<h2 className="mt-0.5 text-xl leading-tight font-bold">Ask about QLegal</h2>
+									<h2 id={panelHeadingId} className="mt-0.5 text-xl leading-tight font-bold">
+										Ask about QLegal
+									</h2>
 								</div>
 							</div>
 
 							<div className="absolute top-4 right-4">
 								<button
 									type="button"
-									onClick={() => setIsOpen(false)}
+									onClick={closeChat}
 									aria-label="Close chat"
 									className="text-primary flex size-7 shrink-0 items-center justify-center rounded-full bg-white shadow-sm transition-colors hover:bg-white/90"
 								>
@@ -285,6 +309,7 @@ export function ChatbotWidget() {
 									onChange={event => setInput(event.target.value)}
 									onKeyDown={handleKeyDown}
 									placeholder="Ask a question..."
+									aria-label="Ask a question"
 									disabled={pending}
 									rows={1}
 									className="placeholder:text-muted-foreground field-sizing-content max-h-24 min-h-8 w-full resize-none bg-transparent px-1 py-1 text-base [overflow-wrap:anywhere] outline-none disabled:cursor-not-allowed"
@@ -330,6 +355,7 @@ export function ChatbotWidget() {
 				) : (
 					<motion.button
 						key="fab"
+						ref={fabRef}
 						type="button"
 						onClick={openChat}
 						initial={{ opacity: 0, scale: 0.85, y: 12 }}
@@ -347,7 +373,7 @@ export function ChatbotWidget() {
 					>
 						<Image
 							src="/chatbot-avatar.png"
-							alt="Chat with QLegal Assistant"
+							alt=""
 							fill
 							sizes="(min-width: 640px) 112px, 96px"
 							className="object-contain object-bottom drop-shadow-xl"

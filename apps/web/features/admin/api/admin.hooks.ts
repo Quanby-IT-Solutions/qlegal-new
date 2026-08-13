@@ -16,10 +16,13 @@ import type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminChatbotRetrievalScoreStats,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListChatbotUnansweredQuestionsInput,
+	AdminListChatbotUnansweredQuestionsResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
@@ -919,6 +922,23 @@ export function useAdminChatbotConversationQuery(id: number) {
 		...api.admin.getChatbotConversation.queryOptions({
 			input: { id },
 			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminChatbotRetrievalScoreStatsQuery() {
+	return useQuery<AdminChatbotRetrievalScoreStats>({
+		...api.admin.chatbotRetrievalScoreStats.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useAdminChatbotUnansweredQuestionsQuery(
+	input: AdminListChatbotUnansweredQuestionsInput
+) {
+	return useQuery<AdminListChatbotUnansweredQuestionsResult>({
+		...api.admin.listChatbotUnansweredQuestions.queryOptions({
+			input,
 			staleTime: 15 * 1000,
 		}),
 	})

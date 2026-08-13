@@ -11,6 +11,7 @@ const TABS = [
 	{ href: "/admin/chatbot", label: "Overview", exact: true },
 	{ href: "/admin/chatbot/faqs", label: "Knowledge base", exact: false },
 	{ href: "/admin/chatbot/conversations", label: "Conversations", exact: false },
+	{ href: "/admin/chatbot/unanswered", label: "Unanswered questions", exact: false },
 	{ href: "/admin/chatbot/knowledge-review", label: "OCR intake", exact: false },
 	{ href: "/admin/chatbot/document-review", label: "Document intake", exact: false },
 ] as const

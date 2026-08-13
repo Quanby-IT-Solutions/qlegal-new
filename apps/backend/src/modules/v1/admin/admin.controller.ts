@@ -577,6 +577,20 @@ export class AdminController {
 		})
 	}
 
+	@Implement(v1.admin.chatbotRetrievalScoreStats)
+	async chatbotRetrievalScoreStats() {
+		return implement(v1.admin.chatbotRetrievalScoreStats).handler(async () => {
+			return this.service.getChatbotRetrievalScoreStats()
+		})
+	}
+
+	@Implement(v1.admin.listChatbotUnansweredQuestions)
+	async listChatbotUnansweredQuestions() {
+		return implement(v1.admin.listChatbotUnansweredQuestions).handler(async ({ input }) => {
+			return this.service.listChatbotUnansweredQuestions(input)
+		})
+	}
+
 	@Implement(v1.admin.extractChatbotOcrText)
 	async extractChatbotOcrText() {
 		return implement(v1.admin.extractChatbotOcrText).handler(async ({ input }) => {

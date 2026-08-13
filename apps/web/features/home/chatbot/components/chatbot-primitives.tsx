@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import Image from "next/image"
+import Link from "next/link"
 import { motion } from "motion/react"
 
 import { cn } from "@/core/lib/utils"
@@ -110,6 +111,59 @@ function parseTextBlocks(text: string): TextBlock[] {
 	return blocks
 }
 
+/**
+ * Paths the guardrail system prompt (and admin-authored knowledge answers) reference
+ * as plain text like "/contact" — mapped to where they actually resolve. Most of the
+ * public site's sections are anchors on the homepage, not standalone routes, so this
+ * is a controlled allowlist rather than a generic "any /word" linkifier: the model
+ * only ever emits the token, never the href, so an unrecognized token just stays as
+ * plain text instead of becoming a link.
+ */
+const KNOWN_PATH_LINKS: Record<string, string> = {
+	"/contact": "/#contact",
+	"/faqs": "/#faqs",
+	"/features": "/#solutions",
+	"/how-it-works": "/#how-it-works",
+	"/compliance": "/#compliance",
+	"/verify": "/verify",
+	"/talk-to-sales": "/talk-to-sales",
+	"/enp-commission-application": "/enp-commission-application",
+	"/privacy-policy": "/privacy-policy",
+	"/terms-of-use": "/terms-of-use",
+}
+
+const KNOWN_PATH_PATTERN = new RegExp(
+	`(${Object.keys(KNOWN_PATH_LINKS)
+		.sort((a, b) => b.length - a.length)
+		.join("|")})\\b`,
+	"g"
+)
+
+/** Splits text on known path tokens, turning each into a real link to where it resolves. */
+function linkifyKnownPaths(text: string, keyPrefix: string): React.ReactNode[] {
+	const parts: React.ReactNode[] = []
+	let lastIndex = 0
+	let linkIndex = 0
+	KNOWN_PATH_PATTERN.lastIndex = 0
+
+	for (const match of text.matchAll(KNOWN_PATH_PATTERN)) {
+		const token = match[0]
+		if (match.index > lastIndex) parts.push(text.slice(lastIndex, match.index))
+		parts.push(
+			<Link
+				key={`${keyPrefix}-link-${linkIndex++}`}
+				href={KNOWN_PATH_LINKS[token]!}
+				className="text-primary underline underline-offset-2 hover:no-underline"
+			>
+				{token.slice(1)}
+			</Link>
+		)
+		lastIndex = match.index + token.length
+	}
+	if (lastIndex < text.length) parts.push(text.slice(lastIndex))
+	return parts
+}
+
 /** Renders assistant replies with real bullet/numbered lists instead of flat text. */
 export function ChatMessageContent({ text }: { text: string }) {
 	const blocks = parseTextBlocks(text)
@@ -119,7 +173,7 @@ export function ChatMessageContent({ text }: { text: string }) {
 				if (block.type === "p") {
 					return (
 						<p key={index} className="[overflow-wrap:anywhere] whitespace-pre-wrap">
-							{block.text}
+							{linkifyKnownPaths(block.text, `p-${index}`)}
 						</p>
 					)
 				}
@@ -134,7 +188,7 @@ export function ChatMessageContent({ text }: { text: string }) {
 					>
 						{block.items.map((item, itemIndex) => (
 							<li key={itemIndex} className="[overflow-wrap:anywhere]">
-								{item}
+								{linkifyKnownPaths(item, `li-${index}-${itemIndex}`)}
 							</li>
 						))}
 					</ListTag>

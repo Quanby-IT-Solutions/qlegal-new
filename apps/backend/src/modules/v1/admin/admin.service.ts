@@ -9,6 +9,7 @@ import {
 	gte,
 	ilike,
 	inArray,
+	isNotNull,
 	isNull,
 	lte,
 	notInArray,
@@ -27,9 +28,12 @@ import {
 	type AdminCancellationAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
+	type AdminChatbotRetrievalScoreStats,
 	type AdminCreateChatbotKnowledgeItemInput,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
+	type AdminListChatbotUnansweredQuestionsInput,
+	type AdminListChatbotUnansweredQuestionsResult,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
@@ -2159,6 +2163,9 @@ export class AdminService {
 
 	async listChatbotConversations(input: AdminListChatbotConversationsInput) {
 		const [countRow] = await db.select({ n: count() }).from(chatbotConversations)
+
+		const hasOutOfScopeExpr = sql<boolean>`bool_or(${chatbotMessages.matchedVia} = 'out_of_scope')`
+
 		const rows = await db
 			.select({
 				id: chatbotConversations.id,
@@ -2167,11 +2174,12 @@ export class AdminService {
 				startedAt: chatbotConversations.startedAt,
 				lastMessageAt: chatbotConversations.lastMessageAt,
 				messageCount: count(chatbotMessages.id),
+				hasOutOfScope: hasOutOfScopeExpr,
 			})
 			.from(chatbotConversations)
 			.leftJoin(chatbotMessages, eq(chatbotMessages.conversationId, chatbotConversations.id))
 			.groupBy(chatbotConversations.id)
-			.orderBy(desc(chatbotConversations.lastMessageAt))
+			.orderBy(desc(hasOutOfScopeExpr), desc(chatbotConversations.lastMessageAt))
 			.limit(input.limit)
 			.offset(input.offset)
 
@@ -2183,6 +2191,7 @@ export class AdminService {
 				startedAt: row.startedAt.toISOString(),
 				lastMessageAt: row.lastMessageAt.toISOString(),
 				messageCount: Number(row.messageCount),
+				hasOutOfScope: Boolean(row.hasOutOfScope),
 			})),
 			total: Number(countRow?.n ?? 0),
 		}
@@ -2204,6 +2213,8 @@ export class AdminService {
 			.where(eq(chatbotMessages.conversationId, id))
 			.orderBy(chatbotMessages.createdAt)
 
+		const hasOutOfScope = messages.some(m => m.matchedVia === "out_of_scope")
+
 		return {
 			id: conversation.id,
 			sessionId: conversation.sessionId,
@@ -2211,14 +2222,91 @@ export class AdminService {
 			startedAt: conversation.startedAt.toISOString(),
 			lastMessageAt: conversation.lastMessageAt.toISOString(),
 			messageCount: messages.length,
+			hasOutOfScope,
 			messages: messages.map(m => ({
 				id: m.id,
 				role: m.role,
 				content: m.content,
 				section: m.section as ChatbotConversationDetail["messages"][number]["section"],
 				matchedVia: m.matchedVia,
+				topScore: m.topScore,
 				createdAt: m.createdAt.toISOString(),
 			})),
+		}
+	}
+
+	async getChatbotRetrievalScoreStats(): Promise<AdminChatbotRetrievalScoreStats> {
+		const BUCKET_WIDTH = 0.05
+		const scoredFilter = and(
+			eq(chatbotMessages.role, "assistant"),
+			isNotNull(chatbotMessages.topScore)
+		)
+
+		const bucketExpr = sql<number>`floor(${chatbotMessages.topScore} / ${BUCKET_WIDTH}) * ${BUCKET_WIDTH}`
+		const answeredExpr = sql<number>`count(*) filter (where ${chatbotMessages.matchedVia} = 'llm')`
+		const unansweredExpr = sql<number>`count(*) filter (where ${chatbotMessages.matchedVia} = 'out_of_scope')`
+
+		const [totalRow] = await db.select({ n: count() }).from(chatbotMessages).where(scoredFilter)
+
+		const rows = await db
+			.select({
+				bucketStart: bucketExpr,
+				answeredCount: answeredExpr,
+				unansweredCount: unansweredExpr,
+			})
+			.from(chatbotMessages)
+			.where(scoredFilter)
+			.groupBy(bucketExpr)
+			.orderBy(bucketExpr)
+
+		return {
+			currentThreshold: env.CHATBOT_RETRIEVAL_SCORE_THRESHOLD,
+			totalScored: Number(totalRow?.n ?? 0),
+			buckets: rows.map(row => ({
+				bucketStart: Number(row.bucketStart),
+				answeredCount: Number(row.answeredCount),
+				unansweredCount: Number(row.unansweredCount),
+			})),
+		}
+	}
+
+	async listChatbotUnansweredQuestions(
+		input: AdminListChatbotUnansweredQuestionsInput
+	): Promise<AdminListChatbotUnansweredQuestionsResult> {
+		const normalizedQuestion = sql<string>`lower(trim(${chatbotMessages.content}))`
+		const unansweredFilter = and(
+			eq(chatbotMessages.role, "user"),
+			eq(chatbotMessages.matchedVia, "out_of_scope")
+		)
+
+		const [countRow] = await db
+			.select({ n: sql<number>`count(distinct ${normalizedQuestion})` })
+			.from(chatbotMessages)
+			.where(unansweredFilter)
+
+		const occurrencesExpr = count(chatbotMessages.id)
+		const lastAskedExpr = sql<Date>`max(${chatbotMessages.createdAt})`
+
+		const rows = await db
+			.select({
+				question: normalizedQuestion,
+				occurrences: occurrencesExpr,
+				lastAskedAt: lastAskedExpr,
+			})
+			.from(chatbotMessages)
+			.where(unansweredFilter)
+			.groupBy(normalizedQuestion)
+			.orderBy(desc(occurrencesExpr), desc(lastAskedExpr))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => ({
+				question: row.question,
+				occurrences: Number(row.occurrences),
+				lastAskedAt: new Date(row.lastAskedAt).toISOString(),
+			})),
+			total: Number(countRow?.n ?? 0),
 		}
 	}
 

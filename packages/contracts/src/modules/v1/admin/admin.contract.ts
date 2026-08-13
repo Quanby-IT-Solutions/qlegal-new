@@ -37,10 +37,13 @@ import {
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
+	AdminChatbotRetrievalScoreStatsSchema,
 	AdminListChatbotConversationsInputSchema,
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListChatbotUnansweredQuestionsInputSchema,
+	AdminListChatbotUnansweredQuestionsResultSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListRefundRequestsSchema,
@@ -623,6 +626,25 @@ export const adminContract = {
 		})
 		.input(AdminChatbotConversationIdSchema)
 		.output(ChatbotConversationDetailSchema),
+
+	chatbotRetrievalScoreStats: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/retrieval-score-stats",
+			summary: "Retrieval score histogram for tuning CHATBOT_RETRIEVAL_SCORE_THRESHOLD",
+			tags: ["Admin"],
+		})
+		.output(AdminChatbotRetrievalScoreStatsSchema),
+
+	listChatbotUnansweredQuestions: oc
+		.route({
+			method: "GET",
+			path: "/admin/chatbot/unanswered-questions",
+			summary: "List questions the chatbot could not answer, grouped by frequency",
+			tags: ["Admin"],
+		})
+		.input(AdminListChatbotUnansweredQuestionsInputSchema)
+		.output(AdminListChatbotUnansweredQuestionsResultSchema),
 
 	extractChatbotOcrText: oc
 		.route({

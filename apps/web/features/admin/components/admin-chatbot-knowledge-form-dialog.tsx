@@ -44,16 +44,22 @@ export function AdminChatbotKnowledgeFormDialog({
 	open,
 	onOpenChange,
 	item,
+	initialQuestion,
 }: {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	/** undefined = create mode */
 	item?: ChatbotKnowledgeItem
+	/**
+	 * Seeds a fresh (create-mode only) item's question/heading from an unanswered
+	 * question — see admin-chatbot-unanswered-content.tsx's "Add to knowledge base".
+	 */
+	initialQuestion?: string
 }) {
 	const [section, setSection] = React.useState<(typeof SECTIONS)[number]>(item?.section ?? "faqs")
 	const [kind, setKind] = React.useState<(typeof KINDS)[number]>(item?.kind ?? "quick_answer")
-	const [heading, setHeading] = React.useState(item?.heading ?? "")
-	const [question, setQuestion] = React.useState(item?.question ?? "")
+	const [heading, setHeading] = React.useState(item?.heading ?? initialQuestion ?? "")
+	const [question, setQuestion] = React.useState(item?.question ?? initialQuestion ?? "")
 	const [answerText, setAnswerText] = React.useState(item?.answerText ?? "")
 	const [error, setError] = React.useState<string>()
 
@@ -61,11 +67,11 @@ export function AdminChatbotKnowledgeFormDialog({
 		if (!open) return
 		setSection(item?.section ?? "faqs")
 		setKind(item?.kind ?? "quick_answer")
-		setHeading(item?.heading ?? "")
-		setQuestion(item?.question ?? "")
+		setHeading(item?.heading ?? initialQuestion ?? "")
+		setQuestion(item?.question ?? initialQuestion ?? "")
 		setAnswerText(item?.answerText ?? "")
 		setError(undefined)
-	}, [open, item])
+	}, [open, item, initialQuestion])
 
 	const createMutation = useCreateChatbotKnowledgeItemMutation()
 	const updateMutation = useUpdateChatbotKnowledgeItemMutation()

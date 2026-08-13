@@ -9,6 +9,15 @@ type Tier = {
 	limit: number
 	windowMs: number
 	message: string
+	/**
+	 * Deny (503) instead of falling back to per-process memory when Redis errors — set
+	 * on the daily tier since it's the primary IP-keyed abuse control (bounds total
+	 * damage per IP); a Redis outage must not multiply it by replica count. The
+	 * per-minute-session tier stays fail-open — it's UX fairness only (see check()),
+	 * and a client can mint a fresh session id anyway, so failing open here costs
+	 * nothing security-wise while keeping chat usable during a Redis blip.
+	 */
+	failClosed?: boolean
 }
 
 const CHATBOT_RATE_LIMIT_SCRIPT = `
@@ -53,6 +62,7 @@ export class ChatbotRateLimitService {
 					limit: env.CHATBOT_RATE_LIMIT_DAILY_MAX,
 					windowMs: env.CHATBOT_RATE_LIMIT_DAILY_WINDOW_MS,
 					message: "You've reached today's question limit. Please try again tomorrow.",
+					failClosed: true,
 				},
 			},
 		]
@@ -85,13 +95,21 @@ export class ChatbotRateLimitService {
 				return
 			} catch (error) {
 				if (error instanceof ORPCError) throw error
+
+				const reason = error instanceof Error ? error.message : String(error)
+
+				if (tier.failClosed) {
+					this.logger.error(
+						`Redis rate limit failed for fail-closed tier "${tier.name}" (key "${key}"); denying request: ${reason}`
+					)
+					throw new ORPCError("SERVICE_UNAVAILABLE", {
+						message: "Rate limiting is temporarily unavailable. Please try again shortly.",
+					})
+				}
+
 				if (!this.redisUnavailableLogged) {
 					this.redisUnavailableLogged = true
-					this.logger.warn(
-						`Redis rate limit failed; falling back to in-memory for this process: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					)
+					this.logger.warn(`Redis rate limit failed; falling back to in-memory for this process: ${reason}`)
 				}
 			}
 		}

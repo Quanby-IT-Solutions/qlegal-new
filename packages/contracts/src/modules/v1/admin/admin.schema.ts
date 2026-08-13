@@ -412,6 +412,8 @@ export const ChatbotConversationSummarySchema = z.object({
 	startedAt: z.string(),
 	lastMessageAt: z.string(),
 	messageCount: z.number().int().nonnegative(),
+	/** True if any turn in this conversation fell below the retrieval threshold (unanswered). */
+	hasOutOfScope: z.boolean(),
 })
 
 export const ChatbotConversationMessageSchema = z.object({
@@ -420,6 +422,7 @@ export const ChatbotConversationMessageSchema = z.object({
 	content: z.string(),
 	section: ChatbotSectionSchema.nullable(),
 	matchedVia: ChatbotMatchedViaSchema,
+	topScore: z.number().nullable(),
 	createdAt: z.string(),
 })
 
@@ -439,6 +442,38 @@ export const AdminListChatbotConversationsResultSchema = z.object({
 
 export const AdminChatbotConversationIdSchema = z.object({
 	id: z.coerce.number().int().positive(),
+})
+
+export const ChatbotScoreHistogramBucketSchema = z.object({
+	/** Lower bound of this bucket, e.g. 0.15 for the [0.15, 0.20) bucket. */
+	bucketStart: z.number(),
+	answeredCount: z.number().int().nonnegative(),
+	unansweredCount: z.number().int().nonnegative(),
+})
+
+export const AdminChatbotRetrievalScoreStatsSchema = z.object({
+	/** Current CHATBOT_RETRIEVAL_SCORE_THRESHOLD env value, for drawing a marker line. */
+	currentThreshold: z.number(),
+	totalScored: z.number().int().nonnegative(),
+	buckets: z.array(ChatbotScoreHistogramBucketSchema),
+})
+
+export const ChatbotUnansweredQuestionSchema = z.object({
+	/** Normalized (trimmed, lowercased) question text — the grouping key. */
+	question: z.string(),
+	/** How many times this exact question text was asked and went unanswered. */
+	occurrences: z.number().int().positive(),
+	lastAskedAt: z.string(),
+})
+
+export const AdminListChatbotUnansweredQuestionsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(200).optional().default(25),
+	offset: z.coerce.number().int().min(0).optional().default(0),
+})
+
+export const AdminListChatbotUnansweredQuestionsResultSchema = z.object({
+	items: z.array(ChatbotUnansweredQuestionSchema),
+	total: z.number().int().nonnegative(),
 })
 
 export const ChatbotOcrStatusSchema = z.enum(["pending", "approved", "discarded"])
@@ -599,6 +634,15 @@ export type AdminListChatbotConversationsInput = z.infer<
 >
 export type AdminListChatbotConversationsResult = z.infer<
 	typeof AdminListChatbotConversationsResultSchema
+>
+export type ChatbotScoreHistogramBucket = z.infer<typeof ChatbotScoreHistogramBucketSchema>
+export type AdminChatbotRetrievalScoreStats = z.infer<typeof AdminChatbotRetrievalScoreStatsSchema>
+export type ChatbotUnansweredQuestion = z.infer<typeof ChatbotUnansweredQuestionSchema>
+export type AdminListChatbotUnansweredQuestionsInput = z.infer<
+	typeof AdminListChatbotUnansweredQuestionsInputSchema
+>
+export type AdminListChatbotUnansweredQuestionsResult = z.infer<
+	typeof AdminListChatbotUnansweredQuestionsResultSchema
 >
 
 export type AdminCancellationAnalyticsInput = z.infer<typeof AdminCancellationAnalyticsInputSchema>

@@ -23,6 +23,8 @@ export class ChatbotLoggingService {
 		assistantReply: string
 		section: ChatbotSection | null
 		matchedVia: ChatbotMatchedVia
+		/** Top retrieval cosine score for this turn (llm/out_of_scope only). */
+		topScore?: number
 	}): Promise<void> {
 		if (!args.sessionId) return
 		try {
@@ -33,7 +35,11 @@ export class ChatbotLoggingService {
 					role: "user",
 					content: args.userMessage,
 					section: args.section,
-					matchedVia: null,
+					// Mirrored onto the user row too (not just assistant) so the admin panel can
+					// query "unanswered questions" directly off role='user' without joining to
+					// the paired assistant row.
+					matchedVia: args.matchedVia,
+					topScore: args.topScore ?? null,
 				},
 				{
 					conversationId,
@@ -41,6 +47,7 @@ export class ChatbotLoggingService {
 					content: args.assistantReply,
 					section: args.section,
 					matchedVia: args.matchedVia,
+					topScore: args.topScore ?? null,
 				},
 			])
 		} catch (error) {

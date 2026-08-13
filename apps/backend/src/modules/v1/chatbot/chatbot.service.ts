@@ -8,6 +8,10 @@ import { env } from "@/config/env.config"
 import { ChatbotLoggingService } from "./chatbot-logging.service"
 import {
 	buildChatbotSystemPrompt,
+	CHATBOT_GREETING_PATTERN,
+	CHATBOT_GREETING_REPLY,
+	CHATBOT_LLM_NO_MATCH_SENTINEL,
+	CHATBOT_NOT_ANSWERABLE_REPLY,
 	CHATBOT_OUT_OF_SCOPE_REPLY,
 	CHATBOT_UNAVAILABLE_REPLY,
 } from "./guardrails"
@@ -38,6 +42,18 @@ export class ChatbotService {
 		await this.rateLimit.check(clientIp, input.sessionId)
 
 		const message = input.message.trim().slice(0, env.CHATBOT_MAX_MESSAGE_LENGTH)
+
+		if (CHATBOT_GREETING_PATTERN.test(message)) {
+			void this.logging.log({
+				sessionId: input.sessionId,
+				ip: clientIp,
+				userMessage: message,
+				assistantReply: CHATBOT_GREETING_REPLY,
+				section: null,
+				matchedVia: "quick_answer",
+			})
+			return { reply: CHATBOT_GREETING_REPLY, section: null }
+		}
 
 		const quickAnswer = this.knowledgeIndex.matchQuickAnswer(message)
 		if (quickAnswer) {
@@ -76,6 +92,7 @@ export class ChatbotService {
 				assistantReply: CHATBOT_OUT_OF_SCOPE_REPLY,
 				section: null,
 				matchedVia: "out_of_scope",
+				topScore,
 			})
 			return { reply: CHATBOT_OUT_OF_SCOPE_REPLY, section: null }
 		}
@@ -87,6 +104,25 @@ export class ChatbotService {
 		try {
 			const reply = await this.openai.chat(buildChatbotSystemPrompt(context), message)
 			const trimmedReply = reply.trim()
+
+			// Retrieval can score above threshold on a topically-related chunk that still
+			// doesn't answer the question — the model signals that case with a fixed
+			// sentinel (see CHATBOT_LLM_NO_MATCH_SENTINEL) instead of free-form decline
+			// text, so it can be tagged out_of_scope and land in the unanswered-questions
+			// queue rather than looking identical to a confident "llm" answer.
+			if (trimmedReply.includes(CHATBOT_LLM_NO_MATCH_SENTINEL)) {
+				void this.logging.log({
+					sessionId: input.sessionId,
+					ip: clientIp,
+					userMessage: message,
+					assistantReply: CHATBOT_NOT_ANSWERABLE_REPLY,
+					section: null,
+					matchedVia: "out_of_scope",
+					topScore,
+				})
+				return { reply: CHATBOT_NOT_ANSWERABLE_REPLY, section: null }
+			}
+
 			const section = retrieved[0]!.chunk.section
 			void this.logging.log({
 				sessionId: input.sessionId,
@@ -95,6 +131,7 @@ export class ChatbotService {
 				assistantReply: trimmedReply,
 				section,
 				matchedVia: "llm",
+				topScore,
 			})
 			return { reply: trimmedReply, section }
 		} catch (error) {

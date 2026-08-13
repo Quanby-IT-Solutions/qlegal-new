@@ -55,8 +55,12 @@ export function AdminChatbotConversationDetailContent({
 								{new Date(message.createdAt).toLocaleTimeString()}
 							</span>
 							{message.matchedVia ? (
-								<Badge variant="outline" className="text-[10px]">
+								<Badge
+									variant={message.matchedVia === "out_of_scope" ? "destructive" : "outline"}
+									className="text-[10px]"
+								>
 									{message.matchedVia}
+									{message.topScore !== null ? ` · ${message.topScore.toFixed(2)}` : ""}
 								</Badge>
 							) : null}
 							{message.section ? (

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
@@ -53,6 +54,7 @@ export function AdminChatbotConversationsContent() {
 									<TableHead>Last message</TableHead>
 									<TableHead>IP</TableHead>
 									<TableHead>Messages</TableHead>
+									<TableHead>Status</TableHead>
 									<TableHead className="text-right">Action</TableHead>
 								</TableRow>
 							</TableHeader>
@@ -67,6 +69,11 @@ export function AdminChatbotConversationsContent() {
 										</TableCell>
 										<TableCell className="text-sm">{conversation.ip}</TableCell>
 										<TableCell className="text-sm">{conversation.messageCount}</TableCell>
+										<TableCell>
+											{conversation.hasOutOfScope ? (
+												<Badge variant="destructive">Unanswered question</Badge>
+											) : null}
+										</TableCell>
 										<TableCell className="text-right">
 											<Button
 												type="button"
