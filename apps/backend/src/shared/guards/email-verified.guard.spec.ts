@@ -4,10 +4,13 @@ const mockLimit = jest.fn()
 const mockWhere = jest.fn(() => ({ limit: mockLimit }))
 const mockFrom = jest.fn(() => ({ where: mockWhere }))
 const mockSelect = jest.fn(() => ({ from: mockFrom }))
+const mockValues = jest.fn()
+const mockInsert = jest.fn(() => ({ values: mockValues }))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: mockSelect,
+		insert: mockInsert,
 	},
 }))
 
@@ -21,6 +24,7 @@ jest.mock("@repo/auth/mfa-requirement", () => ({
 }))
 
 jest.mock("@repo/db/schema", () => ({
+	auditEvents: "audit_events",
 	sessions: {
 		id: "sessions.id",
 		mfaRequiredAt: "sessions.mfaRequiredAt",
@@ -46,6 +50,38 @@ describe("EmailVerifiedGuard", () => {
 
 	beforeEach(() => {
 		jest.clearAllMocks()
+		mockValues.mockResolvedValue(undefined)
+	})
+
+	it("denies and audits a protected API when session context is absent", async () => {
+		const guard = new EmailVerifiedGuard()
+		await expect(
+			guard.canActivate(
+				makeContext({
+					method: "GET",
+					originalUrl: "/api/v1/profile/dashboard?_=/auth/",
+				})
+			)
+		).rejects.toThrow("Authentication required")
+		expect(mockInsert).toHaveBeenCalledWith("audit_events")
+		expect(mockValues).toHaveBeenCalledWith(
+			expect.objectContaining({
+				eventType: "authentication_session_context_missing",
+				payload: {
+					reason: "missing_session_context",
+					method: "GET",
+					path: "/api/v1/profile/dashboard",
+				},
+			})
+		)
+	})
+
+	it("allows genuine auth paths without requiring session context", async () => {
+		const guard = new EmailVerifiedGuard()
+		await expect(
+			guard.canActivate(makeContext({ originalUrl: "/api/v1/auth/sign-in?next=/dashboard" }))
+		).resolves.toBe(true)
+		expect(mockInsert).not.toHaveBeenCalled()
 	})
 
 	it("allows MFA endpoints without DB checks", async () => {
@@ -87,7 +123,7 @@ describe("EmailVerifiedGuard", () => {
 		await expect(
 			guard.canActivate(
 				makeContext({
-					originalUrl: "/api/v1/profile/dashboard",
+					originalUrl: "/api/v1/profile/dashboard?_=/auth/",
 					qlegalSessionContext: { userId: "u1", sessionId: "s1" },
 				})
 			)
