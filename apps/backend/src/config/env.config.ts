@@ -427,7 +427,7 @@ export const env = createEnv({
 		/** When true, count only business days for settlement due date (off by default). */
 		PAYMENT_SETTLEMENT_USE_BUSINESS_DAYS: z.enum(["true", "false"]).default("false"),
 
-		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
+		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission. Ignored in production — never re-enables there (CFG-3). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 
 		/**
