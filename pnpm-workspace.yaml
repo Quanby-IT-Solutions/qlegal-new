@@ -68,6 +68,32 @@ overrides:
   # (pinned to a beta build, tracked separately under BLG/DEP-02). GHSA-w7jw-789q-3m8p (critical),
   # GHSA-395f-4hp3-45gv (high).
   shell-quote: ^1.10.0
+  # CFG-5 first-scan triage (#354) — remaining transitive high-severity advisories. Version-
+  # targeted where multiple majors of the same package coexist in the tree, so this doesn't
+  # disturb an already-safe/unrelated major line.
+  multer: ^2.2.0
+  defu: ^6.1.5
+  fast-xml-builder: ^1.1.7
+  form-data: ^4.0.6
+  lodash: ^4.18.0
+  path-to-regexp: ^8.4.0
+  socket.io-parser: ^4.2.7
+  undici: ^7.29.0
+  postcss: ^8.5.18
+  "ws@7": ^7.5.11
+  "ws@8": ^8.21.0
+  "picomatch@2": ^2.3.2
+  "js-yaml@4": ^4.3.1
+  "brace-expansion@1": ^1.1.17
+  "brace-expansion@2": ^2.1.4
+  "minimatch@3": ^3.1.4
+  "minimatch@9": ^9.0.7
+  "nanoid@3": ^3.3.18
+  "nanoid@5": ^5.1.16
+  # NOT overridable: vite resolves as a pure peer dependency of better-auth's own vitest
+  # devDependency (never executed at runtime by consumers) — pnpm overrides don't reach
+  # peer-only auto-installs. GHSA-v2wj-q39q-566r, GHSA-p9ff-h696-f583, GHSA-fx2h-pf6j-xcff
+  # (all high). Confirmed test-tooling-only; waiting on better-auth to bump its own vitest pin.
 
 publicHoistPattern:
   - "@ianvs/prettier-plugin-sort-imports"
