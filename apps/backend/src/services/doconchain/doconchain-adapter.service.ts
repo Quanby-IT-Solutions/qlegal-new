@@ -763,7 +763,8 @@ export class DoconchainAdapterService {
 		organizationId: string | null
 		status: string | null
 	} {
-		const nestedUser = this.asRecord(item.user) ?? this.asRecord(item.account) ?? this.asRecord(item.profile)
+		const nestedUser =
+			this.asRecord(item.user) ?? this.asRecord(item.account) ?? this.asRecord(item.profile)
 		const first =
 			this.readStringField(item, "first_name", "firstName") ||
 			(nestedUser ? this.readStringField(nestedUser, "first_name", "firstName") : null)
