@@ -1,6 +1,6 @@
 "use client"
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query"
 
 import type { PlatformModuleStatus, SetPlatformModuleInput } from "@repo/contracts"
 
@@ -26,7 +26,7 @@ type PlatformModulesClient = {
 
 const modulesClient = orpcClient as PlatformModulesClient
 
-function invalidateModule(queryClient: ReturnType<typeof useQueryClient>, getKey: () => unknown) {
+function invalidateModule(queryClient: ReturnType<typeof useQueryClient>, getKey: () => QueryKey) {
 	return Promise.all([
 		queryClient.invalidateQueries({ queryKey: getKey() }),
 		queryClient.invalidateQueries({ queryKey: api.authProfile.getMe.key() }),
