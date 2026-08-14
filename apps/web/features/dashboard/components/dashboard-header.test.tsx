@@ -51,6 +51,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		identityVerificationValidityDays: 365,
 		lmsCertificationEnabled: false,
 		commissionApplicationsModuleEnabled: false,
+		notarizeModuleEnabled: false,
+		appointmentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
 		mclePeriod: null,

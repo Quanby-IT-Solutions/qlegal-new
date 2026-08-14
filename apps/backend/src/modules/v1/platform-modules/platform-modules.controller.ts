@@ -32,4 +32,42 @@ export class PlatformModulesController {
 			return this.service.setCommissionApplications(input, actorId)
 		})
 	}
+
+	@Implement(v1.platformModules.getNotarize)
+	@AllowAnonymous()
+	async getNotarize() {
+		return implement(v1.platformModules.getNotarize).handler(async () => {
+			return this.service.getNotarize()
+		})
+	}
+
+	@Implement(v1.platformModules.setNotarize)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setNotarize(@Session() session: UserSession) {
+		return implement(v1.platformModules.setNotarize).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setNotarize(input, actorId)
+		})
+	}
+
+	@Implement(v1.platformModules.getAppointments)
+	@AllowAnonymous()
+	async getAppointments() {
+		return implement(v1.platformModules.getAppointments).handler(async () => {
+			return this.service.getAppointments()
+		})
+	}
+
+	@Implement(v1.platformModules.setAppointments)
+	@UseGuards(QlegalSessionGuard, RoleGuard)
+	@Roles("super_admin")
+	async setAppointments(@Session() session: UserSession) {
+		return implement(v1.platformModules.setAppointments).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.setAppointments(input, actorId)
+		})
+	}
 }

@@ -2,8 +2,8 @@ import { oc } from "@orpc/contract"
 import { z } from "zod"
 
 import {
-	CommissionApplicationsModuleStatusSchema,
-	SetCommissionApplicationsModuleSchema,
+	PlatformModuleStatusSchema,
+	SetPlatformModuleSchema,
 } from "./platform-modules.schema.js"
 
 export const platformModulesContract = {
@@ -15,7 +15,7 @@ export const platformModulesContract = {
 			tags: ["PlatformModules"],
 		})
 		.input(z.object({}).default({}))
-		.output(CommissionApplicationsModuleStatusSchema),
+		.output(PlatformModuleStatusSchema),
 
 	setCommissionApplications: oc
 		.route({
@@ -24,6 +24,46 @@ export const platformModulesContract = {
 			summary: "Toggle Commission Applications module (super_admin)",
 			tags: ["PlatformModules"],
 		})
-		.input(SetCommissionApplicationsModuleSchema)
-		.output(CommissionApplicationsModuleStatusSchema),
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
+	getNotarize: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/notarize",
+			summary: "Get Notarize (client book-appointments) module enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setNotarize: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/notarize",
+			summary: "Toggle Notarize module (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
+
+	getAppointments: oc
+		.route({
+			method: "GET",
+			path: "/platform-modules/appointments",
+			summary: "Get Appointments (ENP hub) module enabled state (public)",
+			tags: ["PlatformModules"],
+		})
+		.input(z.object({}).default({}))
+		.output(PlatformModuleStatusSchema),
+
+	setAppointments: oc
+		.route({
+			method: "POST",
+			path: "/admin/platform-modules/appointments",
+			summary: "Toggle Appointments module (super_admin)",
+			tags: ["PlatformModules"],
+		})
+		.input(SetPlatformModuleSchema)
+		.output(PlatformModuleStatusSchema),
 }

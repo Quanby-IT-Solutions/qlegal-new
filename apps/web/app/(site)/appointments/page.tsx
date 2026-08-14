@@ -1,26 +1,70 @@
+import type { Metadata, Route } from "next"
+import Link from "next/link"
 import { Suspense } from "react"
-import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
+import { buttonVariants } from "@/core/components/ui/button"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { AppointmentsUploadsRedirect } from "@/features/appointments/components/appointments-uploads-redirect"
 import { NotarizationHubContent } from "@/features/appointments/components/notarization-hub-content"
+import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 
 export const metadata: Metadata = {
 	title: "Appointments",
 }
 
-export default function AppointmentsPage() {
+export default async function AppointmentsPage() {
+	const initialProfile = await loadDashboardProfile()
+	const moduleEnabled = initialProfile?.appointmentsModuleEnabled === true
+
 	return (
 		<div className="w-full space-y-4">
 			<PageHeader
 				title="Appointments"
-				description="Track notarization sessions, manage scheduled appointments, and review document upload requests."
+				description={
+					moduleEnabled
+						? "Track notarization sessions, manage scheduled appointments, and review document upload requests."
+						: "Appointments are temporarily paused on this platform."
+				}
+				actions={
+					moduleEnabled ? undefined : (
+						<Link
+							href={"/dashboard" as Route}
+							className={buttonVariants({ variant: "outline", size: "sm" })}
+						>
+							Back to dashboard
+						</Link>
+					)
+				}
 			/>
-			<Suspense fallback={<AppointmentsPageSkeleton />}>
-				<AppointmentsUploadsRedirect />
-				<NotarizationHubContent />
-			</Suspense>
+			{moduleEnabled ? (
+				<Suspense fallback={<AppointmentsPageSkeleton />}>
+					<AppointmentsUploadsRedirect />
+					<NotarizationHubContent />
+				</Suspense>
+			) : (
+				<Card>
+					<CardHeader>
+						<CardTitle>Appointments paused</CardTitle>
+						<CardDescription>
+							Appointments will resume once Electronic Notaries Public (ENPs) are accredited by the
+							Supreme Court. You can continue using other features in the meantime.
+						</CardDescription>
+					</CardHeader>
+					<CardContent>
+						<Link href={"/dashboard" as Route} className={buttonVariants({ variant: "default" })}>
+							Return to dashboard
+						</Link>
+					</CardContent>
+				</Card>
+			)}
 		</div>
 	)
 }

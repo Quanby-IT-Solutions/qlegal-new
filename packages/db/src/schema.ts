@@ -854,6 +854,10 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 		.boolean("commission_applications_enabled")
 		.notNull()
 		.default(false),
+	/** When false, client Notarize (`/book-appointments`) and new document-review/booking creates are off. */
+	notarizeEnabled: t.boolean("notarize_enabled").notNull().default(false),
+	/** When false, ENP Appointments (`/appointments`) hub and new appointment creates are off. */
+	appointmentsEnabled: t.boolean("appointments_enabled").notNull().default(false),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
