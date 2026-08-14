@@ -2023,11 +2023,19 @@ export class TokensService {
 	}
 
 	private async ensureWalletTx(tx: DbTx, userId: string): Promise<void> {
+		/** Tokens are ENP-only; clients keep a 0-balance row if touched, with no signup bonus. */
+		const [enp] = await tx
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, userId))
+			.limit(1)
+		const signupBonus = enp ? TOKEN_SIGNUP_BONUS : 0
+
 		const inserted = await tx
 			.insert(clientTokenWallets)
 			.values({
 				userId,
-				availableTokens: TOKEN_SIGNUP_BONUS,
+				availableTokens: signupBonus,
 				tokenDebt: 0,
 				createdAt: new Date(),
 				updatedAt: new Date(),
@@ -2036,13 +2044,14 @@ export class TokensService {
 			.returning({ userId: clientTokenWallets.userId })
 
 		if (inserted.length === 0) return
+		if (signupBonus <= 0) return
 
 		await tx.insert(clientTokenLedger).values({
 			userId,
-			amountTokens: TOKEN_SIGNUP_BONUS,
-			balanceAfterTokens: TOKEN_SIGNUP_BONUS,
+			amountTokens: signupBonus,
+			balanceAfterTokens: signupBonus,
 			entryType: "signup_bonus",
-			metadata: { reason: "new_user_welcome", tokens: TOKEN_SIGNUP_BONUS },
+			metadata: { reason: "new_user_welcome", tokens: signupBonus },
 		})
 	}
 }

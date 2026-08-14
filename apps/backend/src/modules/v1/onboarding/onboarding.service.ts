@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
 
-import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import {
+	auditEvents,
+	clientProfiles,
+	enpProfiles,
+	hypervergeTransactions,
+	users,
+} from "@repo/db/schema"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
@@ -28,8 +34,19 @@ import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
+import {
+	identityKycRequiresToken,
+	resolveIdentityKycTarget,
+	type IdentityKycTarget,
+} from "./lib/resolve-identity-kyc-target"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
+
+function identityKycTargetFromTxnRaw(raw: unknown): IdentityKycTarget | null {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+	const value = (raw as Record<string, unknown>).identityKycTarget
+	return value === "enp" || value === "client" ? value : null
+}
 
 const STEP_ORDER = [
 	"profile",
@@ -196,6 +213,11 @@ export class OnboardingService {
 		userId: string,
 		workflow: HypervergeWorkflowKind = "onboarding"
 	): Promise<StartAttemptDto> {
+		const [userRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
 		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		const [client] = await db
 			.select()
@@ -208,9 +230,15 @@ export class OnboardingService {
 			})
 		}
 
-		/** Gate start so ENPs with 0 tokens cannot begin identity KYC; charge happens on success.
-		 * Clients do not pay for Profile KYC. */
-		if (workflow === "onboarding" && enp) {
+		const identityKycTarget = resolveIdentityKycTarget(
+			userRow?.platformRole ?? "none",
+			enp,
+			client
+		)
+
+		/** Gate start so effective ENPs with 0 tokens cannot begin identity KYC.
+		 * Dual-profile users still on the client app role do not pay for Profile KYC. */
+		if (workflow === "onboarding" && identityKycRequiresToken(identityKycTarget)) {
 			await this.tokens.assertMinimumAvailableTokens(userId, 1)
 		}
 
@@ -221,7 +249,11 @@ export class OnboardingService {
 			userId,
 			hvTransactionId: attempt.transactionId,
 			status: "started",
-			rawResponseJson: { workflowKind: workflow, workflowId: attempt.workflowId },
+			rawResponseJson: {
+				workflowKind: workflow,
+				workflowId: attempt.workflowId,
+				identityKycTarget,
+			},
 			createdAt: now,
 			updatedAt: now,
 		})
@@ -270,16 +302,30 @@ export class OnboardingService {
 		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const dbStatus = mapHypervergeStatusToDbStatus(input.status)
 		const now = new Date()
+		const [userRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const identityKycTarget =
+			identityKycTargetFromTxnRaw(txn.rawResponseJson) ??
+			resolveIdentityKycTarget(userRow?.platformRole ?? "none", enp, client)
+		const shouldChargeKycToken =
+			workflowKind !== "liveness" && identityKycRequiresToken(identityKycTarget)
 
 		if (txn.sdkCallbackAt && txn.status === dbStatus) {
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
+				if (shouldChargeKycToken) {
+					await this.tokens.chargeKycToken({
+						userId: txn.userId,
+						hypervergeTransactionId: txn.id,
+					})
+				}
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				if (identityKycTarget === "enp") {
+					void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				}
 			}
 			return { ok: true as const }
 		}
@@ -290,9 +336,14 @@ export class OnboardingService {
 				? {
 						...(priorRaw as Record<string, unknown>),
 						workflowKind,
+						identityKycTarget,
 						sdkCallback: { status: input.status, at: now.toISOString() },
 					}
-				: { workflowKind, sdkCallback: { status: input.status, at: now.toISOString() } }
+				: {
+						workflowKind,
+						identityKycTarget,
+						sdkCallback: { status: input.status, at: now.toISOString() },
+					}
 
 		await db.transaction(async tx => {
 			await tx
@@ -331,7 +382,10 @@ export class OnboardingService {
 				return
 			}
 
-			const profileRow = enpRow ?? clientRow
+			const profileRow =
+				identityKycTarget === "client"
+					? (clientRow ?? enpRow)
+					: (enpRow ?? clientRow)
 			if (!profileRow) return
 
 			const profileUpdate = resolveHypervergeIdentityProfileUpdate(input.status, profileRow, {
@@ -342,7 +396,10 @@ export class OnboardingService {
 			})
 
 			let auditSubOrgId: string | null = null
-			if (enpRow) {
+			const updateEnp = identityKycTarget === "enp" && enpRow
+			const updateClient = identityKycTarget === "client" && clientRow
+
+			if (updateEnp && enpRow) {
 				if (profileUpdate.apply) {
 					await tx
 						.update(enpProfiles)
@@ -359,7 +416,7 @@ export class OnboardingService {
 						.where(eq(enpProfiles.userId, txn.userId))
 				}
 				auditSubOrgId = enpRow.subOrgId
-			} else if (clientRow) {
+			} else if (updateClient && clientRow) {
 				if (profileUpdate.apply) {
 					await tx
 						.update(clientProfiles)
@@ -389,19 +446,24 @@ export class OnboardingService {
 					status: dbStatus,
 					transactionId: tid,
 					identityStatus: profileUpdate.apply ? profileUpdate.identityStatus : "preserved",
+					identityKycTarget,
 				},
 				occurredAt: now,
 			})
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
+			if (shouldChargeKycToken) {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
+			}
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			if (identityKycTarget === "enp") {
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			}
 		}
 
 		return { ok: true as const }

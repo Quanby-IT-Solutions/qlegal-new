@@ -38,6 +38,7 @@ jest.mock("@/modules/v1/tokens/tokens.service", () => ({
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	auditEvents: {},
+	users: { id: "users.id", platformRole: "users.platformRole" },
 	clientProfiles: { userId: "clientProfiles.userId" },
 	enpProfiles: { userId: "enpProfiles.userId" },
 	hypervergeTransactions: { id: "hypervergeTransactions.id", hvTransactionId: "hvTransactionId" },
@@ -131,11 +132,27 @@ describe("OnboardingService", () => {
 
 	describe("startHypervergeAttempt", () => {
 		it("gates ENP identity KYC on token balance and returns SDK info", async () => {
-			// First two selects: enpProfiles, clientProfiles — treat as “ENP exists”.
+			// users.platformRole, complete enpProfiles, no clientProfiles
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
 					where: () => ({
-						limit: async () => [{ userId: "u1" }],
+						limit: async () => [{ platformRole: "none" }],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								userId: "u1",
+								firstName: "Notary",
+								lastName: "Public",
+								phoneE164: "+639171234567",
+								courseCompletedAt: new Date("2026-01-01"),
+								certificateStatus: "approved",
+							},
+						],
 					}),
 				}),
 			})
@@ -167,6 +184,7 @@ describe("OnboardingService", () => {
 					userId: "u1",
 					hvTransactionId: "tid-1",
 					status: "started",
+					rawResponseJson: expect.objectContaining({ identityKycTarget: "enp" }),
 				})
 			)
 			expect((service as any).tokens.assertMinimumAvailableTokens).toHaveBeenCalledWith("u1", 1)
@@ -181,6 +199,13 @@ describe("OnboardingService", () => {
 		})
 
 		it("does not gate client identity KYC on token balance", async () => {
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ platformRole: "none" }],
+					}),
+				}),
+			})
 			mockDb.select.mockReturnValueOnce({
 				from: () => ({
 					where: () => ({
@@ -208,6 +233,57 @@ describe("OnboardingService", () => {
 			await service.startHypervergeAttempt("u1", "onboarding")
 
 			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
+		})
+
+		it("does not gate dual-profile users still on the client app role", async () => {
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ platformRole: "none" }],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [
+							{
+								userId: "u1",
+								firstName: "",
+								lastName: "",
+								phoneE164: null,
+								courseCompletedAt: null,
+								certificateStatus: "none",
+							},
+						],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ userId: "u1" }],
+					}),
+				}),
+			})
+			hypervergeClient.startAttempt.mockResolvedValueOnce({
+				transactionId: "tid-dual",
+				sdkToken: "sdk-token",
+				appId: "app-id",
+				workflowId: "wf-id",
+				sdkVersion: "1.2.3",
+			})
+			const valuesFn = jest.fn(async () => undefined)
+			mockDb.insert.mockReturnValueOnce({ values: valuesFn })
+
+			await service.startHypervergeAttempt("u1", "onboarding")
+
+			expect((service as any).tokens.assertMinimumAvailableTokens).not.toHaveBeenCalled()
+			expect(valuesFn).toHaveBeenCalledWith(
+				expect.objectContaining({
+					rawResponseJson: expect.objectContaining({ identityKycTarget: "client" }),
+				})
+			)
 		})
 	})
 
@@ -242,9 +318,19 @@ describe("OnboardingService", () => {
 								status: "started",
 								sdkCallbackAt: null,
 								webhookReceivedAt: null,
-								rawResponseJson: { workflowKind: "onboarding" },
+								rawResponseJson: {
+									workflowKind: "onboarding",
+									identityKycTarget: "enp",
+								},
 							},
 						],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ platformRole: "none" }],
 					}),
 				}),
 			})
@@ -306,9 +392,19 @@ describe("OnboardingService", () => {
 								status: "started",
 								sdkCallbackAt: null,
 								webhookReceivedAt: null,
-								rawResponseJson: { workflowKind: "onboarding" },
+								rawResponseJson: {
+									workflowKind: "onboarding",
+									identityKycTarget: "enp",
+								},
 							},
 						],
+					}),
+				}),
+			})
+			mockDb.select.mockReturnValueOnce({
+				from: () => ({
+					where: () => ({
+						limit: async () => [{ platformRole: "none" }],
 					}),
 				}),
 			})

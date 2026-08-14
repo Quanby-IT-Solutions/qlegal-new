@@ -7,7 +7,13 @@ import {
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto"
 import { eq } from "drizzle-orm"
 
-import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import {
+	auditEvents,
+	clientProfiles,
+	enpProfiles,
+	hypervergeTransactions,
+	users,
+} from "@repo/db/schema"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
@@ -24,8 +30,19 @@ import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
+import {
+	identityKycRequiresToken,
+	resolveIdentityKycTarget,
+	type IdentityKycTarget,
+} from "./lib/resolve-identity-kyc-target"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
+
+function identityKycTargetFromTxnRaw(raw: unknown): IdentityKycTarget | null {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+	const value = (raw as Record<string, unknown>).identityKycTarget
+	return value === "enp" || value === "client" ? value : null
+}
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
 	const lower = name.toLowerCase()
@@ -120,19 +137,47 @@ export class HypervergeWebhookService {
 		const workflowKind = workflowKindFromTxnRaw(txn.rawResponseJson)
 		const idempotentSkip = txn.webhookReceivedAt !== null && txn.status === dbStatus
 
+		const [userRow] = await db
+			.select({ platformRole: users.platformRole })
+			.from(users)
+			.where(eq(users.id, txn.userId))
+			.limit(1)
+		const [enpForTarget] = await db
+			.select()
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, txn.userId))
+			.limit(1)
+		const [clientForTarget] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, txn.userId))
+			.limit(1)
+		const identityKycTarget =
+			identityKycTargetFromTxnRaw(txn.rawResponseJson) ??
+			resolveIdentityKycTarget(userRow?.platformRole ?? "none", enpForTarget, clientForTarget)
+		const shouldChargeKycToken =
+			workflowKind !== "liveness" && identityKycRequiresToken(identityKycTarget)
+
 		if (idempotentSkip) {
 			if (dbStatus === "success" && workflowKind !== "liveness") {
-				await this.tokens.chargeKycToken({
-					userId: txn.userId,
-					hypervergeTransactionId: txn.id,
-				})
+				if (shouldChargeKycToken) {
+					await this.tokens.chargeKycToken({
+						userId: txn.userId,
+						hypervergeTransactionId: txn.id,
+					})
+				}
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				if (identityKycTarget === "enp") {
+					void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+				}
 			}
 			return
 		}
-		const mergedRaw = mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind)
+		const mergedRaw = {
+			...mergeTxnRawWithWebhook(txn.rawResponseJson, o, workflowKind),
+			identityKycTarget,
+		}
 
 		await db.transaction(async tx => {
 			await tx
@@ -171,7 +216,8 @@ export class HypervergeWebhookService {
 				return
 			}
 
-			const profileRow = enp ?? client
+			const profileRow =
+				identityKycTarget === "client" ? (client ?? enp) : (enp ?? client)
 			if (!profileRow) return
 
 			const profileUpdate = resolveHypervergeIdentityProfileUpdate(hyperStatus, profileRow, {
@@ -182,7 +228,10 @@ export class HypervergeWebhookService {
 			})
 
 			let auditSubOrgId: string | null = null
-			if (enp) {
+			const updateEnp = identityKycTarget === "enp" && enp
+			const updateClient = identityKycTarget === "client" && client
+
+			if (updateEnp && enp) {
 				if (profileUpdate.apply) {
 					await tx
 						.update(enpProfiles)
@@ -199,7 +248,7 @@ export class HypervergeWebhookService {
 						.where(eq(enpProfiles.userId, txn.userId))
 				}
 				auditSubOrgId = enp.subOrgId
-			} else if (client) {
+			} else if (updateClient && client) {
 				if (profileUpdate.apply) {
 					await tx
 						.update(clientProfiles)
@@ -229,19 +278,24 @@ export class HypervergeWebhookService {
 					status: dbStatus,
 					transactionId,
 					identityStatus: profileUpdate.apply ? profileUpdate.identityStatus : "preserved",
+					identityKycTarget,
 				},
 				occurredAt: now,
 			})
 		})
 
 		if (dbStatus === "success" && workflowKind !== "liveness") {
-			await this.tokens.chargeKycToken({
-				userId: txn.userId,
-				hypervergeTransactionId: txn.id,
-			})
+			if (shouldChargeKycToken) {
+				await this.tokens.chargeKycToken({
+					userId: txn.userId,
+					hypervergeTransactionId: txn.id,
+				})
+			}
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
-			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			if (identityKycTarget === "enp") {
+				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
+			}
 		}
 	}
 }
