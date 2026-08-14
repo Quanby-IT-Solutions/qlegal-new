@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it, vi } from "vitest"
+import userEvent from "@testing-library/user-event"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import type { UserProfile } from "@repo/contracts"
 
 import { RealOnboardingFlow } from "@/features/onboarding/components/real-onboarding-flow"
 
 const replace = vi.fn()
+const updateProfileMutateAsync = vi.fn()
 
 vi.mock("next/navigation", () => ({
 	useRouter: () => ({ push: vi.fn(), replace }),
@@ -31,7 +33,7 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	}),
 	useUpdateAuthProfileMutation: () => ({
 		isPending: false,
-		mutateAsync: vi.fn(),
+		mutateAsync: updateProfileMutateAsync,
 	}),
 }))
 
@@ -112,6 +114,11 @@ async function renderFlow(profileData: UserProfile) {
 }
 
 describe("RealOnboardingFlow", () => {
+	beforeEach(() => {
+		replace.mockReset()
+		updateProfileMutateAsync.mockReset()
+	})
+
 	it("places cancel beside save and continue on the practice details step", async () => {
 		await renderFlow(profile())
 
@@ -133,5 +140,34 @@ describe("RealOnboardingFlow", () => {
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /go to profile verification/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()
+	})
+
+	it("blocks practice profile save when phone does not have nine local digits", async () => {
+		const user = userEvent.setup()
+		await renderFlow(profile())
+
+		const phone = screen.getByLabelText("Phone")
+		await user.clear(phone)
+		await user.type(phone, "171234")
+		await user.click(screen.getByRole("button", { name: /save and continue/i }))
+
+		expect(updateProfileMutateAsync).not.toHaveBeenCalled()
+		expect(screen.getByText("Enter the 9 digits after +639 (e.g. 171234567).")).toBeInTheDocument()
+	})
+
+	it("submits practice profile phone with the fixed +639 prefix", async () => {
+		updateProfileMutateAsync.mockResolvedValue(undefined)
+		const user = userEvent.setup()
+		await renderFlow(profile({ phone: null }))
+
+		expect(screen.getByText("+639")).toBeInTheDocument()
+
+		const phone = screen.getByLabelText("Phone")
+		await user.type(phone, "171234567")
+		await user.click(screen.getByRole("button", { name: /save and continue/i }))
+
+		expect(updateProfileMutateAsync).toHaveBeenCalledWith(
+			expect.objectContaining({ phone: "+639171234567" })
+		)
 	})
 })
