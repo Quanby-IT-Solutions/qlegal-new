@@ -11,11 +11,15 @@ import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-
  * We call `signOut` first (server Set-Cookie clears HttpOnly), then expire any
  * leftover non-HttpOnly / wrong-domain cookies the browser can still see.
  */
-export async function prepareFreshOAuthSignIn(): Promise<void> {
+export async function prepareFreshAuthSignIn(): Promise<void> {
 	try {
 		await authClient.signOut()
 	} catch {
 		// Already logged out or API briefly unreachable — still clear what we can.
 	}
 	clearBetterAuthBrowserCookies()
+}
+
+export async function prepareFreshOAuthSignIn(): Promise<void> {
+	await prepareFreshAuthSignIn()
 }

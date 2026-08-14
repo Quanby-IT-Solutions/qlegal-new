@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 	navigateToMfa: vi.fn(),
 	routerReplace: vi.fn(),
 	savePostLoginRedirect: vi.fn(),
+	signOut: vi.fn(),
 	signInEmail: vi.fn(),
 }))
 
@@ -21,6 +22,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/services/better-auth/auth-client", () => ({
 	authClient: {
+		signOut: mocks.signOut,
 		signIn: {
 			email: mocks.signInEmail,
 		},
@@ -60,7 +62,24 @@ describe("useAdminLoginMutation (ATH-2)", () => {
 		vi.clearAllMocks()
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
 		mocks.emailMfaRequestOtp.mockResolvedValue({})
+		mocks.signOut.mockResolvedValue({ data: null, error: null })
 		mocks.signInEmail.mockResolvedValue({ data: { user: { id: "admin-1" } }, error: null })
+	})
+
+	it("clears the previous server session before admin email sign-in", async () => {
+		const { result } = renderHook(() => useAdminLoginMutation(), { wrapper })
+
+		await result.current.mutateAsync({
+			password: "password123",
+			username: "admin",
+		})
+
+		expect(mocks.signOut).toHaveBeenCalled()
+		const signOutOrder = mocks.signOut.mock.invocationCallOrder[0]
+		const signInOrder = mocks.signInEmail.mock.invocationCallOrder[0]
+		expect(signOutOrder).toBeDefined()
+		expect(signInOrder).toBeDefined()
+		expect(signOutOrder!).toBeLessThan(signInOrder!)
 	})
 
 	it("routes through real MFA OTP instead of admin-session/verify", async () => {
