@@ -1,6 +1,9 @@
 import { z } from "zod"
 
 import { OnboardingStepEnum } from "../shared/enums.js"
+import { BoundedJsonRecordSchema } from "../shared/schemas.js"
+
+const HYPERVERGE_CALLBACK_VALUE_MAX_LENGTH = 255
 
 export const OnboardingProgressSchema = z.object({
 	currentStep: OnboardingStepEnum,
@@ -10,7 +13,7 @@ export const OnboardingProgressSchema = z.object({
 
 export const SubmitOnboardingStepSchema = z.object({
 	step: OnboardingStepEnum,
-	data: z.record(z.string(), z.unknown()),
+	data: BoundedJsonRecordSchema,
 })
 
 export const OnboardingStepResultSchema = z.object({
@@ -42,9 +45,9 @@ export const EnpOnboardingGateResponseSchema = z.object({
 })
 
 export const HypervergeSdkCallbackInputSchema = z.object({
-	transactionId: z.string().min(1),
+	transactionId: z.string().min(1).max(HYPERVERGE_CALLBACK_VALUE_MAX_LENGTH),
 	/** Raw status from HyperVerge Web SDK callback (e.g. auto_approved, user_cancelled). */
-	status: z.string().min(1),
+	status: z.string().min(1).max(HYPERVERGE_CALLBACK_VALUE_MAX_LENGTH),
 })
 
 export const HypervergeSdkCallbackResponseSchema = z.object({

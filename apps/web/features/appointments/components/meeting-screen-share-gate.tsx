@@ -113,9 +113,7 @@ export function MeetingScreenShareRequiredGuard({
 		if (!requireScreenShare) return
 		const target = event.target
 		if (!(target instanceof Element)) return
-		const shareToggle = target.closest<HTMLButtonElement>(
-			'button[data-lk-source="screen_share"]'
-		)
+		const shareToggle = target.closest<HTMLButtonElement>('button[data-lk-source="screen_share"]')
 		if (!shareToggle || !isScreenShareEnabled) return
 
 		event.preventDefault()

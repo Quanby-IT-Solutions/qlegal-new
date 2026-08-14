@@ -265,9 +265,7 @@ describe("REN meeting time token blocks", () => {
 
 	it("starts block 2 at exactly 30 minutes elapsed", () => {
 		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS)).toBe(2)
-		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS * 2 - 1)).toBe(
-			2
-		)
+		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS * 2 - 1)).toBe(2)
 		expect(expectedMeetingTimeBlocks(started, started + REN_MEETING_TOKEN_BLOCK_MS * 2)).toBe(3)
 	})
 

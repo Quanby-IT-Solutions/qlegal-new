@@ -69,6 +69,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
@@ -163,7 +164,8 @@ export class AdminService {
 		private readonly wallet: WalletService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService,
-		private readonly chatbotOpenai: ChatbotOpenAiClient
+		private readonly chatbotOpenai: ChatbotOpenAiClient,
+		private readonly lmsSync: LmsSyncService
 	) {}
 
 	private async insertAudit(
@@ -618,6 +620,25 @@ export class AdminService {
 			targetUserId,
 		})
 		return { paymentIntentId: id }
+	}
+
+	/** Super-admin: bulk push ENP profiles to QLearn (`POST /integration/users/bulk-update`). */
+	async syncQlearnEnpProfiles(adminActorId: string) {
+		const result = await this.lmsSync.bulkSyncEnpProfilesToQlearn()
+		await this.insertAudit(
+			adminActorId,
+			"admin_qlearn_enp_profiles_bulk_synced",
+			"enp_profiles",
+			null,
+			{
+				sent: result.sent,
+				updated: result.updated,
+				upserted: result.upserted,
+				failedCount: result.failed.length,
+				failedSample: result.failed.slice(0, 20),
+			}
+		)
+		return result
 	}
 
 	async getScSyncStatuses() {

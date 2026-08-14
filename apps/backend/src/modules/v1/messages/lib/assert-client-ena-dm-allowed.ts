@@ -17,9 +17,8 @@ export { CLIENT_ENA_DM_FORBIDDEN_MESSAGE, isClientEnaDmPair }
 function isEnaPlatformRole(
 	platformRole: (typeof users.$inferSelect)["platformRole"] | null | undefined
 ): boolean {
-	return (
-		platformRole === "admin" || platformRole === "super_admin" || platformRole === "sub_org_admin"
-	)
+	// ENA / notarial admin only — not Quanby tech (super_admin).
+	return platformRole === "admin" || platformRole === "sub_org_admin"
 }
 
 export async function resolveDmParticipantKind(userId: string): Promise<DmParticipantKind> {
@@ -36,6 +35,7 @@ export async function resolveDmParticipantKind(userId: string): Promise<DmPartic
 		.limit(1)
 
 	if (!user) return "other"
+	if (user.platformRole === "super_admin") return "tech"
 	if (isEnaPlatformRole(user.platformRole)) return "ena"
 	// Any ENP profile (including mid-certification) may message ENA; pure clients may not.
 	if (user.hasEnpProfile) return "enp"

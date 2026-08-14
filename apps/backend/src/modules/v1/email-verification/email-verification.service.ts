@@ -92,7 +92,7 @@ export class EmailVerificationService {
 			updatedAt: now,
 		})
 
-		if (env.NODE_ENV !== "production") {
+		if (env.NODE_ENV === "development") {
 			this.log.log(
 				`[dev-otp] purpose=email_verification email=${user.email} userId=${opts.userId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
 			)

@@ -198,15 +198,16 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		try {
 			await HyperKYCModule.launch(config, (result: { status: string }) => {
 				const raw = (result?.status ?? "").trim()
-				const previousDisplayName = [
-					profile.firstName?.trim() ?? "",
-					profile.middleName?.trim() ?? "",
-					profile.lastName?.trim() ?? "",
-				]
-					.filter(Boolean)
-					.join(" ")
-					|| profile.name?.trim()
-					|| ""
+				const previousDisplayName =
+					[
+						profile.firstName?.trim() ?? "",
+						profile.middleName?.trim() ?? "",
+						profile.lastName?.trim() ?? "",
+					]
+						.filter(Boolean)
+						.join(" ") ||
+					profile.name?.trim() ||
+					""
 
 				void (
 					syncMut.mutateAsync as unknown as (input: {

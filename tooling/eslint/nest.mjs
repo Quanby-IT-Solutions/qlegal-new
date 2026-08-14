@@ -5,6 +5,8 @@ import { defineConfig } from "eslint/config"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
+import { restrictedSqlRawRule } from "./security-rules.mjs"
+
 /**
  * ESLint config preset for Node.js backend services
  * Includes: base TypeScript rules, Node.js globals, and Prettier integration
@@ -45,6 +47,7 @@ export const apiConfig = defineConfig(
 			"no-implied-eval": "error",
 			"no-new-func": "error",
 			"no-script-url": "error",
+			...restrictedSqlRawRule,
 
 			// TypeScript-specific rules
 			"@typescript-eslint/array-type": "off",

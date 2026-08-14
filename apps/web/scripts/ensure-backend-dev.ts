@@ -47,12 +47,15 @@ function startBackend(): void {
 	if (!existsSync(cacheDir)) mkdirSync(cacheDir, { recursive: true })
 	const logPath = resolve(cacheDir, "backend-dev.log")
 	const out = openSync(logPath, "a")
+	// Windows: Node refuses to spawn `.cmd` without `shell: true` (CVE-2024-27980 → EINVAL).
+	// Args are fixed literals here, so shell mode is safe.
 	const child = spawn(pnpmBin, ["run", "dev"], {
 		cwd: backendDir,
 		detached: true,
 		env: process.env,
 		stdio: ["ignore", out, out],
 		windowsHide: true,
+		shell: isWindows,
 	})
 	child.unref()
 	console.log(`Started backend dev server for web proxy. Logs: ${logPath}`)

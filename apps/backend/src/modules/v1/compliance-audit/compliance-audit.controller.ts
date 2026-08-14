@@ -19,6 +19,10 @@ function actorFrom(req: Request, session: UserSession) {
 	return { actorUserId, actorRole: req.qlegalSessionContext?.role ?? null }
 }
 
+function enbTargetId(input: { enpUserId: string; bookNo: string }): string {
+	return `enp:${input.enpUserId}:book:${input.bookNo}`
+}
+
 /**
  * Read-only compliance audit endpoints for Electronic Notarization Data Sharing
  * Guidelines GF-16 and GF-26. Every read is logged to the tamper-evident trail.
@@ -65,7 +69,7 @@ export class ComplianceAuditController {
 		return implement(v1.complianceAudit.inspectEnb).handler(async ({ input }) => {
 			const actor = actorFrom(req, session)
 			const result = await this.service.inspectEnb(input)
-			const targetId = `${input.enpUserId}:${input.bookNo}`
+			const targetId = enbTargetId(input)
 			await this.accessLog.append({
 				...actor,
 				action: "view_enb",
@@ -102,7 +106,7 @@ export class ComplianceAuditController {
 				...actor,
 				action: "request_enb_copy",
 				targetType: "enb",
-				targetId: `${input.enpUserId}:${input.bookNo}`,
+				targetId: enbTargetId(input),
 				context: {
 					requestId: result.requestId,
 					note: input.note ?? null,

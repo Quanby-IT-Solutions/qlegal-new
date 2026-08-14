@@ -133,6 +133,7 @@ const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
 @Injectable()
 export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
+	private sensitiveLoggingProductionWarningEmitted = false
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
@@ -144,9 +145,20 @@ export class DoconchainAdapterService {
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
+	private sensitiveLoggingWarned = false
 
 	private logSensitiveEnabled(): boolean {
-		return env.DOCONCHAIN_LOG_SENSITIVE === "true"
+		if (env.DOCONCHAIN_LOG_SENSITIVE !== "true") return false
+		if (env.NODE_ENV === "production") {
+			if (!this.sensitiveLoggingWarned) {
+				this.sensitiveLoggingWarned = true
+				this.log.warn(
+					"DOCONCHAIN_LOG_SENSITIVE=true is set in production; refusing to log sensitive DocOnChain values."
+				)
+			}
+			return false
+		}
+		return true
 	}
 
 	private logDcVerbose(message: string): void {
@@ -169,7 +181,7 @@ export class DoconchainAdapterService {
 
 	private formatBearerForLogs(token: string): string {
 		const t = token.trim()
-		if (this.logSensitiveEnabled()) return t
+		if (this.isSensitiveLoggingEnabled()) return t
 		if (t.length <= 18) return `${t.slice(0, 4)}…`
 		return `${t.slice(0, 10)}…${t.slice(-8)}`
 	}
@@ -315,7 +327,7 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 
-				if (this.logSensitiveEnabled()) {
+				if (this.isSensitiveLoggingEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
@@ -643,9 +655,11 @@ export class DoconchainAdapterService {
 		lastName: string
 		role: string
 		organizationId: string
-	}): Promise<void> {
+	}): Promise<{ memberId: string | null; alreadyMember: boolean }> {
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) return
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
+			return { memberId: null, alreadyMember: false }
+		}
 
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const body = buildDoconchainMultipartBody(boundary, {
@@ -668,11 +682,20 @@ export class DoconchainAdapterService {
 			}
 		)
 
-		if (res.status === 409) return
 		const raw = await res.text()
-		if (!res.ok && !raw.toLowerCase().includes("already")) {
+		const alreadyMember = res.status === 409 || raw.toLowerCase().includes("already")
+		if (!res.ok && !alreadyMember) {
 			throw new Error(`DC auto-join ${res.status}: ${raw.slice(0, 400)}`)
 		}
+
+		let json: unknown = null
+		try {
+			json = raw ? JSON.parse(raw) : null
+		} catch {
+			json = null
+		}
+		const memberId = this.extractMemberIdFromDoconchainPayload(json, args.email)
+		return { memberId, alreadyMember }
 	}
 
 	/**
@@ -728,24 +751,46 @@ export class DoconchainAdapterService {
 					: []
 		return rows
 			.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-			.map(item => {
-				const first = this.readStringField(item, "first_name", "firstName")
-				const last = this.readStringField(item, "last_name", "lastName")
-				const combinedName = [first, last].filter(Boolean).join(" ").trim()
-				return {
-					id: this.readStringField(item, "id", "member_id", "memberId") ?? "",
-					name:
-						this.readStringField(item, "name", "full_name", "fullName") ||
-						combinedName ||
-						this.readStringField(item, "email") ||
-						"Unknown",
-					email: this.readStringField(item, "email") ?? "",
-					role: this.readStringField(item, "role", "organization_role", "organizationRole"),
-					organizationId: this.readStringField(item, "organization_id", "organizationId", "org_id"),
-					status: this.readStringField(item, "status", "membership_status", "membershipStatus"),
-				}
-			})
+			.map(item => this.mapOrganizationMemberRow(item))
 			.filter(m => m.id)
+	}
+
+	private mapOrganizationMemberRow(item: Record<string, unknown>): {
+		id: string
+		name: string
+		email: string
+		role: string | null
+		organizationId: string | null
+		status: string | null
+	} {
+		const nestedUser =
+			this.asRecord(item.user) ?? this.asRecord(item.account) ?? this.asRecord(item.profile)
+		const first =
+			this.readStringField(item, "first_name", "firstName") ||
+			(nestedUser ? this.readStringField(nestedUser, "first_name", "firstName") : null)
+		const last =
+			this.readStringField(item, "last_name", "lastName") ||
+			(nestedUser ? this.readStringField(nestedUser, "last_name", "lastName") : null)
+		const combinedName = [first, last].filter(Boolean).join(" ").trim()
+		const email =
+			this.readStringField(item, "email", "user_email", "userEmail") ||
+			(nestedUser ? this.readStringField(nestedUser, "email") : null) ||
+			""
+		return {
+			id:
+				this.readStringField(item, "id", "member_id", "memberId", "organization_member_id") ||
+				(nestedUser ? this.readStringField(nestedUser, "id", "member_id", "memberId") : null) ||
+				"",
+			name:
+				this.readStringField(item, "name", "full_name", "fullName") ||
+				combinedName ||
+				email ||
+				"Unknown",
+			email,
+			role: this.readStringField(item, "role", "organization_role", "organizationRole"),
+			organizationId: this.readStringField(item, "organization_id", "organizationId", "org_id"),
+			status: this.readStringField(item, "status", "membership_status", "membershipStatus"),
+		}
 	}
 
 	/**
@@ -790,26 +835,13 @@ export class DoconchainAdapterService {
 		return rows
 			.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
 			.map(item => {
-				const first = this.readStringField(item, "first_name", "firstName")
-				const last = this.readStringField(item, "last_name", "lastName")
-				const combinedName = [first, last].filter(Boolean).join(" ").trim()
+				const mapped = this.mapOrganizationMemberRow(item)
 				return {
-					id: this.readStringField(item, "id", "member_id", "memberId"),
-					name:
-						this.readStringField(item, "name", "full_name", "fullName") ||
-						combinedName ||
-						this.readStringField(item, "email") ||
-						"Unknown",
-					email: this.readStringField(item, "email") ?? "",
-					role: this.readStringField(
-						item,
-						"role",
-						"access_level",
-						"accessLevel",
-						"organization_role",
-						"organizationRole"
-					),
-					status: this.readStringField(item, "status", "membership_status", "membershipStatus"),
+					id: mapped.id || null,
+					name: mapped.name,
+					email: mapped.email,
+					role: mapped.role,
+					status: mapped.status,
 				}
 			})
 			.filter(m => m.email || m.name !== "Unknown")
@@ -957,7 +989,8 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Add a member to a DocOnChain sub-org via parent org join + move (reliable for nested sub-orgs).
+	 * Add a member to a DocOnChain sub-org.
+	 * Prefer direct auto-join into the target org; fall back to parent join + move.
 	 */
 	async joinMemberToDoconchainSubOrganization(args: {
 		email: string
@@ -982,37 +1015,122 @@ export class DoconchainAdapterService {
 			throw new Error("Email, DocOnChain organization id, and sub-organization UUID are required")
 		}
 
+		const alreadyInSubOrg = async (): Promise<boolean> => {
+			try {
+				const subMembers = await this.fetchSubOrganizationMembers(subUuid)
+				return subMembers.some(m => m.email.trim().toLowerCase() === email)
+			} catch {
+				return false
+			}
+		}
+
+		if (await alreadyInSubOrg()) return
+
 		await this.withParentOrgAuthRetry(async token => {
-			await this.autoJoinMemberInOrganization({
+			// 1) Direct join into the target sub-org when DocOnChain accepts it.
+			try {
+				await this.autoJoinMemberInOrganization({
+					token,
+					email: args.email.trim(),
+					firstName: args.firstName.trim(),
+					lastName: args.lastName.trim(),
+					role,
+					organizationId: targetOrgId,
+				})
+				if (await alreadyInSubOrg()) return
+			} catch (directErr) {
+				this.log.warn(
+					`DC direct sub-org auto-join failed for ${email}; trying parent join + move: ${
+						directErr instanceof Error ? directErr.message : String(directErr)
+					}`
+				)
+			}
+
+			if (await alreadyInSubOrg()) return
+
+			// 2) Parent join, then move into the target sub-org.
+			const joined = await this.autoJoinMemberInOrganization({
 				token,
-				email: args.email,
-				firstName: args.firstName,
-				lastName: args.lastName,
+				email: args.email.trim(),
+				firstName: args.firstName.trim(),
+				lastName: args.lastName.trim(),
 				role,
 				organizationId: parentOrganizationId,
 			})
 
-			const members = await this.fetchOrganizationMembersWithToken(token)
-			const match = members.find(m => m.email.trim().toLowerCase() === email)
-			if (!match) {
+			let memberId = joined.memberId
+			if (!memberId) {
+				memberId = await this.findOrganizationMemberIdByEmailWithRetry(token, email)
+			}
+			if (!memberId) {
+				// Member may already live under the target (or another) sub-org; check target again.
+				if (await alreadyInSubOrg()) return
 				throw new Error(
 					`Joined parent org but could not find member ${email} to move into the sub-organization`
 				)
 			}
 
 			await this.moveOrganizationMemberWithToken(token, {
-				memberId: match.id,
+				memberId,
 				organizationId: targetOrgId,
 				role,
 			})
 		})
 
-		const subMembers = await this.fetchSubOrganizationMembers(subUuid)
-		if (!subMembers.some(m => m.email.trim().toLowerCase() === email)) {
-			throw new Error(
-				`Member ${email} was moved but does not appear in the sub-organization member list`
-			)
+		if (!(await alreadyInSubOrg())) {
+			// Brief eventual-consistency window after move.
+			await new Promise(resolve => setTimeout(resolve, 800))
+			if (!(await alreadyInSubOrg())) {
+				throw new Error(
+					`Member ${email} was joined/moved but does not appear in the sub-organization member list`
+				)
+			}
 		}
+	}
+
+	private async findOrganizationMemberIdByEmailWithRetry(
+		token: string,
+		email: string
+	): Promise<string | null> {
+		const delaysMs = [0, 500, 1200, 2500]
+		for (const delay of delaysMs) {
+			if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
+			const members = await this.fetchOrganizationMembersWithToken(token)
+			const match = members.find(m => m.email.trim().toLowerCase() === email)
+			if (match?.id) return match.id
+		}
+		return null
+	}
+
+	private extractMemberIdFromDoconchainPayload(json: unknown, email: string): string | null {
+		const normalized = email.trim().toLowerCase()
+		const visit = (node: unknown, depth: number): string | null => {
+			if (!node || depth > 6) return null
+			if (Array.isArray(node)) {
+				for (const item of node) {
+					const found = visit(item, depth + 1)
+					if (found) return found
+				}
+				return null
+			}
+			if (typeof node !== "object") return null
+			const rec = node as Record<string, unknown>
+			const mapped = this.mapOrganizationMemberRow(rec)
+			if (mapped.id && mapped.email.trim().toLowerCase() === normalized) return mapped.id
+			if (mapped.id && !mapped.email) {
+				// Some payloads return only id for the joined member.
+				const onlyEmail =
+					this.readStringField(rec, "email") ||
+					(this.asRecord(rec.user) ? this.readStringField(this.asRecord(rec.user)!, "email") : null)
+				if (!onlyEmail || onlyEmail.trim().toLowerCase() === normalized) return mapped.id
+			}
+			for (const value of Object.values(rec)) {
+				const found = visit(value, depth + 1)
+				if (found) return found
+			}
+			return null
+		}
+		return visit(json, 0)
 	}
 
 	/**

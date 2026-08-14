@@ -67,6 +67,7 @@ import {
 	AdminSetEnpScCommissionStatusSchema,
 	AdminSubOrgCreateSchema,
 	AdminSubOrgUpdateSchema,
+	AdminSyncQlearnEnpProfilesResultSchema,
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
@@ -248,6 +249,15 @@ export const adminContract = {
 		})
 		.input(AdminGrantExamRetakeSchema)
 		.output(AdminGrantExamRetakeResultSchema),
+
+	syncQlearnEnpProfiles: oc
+		.route({
+			method: "POST",
+			path: "/admin/qlearn/sync-enp-profiles",
+			summary: "Bulk-sync ENP profiles to QLearn (POST /integration/users/bulk-update)",
+			tags: ["Admin"],
+		})
+		.output(AdminSyncQlearnEnpProfilesResultSchema),
 
 	softDeleteUser: oc
 		.route({

@@ -1,3 +1,5 @@
+import { db } from "@/common/database/database.client"
+
 import { syncPlatformNameFromKyc } from "./sync-platform-name-from-kyc"
 
 jest.mock("@/common/database/database.client", () => ({
@@ -16,8 +18,6 @@ jest.mock("@repo/db/schema", () => ({
 	enpProfiles: { userId: "enpProfiles.userId", subOrgId: "enpProfiles.subOrgId" },
 	users: { id: "users.id", name: "users.name" },
 }))
-
-import { db } from "@/common/database/database.client"
 
 type MockDb = {
 	select: jest.Mock

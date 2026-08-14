@@ -26,4 +26,9 @@ describe("ComplianceAuditController source contract", () => {
 	it("records actor role from request session context", () => {
 		expect(source).toContain("req.qlegalSessionContext?.role ?? null")
 	})
+
+	it("uses labeled composite target ids for ENB book scopes", () => {
+		expect(source).toContain("return `enp:${input.enpUserId}:book:${input.bookNo}`")
+		expect(source).not.toContain("`${input.enpUserId}:${input.bookNo}`")
+	})
 })
