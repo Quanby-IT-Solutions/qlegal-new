@@ -18,6 +18,10 @@ jest.mock("./lib/sync-platform-name-from-kyc", () => ({
 	syncPlatformNameFromKyc: jest.fn(async () => ({ saved: false, displayName: null })),
 }))
 
+jest.mock("./lib/apply-stale-identity-from-hyperverge", () => ({
+	applyStaleIdentityFromHypervergeOutcome: jest.fn(async () => false),
+}))
+
 jest.mock("@orpc/server", () => ({
 	__esModule: true,
 	ORPCError: class ORPCError extends Error {

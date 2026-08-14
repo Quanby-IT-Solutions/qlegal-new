@@ -26,6 +26,7 @@ import {
 	correctDisplayedChoiceKey,
 	shuffleWithSeed,
 } from "./cert-exam-shuffle.js"
+import { assertDevPerfectExamAllowed } from "./lib/assert-dev-perfect-exam-allowed.js"
 
 const CHOICE_KEYS = ["a", "b", "c", "d"] as const
 
@@ -770,15 +771,12 @@ export class CertExamService {
 		return this.finalizeAttempt(userId, attemptId, version)
 	}
 
-	/** Local/staging only — submits a perfect score in one shot for QA. */
+	/** Local/non-production only — submits a perfect score in one shot for QA. Never available in production, regardless of flags (CFG-3). */
 	async devPerfectExam(userId: string, examVersionId: string): Promise<ExamResultDto> {
-		const isDevRuntime = env.NODE_ENV !== "production"
-		if (!isDevRuntime && env.CERT_EXAM_DEV_ASSIST !== "true") {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					'Dev-perfect exam is disabled in production unless CERT_EXAM_DEV_ASSIST is explicitly set to "true".',
-			})
-		}
+		assertDevPerfectExamAllowed({
+			nodeEnv: env.NODE_ENV,
+			devAssistFlag: env.CERT_EXAM_DEV_ASSIST,
+		})
 
 		const version = await this.loadVersion(examVersionId)
 		const now = new Date()

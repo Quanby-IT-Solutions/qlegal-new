@@ -1,0 +1,80 @@
+# pnpm audit allowlist (CFG-5)
+#
+# Baseline of high/critical advisories known when CI audit gating was added.
+# Every entry here is tracked in a follow-up issue for remediation — this file
+# is NOT a permanent waiver. CI (.github/workflows/ci.yml) fails on any advisory
+# NOT listed here, so vulnerabilities introduced by future changes still block.
+#
+# One GHSA id per line, blank lines and comments ignored by the CI parser.
+
+# better-auth upgrade — https://github.com/Quanby-IT-Solutions/qlegal-new/issues/351
+GHSA-pw9m-5jxm-xr6h  # critical better-auth
+GHSA-p6v2-xcpg-h6xw  # high better-auth
+GHSA-9h47-pqcx-hjr4  # high better-auth
+GHSA-86j7-9j95-vpqj  # high better-auth
+GHSA-7w99-5wm4-3g79  # high better-auth
+GHSA-392p-2q2v-4372  # high better-auth
+GHSA-g38m-r43w-p2q7  # high better-auth
+GHSA-fmh4-wcc4-5jm3  # high better-auth
+GHSA-qq9h-g4jm-xgf3  # high better-auth
+
+# Next.js upgrade — https://github.com/Quanby-IT-Solutions/qlegal-new/issues/352
+GHSA-h25m-26qc-wcjf  # high next
+GHSA-q4gf-8mx6-v5v3  # high next
+GHSA-8h8q-6873-q5fj  # high next
+GHSA-26hh-7cqf-hhc6  # high next
+GHSA-mg66-mrh9-m8jx  # high next
+GHSA-c4j6-fc7j-m34r  # high next
+GHSA-492v-c6pp-mqqv  # high next
+GHSA-267c-6grr-h53f  # high next
+GHSA-36qx-fr4f-26g5  # high next
+GHSA-6gpp-xcg3-4w24  # high next
+GHSA-m99w-x7hq-7vfj  # high next
+GHSA-89xv-2m56-2m9x  # high next
+GHSA-p9j2-gv94-2wf4  # high next
+
+# @orpc/client + shell-quote — https://github.com/Quanby-IT-Solutions/qlegal-new/issues/353
+GHSA-m272-9rp6-32mc  # critical @orpc/client
+GHSA-w7jw-789q-3m8p  # critical shell-quote
+GHSA-395f-4hp3-45gv  # high shell-quote
+
+# remaining transitive findings — https://github.com/Quanby-IT-Solutions/qlegal-new/issues/354
+GHSA-hpwf-8g29-85qm  # high @nestjs/microservices
+GHSA-7f6v-3gx7-27q8  # high @orpc/openapi
+GHSA-3jxr-9vmj-r5cp  # high brace-expansion
+GHSA-mh99-v99m-4gvg  # high brace-expansion
+GHSA-rgw5-rvv9-x895  # high brace-expansion
+GHSA-737v-mqg7-c878  # high defu
+GHSA-5wm8-gmm8-39j9  # high fast-xml-builder
+GHSA-hmw2-7cc7-3qxx  # high form-data
+GHSA-52cp-r559-cp3m  # high js-yaml
+GHSA-5p4m-2wfm-xmqj  # high js-yaml
+GHSA-wmrf-hv6w-mr66  # high kysely
+GHSA-8cpq-38p9-67gx  # high kysely
+GHSA-pv5w-4p9q-p3v2  # high kysely
+GHSA-r5fr-rjxr-66jc  # high lodash
+GHSA-3ppc-4f35-3m26  # high minimatch
+GHSA-7r86-cg39-jmmj  # high minimatch
+GHSA-23c5-xmqv-rm74  # high minimatch
+GHSA-xf7r-hgr6-v32p  # high multer
+GHSA-v52c-386h-88mc  # high multer
+GHSA-5528-5vmv-3xc2  # high multer
+GHSA-72gw-mp4g-v24j  # high multer
+GHSA-28wg-ghj8-5hjv  # high nanoid
+GHSA-2v37-7h3g-55p8  # high nanoid
+GHSA-p6gq-j5cr-w38f  # high nodemailer
+GHSA-j3q9-mxjg-w52f  # high path-to-regexp
+GHSA-hq66-cqwq-w95j  # high pdfjs-dist
+GHSA-c2c7-rcm5-vvqj  # high picomatch
+GHSA-6g55-p6wh-862q  # high postcss
+GHSA-r28c-9q8g-f849  # high postcss
+GHSA-f88m-g3jw-g9cj  # high sharp
+GHSA-2m8v-j782-fhvr  # high socket.io-parser
+GHSA-vmh5-mc38-953g  # high undici
+GHSA-vxpw-j846-p89q  # high undici
+GHSA-hm92-r4w5-c3mj  # high undici
+GHSA-4cwx-7wf7-3272  # high undici
+GHSA-v2wj-q39q-566r  # high vite
+GHSA-p9ff-h696-f583  # high vite
+GHSA-fx2h-pf6j-xcff  # high vite
+GHSA-96hv-2xvq-fx4p  # high ws

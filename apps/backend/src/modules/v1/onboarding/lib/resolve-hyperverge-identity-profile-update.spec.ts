@@ -68,4 +68,27 @@ describe("resolveHypervergeIdentityProfileUpdate", () => {
 			identityVerifiedAt: verifiedProfile.identityVerifiedAt,
 		})
 	})
+
+	it("verifies identity when HyperVerge dashboard manually approves", () => {
+		const now = new Date("2026-06-30T12:00:00.000Z")
+		const result = resolveHypervergeIdentityProfileUpdate(
+			"manually_approved",
+			{
+				...verifiedProfile,
+				identityStatus: "pending",
+			},
+			{
+				workflowKind: "onboarding",
+				webhookReceivedAt: null,
+				sdkCallbackAt: new Date("2026-06-30T11:00:00.000Z"),
+				now,
+			}
+		)
+		expect(result).toMatchObject({
+			apply: true,
+			identityStatus: "verified",
+			identityVerifiedAt: now,
+			bumpRetake: false,
+		})
+	})
 })
