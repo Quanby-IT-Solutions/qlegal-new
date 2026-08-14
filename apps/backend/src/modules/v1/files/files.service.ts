@@ -22,6 +22,7 @@ import {
 	enpCommissions,
 	enpProfiles,
 	fileObjects,
+	fileScanJobs,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -174,21 +175,26 @@ export class FilesService {
 				contentType: args.file.mimetype,
 			})
 
-			const [row] = await db
-				.insert(fileObjects)
-				.values({
-					id: objectId,
-					subOrgId: args.subOrgId,
-					ownerUserId: args.userId,
-					bucket,
-					s3Key,
-					mime: args.file.mimetype,
-					sizeBytes: args.file.size,
-					sha256,
-					purpose,
-					virusScanStatus: "pending",
-				})
-				.returning({ id: fileObjects.id })
+			const row = await db.transaction(async tx => {
+				const [created] = await tx
+					.insert(fileObjects)
+					.values({
+						id: objectId,
+						subOrgId: args.subOrgId,
+						ownerUserId: args.userId,
+						bucket,
+						s3Key,
+						mime: args.file.mimetype,
+						sizeBytes: args.file.size,
+						sha256,
+						purpose,
+						virusScanStatus: "pending",
+					})
+					.returning({ id: fileObjects.id })
+
+				await tx.insert(fileScanJobs).values({ fileObjectId: created!.id })
+				return created
+			})
 
 			return { fileObjectId: row!.id }
 		} finally {

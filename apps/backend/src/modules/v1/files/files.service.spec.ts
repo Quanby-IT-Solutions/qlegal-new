@@ -38,6 +38,7 @@ jest.mock("@repo/db/schema", () => {
 		enpCommissionApplications: table,
 		enpProfiles: table,
 		fileObjects: table,
+		fileScanJobs: table,
 		subOrgs: table,
 		users: table,
 	}
@@ -47,6 +48,7 @@ jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
+		transaction: jest.fn(),
 	},
 }))
 
@@ -59,6 +61,7 @@ describe("FilesService", () => {
 	const mockDb = db as unknown as {
 		select: jest.Mock
 		insert: jest.Mock
+		transaction: jest.Mock
 	}
 	const mockResolveLabels = resolveDocumentStorageLabels as jest.MockedFunction<
 		typeof resolveDocumentStorageLabels
@@ -79,9 +82,12 @@ describe("FilesService", () => {
 			personName: "Atty. Test Enp",
 		})
 		service = new FilesService(storage)
+		mockDb.transaction.mockImplementation(async (callback: (tx: typeof mockDb) => unknown) =>
+			callback(mockDb)
+		)
 		mockDb.insert.mockReturnValue({
 			values: jest.fn((values: Record<string, unknown>) => {
-				insertedValues = values
+				if ("virusScanStatus" in values) insertedValues = values
 				return {
 					returning: jest.fn().mockResolvedValue([{ id: "file-object-id" }]),
 				}
@@ -137,6 +143,11 @@ describe("FilesService", () => {
 				key: insertedValues?.s3Key,
 			})
 		)
+		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+		expect(mockDb.insert).toHaveBeenCalledTimes(2)
+		expect(mockDb.insert.mock.results[1]?.value.values).toHaveBeenCalledWith({
+			fileObjectId: "file-object-id",
+		})
 	})
 
 	it("rejects legal template uploads through the generic multipart path", async () => {
