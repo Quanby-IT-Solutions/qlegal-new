@@ -38,6 +38,10 @@ const SAFE_INLINE_TICKETING_MIME_TYPES = new Set([
 	"image/png",
 	"image/webp",
 	"text/plain",
+	"video/mp4",
+	"video/ogg",
+	"video/quicktime",
+	"video/webm",
 ])
 
 export function sanitizeUpstreamContentDisposition(value: string | null): string | null {

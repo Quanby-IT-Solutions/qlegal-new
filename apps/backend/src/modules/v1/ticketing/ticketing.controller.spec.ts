@@ -126,6 +126,18 @@ describe("secureTicketingDownloadHeaders", () => {
 		})
 	})
 
+	it.each(["video/mp4", "video/ogg", "video/quicktime", "video/webm"])(
+		"keeps browser-safe video content type %s inline",
+		contentType => {
+			expect(
+				secureTicketingDownloadHeaders(contentType, 'inline; filename="recording.mp4"')
+			).toEqual({
+				contentType,
+				contentDisposition: 'inline; filename="recording.mp4"',
+			})
+		}
+	)
+
 	it.each(["text/html", "image/svg+xml", "application/javascript", null])(
 		"forces active or unknown content type %p to download",
 		contentType => {
