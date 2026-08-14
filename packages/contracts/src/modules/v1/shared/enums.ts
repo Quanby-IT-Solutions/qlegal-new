@@ -129,4 +129,6 @@ export const HypervergeStatusEnum = z.enum([
 	"rejected",
 	"needs_review",
 	"expired",
+	"manually_approved",
+	"manually_declined",
 ])

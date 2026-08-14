@@ -82,6 +82,7 @@ export const AdminIdentityAuditSchema = z.object({
 	userId: z.string(),
 	userName: z.string(),
 	userEmail: z.string(),
+	hvTransactionId: z.string().nullable(),
 	status: HypervergeStatusEnum,
 	documentType: z.string(),
 	submittedAt: z.string(),
@@ -106,12 +107,6 @@ export const AdminUpdateUserRoleSchema = z.object({
 export const AdminSetComplianceAccessSchema = z.object({
 	userId: z.string().min(1),
 	granted: z.boolean(),
-})
-
-export const AdminReviewIdentitySchema = z.object({
-	auditId: z.string(),
-	decision: z.enum(["approve", "reject"]),
-	notes: z.string().optional(),
 })
 
 export const AdminGrantExamRetakeSchema = z.object({

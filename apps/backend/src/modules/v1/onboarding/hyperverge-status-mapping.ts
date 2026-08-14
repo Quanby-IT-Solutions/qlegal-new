@@ -11,6 +11,8 @@ export function mapHypervergeStatusToDbStatus(s: string): "success" | "fail" | "
 			"complete",
 			"approved",
 			"autoapproved",
+			"manually_approved",
+			"manuallyapproved",
 			"succeeded",
 			"verified",
 		].includes(x)
@@ -19,6 +21,20 @@ export function mapHypervergeStatusToDbStatus(s: string): "success" | "fail" | "
 	}
 	if (["needs_review", "manual_review", "needsreview"].includes(x)) {
 		return "needs_review"
+	}
+	if (
+		[
+			"fail",
+			"failed",
+			"auto_declined",
+			"autodeclined",
+			"manually_declined",
+			"manuallydeclined",
+			"declined",
+			"rejected",
+		].includes(x)
+	) {
+		return "fail"
 	}
 	return "fail"
 }

@@ -58,7 +58,6 @@ import {
 	AdminRefundRequestIdSchema,
 	AdminRegistryOversightEntrySchema,
 	AdminRejectRefundRequestSchema,
-	AdminReviewIdentitySchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
@@ -216,20 +215,10 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/identity-audits",
-			summary: "List identity verification audits",
+			summary: "List identity verification records waiting on HyperVerge or already decided",
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminIdentityAuditSchema)),
-
-	reviewIdentity: oc
-		.route({
-			method: "POST",
-			path: "/admin/identity-audits/review",
-			summary: "Review identity verification",
-			tags: ["Admin"],
-		})
-		.input(AdminReviewIdentitySchema)
-		.output(AdminIdentityAuditSchema),
 
 	scSyncStatus: oc
 		.route({
