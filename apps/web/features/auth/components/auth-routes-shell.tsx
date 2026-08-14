@@ -5,7 +5,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
-import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
+import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
+import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
 import {
 	readPostLoginRedirectFromQuery,
 	savePostLoginRedirect,
@@ -39,6 +40,7 @@ export function AuthRoutesShell() {
 	const { data: session, isPending } = authClient.useSession()
 	const redirectedRef = React.useRef(false)
 	const [initialSessionResolved, setInitialSessionResolved] = React.useState(false)
+	const [staleSessionIgnored, setStaleSessionIgnored] = React.useState(false)
 
 	React.useEffect(() => {
 		if (!isPending) {
@@ -47,10 +49,19 @@ export function AuthRoutesShell() {
 	}, [isPending])
 
 	React.useEffect(() => {
-		if (isPending || !session?.user || redirectedRef.current) return
+		if (isPending || !session?.user || redirectedRef.current || staleSessionIgnored) return
 		redirectedRef.current = true
-		void navigateAfterAuth(router, postAuthRedirectPath, { documentReload: true })
-	}, [isPending, postAuthRedirectPath, router, session?.user])
+		void ensureGuestAuthOrNavigate(router, postAuthRedirectPath, { documentReload: true })
+			.then(canSignIn => {
+				if (!canSignIn) return
+				redirectedRef.current = false
+				clearBetterAuthBrowserState()
+				setStaleSessionIgnored(true)
+			})
+			.catch(() => {
+				redirectedRef.current = false
+			})
+	}, [isPending, postAuthRedirectPath, router, session?.user, staleSessionIgnored])
 
 	// Only blank during the first session check — never on focus/refetch, or Alt-Tab
 	// unmounts the form and looks like a full refresh.
@@ -58,7 +69,7 @@ export function AuthRoutesShell() {
 		return null
 	}
 
-	if (session?.user) {
+	if (session?.user && !staleSessionIgnored) {
 		return null
 	}
 

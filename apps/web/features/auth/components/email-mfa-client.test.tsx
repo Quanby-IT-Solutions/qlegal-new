@@ -96,7 +96,7 @@ vi.mock("@/services/ws/ws-client", () => ({
 }))
 
 vi.mock("@/features/auth/lib/clear-better-auth-cookies", () => ({
-	clearBetterAuthBrowserCookies: vi.fn(),
+	clearBetterAuthBrowserState: vi.fn(),
 }))
 
 vi.mock("@/features/auth/lib/navigate-after-auth", () => ({

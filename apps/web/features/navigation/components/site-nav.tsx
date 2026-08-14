@@ -362,7 +362,11 @@ export function SiteNav({
 	}
 
 	const baseNavItems = getNavItemsByRole(activeRole)
-	const visibleNavItems = baseNavItems
+	const visibleNavItems = baseNavItems.filter(item => {
+		if (item.href === "/book-appointments") return profile?.notarizeModuleEnabled === true
+		if (item.href === "/appointments") return profile?.appointmentsModuleEnabled === true
+		return true
+	})
 	const { primary: primaryNavItems, overflow: overflowNavItems } =
 		partitionNavItems(visibleNavItems)
 	const overflowActive = overflowNavItems.some(item => isNavItemActive(pathname, item.href))

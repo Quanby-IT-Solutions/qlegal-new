@@ -35,7 +35,9 @@ jest.mock("@/config/env.config", () => ({
 	env: { NODE_ENV: "development" },
 }))
 
-const mockEnv = jest.requireMock("@/config/env.config").env as { NODE_ENV: string }
+const { env: mockEnv } = jest.requireMock("@/config/env.config") as {
+	env: { NODE_ENV: string }
+}
 
 function createMockApp(): INestApplication {
 	const adapter = {
