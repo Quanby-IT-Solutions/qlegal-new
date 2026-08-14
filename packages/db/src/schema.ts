@@ -204,47 +204,6 @@ export const salesLeads = createTable("sales_leads", t => ({
 }))
 
 // ============================================================================
-// PARTNER ORDERS (Order Form)
-// ============================================================================
-
-export const partnerOrders = createTable("partner_orders", t => ({
-	id: t.serial("id").primaryKey(),
-	fullLegalBusinessName: t.text("full_legal_business_name").notNull(),
-	businessType: t
-		.text("business_type")
-		.notNull()
-		.$type<"law_firm" | "enp_organization" | "corporation" | "other">(),
-	businessTypeOther: t.text("business_type_other"),
-	address: t.text("address").notNull(),
-	authorizedRepresentative: t.text("authorized_representative").notNull(),
-	email: t.text("email").notNull(),
-	mobile: t.text("mobile").notNull(),
-	effectiveDate: t.text("effective_date").notNull(),
-	initialTerm: t
-		.text("initial_term")
-		.notNull()
-		.$type<"12_months" | "24_months" | "month_to_month" | "other">(),
-	initialTermOther: t.text("initial_term_other"),
-	includeWhiteLabel: t.boolean("include_white_label").notNull().default(false),
-	whiteLabelPreferredDomain: t.text("white_label_preferred_domain"),
-	whiteLabelDomainManagement: t.text("white_label_domain_management").$type<"quanby" | "partner">(),
-	whiteLabelServiceDescription: t.text("white_label_service_description"),
-	includeApiIntegration: t.boolean("include_api_integration").notNull().default(false),
-	apiSystemForIntegration: t.text("api_system_for_integration"),
-	apiHostingType: t.text("api_hosting_type").$type<"on_premise" | "web_based">(),
-	apiPreferredDomain: t.text("api_preferred_domain"),
-	apiDomainManagement: t.text("api_domain_management").$type<"quanby" | "partner">(),
-	apiServiceDescription: t.text("api_service_description"),
-	status: t
-		.text("status")
-		.notNull()
-		.default("new")
-		.$type<"new" | "contacted" | "qualified" | "closed">(),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
-
-// ============================================================================
 // CHATBOT (site assistant: knowledge base, conversation logs, OCR intake)
 // ============================================================================
 
@@ -369,79 +328,26 @@ export const subOrgs = createTable(
 	t => [index("sub_orgs_owner_id_idx").on(t.ownerId), index("sub_orgs_kind_idx").on(t.kind)]
 )
 
-/** Cached DocOnChain API credentials returned when a DC sub-org is created (admin tooling). */
 export const doconchainSubOrgCredentials = createTable(
 	"doconchain_sub_org_credentials",
 	t => ({
-		subOrganizationUuid: t.text("sub_organization_uuid").primaryKey(),
-		doconchainOrganizationId: t.text("doconchain_organization_id"),
-		name: t.text("name").notNull(),
-		clientKey: t.text("client_key").notNull(),
-		clientSecret: t.text("client_secret").notNull(),
-		createdAt: t.timestamp("created_at").notNull().defaultNow(),
-		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-	}),
-	t => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
-)
-
-/**
- * Reusable invite token per DocOnChain sub-org (one row; QR/link can be used by many ENPs).
- * Public path: `/join/dc/{token}`
- */
-export const doconchainSubOrgInvites = createTable(
-	"doconchain_sub_org_invites",
-	t => ({
 		id: t
 			.text("id")
 			.primaryKey()
 			.default(sql`gen_random_uuid()::text`),
-		subOrganizationUuid: t.text("sub_organization_uuid").notNull().unique(),
-		doconchainOrganizationId: t.text("doconchain_organization_id").notNull(),
-		qlegalSubOrgId: t
-			.text("qlegal_sub_org_id")
-			.references(() => subOrgs.id, { onDelete: "restrict" }),
-		name: t.text("name").notNull(),
-		token: t.text("token").notNull().unique(),
-		createdByUserId: t
-			.text("created_by_user_id")
-			.references(() => users.id, { onDelete: "set null" }),
-		createdAt: t.timestamp("created_at").notNull().defaultNow(),
-		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-		revokedAt: t.timestamp("revoked_at"),
-	}),
-	t => [
-		index("doconchain_sub_org_invites_token_idx").on(t.token),
-		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
-		index("doconchain_sub_org_invites_qlegal_sub_org_idx").on(t.qlegalSubOrgId),
-	]
-)
-
-/** Pending Quanby sub-org assignment after a public DocOnChain invite form submit. */
-export const doconchainSubOrgInviteClaims = createTable(
-	"doconchain_sub_org_invite_claims",
-	t => ({
-		id: t
-			.text("id")
-			.primaryKey()
-			.default(sql`gen_random_uuid()::text`),
-		inviteId: t
-			.text("invite_id")
-			.notNull()
-			.references(() => doconchainSubOrgInvites.id, { onDelete: "cascade" }),
-		email: t.text("email").notNull(),
-		firstName: t.text("first_name").notNull(),
-		lastName: t.text("last_name").notNull(),
-		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
-		doconchainJoinedAt: t.timestamp("doconchain_joined_at").notNull(),
-		claimedAt: t.timestamp("claimed_at"),
+		doconchainSubOrgId: t.text("doconchain_sub_org_id").notNull().unique(),
+		doconchainSubOrgUuid: t.text("doconchain_sub_org_uuid"),
+		name: t.text("name"),
+		clientId: t.text("client_id"),
+		clientKey: t.text("client_key"),
+		clientSecretEncrypted: t.text("client_secret_encrypted").notNull(),
+		clientSecretLast4: t.text("client_secret_last4"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
-		index("doconchain_sub_org_invite_claims_invite_idx").on(t.inviteId),
-		index("doconchain_sub_org_invite_claims_email_idx").on(t.email),
-		index("doconchain_sub_org_invite_claims_user_idx").on(t.userId),
-		uniqueIndex("doconchain_sub_org_invite_claims_invite_email_unique").on(t.inviteId, t.email),
+		index("doconchain_sub_org_credentials_sub_org_id_idx").on(t.doconchainSubOrgId),
+		index("doconchain_sub_org_credentials_sub_org_uuid_idx").on(t.doconchainSubOrgUuid),
 	]
 )
 
@@ -936,10 +842,6 @@ export const paymentIntents = createTable(
 		index("payment_intents_hearing_room_id_idx").on(t.hearingRoomId),
 		index("payment_intents_enb_access_request_id_idx").on(t.enbAccessRequestId),
 		index("payment_intents_settlement_due_idx").on(t.settlementStatus, t.settlementDueAt),
-		/** PMT-1: one gateway external_id may settle at most one succeeded intent. */
-		uniqueIndex("payment_intents_external_id_uidx")
-			.on(t.externalId)
-			.where(sql`${t.externalId} is not null and ${t.status} = 'succeeded'`),
 	]
 )
 
@@ -1199,7 +1101,6 @@ export type ClientTokenLedgerEntryType =
 	| "session_documents"
 	| "session_livekit"
 	| "session_kyc"
-	| "session_time"
 	| "debt_repay"
 	| "wallet_migration"
 	| "cancel_credit"
@@ -1719,42 +1620,6 @@ export const meetingSignatureRequests = createTable(
 			t.appointmentId,
 			t.documentFileObjectId,
 			t.signerUserId
-		),
-	]
-)
-
-/** Mandatory screen-share acknowledgments captured per active signing turn. */
-export const meetingSigningScreenShareAcknowledgments = createTable(
-	"meeting_signing_screen_share_acknowledgments",
-	t => ({
-		id: t
-			.text("id")
-			.primaryKey()
-			.default(sql`gen_random_uuid()::text`),
-		appointmentId: t
-			.text("appointment_id")
-			.notNull()
-			.references(() => appointments.id, { onDelete: "cascade" }),
-		targetKind: t.text("target_kind").notNull().$type<"document" | "enb_entry">(),
-		targetId: t.text("target_id").notNull(),
-		signerUserId: t
-			.text("signer_user_id")
-			.notNull()
-			.references(() => users.id, { onDelete: "cascade" }),
-		signerRole: t.text("signer_role").notNull().$type<"notary" | "principal" | "witness" | "enp">(),
-		acknowledgedAt: t.timestamp("acknowledged_at").notNull().defaultNow(),
-		createdAt: t.timestamp("created_at").notNull().defaultNow(),
-		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-	}),
-	t => [
-		index("meeting_screen_share_ack_appointment_idx").on(t.appointmentId),
-		index("meeting_screen_share_ack_signer_idx").on(t.signerUserId),
-		uniqueIndex("meeting_screen_share_ack_target_signer_uidx").on(
-			t.appointmentId,
-			t.targetKind,
-			t.targetId,
-			t.signerUserId,
-			t.signerRole
 		),
 	]
 )
@@ -2576,11 +2441,6 @@ export const sessionRooms = createTable(
 		startedAt: t.timestamp("started_at").notNull().defaultNow(),
 		/** REN sessions: shared meeting time limit for all participants. */
 		meetingEndsAt: t.timestamp("meeting_ends_at"),
-		/**
-		 * REN: how many 30-minute ENP token blocks have already been charged
-		 * (1 token per block). Extended as the meeting continues past each window.
-		 */
-		timeBlocksCharged: t.integer("time_blocks_charged").notNull().default(0),
 		endedAt: t.timestamp("ended_at"),
 		recordingEgressId: t.text("recording_egress_id"),
 		recordingStartedAt: t.timestamp("recording_started_at"),
@@ -3105,16 +2965,8 @@ export const relations = defineRelations(
 		todos,
 		tickets,
 		salesLeads,
-		partnerOrders,
-		chatbotKnowledgeItems,
-		chatbotConversations,
-		chatbotMessages,
-		chatbotOcrUploads,
-		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
-		doconchainSubOrgInvites,
-		doconchainSubOrgInviteClaims,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -3162,7 +3014,6 @@ export const relations = defineRelations(
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
-		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,
@@ -3622,16 +3473,6 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 		},
-		meetingSigningScreenShareAcknowledgments: {
-			appointment: r.one.appointments({
-				from: r.meetingSigningScreenShareAcknowledgments.appointmentId,
-				to: r.appointments.id,
-			}),
-			signer: r.one.users({
-				from: r.meetingSigningScreenShareAcknowledgments.signerUserId,
-				to: r.users.id,
-			}),
-		},
 		meetingEnbSignatureRequests: {
 			appointment: r.one.appointments({
 				from: r.meetingEnbSignatureRequests.appointmentId,
@@ -3981,16 +3822,8 @@ export const schema = Object.assign(
 		todos,
 		tickets,
 		salesLeads,
-		partnerOrders,
-		chatbotKnowledgeItems,
-		chatbotConversations,
-		chatbotMessages,
-		chatbotOcrUploads,
-		chatbotDocumentUploads,
 		subOrgs,
 		doconchainSubOrgCredentials,
-		doconchainSubOrgInvites,
-		doconchainSubOrgInviteClaims,
 		fileObjects,
 		hypervergeTransactions,
 		clientProfiles,
@@ -4038,7 +3871,6 @@ export const schema = Object.assign(
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
 		meetingSignatureRequests,
-		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
 		sessionRooms,
 		sessionMessages,

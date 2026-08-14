@@ -31,6 +31,8 @@ import {
 	AdminDoconchainSubOrgMemberSchema,
 	AdminDoconchainSubOrgMembersInputSchema,
 	AdminDoconchainSubOrgSchema,
+	AdminDoconchainSubOrgSecretInputSchema,
+	AdminDoconchainSubOrgSecretRevealSchema,
 	AdminDoconchainSubOrgTypeSchema,
 	AdminDoconchainTransferCreditsResultSchema,
 	AdminDoconchainTransferCreditsSchema,
@@ -514,6 +516,16 @@ export const adminContract = {
 		})
 		.input(AdminDoconchainDeleteSubOrgSchema)
 		.output(z.object({ ok: z.literal(true), message: z.string().nullable() })),
+
+	revealDoconchainSubOrgSecret: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/reveal-secret",
+			summary: "Reveal a stored DocOnChain sub-organization client secret (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgSecretInputSchema)
+		.output(AdminDoconchainSubOrgSecretRevealSchema),
 
 	createSubOrg: oc
 		.route({

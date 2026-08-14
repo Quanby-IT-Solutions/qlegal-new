@@ -3,7 +3,6 @@ import { createHash, randomUUID } from "node:crypto"
 import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
-import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfApproxPageCount,
@@ -14,11 +13,6 @@ import {
 } from "@/utils/doconchain-sealed-pdf-heuristic"
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
-import {
-	buildDoconchainCreateProjectMultipart,
-	buildDoconchainMultipartBody,
-	DOCONCHAIN_UPLOAD_FILENAME,
-} from "./doconchain-multipart.js"
 import {
 	isDoconchainProjectCompleted,
 	parseDoconchainProjectDetailsBody,
@@ -48,6 +42,23 @@ export {
 	resolvePreSignedNotarySignedAt,
 } from "./doconchain-project-details.js"
 
+export type DoconchainSubOrganization = {
+	id: string
+	uuid: string
+	name: string
+	address: string | null
+	type: string | null
+	status: string | null
+	photoUrl: string | null
+	totalCredits: number | null
+	remainingCredits: number | null
+	createdAt: string | null
+	updatedAt: string | null
+	clientId: string | null
+	clientKey: string | null
+	clientSecret: string | null
+}
+
 interface TokenCacheEntry {
 	token: string
 	expiresAtMs: number
@@ -65,6 +76,33 @@ function parseJwtExpMs(token: string): number | null {
 		return null
 	}
 	return null
+}
+
+function buildMultipartBody(
+	boundary: string,
+	fields: Record<string, string>,
+	files?: Record<string, { filename: string; contentType: string; data: Buffer }>
+): Buffer {
+	const chunks: Buffer[] = []
+	for (const [k, v] of Object.entries(fields)) {
+		chunks.push(
+			Buffer.from(
+				`--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${v}\r\n`,
+				"utf8"
+			)
+		)
+	}
+	if (files) {
+		for (const [k, f] of Object.entries(files)) {
+			const head = Buffer.from(
+				`--${boundary}\r\nContent-Disposition: form-data; name="${k}"; filename="${f.filename}"\r\nContent-Type: ${f.contentType}\r\n\r\n`,
+				"utf8"
+			)
+			chunks.push(head, f.data, Buffer.from("\r\n", "utf8"))
+		}
+	}
+	chunks.push(Buffer.from(`--${boundary}--\r\n`, "utf8"))
+	return Buffer.concat(chunks)
 }
 
 /**
@@ -133,7 +171,6 @@ const DC_VAULT_COMPLETED_FILE_TYPE_PRIORITY = [
 @Injectable()
 export class DoconchainAdapterService {
 	private readonly log = new Logger(DoconchainAdapterService.name)
-	private sensitiveLoggingProductionWarningEmitted = false
 	private readonly tokenCache = new Map<string, TokenCacheEntry>()
 	/** Do not call /generate/token for this email until this timestamp (DocOnChain 429 cooldown). */
 	private readonly tokenRateLimitUntil = new Map<string, number>()
@@ -145,20 +182,9 @@ export class DoconchainAdapterService {
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
-	private sensitiveLoggingWarned = false
 
 	private logSensitiveEnabled(): boolean {
-		if (env.DOCONCHAIN_LOG_SENSITIVE !== "true") return false
-		if (env.NODE_ENV === "production") {
-			if (!this.sensitiveLoggingWarned) {
-				this.sensitiveLoggingWarned = true
-				this.log.warn(
-					"DOCONCHAIN_LOG_SENSITIVE=true is set in production; refusing to log sensitive DocOnChain values."
-				)
-			}
-			return false
-		}
-		return true
+		return env.DOCONCHAIN_LOG_SENSITIVE === "true"
 	}
 
 	private logDcVerbose(message: string): void {
@@ -181,7 +207,7 @@ export class DoconchainAdapterService {
 
 	private formatBearerForLogs(token: string): string {
 		const t = token.trim()
-		if (this.isSensitiveLoggingEnabled()) return t
+		if (this.logSensitiveEnabled()) return t
 		if (t.length <= 18) return `${t.slice(0, 4)}…`
 		return `${t.slice(0, 10)}…${t.slice(-8)}`
 	}
@@ -236,7 +262,7 @@ export class DoconchainAdapterService {
 		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
 	> {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const multipartBody = buildDoconchainMultipartBody(boundary, {
+		const multipartBody = buildMultipartBody(boundary, {
 			client_key: clientKey,
 			client_secret: clientSecret,
 			email,
@@ -327,7 +353,7 @@ export class DoconchainAdapterService {
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 
-				if (this.isSensitiveLoggingEnabled()) {
+				if (this.logSensitiveEnabled()) {
 					this.log.warn(
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
@@ -464,10 +490,6 @@ export class DoconchainAdapterService {
 	async createProjectFromPdf(args: {
 		token: string
 		pdf: Buffer
-		/**
-		 * Ignored for multipart upload. Create-project always sends
-		 * {@link DOCONCHAIN_UPLOAD_FILENAME} so document titles cannot corrupt the body.
-		 */
 		filename: string
 		documentStampJson: string
 		/** When true, project creator is not auto-queued as a signer until explicitly added. */
@@ -506,13 +528,8 @@ export class DoconchainAdapterService {
 		}
 		fields.document_password = documentPassword
 
-		// Guard at the API boundary: ignore caller filenames (titles break multipart) and
-		// reject bad/encrypted bytes before DocOnChain sees them.
-		assertDoconchainUploadablePdf(args.pdf)
-		const body = buildDoconchainCreateProjectMultipart({
-			boundary,
-			fields,
-			pdf: args.pdf,
+		const body = buildMultipartBody(boundary, fields, {
+			file: { filename: args.filename, contentType: "application/pdf", data: args.pdf },
 		})
 
 		const res = await fetch(
@@ -534,14 +551,6 @@ export class DoconchainAdapterService {
 			throw new Error(`DC create project non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
-			if (res.status === 400 && /corrupted|encrypted|unsupported/i.test(raw)) {
-				this.log.warn(
-					`DC create project rejected PDF bytes=${args.pdf.length} filename=${DOCONCHAIN_UPLOAD_FILENAME} body=${raw.slice(0, 200)}`
-				)
-				throw new Error(
-					`DC create project 400: DocOnChain rejected the PDF (corrupted, encrypted, or unsupported). Re-upload an unlocked PDF and try again.`
-				)
-			}
 			throw new Error(`DC create project ${res.status}: ${raw.slice(0, 400)}`)
 		}
 		const root = json as { data?: Record<string, unknown> }
@@ -655,14 +664,12 @@ export class DoconchainAdapterService {
 		lastName: string
 		role: string
 		organizationId: string
-	}): Promise<{ memberId: string | null; alreadyMember: boolean }> {
+	}): Promise<void> {
 		const baseUrl = env.DOCONCHAIN_API_URL
-		if (!baseUrl || args.token.startsWith("mock_dc_token_")) {
-			return { memberId: null, alreadyMember: false }
-		}
+		if (!baseUrl || args.token.startsWith("mock_dc_token_")) return
 
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const body = buildDoconchainMultipartBody(boundary, {
+		const body = buildMultipartBody(boundary, {
 			"data[0][email]": args.email,
 			"data[0][first_name]": args.firstName,
 			"data[0][last_name]": args.lastName,
@@ -682,455 +689,11 @@ export class DoconchainAdapterService {
 			}
 		)
 
+		if (res.status === 409) return
 		const raw = await res.text()
-		const alreadyMember = res.status === 409 || raw.toLowerCase().includes("already")
-		if (!res.ok && !alreadyMember) {
+		if (!res.ok && !raw.toLowerCase().includes("already")) {
 			throw new Error(`DC auto-join ${res.status}: ${raw.slice(0, 400)}`)
 		}
-
-		let json: unknown = null
-		try {
-			json = raw ? JSON.parse(raw) : null
-		} catch {
-			json = null
-		}
-		const memberId = this.extractMemberIdFromDoconchainPayload(json, args.email)
-		return { memberId, alreadyMember }
-	}
-
-	/**
-	 * `GET /api/v2/organization/members?user_type=ENTERPRISE_API`
-	 * Uses parent-org token (Quanby org email).
-	 */
-	async fetchOrganizationMembers(): Promise<
-		Array<{
-			id: string
-			name: string
-			email: string
-			role: string | null
-			organizationId: string | null
-			status: string | null
-		}>
-	> {
-		return this.withParentOrgAuthRetry(token => this.fetchOrganizationMembersWithToken(token))
-	}
-
-	private async fetchOrganizationMembersWithToken(token: string): Promise<
-		Array<{
-			id: string
-			name: string
-			email: string
-			role: string | null
-			organizationId: string | null
-			status: string | null
-		}>
-	> {
-		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-		const url = `${apiV2}/organization/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
-			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-		})
-		const raw = await res.text()
-		if (!res.ok) {
-			throw new Error(`DC organization members HTTP ${res.status}: ${raw.slice(0, 200)}`)
-		}
-		let json: unknown = null
-		try {
-			json = raw ? JSON.parse(raw) : null
-		} catch {
-			throw new Error(`DC organization members returned non-JSON: ${raw.slice(0, 120)}`)
-		}
-		const unwrapped = this.unwrapDoconchainData(json)
-		const root = this.asRecord(unwrapped) ?? this.asRecord(json)
-		const rows = Array.isArray(unwrapped)
-			? unwrapped
-			: Array.isArray(root?.members)
-				? (root!.members as unknown[])
-				: Array.isArray(root?.data)
-					? (root!.data as unknown[])
-					: []
-		return rows
-			.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-			.map(item => this.mapOrganizationMemberRow(item))
-			.filter(m => m.id)
-	}
-
-	private mapOrganizationMemberRow(item: Record<string, unknown>): {
-		id: string
-		name: string
-		email: string
-		role: string | null
-		organizationId: string | null
-		status: string | null
-	} {
-		const nestedUser =
-			this.asRecord(item.user) ?? this.asRecord(item.account) ?? this.asRecord(item.profile)
-		const first =
-			this.readStringField(item, "first_name", "firstName") ||
-			(nestedUser ? this.readStringField(nestedUser, "first_name", "firstName") : null)
-		const last =
-			this.readStringField(item, "last_name", "lastName") ||
-			(nestedUser ? this.readStringField(nestedUser, "last_name", "lastName") : null)
-		const combinedName = [first, last].filter(Boolean).join(" ").trim()
-		const email =
-			this.readStringField(item, "email", "user_email", "userEmail") ||
-			(nestedUser ? this.readStringField(nestedUser, "email") : null) ||
-			""
-		return {
-			id:
-				this.readStringField(item, "id", "member_id", "memberId", "organization_member_id") ||
-				(nestedUser ? this.readStringField(nestedUser, "id", "member_id", "memberId") : null) ||
-				"",
-			name:
-				this.readStringField(item, "name", "full_name", "fullName") ||
-				combinedName ||
-				email ||
-				"Unknown",
-			email,
-			role: this.readStringField(item, "role", "organization_role", "organizationRole"),
-			organizationId: this.readStringField(item, "organization_id", "organizationId", "org_id"),
-			status: this.readStringField(item, "status", "membership_status", "membershipStatus"),
-		}
-	}
-
-	/**
-	 * `GET /api/v2/sub-organizations/:subOrganizationUuid/members?user_type=ENTERPRISE_API`
-	 */
-	async fetchSubOrganizationMembers(subOrganizationUuid: string): Promise<
-		Array<{
-			id: string | null
-			name: string
-			email: string
-			role: string | null
-			status: string | null
-		}>
-	> {
-		const uuid = subOrganizationUuid.trim()
-		if (!uuid) throw new Error("Sub-organization UUID is required")
-		const token = await this.getParentOrgAccessToken()
-		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
-			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-		})
-		const raw = await res.text()
-		if (!res.ok) {
-			throw new Error(`DC sub-organization members HTTP ${res.status}: ${raw.slice(0, 200)}`)
-		}
-		let json: unknown = null
-		try {
-			json = raw ? JSON.parse(raw) : null
-		} catch {
-			throw new Error(`DC sub-organization members returned non-JSON: ${raw.slice(0, 120)}`)
-		}
-		const unwrapped = this.unwrapDoconchainData(json)
-		const root = this.asRecord(unwrapped) ?? this.asRecord(json)
-		const rows = Array.isArray(unwrapped)
-			? unwrapped
-			: Array.isArray(root?.members)
-				? (root!.members as unknown[])
-				: Array.isArray(root?.data)
-					? (root!.data as unknown[])
-					: []
-		return rows
-			.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-			.map(item => {
-				const mapped = this.mapOrganizationMemberRow(item)
-				return {
-					id: mapped.id || null,
-					name: mapped.name,
-					email: mapped.email,
-					role: mapped.role,
-					status: mapped.status,
-				}
-			})
-			.filter(m => m.email || m.name !== "Unknown")
-	}
-
-	/**
-	 * `DELETE /api/v2/sub-organizations/:subOrganizationUuid/members/:subOrgMemberId?user_type=ENTERPRISE_API`
-	 */
-	async deleteSubOrganizationMember(args: {
-		subOrganizationUuid: string
-		subOrgMemberId: string
-	}): Promise<void> {
-		const uuid = args.subOrganizationUuid.trim()
-		const memberId = args.subOrgMemberId.trim()
-		if (!uuid) throw new Error("Sub-organization UUID is required")
-		if (!memberId) throw new Error("Sub-organization member ID is required")
-		const token = await this.getParentOrgAccessToken()
-		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members/${encodeURIComponent(memberId)}?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
-			method: "DELETE",
-			headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-		})
-		const raw = await res.text()
-		if (!res.ok) {
-			let detail = raw.slice(0, 400)
-			try {
-				const errJson: unknown = raw ? JSON.parse(raw) : null
-				const errRoot = this.asRecord(errJson)
-				if (typeof errRoot?.message === "string") detail = errRoot.message
-				else if (typeof errRoot?.error === "string") detail = errRoot.error
-			} catch {
-				// keep raw
-			}
-			throw new Error(`DC delete sub-org member failed (${res.status}): ${detail}`)
-		}
-	}
-
-	/**
-	 * `PUT /api/v2/organization/members/:memberId/move`
-	 * Multipart: organization_id, role.
-	 */
-	async moveOrganizationMember(args: {
-		memberId: string
-		organizationId: string
-		role: string
-	}): Promise<{
-		id: string
-		organizationId: string | null
-		role: string | null
-		email: string | null
-		name: string | null
-		status: string | null
-	}> {
-		return this.withParentOrgAuthRetry(token =>
-			this.moveOrganizationMemberWithToken(token, {
-				memberId: args.memberId,
-				organizationId: args.organizationId,
-				role: args.role,
-			})
-		)
-	}
-
-	private async moveOrganizationMemberWithToken(
-		token: string,
-		args: {
-			memberId: string
-			organizationId: string
-			role: string
-		}
-	): Promise<{
-		id: string
-		organizationId: string | null
-		role: string | null
-		email: string | null
-		name: string | null
-		status: string | null
-	}> {
-		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-		const memberId = encodeURIComponent(args.memberId.trim())
-		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const body = buildDoconchainMultipartBody(boundary, {
-			organization_id: args.organizationId.trim(),
-			role: args.role.trim() || "Member",
-		})
-		const url = `${apiV2}/organization/members/${memberId}/move?user_type=ENTERPRISE_API`
-		const res = await fetch(url, {
-			method: "PUT",
-			headers: {
-				"Authorization": `Bearer ${token}`,
-				"Accept": "application/json",
-				"Content-Type": `multipart/form-data; boundary=${boundary}`,
-			},
-			body,
-		})
-		const raw = await res.text()
-		if (!res.ok) {
-			let detail = raw.slice(0, 400)
-			try {
-				const errJson: unknown = raw ? JSON.parse(raw) : null
-				const errRoot = this.asRecord(errJson)
-				if (typeof errRoot?.message === "string") detail = errRoot.message
-				else if (typeof errRoot?.error === "string") detail = errRoot.error
-			} catch {
-				// keep raw
-			}
-			throw new Error(`DC move member failed (${res.status}): ${detail}`)
-		}
-		let json: unknown = null
-		try {
-			json = raw ? JSON.parse(raw) : null
-		} catch {
-			throw new Error(`DC move member returned non-JSON: ${raw.slice(0, 120)}`)
-		}
-		const unwrapped = this.unwrapDoconchainData(json)
-		const root = this.asRecord(unwrapped) ?? this.asRecord(json) ?? {}
-		return {
-			id: this.readStringField(root, "id", "member_id", "memberId") ?? args.memberId,
-			organizationId: this.readStringField(root, "organization_id", "organizationId"),
-			role: this.readStringField(root, "role"),
-			email: this.readStringField(root, "email"),
-			name: this.readStringField(root, "name"),
-			status: this.readStringField(root, "status"),
-		}
-	}
-
-	/** Auto-join a user into a specific org/sub-org using the parent-org token. */
-	async autoJoinMemberToOrganization(args: {
-		email: string
-		firstName: string
-		lastName: string
-		role: string
-		organizationId: string
-	}): Promise<void> {
-		await this.withParentOrgAuthRetry(async token => {
-			await this.autoJoinMemberInOrganization({
-				token,
-				email: args.email.trim(),
-				firstName: args.firstName.trim(),
-				lastName: args.lastName.trim(),
-				role: args.role.trim() || "Member",
-				organizationId: args.organizationId.trim(),
-			})
-		})
-	}
-
-	/**
-	 * Add a member to a DocOnChain sub-org.
-	 * Prefer direct auto-join into the target org; fall back to parent join + move.
-	 */
-	async joinMemberToDoconchainSubOrganization(args: {
-		email: string
-		firstName: string
-		lastName: string
-		role?: string
-		doconchainOrganizationId: string
-		subOrganizationUuid: string
-	}): Promise<void> {
-		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-		if (!parentOrganizationId) {
-			throw new Error(
-				"DocOnChain parent organization ID is not configured (DOCONCHAIN_ORGANIZATION_ID)."
-			)
-		}
-
-		const email = args.email.trim().toLowerCase()
-		const role = args.role?.trim() || "Member"
-		const targetOrgId = args.doconchainOrganizationId.trim()
-		const subUuid = args.subOrganizationUuid.trim()
-		if (!email || !targetOrgId || !subUuid) {
-			throw new Error("Email, DocOnChain organization id, and sub-organization UUID are required")
-		}
-
-		const alreadyInSubOrg = async (): Promise<boolean> => {
-			try {
-				const subMembers = await this.fetchSubOrganizationMembers(subUuid)
-				return subMembers.some(m => m.email.trim().toLowerCase() === email)
-			} catch {
-				return false
-			}
-		}
-
-		if (await alreadyInSubOrg()) return
-
-		await this.withParentOrgAuthRetry(async token => {
-			// 1) Direct join into the target sub-org when DocOnChain accepts it.
-			try {
-				await this.autoJoinMemberInOrganization({
-					token,
-					email: args.email.trim(),
-					firstName: args.firstName.trim(),
-					lastName: args.lastName.trim(),
-					role,
-					organizationId: targetOrgId,
-				})
-				if (await alreadyInSubOrg()) return
-			} catch (directErr) {
-				this.log.warn(
-					`DC direct sub-org auto-join failed for ${email}; trying parent join + move: ${
-						directErr instanceof Error ? directErr.message : String(directErr)
-					}`
-				)
-			}
-
-			if (await alreadyInSubOrg()) return
-
-			// 2) Parent join, then move into the target sub-org.
-			const joined = await this.autoJoinMemberInOrganization({
-				token,
-				email: args.email.trim(),
-				firstName: args.firstName.trim(),
-				lastName: args.lastName.trim(),
-				role,
-				organizationId: parentOrganizationId,
-			})
-
-			let memberId = joined.memberId
-			if (!memberId) {
-				memberId = await this.findOrganizationMemberIdByEmailWithRetry(token, email)
-			}
-			if (!memberId) {
-				// Member may already live under the target (or another) sub-org; check target again.
-				if (await alreadyInSubOrg()) return
-				throw new Error(
-					`Joined parent org but could not find member ${email} to move into the sub-organization`
-				)
-			}
-
-			await this.moveOrganizationMemberWithToken(token, {
-				memberId,
-				organizationId: targetOrgId,
-				role,
-			})
-		})
-
-		if (!(await alreadyInSubOrg())) {
-			// Brief eventual-consistency window after move.
-			await new Promise(resolve => setTimeout(resolve, 800))
-			if (!(await alreadyInSubOrg())) {
-				throw new Error(
-					`Member ${email} was joined/moved but does not appear in the sub-organization member list`
-				)
-			}
-		}
-	}
-
-	private async findOrganizationMemberIdByEmailWithRetry(
-		token: string,
-		email: string
-	): Promise<string | null> {
-		const delaysMs = [0, 500, 1200, 2500]
-		for (const delay of delaysMs) {
-			if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
-			const members = await this.fetchOrganizationMembersWithToken(token)
-			const match = members.find(m => m.email.trim().toLowerCase() === email)
-			if (match?.id) return match.id
-		}
-		return null
-	}
-
-	private extractMemberIdFromDoconchainPayload(json: unknown, email: string): string | null {
-		const normalized = email.trim().toLowerCase()
-		const visit = (node: unknown, depth: number): string | null => {
-			if (!node || depth > 6) return null
-			if (Array.isArray(node)) {
-				for (const item of node) {
-					const found = visit(item, depth + 1)
-					if (found) return found
-				}
-				return null
-			}
-			if (typeof node !== "object") return null
-			const rec = node as Record<string, unknown>
-			const mapped = this.mapOrganizationMemberRow(rec)
-			if (mapped.id && mapped.email.trim().toLowerCase() === normalized) return mapped.id
-			if (mapped.id && !mapped.email) {
-				// Some payloads return only id for the joined member.
-				const onlyEmail =
-					this.readStringField(rec, "email") ||
-					(this.asRecord(rec.user) ? this.readStringField(this.asRecord(rec.user)!, "email") : null)
-				if (!onlyEmail || onlyEmail.trim().toLowerCase() === normalized) return mapped.id
-			}
-			for (const value of Object.values(rec)) {
-				const found = visit(value, depth + 1)
-				if (found) return found
-			}
-			return null
-		}
-		return visit(json, 0)
 	}
 
 	/**
@@ -4017,7 +3580,7 @@ export class DoconchainAdapterService {
 						},
 					}
 				: undefined
-		const body = buildDoconchainMultipartBody(boundary, fields, files)
+		const body = buildMultipartBody(boundary, fields, files)
 		const url = `${apiV2}/verifications/document/verify?user_type=ENTERPRISE_API`
 
 		let res: Response
@@ -4711,7 +4274,6 @@ export class DoconchainAdapterService {
 	/**
 	 * Parent DocOnChain organization + credit balance for admin sub-org management.
 	 * Uses org email token; prefers `DOCONCHAIN_ORGANIZATION_ID` / `DOCONCHAIN_ORGANIZATION_UUID`.
-	 * Retries once with a freshly minted token when DocOnChain returns 401 (stale cache).
 	 */
 	async fetchParentOrganizationOverview(): Promise<{
 		organization: {
@@ -4741,109 +4303,84 @@ export class DoconchainAdapterService {
 		}
 
 		try {
-			let refreshToken = false
-			for (let attempt = 0; attempt < 2; attempt++) {
-				if (refreshToken) {
-					this.clearTokenCacheForEmail(orgEmail)
-				}
-				const token = await this.getAccessToken(orgEmail, {
-					allowMock: false,
-					allowOrgFallback: false,
-					preferGenerated: true,
-				})
-				const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
-				const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
-				const matchOpts = {
-					organizationId: configuredId,
-					organizationUuid: configuredUuid,
-				}
+			const token = await this.getAccessToken(orgEmail, {
+				allowMock: false,
+				allowOrgFallback: false,
+				preferGenerated: true,
+			})
+			const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+			const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
+			const matchOpts = {
+				organizationId: configuredId,
+				organizationUuid: configuredUuid,
+			}
 
-				const [orgsResult, creditsResult] = await Promise.allSettled([
-					this.fetchOrganizations(token),
-					this.fetchOrganizationCredits(token, matchOpts),
-				])
+			const [orgsResult, creditsResult] = await Promise.allSettled([
+				this.fetchOrganizations(token),
+				this.fetchOrganizationCredits(token, matchOpts),
+			])
 
-				const orgs = orgsResult.status === "fulfilled" ? orgsResult.value : []
-				const creditsPayload = creditsResult.status === "fulfilled" ? creditsResult.value : null
-				const orgErrors: string[] = []
-				if (orgsResult.status === "rejected") {
-					orgErrors.push(
-						orgsResult.reason instanceof Error
-							? orgsResult.reason.message
-							: String(orgsResult.reason)
+			const orgs = orgsResult.status === "fulfilled" ? orgsResult.value : []
+			const creditsPayload = creditsResult.status === "fulfilled" ? creditsResult.value : null
+			const orgErrors: string[] = []
+			if (orgsResult.status === "rejected") {
+				orgErrors.push(
+					orgsResult.reason instanceof Error ? orgsResult.reason.message : String(orgsResult.reason)
+				)
+			}
+			if (creditsResult.status === "rejected") {
+				orgErrors.push(
+					creditsResult.reason instanceof Error
+						? creditsResult.reason.message
+						: String(creditsResult.reason)
+				)
+			}
+
+			const matchedFromList =
+				orgs.find(org => {
+					const id = this.readStringField(org, "id", "organization_id", "organizationId")
+					const uuid = this.readStringField(org, "uuid", "organization_uuid", "organizationUuid")
+					return (
+						(configuredId !== null && (id === configuredId || uuid === configuredId)) ||
+						(configuredUuid !== null && (uuid === configuredUuid || id === configuredUuid))
 					)
-				}
-				if (creditsResult.status === "rejected") {
-					orgErrors.push(
-						creditsResult.reason instanceof Error
-							? creditsResult.reason.message
-							: String(creditsResult.reason)
-					)
-				}
+				}) ??
+				orgs[0] ??
+				null
 
-				const unauthorized = orgErrors.some(msg => this.isDoconchainUnauthorizedMessage(msg))
-				if (unauthorized && attempt === 0) {
-					this.log.warn(
-						"DC parent organization overview got 401; clearing org token cache and retrying once"
-					)
-					refreshToken = true
-					continue
-				}
+			const organization =
+				this.toParentOrganizationDto(creditsPayload?.organization ?? null) ??
+				this.toParentOrganizationDto(matchedFromList)
 
-				const matchedFromList =
-					orgs.find(org => {
-						const id = this.readStringField(org, "id", "organization_id", "organizationId")
-						const uuid = this.readStringField(org, "uuid", "organization_uuid", "organizationUuid")
-						return (
-							(configuredId !== null && (id === configuredId || uuid === configuredId)) ||
-							(configuredUuid !== null && (uuid === configuredUuid || id === configuredUuid))
-						)
-					}) ??
-					orgs[0] ??
-					null
+			const credits = creditsPayload
+				? {
+						total: creditsPayload.total,
+						used: creditsPayload.used,
+						remaining: creditsPayload.remaining,
+					}
+				: null
 
-				const organization =
-					this.toParentOrganizationDto(creditsPayload?.organization ?? null) ??
-					this.toParentOrganizationDto(matchedFromList)
-
-				const credits = creditsPayload
-					? {
-							total: creditsPayload.total,
-							used: creditsPayload.used,
-							remaining: creditsPayload.remaining,
-						}
-					: null
-
-				let error: string | null = null
-				if (!organization && !credits) {
-					error = orgErrors[0] ?? "No DocOnChain organization found for this account."
-				} else if (!credits && creditsResult.status === "rejected") {
-					error =
-						creditsResult.reason instanceof Error
-							? creditsResult.reason.message
-							: String(creditsResult.reason)
-				} else if (
-					!organization &&
-					orgsResult.status === "rejected" &&
-					!creditsPayload?.organization
-				) {
-					error =
-						orgsResult.reason instanceof Error
-							? orgsResult.reason.message
-							: String(orgsResult.reason)
-				}
-
-				return {
-					organization,
-					credits,
-					error,
-				}
+			let error: string | null = null
+			if (!organization && !credits) {
+				error = orgErrors[0] ?? "No DocOnChain organization found for this account."
+			} else if (!credits && creditsResult.status === "rejected") {
+				error =
+					creditsResult.reason instanceof Error
+						? creditsResult.reason.message
+						: String(creditsResult.reason)
+			} else if (
+				!organization &&
+				orgsResult.status === "rejected" &&
+				!creditsPayload?.organization
+			) {
+				error =
+					orgsResult.reason instanceof Error ? orgsResult.reason.message : String(orgsResult.reason)
 			}
 
 			return {
-				organization: null,
-				credits: null,
-				error: "DocOnChain parent organization overview failed after token refresh.",
+				organization,
+				credits,
+				error,
 			}
 		} catch (e) {
 			const message = e instanceof Error ? e.message : String(e)
@@ -4853,29 +4390,6 @@ export class DoconchainAdapterService {
 				credits: null,
 				error: message.slice(0, 300),
 			}
-		}
-	}
-
-	private isDoconchainUnauthorizedMessage(message: string): boolean {
-		return message.includes("401") || message.toLowerCase().includes("unauthorized")
-	}
-
-	/**
-	 * Run a parent-org DocOnChain call; on 401 clear the cached JWT and remint once.
-	 */
-	private async withParentOrgAuthRetry<T>(operation: (token: string) => Promise<T>): Promise<T> {
-		const orgEmail = doconchainOrgEmailFallback()?.trim()
-		if (!orgEmail) {
-			throw new Error("DocOnChain org email is not configured (DOCONCHAIN_ORG_EMAIL).")
-		}
-		try {
-			return await operation(await this.getParentOrgAccessToken())
-		} catch (err) {
-			const message = err instanceof Error ? err.message : String(err)
-			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
-			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
-			this.clearTokenCacheForEmail(orgEmail)
-			return await operation(await this.getParentOrgAccessToken())
 		}
 	}
 
@@ -4932,21 +4446,7 @@ export class DoconchainAdapterService {
 		address: string
 		subOrganizationTypeName: string
 		photo?: { filename: string; contentType: string; base64: string }
-	}): Promise<{
-		id: string
-		uuid: string
-		name: string
-		address: string | null
-		type: string | null
-		status: string | null
-		photoUrl: string | null
-		totalCredits: number | null
-		remainingCredits: number | null
-		createdAt: string | null
-		updatedAt: string | null
-		clientKey: string | null
-		clientSecret: string | null
-	}> {
+	}): Promise<DoconchainSubOrganization> {
 		const token = await this.getParentOrgAccessToken()
 		const organizationUuid = this.parentOrganizationUuidForCreate()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
@@ -4958,7 +4458,7 @@ export class DoconchainAdapterService {
 			organization_uuid: organizationUuid,
 		}
 		const files = input.photo ? { photo: this.decodeBase64Photo(input.photo) } : undefined
-		const body = buildDoconchainMultipartBody(boundary, fields, files)
+		const body = buildMultipartBody(boundary, fields, files)
 		const url = `${apiV2}/organizations/sub?user_type=ENTERPRISE_API`
 		this.log.log(
 			`DC create sub-org name=${fields.name} type=${fields.sub_organization_type_name} parent=${organizationUuid.slice(0, 8)}… photo=${Boolean(files)}`
@@ -4967,7 +4467,6 @@ export class DoconchainAdapterService {
 			method: "POST",
 			headers: {
 				"Authorization": `Bearer ${token}`,
-				"user-token": token,
 				"Accept": "application/json",
 				"Content-Type": `multipart/form-data; boundary=${boundary}`,
 			},
@@ -5019,10 +4518,6 @@ export class DoconchainAdapterService {
 		)
 		if (typeId) typeById.set(typeId, input.subOrganizationTypeName.trim())
 		const mapped = this.mapDoconchainSubOrg(subData, typeById, new Map())
-		const credentials = this.extractDoconchainClientCredentials(root, subData)
-		this.log.log(
-			`DC create sub-org ok uuid=${mapped.uuid.slice(0, 8)}… credentials=${credentials.clientKey ? "present" : "missing"}`
-		)
 		return {
 			...mapped,
 			name: mapped.name || input.name.trim(),
@@ -5031,196 +4526,6 @@ export class DoconchainAdapterService {
 			photoUrl:
 				mapped.photoUrl ||
 				this.readStringField(subData, "photo_url", "photoUrl", "photo", "avatar"),
-			clientKey: credentials.clientKey,
-			clientSecret: credentials.clientSecret,
-		}
-	}
-
-	/** Pull client key/secret from create-sub-org response (field names vary by DC version). */
-	private extractDoconchainClientCredentials(
-		root: Record<string, unknown> | null,
-		subData: Record<string, unknown>
-	): { clientKey: string | null; clientSecret: string | null } {
-		const nestedCandidates = [
-			this.asRecord(root?.credentials),
-			this.asRecord(root?.api_credentials),
-			this.asRecord(root?.apiCredentials),
-			this.asRecord(root?.client_credentials),
-			this.asRecord(root?.clientCredentials),
-			this.asRecord(subData.credentials),
-			this.asRecord(subData.api_credentials),
-			this.asRecord(subData.apiCredentials),
-			this.asRecord(subData.client_credentials),
-			this.asRecord(subData.clientCredentials),
-			this.asRecord(root?.sub_org_data),
-			subData,
-			root,
-		].filter((r): r is Record<string, unknown> => !!r)
-
-		let clientKey: string | null = null
-		let clientSecret: string | null = null
-		for (const record of nestedCandidates) {
-			clientKey =
-				clientKey ??
-				this.readStringField(
-					record,
-					"client_key",
-					"clientKey",
-					"api_key",
-					"apiKey",
-					"app_key",
-					"appKey"
-				)
-			clientSecret =
-				clientSecret ??
-				this.readStringField(
-					record,
-					"client_secret",
-					"clientSecret",
-					"api_secret",
-					"apiSecret",
-					"app_secret",
-					"appSecret"
-				)
-			if (clientKey && clientSecret) break
-		}
-		return { clientKey, clientSecret }
-	}
-
-	/**
-	 * `DELETE /api/v2/organizations/sub/:uuid?user_type=ENTERPRISE_API`
-	 * Only succeeds when the sub-organization has no members/admins.
-	 * @see https://doconchain.readme.io/reference/delete_api-v2-organizations-sub-uuid
-	 */
-	async deleteSubOrganization(subOrganizationUuid: string): Promise<{ message: string | null }> {
-		const uuid = subOrganizationUuid.trim()
-		if (!uuid) throw new Error("Sub-organization UUID is required")
-		const token = await this.getParentOrgAccessToken()
-		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-		const url = `${apiV2}/organizations/sub/${encodeURIComponent(uuid)}?user_type=ENTERPRISE_API`
-		this.log.log(`DC delete sub-org uuid=${uuid.slice(0, 8)}…`)
-		const res = await fetch(url, {
-			method: "DELETE",
-			headers: {
-				"Authorization": `Bearer ${token}`,
-				"user-token": token,
-				"Accept": "application/json",
-			},
-		})
-		const raw = await res.text()
-		if (!res.ok) {
-			let detail = raw.slice(0, 400)
-			try {
-				const errJson: unknown = raw ? JSON.parse(raw) : null
-				const errRoot = this.asRecord(errJson)
-				const errors = errRoot?.errors
-				if (Array.isArray(errors) && errors[0] && typeof errors[0] === "object") {
-					const first = errors[0] as Record<string, unknown>
-					const msg = this.readStringField(first, "message")
-					if (msg) detail = msg
-				} else if (typeof errRoot?.message === "string") {
-					detail = errRoot.message
-				} else if (typeof errRoot?.error === "string") {
-					detail = errRoot.error
-				}
-			} catch {
-				// keep raw snippet
-			}
-			if (res.status === 409) {
-				throw new Error(
-					`Sub-organization still has members or admins and cannot be deleted (${detail})`
-				)
-			}
-			throw new Error(`DC delete sub-organization failed (${res.status}): ${detail}`)
-		}
-		let message: string | null = null
-		try {
-			const json: unknown = raw ? JSON.parse(raw) : null
-			const root = this.asRecord(json)
-			message = this.readStringField(root ?? {}, "message")
-		} catch {
-			// non-JSON success body is fine
-		}
-		return { message }
-	}
-
-	/**
-	 * `POST /api/v2/organizations/transfer/credits?user_type=ENTERPRISE_API`
-	 * Multipart: sub_org_uuid, credits.
-	 * @see https://doconchain.readme.io/reference/post_api-v2-organizations-transfer-credits
-	 */
-	async transferCreditsToSubOrganization(args: {
-		subOrganizationUuid: string
-		credits: number
-	}): Promise<{
-		success: boolean
-		message: string | null
-		parentOrgUuid: string | null
-		subOrganizationUuid: string | null
-		transferredCredits: number | null
-		remainingCredits: number | null
-	}> {
-		const subOrgUuid = args.subOrganizationUuid.trim()
-		const credits = Math.floor(args.credits)
-		if (!subOrgUuid) throw new Error("Sub-organization UUID is required")
-		if (!Number.isFinite(credits) || credits < 1) {
-			throw new Error("Credits must be a positive integer")
-		}
-		const token = await this.getParentOrgAccessToken()
-		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
-		const body = buildDoconchainMultipartBody(boundary, {
-			sub_org_uuid: subOrgUuid,
-			credits: String(credits),
-		})
-		const url = `${apiV2}/organizations/transfer/credits?user_type=ENTERPRISE_API`
-		this.log.log(`DC transfer credits=${credits} → sub=${subOrgUuid.slice(0, 8)}…`)
-		const res = await fetch(url, {
-			method: "POST",
-			headers: {
-				"Authorization": `Bearer ${token}`,
-				"user-token": token,
-				"Accept": "application/json",
-				"Content-Type": `multipart/form-data; boundary=${boundary}`,
-			},
-			body,
-		})
-		const raw = await res.text()
-		let json: unknown = null
-		try {
-			json = raw ? JSON.parse(raw) : null
-		} catch {
-			json = null
-		}
-		const root = this.asRecord(json)
-		if (!res.ok) {
-			let detail = raw.slice(0, 400)
-			if (typeof root?.message === "string") detail = root.message
-			else if (typeof root?.error === "string") detail = root.error
-			throw new Error(`DC transfer credits failed (${res.status}): ${detail}`)
-		}
-		if (root && root.success === false) {
-			const message = this.readStringField(root, "message", "error") ?? "Credit transfer failed"
-			throw new Error(message)
-		}
-		const data = this.asRecord(root?.data) ?? root
-		return {
-			success: root?.success !== false,
-			message: this.readStringField(root ?? {}, "message"),
-			parentOrgUuid: this.readStringField(data ?? {}, "parent_org_uuid", "parentOrgUuid"),
-			subOrganizationUuid: this.readStringField(
-				data ?? {},
-				"sub_org_uuid",
-				"subOrgUuid",
-				"sub_organization_uuid",
-				"subOrganizationUuid"
-			),
-			transferredCredits: this.readNumberField(
-				data ?? {},
-				"transferred_credits",
-				"transferredCredits"
-			),
-			remainingCredits: this.readNumberField(data ?? {}, "remaining_credits", "remainingCredits"),
 		}
 	}
 
@@ -5249,19 +4554,7 @@ export class DoconchainAdapterService {
 		row: Record<string, unknown>,
 		typeById: Map<string, string>,
 		creditsById: Map<string, { total: number; remaining: number }>
-	): {
-		id: string
-		uuid: string
-		name: string
-		address: string | null
-		type: string | null
-		status: string | null
-		photoUrl: string | null
-		totalCredits: number | null
-		remainingCredits: number | null
-		createdAt: string | null
-		updatedAt: string | null
-	} {
+	): DoconchainSubOrganization {
 		const id = this.readStringField(row, "id") ?? ""
 		const uuid = this.readStringField(row, "uuid") ?? id
 		const typeId = this.readStringField(row, "sub_organization_type_id", "subOrganizationTypeId")
@@ -5282,6 +4575,16 @@ export class DoconchainAdapterService {
 				credit?.remaining ?? this.readNumberField(row, "remaining_credits", "remainingCredits"),
 			createdAt: this.readStringField(row, "created_at", "createdAt"),
 			updatedAt: this.readStringField(row, "updated_at", "updatedAt"),
+			clientId: this.readStringField(row, "client_id", "clientId", "client_key", "clientKey"),
+			clientKey: this.readStringField(row, "client_key", "clientKey", "client_id", "clientId"),
+			clientSecret: this.readStringField(
+				row,
+				"client_secret",
+				"clientSecret",
+				"secret",
+				"api_secret",
+				"apiSecret"
+			),
 		}
 	}
 
@@ -5307,92 +4610,77 @@ export class DoconchainAdapterService {
 	 * `GET /api/v2/organizations/sub?user_type=ENTERPRISE_API`
 	 * Enriched with credit balances from `GET /api/v2/organizations/credits`.
 	 */
-	async fetchSubOrganizations(): Promise<
-		Array<{
-			id: string
-			uuid: string
-			name: string
-			address: string | null
-			type: string | null
-			status: string | null
-			photoUrl: string | null
-			totalCredits: number | null
-			remainingCredits: number | null
-			createdAt: string | null
-			updatedAt: string | null
-		}>
-	> {
-		return this.withParentOrgAuthRetry(async token => {
-			const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
-			const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
-			const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
+	async fetchSubOrganizations(): Promise<DoconchainSubOrganization[]> {
+		const token = await this.getParentOrgAccessToken()
+		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
+		const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
+		const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
 
-			const [listRes, typesRes, creditsRes] = await Promise.all([
-				fetch(`${apiV2}/organizations/sub?user_type=ENTERPRISE_API`, {
-					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-				}),
-				fetch(`${apiV2}/sub-organization/types?user_type=ENTERPRISE_API`, {
-					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-				}),
-				fetch(`${apiV2}/organizations/credits?user_type=ENTERPRISE_API`, {
-					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-				}),
-			])
+		const [listRes, typesRes, creditsRes] = await Promise.all([
+			fetch(`${apiV2}/organizations/sub?user_type=ENTERPRISE_API`, {
+				headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+			}),
+			fetch(`${apiV2}/sub-organization/types?user_type=ENTERPRISE_API`, {
+				headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+			}),
+			fetch(`${apiV2}/organizations/credits?user_type=ENTERPRISE_API`, {
+				headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+			}),
+		])
 
-			const listRaw = await listRes.text()
-			if (!listRes.ok) {
-				throw new Error(`DC sub-organizations HTTP ${listRes.status}: ${listRaw.slice(0, 200)}`)
+		const listRaw = await listRes.text()
+		if (!listRes.ok) {
+			throw new Error(`DC sub-organizations HTTP ${listRes.status}: ${listRaw.slice(0, 200)}`)
+		}
+		const listJson: unknown = listRaw ? JSON.parse(listRaw) : null
+		const unwrapped = this.unwrapDoconchainData(listJson)
+		const rows = Array.isArray(unwrapped)
+			? unwrapped
+			: Array.isArray(this.asRecord(unwrapped)?.sub_organizations)
+				? (this.asRecord(unwrapped)!.sub_organizations as unknown[])
+				: []
+
+		const typeById = new Map<string, string>()
+		if (typesRes.ok) {
+			const typesJson: unknown = JSON.parse(await typesRes.text())
+			for (const t of this.parseSubOrganizationTypes(typesJson)) {
+				typeById.set(t.id, t.name)
 			}
-			const listJson: unknown = listRaw ? JSON.parse(listRaw) : null
-			const unwrapped = this.unwrapDoconchainData(listJson)
-			const rows = Array.isArray(unwrapped)
-				? unwrapped
-				: Array.isArray(this.asRecord(unwrapped)?.sub_organizations)
-					? (this.asRecord(unwrapped)!.sub_organizations as unknown[])
-					: []
+		}
 
-			const typeById = new Map<string, string>()
-			if (typesRes.ok) {
-				const typesJson: unknown = JSON.parse(await typesRes.text())
-				for (const t of this.parseSubOrganizationTypes(typesJson)) {
-					typeById.set(t.id, t.name)
-				}
-			}
-
-			const creditsById = new Map<string, { total: number; remaining: number }>()
-			if (creditsRes.ok) {
-				const creditsJson: unknown = JSON.parse(await creditsRes.text())
-				const parsed = this.parseOrganizationCredits(creditsJson, {
-					organizationId: configuredId,
-					organizationUuid: configuredUuid,
-				})
-				const parent = parsed?.organization
-				const nested = parent ? parent.sub_organizations : null
-				if (Array.isArray(nested)) {
-					for (const item of nested) {
-						if (!item || typeof item !== "object") continue
-						const sub = item as Record<string, unknown>
-						const id = this.readStringField(sub, "id")
-						const uuid = this.readStringField(sub, "uuid")
-						const total = this.readNumberField(sub, "total_credits", "totalCredits")
-						const remaining = this.readNumberField(sub, "remaining_credits", "remainingCredits")
-						if (total === null && remaining === null) continue
-						const payload = {
-							total: total ?? remaining ?? 0,
-							remaining: remaining ?? total ?? 0,
-						}
-						if (id) creditsById.set(id, payload)
-						if (uuid) creditsById.set(uuid, payload)
+		const creditsById = new Map<string, { total: number; remaining: number }>()
+		if (creditsRes.ok) {
+			const creditsJson: unknown = JSON.parse(await creditsRes.text())
+			const parsed = this.parseOrganizationCredits(creditsJson, {
+				organizationId: configuredId,
+				organizationUuid: configuredUuid,
+			})
+			const parent = parsed?.organization
+			const nested = parent ? parent.sub_organizations : null
+			if (Array.isArray(nested)) {
+				for (const item of nested) {
+					if (!item || typeof item !== "object") continue
+					const sub = item as Record<string, unknown>
+					const id = this.readStringField(sub, "id")
+					const uuid = this.readStringField(sub, "uuid")
+					const total = this.readNumberField(sub, "total_credits", "totalCredits")
+					const remaining = this.readNumberField(sub, "remaining_credits", "remainingCredits")
+					if (total === null && remaining === null) continue
+					const payload = {
+						total: total ?? remaining ?? 0,
+						remaining: remaining ?? total ?? 0,
 					}
+					if (id) creditsById.set(id, payload)
+					if (uuid) creditsById.set(uuid, payload)
 				}
 			}
+		}
 
-			return rows
-				.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
-				.filter(item => !item.deleted_at)
-				.map(item => this.mapDoconchainSubOrg(item, typeById, creditsById))
-				.filter(item => item.id)
-				.sort((a, b) => a.name.localeCompare(b.name))
-		})
+		return rows
+			.filter((item): item is Record<string, unknown> => !!item && typeof item === "object")
+			.filter(item => !item.deleted_at)
+			.map(item => this.mapDoconchainSubOrg(item, typeById, creditsById))
+			.filter(item => item.id)
+			.sort((a, b) => a.name.localeCompare(b.name))
 	}
 }

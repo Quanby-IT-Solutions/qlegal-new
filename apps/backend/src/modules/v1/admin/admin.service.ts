@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
-import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
@@ -28,14 +27,13 @@ import {
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminDoconchainSubOrg,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
-	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
-	type AdminPartnerOrder,
 	type AdminSalesLead,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
@@ -56,10 +54,8 @@ import {
 	clientProfiles,
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
-	doconchainSubOrgInvites,
 	enpProfiles,
 	hypervergeTransactions,
-	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
@@ -68,10 +64,18 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
-import { LmsSyncService } from "@/services/lms/lms-sync.service"
+import {
+	DoconchainAdapterService,
+	type DoconchainSubOrganization,
+} from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
-import { env, publicAppUrl } from "@/config/env.config"
+import {
+	decryptEnvelopeString,
+	encryptEnvelopeString,
+	isEnvelopeEncrypted,
+	maskSecretLast4,
+} from "@/common/security/envelope-encryption"
+import { env } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -139,6 +143,14 @@ function slugify(name: string, id: string): string {
 
 const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
 
+type StoredDoconchainSubOrgCredential = typeof doconchainSubOrgCredentials.$inferSelect
+
+function uniqueNonEmpty(values: Array<string | null | undefined>): string[] {
+	return [
+		...new Set(values.map(value => value?.trim()).filter((value): value is string => !!value)),
+	]
+}
+
 function mapAdminScCommissionStatus(
 	value: string | null | undefined
 ):
@@ -164,8 +176,7 @@ export class AdminService {
 		private readonly wallet: WalletService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService,
-		private readonly chatbotOpenai: ChatbotOpenAiClient,
-		private readonly lmsSync: LmsSyncService
+		private readonly chatbotOpenai: ChatbotOpenAiClient
 	) {}
 
 	private async insertAudit(
@@ -183,6 +194,167 @@ export class AdminService {
 			targetId,
 			payload: payload ?? null,
 		})
+	}
+
+	private doconchainCredentialClientId(
+		credential: StoredDoconchainSubOrgCredential | null | undefined,
+		org?: DoconchainSubOrganization
+	): string | null {
+		return credential?.clientId ?? credential?.clientKey ?? org?.clientId ?? org?.clientKey ?? null
+	}
+
+	private maskStoredSecret(last4: string | null | undefined): string | null {
+		const suffix = last4?.trim()
+		return suffix ? `...${suffix.slice(-4)}` : null
+	}
+
+	private toAdminDoconchainSubOrg(
+		org: DoconchainSubOrganization,
+		credential?: StoredDoconchainSubOrgCredential | null
+	): AdminDoconchainSubOrg {
+		return {
+			id: org.id,
+			uuid: org.uuid,
+			name: org.name,
+			address: org.address,
+			type: org.type,
+			status: org.status,
+			clientId: this.doconchainCredentialClientId(credential, org),
+			clientSecretMasked:
+				this.maskStoredSecret(credential?.clientSecretLast4) ?? maskSecretLast4(org.clientSecret),
+			hasClientSecret: Boolean(
+				credential?.clientSecretEncrypted?.trim() || org.clientSecret?.trim()
+			),
+			photoUrl: org.photoUrl,
+			totalCredits: org.totalCredits,
+			remainingCredits: org.remainingCredits,
+			createdAt: org.createdAt,
+			updatedAt: org.updatedAt,
+		}
+	}
+
+	private async upsertDoconchainCredential(
+		org: DoconchainSubOrganization
+	): Promise<StoredDoconchainSubOrgCredential | null> {
+		const secret = org.clientSecret?.trim()
+		if (!secret) return null
+
+		const now = new Date()
+		const clientSecretEncrypted = encryptEnvelopeString(secret, env.DATA_ENCRYPTION_KEY)
+		const [stored] = await db
+			.insert(doconchainSubOrgCredentials)
+			.values({
+				doconchainSubOrgId: org.id,
+				doconchainSubOrgUuid: org.uuid,
+				name: org.name,
+				clientId: org.clientId ?? org.clientKey ?? null,
+				clientKey: org.clientKey ?? org.clientId ?? null,
+				clientSecretEncrypted,
+				clientSecretLast4: secret.slice(-4),
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: doconchainSubOrgCredentials.doconchainSubOrgId,
+				set: {
+					doconchainSubOrgUuid: org.uuid,
+					name: org.name,
+					clientId: org.clientId ?? org.clientKey ?? null,
+					clientKey: org.clientKey ?? org.clientId ?? null,
+					clientSecretEncrypted,
+					clientSecretLast4: secret.slice(-4),
+					updatedAt: now,
+				},
+			})
+			.returning()
+
+		return stored ?? null
+	}
+
+	private async getDoconchainCredentialMap(
+		orgs: DoconchainSubOrganization[]
+	): Promise<Map<string, StoredDoconchainSubOrgCredential>> {
+		const identifiers = uniqueNonEmpty(orgs.flatMap(org => [org.id, org.uuid]))
+		const credentialsById = new Map<string, StoredDoconchainSubOrgCredential>()
+		if (identifiers.length === 0) return credentialsById
+
+		const rows = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(
+				or(
+					inArray(doconchainSubOrgCredentials.doconchainSubOrgId, identifiers),
+					inArray(doconchainSubOrgCredentials.doconchainSubOrgUuid, identifiers)
+				)
+			)
+
+		for (const rawRow of rows) {
+			const row = await this.normalizeDoconchainCredential(rawRow)
+			credentialsById.set(row.doconchainSubOrgId, row)
+			if (row.doconchainSubOrgUuid) credentialsById.set(row.doconchainSubOrgUuid, row)
+		}
+		return credentialsById
+	}
+
+	private async normalizeDoconchainCredential(
+		credential: StoredDoconchainSubOrgCredential
+	): Promise<StoredDoconchainSubOrgCredential> {
+		const stored = credential.clientSecretEncrypted
+		const hasEnvelope = isEnvelopeEncrypted(stored)
+		const hasLast4 = Boolean(credential.clientSecretLast4?.trim())
+		if (hasEnvelope && hasLast4) return credential
+
+		const secret = hasEnvelope ? decryptEnvelopeString(stored, env.DATA_ENCRYPTION_KEY) : stored
+		const patch = {
+			clientSecretEncrypted: hasEnvelope
+				? stored
+				: encryptEnvelopeString(secret, env.DATA_ENCRYPTION_KEY),
+			clientSecretLast4: secret.slice(-4),
+			updatedAt: new Date(),
+		}
+		await db
+			.update(doconchainSubOrgCredentials)
+			.set(patch)
+			.where(eq(doconchainSubOrgCredentials.id, credential.id))
+		return {
+			...credential,
+			...patch,
+		}
+	}
+
+	private rememberDoconchainCredential(
+		credentialsById: Map<string, StoredDoconchainSubOrgCredential>,
+		credential: StoredDoconchainSubOrgCredential | null
+	): void {
+		if (!credential) return
+		credentialsById.set(credential.doconchainSubOrgId, credential)
+		if (credential.doconchainSubOrgUuid) {
+			credentialsById.set(credential.doconchainSubOrgUuid, credential)
+		}
+	}
+
+	private async findDoconchainCredential(
+		identifier: string
+	): Promise<StoredDoconchainSubOrgCredential | null> {
+		const [credential] = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(
+				or(
+					eq(doconchainSubOrgCredentials.id, identifier),
+					eq(doconchainSubOrgCredentials.doconchainSubOrgId, identifier),
+					eq(doconchainSubOrgCredentials.doconchainSubOrgUuid, identifier)
+				)
+			)
+			.limit(1)
+		return credential ?? null
+	}
+
+	private async decryptDoconchainSecret(
+		credential: StoredDoconchainSubOrgCredential
+	): Promise<string> {
+		const normalized = await this.normalizeDoconchainCredential(credential)
+		return decryptEnvelopeString(normalized.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
 	}
 
 	private async subOrgMemberCount(org: typeof subOrgs.$inferSelect): Promise<number> {
@@ -312,7 +484,6 @@ export class AdminService {
 			id: string
 			email: string
 			name: string
-			phone: string | null
 			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin"
 			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
@@ -349,7 +520,6 @@ export class AdminService {
 				.where(eq(clientProfiles.userId, u.id))
 				.limit(1)
 			const role = this.deriveAppRole(u.platformRole ?? "none", Boolean(enp), Boolean(client))
-			const phone = (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null
 
 			let identityStatus: (typeof out)[number]["identityStatus"] = "unverified"
 			let certificateStatus: (typeof out)[number]["certificateStatus"] = "none"
@@ -367,7 +537,6 @@ export class AdminService {
 				id: u.id,
 				email: u.email,
 				name: u.name,
-				phone,
 				role,
 				complianceAuditAccess: u.complianceAuditAccess ?? false,
 				identityStatus,
@@ -440,7 +609,6 @@ export class AdminService {
 			id: after!.id,
 			email: after!.email,
 			name: after!.name,
-			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			identityStatus,
@@ -497,7 +665,6 @@ export class AdminService {
 			id: after!.id,
 			email: after!.email,
 			name: after!.name,
-			phone: (enp?.phoneE164 ?? client?.phoneE164)?.trim() || null,
 			role: r,
 			complianceAuditAccess: after!.complianceAuditAccess ?? false,
 			identityStatus,
@@ -620,25 +787,6 @@ export class AdminService {
 			targetUserId,
 		})
 		return { paymentIntentId: id }
-	}
-
-	/** Super-admin: bulk push ENP profiles to QLearn (`POST /integration/users/bulk-update`). */
-	async syncQlearnEnpProfiles(adminActorId: string) {
-		const result = await this.lmsSync.bulkSyncEnpProfilesToQlearn()
-		await this.insertAudit(
-			adminActorId,
-			"admin_qlearn_enp_profiles_bulk_synced",
-			"enp_profiles",
-			null,
-			{
-				sent: result.sent,
-				updated: result.updated,
-				upserted: result.upserted,
-				failedCount: result.failed.length,
-				failedSample: result.failed.slice(0, 20),
-			}
-		)
-		return result
 	}
 
 	async getScSyncStatuses() {
@@ -937,9 +1085,7 @@ export class AdminService {
 							? ("documents" as const)
 							: row.entryType === "session_livekit"
 								? ("livekit" as const)
-								: row.entryType === "session_time"
-									? ("time" as const)
-									: null
+								: null
 				items.push({
 					...base,
 					sessionPart,
@@ -1273,123 +1419,6 @@ export class AdminService {
 		return this.toAdminSalesLead(updated)
 	}
 
-	private toAdminPartnerOrder(row: typeof partnerOrders.$inferSelect): AdminPartnerOrder {
-		return {
-			id: row.id,
-			fullLegalBusinessName: row.fullLegalBusinessName,
-			businessType: row.businessType,
-			businessTypeOther: row.businessTypeOther,
-			address: row.address,
-			authorizedRepresentative: row.authorizedRepresentative,
-			email: row.email,
-			mobile: row.mobile,
-			effectiveDate: row.effectiveDate,
-			initialTerm: row.initialTerm,
-			initialTermOther: row.initialTermOther,
-			includeWhiteLabel: row.includeWhiteLabel,
-			whiteLabelPreferredDomain: row.whiteLabelPreferredDomain,
-			whiteLabelDomainManagement: row.whiteLabelDomainManagement ?? null,
-			whiteLabelServiceDescription: row.whiteLabelServiceDescription,
-			includeApiIntegration: row.includeApiIntegration,
-			apiSystemForIntegration: row.apiSystemForIntegration,
-			apiHostingType: row.apiHostingType ?? null,
-			apiPreferredDomain: row.apiPreferredDomain,
-			apiDomainManagement: row.apiDomainManagement ?? null,
-			apiServiceDescription: row.apiServiceDescription,
-			status: row.status,
-			createdAt: row.createdAt.toISOString(),
-			updatedAt: row.updatedAt.toISOString(),
-		}
-	}
-
-	async listPartnerOrders(input: AdminListPartnerOrdersInput) {
-		const filters: SQL[] = []
-
-		if (input.status) {
-			filters.push(eq(partnerOrders.status, input.status))
-		}
-
-		const q = input.q?.trim()
-		if (q) {
-			const like = `%${q}%`
-			filters.push(
-				or(
-					ilike(partnerOrders.fullLegalBusinessName, like),
-					ilike(partnerOrders.authorizedRepresentative, like),
-					ilike(partnerOrders.email, like),
-					ilike(partnerOrders.mobile, like),
-					ilike(partnerOrders.address, like),
-					ilike(partnerOrders.whiteLabelPreferredDomain, like),
-					ilike(partnerOrders.apiPreferredDomain, like),
-					ilike(partnerOrders.apiSystemForIntegration, like)
-				)!
-			)
-		}
-
-		const where = filters.length > 0 ? and(...filters) : undefined
-
-		const [countRow] = await db.select({ n: count() }).from(partnerOrders).where(where)
-		const rows = await db
-			.select()
-			.from(partnerOrders)
-			.where(where)
-			.orderBy(desc(partnerOrders.createdAt))
-			.limit(input.limit)
-			.offset(input.offset)
-
-		return {
-			items: rows.map(row => this.toAdminPartnerOrder(row)),
-			total: Number(countRow?.n ?? 0),
-		}
-	}
-
-	async getPartnerOrder(id: number) {
-		const [row] = await db.select().from(partnerOrders).where(eq(partnerOrders.id, id)).limit(1)
-		if (!row) {
-			throw new NotFoundException(`Partner order ${id} not found`)
-		}
-
-		return this.toAdminPartnerOrder(row)
-	}
-
-	async updatePartnerOrderStatus(
-		id: number,
-		status: AdminPartnerOrder["status"],
-		actorUserId: string
-	) {
-		const [existing] = await db
-			.select()
-			.from(partnerOrders)
-			.where(eq(partnerOrders.id, id))
-			.limit(1)
-		if (!existing) {
-			throw new NotFoundException(`Partner order ${id} not found`)
-		}
-
-		const [updated] = await db
-			.update(partnerOrders)
-			.set({ status, updatedAt: new Date() })
-			.where(eq(partnerOrders.id, id))
-			.returning()
-
-		if (!updated) {
-			throw new NotFoundException(`Partner order ${id} not found`)
-		}
-
-		await this.insertAudit(
-			actorUserId,
-			"admin_partner_order_status_updated",
-			"partner_orders",
-			String(id),
-			{
-				from: existing.status,
-				to: status,
-			}
-		)
-
-		return this.toAdminPartnerOrder(updated)
-	}
-
 	async listSubOrgs() {
 		const rows = await db
 			.select()
@@ -1404,21 +1433,17 @@ export class AdminService {
 	}
 
 	async listDoconchainSubOrgs() {
-		const orgs = await this.dc.fetchSubOrganizations()
-		if (orgs.length === 0) return orgs.map(org => ({ ...org, hasCredentials: false }))
-		const uuids = orgs.map(o => o.uuid).filter(Boolean)
-		const stored =
-			uuids.length === 0
-				? []
-				: await db
-						.select({ uuid: doconchainSubOrgCredentials.subOrganizationUuid })
-						.from(doconchainSubOrgCredentials)
-						.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
-		const storedSet = new Set(stored.map(r => r.uuid))
-		return orgs.map(org => ({
-			...org,
-			hasCredentials: storedSet.has(org.uuid),
-		}))
+		const rows = await this.dc.fetchSubOrganizations()
+		const credentialsById = await this.getDoconchainCredentialMap(rows)
+		for (const row of rows) {
+			this.rememberDoconchainCredential(credentialsById, await this.upsertDoconchainCredential(row))
+		}
+		return rows.map(row =>
+			this.toAdminDoconchainSubOrg(
+				row,
+				credentialsById.get(row.id) ?? credentialsById.get(row.uuid)
+			)
+		)
 	}
 
 	async listDoconchainSubOrgTypes() {
@@ -1435,31 +1460,7 @@ export class AdminService {
 		actorUserId: string
 	) {
 		const created = await this.dc.createSubOrganization(input)
-		const hasClientCredentials = Boolean(created.clientKey?.trim() && created.clientSecret?.trim())
-		if (hasClientCredentials) {
-			const now = new Date()
-			await db
-				.insert(doconchainSubOrgCredentials)
-				.values({
-					subOrganizationUuid: created.uuid,
-					doconchainOrganizationId: created.id || null,
-					name: created.name,
-					clientKey: created.clientKey!.trim(),
-					clientSecret: created.clientSecret!.trim(),
-					createdAt: now,
-					updatedAt: now,
-				})
-				.onConflictDoUpdate({
-					target: doconchainSubOrgCredentials.subOrganizationUuid,
-					set: {
-						doconchainOrganizationId: created.id || null,
-						name: created.name,
-						clientKey: created.clientKey!.trim(),
-						clientSecret: created.clientSecret!.trim(),
-						updatedAt: now,
-					},
-				})
-		}
+		const credential = await this.upsertDoconchainCredential(created)
 		await this.insertAudit(
 			actorUserId,
 			"admin_doconchain_sub_org_created",
@@ -1469,286 +1470,38 @@ export class AdminService {
 				uuid: created.uuid,
 				name: created.name,
 				type: created.type,
-				hasClientCredentials,
+				secretStored: Boolean(credential),
 			}
 		)
-		return { ...created, hasCredentials: hasClientCredentials }
+		return this.toAdminDoconchainSubOrg(created, credential)
 	}
 
-	async getDoconchainSubOrgCredentials(subOrganizationUuid: string) {
-		const uuid = subOrganizationUuid.trim()
-		const [row] = await db
-			.select()
-			.from(doconchainSubOrgCredentials)
-			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
-			.limit(1)
-		if (!row) {
-			throw new NotFoundException(
-				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
-			)
+	async revealDoconchainSubOrgSecret(input: { id: string }, actorUserId: string) {
+		const identifier = input.id.trim()
+		const credential = await this.findDoconchainCredential(identifier)
+		if (!credential) {
+			throw new NotFoundException("DocOnChain sub-organization secret not found")
 		}
+
+		const clientSecret = await this.decryptDoconchainSecret(credential)
+		const clientId = this.doconchainCredentialClientId(credential)
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_secret_revealed",
+			"doconchain_sub_org_credentials",
+			credential.doconchainSubOrgId,
+			{
+				credentialId: credential.id,
+				uuid: credential.doconchainSubOrgUuid,
+				clientId,
+			}
+		)
+
 		return {
-			subOrganizationUuid: row.subOrganizationUuid,
-			name: row.name,
-			clientKey: row.clientKey,
-			clientSecret: row.clientSecret,
+			id: credential.doconchainSubOrgId,
+			clientId,
+			clientSecret,
 		}
-	}
-
-	async transferDoconchainCreditsToSubOrg(
-		input: { subOrganizationUuid: string; credits: number },
-		actorUserId: string
-	) {
-		const result = await this.dc.transferCreditsToSubOrganization({
-			subOrganizationUuid: input.subOrganizationUuid,
-			credits: input.credits,
-		})
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_credits_transferred_to_sub_org",
-			"doconchain_sub_orgs",
-			input.subOrganizationUuid,
-			{
-				subOrganizationUuid: input.subOrganizationUuid,
-				credits: input.credits,
-				transferredCredits: result.transferredCredits,
-				remainingCredits: result.remainingCredits,
-				parentOrgUuid: result.parentOrgUuid,
-			}
-		)
-		return result
-	}
-
-	async ensureDoconchainSubOrgInvite(
-		input: {
-			subOrganizationUuid: string
-			doconchainOrganizationId: string
-			name: string
-		},
-		actorUserId: string
-	) {
-		const uuid = input.subOrganizationUuid.trim()
-		const orgId = input.doconchainOrganizationId.trim()
-		const name = input.name.trim()
-		if (!uuid || !orgId || !name) {
-			throw new BadRequestException("Sub-organization uuid, id, and name are required")
-		}
-
-		const [existing] = await db
-			.select()
-			.from(doconchainSubOrgInvites)
-			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, uuid))
-			.limit(1)
-
-		if (existing && !existing.revokedAt) {
-			const qlegalSubOrgId = await this.ensureQlegalFirmSubOrgForDoconchainInvite(
-				name,
-				actorUserId,
-				existing.qlegalSubOrgId
-			)
-			if (qlegalSubOrgId !== existing.qlegalSubOrgId) {
-				const now = new Date()
-				await db
-					.update(doconchainSubOrgInvites)
-					.set({ qlegalSubOrgId, updatedAt: now })
-					.where(eq(doconchainSubOrgInvites.id, existing.id))
-			}
-			return {
-				subOrganizationUuid: existing.subOrganizationUuid,
-				doconchainOrganizationId: existing.doconchainOrganizationId,
-				name: existing.name,
-				token: existing.token,
-				inviteUrl: `${publicAppUrl()}/join/dc/${existing.token}`,
-				createdAt: existing.createdAt.toISOString(),
-			}
-		}
-
-		const qlegalSubOrgId = await this.ensureQlegalFirmSubOrgForDoconchainInvite(
-			name,
-			actorUserId,
-			null
-		)
-		const token = randomBytes(24).toString("base64url")
-		const now = new Date()
-
-		if (existing?.revokedAt) {
-			const [row] = await db
-				.update(doconchainSubOrgInvites)
-				.set({
-					doconchainOrganizationId: orgId,
-					qlegalSubOrgId,
-					name,
-					token,
-					createdByUserId: actorUserId,
-					updatedAt: now,
-					revokedAt: null,
-				})
-				.where(eq(doconchainSubOrgInvites.id, existing.id))
-				.returning()
-			if (!row) throw new Error("Failed to renew invite")
-			await this.insertAudit(
-				actorUserId,
-				"admin_doconchain_sub_org_invite_renewed",
-				"doconchain_sub_org_invites",
-				row.id,
-				{ subOrganizationUuid: uuid }
-			)
-			return {
-				subOrganizationUuid: row.subOrganizationUuid,
-				doconchainOrganizationId: row.doconchainOrganizationId,
-				name: row.name,
-				token: row.token,
-				inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
-				createdAt: row.createdAt.toISOString(),
-			}
-		}
-
-		const [row] = await db
-			.insert(doconchainSubOrgInvites)
-			.values({
-				subOrganizationUuid: uuid,
-				doconchainOrganizationId: orgId,
-				qlegalSubOrgId,
-				name,
-				token,
-				createdByUserId: actorUserId,
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!row) throw new Error("Failed to create invite")
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_sub_org_invite_created",
-			"doconchain_sub_org_invites",
-			row.id,
-			{ subOrganizationUuid: uuid }
-		)
-		return {
-			subOrganizationUuid: row.subOrganizationUuid,
-			doconchainOrganizationId: row.doconchainOrganizationId,
-			name: row.name,
-			token: row.token,
-			inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
-			createdAt: row.createdAt.toISOString(),
-		}
-	}
-
-	private async ensureQlegalFirmSubOrgForDoconchainInvite(
-		name: string,
-		actorUserId: string,
-		existingQlegalSubOrgId: string | null
-	): Promise<string> {
-		if (existingQlegalSubOrgId) {
-			const [existing] = await db
-				.select()
-				.from(subOrgs)
-				.where(eq(subOrgs.id, existingQlegalSubOrgId))
-				.limit(1)
-			if (existing && !existing.deletedAt) return existing.id
-		}
-
-		const now = new Date()
-		const [row] = await db
-			.insert(subOrgs)
-			.values({
-				ownerId: actorUserId,
-				name: name.trim(),
-				kind: "firm",
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!row) throw new Error("Failed to create Quanby firm sub-organization for invite")
-		return row.id
-	}
-
-	async deleteDoconchainSubOrg(subOrganizationUuid: string, actorUserId: string) {
-		const uuid = subOrganizationUuid.trim()
-		const result = await this.dc.deleteSubOrganization(uuid)
-		await db
-			.delete(doconchainSubOrgCredentials)
-			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
-		await db
-			.delete(doconchainSubOrgInvites)
-			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, uuid))
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_sub_org_deleted",
-			"doconchain_sub_orgs",
-			uuid,
-			{ uuid, message: result.message }
-		)
-		return { ok: true as const, message: result.message }
-	}
-
-	async listDoconchainSubOrgMembers(subOrganizationUuid: string) {
-		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
-		// Hide Owner rows so admins cannot accidentally remove the parent-org creator.
-		return members.filter(m => (m.role ?? "").trim().toLowerCase() !== "owner")
-	}
-
-	async deleteDoconchainSubOrgMember(
-		input: { subOrganizationUuid: string; subOrgMemberId: string },
-		actorUserId: string
-	) {
-		const parentOrganizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
-		if (!parentOrganizationId) {
-			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
-		}
-		const members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
-		const target = members.find(m => m.id === input.subOrgMemberId)
-		if (target && (target.role ?? "").trim().toLowerCase() === "owner") {
-			throw new Error("Cannot remove the Owner of a DocOnChain sub-organization")
-		}
-		// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
-		await this.dc.moveOrganizationMember({
-			memberId: input.subOrgMemberId,
-			organizationId: parentOrganizationId,
-			role: "Member",
-		})
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_sub_org_member_returned_to_parent",
-			"doconchain_org_members",
-			input.subOrgMemberId,
-			{
-				subOrganizationUuid: input.subOrganizationUuid,
-				parentOrganizationId,
-				email: target?.email ?? null,
-			}
-		)
-		return { ok: true as const }
-	}
-
-	async moveDoconchainOrgMember(
-		input: { email: string; organizationId: string; role: string },
-		actorUserId: string
-	) {
-		const email = input.email.trim().toLowerCase()
-		const members = await this.dc.fetchOrganizationMembers()
-		const match = members.find(m => m.email.trim().toLowerCase() === email)
-		if (!match) {
-			throw new Error(`No DocOnChain organization member found for ${input.email.trim()}`)
-		}
-		const role = input.role?.trim() || "Member"
-		const moved = await this.dc.moveOrganizationMember({
-			memberId: match.id,
-			organizationId: input.organizationId,
-			role,
-		})
-		await this.insertAudit(
-			actorUserId,
-			"admin_doconchain_member_moved",
-			"doconchain_org_members",
-			moved.id,
-			{
-				organizationId: moved.organizationId ?? input.organizationId,
-				role: moved.role ?? role,
-				email: moved.email ?? email,
-			}
-		)
-		return moved
 	}
 
 	async createSubOrg(
