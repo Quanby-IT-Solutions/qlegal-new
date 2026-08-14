@@ -22,6 +22,8 @@ import {
 } from "@/features/appointments/api/appointments.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { PAYMENTS_COMING_SOON_MESSAGE } from "@/features/tokens/lib/token-purchase-gate"
 
 import { BookingQuotePaymentDialog } from "./booking-quote-payment-dialog"
 
@@ -70,6 +72,8 @@ export function BookingQuoteReviewDialog({
 	onResponded,
 	openPaymentInitially = false,
 }: BookingQuoteReviewDialogProps) {
+	const profileQ = useAuthProfileMeQuery()
+	const paymentsDisabled = profileQ.data?.paymentsModuleEnabled !== true
 	const acceptQuote = useAcceptBookingQuoteMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointment?.id, { enabled: open })
 	const aptQ = useAppointmentQuery(open ? appointment?.id : undefined)
@@ -97,10 +101,18 @@ export function BookingQuoteReviewDialog({
 			setPaymentOpen(false)
 			return
 		}
-		if (openPaymentInitially && feeRequired) {
+		if (openPaymentInitially && feeRequired && !paymentsDisabled) {
 			setPaymentOpen(true)
 		}
-	}, [open, openPaymentInitially, feeRequired])
+	}, [open, openPaymentInitially, feeRequired, paymentsDisabled])
+
+	function openPayment() {
+		if (paymentsDisabled) {
+			toast.message("Coming soon", { description: PAYMENTS_COMING_SOON_MESSAGE })
+			return
+		}
+		setPaymentOpen(true)
+	}
 
 	function handleAcceptZeroFee() {
 		if (!appointment || acceptQuote.isPending) return
@@ -184,9 +196,21 @@ export function BookingQuoteReviewDialog({
 
 						<DialogFooter className="gap-2 sm:justify-end">
 							{feeRequired ? (
-								<Button type="button" onClick={() => setPaymentOpen(true)}>
-									Pay now
-								</Button>
+								paymentsDisabled ? (
+									<Button
+										type="button"
+										variant="secondary"
+										disabled
+										className="opacity-60"
+										onClick={openPayment}
+									>
+										Coming soon
+									</Button>
+								) : (
+									<Button type="button" onClick={openPayment}>
+										Pay now
+									</Button>
+								)
 							) : (
 								<Button
 									type="button"

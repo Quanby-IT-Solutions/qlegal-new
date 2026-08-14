@@ -111,6 +111,8 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
+import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -2476,6 +2478,7 @@ export class AppointmentsService {
 
 	async create(ctx: QlegalSessionContext | null, input: CreateAppointment): Promise<Appointment> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+		await assertNotarizeModuleEnabled()
 		let canBookAsClient = ctx.role === "client"
 
 		if (!canBookAsClient) {
@@ -4517,6 +4520,7 @@ export class AppointmentsService {
 			statusErrorMessage: string
 		}
 	): Promise<CreateMeetingPaymentResult> {
+		await assertPaymentsModuleEnabled()
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
