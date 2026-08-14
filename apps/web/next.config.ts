@@ -45,7 +45,6 @@ const monorepoRoot = path.resolve(import.meta.dirname, "../..")
 /** @type {import("next").NextConfig} */
 const config: NextConfig = {
 	typedRoutes: true,
-	output: "standalone",
 	outputFileTracingRoot: monorepoRoot,
 	turbopack: {
 		root: monorepoRoot,

@@ -147,7 +147,7 @@ export class DoconchainAdapterService {
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
 	private sensitiveLoggingWarned = false
 
-	private logSensitiveEnabled(): boolean {
+	isSensitiveLoggingEnabled(): boolean {
 		if (env.DOCONCHAIN_LOG_SENSITIVE !== "true") return false
 		if (env.NODE_ENV === "production") {
 			if (!this.sensitiveLoggingWarned) {

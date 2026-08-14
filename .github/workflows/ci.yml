@@ -27,17 +27,17 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       - name: Setup Node.js environment
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
 
       - name: Get pnpm store directory
         id: pnpm-cache
@@ -46,7 +46,7 @@ jobs:
           echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
 
       - name: Setup pnpm cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -64,6 +64,11 @@ jobs:
 
       - name: Workspace dependency check (sherif)
         run: pnpm lint:ws
+
+      - name: Dependency advisory scan (pnpm audit)
+        run: |
+          IGNORE_ARGS=$(grep -oE '^GHSA-[A-Za-z0-9-]+' .github/audit-allowlist.txt | sed 's/^/--ignore /' | tr '\n' ' ')
+          pnpm audit --prod --audit-level=high $IGNORE_ARGS
 
       - name: Format Check
         run: pnpm format
@@ -84,17 +89,17 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       - name: Setup Node.js environment
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
 
       - name: Get pnpm store directory
         id: pnpm-cache
@@ -103,7 +108,7 @@ jobs:
           echo "STORE_PATH=$(pnpm store path)" >> $GITHUB_OUTPUT
 
       - name: Setup pnpm cache
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -144,7 +149,7 @@ jobs:
       - name: Report backend coverage
         if: github.event_name == 'pull_request' && always() &&
           steps.check-coverage.outputs.backend == 'true'
-        uses: davelosert/vitest-coverage-report-action@v2
+        uses: davelosert/vitest-coverage-report-action@8b157684c6a6b259b97d45e72b44242865c0f6a5 # v2
         with:
           name: Backend
           json-summary-path: apps/backend/coverage/coverage-summary.json
@@ -153,7 +158,7 @@ jobs:
       - name: Report web app coverage
         if: github.event_name == 'pull_request' && always() &&
           steps.check-coverage.outputs.web == 'true'
-        uses: davelosert/vitest-coverage-report-action@v2
+        uses: davelosert/vitest-coverage-report-action@8b157684c6a6b259b97d45e72b44242865c0f6a5 # v2
         with:
           name: Web App
           json-summary-path: apps/web/coverage/coverage-summary.json
@@ -162,7 +167,7 @@ jobs:
       - name: Report contracts coverage
         if: github.event_name == 'pull_request' && always() &&
           steps.check-coverage.outputs.contracts == 'true'
-        uses: davelosert/vitest-coverage-report-action@v2
+        uses: davelosert/vitest-coverage-report-action@8b157684c6a6b259b97d45e72b44242865c0f6a5 # v2
         with:
           name: Contracts
           json-summary-path: packages/contracts/coverage/coverage-summary.json
@@ -235,7 +240,7 @@ jobs:
 
       - name: Post PR comment with test results
         if: github.event_name == 'pull_request' && always()
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@773744901bac0e8cbb5a0dc842800d45e9b2b405 # v2
         with:
           header: test-results
           path: /tmp/pr-comment.md
@@ -285,14 +290,14 @@ jobs:
 
     steps:
       - name: Check out code
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
 
       - name: Check if web app or its dependencies changed
         id: web-changed
         if: github.event_name == 'pull_request'
-        uses: tj-actions/changed-files@v46
+        uses: tj-actions/changed-files@ed68ef82c095e0d48ec87eccea555d944a631a4c # v46
         with:
           files: |
             apps/web/**
@@ -318,13 +323,13 @@ jobs:
 
       - name: Setup Node.js environment
         if: steps.should-run.outputs.run == 'true'
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
 
       - name: Install pnpm
         if: steps.should-run.outputs.run == 'true'
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
 
       - name: Get pnpm store directory
         id: pnpm-cache
@@ -335,7 +340,7 @@ jobs:
 
       - name: Setup pnpm cache
         if: steps.should-run.outputs.run == 'true'
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -418,7 +423,7 @@ jobs:
 
       - name: Upload Playwright report on failure
         if: steps.should-run.outputs.run == 'true' && failure()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: playwright-report
           path: packages/e2e-web/playwright-report/
