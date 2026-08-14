@@ -11,10 +11,7 @@ import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { useTokenBalanceQuery } from "../api/tokens.hooks"
-import {
-	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
-	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
-} from "../lib/token-purchase-gate"
+import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
 
 /** Compact tokens preview for dashboard — full buy UI lives on Profile. */
@@ -28,6 +25,7 @@ export function ClientTokenBalanceBanner({
 	const profileQ = useAuthProfileMeQuery()
 	const role = roleProp ?? profileQ.data?.role
 	const canUseTokens = role === "enp"
+	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
 	const balanceQ = useTokenBalanceQuery(enabled && canUseTokens)
 	const tokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
@@ -63,7 +61,7 @@ export function ClientTokenBalanceBanner({
 							{fromCancellationTokens.toLocaleString("en-PH")} from cancelled bookings
 						</p>
 					) : null}
-					{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+					{tokenPurchaseDisabled ? (
 						<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
 							<span className="text-foreground font-medium">Coming soon.</span>{" "}
 							{TOKEN_PURCHASE_COMING_SOON_MESSAGE}
@@ -71,7 +69,7 @@ export function ClientTokenBalanceBanner({
 					) : null}
 				</div>
 			</div>
-			{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+			{tokenPurchaseDisabled ? (
 				<span
 					className={cn(
 						buttonVariants({ size: "sm", variant: "secondary" }),
