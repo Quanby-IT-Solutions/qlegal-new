@@ -111,14 +111,14 @@ import { tryFinalizeDocumentReviewAfterQuotePayment } from "../document-review-r
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
-import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
-import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-owns-intent"
 import { PaymentRefundService } from "../payments/payment-refund.service"
+import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
+import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
 import type { SessionsService } from "../sessions/sessions.service"
