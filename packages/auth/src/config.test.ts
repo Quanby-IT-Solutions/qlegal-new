@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import {
+	applyUserCreateDefaults,
 	assertProductionOAuthConfig,
 	resolveAuthCookieCleanupTargets,
 	resolveUseSecureCookies,
@@ -158,5 +162,20 @@ describe("resolveUseSecureCookies (ATH-5)", () => {
 				baseURL: "https://causal-clapping-urgent.ngrok-free.dev",
 			})
 		).toBe(true)
+	})
+})
+
+describe("ATH-6 email verification", () => {
+	it("does not force emailVerified on user create", () => {
+		expect(applyUserCreateDefaults({ emailVerified: false }).emailVerified).toBe(false)
+		expect(applyUserCreateDefaults({ emailVerified: true }).emailVerified).toBe(true)
+		expect(applyUserCreateDefaults({ name: "Ada" }).emailMfaEnabled).toBe(false)
+		expect("emailVerified" in applyUserCreateDefaults({ name: "Ada" })).toBe(false)
+	})
+
+	it("requires email verification in Better Auth config", () => {
+		const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "config.ts"), "utf8")
+		expect(source).toMatch(/requireEmailVerification:\s*true/)
+		expect(source).not.toMatch(/emailVerified:\s*true/)
 	})
 })

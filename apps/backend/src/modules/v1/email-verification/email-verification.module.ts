@@ -9,5 +9,6 @@ import { EmailVerificationService } from "./email-verification.service"
 @Module({
 	controllers: [EmailVerificationController, EmailVerificationHttpController],
 	providers: [EmailVerificationService, emailAdapterProvider],
+	exports: [EmailVerificationService],
 })
 export class EmailVerificationModule {}

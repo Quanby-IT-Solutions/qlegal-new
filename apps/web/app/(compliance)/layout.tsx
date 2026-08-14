@@ -30,6 +30,10 @@ export default async function ComplianceLayout({
 		)
 	}
 
+	if (auth.kind === "authenticated" && auth.session.user.emailVerified === false) {
+		redirect("/verify-email")
+	}
+
 	const mfa = await loadEmailMfaStatus()
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")

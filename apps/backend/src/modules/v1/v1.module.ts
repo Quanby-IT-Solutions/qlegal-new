@@ -86,5 +86,6 @@ import { WalletModule } from "./wallet/wallet.module"
 		WalletModule,
 		TokensModule,
 	],
+	exports: [EmailVerificationModule],
 })
 export class V1Module {}

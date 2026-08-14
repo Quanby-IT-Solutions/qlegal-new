@@ -17,6 +17,7 @@ import { env } from "@/config/env.config"
 import { assertSafeTestEnvironment } from "@/config/safe-test-environment"
 import { configureSecurityHeaders } from "@/config/security-headers.config"
 import { setupSwagger } from "@/config/swagger.config"
+import { EmailVerificationService } from "@/modules/v1/email-verification/email-verification.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
 
 const logger = new Logger("Bootstrap")
@@ -24,6 +25,7 @@ const logger = new Logger("Bootstrap")
 function registerAuthLifecycleHandlers(app: INestApplication): void {
 	const email = createEmailAdapter()
 	const messages = app.get(MessagesService)
+	const emailVerification = app.get(EmailVerificationService)
 	setAuthLifecycleHandlers({
 		/**
 		 * After MFA OTP success, or immediately on sign-in when MFA is off.
@@ -40,6 +42,15 @@ function registerAuthLifecycleHandlers(app: INestApplication): void {
 			} catch (error) {
 				logger.error(
 					`Welcome delivery failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
+				)
+			}
+		},
+		onEmailVerificationRequested: async user => {
+			try {
+				await emailVerification.requestOtp({ userId: user.id, requestIp: null })
+			} catch (error) {
+				logger.error(
+					`Email verification OTP failed for ${user.email}: ${error instanceof Error ? error.message : String(error)}`
 				)
 			}
 		},

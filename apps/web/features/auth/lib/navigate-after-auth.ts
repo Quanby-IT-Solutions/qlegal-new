@@ -35,6 +35,19 @@ function safeAppPath(path: string | null): string | null {
 	return path
 }
 
+export async function navigateToEmailVerification(
+	router: AppRouterInstance,
+	options?: NavigateAfterAuthOptions
+): Promise<void> {
+	replaceRoute(router, "/verify-email", options)
+}
+
+function sessionEmailUnverified(
+	session: { user?: { emailVerified?: boolean | null } } | null | undefined
+): boolean {
+	return session?.user?.emailVerified === false
+}
+
 /**
  * Email/password auth must complete `/mfa` when platform MFA is required.
  * If MFA is disabled (or already verified for this session), continue into the app.
@@ -45,6 +58,16 @@ export async function navigateToMfa(
 	postAuthRedirectPath?: string | null,
 	options?: NavigateAfterAuthOptions
 ): Promise<void> {
+	try {
+		const existing = await authClient.getSession()
+		if (sessionEmailUnverified(existing.data)) {
+			await navigateToEmailVerification(router, options)
+			return
+		}
+	} catch {
+		// Session unread — continue to MFA/app gates.
+	}
+
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }
 		if (mfa.mfaVerified !== false) {
@@ -71,6 +94,11 @@ export async function ensureGuestAuthOrNavigate(
 ): Promise<boolean> {
 	const existing = await authClient.getSession()
 	if (!existing.data?.user) return true
+
+	if (sessionEmailUnverified(existing.data)) {
+		await navigateToEmailVerification(router, options)
+		return false
+	}
 
 	try {
 		const mfa = (await rpc.emailMfa.status()) as { mfaVerified?: boolean }

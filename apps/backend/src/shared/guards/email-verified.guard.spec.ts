@@ -200,4 +200,20 @@ describe("EmailVerifiedGuard", () => {
 			)
 		).resolves.toBe(true)
 	})
+
+	it("denies protected APIs when email is not verified (ATH-6)", async () => {
+		mockLimit
+			.mockResolvedValueOnce([{ mfaRequiredAt: null, mfaVerifiedAt: null }])
+			.mockResolvedValueOnce([{ emailVerified: false }])
+
+		const guard = makeGuard()
+		await expect(
+			guard.canActivate(
+				makeContext({
+					originalUrl: "/api/v1/profile/dashboard",
+					qlegalSessionContext: { userId: "u1", sessionId: "s1" },
+				})
+			)
+		).rejects.toThrow("Email verification required")
+	})
 })

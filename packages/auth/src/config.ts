@@ -2,6 +2,7 @@ import { createEnv } from "@t3-oss/env-core"
 import { betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
 import { createAuthMiddleware } from "better-auth/api"
+import { setSessionCookie } from "better-auth/cookies"
 import { openAPI } from "better-auth/plugins"
 import { eq } from "drizzle-orm"
 import { z } from "zod"
@@ -105,6 +106,11 @@ export type AuthLifecycleHandlers = {
 	 * Use for welcome email / first-login side effects (must be idempotent).
 	 */
 	onAuthenticatedAccess?: (user: AuthUserCreatedPayload) => void | Promise<void>
+	/**
+	 * Better Auth signup/sign-in requested a verification email. Send the existing
+	 * CSPRNG hashed OTP (do not mark the account verified here).
+	 */
+	onEmailVerificationRequested?: (user: AuthUserCreatedPayload) => void | Promise<void>
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -149,6 +155,78 @@ export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
 		await handler(user)
 	} catch {
 		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+export async function notifyEmailVerificationRequested(
+	user: AuthUserCreatedPayload
+): Promise<void> {
+	const handler = authLifecycleHandlers.onEmailVerificationRequested
+	if (!handler) return
+	try {
+		await handler(user)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+/**
+ * Create-hook defaults (ATH-6). Never force `emailVerified` — Better Auth sets
+ * false for email signup; Google may pass true from the provider.
+ */
+export function applyUserCreateDefaults<T extends Record<string, unknown>>(
+	user: T
+): T & {
+	emailMfaEnabled: false
+} {
+	return {
+		...user,
+		emailMfaEnabled: false,
+	}
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null
+}
+
+/**
+ * `requireEmailVerification: true` skips the signup session cookie. Issue one
+ * anyway so `/verify-email` OTP (session-scoped) can run; EmailVerifiedGuard
+ * still blocks the rest of the API until the OTP is consumed.
+ */
+function unverifiedSignupSessionPlugin() {
+	return {
+		id: "ath-6-unverified-signup-session",
+		hooks: {
+			after: [
+				{
+					matcher(context: { path?: string }) {
+						return context.path === "/sign-up/email"
+					},
+					handler: createAuthMiddleware(async ctx => {
+						const returned = ctx.context.returned
+						if (!isRecord(returned)) return
+						if (typeof returned.token === "string" && returned.token.length > 0) return
+
+						const user = returned.user
+						if (!isRecord(user) || typeof user.id !== "string") return
+						if (user.emailVerified === true) return
+
+						const session = await ctx.context.internalAdapter.createSession(user.id)
+						if (!session) return
+
+						await setSessionCookie(ctx, {
+							session,
+							user: user as Parameters<typeof setSessionCookie>[1]["user"],
+						})
+						ctx.context.returned = {
+							...returned,
+							token: session.token,
+						}
+					}),
+				},
+			],
+		},
 	}
 }
 
@@ -408,19 +486,13 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 			user: {
 				create: {
 					before: async user => ({
-						data: {
-							...user,
-							emailVerified: true,
-							// Explicit opt-in only — never inherit an on-by-default column.
-							emailMfaEnabled: false,
-						},
+						data: applyUserCreateDefaults(user),
 					}),
 					after: async user => {
 						// Enforce MFA off at create time even if the DB column default is still true.
 						await db
 							.update(users)
 							.set({
-								emailVerified: true,
 								emailMfaEnabled: false,
 								updatedAt: new Date(),
 							})
@@ -444,6 +516,16 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 							return
 						}
 
+						const [createdUser] = await db
+							.select({ emailVerified: users.emailVerified })
+							.from(users)
+							.where(eq(users.id, session.userId))
+							.limit(1)
+						if (!createdUser?.emailVerified) {
+							// Welcome waits until email OTP succeeds (see EmailVerificationService.verifyOtp).
+							return
+						}
+
 						// MFA disabled for this user — session is fully usable now.
 						void notifyAuthenticatedAccess(session.userId)
 					},
@@ -452,7 +534,18 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		emailAndPassword: {
 			enabled: true,
-			requireEmailVerification: false,
+			requireEmailVerification: true,
+		},
+		emailVerification: {
+			sendOnSignUp: true,
+			sendOnSignIn: true,
+			sendVerificationEmail: async ({ user }) => {
+				await notifyEmailVerificationRequested({
+					id: user.id,
+					email: user.email,
+					name: user.name?.trim() || "",
+				})
+			},
 		},
 		...(googleOAuthCredentials && {
 			socialProviders: {
@@ -508,6 +601,7 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		},
 		plugins: [
 			authCookieCleanupPlugin(),
+			unverifiedSignupSessionPlugin(),
 			openAPI({
 				path: "/reference",
 			}),

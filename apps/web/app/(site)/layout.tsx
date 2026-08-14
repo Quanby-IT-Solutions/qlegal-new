@@ -19,6 +19,10 @@ export default async function SiteLayout({
 		redirect("/")
 	}
 
+	if (auth.kind === "authenticated" && auth.session.user.emailVerified === false) {
+		redirect("/verify-email")
+	}
+
 	/**
 	 * Run MFA + profile gates in parallel. Terms derive from the same
 	 * cached `/profile/me` so we do not waterfall identical Nest calls
