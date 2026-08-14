@@ -9,9 +9,8 @@ import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import {
 	isValidTokenPurchaseAmountPhp,
 	TOKEN_PHP_PER_TOKEN,
-	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
-	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
 } from "@/modules/v1/tokens/lib/token-purchase"
+import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 
 import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"
 
@@ -74,9 +73,7 @@ export class PaymentsService {
 	 * live checkout; this route only creates a priced stub intent for authorized packs.
 	 */
 	async create(userId: string, data: CreateInput): Promise<PaymentDto> {
-		if (TOKEN_PURCHASE_TEMPORARILY_DISABLED) {
-			throw new ORPCError("FORBIDDEN", { message: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
-		}
+		await assertTokenPurchaseModuleEnabled()
 
 		if (data.entity !== "token_pack") {
 			await db.insert(auditEvents).values({

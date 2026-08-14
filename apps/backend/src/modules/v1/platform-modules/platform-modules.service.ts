@@ -105,4 +105,66 @@ export class PlatformModulesService {
 			.returning()
 		return { enabled: row?.appointmentsEnabled ?? input.enabled }
 	}
+
+	async getTokenPurchase(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.tokenPurchaseEnabled ?? false }
+	}
+
+	async setTokenPurchase(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				tokenPurchaseEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					tokenPurchaseEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		return { enabled: row?.tokenPurchaseEnabled ?? input.enabled }
+	}
+
+	async getPayments(): Promise<StatusDto> {
+		const [row] = await db
+			.select()
+			.from(platformModuleFlags)
+			.where(eq(platformModuleFlags.id, PLATFORM_MODULE_FLAGS_ROW_ID))
+			.limit(1)
+		return { enabled: row?.paymentsEnabled ?? false }
+	}
+
+	async setPayments(input: SetInput, actorUserId: string): Promise<StatusDto> {
+		const now = new Date()
+		const [row] = await db
+			.insert(platformModuleFlags)
+			.values({
+				id: PLATFORM_MODULE_FLAGS_ROW_ID,
+				paymentsEnabled: input.enabled,
+				updatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: platformModuleFlags.id,
+				set: {
+					paymentsEnabled: input.enabled,
+					updatedByUserId: actorUserId,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		return { enabled: row?.paymentsEnabled ?? input.enabled }
+	}
 }

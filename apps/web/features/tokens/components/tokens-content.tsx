@@ -48,6 +48,7 @@ import {
 	MeetingPaymentLinkDisplay,
 } from "@/features/appointments/components/meeting/meeting-payment-panel"
 import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import {
 	clearStoredLastTokenPurchaseIntentId,
@@ -61,10 +62,7 @@ import {
 	useTokenPurchaseReturnFromAltPayNet,
 	useTokenPurchaseStatusQuery,
 } from "../api/tokens.hooks"
-import {
-	TOKEN_PURCHASE_COMING_SOON_MESSAGE,
-	TOKEN_PURCHASE_TEMPORARILY_DISABLED,
-} from "../lib/token-purchase-gate"
+import { TOKEN_PURCHASE_COMING_SOON_MESSAGE } from "../lib/token-purchase-gate"
 import { TokenCoinMark } from "./token-coin-mark"
 
 function formatTokens(n: number): string {
@@ -105,6 +103,8 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 /** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. ENP-only. */
 export function TokensContent(_props: { role: "enp" }) {
 	const queryClient = useQueryClient()
+	const profileQ = useAuthProfileMeQuery()
+	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
 	const searchParams = useSearchParams()
 	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() || ""
 	const isPaymentReturn =
@@ -185,8 +185,8 @@ export function TokensContent(_props: { role: "enp" }) {
 	}, [isPaymentReturn, returnPaymentIntentId, trackIntentId])
 
 	React.useEffect(() => {
-		if (focusTokens && !TOKEN_PURCHASE_TEMPORARILY_DISABLED) setBuyOpen(true)
-	}, [focusTokens])
+		if (focusTokens && !tokenPurchaseDisabled) setBuyOpen(true)
+	}, [focusTokens, tokenPurchaseDisabled])
 
 	/** Only reset checkout when the user changes the amount — never when return URL params clear. */
 	React.useEffect(() => {
@@ -370,7 +370,7 @@ export function TokensContent(_props: { role: "enp" }) {
 	}
 
 	function openBuyDialog() {
-		if (TOKEN_PURCHASE_TEMPORARILY_DISABLED) {
+		if (tokenPurchaseDisabled) {
 			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
 			return
 		}
@@ -378,7 +378,7 @@ export function TokensContent(_props: { role: "enp" }) {
 	}
 
 	function handleBuyOpenChange(open: boolean) {
-		if (open && TOKEN_PURCHASE_TEMPORARILY_DISABLED && !confirmingReturn) {
+		if (open && tokenPurchaseDisabled && !confirmingReturn) {
 			toast.message("Coming soon", { description: TOKEN_PURCHASE_COMING_SOON_MESSAGE })
 			return
 		}
@@ -489,7 +489,7 @@ export function TokensContent(_props: { role: "enp" }) {
 							)}
 						</div>
 					</div>
-					{TOKEN_PURCHASE_TEMPORARILY_DISABLED ? (
+					{tokenPurchaseDisabled ? (
 						<TooltipProvider delay={200}>
 							<Tooltip>
 								<TooltipTrigger

@@ -170,6 +170,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		commissionApplicationsModuleEnabled: false,
 		notarizeModuleEnabled: false,
 		appointmentsModuleEnabled: false,
+		tokenPurchaseModuleEnabled: false,
+		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,
 		mclePeriod: null,

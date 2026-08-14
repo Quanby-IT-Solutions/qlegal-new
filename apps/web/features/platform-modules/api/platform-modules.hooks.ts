@@ -17,10 +17,21 @@ type PlatformModulesClient = {
 		setNotarize: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 		getAppointments: () => Promise<PlatformModuleStatus>
 		setAppointments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getTokenPurchase: () => Promise<PlatformModuleStatus>
+		setTokenPurchase: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
+		getPayments: () => Promise<PlatformModuleStatus>
+		setPayments: (input: SetPlatformModuleInput) => Promise<PlatformModuleStatus>
 	}
 }
 
 const modulesClient = orpcClient as PlatformModulesClient
+
+function invalidateModule(queryClient: ReturnType<typeof useQueryClient>, getKey: () => unknown) {
+	return Promise.all([
+		queryClient.invalidateQueries({ queryKey: getKey() }),
+		queryClient.invalidateQueries({ queryKey: api.authProfile.getMe.key() }),
+	])
+}
 
 export function useCommissionApplicationsModuleStatusQuery() {
 	return useQuery<PlatformModuleStatus>({
@@ -35,18 +46,11 @@ export function useSetCommissionApplicationsModuleMutation() {
 	return useMutation({
 		mutationFn: async (input: SetPlatformModuleInput) =>
 			modulesClient.platformModules.setCommissionApplications(input),
-		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({
-					queryKey: api.platformModules.getCommissionApplications.key(),
-				}),
-				queryClient.invalidateQueries({ queryKey: api.authProfile.getMe.key() }),
-			])
-		},
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getCommissionApplications.key()),
 	})
 }
 
-/** Convenience: true when the module is enabled (defaults false while loading). */
 export function useCommissionApplicationsModuleEnabled(): boolean {
 	const statusQ = useCommissionApplicationsModuleStatusQuery()
 	return statusQ.data?.enabled === true
@@ -54,9 +58,7 @@ export function useCommissionApplicationsModuleEnabled(): boolean {
 
 export function useNotarizeModuleStatusQuery() {
 	return useQuery<PlatformModuleStatus>({
-		...api.platformModules.getNotarize.queryOptions({
-			staleTime: 30 * 1000,
-		}),
+		...api.platformModules.getNotarize.queryOptions({ staleTime: 30 * 1000 }),
 	})
 }
 
@@ -65,22 +67,14 @@ export function useSetNotarizeModuleMutation() {
 	return useMutation({
 		mutationFn: async (input: SetPlatformModuleInput) =>
 			modulesClient.platformModules.setNotarize(input),
-		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({
-					queryKey: api.platformModules.getNotarize.key(),
-				}),
-				queryClient.invalidateQueries({ queryKey: api.authProfile.getMe.key() }),
-			])
-		},
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getNotarize.key()),
 	})
 }
 
 export function useAppointmentsModuleStatusQuery() {
 	return useQuery<PlatformModuleStatus>({
-		...api.platformModules.getAppointments.queryOptions({
-			staleTime: 30 * 1000,
-		}),
+		...api.platformModules.getAppointments.queryOptions({ staleTime: 30 * 1000 }),
 	})
 }
 
@@ -89,13 +83,39 @@ export function useSetAppointmentsModuleMutation() {
 	return useMutation({
 		mutationFn: async (input: SetPlatformModuleInput) =>
 			modulesClient.platformModules.setAppointments(input),
-		onSuccess: async () => {
-			await Promise.all([
-				queryClient.invalidateQueries({
-					queryKey: api.platformModules.getAppointments.key(),
-				}),
-				queryClient.invalidateQueries({ queryKey: api.authProfile.getMe.key() }),
-			])
-		},
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getAppointments.key()),
+	})
+}
+
+export function useTokenPurchaseModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getTokenPurchase.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetTokenPurchaseModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setTokenPurchase(input),
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getTokenPurchase.key()),
+	})
+}
+
+export function usePaymentsModuleStatusQuery() {
+	return useQuery<PlatformModuleStatus>({
+		...api.platformModules.getPayments.queryOptions({ staleTime: 30 * 1000 }),
+	})
+}
+
+export function useSetPaymentsModuleMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: SetPlatformModuleInput) =>
+			modulesClient.platformModules.setPayments(input),
+		onSuccess: async () =>
+			invalidateModule(queryClient, () => api.platformModules.getPayments.key()),
 	})
 }

@@ -112,6 +112,7 @@ import { EnpDocumentTypesService } from "../enp-document-types/enp-document-type
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
+import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
@@ -4519,6 +4520,7 @@ export class AppointmentsService {
 			statusErrorMessage: string
 		}
 	): Promise<CreateMeetingPaymentResult> {
+		await assertPaymentsModuleEnabled()
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const [row] = await db
