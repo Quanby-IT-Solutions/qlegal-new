@@ -48,6 +48,23 @@ export {
 	resolvePreSignedNotarySignedAt,
 } from "./doconchain-project-details.js"
 
+export type DoconchainSubOrganization = {
+	id: string
+	uuid: string
+	name: string
+	address: string | null
+	type: string | null
+	status: string | null
+	photoUrl: string | null
+	totalCredits: number | null
+	remainingCredits: number | null
+	createdAt: string | null
+	updatedAt: string | null
+	clientId: string | null
+	clientKey: string | null
+	clientSecret: string | null
+}
+
 interface TokenCacheEntry {
 	token: string
 	expiresAtMs: number
@@ -5044,21 +5061,7 @@ export class DoconchainAdapterService {
 		address: string
 		subOrganizationTypeName: string
 		photo?: { filename: string; contentType: string; base64: string }
-	}): Promise<{
-		id: string
-		uuid: string
-		name: string
-		address: string | null
-		type: string | null
-		status: string | null
-		photoUrl: string | null
-		totalCredits: number | null
-		remainingCredits: number | null
-		createdAt: string | null
-		updatedAt: string | null
-		clientKey: string | null
-		clientSecret: string | null
-	}> {
+	}): Promise<DoconchainSubOrganization> {
 		const token = await this.getParentOrgAccessToken()
 		const organizationUuid = this.parentOrganizationUuidForCreate()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
@@ -5143,8 +5146,9 @@ export class DoconchainAdapterService {
 			photoUrl:
 				mapped.photoUrl ||
 				this.readStringField(subData, "photo_url", "photoUrl", "photo", "avatar"),
-			clientKey: credentials.clientKey,
-			clientSecret: credentials.clientSecret,
+			clientId: credentials.clientKey ?? mapped.clientId,
+			clientKey: credentials.clientKey ?? mapped.clientKey,
+			clientSecret: credentials.clientSecret ?? mapped.clientSecret,
 		}
 	}
 
@@ -5361,19 +5365,7 @@ export class DoconchainAdapterService {
 		row: Record<string, unknown>,
 		typeById: Map<string, string>,
 		creditsById: Map<string, { total: number; remaining: number }>
-	): {
-		id: string
-		uuid: string
-		name: string
-		address: string | null
-		type: string | null
-		status: string | null
-		photoUrl: string | null
-		totalCredits: number | null
-		remainingCredits: number | null
-		createdAt: string | null
-		updatedAt: string | null
-	} {
+	): DoconchainSubOrganization {
 		const id = this.readStringField(row, "id") ?? ""
 		const uuid = this.readStringField(row, "uuid") ?? id
 		const typeId = this.readStringField(row, "sub_organization_type_id", "subOrganizationTypeId")
@@ -5394,6 +5386,16 @@ export class DoconchainAdapterService {
 				credit?.remaining ?? this.readNumberField(row, "remaining_credits", "remainingCredits"),
 			createdAt: this.readStringField(row, "created_at", "createdAt"),
 			updatedAt: this.readStringField(row, "updated_at", "updatedAt"),
+			clientId: this.readStringField(row, "client_id", "clientId", "client_key", "clientKey"),
+			clientKey: this.readStringField(row, "client_key", "clientKey", "client_id", "clientId"),
+			clientSecret: this.readStringField(
+				row,
+				"client_secret",
+				"clientSecret",
+				"secret",
+				"api_secret",
+				"apiSecret"
+			),
 		}
 	}
 
@@ -5419,21 +5421,7 @@ export class DoconchainAdapterService {
 	 * `GET /api/v2/organizations/sub?user_type=ENTERPRISE_API`
 	 * Enriched with credit balances from `GET /api/v2/organizations/credits`.
 	 */
-	async fetchSubOrganizations(): Promise<
-		Array<{
-			id: string
-			uuid: string
-			name: string
-			address: string | null
-			type: string | null
-			status: string | null
-			photoUrl: string | null
-			totalCredits: number | null
-			remainingCredits: number | null
-			createdAt: string | null
-			updatedAt: string | null
-		}>
-	> {
+	async fetchSubOrganizations(): Promise<DoconchainSubOrganization[]> {
 		return this.withParentOrgAuthRetry(async token => {
 			const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 			const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null

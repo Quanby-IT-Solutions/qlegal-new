@@ -385,6 +385,16 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.revealDoconchainSubOrgSecret)
+	async revealDoconchainSubOrgSecret(@Session() session: UserSession) {
+		return implement(v1.admin.revealDoconchainSubOrgSecret).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.revealDoconchainSubOrgSecret(input, actorId))
+		})
+	}
+
 	@Implement(v1.admin.transferDoconchainCreditsToSubOrg)
 	async transferDoconchainCreditsToSubOrg(@Session() session: UserSession) {
 		return implement(v1.admin.transferDoconchainCreditsToSubOrg).handler(async ({ input }) => {
