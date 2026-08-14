@@ -6,6 +6,8 @@ export {
 	setAuthLifecycleHandlers,
 	clearAuthLifecycleHandlers,
 	notifyAuthenticatedAccess,
+	notifyEmailVerificationRequested,
+	applyUserCreateDefaults,
 	type AuthLifecycleHandlers,
 	type AuthUserCreatedPayload,
 	type Session as AuthSession,

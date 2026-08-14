@@ -39,6 +39,7 @@ vi.mock("@/services/orpc/client", () => ({
 
 vi.mock("@/features/auth/lib/navigate-after-auth", () => ({
 	ensureGuestAuthOrNavigate: mocks.ensureGuestAuthOrNavigate,
+	navigateToEmailVerification: vi.fn(),
 	navigateToMfa: mocks.navigateToMfa,
 }))
 

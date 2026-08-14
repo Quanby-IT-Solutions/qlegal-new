@@ -1,6 +1,7 @@
 import { oc } from "@orpc/contract"
 
 import {
+	EmailVerificationEmailInputSchema,
 	EmailVerificationStatusSchema,
 	RequestEmailVerificationOtpResultSchema,
 	VerifyEmailOtpInputSchema,
@@ -16,6 +17,7 @@ export const emailVerificationContract = {
 			summary: "Get current email verification/OTP status",
 			tags: ["Email Verification"],
 		})
+		.input(EmailVerificationEmailInputSchema.optional())
 		.output(EmailVerificationStatusSchema),
 
 	requestOtp: oc
@@ -25,6 +27,7 @@ export const emailVerificationContract = {
 			summary: "Request email verification OTP",
 			tags: ["Email Verification"],
 		})
+		.input(EmailVerificationEmailInputSchema.optional())
 		.output(RequestEmailVerificationOtpResultSchema),
 
 	verifyOtp: oc

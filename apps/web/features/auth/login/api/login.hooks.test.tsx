@@ -7,8 +7,10 @@ import { useLoginMutation } from "./login.hooks"
 const mocks = vi.hoisted(() => ({
 	emailMfaRequestOtp: vi.fn(),
 	ensureGuestAuthOrNavigate: vi.fn(),
+	navigateToEmailVerification: vi.fn(),
 	navigateToMfa: vi.fn(),
 	routerReplace: vi.fn(),
+	savePendingEmailVerification: vi.fn(),
 	signOut: vi.fn(),
 	signInEmail: vi.fn(),
 }))
@@ -38,8 +40,17 @@ vi.mock("@/services/orpc/client", () => ({
 
 vi.mock("@/features/auth/lib/navigate-after-auth", () => ({
 	ensureGuestAuthOrNavigate: mocks.ensureGuestAuthOrNavigate,
+	navigateToEmailVerification: mocks.navigateToEmailVerification,
 	navigateToMfa: mocks.navigateToMfa,
 }))
+
+vi.mock("@/features/auth/lib/pending-email-verification", async importOriginal => {
+	const actual = await importOriginal<typeof import("@/features/auth/lib/pending-email-verification")>()
+	return {
+		...actual,
+		savePendingEmailVerification: mocks.savePendingEmailVerification,
+	}
+})
 
 function wrapper({ children }: { children: React.ReactNode }) {
 	const queryClient = new QueryClient({
@@ -90,5 +101,25 @@ describe("useLoginMutation", () => {
 				documentReload: true,
 			})
 		})
+	})
+
+	it("sends unverified accounts to email verification instead of signing in (ATH-6)", async () => {
+		mocks.signInEmail.mockResolvedValue({
+			data: null,
+			error: { code: "EMAIL_NOT_VERIFIED", message: "Email not verified" },
+		})
+
+		const { result } = renderHook(() => useLoginMutation(), { wrapper })
+
+		await result.current.mutateAsync({
+			email: "unverified@example.com",
+			password: "password123",
+		})
+
+		expect(mocks.savePendingEmailVerification).toHaveBeenCalledWith("unverified@example.com")
+		expect(mocks.navigateToEmailVerification).toHaveBeenCalledWith(expect.anything(), {
+			documentReload: true,
+		})
+		expect(mocks.navigateToMfa).not.toHaveBeenCalled()
 	})
 })

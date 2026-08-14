@@ -11,7 +11,7 @@ export const users = createTable("users", t => ({
 	id: t.text("id").primaryKey(),
 	name: t.text("name").notNull(),
 	email: t.text("email").notNull().unique(),
-	emailVerified: t.boolean("email_verified").default(true).notNull(),
+	emailVerified: t.boolean("email_verified").default(false).notNull(),
 	image: t.text("image"),
 	/** Platform operators; ENP/client roles still come from profiles */
 	platformRole: t

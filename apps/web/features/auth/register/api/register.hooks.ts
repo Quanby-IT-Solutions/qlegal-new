@@ -7,7 +7,11 @@ import { normalizePhilippineMobile } from "@/core/lib/phone-input"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
-import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import {
+	ensureGuestAuthOrNavigate,
+	navigateToEmailVerification,
+} from "@/features/auth/lib/navigate-after-auth"
+import { savePendingEmailVerification } from "@/features/auth/lib/pending-email-verification"
 
 import type { Register } from "./register.schema"
 
@@ -44,6 +48,7 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 				// Best-effort — account is already created; profile can be completed later.
 			}
 
+			savePendingEmailVerification(data.email)
 			return result
 		},
 		onSuccess: async result => {
@@ -58,14 +63,7 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			} catch {
 				// Best-effort; the layout gate will catch any users who slip through.
 			}
-			// Fire-and-forget: request OTP after registration (no-op when MFA is off).
-			try {
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI inference gap
-				await (orpcClient as any).emailMfa.requestOtp()
-			} catch {
-				// Ignore (e.g. rate limit) — the verify page can request when needed.
-			}
-			await navigateToMfa(router, postAuthRedirectPath, { documentReload: true })
+			await navigateToEmailVerification(router, { documentReload: true })
 		},
 	})
 }

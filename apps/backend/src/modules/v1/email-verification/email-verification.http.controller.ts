@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Post, Req } from "@nestjs/common"
-import { Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import { Body, Controller, Get, Post, Query, Req } from "@nestjs/common"
+import { OptionalAuth } from "@thallesp/nestjs-better-auth"
 import type { Request } from "express"
 
 import { getClientIp } from "@/common/http/client-ip"
@@ -16,25 +16,32 @@ import { EmailVerificationService } from "./email-verification.service"
 export class EmailVerificationHttpController {
 	constructor(private readonly service: EmailVerificationService) {}
 
+	@OptionalAuth()
 	@Get("status")
-	async status(@Session() session: UserSession) {
-		const userId = session.user?.id
-		if (!userId) return { emailVerified: false, expiresAt: null, resendAvailableAt: null }
-		return this.service.getStatus({ userId })
+	async status(@Req() req: Request, @Query("email") email?: string) {
+		return this.service.getStatus({
+			userId: req.qlegalSessionContext?.userId ?? null,
+			email,
+		})
 	}
 
+	@OptionalAuth()
 	@Post("request")
-	async requestOtp(@Req() req: Request, @Session() session: UserSession) {
-		const userId = session.user?.id
-		if (!userId)
-			return { expiresAt: new Date(0).toISOString(), resendAvailableAt: new Date(0).toISOString() }
-		return this.service.requestOtp({ userId, requestIp: getClientIp(req) })
+	async requestOtp(@Req() req: Request, @Body() body: { email?: string }) {
+		return this.service.requestOtp({
+			userId: req.qlegalSessionContext?.userId ?? null,
+			email: body?.email,
+			requestIp: getClientIp(req),
+		})
 	}
 
+	@OptionalAuth()
 	@Post("verify")
-	async verifyOtp(@Body() body: { otp?: string }, @Session() session: UserSession) {
-		const userId = session.user?.id
-		if (!userId) return { ok: false }
-		return this.service.verifyOtp({ userId, otp: String(body?.otp ?? "") })
+	async verifyOtp(@Req() req: Request, @Body() body: { otp?: string; email?: string }) {
+		return this.service.verifyOtp({
+			userId: req.qlegalSessionContext?.userId ?? null,
+			email: body?.email,
+			otp: String(body?.otp ?? ""),
+		})
 	}
 }

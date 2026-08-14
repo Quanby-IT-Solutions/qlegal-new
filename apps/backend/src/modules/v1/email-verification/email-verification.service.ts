@@ -3,6 +3,8 @@ import { createHash, randomInt } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull } from "drizzle-orm"
 
+import { notifyAuthenticatedAccess } from "@repo/auth"
+import { isEmailMfaRequiredForUser } from "@repo/auth/mfa-requirement"
 import { emailVerificationOtps, users } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
@@ -24,6 +26,11 @@ function otpHash(userId: string, otp: string): string {
 	// Pepper with BETTER_AUTH_SECRET so DB leaks don't reveal OTPs.
 	const pepper = env.BETTER_AUTH_SECRET ?? ""
 	return createHash("sha256").update(`${pepper}:${userId}:${otp}`, "utf8").digest("hex")
+}
+
+function dummyOtpWindow() {
+	const now = new Date().toISOString()
+	return { expiresAt: now, resendAvailableAt: now }
 }
 
 @Injectable()
@@ -49,13 +56,35 @@ export class EmailVerificationService {
 		return row
 	}
 
-	async requestOtp(opts: { userId: string; requestIp: string | null }) {
-		const user = await this.loadUser(opts.userId)
+	async resolveUserId(opts: {
+		userId?: string | null
+		email?: string | null
+	}): Promise<string | null> {
+		if (opts.userId) return opts.userId
+		const email = opts.email?.trim().toLowerCase()
+		if (!email) return null
+		const [row] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(eq(users.email, email))
+			.limit(1)
+		return row?.id ?? null
+	}
+
+	async requestOtp(opts: {
+		userId?: string | null
+		email?: string | null
+		requestIp: string | null
+	}) {
+		const userId = await this.resolveUserId(opts)
+		if (!userId) {
+			// Do not reveal whether the address exists (ATH-6 guest resend).
+			return dummyOtpWindow()
+		}
+
+		const user = await this.loadUser(userId)
 		if (user.emailVerified) {
-			return {
-				expiresAt: new Date().toISOString(),
-				resendAvailableAt: new Date().toISOString(),
-			}
+			return dummyOtpWindow()
 		}
 
 		const now = new Date()
@@ -63,7 +92,7 @@ export class EmailVerificationService {
 			.select()
 			.from(emailVerificationOtps)
 			.where(
-				and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt))
+				and(eq(emailVerificationOtps.userId, userId), isNull(emailVerificationOtps.consumedAt))
 			)
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
@@ -79,9 +108,9 @@ export class EmailVerificationService {
 		const resendAvailableAt = expiresAt
 
 		await db.insert(emailVerificationOtps).values({
-			userId: opts.userId,
+			userId,
 			email: user.email,
-			codeHash: otpHash(opts.userId, otp),
+			codeHash: otpHash(userId, otp),
 			expiresAt,
 			consumedAt: null,
 			lastSentAt: now,
@@ -94,7 +123,7 @@ export class EmailVerificationService {
 
 		if (env.NODE_ENV === "development") {
 			this.log.log(
-				`[dev-otp] purpose=email_verification email=${user.email} userId=${opts.userId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
+				`[dev-otp] purpose=email_verification email=${user.email} userId=${userId} otp=${otp} expiresAt=${expiresAt.toISOString()}`
 			)
 		}
 
@@ -110,8 +139,13 @@ export class EmailVerificationService {
 		}
 	}
 
-	async getStatus(opts: { userId: string }) {
-		const user = await this.loadUser(opts.userId)
+	async getStatus(opts: { userId?: string | null; email?: string | null }) {
+		const userId = await this.resolveUserId(opts)
+		if (!userId) {
+			return { emailVerified: false as const, expiresAt: null, resendAvailableAt: null }
+		}
+
+		const user = await this.loadUser(userId)
 		if (user.emailVerified) {
 			return { emailVerified: true as const, expiresAt: null, resendAvailableAt: null }
 		}
@@ -121,7 +155,7 @@ export class EmailVerificationService {
 			.select()
 			.from(emailVerificationOtps)
 			.where(
-				and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt))
+				and(eq(emailVerificationOtps.userId, userId), isNull(emailVerificationOtps.consumedAt))
 			)
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
@@ -142,8 +176,13 @@ export class EmailVerificationService {
 		}
 	}
 
-	async verifyOtp(opts: { userId: string; otp: string }) {
-		const user = await this.loadUser(opts.userId)
+	async verifyOtp(opts: { userId?: string | null; email?: string | null; otp: string }) {
+		const userId = await this.resolveUserId(opts)
+		if (!userId) {
+			throw new ORPCError("BAD_REQUEST", { message: "Invalid OTP code." })
+		}
+
+		const user = await this.loadUser(userId)
 		if (user.emailVerified) return { ok: true as const }
 
 		const now = new Date()
@@ -151,7 +190,7 @@ export class EmailVerificationService {
 			.select()
 			.from(emailVerificationOtps)
 			.where(
-				and(eq(emailVerificationOtps.userId, opts.userId), isNull(emailVerificationOtps.consumedAt))
+				and(eq(emailVerificationOtps.userId, userId), isNull(emailVerificationOtps.consumedAt))
 			)
 			.orderBy(desc(emailVerificationOtps.createdAt))
 			.limit(1)
@@ -170,7 +209,7 @@ export class EmailVerificationService {
 			throw new ORPCError("BAD_REQUEST", { message: "OTP must be a 6-digit code." })
 		}
 
-		const expectedHash = otpHash(opts.userId, submitted)
+		const expectedHash = otpHash(userId, submitted)
 		if (expectedHash !== row.codeHash) {
 			throw new ORPCError("BAD_REQUEST", { message: "Invalid OTP code." })
 		}
@@ -181,7 +220,7 @@ export class EmailVerificationService {
 				.set({ consumedAt: now, updatedAt: now })
 				.where(
 					and(
-						eq(emailVerificationOtps.userId, opts.userId),
+						eq(emailVerificationOtps.userId, userId),
 						eq(emailVerificationOtps.codeHash, row.codeHash),
 						isNull(emailVerificationOtps.consumedAt)
 					)
@@ -190,8 +229,12 @@ export class EmailVerificationService {
 			await tx
 				.update(users)
 				.set({ emailVerified: true, updatedAt: now })
-				.where(eq(users.id, opts.userId))
+				.where(eq(users.id, userId))
 		})
+
+		if (!(await isEmailMfaRequiredForUser(userId))) {
+			void notifyAuthenticatedAccess(userId)
+		}
 
 		return { ok: true as const }
 	}

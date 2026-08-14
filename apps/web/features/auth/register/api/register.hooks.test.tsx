@@ -8,10 +8,10 @@ const mocks = vi.hoisted(() => ({
 	authProfileAcceptTerms: vi.fn(),
 	authProfileEnsureClientProfile: vi.fn(),
 	authProfileUpdate: vi.fn(),
-	emailMfaRequestOtp: vi.fn(),
 	ensureGuestAuthOrNavigate: vi.fn(),
-	navigateToMfa: vi.fn(),
+	navigateToEmailVerification: vi.fn(),
 	routerReplace: vi.fn(),
+	savePendingEmailVerification: vi.fn(),
 	signUpEmail: vi.fn(),
 }))
 
@@ -36,15 +36,16 @@ vi.mock("@/services/orpc/client", () => ({
 			ensureClientProfile: mocks.authProfileEnsureClientProfile,
 			update: mocks.authProfileUpdate,
 		},
-		emailMfa: {
-			requestOtp: mocks.emailMfaRequestOtp,
-		},
 	},
 }))
 
 vi.mock("@/features/auth/lib/navigate-after-auth", () => ({
 	ensureGuestAuthOrNavigate: mocks.ensureGuestAuthOrNavigate,
-	navigateToMfa: mocks.navigateToMfa,
+	navigateToEmailVerification: mocks.navigateToEmailVerification,
+}))
+
+vi.mock("@/features/auth/lib/pending-email-verification", () => ({
+	savePendingEmailVerification: mocks.savePendingEmailVerification,
 }))
 
 function wrapper({ children }: { children: React.ReactNode }) {
@@ -64,12 +65,11 @@ describe("useRegisterMutation", () => {
 		mocks.authProfileAcceptTerms.mockResolvedValue({})
 		mocks.authProfileEnsureClientProfile.mockResolvedValue({})
 		mocks.authProfileUpdate.mockResolvedValue({})
-		mocks.emailMfaRequestOtp.mockResolvedValue({})
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
 		mocks.signUpEmail.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null })
 	})
 
-	it("uses a document reload after successful email sign-up", async () => {
+	it("sends new email sign-ups to email verification (ATH-6)", async () => {
 		const { result } = renderHook(() => useRegisterMutation(), { wrapper })
 
 		await result.current.mutateAsync({
@@ -86,9 +86,10 @@ describe("useRegisterMutation", () => {
 		})
 		expect(mocks.authProfileEnsureClientProfile).toHaveBeenCalled()
 		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({ phone: "+639171234567" })
+		expect(mocks.savePendingEmailVerification).toHaveBeenCalledWith("user@example.com")
 
 		await waitFor(() => {
-			expect(mocks.navigateToMfa).toHaveBeenCalledWith(expect.anything(), undefined, {
+			expect(mocks.navigateToEmailVerification).toHaveBeenCalledWith(expect.anything(), {
 				documentReload: true,
 			})
 		})

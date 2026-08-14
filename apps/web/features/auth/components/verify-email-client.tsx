@@ -12,19 +12,27 @@ import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthOtpCard } from "@/features/auth/components/auth-otp-card"
 import { AuthStepHeading } from "@/features/auth/components/auth-step-heading"
+import { navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import {
+	clearPendingEmailVerification,
+	readPendingEmailVerification,
+} from "@/features/auth/lib/pending-email-verification"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 const api = orpc as any
 
 interface EmailVerificationClient {
 	emailVerification: {
-		status: () => Promise<{
+		status: (input?: { email?: string }) => Promise<{
 			emailVerified: boolean
 			expiresAt: string | null
 			resendAvailableAt: string | null
 		}>
-		requestOtp: () => Promise<{ expiresAt: string; resendAvailableAt: string }>
-		verifyOtp: (p: { otp: string }) => Promise<{ ok: true }>
+		requestOtp: (input?: { email?: string }) => Promise<{
+			expiresAt: string
+			resendAvailableAt: string
+		}>
+		verifyOtp: (p: { otp: string; email?: string }) => Promise<{ ok: true }>
 	}
 }
 
@@ -39,21 +47,24 @@ export function VerifyEmailClient() {
 	const queryClient = useQueryClient()
 	const [otp, setOtp] = React.useState("")
 	const [tick, setTick] = React.useState(0)
+	const [pendingEmail] = React.useState(() => readPendingEmailVerification())
 
 	React.useEffect(() => {
 		const id = window.setInterval(() => setTick(t => t + 1), 250)
 		return () => window.clearInterval(id)
 	}, [])
 
+	const emailInput = pendingEmail ? { email: pendingEmail } : {}
+
 	const statusQuery = useQuery({
-		...api.emailVerification.status.queryOptions(),
+		...api.emailVerification.status.queryOptions({ input: emailInput }),
 		retry: false,
 		refetchOnWindowFocus: true,
 	})
 
 	const requestOtp = useMutation({
 		mutationFn: async () =>
-			(orpcClient as unknown as EmailVerificationClient).emailVerification.requestOtp(),
+			(orpcClient as unknown as EmailVerificationClient).emailVerification.requestOtp(emailInput),
 		onSuccess: async () => {
 			await statusQuery.refetch()
 		},
@@ -61,12 +72,15 @@ export function VerifyEmailClient() {
 
 	const verifyOtp = useMutation({
 		mutationFn: async (payload: { otp: string }) =>
-			(orpcClient as unknown as EmailVerificationClient).emailVerification.verifyOtp(payload),
+			(orpcClient as unknown as EmailVerificationClient).emailVerification.verifyOtp({
+				...payload,
+				...emailInput,
+			}),
 		onSuccess: async () => {
+			clearPendingEmailVerification()
 			await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
 			await statusQuery.refetch()
-			router.replace("/dashboard")
-			router.refresh()
+			await navigateToMfa(router, null, { documentReload: true })
 		},
 	})
 
@@ -77,8 +91,8 @@ export function VerifyEmailClient() {
 	React.useEffect(() => {
 		if (!status || statusQuery.isPending) return
 		if (status.emailVerified) {
-			router.replace("/dashboard")
-			router.refresh()
+			clearPendingEmailVerification()
+			void navigateToMfa(router, null, { documentReload: true })
 			return
 		}
 		if (!status.expiresAt && !requestOtp.isPending && !requestOtp.isSuccess) {
@@ -99,6 +113,7 @@ export function VerifyEmailClient() {
 		} catch (error) {
 			console.error("[Verify-Email] sign-out failed", error)
 		}
+		clearPendingEmailVerification()
 		await queryClient.invalidateQueries({ queryKey: sessionKeys.all })
 		router.replace("/login")
 		router.refresh()
