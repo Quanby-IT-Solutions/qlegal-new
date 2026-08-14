@@ -49,6 +49,8 @@ export const env = createEnv({
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/** Bearer token required for /api/v1/internal/health detailed operational health. */
+		HEALTH_DETAIL_TOKEN: z.string().optional(),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
