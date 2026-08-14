@@ -7,6 +7,7 @@ import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 import type { Login } from "./login.schema"
 
@@ -20,6 +21,7 @@ export function useLoginMutation(options?: { postAuthRedirectPath?: string | nul
 			const canSignIn = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath)
 			if (!canSignIn) return { skipped: true as const }
 
+			await prepareFreshAuthSignIn()
 			const result = await authClient.signIn.email(data)
 			if (result.error) {
 				throw new Error(result.error.message || "Failed to sign in")
