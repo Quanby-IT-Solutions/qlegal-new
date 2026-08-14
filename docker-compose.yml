@@ -11,6 +11,21 @@
 # ==========================================================
 
 services:
+  # ClamAV stays private to the application network; uploads are streamed to it by file-scan-worker.
+  clamav:
+    image: clamav/clamav:1.4_base
+    container_name: turbo-template-clamav
+    expose:
+      - "3310"
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --ping 1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    restart: unless-stopped
+    networks:
+      - app-network
   # ----------------------------------------------------------
   # Redis (optional shared store for multi-instance backends)
   # ----------------------------------------------------------
@@ -111,6 +126,47 @@ services:
       retries: 3
       start_period: 40s
     restart: unless-stopped
+
+  # Deliberately a separate process: a slow scan cannot consume API workers.
+  file-scan-worker:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    container_name: turbo-template-file-scan-worker
+    command: ["node", "apps/backend/dist/modules/v1/files/file-scan-worker.js"]
+    user: "1001:1001"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - apps/backend/.env
+    environment:
+      - NODE_ENV=production
+      - CLAMAV_HOST=clamav
+      - CLAMAV_PORT=3310
+      - FILE_SCAN_OPERATOR_EMAIL=${FILE_SCAN_OPERATOR_EMAIL:-}
+    depends_on:
+      clamav:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "apps/backend/dist/modules/v1/files/file-scan-worker-healthcheck.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 100s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 768M
+        reservations:
+          cpus: "0.10"
+          memory: 256M
+    restart: unless-stopped
+    networks:
+      - app-network
 
 networks:
   app-network:

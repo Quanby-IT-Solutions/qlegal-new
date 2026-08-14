@@ -31,6 +31,7 @@ jest.mock("@/utils/openapi", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
+	// The factory is hoisted before this module's variables are initialized.
 	env: { NODE_ENV: "development" },
 }))
 

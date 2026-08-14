@@ -49,4 +49,9 @@ export class ConsoleEmailAdapter implements EmailAdapter {
 		this.log.log(`[email:document_password] to=${to} subject=${payload.subject}`)
 		this.log.debug(payload.text)
 	}
+
+	async sendSecurityAlert(to: string, payload: { subject: string; text: string }) {
+		this.log.warn(`[email:security_alert] to=${to} subject=${payload.subject}`)
+		this.log.debug(payload.text)
+	}
 }
