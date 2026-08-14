@@ -19,7 +19,7 @@ const mutableEnv = env as {
 }
 
 function logSensitiveEnabled(service = new DoconchainAdapterService()): boolean {
-	return (service as any).logSensitiveEnabled()
+	return service.isSensitiveLoggingEnabled()
 }
 
 describe("DoconchainAdapterService PRV-1 sensitive logging guard", () => {
