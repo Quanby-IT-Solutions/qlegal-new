@@ -224,7 +224,13 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	remainingCredits: z.number().nullable(),
 	createdAt: z.string().nullable(),
 	updatedAt: z.string().nullable(),
-	/** True when Quanby Legal stored client key/secret from create. */
+	/** Stored public client key/id for server-side DocOnChain calls. */
+	clientId: z.string().nullable(),
+	/** Masked secret suffix only; raw value requires the explicit reveal endpoint. */
+	clientSecretMasked: z.string().nullable(),
+	/** True when Quanby Legal has a stored client secret for this sub-org. */
+	hasClientSecret: z.boolean().default(false),
+	/** Back-compat alias for admin UI controls that need to know credentials exist. */
 	hasCredentials: z.boolean().default(false),
 })
 
@@ -248,11 +254,8 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 		.optional(),
 })
 
-/** Create response — credentials are only returned at create time (when DocOnChain provides them). */
-export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema.extend({
-	clientKey: z.string().nullable(),
-	clientSecret: z.string().nullable(),
-})
+/** Create response is masked; raw secrets require the explicit reveal endpoint. */
+export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema
 
 export const AdminDoconchainSubOrgCredentialsInputSchema = z.object({
 	subOrganizationUuid: z.string().min(1),
@@ -262,6 +265,17 @@ export const AdminDoconchainSubOrgCredentialsSchema = z.object({
 	subOrganizationUuid: z.string(),
 	name: z.string(),
 	clientKey: z.string(),
+	clientSecretMasked: z.string().nullable(),
+	hasClientSecret: z.boolean(),
+})
+
+export const AdminDoconchainSubOrgSecretInputSchema = z.object({
+	id: z.string().trim().min(1),
+})
+
+export const AdminDoconchainSubOrgSecretRevealSchema = z.object({
+	id: z.string(),
+	clientId: z.string().nullable(),
 	clientSecret: z.string(),
 })
 
@@ -805,6 +819,9 @@ export type AdminDoconchainSubOrgCreateResult = z.infer<
 >
 export type AdminDoconchainSubOrgCredentials = z.infer<
 	typeof AdminDoconchainSubOrgCredentialsSchema
+>
+export type AdminDoconchainSubOrgSecretReveal = z.infer<
+	typeof AdminDoconchainSubOrgSecretRevealSchema
 >
 export type AdminDoconchainTransferCreditsResult = z.infer<
 	typeof AdminDoconchainTransferCreditsResultSchema

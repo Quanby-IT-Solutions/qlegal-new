@@ -31,6 +31,8 @@ import {
 	AdminDoconchainSubOrgMemberSchema,
 	AdminDoconchainSubOrgMembersInputSchema,
 	AdminDoconchainSubOrgSchema,
+	AdminDoconchainSubOrgSecretInputSchema,
+	AdminDoconchainSubOrgSecretRevealSchema,
 	AdminDoconchainSubOrgTypeSchema,
 	AdminDoconchainTransferCreditsResultSchema,
 	AdminDoconchainTransferCreditsSchema,
@@ -437,11 +439,21 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/sub-orgs/doconchain/{subOrganizationUuid}/credentials",
-			summary: "Get stored DocOnChain client key/secret for a sub-organization (admin)",
+			summary: "Get masked stored DocOnChain client credentials for a sub-organization (admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminDoconchainSubOrgCredentialsInputSchema)
 		.output(AdminDoconchainSubOrgCredentialsSchema),
+
+	revealDoconchainSubOrgSecret: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/reveal-secret",
+			summary: "Reveal a stored DocOnChain client secret (super admin, audited)",
+			tags: ["Admin"],
+		})
+		.input(AdminDoconchainSubOrgSecretInputSchema)
+		.output(AdminDoconchainSubOrgSecretRevealSchema),
 
 	transferDoconchainCreditsToSubOrg: oc
 		.route({

@@ -67,6 +67,7 @@ import {
 	useDeleteAdminDoconchainSubOrgMutation,
 	useEnsureAdminDoconchainSubOrgInviteMutation,
 	useMoveAdminDoconchainOrgMemberMutation,
+	useRevealAdminDoconchainSubOrgSecretMutation,
 	useTransferAdminDoconchainCreditsToSubOrgMutation,
 } from "@/features/admin/api/admin.hooks"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
@@ -187,6 +188,7 @@ export function AdminSubOrgsContent() {
 	const { data: orgs = [], isPending, isError, error, refetch } = useAdminDoconchainSubOrgsQuery()
 	const typesQ = useAdminDoconchainSubOrgTypesQuery()
 	const createSubOrg = useCreateAdminDoconchainSubOrgMutation()
+	const revealSubOrgSecret = useRevealAdminDoconchainSubOrgSecretMutation()
 	const moveMember = useMoveAdminDoconchainOrgMemberMutation()
 	const deleteMember = useDeleteAdminDoconchainSubOrgMemberMutation()
 	const deleteSubOrg = useDeleteAdminDoconchainSubOrgMutation()
@@ -232,8 +234,10 @@ export function AdminSubOrgsContent() {
 	)
 	const [credentialsOverride, setCredentialsOverride] = React.useState<{
 		clientKey: string
-		clientSecret: string
+		clientSecretMasked: string | null
+		hasClientSecret: boolean
 	} | null>(null)
+	const [revealedClientSecret, setRevealedClientSecret] = React.useState<string | null>(null)
 	const [showClientKey, setShowClientKey] = React.useState(false)
 	const [showClientSecret, setShowClientSecret] = React.useState(false)
 
@@ -245,7 +249,8 @@ export function AdminSubOrgsContent() {
 		(credentialsQ.data
 			? {
 					clientKey: credentialsQ.data.clientKey,
-					clientSecret: credentialsQ.data.clientSecret,
+					clientSecretMasked: credentialsQ.data.clientSecretMasked,
+					hasClientSecret: credentialsQ.data.hasClientSecret,
 				}
 			: null)
 
@@ -318,6 +323,22 @@ export function AdminSubOrgsContent() {
 		}
 	}
 
+	async function revealClientSecret() {
+		const id = credentialsTarget?.uuid?.trim() || credentialsTarget?.id?.trim()
+		if (!id) {
+			toast.error("Missing sub-organization id")
+			return
+		}
+		try {
+			const revealed = await revealSubOrgSecret.mutateAsync({ id })
+			setRevealedClientSecret(revealed.clientSecret)
+			setShowClientSecret(true)
+			toast.success("Client secret revealed")
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to reveal client secret"))
+		}
+	}
+
 	async function handleCreate() {
 		const name = createName.trim()
 		const address = createAddress.trim()
@@ -337,15 +358,17 @@ export function AdminSubOrgsContent() {
 			resetCreateForm()
 			setShowClientKey(false)
 			setShowClientSecret(false)
+			setRevealedClientSecret(null)
 			setCredentialsOverride(
-				created.clientKey && created.clientSecret
-					? { clientKey: created.clientKey, clientSecret: created.clientSecret }
+				created.clientId
+					? {
+							clientKey: created.clientId,
+							clientSecretMasked: created.clientSecretMasked,
+							hasClientSecret: created.hasClientSecret,
+						}
 					: null
 			)
-			setCredentialsTarget({
-				...created,
-				hasCredentials: Boolean(created.clientKey && created.clientSecret),
-			})
+			setCredentialsTarget(created)
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to create DocOnChain sub-organization"))
 		}
@@ -354,6 +377,7 @@ export function AdminSubOrgsContent() {
 	function openCredentials(org: AdminDoconchainSubOrg) {
 		setShowClientKey(false)
 		setShowClientSecret(false)
+		setRevealedClientSecret(null)
 		setCredentialsOverride(null)
 		setCredentialsTarget(org)
 	}
@@ -997,6 +1021,7 @@ export function AdminSubOrgsContent() {
 					if (!open) {
 						setCredentialsTarget(null)
 						setCredentialsOverride(null)
+						setRevealedClientSecret(null)
 						setShowClientKey(false)
 						setShowClientSecret(false)
 					}
@@ -1008,8 +1033,7 @@ export function AdminSubOrgsContent() {
 					</DialogHeader>
 					<div className="space-y-4 py-1">
 						<p className="text-muted-foreground text-sm">
-							Client key and secret for this DocOnChain sub-organization. Use show/hide before
-							copying.
+							Client key and masked secret for this DocOnChain sub-organization.
 						</p>
 						{!credentialsOverride && credentialsQ.isPending ? (
 							<p className="text-muted-foreground text-sm">Loading credentials…</p>
@@ -1071,32 +1095,48 @@ export function AdminSubOrgsContent() {
 											<Input
 												id="dc-client-secret"
 												readOnly
-												type={showClientSecret ? "text" : "password"}
-												value={credentials.clientSecret}
+												type={revealedClientSecret && !showClientSecret ? "password" : "text"}
+												value={revealedClientSecret ?? credentials.clientSecretMasked ?? ""}
 												className="pr-9 font-mono text-xs"
 											/>
-											<Button
-												type="button"
-												variant="ghost"
-												size="sm"
-												className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
-												aria-label={showClientSecret ? "Hide client secret" : "Show client secret"}
-												onClick={() => setShowClientSecret(v => !v)}
-											>
-												<HugeiconsIcon
-													icon={showClientSecret ? ViewOffIcon : ViewIcon}
-													strokeWidth={2}
-													className="size-4"
-												/>
-											</Button>
+											{revealedClientSecret ? (
+												<Button
+													type="button"
+													variant="ghost"
+													size="sm"
+													className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
+													aria-label={showClientSecret ? "Hide client secret" : "Show client secret"}
+													onClick={() => setShowClientSecret(v => !v)}
+												>
+													<HugeiconsIcon
+														icon={showClientSecret ? ViewOffIcon : ViewIcon}
+														strokeWidth={2}
+														className="size-4"
+													/>
+												</Button>
+											) : null}
 										</div>
 										<Button
 											type="button"
 											variant="outline"
 											size="sm"
-											onClick={() => void copyText("Client secret", credentials.clientSecret)}
+											disabled={!revealedClientSecret}
+											onClick={() => {
+												if (revealedClientSecret) {
+													void copyText("Client secret", revealedClientSecret)
+												}
+											}}
 										>
 											Copy
+										</Button>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											disabled={!credentials.hasClientSecret || revealSubOrgSecret.isPending}
+											onClick={() => void revealClientSecret()}
+										>
+											{revealSubOrgSecret.isPending ? "Revealing..." : "Reveal"}
 										</Button>
 									</div>
 								</div>
@@ -1108,6 +1148,7 @@ export function AdminSubOrgsContent() {
 							onClick={() => {
 								setCredentialsTarget(null)
 								setCredentialsOverride(null)
+								setRevealedClientSecret(null)
 							}}
 						>
 							Done
