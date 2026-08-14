@@ -91,7 +91,7 @@ Ensure GitHub Environment **`production`** (and staging) variables/secrets are p
 
 - Supreme Court registry: URL, API key, Cognito or auth material as required by partner.
 - DOCONCHAIN: staging vs prod URLs and keys per environment.
-- Hyperverge: app id/key, webhook secret, trusted redirect URLs.
+- Hyperverge: app id/key, webhook secret, trusted redirect URLs. See `docs/ops/hyperverge-results-webhook.md`.
 - LiveKit: URL, API key/secret.
 - Payment provider: keys and webhook signing secret.
 - OpenAI / xAI (Contract AI): keys on AI service and Nest proxy token alignment.
