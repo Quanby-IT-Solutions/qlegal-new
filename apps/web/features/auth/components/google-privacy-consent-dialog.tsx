@@ -28,11 +28,12 @@ import {
 	sanitizePhoneInput,
 } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
-import { LegalPolicyDocumentSheet } from "@/features/legal/components/legal-policy-document-sheet"
-import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
-import { TERMS_OF_USE, type LegalPolicyDocument } from "@/features/legal/lib/terms-of-use-content"
+import { env } from "@/env"
 
 import { GoogleIcon } from "./social-icons"
+
+const TERMS_HREF = env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use"
+const PRIVACY_HREF = env.NEXT_PUBLIC_PRIVACY_URL || "/privacy-policy"
 
 interface GooglePrivacyConsentDialogProps {
 	open: boolean
@@ -47,14 +48,14 @@ interface GooglePrivacyConsentDialogProps {
 }
 
 function ReferenceCard({
-	document,
+	href,
 	title,
 	subtitle,
 	icon,
 	opened,
 	onOpen,
 }: {
-	document: LegalPolicyDocument
+	href: string
 	title: string
 	subtitle: string
 	icon: typeof BookOpen01Icon
@@ -62,36 +63,38 @@ function ReferenceCard({
 	onOpen: () => void
 }) {
 	return (
-		<LegalPolicyDocumentSheet document={document} onOpen={onOpen}>
-			<span
-				className={cn(
-					"bg-muted/40 hover:bg-muted/70 flex min-h-[4.5rem] items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors",
-					"dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]",
-					opened
-						? "border-primary/35 dark:border-violet-400/40"
-						: "border-border/80 dark:border-white/10"
-				)}
-			>
-				<span className="bg-primary/12 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg dark:bg-violet-400/15 dark:text-violet-200">
-					<HugeiconsIcon icon={icon} className="size-4" strokeWidth={1.75} />
-				</span>
-				<span className="min-w-0 flex-1 pt-0.5 text-sm leading-snug">
-					<span className="text-primary font-medium underline decoration-dotted underline-offset-2">
-						{title}
-					</span>
-					<span className="text-muted-foreground mt-0.5 block text-xs dark:text-white/50">
-						{subtitle}
-					</span>
-				</span>
-				{opened ? (
-					<HugeiconsIcon
-						icon={CheckmarkCircle02Icon}
-						className="text-primary mt-0.5 size-4 shrink-0 dark:text-violet-300"
-						strokeWidth={1.75}
-					/>
-				) : null}
+		<a
+			href={href}
+			target="_blank"
+			rel="noopener noreferrer"
+			onClick={onOpen}
+			className={cn(
+				"bg-muted/40 hover:bg-muted/70 flex min-h-[4.5rem] items-start gap-3 rounded-xl border px-3.5 py-3 transition-colors",
+				"dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.07]",
+				opened
+					? "border-primary/35 dark:border-violet-400/40"
+					: "border-border/80 dark:border-white/10"
+			)}
+		>
+			<span className="bg-primary/12 text-primary mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg dark:bg-violet-400/15 dark:text-violet-200">
+				<HugeiconsIcon icon={icon} className="size-4" strokeWidth={1.75} />
 			</span>
-		</LegalPolicyDocumentSheet>
+			<span className="min-w-0 flex-1 pt-0.5 text-sm leading-snug">
+				<span className="text-primary font-medium underline decoration-dotted underline-offset-2">
+					{title}
+				</span>
+				<span className="text-muted-foreground mt-0.5 block text-xs dark:text-white/50">
+					{subtitle}
+				</span>
+			</span>
+			{opened ? (
+				<HugeiconsIcon
+					icon={CheckmarkCircle02Icon}
+					className="text-primary mt-0.5 size-4 shrink-0 dark:text-violet-300"
+					strokeWidth={1.75}
+				/>
+			) : null}
+		</a>
 	)
 }
 
@@ -198,7 +201,7 @@ export function GooglePrivacyConsentDialog({
 					</p>
 					<div className="grid gap-2.5 sm:grid-cols-2">
 						<ReferenceCard
-							document={TERMS_OF_USE}
+							href={TERMS_HREF}
 							title="General Terms"
 							subtitle="Quanby Legal Terms of Use"
 							icon={BookOpen01Icon}
@@ -206,7 +209,7 @@ export function GooglePrivacyConsentDialog({
 							onOpen={() => setOpenedTerms(true)}
 						/>
 						<ReferenceCard
-							document={PRIVACY_POLICY}
+							href={PRIVACY_HREF}
 							title="Privacy Policy"
 							subtitle="Data processing and privacy practices"
 							icon={LegalDocument01Icon}

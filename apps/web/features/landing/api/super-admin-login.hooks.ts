@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { operatorLandingAuthError } from "@/features/landing/lib/operator-landing-auth"
 import {
 	resolveSuperAdminLandingEmail,
 	SUPER_ADMIN_LANDING_EMAIL,
@@ -46,8 +47,10 @@ export function useSuperAdminLandingLoginMutation() {
 				name: "Super Admin",
 			})
 			if (signUp.error) {
-				throw new Error(
-					signUp.error.message || signIn.error.message || "Failed to sign in as super admin"
+				throw operatorLandingAuthError(
+					signIn.error,
+					signUp.error,
+					"Failed to sign in as super admin"
 				)
 			}
 
