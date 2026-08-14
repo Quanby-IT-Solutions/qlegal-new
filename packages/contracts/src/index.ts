@@ -406,7 +406,9 @@ export type {
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
 	CommissionApplicationsModuleStatus,
+	PlatformModuleStatus,
 	SetCommissionApplicationsModuleInput,
+	SetPlatformModuleInput,
 } from "./modules/v1/platform-modules/platform-modules.schema.js"
 export type {
 	EmailMfaPreference,

@@ -7,6 +7,13 @@ export type SlidingWindowRateLimitParams = {
 	limit: number
 	windowMs: number
 	message: string
+	/**
+	 * Deny (503) instead of silently falling back to per-process memory when Redis
+	 * is unreachable. Set for auth-class limits, where a Redis outage must not
+	 * multiply the effective limit by replica count exactly when under stress.
+	 * Convenience limits should leave this unset and keep the memory fallback.
+	 */
+	failClosed?: boolean
 }
 
 const SLIDING_WINDOW_LUA = `
@@ -45,13 +52,21 @@ export class SlidingWindowRateLimitService {
 				return
 			} catch (error) {
 				if (error instanceof ORPCError) throw error
+
+				const reason = error instanceof Error ? error.message : String(error)
+
+				if (params.failClosed) {
+					this.logger.error(
+						`Redis rate limit failed for fail-closed key "${key}"; denying request: ${reason}`
+					)
+					throw new ORPCError("SERVICE_UNAVAILABLE", {
+						message: "Rate limiting is temporarily unavailable. Please try again shortly.",
+					})
+				}
+
 				if (!this.redisUnavailableLogged) {
 					this.redisUnavailableLogged = true
-					this.logger.warn(
-						`Redis rate limit failed; falling back to in-memory for this process: ${
-							error instanceof Error ? error.message : String(error)
-						}`
-					)
+					this.logger.warn(`Redis rate limit failed; falling back to in-memory for this process: ${reason}`)
 				}
 			}
 		}

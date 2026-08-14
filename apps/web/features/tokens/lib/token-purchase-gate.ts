@@ -1,5 +1,7 @@
-/** Temporary gate — set to `false` to re-enable token purchases. */
-export const TOKEN_PURCHASE_TEMPORARILY_DISABLED = false
-
+/** Shown when super_admin has disabled token buying. */
 export const TOKEN_PURCHASE_COMING_SOON_MESSAGE =
 	"Token purchases will be available soon. Thanks for your patience — we'll open buying shortly."
+
+/** Shown when super_admin has disabled online payments. */
+export const PAYMENTS_COMING_SOON_MESSAGE =
+	"Online payments will be available soon. Thanks for your patience — we'll open checkout shortly."

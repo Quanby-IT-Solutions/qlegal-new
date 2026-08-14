@@ -124,7 +124,12 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,
 	},
-	// { label: "Session usage", shortLabel: "Sessions", href: "/admin/session-usage" as Route },
+	{
+		label: "Session usage",
+		shortLabel: "Sessions",
+		href: "/admin/session-usage" as Route,
+		roles: ["super_admin"],
+	},
 ]
 
 export const witnessNavItems: NavItem[] = [

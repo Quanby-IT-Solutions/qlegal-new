@@ -78,3 +78,45 @@ export function clearBetterAuthBrowserCookies() {
 		}
 	}
 }
+
+const AUTH_STORAGE_KEYS = [
+	"better-auth.message",
+	"qlegal-post-login-redirect",
+	"ql-oauth-signup-phone",
+	"ql-oauth-pending-role",
+	"ql-terms-consented",
+] as const
+
+function removeStorageKeys(storage: Storage | undefined) {
+	if (!storage) return
+
+	for (const key of AUTH_STORAGE_KEYS) {
+		storage.removeItem(key)
+	}
+
+	for (let index = storage.length - 1; index >= 0; index--) {
+		const key = storage.key(index)
+		if (!key) continue
+		if (key.includes("better-auth")) {
+			storage.removeItem(key)
+		}
+	}
+}
+
+export function clearBetterAuthBrowserState() {
+	clearBetterAuthBrowserCookies()
+
+	if (typeof window === "undefined") return
+
+	try {
+		removeStorageKeys(window.localStorage)
+	} catch {
+		/* Storage can be blocked in private mode. */
+	}
+
+	try {
+		removeStorageKeys(window.sessionStorage)
+	} catch {
+		/* Storage can be blocked in private mode. */
+	}
+}

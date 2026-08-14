@@ -81,6 +81,26 @@ export const UserProfileSchema = z.object({
 	 * When false, accreditation/application ENP blocks are lifted and apply/queue UIs should hide.
 	 */
 	commissionApplicationsModuleEnabled: z.boolean(),
+	/**
+	 * Whether client Notarize (`/book-appointments`) is enabled platform-wide.
+	 * When false, the page shows a paused message and new booking/review creates are rejected.
+	 */
+	notarizeModuleEnabled: z.boolean(),
+	/**
+	 * Whether ENP Appointments (`/appointments`) is enabled platform-wide.
+	 * When false, the hub shows a paused message and new appointment creates are rejected.
+	 */
+	appointmentsModuleEnabled: z.boolean(),
+	/**
+	 * Whether buying tokens is enabled platform-wide.
+	 * When false, purchase UIs show Coming soon and create-purchase APIs reject.
+	 */
+	tokenPurchaseModuleEnabled: z.boolean(),
+	/**
+	 * Whether online session/booking payments are enabled platform-wide.
+	 * When false, payment UIs show Coming soon and payment create APIs reject.
+	 */
+	paymentsModuleEnabled: z.boolean(),
 	/** ENP commission validation for expiry warnings and notarial-act blocking; null for clients. */
 	commissionValidation: z
 		.object({

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 	ensureGuestAuthOrNavigate: vi.fn(),
 	navigateToMfa: vi.fn(),
 	routerReplace: vi.fn(),
+	signOut: vi.fn(),
 	signInEmail: vi.fn(),
 }))
 
@@ -20,6 +21,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/services/better-auth/auth-client", () => ({
 	authClient: {
+		signOut: mocks.signOut,
 		signIn: {
 			email: mocks.signInEmail,
 		},
@@ -55,7 +57,24 @@ describe("useLoginMutation", () => {
 		vi.clearAllMocks()
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
 		mocks.emailMfaRequestOtp.mockResolvedValue({})
+		mocks.signOut.mockResolvedValue({ data: null, error: null })
 		mocks.signInEmail.mockResolvedValue({ data: { user: { id: "user-1" } }, error: null })
+	})
+
+	it("clears the previous server session before email sign-in", async () => {
+		const { result } = renderHook(() => useLoginMutation(), { wrapper })
+
+		await result.current.mutateAsync({
+			email: "user@example.com",
+			password: "password123",
+		})
+
+		expect(mocks.signOut).toHaveBeenCalled()
+		const signOutOrder = mocks.signOut.mock.invocationCallOrder[0]
+		const signInOrder = mocks.signInEmail.mock.invocationCallOrder[0]
+		expect(signOutOrder).toBeDefined()
+		expect(signInOrder).toBeDefined()
+		expect(signOutOrder!).toBeLessThan(signInOrder!)
 	})
 
 	it("uses a document reload after successful email sign-in", async () => {

@@ -14,9 +14,15 @@ import {
 	CardTitle,
 } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/core/components/ui/input-group"
 import { Label } from "@/core/components/ui/label"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { normalizePhilippineMobile } from "@/core/lib/phone-input"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
 import { CancelEnpOnboardingButton } from "@/features/onboarding/components/cancel-enp-onboarding-button"
+
+const LOCAL_MOBILE_DIGIT_COUNT = 9
+const LOCAL_MOBILE_DIGITS_PATTERN = /^\d{9}$/
 
 function namePartsFromProfile(profile: UserProfile) {
 	const parts = profile.name.trim().split(/\s+/).filter(Boolean)
@@ -28,6 +34,19 @@ function namePartsFromProfile(profile: UserProfile) {
 	}
 }
 
+function localMobileDigitsFromPhone(value: string | null): string {
+	const digits = value?.replace(/\D/g, "") ?? ""
+	if (digits.startsWith("639") && digits.length >= 12) return digits.slice(3, 12)
+	if (digits.startsWith("09") && digits.length >= 11) return digits.slice(2, 11)
+	if (digits.startsWith("9") && digits.length >= 10) return digits.slice(1, 10)
+	if (digits.length === LOCAL_MOBILE_DIGIT_COUNT) return digits
+	return ""
+}
+
+function sanitizeLocalMobileDigits(value: string): string {
+	return value.replace(/\D/g, "").slice(0, LOCAL_MOBILE_DIGIT_COUNT)
+}
+
 export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }) {
 	const update = useUpdateAuthProfileMutation()
 	const initialNames = namePartsFromProfile(profile)
@@ -35,7 +54,7 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 	const [firstName, setFirstName] = React.useState(initialNames.firstName)
 	const [middleName, setMiddleName] = React.useState(initialNames.middleName)
 	const [lastName, setLastName] = React.useState(initialNames.lastName)
-	const [phone, setPhone] = React.useState(profile.phone ?? "")
+	const [phone, setPhone] = React.useState(localMobileDigitsFromPhone(profile.phone))
 	const [localErr, setLocalErr] = React.useState<string | null>(null)
 
 	React.useEffect(() => {
@@ -44,7 +63,7 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 		setFirstName(next.firstName)
 		setMiddleName(next.middleName)
 		setLastName(next.lastName)
-		setPhone(profile.phone ?? "")
+		setPhone(localMobileDigitsFromPhone(profile.phone))
 	}, [profile])
 
 	const save = () => {
@@ -62,6 +81,15 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 			setLocalErr("Phone number is required.")
 			return
 		}
+		if (!LOCAL_MOBILE_DIGITS_PATTERN.test(trimmedPhone)) {
+			setLocalErr("Enter the 9 digits after +639 (e.g. 171234567).")
+			return
+		}
+		const normalizedPhone = normalizePhilippineMobile(`+639${trimmedPhone}`)
+		if (!normalizedPhone) {
+			setLocalErr("Enter the 9 digits after +639 (e.g. 171234567).")
+			return
+		}
 
 		const name = [trimmedFirst, trimmedMiddle, trimmedLast].filter(Boolean).join(" ")
 
@@ -72,10 +100,12 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 				middleName: trimmedMiddle,
 				lastName: trimmedLast,
 				namePrefix: namePrefix.trim() || undefined,
-				phone: trimmedPhone,
+				phone: normalizedPhone,
 			})
 			.then(() => toast.success("Practice profile saved"))
-			.catch(() => toast.error("Could not save your profile"))
+			.catch(error =>
+				toast.error(getOrpcMutationErrorMessage(error, "Could not save your profile"))
+			)
 	}
 
 	return (
@@ -132,14 +162,27 @@ export function EnpProfessionalProfileStep({ profile }: { profile: UserProfile }
 				</div>
 				<div className="space-y-2">
 					<Label htmlFor="phone">Phone</Label>
-					<Input
-						id="phone"
-						type="tel"
-						placeholder="+63 917 123 4567"
-						value={phone}
-						onChange={e => setPhone(e.target.value)}
-						autoComplete="tel"
-					/>
+					<InputGroup className="bg-background h-8 overflow-hidden">
+						<InputGroupAddon
+							aria-hidden="true"
+							className="bg-muted text-foreground h-full min-w-14 justify-center border-r px-3 py-0 font-semibold"
+						>
+							+639
+						</InputGroupAddon>
+						<InputGroupInput
+							id="phone"
+							type="tel"
+							inputMode="numeric"
+							pattern="\d{9}"
+							maxLength={LOCAL_MOBILE_DIGIT_COUNT}
+							placeholder="171234567"
+							value={phone}
+							onChange={e => setPhone(sanitizeLocalMobileDigits(e.target.value))}
+							autoComplete="tel-national"
+							className="h-full"
+							aria-invalid={localErr?.startsWith("Enter the 9 digits") ? true : undefined}
+						/>
+					</InputGroup>
 				</div>
 				{localErr ? <p className="text-destructive text-sm">{localErr}</p> : null}
 				<div className="flex items-center justify-between gap-3">

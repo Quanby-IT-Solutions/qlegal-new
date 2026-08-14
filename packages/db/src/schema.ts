@@ -492,7 +492,7 @@ export const fileObjects = createTable(
 			.text("virus_scan_status")
 			.notNull()
 			.default("pending")
-			.$type<"pending" | "clean" | "infected" | "skipped">(),
+			.$type<"pending" | "clean" | "infected" | "error" | "skipped">(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
@@ -500,6 +500,35 @@ export const fileObjects = createTable(
 		index("file_objects_sub_org_id_idx").on(t.subOrgId),
 		index("file_objects_owner_user_id_idx").on(t.ownerUserId),
 	]
+)
+
+/**
+ * Durable, at-least-once queue for ClamAV scans.  Keeping this in Postgres means
+ * uploads remain scan-able across worker deploys and Redis outages.
+ */
+export const fileScanJobs = createTable(
+	"file_scan_jobs",
+	t => ({
+		id: t.serial("id").primaryKey(),
+		fileObjectId: t
+			.text("file_object_id")
+			.notNull()
+			.unique()
+			.references(() => fileObjects.id, { onDelete: "cascade" }),
+		status: t
+			.text("status")
+			.notNull()
+			.default("queued")
+			.$type<"queued" | "processing" | "retry" | "complete" | "failed">(),
+		attempts: t.integer("attempts").notNull().default(0),
+		availableAt: t.timestamp("available_at").notNull().defaultNow(),
+		lockedAt: t.timestamp("locked_at"),
+		lastError: t.text("last_error"),
+		completedAt: t.timestamp("completed_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [index("file_scan_jobs_claim_idx").on(t.status, t.availableAt)]
 )
 
 export const hypervergeTransactions = createTable(
@@ -854,6 +883,14 @@ export const platformModuleFlags = createTable("platform_module_flags", t => ({
 		.boolean("commission_applications_enabled")
 		.notNull()
 		.default(false),
+	/** When false, client Notarize (`/book-appointments`) and new document-review/booking creates are off. */
+	notarizeEnabled: t.boolean("notarize_enabled").notNull().default(false),
+	/** When false, ENP Appointments (`/appointments`) hub and new appointment creates are off. */
+	appointmentsEnabled: t.boolean("appointments_enabled").notNull().default(false),
+	/** When false, token buying is off and UIs show Coming soon. */
+	tokenPurchaseEnabled: t.boolean("token_purchase_enabled").notNull().default(false),
+	/** When false, online session/booking payments are off and UIs show Coming soon. */
+	paymentsEnabled: t.boolean("payments_enabled").notNull().default(false),
 	updatedByUserId: t.text("updated_by_user_id").references(() => users.id, {
 		onDelete: "set null",
 	}),
@@ -3116,6 +3153,7 @@ export const relations = defineRelations(
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		fileObjects,
+		fileScanJobs,
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
@@ -3317,6 +3355,16 @@ export const relations = defineRelations(
 			legalTemplateUploads: r.many.legalTemplateUploads({
 				from: r.fileObjects.id,
 				to: r.legalTemplateUploads.fileObjectId,
+			}),
+			scanJob: r.one.fileScanJobs({
+				from: r.fileObjects.id,
+				to: r.fileScanJobs.fileObjectId,
+			}),
+		},
+		fileScanJobs: {
+			fileObject: r.one.fileObjects({
+				from: r.fileScanJobs.fileObjectId,
+				to: r.fileObjects.id,
 			}),
 		},
 		hypervergeTransactions: {
@@ -3992,6 +4040,7 @@ export const schema = Object.assign(
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		fileObjects,
+		fileScanJobs,
 		hypervergeTransactions,
 		clientProfiles,
 		enpProfiles,
