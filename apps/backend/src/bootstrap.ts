@@ -260,11 +260,13 @@ async function createApplication(): Promise<INestApplication> {
 	setupVersioning(app)
 	await setupSwagger(app)
 
-	// Honor X-Forwarded-For / X-Real-IP from Next.js and edge proxies when resolving req.ip.
+	// Trust exactly one upstream hop: the edge. Backend has no public port (EDG-1), so
+	// the edge is always the immediate peer — `true` would trust every hop a client
+	// could forge into X-Forwarded-For. See getClientIp (common/http/client-ip.ts).
 	const expressApp = app.getHttpAdapter().getInstance() as {
 		set?: (key: string, value: unknown) => void
 	}
-	expressApp.set?.("trust proxy", true)
+	expressApp.set?.("trust proxy", 1)
 
 	return app
 }
