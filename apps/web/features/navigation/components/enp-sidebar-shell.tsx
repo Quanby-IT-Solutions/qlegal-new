@@ -174,7 +174,13 @@ function EnpNavLink({
 	)
 }
 
-function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
+function EnpSidebarNav({
+	unreadMsgCount,
+	appointmentsEnabled,
+}: {
+	unreadMsgCount: number
+	appointmentsEnabled: boolean
+}) {
 	const pathname = usePathname()
 	const { setOpenMobile, isMobile } = useSidebar()
 
@@ -188,6 +194,10 @@ function EnpSidebarNav({ unreadMsgCount }: { unreadMsgCount: number }) {
 				const items = group.hrefs
 					.map(href => enpNavItemsByHref.get(href as Route))
 					.filter((item): item is NavItem => item !== undefined)
+					.filter(item => {
+						if (item.href === "/appointments") return appointmentsEnabled
+						return true
+					})
 
 				if (items.length === 0) return null
 
@@ -346,7 +356,10 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
-						<EnpSidebarNav unreadMsgCount={unreadMsgCount} />
+						<EnpSidebarNav
+							unreadMsgCount={unreadMsgCount}
+							appointmentsEnabled={profile?.appointmentsModuleEnabled === true}
+						/>
 					</SidebarContent>
 
 					<SidebarFooter className="border-sidebar-border gap-0 border-t p-2">

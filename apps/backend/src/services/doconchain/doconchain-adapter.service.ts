@@ -233,7 +233,8 @@ export class DoconchainAdapterService {
 		clientSecret: string,
 		email: string
 	): Promise<
-		{ ok: true; token: string } | { ok: false; status: number; raw: string; json: unknown | null }
+		| { ok: true; token: string; userId: string | null; json: unknown }
+		| { ok: false; status: number; raw: string; json: unknown | null }
 	> {
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const multipartBody = buildDoconchainMultipartBody(boundary, {
@@ -292,7 +293,12 @@ export class DoconchainAdapterService {
 		if (!tokenStr) {
 			return { ok: false, status: res.status, raw, json }
 		}
-		return { ok: true, token: tokenStr }
+		return {
+			ok: true,
+			token: tokenStr,
+			userId: this.extractUserIdFromGenerateTokenPayload(json),
+			json,
+		}
 	}
 
 	private async mintAndCacheTokenForEmail(
@@ -1063,6 +1069,16 @@ export class DoconchainAdapterService {
 				memberId = await this.findOrganizationMemberIdByEmailWithRetry(token, email)
 			}
 			if (!memberId) {
+				// Existing DC users often mint via generate/token even when not yet listed on
+				// GET /organization/members. Move accepts that user id as memberId.
+				memberId = await this.resolveDoconchainUserIdByEmail(email)
+				if (memberId) {
+					this.log.warn(
+						`DC member list miss for ${email}; using generate/token user.id=${memberId} for move`
+					)
+				}
+			}
+			if (!memberId) {
 				// Member may already live under the target (or another) sub-org; check target again.
 				if (await alreadyInSubOrg()) return
 				throw new Error(
@@ -1100,6 +1116,39 @@ export class DoconchainAdapterService {
 			if (match?.id) return match.id
 		}
 		return null
+	}
+
+	/**
+	 * Resolve DocOnChain user id via generate/token (same id used as memberId for move).
+	 * Example payload: `{ data: { user: { id: 3593, email: "..." } } }`
+	 */
+	async resolveDoconchainUserIdByEmail(email: string): Promise<string | null> {
+		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
+		const clientKey = env.DOCONCHAIN_CLIENT_KEY?.trim()
+		const clientSecret = env.DOCONCHAIN_CLIENT_SECRET?.trim()
+		if (!baseUrl || !clientKey || !clientSecret) return null
+
+		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
+		const result = await this.requestGenerateToken(
+			endpoint,
+			clientKey,
+			clientSecret,
+			email.trim().toLowerCase()
+		)
+		if (!result.ok) return null
+		return result.userId
+	}
+
+	private extractUserIdFromGenerateTokenPayload(json: unknown): string | null {
+		const root = this.asRecord(json)
+		if (!root) return null
+		const data = this.asRecord(root.data) ?? root
+		const user = this.asRecord(data.user) ?? this.asRecord(root.user)
+		if (user) {
+			const id = this.readStringField(user, "id", "user_id", "userId", "member_id", "memberId")
+			if (id) return id
+		}
+		return this.readStringField(data, "user_id", "userId", "id", "member_id", "memberId")
 	}
 
 	private extractMemberIdFromDoconchainPayload(json: unknown, email: string): string | null {

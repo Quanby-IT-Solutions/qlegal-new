@@ -3,6 +3,7 @@ import path from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 
 const port = Number(process.env.BENCH_PORT ?? 3011)
+const bundler = process.env.BENCH_BUNDLER === "turbopack" ? "turbopack" : "webpack"
 const repoRoot = path.resolve(import.meta.dirname, "../../..")
 const baseUrl = `http://127.0.0.1:${port}`
 const routes = ["/", "/login", "/register", "/dashboard", "/admin", "/appointments/x/meeting"]
@@ -16,9 +17,10 @@ function appendLogs(chunk, output) {
 }
 
 function startServer() {
+	const bundlerFlag = bundler === "turbopack" ? "--turbopack" : "--webpack"
 	const child = spawn(
 		"pnpm",
-		["--filter", "@repo/web", "exec", "next", "dev", "--turbopack", "-p", String(port)],
+		["--filter", "@repo/web", "exec", "next", "dev", bundlerFlag, "-p", String(port)],
 		{
 			cwd: repoRoot,
 			env: process.env,
@@ -57,7 +59,11 @@ function waitForReady(child) {
 		function onExit(code, signal) {
 			if (ready) return
 			cleanup()
-			reject(new Error(`Next dev server exited before ready: code=${code} signal=${signal}`))
+			reject(
+				new Error(
+					`Next dev server exited before ready: code=${code} signal=${signal}. Stop any running apps/web dev server before benchmarking because Next uses a single .next/dev lock.`
+				)
+			)
 		}
 
 		function onError(error) {
@@ -131,6 +137,7 @@ try {
 	}
 
 	console.log("\nPAGE_COMPILE_BENCHMARK")
+	console.log(JSON.stringify({ bundler }))
 	for (const result of results) {
 		console.log(JSON.stringify(result))
 	}

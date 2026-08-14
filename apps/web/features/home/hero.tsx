@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import type { Route } from "next"
+import dynamic from "next/dynamic"
 import Image from "next/image"
 import Link from "next/link"
 import {
@@ -13,7 +14,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
-import CardSwap, { Card } from "@/core/components/CardSwap"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import {
@@ -41,7 +41,7 @@ const proofPoints = [
  * Account setup only. The ENP-commission steps that used to live here described a different
  * audience's journey and contradicted the client flow in the "How it works" section.
  */
-const swapCards = [
+const onboardingCards = [
 	{
 		step: "1",
 		icon: UserAdd01Icon,
@@ -61,6 +61,11 @@ const swapCards = [
 		image: "/home/onboarding/03-get-started.png",
 	},
 ]
+
+const HeroCardStack = dynamic(
+	() => import("@/features/home/components/hero-card-stack").then(mod => mod.HeroCardStack),
+	{ ssr: false, loading: () => <div className="min-h-[560px]" aria-hidden /> }
+)
 
 export function Hero({
 	isLoggedIn = false,
@@ -264,7 +269,7 @@ export function Hero({
 						aria-label="How onboarding works"
 					>
 						<CarouselContent>
-							{swapCards.map(card => (
+							{onboardingCards.map(card => (
 								<CarouselItem key={card.step}>
 									<div className="border-primary/35 bg-card shadow-primary/10 ring-primary/15 overflow-hidden rounded-xl border-2 shadow-lg ring-1">
 										<div className="border-primary/20 bg-muted/95 flex items-center gap-2 border-b px-4 py-3">
@@ -303,7 +308,7 @@ export function Hero({
 						/>
 					</Carousel>
 					<div className="mt-3 flex items-center justify-center gap-2" aria-hidden>
-						{swapCards.map((card, index) => (
+						{onboardingCards.map((card, index) => (
 							<span
 								key={card.step}
 								className={cn(
@@ -326,44 +331,7 @@ export function Hero({
 							className="absolute top-0 right-0 origin-top-right scale-[0.68] xl:scale-[0.86] 2xl:scale-[1.02]"
 						>
 							<div className="translate-x-[8%] pt-6 xl:translate-x-[10%] xl:pt-8">
-								<CardSwap
-									width={860}
-									height={620}
-									cardDistance={100}
-									verticalDistance={115}
-									delay={5000}
-									opticalCenter={false}
-								>
-									{swapCards.map(card => (
-										<Card
-											key={card.step}
-											customClass="flex flex-col overflow-hidden border-2 border-primary/45 bg-card shadow-xl shadow-primary/20 ring-1 ring-primary/20 dark:border-primary/50 dark:bg-black dark:shadow-2xl dark:shadow-primary/25 dark:ring-primary/30"
-										>
-											<div className="border-primary/20 bg-muted/95 dark:border-primary/30 flex shrink-0 items-center gap-2 border-b px-5 py-3.5 dark:bg-black/90">
-												<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
-													{card.step}
-												</span>
-												<HugeiconsIcon
-													icon={card.icon}
-													strokeWidth={2}
-													className="text-primary size-4"
-												/>
-												<span className="text-foreground text-base font-semibold tracking-wide dark:text-white">
-													{card.title}
-												</span>
-											</div>
-											<div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3e8f5]">
-												<Image
-													src={card.image}
-													alt=""
-													fill
-													sizes="(min-width: 1536px) 791px, (min-width: 1280px) 645px, 499px"
-													className="object-cover object-center"
-												/>
-											</div>
-										</Card>
-									))}
-								</CardSwap>
+								<HeroCardStack />
 							</div>
 						</motion.div>
 					</div>

@@ -71,7 +71,7 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
-import { env, publicAppUrl } from "@/config/env.config"
+import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -1684,8 +1684,15 @@ export class AdminService {
 
 	async listDoconchainSubOrgMembers(subOrganizationUuid: string) {
 		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
-		// Hide Owner rows so admins cannot accidentally remove the parent-org creator.
-		return members.filter(m => (m.role ?? "").trim().toLowerCase() !== "owner")
+		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
+		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
+		return members.filter(m => {
+			const role = (m.role ?? "").trim().toLowerCase()
+			if (role === "owner") return false
+			const email = (m.email ?? "").trim().toLowerCase()
+			if (parentOrgEmail && email === parentOrgEmail) return false
+			return true
+		})
 	}
 
 	async deleteDoconchainSubOrgMember(
