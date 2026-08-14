@@ -8,7 +8,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { isUnauthorizedQueryError } from "@/core/lib/is-unauthorized-query-error"
 import { destroyQlegalSocket } from "@/services/ws/ws-client"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 
 const RECOVERY_MAX_FAILURES = 12
 
@@ -56,7 +56,7 @@ export function SessionRecoveryShell({ children }: { children: React.ReactNode }
 
 		if (settledLoggedOut) {
 			redirectedRef.current = true
-			clearBetterAuthBrowserCookies()
+			clearBetterAuthBrowserState()
 			destroyQlegalSocket()
 			queryClient.clear()
 			window.location.replace(loginHref)

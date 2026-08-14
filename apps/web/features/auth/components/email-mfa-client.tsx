@@ -13,7 +13,7 @@ import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { AuthBrandShell } from "@/features/auth/components/auth-brand-shell"
 import { AuthOtpCard } from "@/features/auth/components/auth-otp-card"
 import { AuthStepHeading } from "@/features/auth/components/auth-step-heading"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 import { navigateAfterAuth } from "@/features/auth/lib/navigate-after-auth"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
@@ -132,7 +132,7 @@ export function EmailMfaClient() {
 		} catch (error) {
 			console.error("[MFA] sign-out failed", error)
 		}
-		clearBetterAuthBrowserCookies()
+		clearBetterAuthBrowserState()
 		destroyQlegalSocket()
 		queryClient.clear()
 		window.location.replace("/login")
