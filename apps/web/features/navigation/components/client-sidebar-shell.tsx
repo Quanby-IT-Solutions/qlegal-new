@@ -16,6 +16,7 @@ import {
 	Settings01FreeIcons,
 	Shield01FreeIcons,
 	SignatureFreeIcons,
+	Ticket01Icon,
 	UnfoldMoreIcon,
 	UserCircleFreeIcons,
 } from "@hugeicons/core-free-icons"
@@ -87,6 +88,7 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/signed": SignatureFreeIcons,
 	"/enb-access": Shield01FreeIcons,
 	"/messages": Message01FreeIcons,
+	"/ticketing": Ticket01Icon,
 	// Contract Agent is temporarily disabled on the public branch.
 	// "/contract-copilot": SparklesIcon,
 }
@@ -98,7 +100,7 @@ const clientNavGroups = [
 		hrefs: ["/legal-templates", "/book-appointments", "/recordings", "/signed", "/enb-access"],
 	},
 	// Contract Agent is temporarily disabled on the public branch.
-	{ label: "Tools", hrefs: ["/messages"] },
+	{ label: "Tools", hrefs: ["/messages", "/ticketing"] },
 ] as const
 
 const clientNavItemsByHref = new Map(clientNavItems.map(item => [item.href, item]))

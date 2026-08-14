@@ -29,7 +29,7 @@ describe("isDisposableDatabaseName", () => {
 })
 
 describe("assertSeedDatabaseUrl", () => {
-	for (const databaseName of ["q-legal-new", "turbo-template"]) {
+	for (const databaseName of ["q-legal-new", "q_illegal_new", "turbo-template"]) {
 		it(`accepts the named local development database ${databaseName}`, () => {
 			assert.doesNotThrow(() =>
 				assertSeedDatabaseUrl(

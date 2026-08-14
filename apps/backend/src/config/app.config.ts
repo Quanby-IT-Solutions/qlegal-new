@@ -59,6 +59,7 @@ export function configureCors(app: INestApplication): void {
 			"Content-Range",
 			"Content-Length",
 			"Content-Type",
+			"Content-Disposition",
 		],
 	})
 	logger.log(`CORS enabled for origins: ${origins.join(", ")}`)

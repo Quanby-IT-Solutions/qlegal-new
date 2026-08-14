@@ -498,6 +498,22 @@ export const env = createEnv({
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
 		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
+
+		/** Embedded QLEGAL Ticketing workspace (backend-only Bearer credential). */
+		TICKETING_API_URL: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().url().optional()
+		),
+		SEED_API_KEY: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z
+				.string()
+				.regex(
+					/^qtk_live_[A-Za-z0-9_-]{43}$/,
+					"SEED_API_KEY must be qtk_live_ followed by 43 URL-safe characters"
+				)
+				.optional()
+		),
 	},
 	runtimeEnv: process.env,
 	// Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —

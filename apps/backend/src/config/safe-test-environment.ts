@@ -45,6 +45,8 @@ const EXTERNAL_PROVIDER_VARIABLES = [
 	"CONTRACT_COPILOT_OPENAI_API_KEY",
 	"GOOGLE_MAPS_API_KEY",
 	"PROXYCHECK_API_KEY",
+	"TICKETING_API_URL",
+	"SEED_API_KEY",
 ] as const
 
 type SafeTestEnvironment = Record<string, string | number | undefined> & {

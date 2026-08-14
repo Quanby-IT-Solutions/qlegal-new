@@ -14,6 +14,7 @@ import {
 	Message01FreeIcons,
 	Settings01FreeIcons,
 	Shield01FreeIcons,
+	Ticket01Icon,
 	UserCircleFreeIcons,
 	UserGroupIcon,
 } from "@hugeicons/core-free-icons"
@@ -75,6 +76,7 @@ interface AdminSidebarShellProps {
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin": Home01Icon,
 	"/admin/messages": Message01FreeIcons,
+	"/admin/ticketing": Ticket01Icon,
 	"/admin/commission-applications": FileEditIcon,
 	"/admin/users": UserGroupIcon,
 	"/admin/sub-orgs": UserCircleFreeIcons,
@@ -109,6 +111,7 @@ const adminNavGroups = [
 			"/admin/settings",
 		],
 	},
+	{ label: "Tools", hrefs: ["/admin/ticketing"] },
 	{
 		label: "Compliance",
 		hrefs: ["/admin/sc-sync-monitor", "/audit-trails", "/admin/compliance"],

@@ -45,6 +45,8 @@ export const env = createEnv({
 		NEXT_PUBLIC_PRIVACY_URL: optionalUrl,
 		/** Browser hits this origin + `/api` (Next dev proxies to Nest — see `next.config.ts` rewrites). */
 		NEXT_PUBLIC_API_BASE_URL: z.url().default("http://localhost:3001/api"),
+		/** Optional direct Nest/edge base for Ticketing uploads, avoiding Next's buffered rewrite path. */
+		NEXT_PUBLIC_TICKETING_UPLOAD_BASE_URL: optionalUrl,
 		/** Override Socket.IO base URL (no path). Dev default: same tab origin so `/socket.io` can proxy through Next. */
 		NEXT_PUBLIC_WS_ORIGIN: optionalUrl,
 		NEXT_PUBLIC_API_VERSION: z.string().default("v1"),
@@ -84,6 +86,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_TERMS_URL: process.env.NEXT_PUBLIC_TERMS_URL,
 		NEXT_PUBLIC_PRIVACY_URL: process.env.NEXT_PUBLIC_PRIVACY_URL,
 		NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL,
+		NEXT_PUBLIC_TICKETING_UPLOAD_BASE_URL: process.env.NEXT_PUBLIC_TICKETING_UPLOAD_BASE_URL,
 		NEXT_PUBLIC_WS_ORIGIN: process.env.NEXT_PUBLIC_WS_ORIGIN,
 		NEXT_PUBLIC_API_VERSION: process.env.NEXT_PUBLIC_API_VERSION,
 		NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST: process.env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST,

@@ -77,6 +77,8 @@ describe("assertSafeTestEnvironment", () => {
 		"SUPREME_COURT_API_URL",
 		"LMS_INTEGRATION_BASE_URL",
 		"CONTRACT_COPILOT_OPENAI_API_KEY",
+		"TICKETING_API_URL",
+		"SEED_API_KEY",
 	])("rejects configured external provider variable %s", variable => {
 		expect(() =>
 			assertSafeTestEnvironment(createSafeEnvironment({ [variable]: "not-allowed" }))

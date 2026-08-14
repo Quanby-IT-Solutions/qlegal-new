@@ -31,6 +31,7 @@ export const clientNavItems: NavItem[] = [
 	// ENB Access is for ENA — hidden from principal/client sidebar for now.
 	// { label: "Request ENB", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Ticketing", href: "/ticketing" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -44,6 +45,7 @@ export const enpNavItems: NavItem[] = [
 	// { label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Legal Templates", href: "/legal-templates" as Route },
 	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Ticketing", href: "/ticketing" as Route },
 	// Contract Agent is temporarily disabled on the public branch.
 	// { label: "Contract Agent", href: "/contract-copilot" as Route },
 ]
@@ -51,6 +53,7 @@ export const enpNavItems: NavItem[] = [
 export const adminNavItems: NavItem[] = [
 	{ label: "System", href: "/admin" as Route },
 	{ label: "Messages", href: "/admin/messages" as Route },
+	{ label: "Ticketing", href: "/admin/ticketing" as Route },
 	{
 		label: "Commission Applications",
 		shortLabel: "Commission",
@@ -129,6 +132,7 @@ export const witnessNavItems: NavItem[] = [
 	{ label: "Sessions", href: "/appointments" as Route },
 	{ label: "ENB Access", shortLabel: "ENB", href: "/enb-access" as Route },
 	{ label: "Messages", href: "/messages" as Route },
+	{ label: "Ticketing", href: "/ticketing" as Route },
 ]
 
 export const siteNavItems: NavItem[] = clientNavItems
