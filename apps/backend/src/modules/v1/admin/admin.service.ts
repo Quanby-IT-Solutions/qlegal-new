@@ -93,6 +93,7 @@ import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-ind
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
+import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
@@ -106,32 +107,6 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	const documentType = typeof o.documentType === "string" ? o.documentType : undefined
 	const reason = typeof o.reason === "string" ? o.reason : null
 	return { documentType, reason }
-}
-
-type HypervergeApiStatus =
-	| "not_started"
-	| "pending"
-	| "in_progress"
-	| "approved"
-	| "rejected"
-	| "needs_review"
-	| "expired"
-
-function mapHypervergeToApi(
-	db: "started" | "success" | "fail" | "needs_review"
-): HypervergeApiStatus {
-	switch (db) {
-		case "started":
-			return "in_progress"
-		case "success":
-			return "approved"
-		case "fail":
-			return "rejected"
-		case "needs_review":
-			return "needs_review"
-		default:
-			return "pending"
-	}
 }
 
 function slugify(name: string, id: string): string {
@@ -435,7 +410,8 @@ export class AdminService {
 			.where(
 				and(
 					isNull(hypervergeTransactions.deletedAt),
-					inArray(hypervergeTransactions.status, ["started", "needs_review"])
+					eq(hypervergeTransactions.status, "needs_review"),
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
 				)
 			)
 		const [orgActive] = await db
@@ -704,13 +680,14 @@ export class AdminService {
 				.where(eq(users.id, t.userId))
 				.limit(1)
 			const meta = readTxnMeta(t.rawResponseJson)
-			const apiStatus = mapHypervergeToApi(t.status)
+			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
 			const reviewed = t.status === "success" || t.status === "fail"
 			out.push({
 				id: t.id,
 				userId: t.userId,
 				userName: u?.name ?? "Unknown",
 				userEmail: u?.email ?? "unknown@example.com",
+				hvTransactionId: t.hvTransactionId ?? null,
 				status: apiStatus,
 				documentType: meta.documentType ?? "Identity verification",
 				submittedAt: t.createdAt.toISOString(),
@@ -719,81 +696,6 @@ export class AdminService {
 			})
 		}
 		return out
-	}
-
-	async reviewIdentity(
-		auditId: string,
-		decision: "approve" | "reject",
-		notes: string | undefined,
-		actorUserId: string
-	) {
-		const [txn] = await db
-			.select()
-			.from(hypervergeTransactions)
-			.where(eq(hypervergeTransactions.id, auditId))
-			.limit(1)
-		if (!txn) throw new NotFoundException(`Audit ${auditId} not found`)
-
-		const now = new Date()
-		const hvStatus = decision === "approve" ? ("success" as const) : ("fail" as const)
-		await db
-			.update(hypervergeTransactions)
-			.set({
-				status: hvStatus,
-				updatedAt: now,
-				rawResponseJson: {
-					...(typeof txn.rawResponseJson === "object" && txn.rawResponseJson !== null
-						? txn.rawResponseJson
-						: {}),
-					reason: notes ?? null,
-					adminReviewedAt: now.toISOString(),
-				},
-			})
-			.where(eq(hypervergeTransactions.id, auditId))
-
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, txn.userId))
-			.limit(1)
-		if (enp) {
-			await db
-				.update(enpProfiles)
-				.set({
-					identityStatus: decision === "approve" ? "verified" : "failed",
-					updatedAt: now,
-				})
-				.where(eq(enpProfiles.userId, txn.userId))
-		}
-
-		await this.insertAudit(
-			actorUserId,
-			"admin_identity_reviewed",
-			"hyperverge_transactions",
-			auditId,
-			{
-				decision,
-				targetUserId: txn.userId,
-			}
-		)
-
-		const [u] = await db
-			.select({ name: users.name, email: users.email })
-			.from(users)
-			.where(eq(users.id, txn.userId))
-			.limit(1)
-		const meta = readTxnMeta(txn.rawResponseJson)
-		return {
-			id: txn.id,
-			userId: txn.userId,
-			userName: u?.name ?? "Unknown",
-			userEmail: u?.email ?? "unknown@example.com",
-			status: decision === "approve" ? ("approved" as const) : ("rejected" as const),
-			documentType: meta.documentType ?? "Identity verification",
-			submittedAt: txn.createdAt.toISOString(),
-			reviewedAt: now.toISOString(),
-			reviewerNotes: notes ?? null,
-		}
 	}
 
 	async grantExamRetake(targetUserId: string, adminActorId: string) {

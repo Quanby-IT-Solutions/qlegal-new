@@ -71,7 +71,7 @@ function useBackendHealthQuery() {
 }
 
 const quickActions: { label: string; href: Route }[] = [
-	{ label: "Review pending identity verifications", href: "/admin/identity-audit" },
+	{ label: "View KYC cases waiting on HyperVerge", href: "/admin/identity-audit" },
 	{ label: "Retry failed SC sync entries", href: "/admin/sc-sync-monitor" },
 	{ label: "Approve pending payments", href: "/admin/payments" },
 	{ label: "Review suspended user accounts", href: "/admin/users" },
@@ -139,7 +139,7 @@ export function AdminOverviewContent() {
 						<KpiCard
 							title="Pending Verifications"
 							value={stats?.pendingVerifications ?? 0}
-							subtitle="Identity audit"
+							subtitle="Needs HyperVerge review"
 						/>
 					</>
 				)}

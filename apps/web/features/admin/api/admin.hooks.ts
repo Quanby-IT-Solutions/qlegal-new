@@ -82,32 +82,6 @@ export function useAdminIdentityAuditsQuery() {
 	})
 }
 
-export function useReviewIdentityMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: {
-			auditId: string
-			decision: "approve" | "reject"
-			notes?: string
-		}) =>
-			(
-				orpcClient as {
-					admin: {
-						reviewIdentity: (input: {
-							auditId: string
-							decision: "approve" | "reject"
-							notes?: string
-						}) => Promise<AdminIdentityAudit>
-					}
-				}
-			).admin.reviewIdentity(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.dashboard.key() })
-		},
-	})
-}
-
 export function useAdminScSyncQuery() {
 	return useQuery<AdminScSyncStatus[]>({
 		...api.admin.scSyncStatus.queryOptions({
