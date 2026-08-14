@@ -81,7 +81,7 @@ function matchesSearch(entry: AdminIdentityAudit, query: string): boolean {
 export function AdminIdentityAuditContent() {
 	const auditsQ = useAdminIdentityAuditsQuery()
 	const audits = (auditsQ.data ?? []) as AdminIdentityAudit[]
-	const [queue, setQueue] = React.useState<QueueFilter>("waiting")
+	const [queue, setQueue] = React.useState<QueueFilter>("all")
 	const [statusFilter, setStatusFilter] = React.useState<StatusFilter>("all")
 	const [search, setSearch] = React.useState("")
 	const deferredSearch = React.useDeferredValue(search)

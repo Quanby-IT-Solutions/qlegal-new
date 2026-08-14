@@ -410,7 +410,8 @@ export class AdminService {
 			.where(
 				and(
 					isNull(hypervergeTransactions.deletedAt),
-					inArray(hypervergeTransactions.status, ["started", "needs_review"])
+					eq(hypervergeTransactions.status, "needs_review"),
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
 				)
 			)
 		const [orgActive] = await db

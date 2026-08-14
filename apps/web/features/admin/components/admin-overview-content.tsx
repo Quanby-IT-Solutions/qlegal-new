@@ -139,7 +139,7 @@ export function AdminOverviewContent() {
 						<KpiCard
 							title="Pending Verifications"
 							value={stats?.pendingVerifications ?? 0}
-							subtitle="Waiting on HyperVerge"
+							subtitle="Needs HyperVerge review"
 						/>
 					</>
 				)}
