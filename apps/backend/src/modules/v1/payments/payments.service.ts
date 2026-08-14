@@ -6,11 +6,11 @@ import { auditEvents, paymentIntents, paymentRefundRequests } from "@repo/db/sch
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
+import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import {
 	isValidTokenPurchaseAmountPhp,
 	TOKEN_PHP_PER_TOKEN,
 } from "@/modules/v1/tokens/lib/token-purchase"
-import { assertTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 
 import { buildPaymentCaptureUpdate, settlementFieldsForApi } from "./lib/payment-settlement"
 

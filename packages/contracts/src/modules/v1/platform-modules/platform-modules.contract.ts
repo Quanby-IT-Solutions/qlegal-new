@@ -1,10 +1,7 @@
 import { oc } from "@orpc/contract"
 import { z } from "zod"
 
-import {
-	PlatformModuleStatusSchema,
-	SetPlatformModuleSchema,
-} from "./platform-modules.schema.js"
+import { PlatformModuleStatusSchema, SetPlatformModuleSchema } from "./platform-modules.schema.js"
 
 export const platformModulesContract = {
 	getCommissionApplications: oc

@@ -47,8 +47,8 @@ import {
 	MeetingPaymentBrandPicker,
 	MeetingPaymentLinkDisplay,
 } from "@/features/appointments/components/meeting/meeting-payment-panel"
-import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
 
 import {
 	clearStoredLastTokenPurchaseIntentId,

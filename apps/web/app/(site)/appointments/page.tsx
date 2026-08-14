@@ -1,6 +1,6 @@
+import { Suspense } from "react"
 import type { Metadata, Route } from "next"
 import Link from "next/link"
-import { Suspense } from "react"
 
 import { PageHeader } from "@/core/components/page-header"
 import { buttonVariants } from "@/core/components/ui/button"
