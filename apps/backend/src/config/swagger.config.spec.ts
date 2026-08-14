@@ -5,7 +5,6 @@ import { setupSwagger } from "./swagger.config"
 const apiReference = jest.fn(() => "scalar-handler")
 const generate = jest.fn(async () => ({ openapi: "3.1.0" }))
 const mergeBetterAuthSchema = jest.fn(async (doc: unknown) => doc)
-const mockEnv = { NODE_ENV: "development" }
 
 jest.mock("@scalar/nestjs-api-reference", () => ({
 	apiReference: (options: unknown) => (apiReference as jest.Mock)(options),
@@ -32,8 +31,11 @@ jest.mock("@/utils/openapi", () => ({
 }))
 
 jest.mock("@/config/env.config", () => ({
-	env: mockEnv,
+	// The factory is hoisted before this module's variables are initialized.
+	env: { NODE_ENV: "development" },
 }))
+
+const mockEnv = jest.requireMock("@/config/env.config").env as { NODE_ENV: string }
 
 function createMockApp(): INestApplication {
 	const adapter = {
