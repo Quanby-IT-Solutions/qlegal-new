@@ -5,9 +5,7 @@ import * as React from "react"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { FieldDescription } from "@/core/components/ui/field"
 import { cn } from "@/core/lib/utils"
-import { LegalPolicyDocumentSheet } from "@/features/legal/components/legal-policy-document-sheet"
-import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
-import { TERMS_OF_USE } from "@/features/legal/lib/terms-of-use-content"
+import { env } from "@/env"
 
 export interface TermsPrivacyNoteProps {
 	id?: string
@@ -20,26 +18,14 @@ export interface TermsPrivacyNoteProps {
 	compact?: boolean
 }
 
-function PolicySheetLink({
-	kind,
-	children,
-}: {
-	kind: "terms" | "privacy"
-	children: React.ReactNode
-}) {
-	return (
-		<LegalPolicyDocumentSheet
-			document={kind === "terms" ? TERMS_OF_USE : PRIVACY_POLICY}
-			triggerClassName="inline"
-		>
-			<span className="text-primary cursor-pointer underline underline-offset-2">{children}</span>
-		</LegalPolicyDocumentSheet>
-	)
-}
-
 function ExternalPolicyLink({ href, children }: { href: string; children: React.ReactNode }) {
 	return (
-		<a href={href} className="text-primary underline underline-offset-2">
+		<a
+			href={href}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="text-primary underline underline-offset-2"
+		>
 			{children}
 		</a>
 	)
@@ -58,19 +44,17 @@ export function TermsPrivacyNote({
 	const showConsent =
 		consentRequired && (typeof onConsentChange === "function" || typeof onConsented === "function")
 
-	const termsLink =
-		termsUrl && termsUrl.startsWith("http") ? (
-			<ExternalPolicyLink href={termsUrl}>General Terms</ExternalPolicyLink>
-		) : (
-			<PolicySheetLink kind="terms">General Terms</PolicySheetLink>
-		)
+	const termsLink = (
+		<ExternalPolicyLink href={termsUrl || env.NEXT_PUBLIC_TERMS_URL || "/terms-of-use"}>
+			General Terms
+		</ExternalPolicyLink>
+	)
 
-	const privacyLink =
-		privacyUrl && privacyUrl.startsWith("http") ? (
-			<ExternalPolicyLink href={privacyUrl}>Privacy Policy</ExternalPolicyLink>
-		) : (
-			<PolicySheetLink kind="privacy">Privacy Policy</PolicySheetLink>
-		)
+	const privacyLink = (
+		<ExternalPolicyLink href={privacyUrl || env.NEXT_PUBLIC_PRIVACY_URL || "/privacy-policy"}>
+			Privacy Policy
+		</ExternalPolicyLink>
+	)
 
 	const consentCopy = (
 		<>
