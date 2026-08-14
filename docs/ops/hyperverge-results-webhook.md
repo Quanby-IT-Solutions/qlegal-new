@@ -4,11 +4,11 @@ QLegal already exposes `POST /api/v1/onboarding/hyperverge/webhook`. When HyperV
 
 ## URLs
 
-| Environment | Results webhook URL |
-| --- | --- |
-| Local | `https://<ngrok-host>/api/v1/onboarding/hyperverge/webhook` (tunnel Nest `PORT`, default `3080`) |
-| Staging | `https://stg-qlegal.quanbyai.com/api/v1/onboarding/hyperverge/webhook` |
-| Production | `https://qlegal.quanbyit.com/api/v1/onboarding/hyperverge/webhook` |
+| Environment | Results webhook URL                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| Local       | `https://<ngrok-host>/api/v1/onboarding/hyperverge/webhook` (tunnel Nest `PORT`, default `3080`) |
+| Staging     | `https://stg-qlegal.quanbyai.com/api/v1/onboarding/hyperverge/webhook`                           |
+| Production  | `https://qlegal.quanbyit.com/api/v1/onboarding/hyperverge/webhook`                               |
 
 Signature: header `x-hyperverge-signature` (or `HYPERVERGE_WEBHOOK_SIGNATURE_HEADER`) = hex HMAC-SHA256 of the **raw** JSON body using `HYPERVERGE_WEBHOOK_SECRET`.
 

@@ -6,16 +6,16 @@ This runbook supports **Phase G — Cutover** for the Quanby Legal v2 → qlegal
 
 Execute end-to-end QA in **staging** (not localhost) for every in-scope flow. Track evidence (ticket IDs, screen recordings, API trace IDs) in the sign-off checklist.
 
-| Area | What to validate (headline) |
-| --- | --- |
-| Auth + onboarding | Google OAuth via Better Auth; Hyperverge KYC path and webhook completion |
-| Cert exam + retake | Exam attempt lifecycle; payment gateway webhook for retake; admin override if applicable |
-| Appointments | Directory / find-a-notary; invite link; inbox or notification surface |
-| Sessions + lobby | LiveKit room join; guest signer path with Hyperverge gate where required |
-| QuickSign | Four-step flow against **DOCONCHAIN staging** (sandbox): project, signers, plotting, meeting, vault, signed PDF |
-| Registry + SC sync | Commission check; consolidated submit; NRID/NRN persistence; PDF upload — **SC staging partner API** |
-| DM + Contract AI + admin | Direct messages; Contract AI proxy; admin dashboard (sidebar) critical paths |
-| Public cert verification | Public verification UI/API behaves per spec |
+| Area                     | What to validate (headline)                                                                                     |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| Auth + onboarding        | Google OAuth via Better Auth; Hyperverge KYC path and webhook completion                                        |
+| Cert exam + retake       | Exam attempt lifecycle; payment gateway webhook for retake; admin override if applicable                        |
+| Appointments             | Directory / find-a-notary; invite link; inbox or notification surface                                           |
+| Sessions + lobby         | LiveKit room join; guest signer path with Hyperverge gate where required                                        |
+| QuickSign                | Four-step flow against **DOCONCHAIN staging** (sandbox): project, signers, plotting, meeting, vault, signed PDF |
+| Registry + SC sync       | Commission check; consolidated submit; NRID/NRN persistence; PDF upload — **SC staging partner API**            |
+| DM + Contract AI + admin | Direct messages; Contract AI proxy; admin dashboard (sidebar) critical paths                                    |
+| Public cert verification | Public verification UI/API behaves per spec                                                                     |
 
 Automated CI coverage: `.github/workflows/ci.yml` runs lint, typecheck, unit tests, and Playwright E2E for the web app when relevant paths change. **Staging manual / scripted QA remains authoritative** for integrations (Hyperverge, payments, LiveKit, DOCONCHAIN, SC).
 
