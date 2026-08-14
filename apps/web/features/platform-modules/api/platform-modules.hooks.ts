@@ -26,7 +26,10 @@ type PlatformModulesClient = {
 
 const modulesClient = orpcClient as PlatformModulesClient
 
-function invalidateModule(queryClient: ReturnType<typeof useQueryClient>, getKey: () => unknown) {
+function invalidateModule(
+	queryClient: ReturnType<typeof useQueryClient>,
+	getKey: () => readonly unknown[]
+) {
 	return Promise.all([
 		queryClient.invalidateQueries({ queryKey: getKey() }),
 		queryClient.invalidateQueries({ queryKey: api.authProfile.getMe.key() }),
