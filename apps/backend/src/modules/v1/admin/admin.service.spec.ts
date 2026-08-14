@@ -2,6 +2,7 @@ import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
+import { env } from "@/config/env.config"
 import { AdminService } from "@/modules/v1/admin/admin.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -240,6 +241,52 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		expect(isEnvelopeEncrypted(patch.clientSecretEncrypted)).toBe(true)
 		expect(patch.clientSecretEncrypted).not.toContain("legacy-secret-9876")
 		expect(patch.clientSecretLast4).toBe("9876")
+	})
+
+	it("lists DocOnChain sub-orgs when DATA_ENCRYPTION_KEY is missing", async () => {
+		const previous = env.DATA_ENCRYPTION_KEY
+		env.DATA_ENCRYPTION_KEY = undefined
+		try {
+			const service = createService({
+				fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
+			})
+			mockSelectWhereRows([
+				storedCredential({
+					clientSecretEncrypted: "legacy-secret-9876",
+					clientSecretLast4: null,
+				}),
+			])
+
+			const result = await service.listDoconchainSubOrgs()
+
+			expect(result[0]).toMatchObject({
+				clientSecretMasked: "...9876",
+				hasClientSecret: true,
+			})
+			expect(result[0]).not.toHaveProperty("clientSecret")
+			expect(dbMock.update).not.toHaveBeenCalled()
+		} finally {
+			env.DATA_ENCRYPTION_KEY = previous
+		}
+	})
+
+	it("returns DocOnChain sub-orgs when stored credential lookup fails", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
+		})
+		dbMock.select.mockImplementation(() => {
+			throw new Error("db down")
+		})
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result).toEqual([
+			expect.objectContaining({
+				id: "dc-sub-1",
+				name: "DocOnChain Sub Org",
+			}),
+		])
+		expect(result[0]).not.toHaveProperty("clientSecret")
 	})
 
 	it("reveals a stored secret server-side and audits the real target id", async () => {

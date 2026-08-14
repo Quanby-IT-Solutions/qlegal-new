@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
@@ -174,6 +174,8 @@ function mapAdminScCommissionStatus(
 
 @Injectable()
 export class AdminService {
+	private readonly log = new Logger(AdminService.name)
+
 	constructor(
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
@@ -242,34 +244,50 @@ export class AdminService {
 	): Promise<StoredDoconchainSubOrgCredential> {
 		const storedSecret = row.clientSecretEncrypted?.trim()
 		if (!storedSecret) return row
-		if (isEnvelopeEncrypted(storedSecret)) {
-			if (row.clientSecretLast4?.trim()) return row
-			const decrypted = decryptEnvelopeString(storedSecret, env.DATA_ENCRYPTION_KEY)
-			const last4 = decrypted.slice(-4)
+		try {
+			if (isEnvelopeEncrypted(storedSecret)) {
+				if (row.clientSecretLast4?.trim()) return row
+				const decrypted = decryptEnvelopeString(storedSecret, env.DATA_ENCRYPTION_KEY)
+				const last4 = decrypted.slice(-4)
+				const now = new Date()
+				await db
+					.update(doconchainSubOrgCredentials)
+					.set({ clientSecretLast4: last4, updatedAt: now })
+					.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, row.subOrganizationUuid))
+				return { ...row, clientSecretLast4: last4, updatedAt: now }
+			}
+
+			const last4 = row.clientSecretLast4?.trim() || storedSecret.slice(-4)
+			if (!env.DATA_ENCRYPTION_KEY?.trim()) {
+				return { ...row, clientSecretLast4: last4 }
+			}
+
+			const encrypted = encryptEnvelopeString(storedSecret, env.DATA_ENCRYPTION_KEY)
 			const now = new Date()
 			await db
 				.update(doconchainSubOrgCredentials)
-				.set({ clientSecretLast4: last4, updatedAt: now })
+				.set({
+					clientSecretEncrypted: encrypted,
+					clientSecretLast4: last4,
+					updatedAt: now,
+				})
 				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, row.subOrganizationUuid))
-			return { ...row, clientSecretLast4: last4, updatedAt: now }
-		}
-
-		const encrypted = encryptEnvelopeString(storedSecret, env.DATA_ENCRYPTION_KEY)
-		const last4 = storedSecret.slice(-4)
-		const now = new Date()
-		await db
-			.update(doconchainSubOrgCredentials)
-			.set({
+			return {
+				...row,
 				clientSecretEncrypted: encrypted,
 				clientSecretLast4: last4,
 				updatedAt: now,
-			})
-			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, row.subOrganizationUuid))
-		return {
-			...row,
-			clientSecretEncrypted: encrypted,
-			clientSecretLast4: last4,
-			updatedAt: now,
+			}
+		} catch (err) {
+			this.log.warn(
+				`Failed to normalize DocOnChain credential for ${row.subOrganizationUuid}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			if (!isEnvelopeEncrypted(storedSecret) && !row.clientSecretLast4?.trim()) {
+				return { ...row, clientSecretLast4: storedSecret.slice(-4) }
+			}
+			return row
 		}
 	}
 
@@ -1569,7 +1587,16 @@ export class AdminService {
 
 	async listDoconchainSubOrgs() {
 		const orgs = await this.dc.fetchSubOrganizations()
-		const credentialsByUuid = await this.doconchainCredentialMap(orgs)
+		let credentialsByUuid = new Map<string, StoredDoconchainSubOrgCredential>()
+		try {
+			credentialsByUuid = await this.doconchainCredentialMap(orgs)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load stored DocOnChain credentials while listing sub-orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 		return orgs.map(org =>
 			this.toAdminDoconchainSubOrg(org, credentialsByUuid.get(org.uuid) ?? null)
 		)
