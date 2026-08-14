@@ -1,6 +1,5 @@
 import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
 
-import type { DoconchainSubOrganization } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
 import { AdminService } from "@/modules/v1/admin/admin.service"
@@ -55,6 +54,7 @@ function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
 		{} as never,
 		adapter as never,
 		{} as never,
+		{} as never,
 		{} as never
 	)
 }
@@ -64,6 +64,22 @@ type DoconchainAdapterMock = {
 	fetchSubOrganizationTypes: jest.Mock
 	fetchParentOrganizationOverview: jest.Mock
 	createSubOrganization: jest.Mock
+}
+
+type DoconchainSubOrganization = {
+	id: string
+	uuid: string
+	name: string
+	address: string | null
+	type: string | null
+	status: string | null
+	photoUrl: string | null
+	totalCredits: number | null
+	remainingCredits: number | null
+	createdAt: string | null
+	updatedAt: string | null
+	clientKey?: string | null
+	clientSecret?: string | null
 }
 
 function doconchainOrg(
@@ -81,7 +97,6 @@ function doconchainOrg(
 		remainingCredits: 8,
 		createdAt: "2026-08-13T00:00:00.000Z",
 		updatedAt: "2026-08-13T00:00:00.000Z",
-		clientId: "client-key-1",
 		clientKey: "client-key-1",
 		clientSecret: null,
 		...overrides,
@@ -90,11 +105,9 @@ function doconchainOrg(
 
 function storedCredential(overrides: Record<string, unknown> = {}) {
 	return {
-		id: "credential-1",
-		doconchainSubOrgId: "dc-sub-1",
-		doconchainSubOrgUuid: "dc-sub-uuid-1",
+		subOrganizationUuid: "dc-sub-uuid-1",
+		doconchainOrganizationId: "dc-sub-1",
 		name: "DocOnChain Sub Org",
-		clientId: "client-key-1",
 		clientKey: "client-key-1",
 		clientSecretEncrypted: encryptEnvelopeString("secret-value-1234", DATA_KEY),
 		clientSecretLast4: "1234",
@@ -234,10 +247,13 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		mockSelectWhereLimitRows([storedCredential()])
 		const { auditValues } = mockAuditInsert()
 
-		const result = await service.revealDoconchainSubOrgSecret({ id: "dc-sub-1" }, "super-admin-1")
+		const result = await service.revealDoconchainSubOrgSecret(
+			{ id: "dc-sub-uuid-1" },
+			"super-admin-1"
+		)
 
 		expect(result).toEqual({
-			id: "dc-sub-1",
+			id: "dc-sub-uuid-1",
 			clientId: "client-key-1",
 			clientSecret: "secret-value-1234",
 		})
@@ -246,7 +262,7 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 				actorUserId: "super-admin-1",
 				eventType: "admin_doconchain_sub_org_secret_revealed",
 				targetTable: "doconchain_sub_org_credentials",
-				targetId: "dc-sub-1",
+				targetId: "dc-sub-uuid-1",
 			})
 		)
 	})
@@ -264,7 +280,10 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		const updateSet = jest.fn().mockReturnValue({ where: updateWhere })
 		dbMock.update.mockReturnValue({ set: updateSet })
 
-		const result = await service.revealDoconchainSubOrgSecret({ id: "dc-sub-1" }, "super-admin-1")
+		const result = await service.revealDoconchainSubOrgSecret(
+			{ id: "dc-sub-uuid-1" },
+			"super-admin-1"
+		)
 
 		const patch = updateSet.mock.calls[0]?.[0] as {
 			clientSecretEncrypted: string

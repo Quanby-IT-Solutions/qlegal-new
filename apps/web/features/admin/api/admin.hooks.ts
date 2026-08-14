@@ -13,6 +13,7 @@ import type {
 	AdminDoconchainSubOrgCredentials,
 	AdminDoconchainSubOrgInvite,
 	AdminDoconchainSubOrgMember,
+	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
@@ -454,6 +455,21 @@ export function useAdminDoconchainSubOrgCredentialsQuery(subOrganizationUuid: st
 			staleTime: 30 * 1000,
 			enabled: Boolean(subOrganizationUuid?.trim()),
 		}),
+	})
+}
+
+export function useRevealAdminDoconchainSubOrgSecretMutation() {
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						revealDoconchainSubOrgSecret: (input: {
+							id: string
+						}) => Promise<AdminDoconchainSubOrgSecretReveal>
+					}
+				}
+			).admin.revealDoconchainSubOrgSecret(input),
 	})
 }
 

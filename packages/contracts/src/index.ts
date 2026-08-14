@@ -266,28 +266,38 @@ export type {
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
+	AdminDoconchainSubOrgCreateResult,
+	AdminDoconchainSubOrgCredentials,
+	AdminDoconchainSubOrgInvite,
+	AdminDoconchainSubOrgMember,
 	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
+	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListPartnerOrdersInput,
+	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
+	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminSalesLead,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
+	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminTokenTransaction,
 	AdminTokenTransactionFilter,
 	AdminUpdateChatbotKnowledgeItemInput,
+	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
@@ -314,7 +324,14 @@ export type {
 	EnpCancelReasonCode,
 	EnpDeclineReasonCode,
 } from "./modules/v1/appointments/appointment-cancel-reasons.js"
+export type { SigningScreenShareStatus } from "./modules/v1/appointments/appointments.schema.js"
+export type {
+	DoconchainInviteResolve,
+	DoconchainInviteSubmit,
+	DoconchainInviteSubmitResult,
+} from "./modules/v1/doconchain-invite/doconchain-invite.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
+export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	LivekitUsageAdminListResult,
 	LivekitUsageAppointmentDetailResult,
@@ -346,7 +363,9 @@ export type {
 } from "./modules/v1/maintenance/maintenance.schema.js"
 export type {
 	CommissionApplicationsModuleStatus,
+	PlatformModuleStatus,
 	SetCommissionApplicationsModuleInput,
+	SetPlatformModuleInput,
 } from "./modules/v1/platform-modules/platform-modules.schema.js"
 export type {
 	EmailMfaPreference,

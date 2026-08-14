@@ -55,7 +55,11 @@ import {
 	isEnpOnboardingComplete,
 	isLmsCertificationPath,
 } from "@/modules/v1/onboarding/derive-onboarding-step"
+import { isAppointmentsModuleEnabled } from "@/modules/v1/platform-modules/lib/appointments-module"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
+import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
+import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -542,6 +546,17 @@ export class AuthProfileService {
 		const hasEnpProfile = Boolean(enpRow)
 		const lmsCertificationEnabled = isLmsCertificationPath()
 		const commissionApplicationsModuleEnabled = await isCommissionApplicationsModuleEnabled()
+		const [
+			notarizeModuleEnabled,
+			appointmentsModuleEnabled,
+			tokenPurchaseModuleEnabled,
+			paymentsModuleEnabled,
+		] = await Promise.all([
+			isNotarizeModuleEnabled(),
+			isAppointmentsModuleEnabled(),
+			isTokenPurchaseModuleEnabled(),
+			isPaymentsModuleEnabled(),
+		])
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -582,6 +597,10 @@ export class AuthProfileService {
 					[]) as UserProfileDto["directorySpecializations"],
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
+				notarizeModuleEnabled,
+				appointmentsModuleEnabled,
+				tokenPurchaseModuleEnabled,
+				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
 				governmentIdValidation: mapGovernmentIdValidation(enpRow),
@@ -646,6 +665,10 @@ export class AuthProfileService {
 				hasEnpProfile,
 				lmsCertificationEnabled,
 				commissionApplicationsModuleEnabled,
+				notarizeModuleEnabled,
+				appointmentsModuleEnabled,
+				tokenPurchaseModuleEnabled,
+				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
 				governmentIdExpiry: calendarYmdFromDate(clientRow.governmentIdValidUntil ?? undefined),
@@ -698,6 +721,10 @@ export class AuthProfileService {
 			hasEnpProfile: false,
 			lmsCertificationEnabled,
 			commissionApplicationsModuleEnabled,
+			notarizeModuleEnabled,
+			appointmentsModuleEnabled,
+			tokenPurchaseModuleEnabled,
+			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
 			governmentIdValidation: null,
