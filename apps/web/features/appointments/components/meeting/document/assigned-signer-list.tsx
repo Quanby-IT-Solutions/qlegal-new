@@ -29,6 +29,14 @@ function roleLabel(role: ListMeetingDocumentSignersResult["signers"][number]["ro
 	return "Principal"
 }
 
+function presenceLabel(
+	presenceMode: ListMeetingDocumentSignersResult["signers"][number]["presenceMode"]
+): string | null {
+	if (presenceMode === "in_person") return "Office"
+	if (presenceMode === "remote") return "Video"
+	return null
+}
+
 export const AssignedSignerList = React.memo(function AssignedSignerList({
 	signers,
 	compact = false,
@@ -51,6 +59,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 							<span className="text-muted-foreground">
 								{" "}
 								· #{s.sequence} {roleLabel(s.role)}
+								{presenceLabel(s.presenceMode) ? ` · ${presenceLabel(s.presenceMode)}` : ""}
 							</span>
 						</span>
 						<Badge
@@ -80,6 +89,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 							<p className="truncate text-xs font-medium">{s.displayName}</p>
 							<p className="text-muted-foreground truncate text-[10px]">
 								#{s.sequence} · {roleLabel(s.role)}
+								{presenceLabel(s.presenceMode) ? ` · ${presenceLabel(s.presenceMode)}` : ""}
 							</p>
 						</div>
 						<Badge

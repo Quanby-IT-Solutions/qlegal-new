@@ -1745,6 +1745,15 @@ export const meetingSignatureRequests = createTable(
 			.notNull()
 			.default("principal")
 			.$type<"notary" | "principal" | "witness">(),
+		/**
+		 * Venue for this signer on hybrid (mixed-presence) acts.
+		 * Pure REN → remote; pure IEN → in_person; hybrid defaults notary/principal in_person.
+		 */
+		presenceMode: t
+			.text("presence_mode")
+			.notNull()
+			.default("remote")
+			.$type<"in_person" | "remote">(),
 		signingOrder: t.integer("signing_order").notNull().default(1),
 		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
 		signedAt: t.timestamp("signed_at"),
@@ -2795,6 +2804,11 @@ export const sessionRoomGuestInvites = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		/** Document signing role chosen when the ENP invited this guest (principal | witness). */
 		intendedRole: t.text("intended_role").$type<"principal" | "witness">(),
+		/** Join venue for hybrid mixed-presence invites. */
+		presenceMode: t.text("presence_mode").$type<"in_person" | "remote">(),
+		/** Per-invite guest token (avoids clobbering room-level token for concurrent guests). */
+		inviteTokenHash: t.text("invite_token_hash"),
+		inviteExpiresAt: t.timestamp("invite_expires_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

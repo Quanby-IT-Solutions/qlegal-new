@@ -15,13 +15,23 @@ import {
 	livenessValidations,
 	meetingSignatureRequests,
 	sessionPresenceCaptures,
+	sessionRoomGuestInvites,
+	sessionRooms,
+	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
+import {
+	allowsIenPresencePath,
+	defaultPresenceModeForSigner,
+	isSequentialIenStyleSession,
+	usesHybridMixedPresence,
+} from "@/modules/v1/appointments/lib/hybrid-presence-mode"
 
 import { isDevSessionLivenessBypass } from "./lib/is-dev-session-liveness-bypass"
+import { isHybridOfficeInvitee } from "./lib/is-hybrid-office-invitee"
 import { isSessionRoomGuestForAppointment } from "./lib/is-session-room-guest"
 import { calculateDistanceKm } from "./lib/location-verification"
 import { getRecentAllowedLocationAudit } from "./location-verification.service"
@@ -40,7 +50,7 @@ interface AppointmentParties {
 type SelfState = PresenceStatusResult["self"]
 
 function isSequentialIenQuicksign(apt: AppointmentParties): boolean {
-	return apt.sessionMode === "in_person" && apt.kind === "quicksign"
+	return isSequentialIenStyleSession(apt)
 }
 
 function presenceTtlMs(): number {
@@ -87,17 +97,112 @@ async function isIenQuicksignWitness(appointmentId: string, userId: string): Pro
 	return !!row
 }
 
-/** ENP, principal (client), or IEN QuickSign witness may use the presence gate. */
+async function loadUserPresenceMode(
+	appointmentId: string,
+	userId: string,
+	apt: AppointmentParties
+): Promise<"in_person" | "remote"> {
+	const [row] = await db
+		.select({
+			presenceMode: meetingSignatureRequests.presenceMode,
+			signerRole: meetingSignatureRequests.signerRole,
+		})
+		.from(meetingSignatureRequests)
+		.where(
+			and(
+				eq(meetingSignatureRequests.appointmentId, appointmentId),
+				eq(meetingSignatureRequests.signerUserId, userId)
+			)
+		)
+		.limit(1)
+	if (row?.presenceMode === "in_person" || row?.presenceMode === "remote") {
+		return row.presenceMode
+	}
+
+	const [inviteByUser] = await db
+		.select({ presenceMode: sessionRoomGuestInvites.presenceMode })
+		.from(sessionRoomGuestInvites)
+		.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuestInvites.sessionRoomId))
+		.where(
+			and(
+				eq(sessionRooms.appointmentId, appointmentId),
+				eq(sessionRoomGuestInvites.inviteeUserId, userId)
+			)
+		)
+		.limit(1)
+	if (inviteByUser?.presenceMode === "in_person" || inviteByUser?.presenceMode === "remote") {
+		return inviteByUser.presenceMode
+	}
+
+	const [user] = await db
+		.select({ email: users.email })
+		.from(users)
+		.where(eq(users.id, userId))
+		.limit(1)
+	const emailNorm = user?.email?.trim().toLowerCase()
+	if (emailNorm) {
+		const [inviteByEmail] = await db
+			.select({ presenceMode: sessionRoomGuestInvites.presenceMode })
+			.from(sessionRoomGuestInvites)
+			.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuestInvites.sessionRoomId))
+			.where(
+				and(
+					eq(sessionRooms.appointmentId, appointmentId),
+					eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+				)
+			)
+			.limit(1)
+		if (
+			inviteByEmail?.presenceMode === "in_person" ||
+			inviteByEmail?.presenceMode === "remote"
+		) {
+			return inviteByEmail.presenceMode
+		}
+	}
+
+	const role =
+		userId === apt.enpUserId
+			? "notary"
+			: userId === apt.clientUserId
+				? "principal"
+				: row?.signerRole === "witness"
+					? "witness"
+					: "principal"
+	return defaultPresenceModeForSigner({ sessionMode: apt.sessionMode, signerRole: role })
+}
+
+/** ENP, principal (client), IEN witness, or hybrid office invitee may use the presence gate. */
 async function assertPresenceAccess(
 	userId: string,
 	apt: AppointmentParties,
 	appointmentId: string
 ): Promise<void> {
-	if (userId === apt.enpUserId || userId === apt.clientUserId) return
+	if (usesHybridMixedPresence(apt.sessionMode)) {
+		const presenceMode = await loadUserPresenceMode(appointmentId, userId, apt)
+		if (
+			!allowsIenPresencePath({
+				sessionMode: apt.sessionMode,
+				kind: apt.kind,
+				presenceMode,
+			})
+		) {
+			throw new ORPCError("FORBIDDEN", {
+				message:
+					"In-person presence applies only to hybrid office parties. Remote parties join the video meeting instead.",
+			})
+		}
+	}
 
-	if (isSequentialIenQuicksign(apt)) {
-		if (await isSessionRoomGuestForAppointment(appointmentId, userId)) return
-		if (await isIenQuicksignWitness(appointmentId, userId)) return
+	if (userId === apt.enpUserId || userId === apt.clientUserId) return
+	if (await isSessionRoomGuestForAppointment(appointmentId, userId)) return
+	if (isSequentialIenQuicksign(apt) && (await isIenQuicksignWitness(appointmentId, userId))) {
+		return
+	}
+	if (
+		usesHybridMixedPresence(apt.sessionMode) &&
+		(await isHybridOfficeInvitee(appointmentId, userId))
+	) {
+		return
 	}
 
 	throw new ORPCError("FORBIDDEN", { message: "Not a party to this appointment" })

@@ -34,9 +34,13 @@ import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-s
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
 	const modes = notary.availableModes
 	if (!modes.length) return [...REVIEW_SESSION_MODES]
+	const hasRemote = modes.includes("remote")
+	const hasInPerson = modes.includes("in-person")
 	return REVIEW_SESSION_MODES.filter(option => {
-		if (option.value === "remote") return modes.includes("remote")
-		return modes.includes("in-person")
+		if (option.value === "remote") return hasRemote
+		if (option.value === "in_person") return hasInPerson
+		// Hybrid when the notary supports both office and remote sessions.
+		return hasRemote && hasInPerson
 	})
 }
 

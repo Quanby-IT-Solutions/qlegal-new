@@ -5,8 +5,9 @@ import { sessionRoomGuests, sessionRooms, type appointments } from "@repo/db/sch
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { isHybridOfficeInvitee } from "@/modules/v1/sessions/lib/is-hybrid-office-invitee"
 
-/** ENP, client, or joined session-room guest (witness/principal invite). */
+/** ENP, client, joined LiveKit guest, or hybrid office (IEN) invitee. */
 export async function assertMeetingParticipantAccess(
 	ctx: QlegalSessionContext,
 	apt: typeof appointments.$inferSelect
@@ -31,7 +32,11 @@ export async function assertMeetingParticipantAccess(
 		)
 		.limit(1)
 
-	if (!guest) {
-		throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
+	if (guest) return
+
+	if (apt.sessionMode === "hybrid" && (await isHybridOfficeInvitee(apt.id, ctx.userId))) {
+		return
 	}
+
+	throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
 }

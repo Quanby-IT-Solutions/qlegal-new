@@ -185,10 +185,18 @@ export function AppointmentRow({
 								title={
 									commissionBlocked
 										? "Your notarial commission must be active to start or join this session."
-										: undefined
+										: a.mode === "hybrid"
+											? "Hybrid: start the video room for REN parties; office (IEN) parties sign via ien-sign after the session is active."
+											: undefined
 								}
 							>
-								{a.status === "confirmed" ? "Start meeting" : "Join meeting"}
+								{a.mode === "hybrid"
+									? a.status === "confirmed"
+										? "Start hybrid session"
+										: "Join hybrid session"
+									: a.status === "confirmed"
+										? "Start meeting"
+										: "Join meeting"}
 							</Button>
 						) : null}
 						{canAccessMeetingLobby(a as Appointment) && !kycVerified ? (

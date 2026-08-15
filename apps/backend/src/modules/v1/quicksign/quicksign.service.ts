@@ -69,6 +69,7 @@ import {
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import { allowsIenSequentialInvites } from "../appointments/lib/hybrid-presence-mode"
 import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { loadReviewRequestTitleForAppointment } from "../appointments/lib/review-request-instrument-title"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -2461,7 +2462,8 @@ export class QuicksignService {
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
 
-		if (apt?.kind !== "quicksign" || apt.sessionMode !== "in_person") return false
+		if (!allowsIenSequentialInvites({ sessionMode: apt?.sessionMode, kind: apt?.kind }))
+			return false
 		const enbDone = apt.enbSigningStatus === "completed" || apt.status === "ended"
 		if (!enbDone) return false
 
@@ -2607,7 +2609,7 @@ export class QuicksignService {
 				.from(appointments)
 				.where(eq(appointments.id, appointmentId))
 				.limit(1)
-			if (apt?.sessionMode !== "in_person" || apt?.kind !== "quicksign") return
+			if (!allowsIenSequentialInvites({ sessionMode: apt?.sessionMode, kind: apt?.kind })) return
 
 			const reqRows = await db
 				.select({
@@ -2661,7 +2663,7 @@ export class QuicksignService {
 			.from(appointments)
 			.where(eq(appointments.id, appointmentId))
 			.limit(1)
-		if (apt?.sessionMode !== "in_person" || apt?.kind !== "quicksign") return
+		if (!allowsIenSequentialInvites({ sessionMode: apt?.sessionMode, kind: apt?.kind })) return
 
 		const reqRows = await db
 			.select({

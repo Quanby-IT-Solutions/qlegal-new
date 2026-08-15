@@ -456,6 +456,7 @@ function DocumentInstrumentCard({
 	notarizedPdfLocked,
 	isClientViewer,
 	isInPersonQuickSign,
+	isHybridSession = false,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
 }: {
@@ -479,6 +480,8 @@ function DocumentInstrumentCard({
 	isClientViewer: boolean
 	/** In-person (IEN) QuickSign: signing goes through the acknowledge-before-sign page. */
 	isInPersonQuickSign: boolean
+	/** Hybrid mixed-presence: office parties use ien-sign. */
+	isHybridSession?: boolean
 	/** Only poll DocOnChain while the live session (or confirmed pre-start) is active. */
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
@@ -1075,6 +1078,7 @@ function DocumentInstrumentCard({
 								}
 								isPlottingPending={documentPlotting.isPlottingPending}
 								isInPersonQuickSign={isInPersonQuickSign}
+								isHybridSession={isHybridSession}
 								isPreSigned={isPreSigned}
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
 							/>
@@ -1228,6 +1232,7 @@ export function SessionDocumentsPanel({
 			email: p.email,
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
+			presenceMode: p.presenceMode,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(
@@ -1414,6 +1419,7 @@ export function SessionDocumentsPanel({
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}
 				isInPersonQuickSign={isInPersonQuickSign}
+				isHybridSession={appointment?.sessionMode === "hybrid"}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
 			/>

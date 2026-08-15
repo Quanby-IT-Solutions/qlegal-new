@@ -37,7 +37,13 @@ import {
 	type GuestInviteRole,
 } from "@/features/appointments/components/meeting/invite-guest-dialog"
 
-import { getFullName, type SignerParticipant, type SignerRole } from "./meeting-signer-types"
+import {
+	defaultPresenceForHybridRole,
+	getFullName,
+	type SignerParticipant,
+	type SignerPresenceMode,
+	type SignerRole,
+} from "./meeting-signer-types"
 
 type WizardStep = "invite" | "select" | "roles" | "order"
 
@@ -64,10 +70,18 @@ export type SignerManagementModalProps = {
 	participants: SignerParticipant[]
 	signerUserIds: string[]
 	signerRoles: Record<string, SignerRole>
+	/** Existing hybrid venue choices keyed by userId (from MSR assignments). */
+	signerPresenceModes?: Record<string, SignerPresenceMode>
 	isOpen: boolean
 	onOpenChange: (open: boolean) => void
 	isEnp: boolean
-	onSignersChange: (userIds: string[], roles: Record<string, SignerRole>) => void | Promise<void>
+	/** Hybrid mixed-presence: ENP chooses office (IEN) vs video (REN) per signer. */
+	isHybridSession?: boolean
+	onSignersChange: (
+		userIds: string[],
+		roles: Record<string, SignerRole>,
+		presenceModes?: Record<string, SignerPresenceMode>
+	) => void | Promise<void>
 }
 
 export const SignerManagementModal = React.memo(function SignerManagementModal({
@@ -75,14 +89,17 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	participants,
 	signerUserIds,
 	signerRoles,
+	signerPresenceModes = {},
 	isOpen,
 	onOpenChange,
 	isEnp,
+	isHybridSession = false,
 	onSignersChange,
 }: SignerManagementModalProps) {
 	const [step, setStep] = React.useState<WizardStep>("invite")
 	const [selectedUserIds, setSelectedUserIds] = React.useState<string[]>([])
 	const [roles, setRoles] = React.useState<Record<string, SignerRole>>({})
+	const [presenceModes, setPresenceModes] = React.useState<Record<string, SignerPresenceMode>>({})
 	const [orderedUserIds, setOrderedUserIds] = React.useState<string[]>([])
 	const [saving, setSaving] = React.useState(false)
 	const [inviteDialogOpen, setInviteDialogOpen] = React.useState(false)
@@ -111,8 +128,31 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			}
 		}
 		setRoles(seededRoles)
+		const seededPresence: Record<string, SignerPresenceMode> = { ...signerPresenceModes }
+		for (const id of initialSelected) {
+			if (seededPresence[id] === "in_person" || seededPresence[id] === "remote") continue
+			const p = participants.find(x => x.userId === id)
+			if (p?.presenceMode === "in_person" || p?.presenceMode === "remote") {
+				seededPresence[id] = p.presenceMode
+				continue
+			}
+			const role =
+				id === enpUserId ? ("notary" as const) : defaultRoleForParticipant(p, seededRoles[id])
+			seededPresence[id] = isHybridSession
+				? defaultPresenceForHybridRole(role === "witness" ? "witness" : role === "notary" ? "notary" : "principal")
+				: "remote"
+		}
+		setPresenceModes(seededPresence)
 		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
-	}, [isOpen, signerUserIds, signerRoles, enpUserId, participants])
+	}, [
+		isOpen,
+		signerUserIds,
+		signerRoles,
+		signerPresenceModes,
+		enpUserId,
+		participants,
+		isHybridSession,
+	])
 
 	const selectedNonEnp = React.useMemo(
 		() => selectedUserIds.filter(id => id !== enpUserId),
@@ -197,6 +237,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			return
 		}
 		const finalRoles: Record<string, SignerRole> = {}
+		const finalPresence: Record<string, SignerPresenceMode> = {}
 		for (const userId of ordered) {
 			if (userId === enpUserId) {
 				finalRoles[userId] = "principal"
@@ -204,10 +245,22 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				const p = participants.find(x => x.userId === userId)
 				finalRoles[userId] = defaultRoleForParticipant(p, roles[userId])
 			}
+			if (isHybridSession) {
+				const roleForDefault =
+					userId === enpUserId
+						? ("notary" as const)
+						: finalRoles[userId] === "witness"
+							? ("witness" as const)
+							: ("principal" as const)
+				finalPresence[userId] =
+					presenceModes[userId] === "in_person" || presenceModes[userId] === "remote"
+						? presenceModes[userId]!
+						: defaultPresenceForHybridRole(roleForDefault)
+			}
 		}
 		setSaving(true)
 		try {
-			await onSignersChange(ordered, finalRoles)
+			await onSignersChange(ordered, finalRoles, isHybridSession ? finalPresence : undefined)
 			onOpenChange(false)
 			toast.success("Signers assigned")
 		} catch {
@@ -215,7 +268,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		} finally {
 			setSaving(false)
 		}
-	}, [orderedUserIds, roles, enpUserId, onSignersChange, onOpenChange, participants])
+	}, [
+		orderedUserIds,
+		roles,
+		presenceModes,
+		enpUserId,
+		isHybridSession,
+		onSignersChange,
+		onOpenChange,
+		participants,
+	])
 
 	const orderRows = React.useMemo(() => {
 		return orderedUserIds
@@ -359,35 +421,104 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 					{step === "roles" ? (
 						<div className="border-border max-h-[28rem] space-y-2 overflow-y-auto rounded-lg border p-3">
+							{isHybridSession ? (
+								<p className="text-muted-foreground text-xs">
+									For hybrid acts, choose each signer&apos;s venue: office (IEN) or video (REN).
+								</p>
+							) : null}
 							{selectedNonEnp.map(userId => {
 								const p = participants.find(x => x.userId === userId)
 								if (!p) return null
+								const roleValue = roles[userId] ?? defaultRoleForParticipant(p)
 								return (
 									<div
 										key={userId}
-										className="bg-muted/30 flex items-center justify-between gap-3 rounded-md border px-3 py-3"
+										className="bg-muted/30 flex flex-col gap-2 rounded-md border px-3 py-3 sm:flex-row sm:items-center sm:justify-between"
 									>
 										<div className="min-w-0">
 											<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 											<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 										</div>
-										<Select
-											value={roles[userId] ?? defaultRoleForParticipant(p)}
-											onValueChange={v =>
-												setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))
-											}
-										>
-											<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="principal">Principal</SelectItem>
-												<SelectItem value="witness">Witness</SelectItem>
-											</SelectContent>
-										</Select>
+										<div className="flex flex-wrap items-center gap-2">
+											<Select
+												value={roleValue}
+												onValueChange={v => {
+													const nextRole = v as SignerRole
+													setRoles(prev => ({ ...prev, [userId]: nextRole }))
+													if (isHybridSession) {
+														setPresenceModes(prev => ({
+															...prev,
+															[userId]:
+																prev[userId] ?? defaultPresenceForHybridRole(nextRole),
+														}))
+													}
+												}}
+											>
+												<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="principal">Principal</SelectItem>
+													<SelectItem value="witness">Witness</SelectItem>
+												</SelectContent>
+											</Select>
+											{isHybridSession ? (
+												<Select
+													value={
+														presenceModes[userId] ??
+														defaultPresenceForHybridRole(roleValue)
+													}
+													onValueChange={v =>
+														setPresenceModes(prev => ({
+															...prev,
+															[userId]: v === "in_person" ? "in_person" : "remote",
+														}))
+													}
+												>
+													<SelectTrigger className="h-9 w-[10.5rem] text-sm">
+														<SelectValue />
+													</SelectTrigger>
+													<SelectContent>
+														<SelectItem value="in_person">Office (IEN)</SelectItem>
+														<SelectItem value="remote">Video (REN)</SelectItem>
+													</SelectContent>
+												</Select>
+											) : null}
+										</div>
 									</div>
 								)
 							})}
+							{isHybridSession && enpUserId ? (
+								(() => {
+									const enp = participants.find(x => x.userId === enpUserId)
+									if (!enp) return null
+									return (
+										<div className="bg-muted/30 flex flex-col gap-2 rounded-md border px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+											<div className="min-w-0">
+												<p className="truncate text-sm font-medium">{getFullName(enp)}</p>
+												<p className="text-muted-foreground text-xs">Notary</p>
+											</div>
+											<Select
+												value={presenceModes[enpUserId] ?? "in_person"}
+												onValueChange={v =>
+													setPresenceModes(prev => ({
+														...prev,
+														[enpUserId]: v === "in_person" ? "in_person" : "remote",
+													}))
+												}
+											>
+												<SelectTrigger className="h-9 w-[10.5rem] text-sm">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="in_person">Office (IEN)</SelectItem>
+													<SelectItem value="remote">Video (REN)</SelectItem>
+												</SelectContent>
+											</Select>
+										</div>
+									)
+								})()
+							) : null}
 						</div>
 					) : null}
 
@@ -519,6 +650,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				defaultRole={inviteDefaultRole}
 				lockRole={inviteLockRole}
 				title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
+				sessionMode={isHybridSession ? "hybrid" : undefined}
 			/>
 		</>
 	)

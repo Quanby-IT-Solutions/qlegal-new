@@ -66,11 +66,20 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 	}),
 ])
 
+/** Venue for hybrid mixed-presence co-signers (office vs video). */
+export const SignerPresenceModeSchema = z.enum(["in_person", "remote"])
+export type SignerPresenceMode = z.infer<typeof SignerPresenceModeSchema>
+
 export const InviteSessionGuestInputSchema = z.object({
 	appointmentId: z.string().uuid(),
 	recipientEmail: z.string().email(),
 	/** Prefills Assign Roles when this guest is added as a document signer. */
 	intendedRole: SessionGuestIntendedRoleSchema.optional().default("witness"),
+	/**
+	 * Hybrid only: join in person (IEN presence + ien-sign) vs online (LiveKit guest lobby).
+	 * Ignored for pure REN / pure IEN appointments (server applies session defaults).
+	 */
+	presenceMode: SignerPresenceModeSchema.optional(),
 	sendEmail: z.boolean().default(true),
 })
 
@@ -78,6 +87,7 @@ export const InviteSessionGuestOutputSchema = z.object({
 	guestInviteToken: z.string(),
 	expiresAt: z.string(),
 	joinMeetingUrl: z.string().url(),
+	presenceMode: SignerPresenceModeSchema.optional(),
 })
 
 export const IssueJoinTokenInputSchema = z.object({
@@ -380,6 +390,8 @@ export const MeetingSignerParticipantSchema = z.object({
 	role: z.enum(["enp", "client", "guest_signer"]),
 	/** From invite-time role (principal/witness); used to prefill Assign Roles. */
 	intendedSignerRole: SessionGuestIntendedRoleSchema.optional(),
+	/** From invite-time venue on hybrid acts. */
+	presenceMode: SignerPresenceModeSchema.optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({
@@ -396,6 +408,7 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	role: z.enum(["notary", "principal", "witness"]),
 	signedAt: z.string().nullable(),
 	status: z.enum(["signed", "current", "waiting"]),
+	presenceMode: SignerPresenceModeSchema.optional(),
 })
 
 export const InitiateMeetingSigningInputSchema = z
@@ -417,6 +430,7 @@ export const MeetingSignerAssignmentSchema = z.object({
 	userId: z.string(),
 	role: z.enum(["notary", "principal", "witness"]),
 	signingOrder: z.number().int().positive(),
+	presenceMode: SignerPresenceModeSchema.optional(),
 })
 
 export const SetMeetingDocumentSignersInputSchema = z.object({
@@ -427,6 +441,8 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 			z.object({
 				userId: z.string().min(1),
 				role: z.enum(["notary", "principal", "witness"]),
+				/** Hybrid: ENP chooses IEN (office) vs REN (video) for this signer. */
+				presenceMode: SignerPresenceModeSchema.optional(),
 			})
 		)
 		.min(1),

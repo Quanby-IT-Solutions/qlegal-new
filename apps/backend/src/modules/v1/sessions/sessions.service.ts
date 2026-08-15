@@ -39,6 +39,10 @@ import { env, publicAppUrl } from "@/config/env.config"
 import { isDevSessionLivenessBypass } from "@/modules/v1/sessions/lib/is-dev-session-liveness-bypass"
 
 import { AppointmentsService } from "../appointments/appointments.service"
+import {
+	defaultPresenceModeForSigner,
+	type SignerPresenceMode,
+} from "../appointments/lib/hybrid-presence-mode"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EventsService } from "../events/events.service"
@@ -228,13 +232,70 @@ export class SessionsService {
 			}
 		}
 
-		if (!input.guestInviteToken?.trim()) {
+		const invitedGuest = await this.resolveAuthenticatedGuestInvite(sessionRoom.id, ctx.userId)
+		const hasGuestToken = Boolean(input.guestInviteToken?.trim())
+
+		// Invited witnesses often reopen `/meeting` after login without `?guest=` (token already
+		// bound on the invite row / session_room_guests). Treat them as guest signers.
+		if (!hasGuestToken && invitedGuest) {
+			if (apt.sessionMode === "hybrid" && invitedGuest.presenceMode === "in_person") {
+				return {
+					kind: "identity_required",
+					detail:
+						"You were invited to join in person (office). Open your office signing link from the invite email — video meeting is for remote parties only.",
+				}
+			}
+			if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
+				const google = await this.hasGoogleAccount(ctx.userId)
+				if (!google) return { kind: "guest_requires_google" }
+				const hv = await this.hasSuccessfulHyperverge(ctx.userId)
+				if (!hv) {
+					return {
+						kind: "identity_required",
+						detail:
+							"Complete identity verification (government ID), session liveness, and location on the join screen before entering the meeting.",
+					}
+				}
+			}
+			const displayName = await this.loadDisplayName(ctx.userId)
+			const guestKycComplete = await this.hasSuccessfulHyperverge(ctx.userId)
+			const guestLivenessComplete = (
+				await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
+			).ok
+			return {
+				kind: "ok",
+				sessionRoomId: sessionRoom.id,
+				livekitRoomName: sessionRoom.livekitRoomName,
+				participantRole: "guest_signer",
+				displayName,
+				guestIntendedRole: invitedGuest.intendedRole ?? undefined,
+				guestKycComplete,
+				guestLivenessComplete,
+				...lobbyMeta,
+			}
+		}
+
+		if (!hasGuestToken) {
 			return { kind: "forbidden" }
 		}
 
-		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken.trim())
+		const guestOk = await this.verifyGuestInvite(sessionRoom, input.guestInviteToken!.trim())
 		if (guestOk === "invalid") return { kind: "guest_invite_invalid" }
 		if (guestOk === "expired") return { kind: "guest_invite_expired" }
+
+		if (apt.sessionMode === "hybrid") {
+			const tokenPresence = await this.presenceModeForGuestToken(
+				sessionRoom.id,
+				input.guestInviteToken!.trim()
+			)
+			if (tokenPresence === "in_person") {
+				return {
+					kind: "identity_required",
+					detail:
+						"You were invited to join in person (office). Open your office signing link from the invite email — video meeting is for remote parties only.",
+				}
+			}
+		}
 
 		if (!(env.NODE_ENV === "development" && env.SESSION_DEV_RELAX_IDENTITY === "true")) {
 			const google = await this.hasGoogleAccount(ctx.userId)
@@ -255,7 +316,8 @@ export class SessionsService {
 		const guestLivenessComplete = (
 			await this.assertAppointmentLivenessOk(ctx.userId, input.appointmentId)
 		).ok
-		const guestIntendedRole = sessionRoom.guestInviteIntendedRole ?? undefined
+		const guestIntendedRole =
+			invitedGuest?.intendedRole ?? sessionRoom.guestInviteIntendedRole ?? undefined
 
 		return {
 			kind: "ok",
@@ -283,9 +345,17 @@ export class SessionsService {
 				})
 			}
 			if (lobby.participantRole === "guest_signer") {
-				throw new ORPCError("FORBIDDEN", {
-					message: "Use the guest join-token endpoint for guest signers",
-				})
+				// Authenticated invitee joining without `?guest=` (common after login / bookmarks).
+				await db
+					.insert(sessionRoomGuests)
+					.values({
+						sessionRoomId: lobby.sessionRoomId,
+						userId: ctx!.userId,
+						createdAt: new Date(),
+					})
+					.onConflictDoNothing()
+				await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
+				return await this.mintJoinPayload(ctx!.userId, lobby)
 			}
 			await this.assertRecentAllowedLocation(ctx!.userId, appointmentId)
 			return await this.mintJoinPayload(ctx!.userId, lobby)
@@ -328,6 +398,35 @@ export class SessionsService {
 			.where(eq(sessionRooms.appointmentId, input.appointmentId))
 			.limit(1)
 		if (!room) throw new ORPCError("NOT_FOUND", { message: "Session room not found" })
+
+		const [apt] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, input.appointmentId))
+			.limit(1)
+		if (apt?.sessionMode === "hybrid") {
+			const hash = sha256Hex(input.guestInviteToken)
+			try {
+				const [invite] = await db
+					.select({ presenceMode: sessionRoomGuestInvites.presenceMode })
+					.from(sessionRoomGuestInvites)
+					.where(
+						and(
+							eq(sessionRoomGuestInvites.sessionRoomId, room.id),
+							eq(sessionRoomGuestInvites.inviteTokenHash, hash)
+						)
+					)
+					.limit(1)
+				if (invite?.presenceMode === "in_person") {
+					throw new ORPCError("BAD_REQUEST", {
+						message:
+							"This guest was invited to join in person. Open the in-person signing link from your invite instead of the video meeting.",
+					})
+				}
+			} catch (e) {
+				if (e instanceof ORPCError) throw e
+			}
+		}
 
 		await this.assertRecentAllowedLocation(ctx!.userId, input.appointmentId)
 
@@ -670,7 +769,12 @@ export class SessionsService {
 	async inviteSessionGuest(
 		ctx: QlegalSessionContext | null,
 		input: InviteSessionGuestInput
-	): Promise<{ guestInviteToken: string; expiresAt: string; joinMeetingUrl: string }> {
+	): Promise<{
+		guestInviteToken: string
+		expiresAt: string
+		joinMeetingUrl: string
+		presenceMode?: SignerPresenceMode
+	}> {
 		const [room] = await db
 			.select()
 			.from(sessionRooms)
@@ -683,14 +787,33 @@ export class SessionsService {
 			throw new ORPCError("NOT_FOUND", { message: "Appointment not found" })
 		}
 
+		const presenceMode = defaultPresenceModeForSigner({
+			sessionMode: apt.sessionMode,
+			signerRole: input.intendedRole === "principal" ? "principal" : "witness",
+			invitePresenceMode: input.presenceMode ?? null,
+		})
+
 		const { token, expiresAt } = await this.mintGuestInviteToken(room.id, input.intendedRole)
-		const joinMeetingUrl = this.buildGuestMeetingUrl(input.appointmentId, token)
+		const intendedRole: SessionGuestIntendedRole =
+			input.intendedRole === "principal" ? "principal" : "witness"
+		const joinMeetingUrl =
+			presenceMode === "in_person" && apt.sessionMode === "hybrid"
+				? this.buildGuestIenSignUrl(
+						input.appointmentId,
+						token,
+						intendedRole,
+						await this.resolvePrimaryMeetingDocumentId(input.appointmentId)
+					)
+				: this.buildGuestMeetingUrl(input.appointmentId, token)
 
 		await this.registerInvitedGuestForSignerList(
 			room.id,
 			ctx!.userId,
 			input.recipientEmail,
-			input.intendedRole
+			intendedRole,
+			presenceMode,
+			token,
+			expiresAt
 		)
 
 		if (input.sendEmail) {
@@ -709,6 +832,7 @@ export class SessionsService {
 			guestInviteToken: token,
 			expiresAt: expiresAt.toISOString(),
 			joinMeetingUrl,
+			presenceMode,
 		}
 	}
 
@@ -947,11 +1071,41 @@ export class SessionsService {
 		return `${base}/appointments/${appointmentId}/meeting?${q.toString()}`
 	}
 
+	/** Hybrid in-person co-signers join via IEN sign page (presence + DocOnChain), not LiveKit. */
+	private buildGuestIenSignUrl(
+		appointmentId: string,
+		guestInviteToken: string,
+		role: SessionGuestIntendedRole,
+		documentFileId?: string | null
+	): string {
+		const base = publicAppUrl().replace(/\/$/, "")
+		const q = new URLSearchParams({
+			guest: guestInviteToken,
+			role: role === "principal" ? "principal" : "witness",
+		})
+		if (documentFileId?.trim()) {
+			q.set("documentFileId", documentFileId.trim())
+		}
+		return `${base}/appointments/${appointmentId}/ien-sign?${q.toString()}`
+	}
+
+	private async resolvePrimaryMeetingDocumentId(appointmentId: string): Promise<string | null> {
+		const [row] = await db
+			.select({ fileObjectId: appointmentDocuments.fileObjectId })
+			.from(appointmentDocuments)
+			.where(eq(appointmentDocuments.appointmentId, appointmentId))
+			.limit(1)
+		return row?.fileObjectId ?? null
+	}
+
 	private async registerInvitedGuestForSignerList(
 		sessionRoomId: string,
 		invitedByUserId: string,
 		recipientEmail: string,
-		intendedRole?: SessionGuestIntendedRole
+		intendedRole?: SessionGuestIntendedRole,
+		presenceMode?: SignerPresenceMode | null,
+		inviteToken?: string,
+		inviteExpiresAt?: Date
 	): Promise<void> {
 		const emailNorm = recipientEmail.trim().toLowerCase()
 		const [inviteeUser] = await db
@@ -963,8 +1117,39 @@ export class SessionsService {
 		const inviteeUserId = inviteeUser?.id ?? null
 		const now = new Date()
 		const role = intendedRole === "principal" || intendedRole === "witness" ? intendedRole : null
+		const presence =
+			presenceMode === "in_person" || presenceMode === "remote" ? presenceMode : null
+		const inviteTokenHash = inviteToken ? sha256Hex(inviteToken) : null
 
 		try {
+			await db
+				.insert(sessionRoomGuestInvites)
+				.values({
+					sessionRoomId,
+					inviteeEmail: emailNorm,
+					inviteeUserId,
+					invitedByUserId,
+					intendedRole: role,
+					presenceMode: presence,
+					inviteTokenHash,
+					inviteExpiresAt: inviteExpiresAt ?? null,
+					updatedAt: now,
+				})
+				.onConflictDoUpdate({
+					target: [sessionRoomGuestInvites.sessionRoomId, sessionRoomGuestInvites.inviteeEmail],
+					set: {
+						...(inviteeUserId ? { inviteeUserId } : {}),
+						invitedByUserId,
+						...(role ? { intendedRole: role } : {}),
+						...(presence ? { presenceMode: presence } : {}),
+						...(inviteTokenHash
+							? { inviteTokenHash, inviteExpiresAt: inviteExpiresAt ?? null }
+							: {}),
+						updatedAt: now,
+					},
+				})
+		} catch {
+			// Fallback when presence/token columns are not migrated yet.
 			await db
 				.insert(sessionRoomGuestInvites)
 				.values({
@@ -984,33 +1169,123 @@ export class SessionsService {
 						updatedAt: now,
 					},
 				})
-		} catch {
-			// Fallback when `intended_role` column is not migrated yet.
-			await db
-				.insert(sessionRoomGuestInvites)
-				.values({
-					sessionRoomId,
-					inviteeEmail: emailNorm,
-					inviteeUserId,
-					invitedByUserId,
-					updatedAt: now,
-				})
-				.onConflictDoUpdate({
-					target: [sessionRoomGuestInvites.sessionRoomId, sessionRoomGuestInvites.inviteeEmail],
-					set: {
-						...(inviteeUserId ? { inviteeUserId } : {}),
-						invitedByUserId,
-						updatedAt: now,
-					},
-				})
 		}
 
-		if (inviteeUserId) {
+		if (inviteeUserId && presence !== "in_person") {
 			await db
 				.insert(sessionRoomGuests)
 				.values({ sessionRoomId, userId: inviteeUserId, createdAt: now })
 				.onConflictDoNothing()
 		}
+	}
+
+	private async resolveAuthenticatedGuestInvite(
+		sessionRoomId: string,
+		userId: string
+	): Promise<{
+		presenceMode: SignerPresenceMode | null
+		intendedRole: SessionGuestIntendedRole | null
+	} | null> {
+		const [byUser] = await db
+			.select({
+				presenceMode: sessionRoomGuestInvites.presenceMode,
+				intendedRole: sessionRoomGuestInvites.intendedRole,
+			})
+			.from(sessionRoomGuestInvites)
+			.where(
+				and(
+					eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+					eq(sessionRoomGuestInvites.inviteeUserId, userId)
+				)
+			)
+			.limit(1)
+		if (byUser) {
+			return {
+				presenceMode:
+					byUser.presenceMode === "in_person" || byUser.presenceMode === "remote"
+						? byUser.presenceMode
+						: null,
+				intendedRole:
+					byUser.intendedRole === "principal" || byUser.intendedRole === "witness"
+						? byUser.intendedRole
+						: null,
+			}
+		}
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const emailNorm = user?.email?.trim().toLowerCase()
+		if (emailNorm) {
+			const [byEmail] = await db
+				.select({
+					presenceMode: sessionRoomGuestInvites.presenceMode,
+					intendedRole: sessionRoomGuestInvites.intendedRole,
+				})
+				.from(sessionRoomGuestInvites)
+				.where(
+					and(
+						eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId),
+						eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+					)
+				)
+				.limit(1)
+			if (byEmail) {
+				return {
+					presenceMode:
+						byEmail.presenceMode === "in_person" || byEmail.presenceMode === "remote"
+							? byEmail.presenceMode
+							: null,
+					intendedRole:
+						byEmail.intendedRole === "principal" || byEmail.intendedRole === "witness"
+							? byEmail.intendedRole
+							: null,
+				}
+			}
+		}
+
+		const [guestRow] = await db
+			.select({ userId: sessionRoomGuests.userId })
+			.from(sessionRoomGuests)
+			.where(
+				and(eq(sessionRoomGuests.sessionRoomId, sessionRoomId), eq(sessionRoomGuests.userId, userId))
+			)
+			.limit(1)
+		if (guestRow) {
+			return { presenceMode: null, intendedRole: null }
+		}
+		return null
+	}
+
+	private async presenceModeForGuestToken(
+		sessionRoomId: string,
+		plaintext: string
+	): Promise<SignerPresenceMode | null> {
+		const hash = sha256Hex(plaintext)
+		try {
+			const rows = await db
+				.select({
+					inviteTokenHash: sessionRoomGuestInvites.inviteTokenHash,
+					presenceMode: sessionRoomGuestInvites.presenceMode,
+				})
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, sessionRoomId))
+			for (const row of rows) {
+				if (!row.inviteTokenHash) continue
+				const a = Buffer.from(row.inviteTokenHash, "hex")
+				const b = Buffer.from(hash, "hex")
+				if (a.length === b.length && timingSafeEqual(a, b)) {
+					return row.presenceMode === "in_person" || row.presenceMode === "remote"
+						? row.presenceMode
+						: null
+				}
+			}
+		} catch {
+			return null
+		}
+		return null
 	}
 
 	private async mintGuestInviteToken(
@@ -1083,10 +1358,32 @@ export class SessionsService {
 		plaintext: string
 	): Promise<"ok" | "invalid" | "expired"> {
 		const hash = sha256Hex(plaintext)
+		const now = Date.now()
+
+		// Prefer per-invite tokens so concurrent guests do not invalidate each other.
+		try {
+			const inviteRows = await db
+				.select({
+					inviteTokenHash: sessionRoomGuestInvites.inviteTokenHash,
+					inviteExpiresAt: sessionRoomGuestInvites.inviteExpiresAt,
+				})
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			for (const row of inviteRows) {
+				if (!row.inviteTokenHash || !row.inviteExpiresAt) continue
+				if (row.inviteExpiresAt.getTime() < now) continue
+				const a = Buffer.from(row.inviteTokenHash, "hex")
+				const b = Buffer.from(hash, "hex")
+				if (a.length === b.length && timingSafeEqual(a, b)) return "ok"
+			}
+		} catch {
+			// Column may be missing until migration — fall through to room-level token.
+		}
+
 		const stored = room.guestInviteTokenHash
 		const exp = room.guestInviteExpiresAt
 		if (!stored || !exp) return "invalid"
-		if (exp.getTime() < Date.now()) return "expired"
+		if (exp.getTime() < now) return "expired"
 		const a = Buffer.from(stored, "hex")
 		const b = Buffer.from(hash, "hex")
 		if (a.length !== b.length || !timingSafeEqual(a, b)) return "invalid"

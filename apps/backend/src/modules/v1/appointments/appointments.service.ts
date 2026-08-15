@@ -13,6 +13,7 @@ import {
 	like,
 	lte,
 	ne,
+	or,
 	notInArray,
 	or,
 	sql,
@@ -121,6 +122,7 @@ import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-mo
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { isSessionRoomGuestForAppointment } from "../sessions/lib/is-session-room-guest"
+import { isHybridOfficeInvitee } from "../sessions/lib/is-hybrid-office-invitee"
 import type { SessionsService } from "../sessions/sessions.service"
 import { TokensService } from "../tokens/tokens.service"
 import { CLIENT_NO_SHOW_CANCEL_REASON } from "../wallet/lib/client-no-show-fee"
@@ -853,9 +855,17 @@ export class AppointmentsService {
 					eq(meetingSignatureRequests.signerUserId, ctx.userId),
 					eq(meetingSignatureRequests.status, "pending"),
 					inArray(meetingSignatureRequests.signerRole, ["principal", "witness"]),
-					eq(appointments.kind, "quicksign"),
-					eq(appointments.sessionMode, "in_person"),
-					inArray(appointments.status, ["in_session", "confirmed"])
+					inArray(appointments.status, ["in_session", "confirmed"]),
+					or(
+						and(
+							eq(appointments.kind, "quicksign"),
+							eq(appointments.sessionMode, "in_person")
+						),
+						and(
+							eq(appointments.sessionMode, "hybrid"),
+							eq(meetingSignatureRequests.presenceMode, "in_person")
+						)
+					)
 				)
 			)
 			.orderBy(desc(appointments.scheduledAt))
@@ -5383,6 +5393,9 @@ export class AppointmentsService {
 	) {
 		if (ctx.userId === row.enpUserId || ctx.userId === row.clientUserId) return
 		if (await isSessionRoomGuestForAppointment(row.id, ctx.userId)) return
+		if (row.sessionMode === "hybrid" && (await isHybridOfficeInvitee(row.id, ctx.userId))) {
+			return
+		}
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this appointment" })
 	}
 

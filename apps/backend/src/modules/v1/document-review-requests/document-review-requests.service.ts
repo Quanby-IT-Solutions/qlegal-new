@@ -38,6 +38,7 @@ import { publicAppUrl } from "@/config/env.config"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
+import { usesMeetingQuotePath } from "../appointments/lib/hybrid-presence-mode"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -372,7 +373,7 @@ export class DocumentReviewRequestsService {
 					"Remote (REN) reviews require sending a quote first. Use send-quote after validating the document.",
 			})
 		}
-		if (row.sessionMode === "remote") {
+		if (usesMeetingQuotePath(row.sessionMode)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Remote session reviews use the quote flow. Send a quote instead of approving.",
 			})
@@ -554,7 +555,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			const current = refreshed ?? row
 			if (
-				current.sessionMode === "remote" &&
+				usesMeetingQuotePath(current.sessionMode) &&
 				current.approvedPath === "meeting" &&
 				current.approvedAppointmentId &&
 				!current.activeQuicksignProjectId &&
@@ -674,7 +675,7 @@ export class DocumentReviewRequestsService {
 				}
 			}
 
-			if (row.sessionMode === "remote") {
+			if (usesMeetingQuotePath(row.sessionMode)) {
 				const now = new Date()
 				await db
 					.update(appointments)
@@ -687,7 +688,7 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
-		if (row.sessionMode === "remote") {
+		if (usesMeetingQuotePath(row.sessionMode)) {
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
@@ -1213,7 +1214,7 @@ export class DocumentReviewRequestsService {
 				durationMinutes: input.durationMinutes,
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
-				sessionMode: "remote",
+				sessionMode: usesMeetingQuotePath(row.sessionMode) ? row.sessionMode : "remote",
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				confirmedAt: now,
 				canStart: true,
@@ -1718,7 +1719,7 @@ export class DocumentReviewRequestsService {
 				meetingFileObjectId: link.fileObjectId,
 				title: documentTitle,
 				notarizationType,
-				sessionMode: "remote",
+				sessionMode: usesMeetingQuotePath(row.sessionMode) ? row.sessionMode : "remote",
 				signingMode,
 				appointmentId: appointmentId ?? undefined,
 			})
@@ -2247,7 +2248,8 @@ export class DocumentReviewRequestsService {
 		appointmentId: string
 	): Promise<void> {
 		if ((row.appointmentPurpose ?? "notarization") !== "consultation") return
-		if (row.sessionMode !== "remote" && row.sessionMode !== "in_person") return
+		if (row.sessionMode !== "remote" && row.sessionMode !== "in_person" && row.sessionMode !== "hybrid")
+			return
 
 		const now = new Date()
 		await db

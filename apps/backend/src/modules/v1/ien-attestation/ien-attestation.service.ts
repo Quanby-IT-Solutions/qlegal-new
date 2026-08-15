@@ -21,12 +21,18 @@ import {
 	meetingSignatureRequests,
 	quicksignProjects,
 	quicksignSigners,
+	sessionRoomGuestInvites,
+	sessionRooms,
 	users,
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
+import {
+	allowsIenPresencePath,
+	defaultPresenceModeForSigner,
+} from "@/modules/v1/appointments/lib/hybrid-presence-mode"
 import { ensurePreSignedMeetingQuicksignRow } from "@/modules/v1/quicksign/lib/pre-signed-meeting-document"
 import type { MeetingSignersService } from "@/modules/v1/sessions/meeting-signers.service"
 import {
@@ -310,9 +316,17 @@ export class IenAttestationService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const apt = await this.loadAppointment(appointmentId)
-		if (!(apt.sessionMode === "in_person" && apt.kind === "quicksign")) {
+		const presenceMode = await this.loadSignerPresenceMode(appointmentId, ctx.userId)
+		if (
+			!allowsIenPresencePath({
+				sessionMode: apt.sessionMode,
+				kind: apt.kind,
+				presenceMode,
+			})
+		) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "IEN sign URLs apply only to in-person QuickSign sessions",
+				message:
+					"IEN sign URLs apply only to in-person QuickSign sessions or hybrid in-person parties",
 			})
 		}
 
@@ -718,6 +732,83 @@ export class IenAttestationService {
 			throw new ORPCError("NOT_FOUND", { message: `QuickSign project ${projectId} not found` })
 		}
 		return row
+	}
+
+	private async loadSignerPresenceMode(
+		appointmentId: string,
+		userId: string
+	): Promise<"in_person" | "remote" | null> {
+		const [row] = await db
+			.select({
+				presenceMode: meetingSignatureRequests.presenceMode,
+				signerRole: meetingSignatureRequests.signerRole,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		if (row?.presenceMode === "in_person" || row?.presenceMode === "remote") {
+			return row.presenceMode
+		}
+
+		const [invite] = await db
+			.select({ presenceMode: sessionRoomGuestInvites.presenceMode })
+			.from(sessionRoomGuestInvites)
+			.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuestInvites.sessionRoomId))
+			.where(
+				and(
+					eq(sessionRooms.appointmentId, appointmentId),
+					eq(sessionRoomGuestInvites.inviteeUserId, userId)
+				)
+			)
+			.limit(1)
+		if (invite?.presenceMode === "in_person" || invite?.presenceMode === "remote") {
+			return invite.presenceMode
+		}
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const emailNorm = user?.email?.trim().toLowerCase()
+		if (emailNorm) {
+			const [inviteByEmail] = await db
+				.select({ presenceMode: sessionRoomGuestInvites.presenceMode })
+				.from(sessionRoomGuestInvites)
+				.innerJoin(sessionRooms, eq(sessionRooms.id, sessionRoomGuestInvites.sessionRoomId))
+				.where(
+					and(
+						eq(sessionRooms.appointmentId, appointmentId),
+						eq(sessionRoomGuestInvites.inviteeEmail, emailNorm)
+					)
+				)
+				.limit(1)
+			if (
+				inviteByEmail?.presenceMode === "in_person" ||
+				inviteByEmail?.presenceMode === "remote"
+			) {
+				return inviteByEmail.presenceMode
+			}
+		}
+
+		const [apt] = await db
+			.select({
+				sessionMode: appointments.sessionMode,
+				enpUserId: appointments.enpUserId,
+				clientUserId: appointments.clientUserId,
+			})
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		if (!apt) return null
+		const role =
+			userId === apt.enpUserId ? "notary" : userId === apt.clientUserId ? "principal" : "witness"
+		return defaultPresenceModeForSigner({ sessionMode: apt.sessionMode, signerRole: role })
 	}
 
 	private async loadAppointment(appointmentId: string) {

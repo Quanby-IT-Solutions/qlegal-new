@@ -5,6 +5,8 @@ import { Copy01Icon, Mail01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import type { Appointment } from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -18,15 +20,18 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { useInviteSessionGuestMutation } from "@/features/appointments/api/session-guest.hooks"
 
 export type GuestInviteRole = "principal" | "witness"
+export type GuestInvitePresenceMode = "in_person" | "remote"
 
 export function InviteGuestForm({
 	appointmentId,
 	defaultRole = "witness",
 	lockRole = false,
 	compact = false,
+	sessionMode,
 	onInvited,
 }: {
 	appointmentId: string
@@ -34,12 +39,20 @@ export function InviteGuestForm({
 	/** When true, role is fixed (e.g. opened via "Invite Witness"). */
 	lockRole?: boolean
 	compact?: boolean
+	/** When known, avoids an extra appointment fetch for hybrid presence UI. */
+	sessionMode?: Appointment["sessionMode"] | null
 	onInvited?: (role: GuestInviteRole) => void
 }) {
 	const inviteMut = useInviteSessionGuestMutation()
+	const aptQ = useAppointmentQuery(sessionMode == null ? appointmentId : undefined)
+	const resolvedSessionMode =
+		sessionMode ?? (aptQ.data as Appointment | undefined)?.sessionMode ?? null
+	const isHybrid = resolvedSessionMode === "hybrid"
+
 	const [recipientEmail, setRecipientEmail] = React.useState("")
 	const [lastJoinUrl, setLastJoinUrl] = React.useState<string | null>(null)
 	const [intendedRole, setIntendedRole] = React.useState<GuestInviteRole>(defaultRole)
+	const [presenceMode, setPresenceMode] = React.useState<GuestInvitePresenceMode>("remote")
 
 	React.useEffect(() => {
 		setIntendedRole(defaultRole)
@@ -56,13 +69,22 @@ export function InviteGuestForm({
 				appointmentId,
 				recipientEmail: email,
 				intendedRole,
+				...(isHybrid ? { presenceMode } : {}),
 				sendEmail,
-			})) as { joinMeetingUrl: string }
+			})) as { joinMeetingUrl: string; presenceMode?: GuestInvitePresenceMode }
 			setLastJoinUrl(result.joinMeetingUrl)
 			onInvited?.(intendedRole)
+			const venue =
+				result.presenceMode === "in_person"
+					? "in person"
+					: result.presenceMode === "remote"
+						? "online"
+						: null
 			if (sendEmail) {
 				toast.success(
-					`Invite email sent to ${email} as ${intendedRole === "principal" ? "Principal" : "Witness"}`
+					`Invite email sent to ${email} as ${intendedRole === "principal" ? "Principal" : "Witness"}${
+						venue ? ` (${venue})` : ""
+					}`
 				)
 			} else {
 				await navigator.clipboard.writeText(result.joinMeetingUrl)
@@ -97,6 +119,9 @@ export function InviteGuestForm({
 					Invite witnesses and principals first. Their role is saved with the invite so you do not
 					need to reassign it later in Assign Roles. They must join (or already have an account)
 					before they appear in Select Signers.
+					{isHybrid
+						? " On hybrid acts, choose whether each guest joins in person or online."
+						: null}
 				</p>
 			) : null}
 
@@ -134,6 +159,24 @@ export function InviteGuestForm({
 					</select>
 				)}
 			</div>
+
+			{isHybrid ? (
+				<div className="space-y-2">
+					<Label htmlFor="invite-guest-presence">Join mode</Label>
+					<select
+						id="invite-guest-presence"
+						className="border-input bg-background ring-offset-background h-10 w-full rounded-md border px-3 py-2 text-sm"
+						value={presenceMode}
+						onChange={e =>
+							setPresenceMode(e.target.value === "in_person" ? "in_person" : "remote")
+						}
+						disabled={busy}
+					>
+						<option value="remote">Join online (video)</option>
+						<option value="in_person">Join in person (office)</option>
+					</select>
+				</div>
+			) : null}
 
 			{lastJoinUrl ? (
 				<div className="space-y-2">
@@ -180,6 +223,7 @@ export function InviteGuestDialog({
 	defaultRole = "witness",
 	lockRole = false,
 	title = "Invite Witness or Principal",
+	sessionMode,
 }: {
 	appointmentId: string
 	open: boolean
@@ -187,6 +231,7 @@ export function InviteGuestDialog({
 	defaultRole?: GuestInviteRole
 	lockRole?: boolean
 	title?: string
+	sessionMode?: Appointment["sessionMode"] | null
 }) {
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
@@ -195,8 +240,11 @@ export function InviteGuestDialog({
 					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>
 						Invite a <span className="font-medium">Witness</span> or{" "}
-						<span className="font-medium">Principal</span> into this live session. Their role is
-						saved with the invite and prefilled when you add them as signers on the document.
+						<span className="font-medium">Principal</span> into this session. Their role is saved
+						with the invite and prefilled when you add them as signers on the document.
+						{sessionMode === "hybrid"
+							? " Choose whether they join in person or online."
+							: null}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -207,6 +255,7 @@ export function InviteGuestDialog({
 							appointmentId={appointmentId}
 							defaultRole={defaultRole}
 							lockRole={lockRole}
+							sessionMode={sessionMode}
 						/>
 					) : null}
 				</div>

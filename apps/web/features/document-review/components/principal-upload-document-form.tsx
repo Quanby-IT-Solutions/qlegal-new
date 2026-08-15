@@ -259,7 +259,13 @@ export function PrincipalUploadDocumentForm({
 								selected={sessionMode === option.value}
 								title={option.label}
 								description={option.description}
-								icon={option.value === "remote" ? Video01Icon : Building02Icon}
+								icon={
+									option.value === "remote"
+										? Video01Icon
+										: option.value === "hybrid"
+											? SignatureIcon
+											: Building02Icon
+								}
 								onClick={() => setSessionMode(option.value)}
 							/>
 						))}

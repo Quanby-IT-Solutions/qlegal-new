@@ -41,8 +41,9 @@ export function PrincipalIenSigningContent() {
 		<div className="w-full space-y-6">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 				<p className="text-muted-foreground max-w-3xl text-sm leading-relaxed">
-					Resume in-person QuickSign sessions when it is your turn to sign. You can leave and return
-					later — your progress is saved on the server.
+					Resume in-person QuickSign and hybrid office (IEN) signing when it is your turn. Remote
+					(REN) parties on hybrid acts join the video meeting instead. You can leave and return later
+					— your progress is saved on the server.
 				</p>
 				{layoutReady ? (
 					<div className="hidden sm:block">

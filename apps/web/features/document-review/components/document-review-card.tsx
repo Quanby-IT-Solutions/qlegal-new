@@ -519,10 +519,14 @@ export function DocumentReviewCard({
 							{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
 						</p>
 						<p className="text-muted-foreground mt-0.5">
-							{r.sessionMode === "remote"
+							{r.sessionMode === "remote" || r.sessionMode === "hybrid"
 								? isEnp
-									? "The encrypted meeting is created as soon as the client pays."
-									: "Pay to start your encrypted meeting immediately — no scheduling step."
+									? r.sessionMode === "hybrid"
+										? "After payment, the hybrid session is ready — office parties use in-person signing; remote guests join video."
+										: "The encrypted meeting is created as soon as the client pays."
+									: r.sessionMode === "hybrid"
+										? "Pay to start your hybrid session — you can complete at the office while other participants join online."
+										: "Pay to start your encrypted meeting immediately — no scheduling step."
 								: isEnp
 									? "The visit is confirmed as soon as the client pays."
 									: "Pay to confirm your visit immediately — no scheduling step."}
@@ -539,7 +543,13 @@ export function DocumentReviewCard({
 					r.approvedAppointmentId && (
 						<ReviewCallout className="border-primary/20 bg-primary/5">
 							<p className="font-medium">
-								{isEnp ? "REN meeting ready" : "Your REN meeting is ready"}
+								{isEnp
+									? r.sessionMode === "hybrid"
+										? "Hybrid session ready"
+										: "REN meeting ready"
+									: r.sessionMode === "hybrid"
+										? "Your hybrid session is ready"
+										: "Your REN meeting is ready"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{r.quoteScheduledAt

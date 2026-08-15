@@ -36,7 +36,7 @@ export async function tryFinalizeDocumentReviewAfterQuotePayment(
 		.where(eq(appointments.id, appointmentId))
 		.limit(1)
 	if (!apt || apt.status !== "confirmed") return false
-	if (review.sessionMode !== "remote") return false
+	if (review.sessionMode !== "remote" && review.sessionMode !== "hybrid") return false
 
 	const now = new Date()
 	const scheduledAt = review.quoteScheduledAt ?? now

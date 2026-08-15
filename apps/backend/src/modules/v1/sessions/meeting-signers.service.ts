@@ -38,6 +38,10 @@ import {
 	resolveDoconchainDocumentPassword,
 } from "@/services/doconchain/doconchain-project-provision.service"
 import {
+	defaultPresenceModeForSigner,
+	type SignerPresenceMode,
+} from "@/modules/v1/appointments/lib/hybrid-presence-mode"
+import {
 	DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR,
 	doconchainProjectPlotLinkNeedsRecreate,
 	finalizeDoconchainPlotLinkForClient,
@@ -60,6 +64,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { docusignEmbeddedReturnUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
+import { assertMeetingParticipantAccess } from "@/modules/v1/appointments/lib/meeting-participation"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -176,6 +181,8 @@ export class MeetingSignersService {
 
 		const inviteRoleByUserId = new Map<string, "principal" | "witness">()
 		const inviteRoleByEmail = new Map<string, "principal" | "witness">()
+		const invitePresenceByUserId = new Map<string, SignerPresenceMode>()
+		const invitePresenceByEmail = new Map<string, SignerPresenceMode>()
 		if (room?.id) {
 			try {
 				const inviteRows = await db
@@ -183,6 +190,7 @@ export class MeetingSignersService {
 						inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
 						inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
 						intendedRole: sessionRoomGuestInvites.intendedRole,
+						presenceMode: sessionRoomGuestInvites.presenceMode,
 					})
 					.from(sessionRoomGuestInvites)
 					.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
@@ -191,12 +199,21 @@ export class MeetingSignersService {
 						row.intendedRole === "principal" || row.intendedRole === "witness"
 							? row.intendedRole
 							: null
-					if (!role) continue
-					inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
-					if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
+					if (role) {
+						inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
+						if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
+					}
+					const presence =
+						row.presenceMode === "in_person" || row.presenceMode === "remote"
+							? row.presenceMode
+							: null
+					if (presence) {
+						invitePresenceByEmail.set(row.inviteeEmail.trim().toLowerCase(), presence)
+						if (row.inviteeUserId) invitePresenceByUserId.set(row.inviteeUserId, presence)
+					}
 				}
 			} catch {
-				// `intended_role` may be missing until migration/db:push — participants still load.
+				// `intended_role` / `presence_mode` may be missing until migration — participants still load.
 			}
 		}
 
@@ -215,12 +232,25 @@ export class MeetingSignersService {
 				inviteRoleByUserId.get(userId) ??
 				inviteRoleByEmail.get(email.trim().toLowerCase()) ??
 				(role === "client" ? ("principal" as const) : undefined)
+			const presenceMode =
+				invitePresenceByUserId.get(userId) ??
+				invitePresenceByEmail.get(email.trim().toLowerCase()) ??
+				(role === "enp" || role === "client"
+					? defaultPresenceModeForSigner({
+							sessionMode: apt.sessionMode,
+							signerRole: role === "enp" ? "notary" : "principal",
+						})
+					: defaultPresenceModeForSigner({
+							sessionMode: apt.sessionMode,
+							signerRole: intendedSignerRole === "principal" ? "principal" : "witness",
+						}))
 			out.push({
 				userId,
 				displayName: names.get(userId) ?? "Participant",
 				email,
 				role,
 				...(intendedSignerRole ? { intendedSignerRole } : {}),
+				presenceMode,
 			})
 		}
 		return out
@@ -241,6 +271,7 @@ export class MeetingSignersService {
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
 				signingOrder: meetingSignatureRequests.signingOrder,
+				presenceMode: meetingSignatureRequests.presenceMode,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -256,6 +287,12 @@ export class MeetingSignersService {
 				userId: r.signerUserId,
 				role: r.signerRole as MeetingSignerRole,
 				signingOrder: r.signingOrder,
+				presenceMode: (r.presenceMode === "in_person" || r.presenceMode === "remote"
+					? r.presenceMode
+					: defaultPresenceModeForSigner({
+							sessionMode: apt.sessionMode,
+							signerRole: r.signerRole as MeetingSignerRole,
+						})) as SignerPresenceMode,
 			})),
 		}
 	}
@@ -264,7 +301,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
-		signers: { userId: string; role: MeetingSignerRole }[],
+		signers: { userId: string; role: MeetingSignerRole; presenceMode?: SignerPresenceMode }[],
 		options?: { preservePlottedProject?: boolean }
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -357,17 +394,33 @@ export class MeetingSignersService {
 			)
 
 		let order = 1
+		const invitePresenceByUserId = await this.loadInvitePresenceByUserId(apt.id)
+		const explicitPresenceByUserId = new Map<string, SignerPresenceMode>()
+		for (const s of signers) {
+			if (s.presenceMode === "in_person" || s.presenceMode === "remote") {
+				explicitPresenceByUserId.set(s.userId, s.presenceMode)
+			}
+		}
 		for (const s of orderedSigners) {
 			const role: MeetingSignerRole =
 				s.userId === apt.enpUserId ? "notary" : s.role === "witness" ? "witness" : "principal"
 			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
 			const preSignedPartyAlreadySigned =
 				isPreSigned && (role === "principal" || role === "witness") && s.userId !== apt.enpUserId
+			const presenceMode = defaultPresenceModeForSigner({
+				sessionMode: apt.sessionMode,
+				signerRole: role,
+				invitePresenceMode:
+					explicitPresenceByUserId.get(s.userId) ??
+					invitePresenceByUserId.get(s.userId) ??
+					null,
+			})
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
 				signerUserId: s.userId,
 				signerRole: role,
+				presenceMode,
 				signingOrder: order,
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
@@ -524,6 +577,7 @@ export class MeetingSignersService {
 					signingOrder: meetingSignatureRequests.signingOrder,
 					status: meetingSignatureRequests.status,
 					signedAt: meetingSignatureRequests.signedAt,
+					presenceMode: meetingSignatureRequests.presenceMode,
 				})
 				.from(meetingSignatureRequests)
 				.where(
@@ -607,6 +661,12 @@ export class MeetingSignersService {
 				role: r.signerRole as MeetingSignerRole,
 				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
 				status,
+				presenceMode: (r.presenceMode === "in_person" || r.presenceMode === "remote"
+					? r.presenceMode
+					: defaultPresenceModeForSigner({
+							sessionMode: apt.sessionMode,
+							signerRole: r.signerRole as MeetingSignerRole,
+						})) as SignerPresenceMode,
 			}
 		})
 
@@ -2329,6 +2389,38 @@ export class MeetingSignersService {
 		})
 	}
 
+	private async loadInvitePresenceByUserId(
+		appointmentId: string
+	): Promise<Map<string, SignerPresenceMode>> {
+		const out = new Map<string, SignerPresenceMode>()
+		const [room] = await db
+			.select({ id: sessionRooms.id })
+			.from(sessionRooms)
+			.where(eq(sessionRooms.appointmentId, appointmentId))
+			.limit(1)
+		if (!room?.id) return out
+		try {
+			const inviteRows = await db
+				.select({
+					inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
+					presenceMode: sessionRoomGuestInvites.presenceMode,
+				})
+				.from(sessionRoomGuestInvites)
+				.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
+			for (const row of inviteRows) {
+				if (
+					row.inviteeUserId &&
+					(row.presenceMode === "in_person" || row.presenceMode === "remote")
+				) {
+					out.set(row.inviteeUserId, row.presenceMode)
+				}
+			}
+		} catch {
+			// Column may be missing until migration.
+		}
+		return out
+	}
+
 	private async loadAppointmentForMeeting(ctx: QlegalSessionContext | null, meetingId: string) {
 		this.assertAuthenticated(ctx)
 		const [row] = await db
@@ -2344,29 +2436,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext,
 		apt: typeof appointments.$inferSelect
 	) {
-		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
-
-		const [room] = await db
-			.select({ id: sessionRooms.id })
-			.from(sessionRooms)
-			.where(eq(sessionRooms.appointmentId, apt.id))
-			.limit(1)
-
-		if (!room?.id) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
-
-		const [guest] = await db
-			.select({ userId: sessionRoomGuests.userId })
-			.from(sessionRoomGuests)
-			.where(
-				and(eq(sessionRoomGuests.sessionRoomId, room.id), eq(sessionRoomGuests.userId, ctx.userId))
-			)
-			.limit(1)
-
-		if (!guest) {
-			throw new ORPCError("FORBIDDEN", { message: "You cannot access this meeting" })
-		}
+		await assertMeetingParticipantAccess(ctx, apt)
 	}
 
 	/**
@@ -2415,6 +2485,12 @@ export class MeetingSignersService {
 
 		const now = new Date()
 		const rows: (typeof meetingSignatureRequests.$inferInsert)[] = []
+		const [aptRow] = await db
+			.select({ sessionMode: appointments.sessionMode })
+			.from(appointments)
+			.where(eq(appointments.id, appointmentId))
+			.limit(1)
+		const sessionMode = aptRow?.sessionMode ?? "remote"
 
 		if (isPreSignedEnpDoconchain && clientUserId) {
 			rows.push({
@@ -2422,6 +2498,10 @@ export class MeetingSignersService {
 				documentFileObjectId: documentId,
 				signerUserId: clientUserId,
 				signerRole: "principal",
+				presenceMode: defaultPresenceModeForSigner({
+					sessionMode,
+					signerRole: "principal",
+				}),
 				signingOrder: 1,
 				status: "signed",
 				signedAt: now,
@@ -2438,6 +2518,10 @@ export class MeetingSignersService {
 				documentFileObjectId: documentId,
 				signerUserId: clientUserId,
 				signerRole: "principal",
+				presenceMode: defaultPresenceModeForSigner({
+					sessionMode,
+					signerRole: "principal",
+				}),
 				signingOrder: 1,
 				status: "pending",
 				createdAt: now,
@@ -2450,6 +2534,10 @@ export class MeetingSignersService {
 			documentFileObjectId: documentId,
 			signerUserId: enpUserId,
 			signerRole: "notary",
+			presenceMode: defaultPresenceModeForSigner({
+				sessionMode,
+				signerRole: "notary",
+			}),
 			signingOrder: rows.length + 1,
 			status: "pending",
 			createdAt: now,

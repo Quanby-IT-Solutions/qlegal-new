@@ -23,7 +23,7 @@ export const APPOINTMENT_PURPOSE_OPTIONS = [
 
 export type WizardAppointmentPurpose = (typeof APPOINTMENT_PURPOSE_OPTIONS)[number]["value"]
 
-/** Principal-facing REN / IEN choice for document review uploads. */
+/** Principal-facing REN / IEN / Hybrid choice for document review uploads. */
 export const REVIEW_SESSION_MODES = [
 	{
 		value: "remote" as const,
@@ -36,6 +36,12 @@ export const REVIEW_SESSION_MODES = [
 		label: "In-person (IEN)",
 		description:
 			"A notary validates your document and approves it for in-person electronic notarization. Signing continues in QuickSign at the notary's office.",
+	},
+	{
+		value: "hybrid" as const,
+		label: "Hybrid",
+		description:
+			"Notary and principal can complete at the office; other participants who cannot attend in person join online for video signing.",
 	},
 ] satisfies { value: WizardSessionMode; label: string; description: string }[]
 

@@ -22,7 +22,7 @@ import {
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
 import { AssignedSignerList } from "./assigned-signer-list"
-import type { SignerParticipant, SignerRole } from "./meeting-signer-types"
+import type { SignerParticipant, SignerPresenceMode, SignerRole } from "./meeting-signer-types"
 import { SignerManagementModal } from "./signer-management-modal"
 
 function assignmentRolesFromApi(
@@ -32,6 +32,18 @@ function assignmentRolesFromApi(
 	for (const a of assignments) {
 		if (a.role === "witness") out[a.userId] = "witness"
 		else if (a.role === "principal") out[a.userId] = "principal"
+	}
+	return out
+}
+
+function assignmentPresenceFromApi(
+	assignments: { userId: string; presenceMode?: string }[]
+): Record<string, SignerPresenceMode> {
+	const out: Record<string, SignerPresenceMode> = {}
+	for (const a of assignments) {
+		if (a.presenceMode === "in_person" || a.presenceMode === "remote") {
+			out[a.userId] = a.presenceMode
+		}
 	}
 	return out
 }
@@ -55,6 +67,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPlottingThisDocument = false,
 	isPlottingPending = false,
 	isInPersonQuickSign = false,
+	isHybridSession = false,
 	isPreSigned = false,
 	presignedEnpDoconchain = false,
 }: {
@@ -75,8 +88,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 	onPlotClick?: (documentId: string) => void
 	isPlottingThisDocument?: boolean
 	isPlottingPending?: boolean
-	/** In-person (IEN) QuickSign: route signing through the acknowledge-before-sign page. */
+	/** In-person (IEN) QuickSign or hybrid office party: route signing through ien-sign. */
 	isInPersonQuickSign?: boolean
+	/** Hybrid appointment: prefer ien-sign when this user's MSR presenceMode is in_person. */
+	isHybridSession?: boolean
 	/** Pre-signed upload without DocOnChain: confirm signers only; skip live plot/sign. */
 	isPreSigned?: boolean
 	/** Pre-signed with DocOnChain project: ENP plots and signs the notarial seal. */
@@ -103,6 +118,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const signerRoles = React.useMemo(
 		() => assignmentRolesFromApi(assignments?.signers ?? []),
+		[assignments]
+	)
+
+	const signerPresenceModes = React.useMemo(
+		() => assignmentPresenceFromApi(assignments?.signers ?? []),
 		[assignments]
 	)
 
@@ -169,18 +189,29 @@ export const DocumentActions = React.memo(function DocumentActions({
 		Boolean(onPlotClick)
 
 	const handleSignersChange = React.useCallback(
-		async (userIds: string[], roles: Record<string, SignerRole>) => {
+		async (
+			userIds: string[],
+			roles: Record<string, SignerRole>,
+			presenceModes?: Record<string, SignerPresenceMode>
+		) => {
 			const orderedIds = enpUserId
 				? [...userIds.filter(id => id !== enpUserId), enpUserId]
 				: userIds
 			const uniqueOrdered = [...new Set(orderedIds)]
 			const signers = uniqueOrdered.map(userId => {
 				if (userId === enpUserId) {
-					return { userId, role: "notary" as const }
+					return {
+						userId,
+						role: "notary" as const,
+						...(presenceModes?.[userId]
+							? { presenceMode: presenceModes[userId] }
+							: {}),
+					}
 				}
 				return {
 					userId,
 					role: (roles[userId] === "witness" ? "witness" : "principal") as "principal" | "witness",
+					...(presenceModes?.[userId] ? { presenceMode: presenceModes[userId] } : {}),
 				}
 			})
 			try {
@@ -343,6 +374,19 @@ export const DocumentActions = React.memo(function DocumentActions({
 							)
 							return
 						}
+						if (isHybridSession && currentUserId) {
+							const assignment = (
+								assignmentsQ.data as
+									| { signers?: { userId: string; presenceMode?: string }[] }
+									| undefined
+							)?.signers?.find(s => s.userId === currentUserId)
+							if (assignment?.presenceMode === "in_person") {
+								router.push(
+									`/appointments/${meetingId}/ien-sign?documentFileId=${encodeURIComponent(documentId)}&role=${role}` as Route
+								)
+								return
+							}
+						}
 						if (!currentUserEmail) return
 						onSignClick(currentUserEmail, documentId, role)
 					}}
@@ -366,9 +410,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 					participants={participants}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}
+					signerPresenceModes={signerPresenceModes}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={isEnp}
+					isHybridSession={isHybridSession}
 					onSignersChange={handleSignersChange}
 				/>
 			) : null}

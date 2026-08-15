@@ -27,13 +27,16 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
-import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
+import { useAppointmentQuery, usePendingPrincipalIenQuicksignQuery } from "@/features/appointments/api/appointments.hooks"
 import {
 	useListAppointmentIenAttestationsQuery,
 	useRecordAppointmentIenAttestationMutation,
 	useResolveIenSignUrlMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { useListMeetingDocumentSignersQuery } from "@/features/appointments/api/meeting.hooks"
+import {
+	useAppointmentAttachmentsQuery,
+	useListMeetingDocumentSignersQuery,
+} from "@/features/appointments/api/meeting.hooks"
 import { usePresenceStatusQuery } from "@/features/appointments/api/session-presence.hooks"
 import {
 	clearEnpSignPending,
@@ -46,6 +49,10 @@ import {
 	IEN_ATTESTATION_ROLE_LABELS,
 	IEN_ATTESTATION_TEXTS,
 } from "@/features/appointments/lib/ien-attestation-texts"
+import {
+	GUEST_SESSION_QUERY_PARAM,
+	readGuestInviteTokenFromSearchParams,
+} from "@/features/appointments/lib/guest-session-url"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 function parseRole(value: string | null): IenAttestationRole {
@@ -106,11 +113,57 @@ function writeIenAttestAck(storageKey: string, acknowledged: boolean) {
 export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) {
 	const router = useRouter()
 	const searchParams = useSearchParams()
-	const documentFileId = searchParams.get("documentFileId")?.trim() ?? ""
+	const documentFileIdFromUrl = searchParams.get("documentFileId")?.trim() ?? ""
 	const role = parseRole(searchParams.get("role"))
+	const guestInviteToken = readGuestInviteTokenFromSearchParams(searchParams)
 
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
+
+	const pendingIenQ = usePendingPrincipalIenQuicksignQuery({
+		enabled: Boolean(userId && !documentFileIdFromUrl),
+	})
+	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId, {
+		enabled: Boolean(userId && !documentFileIdFromUrl),
+	})
+
+	const resolvedDocumentFileId = React.useMemo(() => {
+		if (documentFileIdFromUrl) return documentFileIdFromUrl
+		const pending = pendingIenQ.data?.items?.find(item => item.appointmentId === appointmentId)
+		if (pending?.documentFileId) return pending.documentFileId
+		const attachments = attachmentsQ.data as { fileObjectId?: string }[] | undefined
+		const first = attachments?.find(a => Boolean(a.fileObjectId?.trim()))
+		return first?.fileObjectId?.trim() ?? ""
+	}, [
+		appointmentId,
+		attachmentsQ.data,
+		documentFileIdFromUrl,
+		pendingIenQ.data?.items,
+	])
+
+	const documentFileId = resolvedDocumentFileId
+	const resolvingDocument =
+		Boolean(userId) &&
+		!documentFileIdFromUrl &&
+		(pendingIenQ.isPending || attachmentsQ.isPending)
+
+	React.useEffect(() => {
+		if (!documentFileId || documentFileIdFromUrl) return
+		const params = new URLSearchParams()
+		params.set("documentFileId", documentFileId)
+		params.set("role", role)
+		if (guestInviteToken) params.set(GUEST_SESSION_QUERY_PARAM, guestInviteToken)
+		router.replace(
+			`/appointments/${appointmentId}/ien-sign?${params.toString()}` as Route
+		)
+	}, [
+		appointmentId,
+		documentFileId,
+		documentFileIdFromUrl,
+		guestInviteToken,
+		role,
+		router,
+	])
 
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: Boolean(userId && documentFileId),
@@ -141,7 +194,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const resolveSignUrl = useResolveIenSignUrlMutation()
 	const meetingSignersQ = useListMeetingDocumentSignersQuery(
 		role === "principal" ? undefined : appointmentId,
-		role === "principal" ? undefined : documentFileId,
+		role === "principal" ? undefined : documentFileId || undefined,
 		{ pollWhileSigning: role !== "principal" }
 	)
 
@@ -196,11 +249,50 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		return principal?.status === "signed"
 	}, [meetingSignersQ.data])
 
-	// In-person QuickSign: all signers (principal, witness, ENP) verify liveness + location at signing time.
-	const isInPersonQuickSign = apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
+	const hasPrincipalAssigned = React.useMemo(() => {
+		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
+		return Boolean(signers?.some(s => s.role === "principal"))
+	}, [meetingSignersQ.data])
+
+	const isInPersonQuickSign =
+		apt?.sessionMode === "in_person" && apt?.kind === "quicksign"
+	const myPresenceMode = React.useMemo(() => {
+		if (!userId) return null
+		const fromRoster = (
+			meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined
+		)?.signers?.find(s => s.userId === userId)?.presenceMode
+		if (fromRoster === "in_person" || fromRoster === "remote") return fromRoster
+		return null
+	}, [meetingSignersQ.data, userId])
+	/**
+	 * `/ien-sign` is the office presence path. Show the IEN gate unless the roster
+	 * explicitly marks this party as hybrid remote (they should use the video meeting).
+	 * Do not wait on appointment.get — office invitees were previously forbidden from
+	 * loading the appointment, which incorrectly fell through to ack-only UI.
+	 */
+	const isHybridRemoteParty = apt?.sessionMode === "hybrid" && myPresenceMode === "remote"
+	const isHybridInPersonParty =
+		apt?.sessionMode === "hybrid" && myPresenceMode !== "remote"
+	const usesIenPresenceGate = Boolean(
+		!isHybridRemoteParty &&
+			(isInPersonQuickSign ||
+				isHybridInPersonParty ||
+				Boolean(guestInviteToken) ||
+				// Appointment still loading / forbidden before access fix: still office path
+				!apt ||
+				aptQ.isError)
+	)
+	const witnessBlockedOnPrincipal =
+		role === "witness" && usesIenPresenceGate && !meetingSignersQ.isLoading && !principalHasSigned
+	const aptLoading = aptQ.isPending && !apt
+	const rosterLoadingForHybridVenue =
+		apt?.sessionMode === "hybrid" &&
+		!guestInviteToken &&
+		meetingSignersQ.isLoading &&
+		myPresenceMode == null
 
 	const presenceStatusQ = usePresenceStatusQuery(appointmentId, {
-		enabled: Boolean(userId && isInPersonQuickSign),
+		enabled: Boolean(userId && usesIenPresenceGate),
 	})
 	const presenceStatus = presenceStatusQ.data as PresenceStatusResult | undefined
 	const presenceGateAlreadyOpen = presenceStatus?.gateOpen === true
@@ -214,9 +306,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		const params = new URLSearchParams()
 		if (documentFileId) params.set("documentFileId", documentFileId)
 		params.set("role", role)
+		if (guestInviteToken) params.set(GUEST_SESSION_QUERY_PARAM, guestInviteToken)
 		const qs = params.toString()
 		return `/appointments/${appointmentId}/ien-sign${qs ? `?${qs}` : ""}`
-	}, [appointmentId, documentFileId, role])
+	}, [appointmentId, documentFileId, guestInviteToken, role])
 
 	React.useEffect(() => {
 		if (sessionPending || session?.user?.id) return
@@ -233,7 +326,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 
 	// ENP re-confirms the notarial statement on the presence gate; principal/witness can reuse a prior row.
 	const enpMustConfirmOnSignPage = role === "enp"
-	const attestationSatisfied = isInPersonQuickSign
+	const attestationSatisfied = usesIenPresenceGate
 		? // Doc 2+ (presence already open): no second ack screen — auto-record below.
 			// First visit: checkbox on the presence gate unlocks liveness + location.
 			enpPresenceSatisfied
@@ -321,8 +414,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const handlePresenceGateOpen = React.useCallback(() => {
 		if (redirectAttemptedRef.current || presenceGateCompletedRef.current) return
 		presenceGateCompletedRef.current = true
+		// Witness may finish presence before the principal; hold DocOnChain until their turn.
+		if (role === "witness" && !principalHasSigned) {
+			setWaitingForPrincipal(true)
+			return
+		}
 		void redirectToSign()
-	}, [redirectToSign])
+	}, [principalHasSigned, redirectToSign, role])
 
 	const ensureAttestationRecorded = React.useCallback(async (): Promise<boolean> => {
 		if (userAttested && !enpMustConfirmOnSignPage) return true
@@ -389,7 +487,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		if (!userId || !documentFileId || !apt) return
 		if (error) return
 		if (attestationsQ.isPending) return
-		if (!isInPersonQuickSign) {
+		if (!usesIenPresenceGate) {
 			if (!attestationSatisfied) return
 			// Must persist attestation before resolveSignUrl; otherwise the backend
 			// returns attestationRequired and the Continue-to-sign card reappears.
@@ -398,8 +496,9 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		}
 		if (role === "witness") {
 			if (meetingSignersQ.isLoading) return
+			setWaitingForPrincipal(!principalHasSigned)
 			if (!principalHasSigned) {
-				setWaitingForPrincipal(true)
+				// Stay on presence / waiting UI — do not open DocOnChain yet.
 				return
 			}
 		}
@@ -418,6 +517,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		error,
 		enpPresenceSatisfied,
 		isInPersonQuickSign,
+		usesIenPresenceGate,
 		meetingSignersQ.isLoading,
 		principalHasSigned,
 		recordThenRedirect,
@@ -425,25 +525,67 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		userId,
 	])
 
-	if (!documentFileId) {
-		return (
-			<Card className="mx-auto max-w-lg">
-				<CardHeader>
-					<CardTitle className="text-base">Invalid signing link</CardTitle>
-					<CardDescription>
-						This link is incomplete. Open the signing link from your invite email again.
-					</CardDescription>
-				</CardHeader>
-			</Card>
-		)
-	}
-
 	if (sessionPending || !session?.user?.id) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
 				Redirecting to sign in…
 			</div>
+		)
+	}
+
+	if (aptLoading || rosterLoadingForHybridVenue) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading session…
+			</div>
+		)
+	}
+
+	if (resolvingDocument || (!documentFileId && (pendingIenQ.isFetching || attachmentsQ.isFetching))) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Preparing your office signing link…
+			</div>
+		)
+	}
+
+	if (!documentFileId) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Waiting for the document</CardTitle>
+					<CardDescription>
+						{guestInviteToken
+							? "Your office invite is valid. Ask the notary to start the hybrid session and assign you as a signer — then refresh this page or open the signing link from your email again."
+							: "This link is missing a document. Open the signing link from your invite email again once the notary assigns you."}
+					</CardDescription>
+				</CardHeader>
+			</Card>
+		)
+	}
+
+	if (isHybridRemoteParty) {
+		return (
+			<Card className="mx-auto max-w-lg">
+				<CardHeader>
+					<CardTitle className="text-base">Video session (REN)</CardTitle>
+					<CardDescription>
+						You are assigned to join this hybrid act online. Use the video meeting to sign — office
+						(IEN) signing is for in-person parties only.
+					</CardDescription>
+				</CardHeader>
+				<CardContent>
+					<Button
+						className="w-full"
+						onClick={() => router.push(`/appointments/${appointmentId}/meeting` as Route)}
+					>
+						Go to video meeting
+					</Button>
+				</CardContent>
+			</Card>
 		)
 	}
 
@@ -538,20 +680,25 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	if (waitingForPrincipal) {
+	if (waitingForPrincipal && enpPresenceSatisfied) {
 		return (
 			<Card className="mx-auto max-w-lg">
 				<CardHeader>
-					<CardTitle className="text-base">Waiting for principal</CardTitle>
+					<CardTitle className="text-base">
+						{hasPrincipalAssigned ? "Waiting for principal" : "Waiting for signer assignment"}
+					</CardTitle>
 					<CardDescription>
-						The principal must sign first. After they finish, you will verify your presence and
-						complete your witness signature.
+						{hasPrincipalAssigned
+							? "Your presence check is done. The principal must sign first — this page will continue automatically when it is your turn."
+							: "Your office invite is ready. Ask the notary to assign signers (including the principal). After the principal signs, this page will continue automatically."}
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<div className="text-muted-foreground flex items-center justify-center gap-2 py-4 text-sm">
 						<Spinner />
-						Waiting for principal to sign…
+						{hasPrincipalAssigned
+							? "Waiting for principal to sign…"
+							: "Waiting for the notary to assign signers…"}
 					</div>
 				</CardContent>
 			</Card>
@@ -576,12 +723,24 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	// In-person QuickSign: acknowledgment checkbox sits with liveness + location on the presence gate.
+	// In-person / hybrid office parties: acknowledgment checkbox sits with liveness + location on the presence gate.
 	// Doc 2+ (presence already verified): skip a second ack-only screen; auto-record and open signing.
-	if (isInPersonQuickSign) {
+	if (usesIenPresenceGate) {
 		if (!enpPresenceSatisfied) {
 			return (
 				<>
+					{witnessBlockedOnPrincipal ? (
+						<Card className="mx-auto mb-4 max-w-lg">
+							<CardHeader className="pb-2">
+								<CardTitle className="text-base">Office witness — not your turn yet</CardTitle>
+								<CardDescription>
+									{hasPrincipalAssigned
+										? "The principal must sign before you can open the document. Complete your presence check now — signing continues automatically when it is your turn."
+										: "Complete your presence check now. Ask the notary to assign signers; after the principal signs, this page continues automatically."}
+								</CardDescription>
+							</CardHeader>
+						</Card>
+					) : null}
 					<IenPresenceGate
 						appointmentId={appointmentId}
 						role={role}

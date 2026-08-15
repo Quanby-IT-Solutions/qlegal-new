@@ -107,7 +107,7 @@ export function ClientAppointmentCard({
 							"inline-flex"
 						)}
 					>
-						Join meeting
+						{a.sessionMode === "hybrid" ? "Join hybrid session" : "Join meeting"}
 					</Link>
 				) : (
 					<TooltipProvider delay={150}>
@@ -122,7 +122,7 @@ export function ClientAppointmentCard({
 											"inline-flex cursor-not-allowed opacity-50"
 										)}
 									>
-										Join meeting
+										{a.sessionMode === "hybrid" ? "Join hybrid session" : "Join meeting"}
 									</button>
 								}
 							/>
@@ -133,7 +133,9 @@ export function ClientAppointmentCard({
 							>
 								<p className="font-medium">Waiting for your notary to start</p>
 								<p className="text-background/80 mt-1 text-xs leading-relaxed">
-									The Join button will unlock as soon as the meeting is opened.
+									{a.sessionMode === "hybrid"
+										? "Once the hybrid session opens, office parties use IEN signing and remotes join video."
+										: "The Join button will unlock as soon as the meeting is opened."}
 								</p>
 							</TooltipContent>
 						</Tooltip>

@@ -155,6 +155,7 @@ export type {
 	SessionRecordingNotice,
 	SessionGuestIntendedRole,
 	SessionStatus,
+	SignerPresenceMode,
 } from "./modules/v1/sessions/sessions.schema.js"
 export type {
 	CheckVpnInput,
