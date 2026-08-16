@@ -54,18 +54,11 @@ export function Navbar({
 	}, [])
 
 	return (
-		<header
-			className={cn(
-				"fixed inset-x-0 top-0 z-50 transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
-				isScrolled ? "px-0 pt-0" : "px-3 pt-3 sm:px-4 sm:pt-4"
-			)}
-		>
+		<header className="fixed inset-x-0 top-0 z-50 px-3 pt-3">
 			<nav
 				className={cn(
-					"mx-auto flex h-14 items-center gap-4 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
-					isScrolled
-						? "border-b-border/40 bg-background/45 max-w-full rounded-none border-x-0 border-t-0 px-4 shadow-none backdrop-blur-xl sm:px-6"
-						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
+					"mx-auto flex h-14 max-w-7xl items-center gap-3 rounded-lg border px-3 transition-all sm:gap-4",
+					isScrolled ? "bg-background/90 shadow-sm backdrop-blur" : "bg-background/70 backdrop-blur"
 				)}
 			>
 				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
@@ -103,10 +96,10 @@ export function Navbar({
 									"hidden font-medium sm:inline-flex"
 								)}
 							>
-								Log in
+								Sign in
 							</Link>
 							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-								Notarize now
+								Get Started
 							</Link>
 						</>
 					)}

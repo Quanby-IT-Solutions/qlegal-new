@@ -46,7 +46,7 @@ export function AuthEmailCredentialsForm({
 }: AuthEmailCredentialsFormProps) {
 	const isRegister = mode === "register"
 	const inputClassName =
-		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
+		"auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#0a1a3d] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-[#5b8dff]/50"
 	const labelClassName = "dark:text-white/85"
 
 	const loginMutation = useLoginMutation({ postAuthRedirectPath })
@@ -96,7 +96,7 @@ export function AuthEmailCredentialsForm({
 			<AuthFormError error={error} isError={isError} />
 			<FieldGroup className="gap-2.5">
 				{isRegister ? (
-					<div className="grid gap-2.5 sm:grid-cols-2">
+					<div className="grid gap-2.5">
 						<form.Field
 							name="name"
 							children={field => {
@@ -228,7 +228,7 @@ export function AuthEmailCredentialsForm({
 						type="button"
 						variant="outline"
 						data-testid="continue-with-google"
-						className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#3d2f55] dark:text-white dark:hover:bg-[#463560]"
+						className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
 						disabled={busy || !hasConsented}
 						onClick={onGoogleSignIn}
 					>
