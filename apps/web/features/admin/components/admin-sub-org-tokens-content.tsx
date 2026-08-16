@@ -380,7 +380,9 @@ export function AdminSubOrgTokensContent() {
 								}}
 							>
 								<SelectTrigger className="w-64">
-									<SelectValue placeholder="Select ENP" />
+									<SelectValue>
+										{members.find(m => m.userId === directEnpId)?.name ?? "Select ENP"}
+									</SelectValue>
 								</SelectTrigger>
 								<SelectContent>
 									{members.map(m => (
