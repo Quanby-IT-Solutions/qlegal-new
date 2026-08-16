@@ -378,6 +378,103 @@ function renderWelcomeEmail(vars: Vars): RenderedEmail {
 	return { subject, text, html }
 }
 
+function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your sub-organization"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject =
+		subjectFallback ?? "Set up your Quanby Legal sub-organization admin account"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You have been invited to administer ${orgName} on Quanby Legal.`,
+		"Set your password using this link (expires in 7 days):",
+		inviteUrl,
+		"",
+		"After you set a password, sign in at /login or /admin/signin with this email.",
+	].join("\n")
+	const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Set up your admin account</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+                Hello ${escapeHtml(name)}, you have been invited to administer
+                <strong style="color:${BRAND.text};">${escapeHtml(orgName)}</strong>.
+                Choose a password to finish setup. This link expires in 7 days.
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px;">
+                <a href="${escapeHtml(inviteUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Set your password
+                </a>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+	return { subject, text, html }
+}
+
+function renderSubOrgTokenAllocationQuotedEmail(
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your sub-organization"
+	const requestedTokens = vars.requestedTokens?.trim() || "0"
+	const amountPhp = vars.amountPhp?.trim() || "0"
+	const payUrl = vars.payUrl?.trim() || `${publicAppUrl()}/admin/tokens`
+	const subject = subjectFallback ?? "Your sub-organization token request has a price"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`Your request for ${requestedTokens} tokens for ${orgName} has been priced at ₱${amountPhp}.`,
+		"Sign in and pay here:",
+		payUrl,
+	].join("\n")
+	return { subject, text }
+}
+
+function renderEnpTokenGrantDecisionEmail(
+	template: "enp_token_grant_approved" | "enp_token_grant_rejected",
+	vars: Vars,
+	subjectFallback?: string
+): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const tokens = vars.tokens?.trim() || "0"
+	const approved = template === "enp_token_grant_approved"
+	const subject =
+		subjectFallback ??
+		(approved ? "Your token request was approved" : "Your token request was not approved")
+	const text = approved
+		? [
+				`Hello ${name},`,
+				"",
+				`Your sub-organization admin granted you ${tokens} tokens.`,
+				"They are now in your token balance and can be used for sessions.",
+			].join("\n")
+		: [
+				`Hello ${name},`,
+				"",
+				`Your request for ${tokens} tokens was not approved. Contact your sub-organization admin if you need more information.`,
+			].join("\n")
+	return { subject, text }
+}
+
 export function renderTransactionalEmail(
 	template: TransactionalEmailTemplate,
 	vars: Vars,
@@ -389,6 +486,18 @@ export function renderTransactionalEmail(
 
 	if (template === "welcome") {
 		return renderWelcomeEmail(vars)
+	}
+
+	if (template === "sub_org_admin_invite") {
+		return renderSubOrgAdminInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "sub_org_token_allocation_quoted") {
+		return renderSubOrgTokenAllocationQuotedEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {
+		return renderEnpTokenGrantDecisionEmail(template, vars, opts?.subjectFallback)
 	}
 
 	// Default fallback for other templates (keeps existing behavior).

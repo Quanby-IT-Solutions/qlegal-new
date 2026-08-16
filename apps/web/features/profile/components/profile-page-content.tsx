@@ -436,6 +436,14 @@ export function ProfilePageContent({
 								{roleDisplayLabel(profile.role)}
 							</Badge>
 						</div>
+						{profile.subOrgName ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs font-medium">Organization</p>
+								<Badge variant="outline" className="h-7 px-3 text-sm font-medium">
+									Member of {profile.subOrgName}
+								</Badge>
+							</div>
+						) : null}
 						<p className="text-muted-foreground text-sm leading-relaxed">
 							Electronic Notary Public account with access to appointments, notarial book, and
 							document signing.

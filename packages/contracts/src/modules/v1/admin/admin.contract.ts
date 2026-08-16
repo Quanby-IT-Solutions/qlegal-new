@@ -60,6 +60,8 @@ import {
 	AdminRefundRequestIdSchema,
 	AdminRegistryOversightEntrySchema,
 	AdminRejectRefundRequestSchema,
+	AdminResendSubOrgAdminInviteResultSchema,
+	AdminResendSubOrgAdminInviteSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
@@ -474,6 +476,16 @@ export const adminContract = {
 		})
 		.input(AdminDoconchainSubOrgInviteEnsureSchema)
 		.output(AdminDoconchainSubOrgInviteSchema),
+
+	resendSubOrgAdminInvite: oc
+		.route({
+			method: "POST",
+			path: "/admin/sub-orgs/doconchain/admin-invite/resend",
+			summary: "Resend the set-password invite email for a sub-org admin",
+			tags: ["Admin"],
+		})
+		.input(AdminResendSubOrgAdminInviteSchema)
+		.output(AdminResendSubOrgAdminInviteResultSchema),
 
 	moveDoconchainOrgMember: oc
 		.route({

@@ -99,7 +99,7 @@ export function AdminSignInForm() {
 					Admin Access
 				</h1>
 				<p className="text-sm text-[#2e2e2e]/70 dark:text-white/60">
-					For admin and super admin accounts only.
+					Sign in with your admin username or work email.
 				</p>
 			</div>
 
@@ -126,7 +126,7 @@ export function AdminSignInForm() {
 							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 							return (
 								<Field data-invalid={isInvalid}>
-									<FieldLabel htmlFor="admin-username">Username</FieldLabel>
+									<FieldLabel htmlFor="admin-username">Username or email</FieldLabel>
 									<Input
 										id="admin-username"
 										name={field.name}
@@ -135,7 +135,7 @@ export function AdminSignInForm() {
 										onChange={e => field.handleChange(e.target.value)}
 										aria-invalid={isInvalid}
 										autoComplete="username"
-										placeholder="admin"
+										placeholder="admin or you@firm.com"
 										required
 										disabled={busy}
 										className="h-11"

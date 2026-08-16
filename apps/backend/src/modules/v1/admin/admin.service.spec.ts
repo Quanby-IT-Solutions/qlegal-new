@@ -1,3 +1,4 @@
+import { BadRequestException, ForbiddenException } from "@nestjs/common"
 import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -9,6 +10,8 @@ jest.mock("@/config/env.config", () => ({
 	env: {
 		DATA_ENCRYPTION_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	},
+	publicAppUrl: () => "https://app.test",
+	doconchainOrgEmailFallback: () => null,
 }))
 
 jest.mock("@orpc/server", () => ({
@@ -30,6 +33,7 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		transaction: jest.fn(),
 	},
 }))
 
@@ -39,6 +43,11 @@ const dbMock = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	transaction: jest.Mock
+}
+
+const emailMock = {
+	sendTransactional: jest.fn().mockResolvedValue(undefined),
 }
 
 function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
@@ -47,6 +56,7 @@ function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
 		fetchSubOrganizationTypes: jest.fn(),
 		fetchParentOrganizationOverview: jest.fn(),
 		createSubOrganization: jest.fn(),
+		fetchSubOrganizationMembers: jest.fn(),
 		...dc,
 	}
 	return new AdminService(
@@ -56,7 +66,9 @@ function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
 		adapter as never,
 		{} as never,
 		{} as never,
-		{} as never
+		{} as never,
+		emailMock as never,
+		{ attachExistingEnpByEmail: jest.fn() } as never
 	)
 }
 
@@ -65,6 +77,7 @@ type DoconchainAdapterMock = {
 	fetchSubOrganizationTypes: jest.Mock
 	fetchParentOrganizationOverview: jest.Mock
 	createSubOrganization: jest.Mock
+	fetchSubOrganizationMembers: jest.Mock
 }
 
 type DoconchainSubOrganization = {
@@ -154,6 +167,42 @@ function mockSelectWhereLimitRows(rows: unknown[]) {
 	return { from, limit, where }
 }
 
+function mockProvisionTransaction(firmId = "firm-org-1") {
+	const inserted: Record<string, unknown>[] = []
+	const tx = {
+		insert: jest.fn().mockReturnValue({
+			values: jest.fn((vals: Record<string, unknown>) => {
+				inserted.push(vals)
+				return Object.assign(Promise.resolve(undefined), {
+					returning: jest.fn().mockResolvedValue([{ id: firmId }]),
+				})
+			}),
+		}),
+		select: jest.fn().mockReturnValue({
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue([]),
+				}),
+			}),
+		}),
+		update: jest.fn().mockReturnValue({
+			set: jest.fn().mockReturnValue({
+				where: jest.fn().mockResolvedValue(undefined),
+			}),
+		}),
+	}
+	dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+	return { tx, inserted }
+}
+
+const tenantCtx = {
+	userId: "sub-admin-1",
+	sessionId: "sess-1",
+	role: "sub_org_admin" as const,
+	subOrgIds: ["firm-org-1"],
+	complianceAuditAccess: false,
+}
+
 describe("AdminService DocOnChain sub-org secrets", () => {
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -167,12 +216,16 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 				.mockResolvedValue(doconchainOrg({ clientSecret: rawSecret })),
 		})
 		const { auditValues, credentialValues } = mockCredentialInsert()
+		mockSelectWhereLimitRows([])
+		const { inserted } = mockProvisionTransaction()
 
 		const result = await service.createDoconchainSubOrg(
 			{
 				name: "DocOnChain Sub Org",
 				address: "Makati",
 				subOrganizationTypeName: "Firm",
+				adminName: "Maria Santos",
+				adminEmail: "maria@firm.ph",
 			},
 			"admin-user-1"
 		)
@@ -192,6 +245,34 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		})
 		expect(result).not.toHaveProperty("clientSecret")
 		expect(JSON.stringify(auditValues.mock.calls[0]?.[0])).not.toContain(rawSecret)
+		expect(result).toMatchObject({
+			inviteEmail: "maria@firm.ph",
+			qlegalSubOrgId: "firm-org-1",
+		})
+		expect(inserted).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					email: "maria@firm.ph",
+					name: "Maria Santos",
+					platformRole: "sub_org_admin",
+				}),
+				expect.objectContaining({ kind: "firm", name: "DocOnChain Sub Org" }),
+				expect.objectContaining({
+					email: "maria@firm.ph",
+					subOrgId: "firm-org-1",
+					tokenHash: expect.any(String),
+				}),
+			])
+		)
+		expect(emailMock.sendTransactional).toHaveBeenCalledWith(
+			"maria@firm.ph",
+			"sub_org_admin_invite",
+			expect.objectContaining({
+				name: "Maria Santos",
+				orgName: "DocOnChain Sub Org",
+				inviteUrl: expect.stringContaining("/join/sub-org-admin/"),
+			})
+		)
 	})
 
 	it("returns masked stored secrets when listing DocOnChain sub-orgs", async () => {
@@ -342,3 +423,93 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		expect(patch.clientSecretLast4).toBe("9876")
 	})
 })
+
+describe("AdminService sub-org admin provisioning", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		emailMock.sendTransactional.mockResolvedValue(undefined)
+	})
+
+	it("rejects create when the admin email already exists", async () => {
+		const createSubOrganization = jest.fn()
+		const service = createService({ createSubOrganization })
+		mockSelectWhereLimitRows([{ id: "existing-user" }])
+
+		await expect(
+			service.createDoconchainSubOrg(
+				{
+					name: "DocOnChain Sub Org",
+					address: "Makati",
+					subOrganizationTypeName: "Firm",
+					adminName: "Maria Santos",
+					adminEmail: "maria@firm.ph",
+				},
+				"admin-user-1"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(createSubOrganization).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("lists only DocOnChain orgs linked to the tenant sub-org", async () => {
+		const mine = doconchainOrg()
+		const other = doconchainOrg({
+			id: "dc-sub-2",
+			uuid: "dc-sub-uuid-2",
+			name: "Other Org",
+		})
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([mine, other]),
+		})
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockResolvedValue([{ uuid: "dc-sub-uuid-1" }]),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockResolvedValue([storedCredential()]),
+				}),
+			})
+
+		const result = await service.listDoconchainSubOrgs(tenantCtx)
+
+		expect(result).toHaveLength(1)
+		expect(result[0]).toMatchObject({ uuid: "dc-sub-uuid-1", name: "DocOnChain Sub Org" })
+	})
+
+	it("forbids tenant admins from reading another org's members", async () => {
+		const service = createService({
+			fetchSubOrganizationMembers: jest.fn(),
+		})
+		mockSelectWhereLimitRows([])
+
+		await expect(
+			service.listDoconchainSubOrgMembers("other-org-uuid", tenantCtx)
+		).rejects.toBeInstanceOf(ForbiddenException)
+	})
+
+	it("allows tenant admins to list members of their own org", async () => {
+		const fetchSubOrganizationMembers = jest
+			.fn()
+			.mockResolvedValue([{ id: "m1", email: "enp@firm.ph", role: "Member" }])
+		const service = createService({ fetchSubOrganizationMembers })
+		mockSelectWhereLimitRows([{ id: "invite-1" }])
+
+		const result = await service.listDoconchainSubOrgMembers("dc-sub-uuid-1", tenantCtx)
+
+		expect(fetchSubOrganizationMembers).toHaveBeenCalledWith("dc-sub-uuid-1")
+		expect(result).toEqual([
+			{ id: "m1", email: "enp@firm.ph", role: "Member", qlegalMember: false },
+		])
+	})
+
+	it("returns no users when a tenant admin has no sub-orgs", async () => {
+		const service = createService()
+		const result = await service.listUsers({ ...tenantCtx, subOrgIds: [] })
+		expect(result).toEqual([])
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+})
+

@@ -283,6 +283,7 @@ export type {
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminResendSubOrgAdminInviteResult,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
@@ -339,6 +340,11 @@ export type {
 	DoconchainInviteSubmit,
 	DoconchainInviteSubmitResult,
 } from "./modules/v1/doconchain-invite/doconchain-invite.schema.js"
+export type {
+	SubOrgAdminInviteAccept,
+	SubOrgAdminInviteAcceptResult,
+	SubOrgAdminInviteResolve,
+} from "./modules/v1/sub-org-admin-invite/sub-org-admin-invite.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {
@@ -523,6 +529,17 @@ export {
 	TokenRemoveFromQuoteInputSchema,
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
+export type {
+	EnpTokenGrantRequest,
+	ListEnpTokenGrantRequestsResult,
+	ListSubOrgTokenAllocationsResult,
+	ListSubOrgTokenMembersResult,
+	PaySubOrgTokenAllocationResult,
+	SubOrgTokenAllocationPayStatus,
+	SubOrgTokenAllocationRequest,
+	SubOrgTokenGrantResult,
+	SubOrgTokenPool,
+} from "./modules/v1/sub-org-tokens/sub-org-tokens.schema.js"
 export type {
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,
