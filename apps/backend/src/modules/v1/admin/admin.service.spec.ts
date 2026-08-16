@@ -1,7 +1,13 @@
-import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
+import {
+	auditEvents,
+	doconchainSubOrgCredentials,
+	doconchainSubOrgInvites,
+	subOrgs,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
+import { sha256Hex } from "@/common/security/invite-token"
 import { env } from "@/config/env.config"
 import { AdminService } from "@/modules/v1/admin/admin.service"
 
@@ -9,6 +15,7 @@ jest.mock("@/config/env.config", () => ({
 	env: {
 		DATA_ENCRYPTION_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
 	},
+	publicAppUrl: () => "https://app.example.com",
 }))
 
 jest.mock("@orpc/server", () => ({
@@ -34,6 +41,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 const DATA_KEY = "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+const mutableEnv = env as { DATA_ENCRYPTION_KEY: string | undefined }
 
 const dbMock = db as unknown as {
 	select: jest.Mock
@@ -244,8 +252,8 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 	})
 
 	it("lists DocOnChain sub-orgs when DATA_ENCRYPTION_KEY is missing", async () => {
-		const previous = env.DATA_ENCRYPTION_KEY
-		env.DATA_ENCRYPTION_KEY = undefined
+		const previous = mutableEnv.DATA_ENCRYPTION_KEY
+		mutableEnv.DATA_ENCRYPTION_KEY = undefined
 		try {
 			const service = createService({
 				fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
@@ -266,7 +274,7 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 			expect(result[0]).not.toHaveProperty("clientSecret")
 			expect(dbMock.update).not.toHaveBeenCalled()
 		} finally {
-			env.DATA_ENCRYPTION_KEY = previous
+			mutableEnv.DATA_ENCRYPTION_KEY = previous
 		}
 	})
 
@@ -340,5 +348,54 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		expect(isEnvelopeEncrypted(patch.clientSecretEncrypted)).toBe(true)
 		expect(patch.clientSecretEncrypted).not.toContain("legacy-secret-9876")
 		expect(patch.clientSecretLast4).toBe("9876")
+	})
+})
+
+describe("AdminService ATH-10 DocOnChain invites", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+	})
+
+	it("stores only a SHA-256 token digest with expiry and returns plaintext once", async () => {
+		const service = createService()
+		mockSelectWhereLimitRows([])
+
+		const firmValues = jest.fn().mockReturnValue({
+			returning: jest.fn().mockResolvedValue([{ id: "firm-1" }]),
+		})
+		const inviteValues = jest.fn().mockImplementation((value: Record<string, unknown>) => ({
+			returning: jest.fn().mockResolvedValue([
+				{
+					id: "invite-1",
+					...value,
+					createdAt: value.createdAt,
+				},
+			]),
+		}))
+		const auditValues = jest.fn().mockResolvedValue(undefined)
+		dbMock.insert.mockImplementation((table: unknown) => {
+			if (table === subOrgs) return { values: firmValues }
+			if (table === doconchainSubOrgInvites) return { values: inviteValues }
+			if (table === auditEvents) return { values: auditValues }
+			throw new Error("Unexpected insert")
+		})
+
+		const result = await service.ensureDoconchainSubOrgInvite(
+			{
+				subOrganizationUuid: "dc-uuid-1",
+				doconchainOrganizationId: "dc-org-1",
+				name: "Example Firm",
+			},
+			"admin-1"
+		)
+
+		const persisted = inviteValues.mock.calls[0]?.[0] as Record<string, unknown>
+		expect(persisted).not.toHaveProperty("token")
+		expect(persisted.tokenHash).toBe(sha256Hex(result.token))
+		expect(persisted.expiresAt).toBeInstanceOf(Date)
+		expect(persisted.consumedAt).toBeNull()
+		expect(result.inviteUrl).toBe(`https://app.example.com/join/dc/${result.token}`)
+		expect(result.expiresAt).toBe((persisted.expiresAt as Date).toISOString())
+		expect(JSON.stringify(persisted)).not.toContain(result.token)
 	})
 })

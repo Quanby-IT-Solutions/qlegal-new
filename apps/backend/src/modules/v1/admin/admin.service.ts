@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
-import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
 	and,
@@ -78,6 +77,7 @@ import {
 	isEnvelopeEncrypted,
 	maskSecretLast4,
 } from "@/common/security/envelope-encryption"
+import { mintDoconchainInvite } from "@/common/security/invite-token"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -319,9 +319,7 @@ export class AdminService {
 		return row ?? null
 	}
 
-	private async findDoconchainCredential(
-		id: string
-	): Promise<StoredDoconchainSubOrgCredential> {
+	private async findDoconchainCredential(id: string): Promise<StoredDoconchainSubOrgCredential> {
 		const target = id.trim()
 		if (!target) throw new BadRequestException("DocOnChain sub-organization id is required")
 		const [row] = await db
@@ -1612,45 +1610,24 @@ export class AdminService {
 			.where(eq(doconchainSubOrgInvites.subOrganizationUuid, uuid))
 			.limit(1)
 
-		if (existing && !existing.revokedAt) {
-			const qlegalSubOrgId = await this.ensureQlegalFirmSubOrgForDoconchainInvite(
-				name,
-				actorUserId,
-				existing.qlegalSubOrgId
-			)
-			if (qlegalSubOrgId !== existing.qlegalSubOrgId) {
-				const now = new Date()
-				await db
-					.update(doconchainSubOrgInvites)
-					.set({ qlegalSubOrgId, updatedAt: now })
-					.where(eq(doconchainSubOrgInvites.id, existing.id))
-			}
-			return {
-				subOrganizationUuid: existing.subOrganizationUuid,
-				doconchainOrganizationId: existing.doconchainOrganizationId,
-				name: existing.name,
-				token: existing.token,
-				inviteUrl: `${publicAppUrl()}/join/dc/${existing.token}`,
-				createdAt: existing.createdAt.toISOString(),
-			}
-		}
-
 		const qlegalSubOrgId = await this.ensureQlegalFirmSubOrgForDoconchainInvite(
 			name,
 			actorUserId,
-			null
+			existing?.qlegalSubOrgId ?? null
 		)
-		const token = randomBytes(24).toString("base64url")
 		const now = new Date()
+		const { token, tokenHash, expiresAt } = mintDoconchainInvite(now)
 
-		if (existing?.revokedAt) {
+		if (existing) {
 			const [row] = await db
 				.update(doconchainSubOrgInvites)
 				.set({
 					doconchainOrganizationId: orgId,
 					qlegalSubOrgId,
 					name,
-					token,
+					tokenHash,
+					expiresAt,
+					consumedAt: null,
 					createdByUserId: actorUserId,
 					updatedAt: now,
 					revokedAt: null,
@@ -1660,7 +1637,7 @@ export class AdminService {
 			if (!row) throw new Error("Failed to renew invite")
 			await this.insertAudit(
 				actorUserId,
-				"admin_doconchain_sub_org_invite_renewed",
+				"admin_doconchain_sub_org_invite_rotated",
 				"doconchain_sub_org_invites",
 				row.id,
 				{ subOrganizationUuid: uuid }
@@ -1669,8 +1646,9 @@ export class AdminService {
 				subOrganizationUuid: row.subOrganizationUuid,
 				doconchainOrganizationId: row.doconchainOrganizationId,
 				name: row.name,
-				token: row.token,
-				inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
+				token,
+				inviteUrl: `${publicAppUrl()}/join/dc/${token}`,
+				expiresAt: row.expiresAt.toISOString(),
 				createdAt: row.createdAt.toISOString(),
 			}
 		}
@@ -1682,7 +1660,9 @@ export class AdminService {
 				doconchainOrganizationId: orgId,
 				qlegalSubOrgId,
 				name,
-				token,
+				tokenHash,
+				expiresAt,
+				consumedAt: null,
 				createdByUserId: actorUserId,
 				createdAt: now,
 				updatedAt: now,
@@ -1700,8 +1680,9 @@ export class AdminService {
 			subOrganizationUuid: row.subOrganizationUuid,
 			doconchainOrganizationId: row.doconchainOrganizationId,
 			name: row.name,
-			token: row.token,
-			inviteUrl: `${publicAppUrl()}/join/dc/${row.token}`,
+			token,
+			inviteUrl: `${publicAppUrl()}/join/dc/${token}`,
+			expiresAt: row.expiresAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
 		}
 	}

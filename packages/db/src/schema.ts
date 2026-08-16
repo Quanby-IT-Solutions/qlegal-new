@@ -385,10 +385,7 @@ export const doconchainSubOrgCredentials = createTable(
 	t => [index("doconchain_sub_org_credentials_name_idx").on(t.name)]
 )
 
-/**
- * Reusable invite token per DocOnChain sub-org (one row; QR/link can be used by many ENPs).
- * Public path: `/join/dc/{token}`
- */
+/** Single-use, expiring DocOnChain sub-org invite. Public path: `/join/dc/{token}`. */
 export const doconchainSubOrgInvites = createTable(
 	"doconchain_sub_org_invites",
 	t => ({
@@ -402,7 +399,10 @@ export const doconchainSubOrgInvites = createTable(
 			.text("qlegal_sub_org_id")
 			.references(() => subOrgs.id, { onDelete: "restrict" }),
 		name: t.text("name").notNull(),
-		token: t.text("token").notNull().unique(),
+		/** SHA-256 hex digest; the plaintext token is returned only when the invite is issued. */
+		tokenHash: t.text("token_hash").notNull().unique(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		consumedAt: t.timestamp("consumed_at"),
 		createdByUserId: t
 			.text("created_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
@@ -411,7 +411,7 @@ export const doconchainSubOrgInvites = createTable(
 		revokedAt: t.timestamp("revoked_at"),
 	}),
 	t => [
-		index("doconchain_sub_org_invites_token_idx").on(t.token),
+		index("doconchain_sub_org_invites_token_hash_idx").on(t.tokenHash),
 		index("doconchain_sub_org_invites_uuid_idx").on(t.subOrganizationUuid),
 		index("doconchain_sub_org_invites_qlegal_sub_org_idx").on(t.qlegalSubOrgId),
 	]

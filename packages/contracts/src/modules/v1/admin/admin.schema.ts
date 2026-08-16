@@ -297,6 +297,7 @@ export const AdminDoconchainSubOrgInviteSchema = z.object({
 	name: z.string(),
 	token: z.string(),
 	inviteUrl: z.string(),
+	expiresAt: z.string(),
 	createdAt: z.string(),
 })
 

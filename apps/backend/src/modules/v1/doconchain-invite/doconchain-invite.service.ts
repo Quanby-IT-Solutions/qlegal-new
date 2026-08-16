@@ -1,7 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, gt, isNull, sql } from "drizzle-orm"
 
 import {
+	auditEvents,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
 	enpProfiles,
@@ -10,6 +11,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import { inviteTokenMatchesHash, sha256Hex } from "@/common/security/invite-token"
 import { isEnpOnboardingComplete } from "@/modules/v1/onboarding/derive-onboarding-step"
 
 export type PendingFirmInviteClaim = {
@@ -36,7 +38,7 @@ export class DoconchainInviteService {
 			// Invite still resolves if DocOnChain photo lookup fails.
 		}
 		return {
-			token: row.token,
+			token,
 			subOrganizationUuid: row.subOrganizationUuid,
 			name: row.name,
 			photoUrl,
@@ -44,7 +46,7 @@ export class DoconchainInviteService {
 	}
 
 	async submit(input: { token: string; firstName: string; lastName: string; email: string }) {
-		const row = await this.ensureInviteHasQlegalSubOrg(await this.findActiveInvite(input.token))
+		const activeInvite = await this.findActiveInvite(input.token)
 
 		const email = input.email.trim().toLowerCase()
 		const firstName = input.firstName.trim()
@@ -52,6 +54,29 @@ export class DoconchainInviteService {
 		if (!email || !firstName || !lastName) {
 			throw new BadRequestException("First name, last name, and email are required")
 		}
+
+		const consumedAt = new Date()
+		const [consumed] = await db
+			.update(doconchainSubOrgInvites)
+			.set({ consumedAt, updatedAt: consumedAt })
+			.where(
+				and(
+					eq(doconchainSubOrgInvites.id, activeInvite.id),
+					eq(doconchainSubOrgInvites.tokenHash, activeInvite.tokenHash),
+					isNull(doconchainSubOrgInvites.consumedAt),
+					isNull(doconchainSubOrgInvites.revokedAt),
+					gt(doconchainSubOrgInvites.expiresAt, consumedAt)
+				)
+			)
+			.returning()
+		if (!consumed) {
+			await this.auditInviteRejection(
+				activeInvite.id,
+				activeInvite.expiresAt.getTime() <= consumedAt.getTime() ? "expired" : "consumed"
+			)
+			throw new NotFoundException("Invite link is invalid, expired, or already used")
+		}
+		const row = await this.ensureInviteHasQlegalSubOrg(consumed)
 
 		await this.dc.joinMemberToDoconchainSubOrganization({
 			email,
@@ -85,6 +110,16 @@ export class DoconchainInviteService {
 					userId: null,
 				},
 			})
+
+		await db.insert(auditEvents).values({
+			actorUserId: null,
+			subOrgId: row.qlegalSubOrgId,
+			eventType: "doconchain_sub_org_invite_redeemed",
+			targetTable: "doconchain_sub_org_invites",
+			targetId: row.id,
+			payload: null,
+			occurredAt: consumedAt,
+		})
 
 		return {
 			ok: true as const,
@@ -230,14 +265,34 @@ export class DoconchainInviteService {
 	private async findActiveInvite(token: string) {
 		const trimmed = token.trim()
 		if (!trimmed) throw new BadRequestException("Invite token is required")
+		const tokenHash = sha256Hex(trimmed)
 		const [row] = await db
 			.select()
 			.from(doconchainSubOrgInvites)
-			.where(
-				and(eq(doconchainSubOrgInvites.token, trimmed), isNull(doconchainSubOrgInvites.revokedAt))
-			)
+			.where(eq(doconchainSubOrgInvites.tokenHash, tokenHash))
 			.limit(1)
-		if (!row) throw new NotFoundException("Invite link is invalid or has been revoked")
+		if (!row || !inviteTokenMatchesHash(trimmed, row.tokenHash) || row.revokedAt) {
+			throw new NotFoundException("Invite link is invalid or has been revoked")
+		}
+		if (row.consumedAt) {
+			await this.auditInviteRejection(row.id, "consumed")
+			throw new NotFoundException("Invite link is invalid, expired, or already used")
+		}
+		if (row.expiresAt.getTime() <= Date.now()) {
+			await this.auditInviteRejection(row.id, "expired")
+			throw new NotFoundException("Invite link is invalid, expired, or already used")
+		}
 		return row
+	}
+
+	private async auditInviteRejection(inviteId: string, reason: "expired" | "consumed") {
+		await db.insert(auditEvents).values({
+			actorUserId: null,
+			subOrgId: null,
+			eventType: "doconchain_sub_org_invite_redemption_rejected",
+			targetTable: "doconchain_sub_org_invites",
+			targetId: inviteId,
+			payload: { reason },
+		})
 	}
 }

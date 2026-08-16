@@ -831,8 +831,8 @@ export function AdminSubOrgsContent() {
 					</DialogHeader>
 					<div className="space-y-4 py-1">
 						<p className="text-muted-foreground text-sm">
-							Reusable invite. ENPs can scan this QR (or open the link) to fill the join form for
-							this DocOnChain sub-organization.
+							Single-use invite. It expires after seven days, and generating another QR invalidates
+							the previous link.
 						</p>
 						{ensureInvite.isPending || !inviteData ? (
 							<p className="text-muted-foreground text-sm">Generating invite…</p>
@@ -1105,7 +1105,7 @@ export function AdminSubOrgsContent() {
 													variant="ghost"
 													size="sm"
 													className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
-													aria-label={showClientSecret ? "Hide client secret" : "Show client secret"}
+											aria-label={showClientSecret ? "Hide client secret" : "Show client secret"}
 													onClick={() => setShowClientSecret(v => !v)}
 												>
 													<HugeiconsIcon
