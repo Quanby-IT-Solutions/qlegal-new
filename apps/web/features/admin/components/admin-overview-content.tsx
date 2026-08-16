@@ -12,6 +12,8 @@ import {
 	useAdminDashboardQuery,
 	useAdminDoconchainParentOrgQuery,
 } from "@/features/admin/api/admin.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { SubOrgTokenBalanceBanner } from "@/features/sub-org-tokens/components/sub-org-token-balance-banner"
 import { env } from "@/env"
 
 type HealthTone = "healthy" | "degraded" | "down" | "unknown"
@@ -70,14 +72,22 @@ function useBackendHealthQuery() {
 	})
 }
 
-const quickActions: { label: string; href: Route }[] = [
+const platformQuickActions: { label: string; href: Route }[] = [
 	{ label: "View KYC cases waiting on HyperVerge", href: "/admin/identity-audit" },
 	{ label: "Retry failed SC sync entries", href: "/admin/sc-sync-monitor" },
 	{ label: "Approve pending payments", href: "/admin/payments" },
 	{ label: "Review suspended user accounts", href: "/admin/users" },
 ]
 
+const subOrgQuickActions: { label: string; href: Route }[] = [
+	{ label: "Stock tokens and grant them to ENPs", href: "/admin/tokens" },
+	{ label: "Review users in your organization", href: "/admin/users" },
+	{ label: "View payments for your organization", href: "/admin/payments" },
+]
+
 export function AdminOverviewContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const isSubOrgAdmin = profileQ.data?.role === "sub_org_admin"
 	const dashboardQ = useAdminDashboardQuery()
 	const healthQ = useBackendHealthQuery()
 	const vaultQ = useAdminDoconchainParentOrgQuery()
@@ -102,9 +112,12 @@ export function AdminOverviewContent() {
 	const backendTone: HealthTone = healthQ.data?.api ?? (healthQ.isLoading ? "unknown" : "down")
 	const databaseTone: HealthTone =
 		healthQ.data?.database ?? (healthQ.isLoading ? "unknown" : "unknown")
+	const quickActions = isSubOrgAdmin ? subOrgQuickActions : platformQuickActions
 
 	return (
 		<div className="space-y-6">
+			{isSubOrgAdmin ? <SubOrgTokenBalanceBanner /> : null}
+
 			<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 				{dashboardQ.isLoading ? (
 					<>

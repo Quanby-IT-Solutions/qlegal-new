@@ -36,3 +36,9 @@ export function tlpeTokenPurchaseCallbackUrl(paymentIntentId: string): string {
 	const params = new URLSearchParams({ payment: "return", paymentIntentId, focus: "tokens" })
 	return appUrlWithPath(`/profile?${params.toString()}`)
 }
+
+/** AltPayNet redirect after sub-org admin pays a quoted token allocation. */
+export function tlpeSubOrgTokenAllocationCallbackUrl(paymentIntentId: string): string {
+	const params = new URLSearchParams({ payment: "return", paymentIntentId })
+	return appUrlWithPath(`/admin/tokens?${params.toString()}`)
+}
