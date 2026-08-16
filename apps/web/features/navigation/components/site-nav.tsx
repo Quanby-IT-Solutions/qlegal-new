@@ -68,10 +68,11 @@ const GuidedTourLaunchers = dynamic(
 // Premium Inline SVGs for Visual Identity
 const LogoIcon = () => (
 	<Image
-		src="/LOGO.png"
-		alt="Q Legal Logo"
+		src="/notarioph-icon.png?v=primary-21"
+		alt="NotarioPH"
 		width={36}
 		height={36}
+		unoptimized
 		className="pointer-events-none size-9 object-contain select-none"
 		priority
 	/>
@@ -453,8 +454,8 @@ export function SiteNav({
 						>
 							<LogoIcon />
 						</motion.div>
-						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
-							Quanby Legal
+						<span className="from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
+							NotarioPH
 						</span>
 					</Link>
 
@@ -757,7 +758,7 @@ export function SiteNav({
 								onClick={() => setMobileMenuOpen(false)}
 							>
 								<LogoIcon />
-								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+								<span className="text-lg font-bold tracking-tight">NotarioPH</span>
 							</Link>
 							<button
 								onClick={() => setMobileMenuOpen(false)}

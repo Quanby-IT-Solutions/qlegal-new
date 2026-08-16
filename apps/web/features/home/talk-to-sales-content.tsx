@@ -199,7 +199,7 @@ export function TalkToSalesContent() {
 					<div className="bg-border hidden h-4 w-px sm:block dark:bg-white/15" />
 					<Logo
 						href={"/" as Route}
-						text="Quanby Legal"
+						text="NotarioPH"
 						size="sm"
 						className="truncate dark:text-white"
 					/>

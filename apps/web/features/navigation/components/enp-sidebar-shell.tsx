@@ -24,7 +24,8 @@ import { motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { LogoIcon } from "@/core/components/logo"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -321,7 +322,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
-			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div className="enp-notarioph bg-background text-foreground relative flex min-h-dvh flex-col">
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -333,26 +334,17 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 			<SidebarProvider
 				defaultOpen
 				className={cn(
-					"bg-background relative",
+					"enp-notarioph bg-background relative",
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<Link
-							href="/dashboard"
-							className={cn(
-								"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
-								"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-							)}
-						>
-							<LogoIcon size="sm" className="shrink-0" />
-							<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-								<span className="truncate text-sm font-semibold">Quanby Legal</span>
-								<span className="text-primary truncate text-[11px] font-medium">ENP Portal</span>
-							</div>
-						</Link>
+						<SidebarBrandLink
+							href={"/dashboard" as Route}
+							portalLabel={LANDING_BRAND.portalLabel.enp}
+						/>
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
@@ -374,7 +366,7 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="font-poppins text-sm font-semibold md:hidden">Quanby Legal</span>
+							<span className="text-sm font-semibold md:hidden">{LANDING_BRAND.name}</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />

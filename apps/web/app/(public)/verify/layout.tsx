@@ -4,6 +4,8 @@ import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard
 import { Footer } from "@/features/home/footer"
 import { Navbar, type NavbarItem } from "@/features/home/navbar"
 
+import "@/features/home/landing-brand.css"
+
 const verifyNavItems: NavbarItem[] = [
 	{ label: "Home", href: "/" },
 	{ label: "Verify document", href: "/verify/document" },
@@ -22,7 +24,7 @@ export default async function VerifyLayout({
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
-		<div className="relative min-h-screen">
+		<div className="landing-brand relative min-h-screen">
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHref}

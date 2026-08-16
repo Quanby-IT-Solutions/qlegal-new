@@ -16,7 +16,7 @@ const AUTH_HOME_HREF = "/" as Route
 const BRAND_CTAS = [
 	{ label: "Book a Demo", href: "/talk-to-sales" as Route },
 	{ label: "Talk to Sales", href: "/talk-to-sales" as Route },
-	{ label: "Get Quanby Legal", href: "/register" as Route },
+	{ label: "Get NotarioPH", href: "/register" as Route },
 ] as const
 
 interface AuthBrandShellProps {
@@ -66,12 +66,12 @@ const FORM_FLOATING_ORBS = [
 		drift: { y: 22, x: 14 },
 	},
 	{
-		className: "top-[32%] -left-20 size-72 bg-fuchsia-500/18",
+		className: "top-[32%] -left-20 size-72 bg-sky-500/18",
 		duration: 20,
 		drift: { y: -18, x: 16 },
 	},
 	{
-		className: "right-[12%] bottom-[8%] size-56 bg-violet-400/20",
+		className: "right-[12%] bottom-[8%] size-56 bg-blue-400/20",
 		duration: 18,
 		drift: { y: 16, x: -12 },
 	},
@@ -81,7 +81,7 @@ const FORM_FLOATING_ORBS = [
 		drift: { y: -14, x: -10 },
 	},
 	{
-		className: "top-[58%] right-[36%] size-28 bg-rose-400/12",
+		className: "top-[58%] right-[36%] size-28 bg-red-400/12",
 		duration: 14,
 		drift: { y: 12, x: 8 },
 	},
@@ -137,7 +137,7 @@ export function AuthBrandShell({
 					className="pointer-events-none absolute inset-0"
 					style={{
 						background:
-							"radial-gradient(ellipse 85% 75% at 50% 48%, rgb(110 35 150 / 0.98) 0%, rgb(55 16 85 / 0.98) 42%, rgb(18 6 32) 100%)",
+							"radial-gradient(ellipse 85% 75% at 50% 48%, rgb(3 70 180 / 0.98) 0%, rgb(2 26 74 / 0.98) 42%, rgb(1 13 40) 100%)",
 					}}
 				/>
 				{/* Big blurred mark as background only */}
@@ -146,14 +146,14 @@ export function AuthBrandShell({
 					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
 				>
 					<img
-						src="/qlegal-mark.png"
+						src="/notarioph-icon.png?v=primary-21"
 						alt=""
 						width={800}
 						height={800}
 						className="size-[min(40rem,92%)] max-w-none object-contain opacity-45 blur-[10px] select-none"
 					/>
 					<img
-						src="/qlegal-mark.png"
+						src="/notarioph-icon.png?v=primary-21"
 						alt=""
 						width={640}
 						height={640}
@@ -171,7 +171,7 @@ export function AuthBrandShell({
 				/>
 				<div
 					aria-hidden="true"
-					className="pointer-events-none absolute top-1/2 left-1/2 size-[32rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-fuchsia-400/18 blur-3xl"
+					className="pointer-events-none absolute top-1/2 left-1/2 size-[32rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-400/18 blur-3xl"
 				/>
 				<div
 					aria-hidden="true"
@@ -186,16 +186,17 @@ export function AuthBrandShell({
 					<motion.div variants={shouldReduceMotion ? undefined : fadeLeftItem}>
 						<Link
 							href={AUTH_HOME_HREF}
-							aria-label="Go to QLegal home"
+							aria-label="Go to NotarioPH home"
 							className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
 						>
 							<Image
-								src="/qlegal_long.png"
-								alt="Quanby Legal"
+								src="/notarioph-logo-light.png?v=18"
+								alt="NotarioPH"
 								width={280}
 								height={72}
 								priority
-								className="h-12 w-auto object-contain brightness-0 invert md:h-14"
+								unoptimized
+								className="h-12 w-auto object-contain md:h-14"
 							/>
 						</Link>
 					</motion.div>
@@ -226,7 +227,7 @@ export function AuthBrandShell({
 								buttonVariants({ size: "sm" }),
 								"h-8 px-3 text-[0.75rem] font-medium tracking-wide",
 								isPrimary
-									? "bg-white text-[rgb(55,16,85)] shadow-sm hover:bg-white/90"
+									? "bg-white text-[#021a4a] shadow-sm hover:bg-white/90"
 									: "border-white/20 bg-transparent text-white/95 hover:border-white/40 hover:bg-white/10"
 							)
 
@@ -245,12 +246,12 @@ export function AuthBrandShell({
 					animate={{ opacity: 1 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.4, delay: 0.35 }}
 				>
-					&copy; {new Date().getFullYear()} Quanby Legal
+					&copy; {new Date().getFullYear()} NotarioPH
 				</motion.p>
 			</aside>
 
 			{/* Form column */}
-			<div className="relative flex w-full flex-1 flex-col overflow-hidden dark:bg-[#14101c]">
+			<div className="relative flex w-full flex-1 flex-col overflow-hidden dark:bg-[#0a1a3d]">
 				<div aria-hidden="true" className="pointer-events-none absolute inset-0">
 					<AuthFormFloatingOrbs paused={shouldReduceMotion === true} />
 					<div
@@ -261,7 +262,7 @@ export function AuthBrandShell({
 							backgroundSize: "28px 28px",
 						}}
 					/>
-					<div className="from-primary/[0.04] dark:from-primary/[0.02] absolute inset-0 bg-linear-to-br via-transparent to-fuchsia-500/[0.06] dark:to-fuchsia-500/[0.02]" />
+					<div className="from-primary/[0.04] dark:from-primary/[0.02] absolute inset-0 bg-linear-to-br via-transparent to-sky-500/[0.06] dark:to-sky-500/[0.02]" />
 				</div>
 				<motion.div
 					className="dark:border-border/60 dark:bg-card/80 absolute top-4 right-4 z-20 rounded-full border border-transparent p-0.5 sm:top-6 sm:right-6 dark:backdrop-blur-sm"
@@ -278,7 +279,7 @@ export function AuthBrandShell({
 					animate={{ opacity: 1, y: 0 }}
 					transition={shouldReduceMotion ? { duration: 0 } : { duration: 0.3, ease: "easeOut" }}
 				>
-					<Logo href={AUTH_HOME_HREF} text="Quanby Legal" size="sm" />
+					<Logo href={AUTH_HOME_HREF} text="NotarioPH" size="sm" />
 				</motion.div>
 
 				<div className="relative z-10 flex flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 sm:py-8 lg:px-10 lg:py-10 xl:px-14">
@@ -296,14 +297,14 @@ export function AuthBrandShell({
 							variants={shouldReduceMotion ? undefined : formStaggerContainer}
 							{...motionProps}
 						>
-							<div className="auth-form-card border-border/70 bg-card ring-border/30 relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#2e2442] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
+							<div className="auth-form-card border-border/70 bg-card ring-border/30 relative overflow-hidden rounded-2xl border p-5 shadow-lg ring-1 sm:p-6 lg:p-7 dark:border-white/12 dark:bg-[#0a1a3d] dark:shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] dark:ring-white/8">
 								<div
 									aria-hidden="true"
 									className="bg-primary/10 pointer-events-none absolute -top-20 -right-16 size-44 rounded-full blur-3xl dark:hidden"
 								/>
 								<div
 									aria-hidden="true"
-									className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-fuchsia-500/10 blur-3xl dark:hidden"
+									className="pointer-events-none absolute -bottom-24 -left-10 size-40 rounded-full bg-sky-500/10 blur-3xl dark:hidden"
 								/>
 								<div
 									aria-hidden="true"

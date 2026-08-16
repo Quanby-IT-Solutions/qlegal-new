@@ -6,7 +6,6 @@ import Link from "next/link"
 import { Menu01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -19,6 +18,7 @@ import {
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 
 type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
@@ -68,7 +68,7 @@ export function Navbar({
 						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
-				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
 				<div className="ml-auto hidden items-center gap-1 lg:flex">
 					{items.map(item =>
 						item.href.startsWith("#") ? (
