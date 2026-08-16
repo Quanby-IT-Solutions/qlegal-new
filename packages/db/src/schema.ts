@@ -446,6 +446,37 @@ export const doconchainSubOrgInviteClaims = createTable(
 	]
 )
 
+/** Invite for a provisioned `sub_org_admin` to set their password (public `/join/sub-org-admin/{token}`). */
+export const subOrgAdminInvites = createTable(
+	"sub_org_admin_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		tokenHash: t.text("token_hash").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		acceptedAt: t.timestamp("accepted_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("sub_org_admin_invites_user_id_unique").on(t.userId),
+		index("sub_org_admin_invites_sub_org_id_idx").on(t.subOrgId),
+		index("sub_org_admin_invites_email_idx").on(t.email),
+		uniqueIndex("sub_org_admin_invites_token_hash_unique").on(t.tokenHash),
+	]
+)
+
 export const fileObjects = createTable(
 	"file_objects",
 	t => ({
@@ -932,6 +963,7 @@ export const paymentIntents = createTable(
 				| "enb_access_request"
 				| "cancellation_fee"
 				| "token_purchase"
+				| "sub_org_token_allocation"
 				| "other"
 			>(),
 		provider: t
@@ -1245,6 +1277,7 @@ export type ClientTokenLedgerEntryType =
 	| "quote_apply"
 	| "quote_apply_reversal"
 	| "hearing_apply"
+	| "sub_org_grant"
 
 /** Append-only ledger for user token movements (client or ENP). */
 export const clientTokenLedger = createTable(
@@ -1295,6 +1328,142 @@ export const clientTokenLedger = createTable(
 			.on(t.userId)
 			.where(sql`${t.entryType} = 'signup_bonus'`),
 		index("client_token_ledger_remaining_value_idx").on(t.userId, t.entryType, t.createdAt),
+	]
+)
+
+/** Shared token inventory for a firm sub-org (stocked by the sub-org admin, granted to member ENPs). */
+export const subOrgTokenWallets = createTable("sub_org_token_wallets", t => ({
+	subOrgId: t
+		.text("sub_org_id")
+		.primaryKey()
+		.references(() => subOrgs.id, { onDelete: "cascade" }),
+	availableTokens: t.integer("available_tokens").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export type SubOrgTokenAllocationRequestStatus =
+	| "pending"
+	| "quoted"
+	| "rejected"
+	| "cancelled"
+	| "paid"
+
+/** Sub-org admin request for a wholesale token allocation; superadmin quotes PHP, then AltPayNet checkout. */
+export const subOrgTokenAllocationRequests = createTable(
+	"sub_org_token_allocation_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		quotedAmountPhp: t.integer("quoted_amount_php"),
+		quotedByUserId: t.text("quoted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		quotedAt: t.timestamp("quoted_at"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("pending")
+			.$type<SubOrgTokenAllocationRequestStatus>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("sub_org_token_allocation_requests_sub_org_id_idx").on(t.subOrgId),
+		index("sub_org_token_allocation_requests_status_idx").on(t.status),
+		uniqueIndex("sub_org_token_allocation_requests_open_uidx")
+			.on(t.subOrgId)
+			.where(sql`${t.status} in ('pending', 'quoted')`),
+		index("sub_org_token_allocation_requests_payment_intent_idx").on(t.paymentIntentId),
+	]
+)
+
+export type EnpTokenGrantRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/** Firm ENP request for tokens from their sub-org admin (filled from the org inventory). */
+export const enpTokenGrantRequests = createTable(
+	"enp_token_grant_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		status: t.text("status").notNull().default("pending").$type<EnpTokenGrantRequestStatus>(),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_token_grant_requests_sub_org_id_idx").on(t.subOrgId),
+		index("enp_token_grant_requests_enp_user_id_idx").on(t.enpUserId),
+		index("enp_token_grant_requests_status_idx").on(t.status),
+		uniqueIndex("enp_token_grant_requests_open_uidx")
+			.on(t.enpUserId)
+			.where(sql`${t.status} = 'pending'`),
+	]
+)
+
+export type SubOrgTokenLedgerEntryType = "allocation_purchase" | "enp_grant" | "enp_grant_reversal"
+
+/** Append-only ledger for sub-org token inventory movements. */
+export const subOrgTokenLedger = createTable(
+	"sub_org_token_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		amountTokens: t.integer("amount_tokens").notNull(),
+		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		entryType: t.text("entry_type").notNull().$type<SubOrgTokenLedgerEntryType>(),
+		paymentIntentId: t
+			.text("payment_intent_id")
+			.references(() => paymentIntents.id, { onDelete: "set null" }),
+		allocationRequestId: t
+			.text("allocation_request_id")
+			.references(() => subOrgTokenAllocationRequests.id, { onDelete: "set null" }),
+		grantRequestId: t
+			.text("grant_request_id")
+			.references(() => enpTokenGrantRequests.id, { onDelete: "set null" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		enpUserId: t.text("enp_user_id").references(() => users.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("sub_org_token_ledger_sub_org_id_idx").on(t.subOrgId),
+		index("sub_org_token_ledger_entry_type_idx").on(t.entryType),
+		uniqueIndex("sub_org_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
 	]
 )
 
@@ -3153,6 +3322,7 @@ export const relations = defineRelations(
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
+		subOrgAdminInvites,
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,
@@ -3175,6 +3345,10 @@ export const relations = defineRelations(
 		clientCancellationFeeDebts,
 		clientTokenWallets,
 		clientTokenLedger,
+		subOrgTokenWallets,
+		subOrgTokenAllocationRequests,
+		enpTokenGrantRequests,
+		subOrgTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -3335,6 +3509,10 @@ export const relations = defineRelations(
 				to: r.users.id,
 			}),
 			contractCopilotRuns: r.many.contractCopilotRuns(),
+			tokenWallet: r.one.subOrgTokenWallets({
+				from: r.subOrgs.id,
+				to: r.subOrgTokenWallets.subOrgId,
+			}),
 		},
 		fileObjects: {
 			subOrg: r.one.subOrgs({
@@ -3554,6 +3732,38 @@ export const relations = defineRelations(
 			hypervergeTransaction: r.one.hypervergeTransactions({
 				from: r.clientTokenLedger.hypervergeTransactionId,
 				to: r.hypervergeTransactions.id,
+			}),
+		},
+		subOrgTokenWallets: {
+			subOrg: r.one.subOrgs({
+				from: r.subOrgTokenWallets.subOrgId,
+				to: r.subOrgs.id,
+			}),
+		},
+		subOrgTokenAllocationRequests: {
+			subOrg: r.one.subOrgs({
+				from: r.subOrgTokenAllocationRequests.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			requestedBy: r.one.users({
+				from: r.subOrgTokenAllocationRequests.requestedByUserId,
+				to: r.users.id,
+			}),
+		},
+		enpTokenGrantRequests: {
+			subOrg: r.one.subOrgs({
+				from: r.enpTokenGrantRequests.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			enp: r.one.users({
+				from: r.enpTokenGrantRequests.enpUserId,
+				to: r.users.id,
+			}),
+		},
+		subOrgTokenLedger: {
+			subOrg: r.one.subOrgs({
+				from: r.subOrgTokenLedger.subOrgId,
+				to: r.subOrgs.id,
 			}),
 		},
 		examVersions: {
@@ -4040,6 +4250,7 @@ export const schema = Object.assign(
 		doconchainSubOrgCredentials,
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
+		subOrgAdminInvites,
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,
@@ -4062,6 +4273,10 @@ export const schema = Object.assign(
 		clientCancellationFeeDebts,
 		clientTokenWallets,
 		clientTokenLedger,
+		subOrgTokenWallets,
+		subOrgTokenAllocationRequests,
+		enpTokenGrantRequests,
+		subOrgTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,

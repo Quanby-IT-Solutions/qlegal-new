@@ -233,6 +233,7 @@ export function EnpAccountStatusBento({
 	kycTone,
 	scTone,
 	roleLabel,
+	organizationName,
 	icons,
 }: {
 	onboarding: { title: string; subtitle: string }
@@ -245,6 +246,7 @@ export function EnpAccountStatusBento({
 	kycTone: StatTone
 	scTone: StatTone
 	roleLabel: string
+	organizationName?: string | null
 	icons: {
 		onboarding: HugeIcon
 		role: HugeIcon
@@ -276,7 +278,7 @@ export function EnpAccountStatusBento({
 				<BentoTile
 					label="Account role"
 					value={roleLabel}
-					subtitle="Platform access level"
+					subtitle={organizationName ? `Member of ${organizationName}` : "Platform access level"}
 					icon={icons.role}
 					tone="neutral"
 				/>

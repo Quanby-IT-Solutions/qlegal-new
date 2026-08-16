@@ -54,6 +54,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		notarizeModuleEnabled: false,
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
+		tokenGrantFromSubOrg: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,

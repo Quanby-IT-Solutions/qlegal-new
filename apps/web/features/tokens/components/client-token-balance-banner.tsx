@@ -26,6 +26,7 @@ export function ClientTokenBalanceBanner({
 	const role = roleProp ?? profileQ.data?.role
 	const canUseTokens = role === "enp"
 	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
+	const grantFromSubOrg = profileQ.data?.tokenGrantFromSubOrg === true
 	const balanceQ = useTokenBalanceQuery(enabled && canUseTokens)
 	const tokens = balanceQ.data?.availableTokens ?? 0
 	const tokenDebt = balanceQ.data?.tokenDebt ?? 0
@@ -61,7 +62,7 @@ export function ClientTokenBalanceBanner({
 							{fromCancellationTokens.toLocaleString("en-PH")} from cancelled bookings
 						</p>
 					) : null}
-					{tokenPurchaseDisabled ? (
+					{tokenPurchaseDisabled && !grantFromSubOrg ? (
 						<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
 							<span className="text-foreground font-medium">Coming soon.</span>{" "}
 							{TOKEN_PURCHASE_COMING_SOON_MESSAGE}
@@ -69,7 +70,14 @@ export function ClientTokenBalanceBanner({
 					) : null}
 				</div>
 			</div>
-			{tokenPurchaseDisabled ? (
+			{grantFromSubOrg ? (
+				<Link
+					href={profilePath(role, { focus: "tokens" }) as Route}
+					className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
+				>
+					Request tokens
+				</Link>
+			) : tokenPurchaseDisabled ? (
 				<span
 					className={cn(
 						buttonVariants({ size: "sm", variant: "secondary" }),
