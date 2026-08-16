@@ -8,6 +8,7 @@ import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { resolveAdminUsernameEmail } from "@/features/auth/lib/admin-username"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
+import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { savePostLoginRedirect } from "@/features/auth/lib/post-login-redirect"
 
 import type { AdminLogin } from "./admin-login.schema"
@@ -28,6 +29,7 @@ export function useAdminLoginMutation() {
 
 			let result: Awaited<ReturnType<typeof authClient.signIn.email>>
 			try {
+				await prepareFreshAuthSignIn()
 				result = await authClient.signIn.email({
 					email,
 					password: data.password,

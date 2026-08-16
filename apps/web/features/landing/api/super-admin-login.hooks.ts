@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { getApiUrl } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
+import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { operatorLandingAuthError } from "@/features/landing/lib/operator-landing-auth"
 import {
 	resolveSuperAdminLandingEmail,
@@ -30,6 +31,7 @@ export function useSuperAdminLandingLoginMutation() {
 	return useMutation({
 		mutationFn: async (input: { username: string; password: string }) => {
 			const email = resolveSuperAdminLandingEmail(input.username)
+			await prepareFreshAuthSignIn()
 			const signIn = await authClient.signIn.email({
 				email,
 				password: input.password,
@@ -54,6 +56,7 @@ export function useSuperAdminLandingLoginMutation() {
 				)
 			}
 
+			await prepareFreshAuthSignIn()
 			const retry = await authClient.signIn.email({ email, password: input.password })
 			if (retry.error) {
 				throw new Error(retry.error.message || "Super admin account created but sign-in failed")

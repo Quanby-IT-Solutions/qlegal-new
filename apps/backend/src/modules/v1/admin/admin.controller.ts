@@ -148,17 +148,6 @@ export class AdminController {
 		})
 	}
 
-	@Implement(v1.admin.reviewIdentity)
-	async reviewIdentity(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.admin.reviewIdentity).handler(async ({ input }) => {
-			const scenario = getMockScenario(req)
-			applyCommonScenario(scenario, "Identity Review")
-			const actorId = session.user?.id
-			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.reviewIdentity(input.auditId, input.decision, input.notes, actorId)
-		})
-	}
-
 	@Implement(v1.admin.scSyncStatus)
 	async scSyncStatus(@Req() req: Request) {
 		return implement(v1.admin.scSyncStatus).handler(async () => {
@@ -382,6 +371,16 @@ export class AdminController {
 					e instanceof Error ? e.message : "Failed to load DocOnChain sub-organization credentials"
 				throw new ORPCError("BAD_REQUEST", { message })
 			}
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.revealDoconchainSubOrgSecret)
+	async revealDoconchainSubOrgSecret(@Session() session: UserSession) {
+		return implement(v1.admin.revealDoconchainSubOrgSecret).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.revealDoconchainSubOrgSecret(input, actorId))
 		})
 	}
 

@@ -75,6 +75,12 @@ export const adminNavItems: NavItem[] = [
 	},
 	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
 	{
+		label: "KYC",
+		shortLabel: "KYC",
+		href: "/admin/identity-audit" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
 		label: "Audit Trails",
 		shortLabel: "Audit Trails",
 		href: "/audit-trails" as Route,

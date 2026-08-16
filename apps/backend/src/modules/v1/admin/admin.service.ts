@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { randomBytes } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import {
@@ -28,6 +28,7 @@ import {
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminDoconchainSubOrg,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListPartnerOrdersInput,
@@ -71,6 +72,12 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
+import {
+	decryptEnvelopeString,
+	encryptEnvelopeString,
+	isEnvelopeEncrypted,
+	maskSecretLast4,
+} from "@/common/security/envelope-encryption"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -86,6 +93,7 @@ import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-ind
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
+import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
@@ -101,32 +109,6 @@ function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | n
 	return { documentType, reason }
 }
 
-type HypervergeApiStatus =
-	| "not_started"
-	| "pending"
-	| "in_progress"
-	| "approved"
-	| "rejected"
-	| "needs_review"
-	| "expired"
-
-function mapHypervergeToApi(
-	db: "started" | "success" | "fail" | "needs_review"
-): HypervergeApiStatus {
-	switch (db) {
-		case "started":
-			return "in_progress"
-		case "success":
-			return "approved"
-		case "fail":
-			return "rejected"
-		case "needs_review":
-			return "needs_review"
-		default:
-			return "pending"
-	}
-}
-
 function slugify(name: string, id: string): string {
 	const base = name
 		.toLowerCase()
@@ -138,6 +120,15 @@ function slugify(name: string, id: string): string {
 }
 
 const terminalSc: Array<(typeof registryActs.$inferSelect)["scStatus"]> = ["synced", "rejected"]
+
+type StoredDoconchainSubOrgCredential = typeof doconchainSubOrgCredentials.$inferSelect
+type DoconchainSubOrgFromAdapter = Awaited<
+	ReturnType<DoconchainAdapterService["fetchSubOrganizations"]>
+>[number] & {
+	clientId?: string | null
+	clientKey?: string | null
+	clientSecret?: string | null
+}
 
 function mapAdminScCommissionStatus(
 	value: string | null | undefined
@@ -158,6 +149,8 @@ function mapAdminScCommissionStatus(
 
 @Injectable()
 export class AdminService {
+	private readonly log = new Logger(AdminService.name)
+
 	constructor(
 		private readonly payments: PaymentsService,
 		private readonly paymentRefunds: PaymentRefundService,
@@ -183,6 +176,170 @@ export class AdminService {
 			targetId,
 			payload: payload ?? null,
 		})
+	}
+
+	private storedDoconchainSecretMask(last4: string | null | undefined): string | null {
+		const suffix = last4?.trim()
+		return suffix ? `...${suffix.slice(-4)}` : null
+	}
+
+	private toAdminDoconchainSubOrg(
+		org: DoconchainSubOrgFromAdapter,
+		credential?: StoredDoconchainSubOrgCredential | null
+	): AdminDoconchainSubOrg {
+		const clientId =
+			credential?.clientKey?.trim() || org.clientId?.trim() || org.clientKey?.trim() || null
+		const clientSecretMasked =
+			this.storedDoconchainSecretMask(credential?.clientSecretLast4) ??
+			maskSecretLast4(org.clientSecret)
+		const hasClientSecret = Boolean(
+			credential?.clientSecretEncrypted?.trim() || org.clientSecret?.trim()
+		)
+		return {
+			id: org.id,
+			uuid: org.uuid,
+			name: org.name,
+			address: org.address,
+			type: org.type,
+			status: org.status,
+			photoUrl: org.photoUrl,
+			totalCredits: org.totalCredits,
+			remainingCredits: org.remainingCredits,
+			createdAt: org.createdAt,
+			updatedAt: org.updatedAt,
+			clientId,
+			clientSecretMasked,
+			hasClientSecret,
+			hasCredentials: hasClientSecret,
+		}
+	}
+
+	private async normalizeDoconchainCredential(
+		row: StoredDoconchainSubOrgCredential
+	): Promise<StoredDoconchainSubOrgCredential> {
+		const storedSecret = row.clientSecretEncrypted?.trim()
+		if (!storedSecret) return row
+		try {
+			if (isEnvelopeEncrypted(storedSecret)) {
+				if (row.clientSecretLast4?.trim()) return row
+				const decrypted = decryptEnvelopeString(storedSecret, env.DATA_ENCRYPTION_KEY)
+				const last4 = decrypted.slice(-4)
+				const now = new Date()
+				await db
+					.update(doconchainSubOrgCredentials)
+					.set({ clientSecretLast4: last4, updatedAt: now })
+					.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, row.subOrganizationUuid))
+				return { ...row, clientSecretLast4: last4, updatedAt: now }
+			}
+
+			const last4 = row.clientSecretLast4?.trim() || storedSecret.slice(-4)
+			if (!env.DATA_ENCRYPTION_KEY?.trim()) {
+				return { ...row, clientSecretLast4: last4 }
+			}
+
+			const encrypted = encryptEnvelopeString(storedSecret, env.DATA_ENCRYPTION_KEY)
+			const now = new Date()
+			await db
+				.update(doconchainSubOrgCredentials)
+				.set({
+					clientSecretEncrypted: encrypted,
+					clientSecretLast4: last4,
+					updatedAt: now,
+				})
+				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, row.subOrganizationUuid))
+			return {
+				...row,
+				clientSecretEncrypted: encrypted,
+				clientSecretLast4: last4,
+				updatedAt: now,
+			}
+		} catch (err) {
+			this.log.warn(
+				`Failed to normalize DocOnChain credential for ${row.subOrganizationUuid}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			if (!isEnvelopeEncrypted(storedSecret) && !row.clientSecretLast4?.trim()) {
+				return { ...row, clientSecretLast4: storedSecret.slice(-4) }
+			}
+			return row
+		}
+	}
+
+	private async doconchainCredentialMap(
+		orgs: DoconchainSubOrgFromAdapter[]
+	): Promise<Map<string, StoredDoconchainSubOrgCredential>> {
+		const uuids = Array.from(
+			new Set(orgs.map(o => o.uuid?.trim()).filter((uuid): uuid is string => Boolean(uuid)))
+		)
+		if (uuids.length === 0) return new Map()
+		const rows = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
+		const normalized = await Promise.all(rows.map(row => this.normalizeDoconchainCredential(row)))
+		return new Map(normalized.map(row => [row.subOrganizationUuid, row]))
+	}
+
+	private async upsertDoconchainCredential(
+		org: DoconchainSubOrgFromAdapter
+	): Promise<StoredDoconchainSubOrgCredential | null> {
+		const subOrganizationUuid = org.uuid?.trim()
+		const clientKey = org.clientKey?.trim() || org.clientId?.trim()
+		const clientSecret = org.clientSecret?.trim()
+		if (!subOrganizationUuid || !clientKey || !clientSecret) return null
+
+		const now = new Date()
+		const clientSecretEncrypted = encryptEnvelopeString(clientSecret, env.DATA_ENCRYPTION_KEY)
+		const clientSecretLast4 = clientSecret.slice(-4)
+		const [row] = await db
+			.insert(doconchainSubOrgCredentials)
+			.values({
+				subOrganizationUuid,
+				doconchainOrganizationId: org.id || null,
+				name: org.name,
+				clientKey,
+				clientSecretEncrypted,
+				clientSecretLast4,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: doconchainSubOrgCredentials.subOrganizationUuid,
+				set: {
+					doconchainOrganizationId: org.id || null,
+					name: org.name,
+					clientKey,
+					clientSecretEncrypted,
+					clientSecretLast4,
+					updatedAt: now,
+				},
+			})
+			.returning()
+		return row ?? null
+	}
+
+	private async findDoconchainCredential(
+		id: string
+	): Promise<StoredDoconchainSubOrgCredential> {
+		const target = id.trim()
+		if (!target) throw new BadRequestException("DocOnChain sub-organization id is required")
+		const [row] = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(
+				or(
+					eq(doconchainSubOrgCredentials.subOrganizationUuid, target),
+					eq(doconchainSubOrgCredentials.doconchainOrganizationId, target)
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(
+				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+			)
+		}
+		return this.normalizeDoconchainCredential(row)
 	}
 
 	private async subOrgMemberCount(org: typeof subOrgs.$inferSelect): Promise<number> {
@@ -253,7 +410,8 @@ export class AdminService {
 			.where(
 				and(
 					isNull(hypervergeTransactions.deletedAt),
-					inArray(hypervergeTransactions.status, ["started", "needs_review"])
+					eq(hypervergeTransactions.status, "needs_review"),
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'workflowKind', 'onboarding') <> 'liveness'`
 				)
 			)
 		const [orgActive] = await db
@@ -522,13 +680,14 @@ export class AdminService {
 				.where(eq(users.id, t.userId))
 				.limit(1)
 			const meta = readTxnMeta(t.rawResponseJson)
-			const apiStatus = mapHypervergeToApi(t.status)
+			const apiStatus = mapHypervergeTxnToAdminStatus(t.status, t.rawResponseJson)
 			const reviewed = t.status === "success" || t.status === "fail"
 			out.push({
 				id: t.id,
 				userId: t.userId,
 				userName: u?.name ?? "Unknown",
 				userEmail: u?.email ?? "unknown@example.com",
+				hvTransactionId: t.hvTransactionId ?? null,
 				status: apiStatus,
 				documentType: meta.documentType ?? "Identity verification",
 				submittedAt: t.createdAt.toISOString(),
@@ -537,81 +696,6 @@ export class AdminService {
 			})
 		}
 		return out
-	}
-
-	async reviewIdentity(
-		auditId: string,
-		decision: "approve" | "reject",
-		notes: string | undefined,
-		actorUserId: string
-	) {
-		const [txn] = await db
-			.select()
-			.from(hypervergeTransactions)
-			.where(eq(hypervergeTransactions.id, auditId))
-			.limit(1)
-		if (!txn) throw new NotFoundException(`Audit ${auditId} not found`)
-
-		const now = new Date()
-		const hvStatus = decision === "approve" ? ("success" as const) : ("fail" as const)
-		await db
-			.update(hypervergeTransactions)
-			.set({
-				status: hvStatus,
-				updatedAt: now,
-				rawResponseJson: {
-					...(typeof txn.rawResponseJson === "object" && txn.rawResponseJson !== null
-						? txn.rawResponseJson
-						: {}),
-					reason: notes ?? null,
-					adminReviewedAt: now.toISOString(),
-				},
-			})
-			.where(eq(hypervergeTransactions.id, auditId))
-
-		const [enp] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, txn.userId))
-			.limit(1)
-		if (enp) {
-			await db
-				.update(enpProfiles)
-				.set({
-					identityStatus: decision === "approve" ? "verified" : "failed",
-					updatedAt: now,
-				})
-				.where(eq(enpProfiles.userId, txn.userId))
-		}
-
-		await this.insertAudit(
-			actorUserId,
-			"admin_identity_reviewed",
-			"hyperverge_transactions",
-			auditId,
-			{
-				decision,
-				targetUserId: txn.userId,
-			}
-		)
-
-		const [u] = await db
-			.select({ name: users.name, email: users.email })
-			.from(users)
-			.where(eq(users.id, txn.userId))
-			.limit(1)
-		const meta = readTxnMeta(txn.rawResponseJson)
-		return {
-			id: txn.id,
-			userId: txn.userId,
-			userName: u?.name ?? "Unknown",
-			userEmail: u?.email ?? "unknown@example.com",
-			status: decision === "approve" ? ("approved" as const) : ("rejected" as const),
-			documentType: meta.documentType ?? "Identity verification",
-			submittedAt: txn.createdAt.toISOString(),
-			reviewedAt: now.toISOString(),
-			reviewerNotes: notes ?? null,
-		}
 	}
 
 	async grantExamRetake(targetUserId: string, adminActorId: string) {
@@ -1405,20 +1489,19 @@ export class AdminService {
 
 	async listDoconchainSubOrgs() {
 		const orgs = await this.dc.fetchSubOrganizations()
-		if (orgs.length === 0) return orgs.map(org => ({ ...org, hasCredentials: false }))
-		const uuids = orgs.map(o => o.uuid).filter(Boolean)
-		const stored =
-			uuids.length === 0
-				? []
-				: await db
-						.select({ uuid: doconchainSubOrgCredentials.subOrganizationUuid })
-						.from(doconchainSubOrgCredentials)
-						.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
-		const storedSet = new Set(stored.map(r => r.uuid))
-		return orgs.map(org => ({
-			...org,
-			hasCredentials: storedSet.has(org.uuid),
-		}))
+		let credentialsByUuid = new Map<string, StoredDoconchainSubOrgCredential>()
+		try {
+			credentialsByUuid = await this.doconchainCredentialMap(orgs)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load stored DocOnChain credentials while listing sub-orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
+		return orgs.map(org =>
+			this.toAdminDoconchainSubOrg(org, credentialsByUuid.get(org.uuid) ?? null)
+		)
 	}
 
 	async listDoconchainSubOrgTypes() {
@@ -1435,36 +1518,13 @@ export class AdminService {
 		actorUserId: string
 	) {
 		const created = await this.dc.createSubOrganization(input)
-		const hasClientCredentials = Boolean(created.clientKey?.trim() && created.clientSecret?.trim())
-		if (hasClientCredentials) {
-			const now = new Date()
-			await db
-				.insert(doconchainSubOrgCredentials)
-				.values({
-					subOrganizationUuid: created.uuid,
-					doconchainOrganizationId: created.id || null,
-					name: created.name,
-					clientKey: created.clientKey!.trim(),
-					clientSecret: created.clientSecret!.trim(),
-					createdAt: now,
-					updatedAt: now,
-				})
-				.onConflictDoUpdate({
-					target: doconchainSubOrgCredentials.subOrganizationUuid,
-					set: {
-						doconchainOrganizationId: created.id || null,
-						name: created.name,
-						clientKey: created.clientKey!.trim(),
-						clientSecret: created.clientSecret!.trim(),
-						updatedAt: now,
-					},
-				})
-		}
+		const credential = await this.upsertDoconchainCredential(created)
+		const hasClientCredentials = Boolean(credential)
 		await this.insertAudit(
 			actorUserId,
 			"admin_doconchain_sub_org_created",
 			"doconchain_sub_orgs",
-			created.id,
+			created.uuid || created.id,
 			{
 				uuid: created.uuid,
 				name: created.name,
@@ -1472,26 +1532,38 @@ export class AdminService {
 				hasClientCredentials,
 			}
 		)
-		return { ...created, hasCredentials: hasClientCredentials }
+		return this.toAdminDoconchainSubOrg(created, credential)
 	}
 
 	async getDoconchainSubOrgCredentials(subOrganizationUuid: string) {
-		const uuid = subOrganizationUuid.trim()
-		const [row] = await db
-			.select()
-			.from(doconchainSubOrgCredentials)
-			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, uuid))
-			.limit(1)
-		if (!row) {
-			throw new NotFoundException(
-				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
-			)
-		}
+		const row = await this.findDoconchainCredential(subOrganizationUuid)
 		return {
 			subOrganizationUuid: row.subOrganizationUuid,
 			name: row.name,
 			clientKey: row.clientKey,
-			clientSecret: row.clientSecret,
+			clientSecretMasked: this.storedDoconchainSecretMask(row.clientSecretLast4),
+			hasClientSecret: Boolean(row.clientSecretEncrypted?.trim()),
+		}
+	}
+
+	async revealDoconchainSubOrgSecret(input: { id: string }, actorUserId: string) {
+		const row = await this.findDoconchainCredential(input.id)
+		const clientSecret = decryptEnvelopeString(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
+		await this.insertAudit(
+			actorUserId,
+			"admin_doconchain_sub_org_secret_revealed",
+			"doconchain_sub_org_credentials",
+			row.subOrganizationUuid,
+			{
+				doconchainOrganizationId: row.doconchainOrganizationId,
+				name: row.name,
+				clientKey: row.clientKey,
+			}
+		)
+		return {
+			id: row.subOrganizationUuid,
+			clientId: row.clientKey || null,
+			clientSecret,
 		}
 	}
 

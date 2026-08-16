@@ -24,6 +24,7 @@ import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
+import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
 import {
 	identityProfileSetFromUpdate,
 	resolveHypervergeIdentityProfileUpdate,
@@ -272,6 +273,15 @@ export class OnboardingService {
 		const now = new Date()
 
 		if (txn.sdkCallbackAt && txn.status === dbStatus) {
+			await applyStaleIdentityFromHypervergeOutcome({
+				userId: txn.userId,
+				txnId: txn.id,
+				hyperStatus: input.status,
+				workflowKind,
+				webhookReceivedAt: txn.webhookReceivedAt,
+				sdkCallbackAt: txn.sdkCallbackAt,
+				now,
+			})
 			if (dbStatus === "success" && workflowKind !== "liveness") {
 				await this.tokens.chargeKycToken({
 					userId: txn.userId,
