@@ -75,7 +75,6 @@ describe("useRegisterMutation", () => {
 		await result.current.mutateAsync({
 			email: "user@example.com",
 			name: "User One",
-			phone: "09171234567",
 			password: "password123",
 		})
 
@@ -85,7 +84,7 @@ describe("useRegisterMutation", () => {
 			password: "password123",
 		})
 		expect(mocks.authProfileEnsureClientProfile).toHaveBeenCalled()
-		expect(mocks.authProfileUpdate).toHaveBeenCalledWith({ phone: "+639171234567" })
+		expect(mocks.authProfileUpdate).not.toHaveBeenCalled()
 
 		await waitFor(() => {
 			expect(mocks.navigateToMfa).toHaveBeenCalledWith(expect.anything(), undefined, {

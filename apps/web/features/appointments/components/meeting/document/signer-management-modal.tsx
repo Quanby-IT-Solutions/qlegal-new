@@ -37,7 +37,7 @@ import {
 	type GuestInviteRole,
 } from "@/features/appointments/components/meeting/invite-guest-dialog"
 
-import { getFullName, type SignerParticipant, type SignerRole } from "./meeting-signer-types"
+import { getFullName, type SignerAppearance, type SignerParticipant, type SignerRole } from "./meeting-signer-types"
 
 type WizardStep = "invite" | "select" | "roles" | "order"
 
@@ -64,10 +64,17 @@ export type SignerManagementModalProps = {
 	participants: SignerParticipant[]
 	signerUserIds: string[]
 	signerRoles: Record<string, SignerRole>
+	signerAppearances?: Record<string, SignerAppearance>
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	clientUserId?: string
 	isOpen: boolean
 	onOpenChange: (open: boolean) => void
 	isEnp: boolean
-	onSignersChange: (userIds: string[], roles: Record<string, SignerRole>) => void | Promise<void>
+	onSignersChange: (
+		userIds: string[],
+		roles: Record<string, SignerRole>,
+		appearances: Record<string, SignerAppearance>
+	) => void | Promise<void>
 }
 
 export const SignerManagementModal = React.memo(function SignerManagementModal({
@@ -75,6 +82,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	participants,
 	signerUserIds,
 	signerRoles,
+	signerAppearances = {},
+	sessionMode,
+	clientUserId,
 	isOpen,
 	onOpenChange,
 	isEnp,
@@ -83,6 +93,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 	const [step, setStep] = React.useState<WizardStep>("invite")
 	const [selectedUserIds, setSelectedUserIds] = React.useState<string[]>([])
 	const [roles, setRoles] = React.useState<Record<string, SignerRole>>({})
+	const [appearances, setAppearances] = React.useState<Record<string, SignerAppearance>>({})
 	const [orderedUserIds, setOrderedUserIds] = React.useState<string[]>([])
 	const [saving, setSaving] = React.useState(false)
 	const [inviteDialogOpen, setInviteDialogOpen] = React.useState(false)
@@ -111,8 +122,16 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			}
 		}
 		setRoles(seededRoles)
+		const seededAppearances: Record<string, SignerAppearance> = { ...signerAppearances }
+		for (const p of participants) {
+			if (p.userId === enpUserId) continue
+			if (!seededAppearances[p.userId] && p.appearanceMode) {
+				seededAppearances[p.userId] = p.appearanceMode
+			}
+		}
+		setAppearances(seededAppearances)
 		setOrderedUserIds(buildSigningOrder(initialSelected, enpUserId))
-	}, [isOpen, signerUserIds, signerRoles, enpUserId, participants])
+	}, [isOpen, signerUserIds, signerRoles, signerAppearances, enpUserId, participants])
 
 	const selectedNonEnp = React.useMemo(
 		() => selectedUserIds.filter(id => id !== enpUserId),
@@ -205,9 +224,18 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				finalRoles[userId] = defaultRoleForParticipant(p, roles[userId])
 			}
 		}
+		const finalAppearances: Record<string, SignerAppearance> = {}
+		for (const userId of ordered) {
+			if (userId === enpUserId) continue
+			const p = participants.find(x => x.userId === userId)
+			finalAppearances[userId] =
+				appearances[userId] ??
+				p?.appearanceMode ??
+				(p?.role === "client" || p?.userId === clientUserId ? "in_person" : "remote")
+		}
 		setSaving(true)
 		try {
-			await onSignersChange(ordered, finalRoles)
+			await onSignersChange(ordered, finalRoles, finalAppearances)
 			onOpenChange(false)
 			toast.success("Signers assigned")
 		} catch {
@@ -215,13 +243,24 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 		} finally {
 			setSaving(false)
 		}
-	}, [orderedUserIds, roles, enpUserId, onSignersChange, onOpenChange, participants])
+	}, [
+		orderedUserIds,
+		roles,
+		appearances,
+		enpUserId,
+		clientUserId,
+		onSignersChange,
+		onOpenChange,
+		participants,
+	])
 
 	const orderRows = React.useMemo(() => {
 		return orderedUserIds
 			.map(id => participants.find(p => p.userId === id))
 			.filter((p): p is SignerParticipant => Boolean(p))
 	}, [orderedUserIds, participants])
+
+	const isHybrid = sessionMode === "hybrid"
 
 	const stepTitle =
 		step === "invite"
@@ -238,7 +277,9 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 			: step === "select"
 				? "Choose who must sign this instrument."
 				: step === "roles"
-					? "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
+					? isHybrid
+						? "Confirm Principal or Witness, and whether each signer appears in person or on video."
+						: "Roles are prefilled from invites when available. Confirm Principal or Witness for each signer (ENP signs as notary)."
 					: "Order determines signing sequence. The notary always signs last."
 
 	return (
@@ -371,20 +412,47 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 											<p className="truncate text-sm font-medium">{getFullName(p)}</p>
 											<p className="text-muted-foreground truncate text-xs">{p.email}</p>
 										</div>
-										<Select
-											value={roles[userId] ?? defaultRoleForParticipant(p)}
-											onValueChange={v =>
-												setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))
-											}
-										>
-											<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												<SelectItem value="principal">Principal</SelectItem>
-												<SelectItem value="witness">Witness</SelectItem>
-											</SelectContent>
-										</Select>
+										<div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row">
+											<Select
+												value={roles[userId] ?? defaultRoleForParticipant(p)}
+												onValueChange={v =>
+													setRoles(prev => ({ ...prev, [userId]: v as SignerRole }))
+												}
+											>
+												<SelectTrigger className="h-9 w-[8.5rem] text-sm capitalize">
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													<SelectItem value="principal">Principal</SelectItem>
+													<SelectItem value="witness">Witness</SelectItem>
+												</SelectContent>
+											</Select>
+											{isHybrid ? (
+												<Select
+													value={
+														appearances[userId] ??
+														p.appearanceMode ??
+														(p.role === "client" || p.userId === clientUserId
+															? "in_person"
+															: "remote")
+													}
+													onValueChange={v =>
+														setAppearances(prev => ({
+															...prev,
+															[userId]: v as SignerAppearance,
+														}))
+													}
+												>
+													<SelectTrigger className="h-9 w-[9.5rem] text-sm">
+														<SelectValue />
+													</SelectTrigger>
+													<SelectContent>
+														<SelectItem value="in_person">In person</SelectItem>
+														<SelectItem value="remote">Remote video</SelectItem>
+													</SelectContent>
+												</Select>
+											) : null}
+										</div>
 									</div>
 								)
 							})}
@@ -518,6 +586,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 				onOpenChange={setInviteDialogOpen}
 				defaultRole={inviteDefaultRole}
 				lockRole={inviteLockRole}
+				sessionMode={sessionMode}
 				title={inviteDefaultRole === "principal" ? "Invite Principal" : "Invite Witness"}
 			/>
 		</>

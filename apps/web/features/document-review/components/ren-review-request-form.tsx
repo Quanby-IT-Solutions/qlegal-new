@@ -36,6 +36,7 @@ function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MOD
 	if (!modes.length) return [...REVIEW_SESSION_MODES]
 	return REVIEW_SESSION_MODES.filter(option => {
 		if (option.value === "remote") return modes.includes("remote")
+		if (option.value === "hybrid") return modes.includes("hybrid")
 		return modes.includes("in-person")
 	})
 }

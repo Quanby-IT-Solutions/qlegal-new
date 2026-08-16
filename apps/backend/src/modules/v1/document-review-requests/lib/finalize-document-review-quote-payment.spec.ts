@@ -87,7 +87,7 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 		expect(emitUpdated).not.toHaveBeenCalled()
 	})
 
-	it("returns false for non-remote session modes", async () => {
+	it("returns false for in-person session modes", async () => {
 		mockSelectLimit([createReview({ sessionMode: "in_person" })])
 		mockSelectLimit([{ status: "confirmed" }])
 
@@ -154,6 +154,18 @@ describe("tryFinalizeDocumentReviewAfterQuotePayment", () => {
 				approvedAppointmentId: "apt-1",
 				quoteScheduledAt: locked,
 			})
+		)
+		expect(emitUpdated).toHaveBeenCalled()
+	})
+
+	it("approves a hybrid quote immediately after confirmed payment", async () => {
+		mockSelectLimit([createReview({ sessionMode: "hybrid" })])
+		mockSelectLimit([{ status: "confirmed" }])
+		mockUpdateWhere()
+		mockUpdateWhere()
+
+		await expect(tryFinalizeDocumentReviewAfterQuotePayment("apt-1", emitUpdated)).resolves.toBe(
+			true
 		)
 		expect(emitUpdated).toHaveBeenCalled()
 	})

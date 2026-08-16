@@ -7,6 +7,7 @@ import {
 	File01Icon,
 	NoteIcon,
 	SignatureIcon,
+	UserMultiple02Icon,
 	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -166,6 +167,7 @@ export function PrincipalUploadDocumentForm({
 	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
 	const isConsultation = appointmentPurpose === "consultation"
 	const isInPersonUpload = sessionMode === "in_person"
+	const isHybridUpload = sessionMode === "hybrid"
 	const isValid =
 		appointmentPurpose !== null &&
 		sessionMode !== null &&
@@ -259,7 +261,13 @@ export function PrincipalUploadDocumentForm({
 								selected={sessionMode === option.value}
 								title={option.label}
 								description={option.description}
-								icon={option.value === "remote" ? Video01Icon : Building02Icon}
+								icon={
+									option.value === "remote"
+										? Video01Icon
+										: option.value === "hybrid"
+											? UserMultiple02Icon
+											: Building02Icon
+								}
 								onClick={() => setSessionMode(option.value)}
 							/>
 						))}
@@ -326,7 +334,9 @@ export function PrincipalUploadDocumentForm({
 								this for documents you still need to sign live.{" "}
 								{isInPersonUpload
 									? "During the in-person session, your notary will confirm the signature already affixed instead of signing on screen."
-									: "During the remote video session, your notary will confirm the signature already affixed instead of signing on screen."}{" "}
+									: isHybridUpload
+										? "During the hybrid session, your notary will confirm the signature already affixed. Some parties may appear in person and others on video."
+										: "During the remote video session, your notary will confirm the signature already affixed instead of signing on screen."}{" "}
 								By checking this box, I confirm that I signed voluntarily and was not coerced,
 								threatened, or unduly influenced to sign.
 							</p>

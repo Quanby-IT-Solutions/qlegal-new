@@ -29,7 +29,7 @@ export default async function BookAppointmentsPage() {
 				title="Book Appointment"
 				description={
 					moduleEnabled
-						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN) or in-person (IEN) review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
+						? "Upload documents for notarization, track sessions, and manage your appointments. Choose remote (REN), in-person (IEN), or hybrid review — your notary validates the document and either sends a quote for a video session or approves it for QuickSign."
 						: "Notarization is temporarily paused on this platform."
 				}
 				actions={

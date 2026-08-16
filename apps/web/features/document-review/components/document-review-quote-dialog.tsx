@@ -4,6 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
+import { sessionUsesVideoMeeting } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -75,7 +76,11 @@ export function DocumentReviewQuoteDialog({
 	const quotedLines = request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
-	const isRen = request?.sessionMode === "remote"
+	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
+	const videoMeetingReadyLabel =
+		request?.sessionMode === "hybrid"
+			? "your hybrid meeting is ready"
+			: "your REN meeting is ready"
 
 	React.useEffect(() => {
 		if (!open) {
@@ -161,8 +166,8 @@ export function DocumentReviewQuoteDialog({
 			{
 				onSuccess: () => {
 					toast.success(
-						isRen
-							? "Quote accepted — your REN meeting is ready"
+						isVideoMeeting
+							? `Quote accepted — ${videoMeetingReadyLabel}`
 							: "Quote accepted — visit your notary for in-person signing"
 					)
 					onOpenChange(false)
@@ -181,8 +186,8 @@ export function DocumentReviewQuoteDialog({
 		if (!request || acceptInFlightRef.current) return
 		if (request.status === "approved") {
 			toast.success(
-				isRen
-					? "Payment confirmed — your REN meeting is ready"
+				isVideoMeeting
+					? `Payment confirmed — ${videoMeetingReadyLabel}`
 					: "Payment confirmed — visit your notary for in-person signing"
 			)
 			onOpenChange(false)
@@ -195,8 +200,8 @@ export function DocumentReviewQuoteDialog({
 			{
 				onSuccess: () => {
 					toast.success(
-						isRen
-							? "Payment confirmed — your REN meeting is ready"
+						isVideoMeeting
+							? `Payment confirmed — ${videoMeetingReadyLabel}`
 							: "Payment confirmed — visit your notary for in-person signing"
 					)
 					onOpenChange(false)
@@ -210,7 +215,7 @@ export function DocumentReviewQuoteDialog({
 				},
 			}
 		)
-	}, [acceptQuote, isRen, onOpenChange, onResponded, request])
+	}, [acceptQuote, isVideoMeeting, onOpenChange, onResponded, request, videoMeetingReadyLabel])
 
 	function handleDecline(e: React.FormEvent) {
 		e.preventDefault()
@@ -256,7 +261,7 @@ export function DocumentReviewQuoteDialog({
 						<DialogDescription>
 							{mode === "decline"
 								? "Tell your notary why you are declining this quote."
-								: isRen
+								: isVideoMeeting
 									? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
 									: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
 						</DialogDescription>
@@ -266,10 +271,10 @@ export function DocumentReviewQuoteDialog({
 						<div className="space-y-4">
 							<div className="bg-muted/50 rounded-lg p-3 text-sm">
 								<p className="text-muted-foreground mb-1 text-xs font-medium">
-									{isRen ? "Meeting" : "Visit"}
+									{isVideoMeeting ? "Meeting" : "Visit"}
 								</p>
 								<p>
-									{isRen
+									{isVideoMeeting
 										? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
 										: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
 								</p>
@@ -361,7 +366,7 @@ export function DocumentReviewQuoteDialog({
 					onOpenChange={setPaymentOpen}
 					onConfirmed={handlePaymentConfirmed}
 					onAcceptCash={
-						!isRen
+						!isVideoMeeting
 							? () => {
 									if (!request) return
 									acceptQuote.mutate(
