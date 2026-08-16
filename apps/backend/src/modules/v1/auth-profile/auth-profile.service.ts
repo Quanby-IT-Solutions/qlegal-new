@@ -561,6 +561,7 @@ export class AuthProfileService {
 		const tokenGrantFromSubOrg = enpRow
 			? await isFirmEnpManagedBySubOrgAdmin(userId)
 			: false
+		const subOrgName = await this.firmSubOrgNameFor(enpRow?.subOrgId ?? clientRow?.subOrgId)
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -594,6 +595,7 @@ export class AuthProfileService {
 				commissionExpiry: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined),
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
+				subOrgName,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
@@ -665,6 +667,7 @@ export class AuthProfileService {
 				commissionExpiry: null,
 				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
+				subOrgName,
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
@@ -722,6 +725,7 @@ export class AuthProfileService {
 			commissionExpiry: null,
 			certificateId: null,
 			subOrgId: null,
+			subOrgName: null,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
@@ -739,6 +743,18 @@ export class AuthProfileService {
 			createdAt: dateToIsoOrEpoch(userRow.createdAt),
 			updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 		}
+	}
+
+	private async firmSubOrgNameFor(subOrgId: string | null | undefined): Promise<string | null> {
+		const id = subOrgId?.trim()
+		if (!id) return null
+		const [org] = await db
+			.select({ name: subOrgs.name, kind: subOrgs.kind })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, id))
+			.limit(1)
+		if (!org || org.kind !== "firm") return null
+		return org.name
 	}
 
 	async acceptTerms(userId: string): Promise<{ acceptedAt: string }> {

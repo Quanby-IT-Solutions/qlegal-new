@@ -2,8 +2,13 @@ import {
 	isNumericDoconchainId,
 	matchLiveSubOrganization,
 	pickNumericDoconchainId,
+	pickDoconchainMemberId,
 	preferNumericDoconchainIds,
 	resolveNumericOrganizationId,
+	firstMemberRowArray,
+	collectMemberListCandidates,
+	collectMemberRows,
+	paginatorLastPage,
 } from "./numeric-org-id"
 
 describe("numeric DocOnChain organization ids", () => {
@@ -66,5 +71,42 @@ describe("numeric DocOnChain organization ids", () => {
 				storedUuid: "armando-uuid",
 			})
 		).toBeNull()
+	})
+
+	it("picks organization member id and ignores generate-token user ids", () => {
+		expect(pickDoconchainMemberId({ memberId: "36", id: "99", userId: "99" })).toBe("36")
+		expect(pickDoconchainMemberId({ id: "36", userId: "99" })).toBe("36")
+		expect(pickDoconchainMemberId({ userId: "99" })).toBeNull()
+		expect(pickDoconchainMemberId({ id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890" })).toBe(
+			"a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+		)
+	})
+
+	it("prefers a populated members array over an empty data wrapper", () => {
+		expect(firstMemberRowArray([[], [{ id: 36, email: "a@b.c" }]])).toEqual([
+			{ id: 36, email: "a@b.c" },
+		])
+		expect(firstMemberRowArray([[]])).toEqual([])
+	})
+
+	it("keeps joined and pending member buckets instead of stopping at empty data", () => {
+		const pending = { id: 36, email: "a@b.c" }
+		const json = { data: [], joined: [], pending: [pending] }
+		expect(collectMemberRows(collectMemberListCandidates(json))).toEqual([pending])
+	})
+
+	it("reads Laravel paginator last_page from nested data", () => {
+		expect(paginatorLastPage({ data: { current_page: 1, last_page: 8, data: [] } })).toBe(8)
+		expect(paginatorLastPage({ data: { total: 40, per_page: 15, data: [] } })).toBe(3)
+		expect(paginatorLastPage({ members: [] })).toBe(1)
+	})
+
+	it("reads nested paginator member rows", () => {
+		const row = { id: 36, email: "a@b.c" }
+		expect(
+			collectMemberRows(
+				collectMemberListCandidates({ data: { current_page: 1, last_page: 2, data: [row] } })
+			)
+		).toEqual([row])
 	})
 })

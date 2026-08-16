@@ -1042,10 +1042,11 @@ export function AdminSubOrgsContent() {
 										<TableHeader>
 											<TableRow className="hover:bg-transparent">
 												<TableHead className="w-[18%] px-3">Name</TableHead>
-												<TableHead className="w-[32%] px-3">Email</TableHead>
+												<TableHead className="w-[28%] px-3">Email</TableHead>
 												<TableHead className="w-[12%] px-3">Role</TableHead>
 												<TableHead className="w-[12%] px-3">Status</TableHead>
-												<TableHead className="w-[26%] px-3 text-right">Actions</TableHead>
+												<TableHead className="w-[12%] px-3">QLegal</TableHead>
+												<TableHead className="w-[18%] px-3 text-right">Actions</TableHead>
 											</TableRow>
 										</TableHeader>
 										<TableBody>
@@ -1060,6 +1061,15 @@ export function AdminSubOrgsContent() {
 													<TableCell className="truncate px-3 text-sm">{m.role ?? "—"}</TableCell>
 													<TableCell className="text-muted-foreground truncate px-3 text-sm">
 														{m.status ?? "—"}
+													</TableCell>
+													<TableCell className="px-3">
+														{m.qlegalMember ? (
+															<Badge variant="secondary" className="font-normal">
+																ENP member
+															</Badge>
+														) : (
+															<span className="text-muted-foreground text-sm">—</span>
+														)}
 													</TableCell>
 													<TableCell className="px-3 text-right">
 														<Button

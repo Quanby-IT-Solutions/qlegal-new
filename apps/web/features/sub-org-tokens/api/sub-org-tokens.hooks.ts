@@ -15,6 +15,7 @@ import type {
 	SubOrgTokenPool,
 } from "@repo/contracts"
 
+import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
 import { orpcClient } from "@/services/orpc/client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
@@ -85,10 +86,45 @@ export function useSubOrgTokenPaymentBrandsQuery(enabled = true) {
 	})
 }
 
-export function usePaySubOrgTokenAllocationMutation() {
+export function patchSubOrgTokenPayStatusCache(
+	queryClient: ReturnType<typeof useQueryClient>,
+	paymentIntentId: string,
+	data: PaySubOrgTokenAllocationResult | SubOrgTokenAllocationPayStatus
+) {
+	const status: SubOrgTokenAllocationPayStatus = {
+		paymentIntentId: data.paymentIntentId,
+		status: data.status,
+		paid: "paid" in data ? Boolean(data.paid) : data.status === "succeeded",
+		amountPhp: data.amountPhp,
+		tokensToCredit: data.tokensToCredit,
+		checkoutUrl: data.checkoutUrl,
+		qrCode: data.qrCode,
+		selectedPaymentBrand: data.selectedPaymentBrand,
+		availableTokens: "availableTokens" in data ? data.availableTokens : undefined,
+	}
+	queryClient.setQueryData(subOrgTokenPayStatusQueryKey(paymentIntentId), status)
+}
+
+/** Bound to the quoted allocation so brand changes auto-create checkout like client token purchase. */
+export function usePaySubOrgTokenAllocationMutation(requestId: string | null) {
+	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { requestId: string; paymentOptionCode?: string }) =>
-			api().payAllocation(input) as Promise<PaySubOrgTokenAllocationResult>,
+		mutationFn: async (input?: { paymentOptionCode?: string }) => {
+			if (!requestId) {
+				throw new Error("No quoted allocation to pay")
+			}
+			return api().payAllocation({
+				requestId,
+				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+			}) as Promise<PaySubOrgTokenAllocationResult>
+		},
+		onSuccess: result => {
+			storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
+			patchSubOrgTokenPayStatusCache(queryClient, result.paymentIntentId, result)
+			void queryClient.invalidateQueries({
+				queryKey: subOrgTokenPayStatusQueryKey(result.paymentIntentId),
+			})
+		},
 	})
 }
 

@@ -52,6 +52,8 @@ export const AdminUserSchema = z.object({
 	scCommissionStatusAdminOverride: z.boolean().optional(),
 	isActive: z.boolean(),
 	createdAt: z.string(),
+	/** Firm sub-organization name when this user is an ENP in a firm. */
+	subOrgName: z.string().nullable().optional(),
 })
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
@@ -360,6 +362,8 @@ export const AdminDoconchainSubOrgMemberSchema = z.object({
 	email: z.string(),
 	role: z.string().nullable(),
 	status: z.string().nullable(),
+	/** True when this email is a QLegal ENP assigned to the linked firm sub-org. */
+	qlegalMember: z.boolean().optional(),
 })
 
 export const AdminDoconchainDeleteSubOrgMemberSchema = z.object({

@@ -67,7 +67,8 @@ function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
 		{} as never,
 		{} as never,
 		{} as never,
-		emailMock as never
+		emailMock as never,
+		{ attachExistingEnpByEmail: jest.fn() } as never
 	)
 }
 
@@ -499,7 +500,9 @@ describe("AdminService sub-org admin provisioning", () => {
 		const result = await service.listDoconchainSubOrgMembers("dc-sub-uuid-1", tenantCtx)
 
 		expect(fetchSubOrganizationMembers).toHaveBeenCalledWith("dc-sub-uuid-1")
-		expect(result).toEqual([{ id: "m1", email: "enp@firm.ph", role: "Member" }])
+		expect(result).toEqual([
+			{ id: "m1", email: "enp@firm.ph", role: "Member", qlegalMember: false },
+		])
 	})
 
 	it("returns no users when a tenant admin has no sub-orgs", async () => {

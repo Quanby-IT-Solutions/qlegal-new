@@ -541,6 +541,7 @@ export function EnpDashboard({ profile }: { profile: UserProfile }) {
 					kycTone={kycTone}
 					scTone={scTone}
 					roleLabel={roleDisplayLabel(profile.role)}
+					organizationName={profile.subOrgName}
 					icons={{
 						onboarding: TaskDoneFreeIcons,
 						role: roleIcon(profile.role),

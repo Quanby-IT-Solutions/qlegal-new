@@ -103,6 +103,7 @@ import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-ind
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
+import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 import {
 	newSubOrgAdminInviteToken,
@@ -182,7 +183,8 @@ export class AdminService {
 		private readonly chatbotKnowledgeIndex: ChatbotKnowledgeIndexService,
 		private readonly chatbotOpenai: ChatbotOpenAiClient,
 		private readonly lmsSync: LmsSyncService,
-		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		private readonly doconchainInvites: DoconchainInviteService
 	) {}
 
 	private async insertAudit(
@@ -731,7 +733,17 @@ export class AdminService {
 			scCommissionStatusAdminOverride?: boolean
 			isActive: boolean
 			createdAt: string
+			subOrgName?: string | null
 		}> = []
+
+		const firmNameById = new Map(
+			(
+				await db
+					.select({ id: subOrgs.id, name: subOrgs.name })
+					.from(subOrgs)
+					.where(and(eq(subOrgs.kind, "firm"), isNull(subOrgs.deletedAt)))
+			).map(row => [row.id, row.name] as const)
+		)
 
 		for (const u of rows) {
 			const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, u.id)).limit(1)
@@ -774,6 +786,7 @@ export class AdminService {
 					: {}),
 				isActive: u.deletedAt === null,
 				createdAt: u.createdAt.toISOString(),
+				subOrgName: enp ? (firmNameById.get(enp.subOrgId) ?? null) : null,
 			})
 		}
 		return out
@@ -2190,14 +2203,41 @@ export class AdminService {
 		await this.assertDoconchainUuidInTenant(subOrganizationUuid, ctx)
 		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
 		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
+		const qlegalEmails = await this.qlegalMemberEmailsForDoconchainUuid(subOrganizationUuid)
 		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
-		return members.filter(m => {
-			const role = (m.role ?? "").trim().toLowerCase()
-			if (role === "owner") return false
-			const email = (m.email ?? "").trim().toLowerCase()
-			if (parentOrgEmail && email === parentOrgEmail) return false
-			return true
-		})
+		return members
+			.filter(m => {
+				const role = (m.role ?? "").trim().toLowerCase()
+				if (role === "owner") return false
+				const email = (m.email ?? "").trim().toLowerCase()
+				if (parentOrgEmail && email === parentOrgEmail) return false
+				return true
+			})
+			.map(m => ({
+				...m,
+				qlegalMember: qlegalEmails.has((m.email ?? "").trim().toLowerCase()),
+			}))
+	}
+
+	private async qlegalMemberEmailsForDoconchainUuid(subOrganizationUuid: string): Promise<Set<string>> {
+		try {
+			const [invite] = await db
+				.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+				.from(doconchainSubOrgInvites)
+				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid.trim()))
+				.limit(1)
+			if (!invite?.qlegalSubOrgId) return new Set()
+			const rows = await db
+				.select({ email: users.email })
+				.from(enpProfiles)
+				.innerJoin(users, eq(enpProfiles.userId, users.id))
+				.where(eq(enpProfiles.subOrgId, invite.qlegalSubOrgId))
+			return new Set(
+				rows.map(row => row.email.trim().toLowerCase()).filter(Boolean)
+			)
+		} catch {
+			return new Set()
+		}
 	}
 
 	async deleteDoconchainSubOrgMember(
@@ -2284,6 +2324,14 @@ export class AdminService {
 
 			const members = await this.dc.fetchSubOrganizationMembers(target.uuid).catch(() => [])
 			const moved = members.find(m => m.email.trim().toLowerCase() === email)
+			const [invite] = await db
+				.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+				.from(doconchainSubOrgInvites)
+				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, target.uuid))
+				.limit(1)
+			if (invite?.qlegalSubOrgId) {
+				await this.doconchainInvites.attachExistingEnpByEmail(email, invite.qlegalSubOrgId)
+			}
 			await this.insertAudit(
 				actorUserId,
 				"admin_doconchain_member_moved",
