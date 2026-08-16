@@ -1077,6 +1077,8 @@ function DocumentInstrumentCard({
 								isInPersonQuickSign={isInPersonQuickSign}
 								isPreSigned={isPreSigned}
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
+								sessionMode={appointment?.sessionMode}
+								clientUserId={appointment?.clientId}
 							/>
 						) : null}
 					</>
@@ -1228,6 +1230,7 @@ export function SessionDocumentsPanel({
 			email: p.email,
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
+			appearanceMode: p.appearanceMode,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(

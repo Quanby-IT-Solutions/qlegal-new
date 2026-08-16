@@ -693,7 +693,7 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.text("directory_offered_modes")
 		.array()
 		.notNull()
-		.default(sql`ARRAY['remote'::text, 'in_person'::text]`),
+		.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
@@ -1745,6 +1745,8 @@ export const meetingSignatureRequests = createTable(
 			.notNull()
 			.default("principal")
 			.$type<"notary" | "principal" | "witness">(),
+		/** Hybrid sessions: how this signer appears. Null for IEN-only / REN-only appointments. */
+		appearanceMode: t.text("appearance_mode").$type<"in_person" | "remote" | null>(),
 		signingOrder: t.integer("signing_order").notNull().default(1),
 		status: t.text("status").notNull().default("pending").$type<"pending" | "signed">(),
 		signedAt: t.timestamp("signed_at"),
@@ -2795,6 +2797,8 @@ export const sessionRoomGuestInvites = createTable(
 			.references(() => users.id, { onDelete: "cascade" }),
 		/** Document signing role chosen when the ENP invited this guest (principal | witness). */
 		intendedRole: t.text("intended_role").$type<"principal" | "witness">(),
+		/** Hybrid sessions: in-person vs remote appearance chosen at invite time. */
+		appearanceMode: t.text("appearance_mode").$type<"in_person" | "remote" | null>(),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),

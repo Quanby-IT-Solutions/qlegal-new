@@ -7,6 +7,7 @@ import type {
 	IenAttestationRole,
 	NotarialAttestationActType,
 	NotarialAttestationSigningMode,
+	SignerAppearanceMode,
 } from "@repo/contracts"
 
 import {
@@ -32,6 +33,7 @@ interface RenSessionAttestationPanelProps {
 	notarizationType: NotarialAttestationActType
 	sessionMode: Appointment["sessionMode"]
 	signingMode?: NotarialAttestationSigningMode
+	appearanceMode?: SignerAppearanceMode | null
 	className?: string
 	compact?: boolean
 	acknowledged: boolean
@@ -76,6 +78,7 @@ export function RenSessionAttestationPanel({
 	notarizationType,
 	sessionMode,
 	signingMode = "live",
+	appearanceMode,
 	className,
 	compact = false,
 	acknowledged,
@@ -89,8 +92,16 @@ export function RenSessionAttestationPanel({
 		sessionMode,
 		role,
 		signingMode,
+		appearanceMode,
 	})
 	if (!attestationText.trim()) return null
+
+	const sessionLabel =
+		sessionMode === "hybrid"
+			? "hybrid"
+			: sessionMode === "in_person"
+				? "in-person"
+				: "remote"
 
 	return (
 		<Card className={cn("h-full", className)}>
@@ -98,9 +109,8 @@ export function RenSessionAttestationPanel({
 				<CardHeader>
 					<CardTitle className="text-base">Notarial acknowledgment</CardTitle>
 					<CardDescription>
-						Confirm the statement for this {sessionMode === "remote" ? "remote" : "hybrid"} session
-						before entering the meeting. The same acknowledgment is used when the notarial book
-						records DocOnChain signatures.
+						Confirm the statement for this {sessionLabel} session before entering the meeting. The
+						same acknowledgment is used when the notarial book records DocOnChain signatures.
 					</CardDescription>
 				</CardHeader>
 			) : null}

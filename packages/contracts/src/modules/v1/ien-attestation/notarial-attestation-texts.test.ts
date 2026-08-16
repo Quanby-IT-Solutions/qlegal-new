@@ -11,10 +11,15 @@ import {
 } from "./notarial-attestation-texts.js"
 
 describe("notarialAttestationChannel", () => {
-	it("maps in-person sessions to IEN and remote/hybrid to REN", () => {
+	it("maps in-person sessions to IEN and remote to REN", () => {
 		expect(notarialAttestationChannel("in_person")).toBe("ien")
 		expect(notarialAttestationChannel("remote")).toBe("ren")
+	})
+
+	it("maps hybrid appearance to IEN or REN per signer", () => {
 		expect(notarialAttestationChannel("hybrid")).toBe("ren")
+		expect(notarialAttestationChannel("hybrid", "remote")).toBe("ren")
+		expect(notarialAttestationChannel("hybrid", "in_person")).toBe("ien")
 	})
 })
 
@@ -212,6 +217,16 @@ describe("notarialAttestationTextFor", () => {
 				signingMode: "live",
 			})
 		).toContain("full view of the Electronic Notary Public")
+
+		expect(
+			notarialAttestationTextFor({
+				notarizationType: "acknowledgment",
+				sessionMode: "hybrid",
+				role: "principal",
+				signingMode: "live",
+				appearanceMode: "in_person",
+			})
+		).toContain("personally appeared before the Notary Public")
 
 		expect(
 			notarialAttestationTextFor({

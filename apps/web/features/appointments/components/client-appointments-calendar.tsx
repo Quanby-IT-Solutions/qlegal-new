@@ -236,6 +236,7 @@ export function ClientAppointmentsCalendar({
 
 	const remoteCount = selectedDayAppointments.filter(a => a.sessionMode === "remote").length
 	const inPersonCount = selectedDayAppointments.filter(a => a.sessionMode === "in_person").length
+	const hybridCount = selectedDayAppointments.filter(a => a.sessionMode === "hybrid").length
 	const hasDaySessions = selectedDayAppointments.length > 0
 	const hasSearchResults = filteredAppointments.length > 0
 
@@ -248,10 +249,12 @@ export function ClientAppointmentsCalendar({
 		}
 		if (inPersonCount > 0) parts.push(`${inPersonCount} in-person`)
 		if (remoteCount > 0) parts.push(`${remoteCount} remote`)
+		if (hybridCount > 0) parts.push(`${hybridCount} hybrid`)
 		return parts
 	}, [
 		consultationCount,
 		hasDaySessions,
+		hybridCount,
 		inPersonCount,
 		notarizationCount,
 		remoteCount,

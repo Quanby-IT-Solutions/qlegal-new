@@ -21,7 +21,8 @@ export function scNotarialActLabel(actType: RegistryActType): string {
 
 export function scNotarizationMode(
 	sessionMode: "remote" | "in_person" | "hybrid" | null | undefined
-): "IEN" | "REN" {
+): "IEN" | "REN" | "Hybrid" {
 	if (sessionMode === "in_person") return "IEN"
+	if (sessionMode === "hybrid") return "Hybrid"
 	return "REN"
 }

@@ -542,7 +542,11 @@ export function useSetMeetingDocumentSignersMutation(meetingId: string, document
 	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: {
-			signers: { userId: string; role: "notary" | "principal" | "witness" }[]
+			signers: {
+				userId: string
+				role: "notary" | "principal" | "witness"
+				appearanceMode?: "in_person" | "remote"
+			}[]
 		}) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).session.setMeetingDocumentSigners({

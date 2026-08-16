@@ -110,6 +110,15 @@ export {
 	MeetingDocumentTypePresetEnum,
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
+export {
+	defaultSignerAppearance,
+	sessionIsInPersonOnly,
+	sessionUsesVideoMeeting,
+} from "./modules/v1/appointments/session-mode.js"
+export type {
+	AppointmentSessionMode,
+	SignerAppearanceMode,
+} from "./modules/v1/appointments/session-mode.js"
 export type {
 	Conversation,
 	DmPeer,

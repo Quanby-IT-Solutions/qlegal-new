@@ -15,6 +15,7 @@ import type {
 	DocumentReviewRequest,
 	SendDocumentReviewQuote,
 } from "@repo/contracts"
+import { sessionUsesVideoMeeting } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
@@ -372,9 +373,10 @@ export class DocumentReviewRequestsService {
 					"Remote (REN) reviews require sending a quote first. Use send-quote after validating the document.",
 			})
 		}
-		if (row.sessionMode === "remote") {
+		if (sessionUsesVideoMeeting(row.sessionMode)) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Remote session reviews use the quote flow. Send a quote instead of approving.",
+				message:
+					"Remote (REN) and hybrid reviews require sending a quote first. Use send-quote after validating the document.",
 			})
 		}
 		throw new ORPCError("BAD_REQUEST", {
@@ -554,7 +556,7 @@ export class DocumentReviewRequestsService {
 				.limit(1)
 			const current = refreshed ?? row
 			if (
-				current.sessionMode === "remote" &&
+				sessionUsesVideoMeeting(current.sessionMode) &&
 				current.approvedPath === "meeting" &&
 				current.approvedAppointmentId &&
 				!current.activeQuicksignProjectId &&
@@ -674,7 +676,7 @@ export class DocumentReviewRequestsService {
 				}
 			}
 
-			if (row.sessionMode === "remote") {
+			if (sessionUsesVideoMeeting(row.sessionMode)) {
 				const now = new Date()
 				await db
 					.update(appointments)
@@ -687,7 +689,7 @@ export class DocumentReviewRequestsService {
 			}
 		}
 
-		if (row.sessionMode === "remote") {
+		if (sessionUsesVideoMeeting(row.sessionMode)) {
 			if (feeTotal > 0) {
 				const quoteAppointmentId = await this.ensureQuoteAppointmentForRow(row, input.selectedSlot)
 				const [apt] = await db
@@ -1213,7 +1215,7 @@ export class DocumentReviewRequestsService {
 				durationMinutes: input.durationMinutes,
 				notes: input.notes ?? null,
 				notarizationType: input.notarizationType,
-				sessionMode: "remote",
+				sessionMode: row.sessionMode,
 				appointmentPurpose: row.appointmentPurpose ?? "notarization",
 				confirmedAt: now,
 				canStart: true,
@@ -1718,7 +1720,7 @@ export class DocumentReviewRequestsService {
 				meetingFileObjectId: link.fileObjectId,
 				title: documentTitle,
 				notarizationType,
-				sessionMode: "remote",
+				sessionMode: row.sessionMode,
 				signingMode,
 				appointmentId: appointmentId ?? undefined,
 			})
@@ -2247,7 +2249,7 @@ export class DocumentReviewRequestsService {
 		appointmentId: string
 	): Promise<void> {
 		if ((row.appointmentPurpose ?? "notarization") !== "consultation") return
-		if (row.sessionMode !== "remote" && row.sessionMode !== "in_person") return
+		if (!sessionUsesVideoMeeting(row.sessionMode) && row.sessionMode !== "in_person") return
 
 		const now = new Date()
 		await db
@@ -2378,7 +2380,7 @@ export class DocumentReviewRequestsService {
 				scheduledAt: apt.scheduledAt.toISOString(),
 				durationMinutes: apt.durationMinutes,
 				location: apt.location,
-				isVirtual: apt.sessionMode === "remote",
+				isVirtual: sessionUsesVideoMeeting(apt.sessionMode),
 				meetingUrl: apt.meetingUrl,
 				notes: apt.notes,
 				notarizationType: apt.notarizationType,
