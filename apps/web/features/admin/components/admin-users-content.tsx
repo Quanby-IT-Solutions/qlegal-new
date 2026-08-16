@@ -13,6 +13,8 @@ import { toast } from "sonner"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -184,6 +186,8 @@ function scStatusBadgeVariant(
 }
 
 export function AdminUsersContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const canMutateUsers = profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
 	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
 	const reinstateCert = useReinstateCertificateMutation()
 	const revokeCert = useRevokeCertificateMutation()
@@ -485,6 +489,7 @@ export function AdminUsersContent() {
 												<TableCell className="text-right">
 													<AdminUserActionsMenu
 														user={user}
+														canMutateUsers={canMutateUsers}
 														softDeleteUser={softDeleteUser}
 														restoreUser={restoreUser}
 														revokeCert={revokeCert}
@@ -651,6 +656,7 @@ type PendingDialog =
 
 function AdminUserActionsMenu({
 	user,
+	canMutateUsers,
 	softDeleteUser,
 	restoreUser,
 	revokeCert,
@@ -659,6 +665,7 @@ function AdminUserActionsMenu({
 	syncScCommission,
 }: {
 	user: AdminUser
+	canMutateUsers: boolean
 	softDeleteUser: UseMutationResult<{ ok: true }, Error, string, unknown>
 	restoreUser: UseMutationResult<{ ok: true }, Error, string, unknown>
 	revokeCert: UseMutationResult<{ ok: true }, Error, string, unknown>
@@ -688,8 +695,8 @@ function AdminUserActionsMenu({
 		setScCommissionStatus.isPending ||
 		syncScCommission.isPending
 
-	const hasEnpActions = isEnp && user.isActive
-	const hasAnyAction = manageAccess || hasEnpActions
+	const hasEnpActions = canMutateUsers && isEnp && user.isActive
+	const hasAnyAction = canMutateUsers && (manageAccess || hasEnpActions)
 
 	React.useEffect(() => {
 		setScStatusDraft((user.scCommissionStatus as ScCommissionStatusOption | null) ?? "active")

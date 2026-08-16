@@ -97,6 +97,11 @@ export const UserProfileSchema = z.object({
 	 */
 	tokenPurchaseModuleEnabled: z.boolean(),
 	/**
+	 * True when this ENP belongs to a firm whose owner is a sub-org admin.
+	 * Those ENPs request tokens from the admin instead of buying at ₱30.
+	 */
+	tokenGrantFromSubOrg: z.boolean().default(false),
+	/**
 	 * Whether online session/booking payments are enabled platform-wide.
 	 * When false, payment UIs show Coming soon and payment create APIs reject.
 	 */

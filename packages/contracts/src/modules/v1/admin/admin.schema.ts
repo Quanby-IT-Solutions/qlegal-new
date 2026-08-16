@@ -244,6 +244,8 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 	name: z.string().min(1).max(255),
 	address: z.string().min(1).max(500),
 	subOrganizationTypeName: z.string().min(1).max(100),
+	adminName: z.string().trim().min(1).max(255),
+	adminEmail: z.string().trim().email().max(255),
 	/** Optional branding image for DocOnChain (`photo` multipart field). */
 	photo: z
 		.object({
@@ -255,7 +257,11 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 })
 
 /** Create response is masked; raw secrets require the explicit reveal endpoint. */
-export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema
+export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema.extend({
+	inviteEmail: z.string().email(),
+	qlegalSubOrgId: z.string(),
+	adminUserId: z.string(),
+})
 
 export const AdminDoconchainSubOrgCredentialsInputSchema = z.object({
 	subOrganizationUuid: z.string().min(1),
@@ -289,6 +295,15 @@ export const AdminDoconchainSubOrgInviteEnsureSchema = z.object({
 	/** DocOnChain numeric/string org id used for auto-join. */
 	doconchainOrganizationId: z.string().min(1),
 	name: z.string().min(1).max(255),
+})
+
+export const AdminResendSubOrgAdminInviteSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+})
+
+export const AdminResendSubOrgAdminInviteResultSchema = z.object({
+	ok: z.literal(true),
+	inviteEmail: z.string().email(),
 })
 
 export const AdminDoconchainSubOrgInviteSchema = z.object({
@@ -746,6 +761,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"quote_apply",
 	"quote_apply_reversal",
 	"hearing_apply",
+	"sub_org_grant",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -765,6 +781,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"quote_apply",
 	"quote_apply_reversal",
 	"hearing_apply",
+	"sub_org_grant",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -827,6 +844,10 @@ export type AdminDoconchainTransferCreditsResult = z.infer<
 	typeof AdminDoconchainTransferCreditsResultSchema
 >
 export type AdminDoconchainSubOrgInvite = z.infer<typeof AdminDoconchainSubOrgInviteSchema>
+export type AdminResendSubOrgAdminInvite = z.infer<typeof AdminResendSubOrgAdminInviteSchema>
+export type AdminResendSubOrgAdminInviteResult = z.infer<
+	typeof AdminResendSubOrgAdminInviteResultSchema
+>
 export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
 export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>

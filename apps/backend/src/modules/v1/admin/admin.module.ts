@@ -1,5 +1,7 @@
 import { Module } from "@nestjs/common"
 
+import { emailAdapterProvider } from "@/services/email/email-adapter.provider"
+
 import { ChatbotModule } from "../chatbot/chatbot.module"
 import { PaymentsModule } from "../payments/payments.module"
 import { WalletModule } from "../wallet/wallet.module"
@@ -9,6 +11,6 @@ import { AdminService } from "./admin.service"
 @Module({
 	imports: [PaymentsModule, WalletModule, ChatbotModule],
 	controllers: [AdminController],
-	providers: [AdminService],
+	providers: [AdminService, emailAdapterProvider],
 })
 export class AdminModule {}

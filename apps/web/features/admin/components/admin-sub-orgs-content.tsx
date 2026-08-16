@@ -67,10 +67,12 @@ import {
 	useDeleteAdminDoconchainSubOrgMutation,
 	useEnsureAdminDoconchainSubOrgInviteMutation,
 	useMoveAdminDoconchainOrgMemberMutation,
+	useResendAdminSubOrgAdminInviteMutation,
 	useRevealAdminDoconchainSubOrgSecretMutation,
 	useTransferAdminDoconchainCreditsToSubOrgMutation,
 } from "@/features/admin/api/admin.hooks"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { env } from "@/env"
 
 function formatIsoDate(value: string | null | undefined): string {
@@ -185,8 +187,12 @@ function statusVariant(status: string | null): "default" | "secondary" | "destru
 }
 
 export function AdminSubOrgsContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const viewerRole = profileQ.data?.role
+	const isSubOrgAdmin = viewerRole === "sub_org_admin"
+	const canManagePlatformOrgs = viewerRole === "admin" || viewerRole === "super_admin"
 	const { data: orgs = [], isPending, isError, error, refetch } = useAdminDoconchainSubOrgsQuery()
-	const typesQ = useAdminDoconchainSubOrgTypesQuery()
+	const typesQ = useAdminDoconchainSubOrgTypesQuery(canManagePlatformOrgs)
 	const createSubOrg = useCreateAdminDoconchainSubOrgMutation()
 	const revealSubOrgSecret = useRevealAdminDoconchainSubOrgSecretMutation()
 	const moveMember = useMoveAdminDoconchainOrgMemberMutation()
@@ -194,7 +200,8 @@ export function AdminSubOrgsContent() {
 	const deleteSubOrg = useDeleteAdminDoconchainSubOrgMutation()
 	const transferCredits = useTransferAdminDoconchainCreditsToSubOrgMutation()
 	const ensureInvite = useEnsureAdminDoconchainSubOrgInviteMutation()
-	const parentOrgQ = useAdminDoconchainParentOrgQuery()
+	const resendAdminInvite = useResendAdminSubOrgAdminInviteMutation()
+	const parentOrgQ = useAdminDoconchainParentOrgQuery(canManagePlatformOrgs)
 	const parentRemainingCredits = parentOrgQ.data?.credits?.remaining ?? null
 
 	const [search, setSearch] = React.useState("")
@@ -220,6 +227,8 @@ export function AdminSubOrgsContent() {
 		base64: string
 	} | null>(null)
 	const [createPhotoLabel, setCreatePhotoLabel] = React.useState("")
+	const [createAdminName, setCreateAdminName] = React.useState("")
+	const [createAdminEmail, setCreateAdminEmail] = React.useState("")
 
 	const [memberTarget, setMemberTarget] = React.useState<AdminDoconchainSubOrg | null>(null)
 	const [memberEmail, setMemberEmail] = React.useState("")
@@ -284,6 +293,8 @@ export function AdminSubOrgsContent() {
 		setCreateType(typeOptions[0]?.name ?? "Department")
 		setCreatePhoto(null)
 		setCreatePhotoLabel("")
+		setCreateAdminName("")
+		setCreateAdminEmail("")
 	}
 
 	function openMemberDialog(org: AdminDoconchainSubOrg) {
@@ -342,8 +353,10 @@ export function AdminSubOrgsContent() {
 	async function handleCreate() {
 		const name = createName.trim()
 		const address = createAddress.trim()
-		if (!name || !address || !createType) {
-			toast.error("Name, address, and type are required")
+		const adminName = createAdminName.trim()
+		const adminEmail = createAdminEmail.trim()
+		if (!name || !address || !createType || !adminName || !adminEmail) {
+			toast.error("Name, address, type, admin name, and admin email are required")
 			return
 		}
 		try {
@@ -351,9 +364,11 @@ export function AdminSubOrgsContent() {
 				name,
 				address,
 				subOrganizationTypeName: createType,
+				adminName,
+				adminEmail,
 				photo: createPhoto ?? undefined,
 			})
-			toast.success("DocOnChain sub-organization created")
+			toast.success(`Invite sent to ${created.inviteEmail}`)
 			setCreateOpen(false)
 			resetCreateForm()
 			setShowClientKey(false)
@@ -385,6 +400,19 @@ export function AdminSubOrgsContent() {
 	function openTransferCredits(org: AdminDoconchainSubOrg) {
 		setTransferCreditsAmount("")
 		setTransferTarget(org)
+	}
+
+	async function handleResendAdminInvite(org: AdminDoconchainSubOrg) {
+		if (!org.uuid) {
+			toast.error("Missing sub-organization id")
+			return
+		}
+		try {
+			const result = await resendAdminInvite.mutateAsync({ subOrganizationUuid: org.uuid })
+			toast.success(`Invite sent to ${result.inviteEmail}`)
+		} catch (err) {
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to resend admin invite"))
+		}
 	}
 
 	async function openInviteQr(org: AdminDoconchainSubOrg) {
@@ -449,7 +477,7 @@ export function AdminSubOrgsContent() {
 		try {
 			await moveMember.mutateAsync({
 				email,
-				organizationId: memberTarget.id,
+				organizationId: memberTarget.uuid || memberTarget.id,
 				role: "Member",
 			})
 			toast.success(`Moved ${email} to ${memberTarget.name}`)
@@ -502,19 +530,23 @@ export function AdminSubOrgsContent() {
 
 	return (
 		<>
-			<ParentOrgCreditsCard />
+			{canManagePlatformOrgs ? <ParentOrgCreditsCard /> : null}
 
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<div className="space-y-1">
 						<CardTitle>DocOnChain sub-organizations</CardTitle>
 						<p className="text-muted-foreground text-sm">
-							Created under the parent organization via DocOnChain
+							{isSubOrgAdmin
+								? "Your DocOnChain-linked sub-organization"
+								: "Created under the parent organization via DocOnChain"}
 						</p>
 					</div>
-					<Button size="sm" onClick={() => setCreateOpen(true)}>
-						Create sub-org
-					</Button>
+					{canManagePlatformOrgs ? (
+						<Button size="sm" onClick={() => setCreateOpen(true)}>
+							Create sub-org
+						</Button>
+					) : null}
 				</CardHeader>
 				<CardContent className="space-y-4">
 					{isError && (
@@ -627,26 +659,38 @@ export function AdminSubOrgsContent() {
 													>
 														View credentials
 													</DropdownMenuItem>
-													<DropdownMenuItem
-														disabled={!org.uuid || transferCredits.isPending}
-														onClick={() => openTransferCredits(org)}
-													>
-														Transfer credits
-													</DropdownMenuItem>
+													{canManagePlatformOrgs ? (
+														<DropdownMenuItem
+															disabled={!org.uuid || transferCredits.isPending}
+															onClick={() => openTransferCredits(org)}
+														>
+															Transfer credits
+														</DropdownMenuItem>
+													) : null}
 													<DropdownMenuItem
 														disabled={!org.uuid || !org.id || ensureInvite.isPending}
 														onClick={() => void openInviteQr(org)}
 													>
 														Invite QR
 													</DropdownMenuItem>
-													<DropdownMenuSeparator />
 													<DropdownMenuItem
-														variant="destructive"
-														disabled={!org.uuid || deleteSubOrg.isPending}
-														onClick={() => setDeleteTarget(org)}
+														disabled={!org.uuid || resendAdminInvite.isPending}
+														onClick={() => void handleResendAdminInvite(org)}
 													>
-														Delete sub-organization
+														Resend admin invite
 													</DropdownMenuItem>
+													{canManagePlatformOrgs ? (
+														<>
+															<DropdownMenuSeparator />
+															<DropdownMenuItem
+																variant="destructive"
+																disabled={!org.uuid || deleteSubOrg.isPending}
+																onClick={() => setDeleteTarget(org)}
+															>
+																Delete sub-organization
+															</DropdownMenuItem>
+														</>
+													) : null}
 												</DropdownMenuContent>
 											</DropdownMenu>
 										</TableCell>
@@ -752,6 +796,29 @@ export function AdminSubOrgsContent() {
 								</p>
 							)}
 						</div>
+						<div className="space-y-2">
+							<Label htmlFor="dc-sub-org-admin-name">Admin name</Label>
+							<Input
+								id="dc-sub-org-admin-name"
+								value={createAdminName}
+								onChange={e => setCreateAdminName(e.target.value)}
+								placeholder="e.g. Maria Santos"
+							/>
+						</div>
+						<div className="space-y-2">
+							<Label htmlFor="dc-sub-org-admin-email">Admin email</Label>
+							<Input
+								id="dc-sub-org-admin-email"
+								type="email"
+								autoComplete="email"
+								value={createAdminEmail}
+								onChange={e => setCreateAdminEmail(e.target.value)}
+								placeholder="admin@firm.com"
+							/>
+							<p className="text-muted-foreground text-xs">
+								They will receive an invite to set their own password. Use a unique work email.
+							</p>
+						</div>
 					</div>
 					<DialogFooter>
 						<Button variant="outline" onClick={() => setCreateOpen(false)}>
@@ -760,7 +827,12 @@ export function AdminSubOrgsContent() {
 						<Button
 							onClick={() => void handleCreate()}
 							disabled={
-								createSubOrg.isPending || !createName.trim() || !createAddress.trim() || !createType
+								createSubOrg.isPending ||
+								!createName.trim() ||
+								!createAddress.trim() ||
+								!createType ||
+								!createAdminName.trim() ||
+								!createAdminEmail.trim()
 							}
 						>
 							{createSubOrg.isPending ? "Creating…" : "Create"}
@@ -793,7 +865,8 @@ export function AdminSubOrgsContent() {
 							placeholder="user@gmail.com"
 						/>
 						<p className="text-muted-foreground text-xs">
-							Must already be a member of the parent DocOnChain organization.
+							If they are not already in this sub-org, they will be joined from the parent
+							DocOnChain organization.
 						</p>
 					</div>
 					<DialogFooter>
@@ -1129,15 +1202,17 @@ export function AdminSubOrgsContent() {
 										>
 											Copy
 										</Button>
-										<Button
-											type="button"
-											variant="outline"
-											size="sm"
-											disabled={!credentials.hasClientSecret || revealSubOrgSecret.isPending}
-											onClick={() => void revealClientSecret()}
-										>
-											{revealSubOrgSecret.isPending ? "Revealing..." : "Reveal"}
-										</Button>
+										{canManagePlatformOrgs ? (
+											<Button
+												type="button"
+												variant="outline"
+												size="sm"
+												disabled={!credentials.hasClientSecret || revealSubOrgSecret.isPending}
+												onClick={() => void revealClientSecret()}
+											>
+												{revealSubOrgSecret.isPending ? "Revealing..." : "Reveal"}
+											</Button>
+										) : null}
 									</div>
 								</div>
 							</div>

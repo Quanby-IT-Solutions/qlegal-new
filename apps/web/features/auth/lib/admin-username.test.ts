@@ -18,8 +18,12 @@ describe("resolveAdminUsernameEmail", () => {
 		expect(resolveAdminUsernameEmail("superadmin@qlegal.local")).toBe("superadmin@qlegal.local")
 	})
 
-	it("rejects non-admin usernames", () => {
+	it("accepts real emails for sub-org admins", () => {
+		expect(resolveAdminUsernameEmail("lawyer@qlegal.local")).toBe("lawyer@qlegal.local")
+		expect(resolveAdminUsernameEmail("  Branch.Admin@Firm.PH ")).toBe("branch.admin@firm.ph")
+	})
+
+	it("rejects non-admin usernames that are not emails", () => {
 		expect(resolveAdminUsernameEmail("principal1")).toBeNull()
-		expect(resolveAdminUsernameEmail("lawyer@qlegal.local")).toBeNull()
 	})
 })

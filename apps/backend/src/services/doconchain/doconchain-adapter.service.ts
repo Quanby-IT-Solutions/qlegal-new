@@ -15,6 +15,13 @@ import {
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
+	isNumericDoconchainId,
+	matchLiveSubOrganization,
+	pickNumericDoconchainId,
+	preferNumericDoconchainIds,
+	resolveNumericOrganizationId,
+} from "./lib/numeric-org-id.js"
+import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
@@ -953,9 +960,10 @@ export class DoconchainAdapterService {
 	}> {
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const memberId = encodeURIComponent(args.memberId.trim())
+		const organizationId = await this.requireNumericOrganizationId(args.organizationId)
 		const boundary = `QLDC${randomUUID().replace(/-/g, "")}`
 		const body = buildDoconchainMultipartBody(boundary, {
-			organization_id: args.organizationId.trim(),
+			organization_id: organizationId,
 			role: args.role.trim() || "Member",
 		})
 		const url = `${apiV2}/organization/members/${memberId}/move?user_type=ENTERPRISE_API`
@@ -1047,9 +1055,25 @@ export class DoconchainAdapterService {
 			throw new Error("Email, DocOnChain organization id, and sub-organization UUID are required")
 		}
 
+		const live = await this.resolveLiveSubOrganization(targetOrgId, subUuid)
+		const numericOrgId = resolveNumericOrganizationId({
+			liveId: live?.id,
+			storedId: targetOrgId,
+			storedUuid: subUuid,
+		})
+		const liveUuid = live?.uuid?.trim() || subUuid
+		if (!numericOrgId) {
+			throw new Error(
+				`DocOnChain sub-organization "${live?.name ?? subUuid}" is missing a numeric organization_id required to add members`
+			)
+		}
+		this.log.log(
+			`DC join ${email} organization_id=${numericOrgId} uuid=${liveUuid.slice(0, 8)}…`
+		)
+
 		const inTargetOrg = async (token?: string): Promise<boolean> => {
 			try {
-				const subMembers = await this.fetchSubOrganizationMembers(subUuid)
+				const subMembers = await this.fetchSubOrganizationMembers(liveUuid)
 				if (subMembers.some(m => m.email.trim().toLowerCase() === email)) return true
 			} catch {
 				// List can 404/lag; still check parent roster.
@@ -1061,7 +1085,9 @@ export class DoconchainAdapterService {
 				return members.some(
 					m =>
 						m.email.trim().toLowerCase() === email &&
-						this.sameDoconchainOrgId(m.organizationId, targetOrgId)
+						(this.sameDoconchainOrgId(m.organizationId, numericOrgId) ||
+							this.sameDoconchainOrgId(m.organizationId, targetOrgId) ||
+							this.sameDoconchainOrgId(m.organizationId, liveUuid))
 				)
 			} catch {
 				return false
@@ -1078,7 +1104,7 @@ export class DoconchainAdapterService {
 					firstName: args.firstName.trim(),
 					lastName: args.lastName.trim(),
 					role,
-					organizationId: targetOrgId,
+					organizationId: numericOrgId,
 				})
 				if (await inTargetOrg(token)) return
 			} catch (directErr) {
@@ -1113,12 +1139,13 @@ export class DoconchainAdapterService {
 				try {
 					const moved = await this.moveOrganizationMemberWithToken(token, {
 						memberId,
-						organizationId: targetOrgId,
+						organizationId: numericOrgId,
 						role,
 					})
 					if (
+						this.sameDoconchainOrgId(moved.organizationId, numericOrgId) ||
 						this.sameDoconchainOrgId(moved.organizationId, targetOrgId) ||
-						this.sameDoconchainOrgId(moved.organizationId, subUuid) ||
+						this.sameDoconchainOrgId(moved.organizationId, liveUuid) ||
 						(moved.email ?? "").trim().toLowerCase() === email ||
 						(await inTargetOrg(token))
 					) {
@@ -1126,13 +1153,13 @@ export class DoconchainAdapterService {
 					}
 					// HTTP 200 from DocOnChain move is the contract success; list lag is not a join failure.
 					this.log.warn(
-						`DC move returned 200 for ${email} memberId=${memberId} target=${targetOrgId} responseOrg=${moved.organizationId ?? "none"}; sub-org list may lag`
+						`DC move returned 200 for ${email} memberId=${memberId} target=${numericOrgId} responseOrg=${moved.organizationId ?? "none"}; sub-org list may lag`
 					)
 					return
 				} catch (err) {
 					lastMoveErr = err
 					this.log.warn(
-						`DC move failed for ${email} memberId=${memberId}: ${
+						`DC move failed for ${email} memberId=${memberId} org=${numericOrgId}: ${
 							err instanceof Error ? err.message : String(err)
 						}`
 					)
@@ -1162,7 +1189,34 @@ export class DoconchainAdapterService {
 		const generated = await this.resolveDoconchainIdentitiesByEmail(email)
 		add(generated.userId)
 		add(generated.clientId)
-		return ids
+		return preferNumericDoconchainIds(ids)
+	}
+
+	private async resolveLiveSubOrganization(
+		...keys: Array<string | null | undefined>
+	): Promise<DoconchainSubOrganization | null> {
+		try {
+			return matchLiveSubOrganization(await this.fetchSubOrganizations(), ...keys)
+		} catch (err) {
+			this.log.warn(
+				`Could not list DocOnChain sub-orgs while resolving ${keys.filter(Boolean).join("/")}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return null
+		}
+	}
+
+	/** Move/auto-join require integer `organization_id`; UUIDs 404 as "Organization not found". */
+	private async requireNumericOrganizationId(organizationIdOrUuid: string): Promise<string> {
+		const raw = organizationIdOrUuid.trim()
+		if (isNumericDoconchainId(raw)) return raw
+		const live = await this.resolveLiveSubOrganization(raw)
+		const numeric = pickNumericDoconchainId(live?.id)
+		if (numeric) return numeric
+		throw new Error(
+			`DocOnChain move requires a numeric organization_id; "${raw.slice(0, 36)}" is not a live sub-organization id`
+		)
 	}
 
 	private sameDoconchainOrgId(left: string | null | undefined, right: string | null | undefined): boolean {
@@ -5366,8 +5420,16 @@ export class DoconchainAdapterService {
 		typeById: Map<string, string>,
 		creditsById: Map<string, { total: number; remaining: number }>
 	): DoconchainSubOrganization {
-		const id = this.readStringField(row, "id") ?? ""
-		const uuid = this.readStringField(row, "uuid") ?? id
+		const rawId = this.readStringField(row, "id") ?? ""
+		const uuidField = this.readStringField(row, "uuid", "organization_uuid", "organizationUuid") ?? ""
+		const nestedOrg = this.asRecord(row.organization) ?? this.asRecord(row.org)
+		const numericId = pickNumericDoconchainId(
+			rawId,
+			this.readStringField(row, "organization_id", "organizationId", "org_id"),
+			nestedOrg ? this.readStringField(nestedOrg, "id", "organization_id", "organizationId") : null
+		)
+		const id = numericId || rawId || uuidField
+		const uuid = uuidField || (isNumericDoconchainId(rawId) ? uuidField : rawId) || id
 		const typeId = this.readStringField(row, "sub_organization_type_id", "subOrganizationTypeId")
 		const typeName =
 			this.readStringField(row, "type", "sub_organization_type_name", "subOrganizationTypeName") ??

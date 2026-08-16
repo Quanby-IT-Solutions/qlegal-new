@@ -18,6 +18,7 @@ import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
+import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import {
 	assertCommissionExpiryOnOrAfterRollDate,
 	assertNotarialCredentialInput,
@@ -557,6 +558,9 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
+		const tokenGrantFromSubOrg = enpRow
+			? await isFirmEnpManagedBySubOrgAdmin(userId)
+			: false
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -600,6 +604,7 @@ export class AuthProfileService {
 				notarizeModuleEnabled,
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
+				tokenGrantFromSubOrg,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
@@ -668,6 +673,7 @@ export class AuthProfileService {
 				notarizeModuleEnabled,
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
+				tokenGrantFromSubOrg,
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
@@ -688,7 +694,7 @@ export class AuthProfileService {
 			firstName: fallbackNameParts.firstName,
 			middleName: fallbackNameParts.middleName,
 			lastName: fallbackNameParts.lastName,
-			role: "client",
+			role,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
@@ -724,6 +730,7 @@ export class AuthProfileService {
 			notarizeModuleEnabled,
 			appointmentsModuleEnabled,
 			tokenPurchaseModuleEnabled,
+			tokenGrantFromSubOrg,
 			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
