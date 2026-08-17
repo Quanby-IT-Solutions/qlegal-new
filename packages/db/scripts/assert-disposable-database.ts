@@ -1,7 +1,12 @@
 import { Pool } from "pg"
 
 const SAFE_DATABASE_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "postgres"])
-const SAFE_DATABASE_NAMES = new Set(["q-legal-new", "qlegal_load_test", "qlegal_e2e"])
+const SAFE_DATABASE_NAMES = new Set([
+	"q-legal-new",
+	"qlegal_load_test",
+	"qlegal_e2e",
+	"qlegal-gorriceta-new",
+])
 const SAFE_DATABASE_SUFFIXES = ["_load_test", "_loadtest", "_test", "_e2e"] as const
 
 export function isDisposableDatabaseName(databaseName: string): boolean {
