@@ -43,6 +43,15 @@ Manual checks:
 - Secretary can message only connected clients for assigned ENPs.
 - Deactivating the assignment removes data and messaging access.
 
+## Implementation Notes
+
+- 2026-08-18: Cross-layer review confirmed `secretary` is a distinct platform/session role, not included in admin-role helpers, ENP/client/witness guards, or sub-org-admin handling.
+- 2026-08-18: Admin secretary routes are guarded for `admin` and `super_admin`; frontend nav visibility matches that backend policy.
+- 2026-08-18: Secretary read-only service methods resolve active `secretaryEnpAssignments` first, then apply optional ENP filters to the assigned ENP set.
+- 2026-08-18: Temporary passwords are returned only by the create-secretary mutation result. List endpoints return secretary metadata and assignments only.
+- 2026-08-18: Manual browser checks were not run in this session because no seeded secretary/assigned ENP scenario was available.
+- 2026-08-18: `pnpm --filter @repo/web lint` remains blocked by pre-existing lint errors outside the secretary changes, including `eqeqeq` errors in `admin-sub-org-tokens-content.tsx`, `admin-token-allocations-content.tsx`, and `meeting-recording-status-banner.tsx`, a React refs rule error in `meeting-recording-status-banner.tsx`, and a TanStack query key dependency error in `sub-org-tokens.hooks.ts`.
+
 ## Commit And Rename
 
 ```bash
@@ -52,4 +61,3 @@ git mv docs/tickets/secretary-role-enp-assignment/frontend/sec-8-integration-har
 git add docs/tickets/secretary-role-enp-assignment/frontend/sec-8-integration-hardening-DONE.md
 git commit -m "docs: mark secretary integration ticket done"
 ```
-
