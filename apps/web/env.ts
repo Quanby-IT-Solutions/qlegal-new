@@ -65,6 +65,14 @@ export const env = createEnv({
 			value => (value === "" ? undefined : value),
 			z.string().min(1).optional()
 		),
+		/** GA4 measurement ID (e.g. G-FCG92SV27P). Unset skips the Google tag. */
+		NEXT_PUBLIC_GA_MEASUREMENT_ID: z.preprocess(
+			value => (value === "" ? undefined : value),
+			z
+				.string()
+				.regex(/^G-[A-Z0-9]+$/)
+				.optional()
+		),
 	},
 
 	/**
@@ -94,6 +102,7 @@ export const env = createEnv({
 		NEXT_PUBLIC_VISA_CTP_USE_SDK: process.env.NEXT_PUBLIC_VISA_CTP_USE_SDK,
 		NEXT_PUBLIC_HOME_DEMO_VIDEO_URL: process.env.NEXT_PUBLIC_HOME_DEMO_VIDEO_URL,
 		NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID: process.env.NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID,
+		NEXT_PUBLIC_GA_MEASUREMENT_ID: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
 	},
 
 	/**
