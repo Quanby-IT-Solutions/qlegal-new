@@ -45,10 +45,7 @@ export function ForgotPasswordForm() {
 						email and Google sign-in accounts. Check spam if you do not see it within a few minutes.
 					</p>
 				</div>
-				<Link
-					href={"/login" as Route}
-					className={cn(buttonVariants(), "h-10 w-full font-medium")}
-				>
+				<Link href={"/login" as Route} className={cn(buttonVariants(), "h-10 w-full font-medium")}>
 					Back to sign in
 				</Link>
 			</AuthBrandShell>
@@ -110,7 +107,7 @@ export function ForgotPasswordForm() {
 										placeholder="you@example.com"
 										required
 										disabled={mutation.isPending}
-										className="auth-input bg-background/80 h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:text-foreground dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
+										className="auth-input bg-background/80 dark:text-foreground h-10 dark:border-white/15 dark:bg-[#3d2f55] dark:placeholder:text-white/35 dark:focus-visible:border-violet-400/50"
 									/>
 									{isInvalid ? <FieldError errors={field.state.meta.errors} /> : null}
 								</Field>

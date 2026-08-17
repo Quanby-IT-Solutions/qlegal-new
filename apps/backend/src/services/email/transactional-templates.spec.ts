@@ -10,7 +10,8 @@ describe("password_reset transactional email", () => {
 	it("includes the reset link for email and Google accounts", () => {
 		const mail = renderTransactionalEmail("password_reset", {
 			name: "Elena Notary",
-			resetUrl: "https://app.example.test/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+			resetUrl:
+				"https://app.example.test/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
 		})
 
 		expect(mail.subject).toBe("Reset your QLegal password")

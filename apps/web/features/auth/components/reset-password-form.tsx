@@ -49,8 +49,8 @@ export function ResetPasswordForm() {
 						This reset link is not valid
 					</h1>
 					<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
-						The password reset link is missing, expired, or already used. Request a new one to set
-						a password for email or Google accounts.
+						The password reset link is missing, expired, or already used. Request a new one to set a
+						password for email or Google accounts.
 					</p>
 				</div>
 				<Link
