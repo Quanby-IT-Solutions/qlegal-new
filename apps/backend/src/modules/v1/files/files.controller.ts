@@ -60,7 +60,7 @@ export class FilesController {
 	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
 	@TenantSubOrgFromInput("sub_org_id")
 	@UseGuards(TenancyGuard, RoleGuard)
-	@Roles("enp")
+	@Roles("enp", "sub_org_admin", "admin", "super_admin")
 	async upload(
 		@UploadedFile() file: Express.Multer.File | undefined,
 		@Req() req: Request
@@ -79,6 +79,9 @@ export class FilesController {
 		})
 		const subOrgId = String(req.query["sub_org_id"] ?? "")
 		const body = req.body as Record<string, unknown>
+		if (q.role !== "enp" && String(body["purpose"] ?? "") !== "org_logo") {
+			throw new BadRequestException("Only firm logos can be uploaded from this account")
+		}
 		return this.filesService.uploadMultipart({
 			subOrgId,
 			userId: q.userId,

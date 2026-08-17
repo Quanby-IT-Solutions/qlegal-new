@@ -14,7 +14,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { toast } from "sonner"
 
-import type { SigningMode, UserProfile } from "@repo/contracts"
+import type { NotaryDirectoryEntry, SigningMode, UserProfile } from "@repo/contracts"
 
 import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
@@ -40,6 +40,7 @@ import {
 	type WizardSessionMode,
 } from "../lib/constants"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
+import { NotaryPickerStep } from "./notary-picker-step"
 
 function mutationErrorMessage(error: unknown): string {
 	if (!error || typeof error !== "object") return "Could not submit your upload. Try again."
@@ -141,6 +142,8 @@ export function PrincipalUploadDocumentForm({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
+	const isFirmClient = Boolean(profile?.firmBranding)
+	const [notary, setNotary] = React.useState<NotaryDirectoryEntry | null>(null)
 
 	// Tour walks upload-form anchors that don't exist behind the KYC gate — dismiss
 	// it so the identity-verification dialog is the only overlay.
@@ -172,7 +175,8 @@ export function PrincipalUploadDocumentForm({
 		appointmentPurpose !== null &&
 		sessionMode !== null &&
 		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
-		uploadedDocs.length > 0
+		uploadedDocs.length > 0 &&
+		(!isFirmClient || Boolean(notary))
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -182,7 +186,8 @@ export function PrincipalUploadDocumentForm({
 			!sessionMode ||
 			!appointmentPurpose ||
 			createMutation.isPending ||
-			docsUploading
+			docsUploading ||
+			(isFirmClient && !notary)
 		)
 			return
 
@@ -194,6 +199,7 @@ export function PrincipalUploadDocumentForm({
 				signingMode: appointmentPurpose === "consultation" ? "live" : signingMode,
 				appointmentPurpose,
 				documentTypeIds: [],
+				enpId: notary?.id,
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
@@ -201,9 +207,11 @@ export function PrincipalUploadDocumentForm({
 				proposedSlots: [],
 			})
 			toast.success(
-				appointmentPurpose === "consultation"
-					? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
-					: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
+				isFirmClient
+					? "Document sent to your firm’s notary."
+					: appointmentPurpose === "consultation"
+						? "Document uploaded. A certified lawyer will review it and contact you through Quanby Legal."
+						: "Document uploaded. A certified notary will review it and contact you through Quanby Legal."
 			)
 			if (onSubmitted) {
 				onSubmitted()
@@ -225,6 +233,16 @@ export function PrincipalUploadDocumentForm({
 
 	return (
 		<form onSubmit={handleSubmit} className="space-y-6">
+			{isFirmClient ? (
+				<section className="space-y-3">
+					<SectionHeading
+						icon={UserMultiple02Icon}
+						title="Your firm’s notaries"
+						description="Choose a notary from your law firm. Marketplace notaries cannot receive this upload."
+					/>
+					<NotaryPickerStep selectedId={notary?.id ?? null} onSelect={setNotary} />
+				</section>
+			) : null}
 			<section className="space-y-3">
 				<SectionHeading
 					icon={File01Icon}
@@ -349,13 +367,24 @@ export function PrincipalUploadDocumentForm({
 				<SectionHeading
 					icon={File01Icon}
 					title="Attach documents"
-					description="Upload one or more PDFs. Max 20 MB each."
+					description={
+						isFirmClient && !notary
+							? "Choose a firm notary first, then upload PDFs (max 20 MB each)."
+							: "Upload one or more PDFs. Max 20 MB each."
+					}
 				/>
-				<DocumentsUploadStep
-					uploaded={uploadedDocs}
-					onChange={setUploadedDocs}
-					onUploadingChange={setDocsUploading}
-				/>
+				{isFirmClient && !notary ? (
+					<p className="text-muted-foreground rounded-lg border border-dashed p-4 text-sm">
+						Select one of your firm’s notaries above before attaching files.
+					</p>
+				) : (
+					<DocumentsUploadStep
+						notaryId={notary?.id ?? null}
+						uploaded={uploadedDocs}
+						onChange={setUploadedDocs}
+						onUploadingChange={setDocsUploading}
+					/>
+				)}
 			</section>
 
 			<div

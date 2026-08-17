@@ -20,6 +20,12 @@ import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import {
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+	firmSubOrgIdForOwner,
+	loadFirmBranding,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
+import {
 	assertCommissionExpiryOnOrAfterRollDate,
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
@@ -561,7 +567,16 @@ export class AuthProfileService {
 		const tokenGrantFromSubOrg = enpRow
 			? await isFirmEnpManagedBySubOrgAdmin(userId)
 			: false
-		const subOrgName = await this.firmSubOrgNameFor(enpRow?.subOrgId ?? clientRow?.subOrgId)
+		const brandingOrgId =
+			role === "sub_org_admin"
+				? await firmSubOrgIdForOwner(userId)
+				: role === "enp" && enpRow
+					? await firmSubOrgIdForEnpUser(userId)
+					: clientRow
+						? await firmSubOrgIdForClientUser(userId)
+						: null
+		const firmBranding = await loadFirmBranding(brandingOrgId)
+		const subOrgName = firmBranding?.name ?? null
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -607,6 +622,7 @@ export class AuthProfileService {
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
+				firmBranding,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
@@ -677,6 +693,7 @@ export class AuthProfileService {
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
+				firmBranding,
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
@@ -724,8 +741,8 @@ export class AuthProfileService {
 			commissionNumber: null,
 			commissionExpiry: null,
 			certificateId: null,
-			subOrgId: null,
-			subOrgName: null,
+			subOrgId: brandingOrgId,
+			subOrgName,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
@@ -735,6 +752,7 @@ export class AuthProfileService {
 			appointmentsModuleEnabled,
 			tokenPurchaseModuleEnabled,
 			tokenGrantFromSubOrg,
+			firmBranding,
 			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,

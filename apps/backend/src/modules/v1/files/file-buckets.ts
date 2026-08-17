@@ -20,6 +20,7 @@ export type QlegalFilePurpose =
 	| "compliance_export"
 	| "dm_attachment"
 	| "legal_template_upload"
+	| "org_logo"
 
 const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = {
 	"qlegal-kyc": ["kyc_id", "kyc_liveness", "kyc_national_id"],
@@ -35,12 +36,15 @@ const BUCKET_PURPOSES: Record<QlegalFileBucket, readonly QlegalFilePurpose[]> = 
 		"compliance_export",
 		"dm_attachment",
 		"legal_template_upload",
+		"org_logo",
 	],
 	"qlegal-sessions": ["session_recording"],
 }
 
 /** Soft cap for DM attach uploads (documents bucket max is higher). */
 export const DM_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
+
+export const ORG_LOGO_MAX_BYTES = 2 * 1024 * 1024
 
 /** Long screen captures (20–30+ min) can exceed 2GB; keep in sync with meeting-recording multer limits. */
 export const SESSION_RECORDING_MAX_BYTES = 4 * 1024 * 1024 * 1024
@@ -103,19 +107,22 @@ export function assertMimeAllowedForBucket(bucket: QlegalFileBucket, mime: strin
 }
 
 export function assertMimeAllowedForPurpose(purpose: QlegalFilePurpose, mime: string): void {
-	if (purpose !== "legal_template_upload") {
-		return
-	}
-
 	const m = mime.toLowerCase()
-	if (
-		m === "application/pdf" ||
-		m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-	) {
-		return
+	if (purpose === "legal_template_upload") {
+		if (
+			m === "application/pdf" ||
+			m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+		) {
+			return
+		}
+		throw new BadRequestException(`MIME type "${mime}" is not allowed for legal template uploads`)
 	}
-
-	throw new BadRequestException(`MIME type "${mime}" is not allowed for legal template uploads`)
+	if (purpose === "org_logo") {
+		if (m === "image/png" || m === "image/jpeg" || m === "image/webp" || m === "image/svg+xml") {
+			return
+		}
+		throw new BadRequestException(`MIME type "${mime}" is not allowed for firm logos`)
+	}
 }
 
 export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: number): void {
@@ -123,6 +130,15 @@ export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: num
 	if (sizeBytes > max) {
 		throw new PayloadTooLargeException(
 			`File exceeds maximum size of ${max} bytes for bucket "${bucket}"`
+		)
+	}
+}
+
+export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: number): void {
+	if (purpose !== "org_logo") return
+	if (sizeBytes > ORG_LOGO_MAX_BYTES) {
+		throw new PayloadTooLargeException(
+			`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`
 		)
 	}
 }

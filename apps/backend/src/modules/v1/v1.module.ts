@@ -13,6 +13,7 @@ import { ContractAiModule } from "./contract-ai/contract-ai.module"
 // import { ContractCopilotModule } from "./contract-copilot/contract-copilot.module"
 import { DoconchainInviteModule } from "./doconchain-invite/doconchain-invite.module"
 import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
+import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
 import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
 import { DocumentReviewRequestsModule } from "./document-review-requests/document-review-requests.module"
 import { EmailMfaModule } from "./email-mfa/email-mfa.module"
@@ -75,6 +76,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		AdminModule,
 		DoconchainInviteModule,
 		SubOrgAdminInviteModule,
+		FirmClientInviteModule,
 		SubOrgTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,

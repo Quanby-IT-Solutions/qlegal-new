@@ -25,6 +25,7 @@ import {
 	isLmsCertificateDownloadAvailable,
 } from "@/features/integration/lib/lms-certificate-download"
 import { useUpdateAuthProfileMutation } from "@/features/onboarding/api/profile-onboarding.hooks"
+import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { isNotarialCredentialsComplete } from "@/features/profile/lib/notarial-credentials-complete"
 import { NOTARIAL_FIELD_HINTS } from "@/features/profile/lib/notarial-field-hints"
 import {
@@ -480,6 +481,10 @@ export function ProfilePageContent({
 					) : null}
 				</>
 			)}
+
+			{isEnp && profile.firmBranding ? (
+				<FirmClientInviteQrCard orgName={profile.firmBranding.name} />
+			) : null}
 
 			{isEnp ? <TokensContent role="enp" /> : null}
 

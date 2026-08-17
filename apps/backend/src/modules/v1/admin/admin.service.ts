@@ -66,6 +66,7 @@ import {
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
 	enpProfiles,
+	fileObjects,
 	subOrgAdminInvites,
 	hypervergeTransactions,
 	partnerOrders,
@@ -105,6 +106,7 @@ import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
+import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import {
 	newSubOrgAdminInviteToken,
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
@@ -214,7 +216,7 @@ export class AdminService {
 			db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
-				.where(inArray(clientProfiles.subOrgId, subOrgIds)),
+			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds)),
 			db
 				.select({ ownerId: subOrgs.ownerId })
 				.from(subOrgs)
@@ -474,7 +476,7 @@ export class AdminService {
 		const clientIds = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.subOrgId, org.id))
+			.where(eq(clientProfiles.firmSubOrgId, org.id))
 		const ids = new Set([...enpIds.map(r => r.userId), ...clientIds.map(r => r.userId)])
 		ids.add(org.ownerId)
 		return ids.size
@@ -497,7 +499,9 @@ export class AdminService {
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
-			logoUrl: null as string | null,
+			logoUrl: firmLogoUrl(row.logoFileObjectId),
+			primaryColor: row.primaryColor,
+			accentColor: row.accentColor,
 			kind: row.kind,
 			ownerName,
 			memberCount,
@@ -632,7 +636,7 @@ export class AdminService {
 		const [clientTotal] = await db
 			.select({ n: count() })
 			.from(clientProfiles)
-			.where(inArray(clientProfiles.subOrgId, subOrgIds))
+			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
 				? [{ n: 0 }]
@@ -2427,16 +2431,60 @@ export class AdminService {
 		return this.toSubOrgDto(row)
 	}
 
-	async updateSubOrg(input: { id: string; name?: string }, actorUserId: string) {
+	async updateSubOrg(
+		input: {
+			id: string
+			name?: string
+			primaryColor?: string | null
+			accentColor?: string | null
+			logoFileObjectId?: string | null
+		},
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		const scope = tenantSubOrgIds(ctx)
+		if (scope && !scope.includes(input.id)) {
+			throw new ForbiddenException("You can only update your own sub-organization")
+		}
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.id)).limit(1)
 		if (!existing || existing.deletedAt) throw new NotFoundException("Sub-organization not found")
+		const brandingPatch =
+			input.primaryColor !== undefined ||
+			input.accentColor !== undefined ||
+			input.logoFileObjectId !== undefined
+		if (brandingPatch && existing.kind !== "firm") {
+			throw new ORPCError("BAD_REQUEST", { message: "Branding can only be set on a law firm" })
+		}
+		if (input.logoFileObjectId) {
+			const [logo] = await db
+				.select({
+					id: fileObjects.id,
+					purpose: fileObjects.purpose,
+					subOrgId: fileObjects.subOrgId,
+					deletedAt: fileObjects.deletedAt,
+				})
+				.from(fileObjects)
+				.where(eq(fileObjects.id, input.logoFileObjectId))
+				.limit(1)
+			if (!logo || logo.deletedAt || logo.purpose !== "org_logo" || logo.subOrgId !== input.id) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Logo must be an org_logo file uploaded to this firm",
+				})
+			}
+		}
 		const now = new Date()
 		const patch: Partial<typeof subOrgs.$inferInsert> = { updatedAt: now }
 		if (input.name !== undefined) patch.name = input.name
+		if (input.primaryColor !== undefined) patch.primaryColor = input.primaryColor
+		if (input.accentColor !== undefined) patch.accentColor = input.accentColor
+		if (input.logoFileObjectId !== undefined) patch.logoFileObjectId = input.logoFileObjectId
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
 			name: input.name,
+			primaryColor: input.primaryColor,
+			accentColor: input.accentColor,
+			logoFileObjectId: input.logoFileObjectId,
 		})
 		return this.toSubOrgDto(row)
 	}
