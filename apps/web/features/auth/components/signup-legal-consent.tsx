@@ -245,8 +245,8 @@ export function SignupLegalConsent({
 				/>
 				<span className="min-w-0 text-xs leading-snug">
 					<span className="text-foreground/85 dark:text-white/85">
-						By clicking &ldquo;{actionLabel}&rdquo; or &ldquo;Continue with Google&rdquo; you
-						agree to the{" "}
+						By clicking &ldquo;{actionLabel}&rdquo; or &ldquo;Continue with Google&rdquo; you agree
+						to the{" "}
 						<span className="text-primary font-medium dark:text-violet-200">General Terms</span> and{" "}
 						<span className="text-primary font-medium dark:text-violet-200">Privacy Policy</span>.
 					</span>{" "}

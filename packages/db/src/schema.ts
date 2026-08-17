@@ -1367,7 +1367,9 @@ export const subOrgTokenAllocationRequests = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		requestedTokens: t.integer("requested_tokens").notNull(),
 		quotedAmountPhp: t.integer("quoted_amount_php"),
-		quotedByUserId: t.text("quoted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+		quotedByUserId: t
+			.text("quoted_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		quotedAt: t.timestamp("quoted_at"),
 		status: t
 			.text("status")

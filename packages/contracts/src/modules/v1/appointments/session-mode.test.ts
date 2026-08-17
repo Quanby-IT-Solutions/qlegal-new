@@ -24,9 +24,9 @@ describe("sessionIsInPersonOnly", () => {
 
 describe("defaultSignerAppearance", () => {
 	it("follows the appointment mode for IEN and REN", () => {
-		expect(
-			defaultSignerAppearance({ sessionMode: "in_person", isAppointmentClient: false })
-		).toBe("in_person")
+		expect(defaultSignerAppearance({ sessionMode: "in_person", isAppointmentClient: false })).toBe(
+			"in_person"
+		)
 		expect(defaultSignerAppearance({ sessionMode: "remote", isAppointmentClient: true })).toBe(
 			"remote"
 		)

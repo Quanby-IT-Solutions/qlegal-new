@@ -660,13 +660,7 @@ export function AppointmentMeetingContent({
 			signingMode,
 			appearanceMode,
 		})
-	}, [
-		apt,
-		attachmentsQ.data,
-		currentUserId,
-		pendingSignAttestation,
-		signAttestationSignersQ.data,
-	])
+	}, [apt, attachmentsQ.data, currentUserId, pendingSignAttestation, signAttestationSignersQ.data])
 
 	const gatedDocumentSigning = React.useMemo(
 		() => ({

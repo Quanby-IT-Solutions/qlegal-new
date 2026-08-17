@@ -97,11 +97,7 @@ export function RenSessionAttestationPanel({
 	if (!attestationText.trim()) return null
 
 	const sessionLabel =
-		sessionMode === "hybrid"
-			? "hybrid"
-			: sessionMode === "in_person"
-				? "in-person"
-				: "remote"
+		sessionMode === "hybrid" ? "hybrid" : sessionMode === "in_person" ? "in-person" : "remote"
 
 	return (
 		<Card className={cn("h-full", className)}>

@@ -5,7 +5,13 @@ import { toast } from "sonner"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import {
@@ -100,9 +106,7 @@ export function AdminTokenAllocationsContent() {
 													inputMode="numeric"
 													placeholder="PHP"
 													value={quotes[row.id] ?? ""}
-													onChange={e =>
-														setQuotes(curr => ({ ...curr, [row.id]: e.target.value }))
-													}
+													onChange={e => setQuotes(curr => ({ ...curr, [row.id]: e.target.value }))}
 												/>
 												<Button
 													size="sm"
@@ -117,8 +121,7 @@ export function AdminTokenAllocationsContent() {
 															{ requestId: row.id, amountPhp },
 															{
 																onSuccess: () => toast.success("Quote sent"),
-																onError: err =>
-																	toast.error(getOrpcMutationErrorMessage(err)),
+																onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 															}
 														)
 													}}
@@ -134,8 +137,7 @@ export function AdminTokenAllocationsContent() {
 															{ requestId: row.id },
 															{
 																onSuccess: () => toast.success("Request rejected"),
-																onError: err =>
-																	toast.error(getOrpcMutationErrorMessage(err)),
+																onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 															}
 														)
 													}

@@ -11,6 +11,7 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+
 import { decideAttachEnpToFirm } from "./lib/attach-enp-to-firm"
 
 export type PendingFirmInviteClaim = {

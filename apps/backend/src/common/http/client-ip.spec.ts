@@ -13,9 +13,7 @@ function mockReq(overrides: Partial<Request> = {}): Request {
 describe("getClientIp", () => {
 	it("RL-02 exploit: a forged X-Forwarded-For prefix has no effect", () => {
 		// Attacker-controlled value in front; edge appends the address it actually observed last.
-		const result = getClientIp(
-			mockReq({ headers: { "x-forwarded-for": "9.9.9.9, 203.0.113.7" } })
-		)
+		const result = getClientIp(mockReq({ headers: { "x-forwarded-for": "9.9.9.9, 203.0.113.7" } }))
 		expect(result).toBe("203.0.113.7")
 		expect(result).not.toBe("9.9.9.9")
 	})

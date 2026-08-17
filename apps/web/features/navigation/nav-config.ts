@@ -201,9 +201,7 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 		case "admin":
 		case "super_admin":
 		case "sub_org_admin":
-			return adminNavItems.filter(
-				item => !item.roles || item.roles.includes(normalizedRole)
-			)
+			return adminNavItems.filter(item => !item.roles || item.roles.includes(normalizedRole))
 		case "witness":
 			return witnessNavItems
 		default:

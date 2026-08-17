@@ -3,8 +3,11 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import type { Appointment, DocumentReviewRequest } from "@repo/contracts"
-import { sessionUsesVideoMeeting } from "@repo/contracts"
+import {
+	sessionUsesVideoMeeting,
+	type Appointment,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -78,9 +81,7 @@ export function DocumentReviewQuoteDialog({
 	const feeRequired = quoteTotalPhp > 0
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	const videoMeetingReadyLabel =
-		request?.sessionMode === "hybrid"
-			? "your hybrid meeting is ready"
-			: "your REN meeting is ready"
+		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
 
 	React.useEffect(() => {
 		if (!open) {

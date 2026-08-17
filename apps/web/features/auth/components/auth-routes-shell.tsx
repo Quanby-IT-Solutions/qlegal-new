@@ -4,8 +4,8 @@ import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 
-import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
+import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
 import {

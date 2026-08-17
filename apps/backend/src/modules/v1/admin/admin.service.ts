@@ -66,12 +66,12 @@ import {
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
 	enpProfiles,
-	subOrgAdminInvites,
 	hypervergeTransactions,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
+	subOrgAdminInvites,
 	subOrgs,
 	tickets,
 	users,
@@ -81,13 +81,13 @@ import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapt
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import {
 	decryptEnvelopeString,
 	encryptEnvelopeString,
 	isEnvelopeEncrypted,
 	maskSecretLast4,
 } from "@/common/security/envelope-encryption"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
@@ -101,21 +101,21 @@ import {
 } from "@/modules/v1/chatbot/document-text-extractor"
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
+import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
-import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
-import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
-import {
-	newSubOrgAdminInviteToken,
-	SUB_ORG_ADMIN_INVITE_TTL_MS,
-} from "../sub-org-admin-invite/lib/invite-token"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	PaymentRefundService,
 	type RefundExecutionResult,
 } from "../payments/payment-refund.service"
 import { PaymentsService } from "../payments/payments.service"
+import {
+	newSubOrgAdminInviteToken,
+	SUB_ORG_ADMIN_INVITE_TTL_MS,
+} from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
 	if (!raw || typeof raw !== "object") return {}
@@ -215,10 +215,7 @@ export class AdminService {
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
 				.where(inArray(clientProfiles.subOrgId, subOrgIds)),
-			db
-				.select({ ownerId: subOrgs.ownerId })
-				.from(subOrgs)
-				.where(inArray(subOrgs.id, subOrgIds)),
+			db.select({ ownerId: subOrgs.ownerId }).from(subOrgs).where(inArray(subOrgs.id, subOrgIds)),
 		])
 		return [
 			...new Set([
@@ -443,9 +440,7 @@ export class AdminService {
 		return row ?? null
 	}
 
-	private async findDoconchainCredential(
-		id: string
-	): Promise<StoredDoconchainSubOrgCredential> {
+	private async findDoconchainCredential(id: string): Promise<StoredDoconchainSubOrgCredential> {
 		const target = id.trim()
 		if (!target) throw new BadRequestException("DocOnChain sub-organization id is required")
 		const [row] = await db
@@ -614,10 +609,7 @@ export class AdminService {
 		const [userAll] =
 			tenantUserIds.length === 0
 				? [{ n: 0 }]
-				: await db
-						.select({ n: count() })
-						.from(users)
-						.where(inArray(users.id, tenantUserIds))
+				: await db.select({ n: count() }).from(users).where(inArray(users.id, tenantUserIds))
 		const [userActive] =
 			tenantUserIds.length === 0
 				? [{ n: 0 }]
@@ -671,7 +663,10 @@ export class AdminService {
 						.select({ n: count() })
 						.from(registryActs)
 						.where(
-							and(eq(registryActs.scStatus, "sync_failed"), inArray(registryActs.enpUserId, tenantUserIds))
+							and(
+								eq(registryActs.scStatus, "sync_failed"),
+								inArray(registryActs.enpUserId, tenantUserIds)
+							)
 						)
 
 		return {
@@ -2219,7 +2214,9 @@ export class AdminService {
 			}))
 	}
 
-	private async qlegalMemberEmailsForDoconchainUuid(subOrganizationUuid: string): Promise<Set<string>> {
+	private async qlegalMemberEmailsForDoconchainUuid(
+		subOrganizationUuid: string
+	): Promise<Set<string>> {
 		try {
 			const [invite] = await db
 				.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
@@ -2232,9 +2229,7 @@ export class AdminService {
 				.from(enpProfiles)
 				.innerJoin(users, eq(enpProfiles.userId, users.id))
 				.where(eq(enpProfiles.subOrgId, invite.qlegalSubOrgId))
-			return new Set(
-				rows.map(row => row.email.trim().toLowerCase()).filter(Boolean)
-			)
+			return new Set(rows.map(row => row.email.trim().toLowerCase()).filter(Boolean))
 		} catch {
 			return new Set()
 		}
