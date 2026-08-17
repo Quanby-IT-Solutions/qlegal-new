@@ -57,6 +57,7 @@ import {
 } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
@@ -234,7 +235,8 @@ export class AuthProfileService {
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
 		private readonly doconchainInvites: DoconchainInviteService,
-		private readonly lmsSync: LmsSyncService
+		private readonly lmsSync: LmsSyncService,
+		private readonly firmClients: FirmClientInviteService
 	) {}
 
 	private async ensureMiddleNameColumns(): Promise<void> {
@@ -464,6 +466,7 @@ export class AuthProfileService {
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		await this.doconchainInvites.claimPendingInvitesForUser(userId, userRow.email)
+		await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
 
 		// Google OAuth users should be treated as verified.
 		let emailVerified = Boolean(userRow.emailVerified)

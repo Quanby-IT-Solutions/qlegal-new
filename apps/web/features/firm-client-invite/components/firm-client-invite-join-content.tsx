@@ -2,12 +2,12 @@
 
 import * as React from "react"
 import type { Route } from "next"
-import { useRouter } from "next/navigation"
+import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
 import { Logo } from "@/core/components/logo"
-import { Button } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
@@ -26,62 +26,96 @@ const fadeUp = {
 	},
 }
 
+function OrgAvatar({ name, photoUrl }: { name: string; photoUrl: string | null }) {
+	const initials = name
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map(part => part[0]?.toUpperCase() ?? "")
+		.join("")
+
+	if (photoUrl) {
+		return (
+			// Firm logos may be absolute CDN URLs — plain img avoids next/image remote config.
+			// eslint-disable-next-line @next/next/no-img-element
+			<img
+				src={photoUrl}
+				alt={`${name} logo`}
+				className="size-20 rounded-2xl object-cover shadow-md ring-1 ring-black/5"
+			/>
+		)
+	}
+
+	return (
+		<div
+			aria-hidden
+			className="from-primary/90 to-primary text-primary-foreground flex size-20 items-center justify-center rounded-2xl bg-linear-to-br text-2xl font-semibold tracking-wide shadow-md"
+		>
+			{initials || "?"}
+		</div>
+	)
+}
+
 export function FirmClientInviteJoinContent({ token }: { token: string }) {
-	const router = useRouter()
 	const reduceMotion = useReducedMotion()
 	const resolveQ = useFirmClientInviteResolveQuery(token)
 	const acceptM = useAcceptFirmClientInviteMutation()
-	const [password, setPassword] = React.useState("")
-	const [confirm, setConfirm] = React.useState("")
-	const [name, setName] = React.useState("")
+
+	const [firstName, setFirstName] = React.useState("")
+	const [lastName, setLastName] = React.useState("")
 	const [email, setEmail] = React.useState("")
+	const [doneMessage, setDoneMessage] = React.useState<string | null>(null)
+	const emailPrefillApplied = React.useRef(false)
 
 	const invite = resolveQ.data
-	const isQrJoin = invite?.kind === "qr"
-	const needsPassword = invite?.needsPassword !== false
+	const lockedEmail = invite?.email?.trim() || ""
+
+	React.useEffect(() => {
+		if (!lockedEmail || emailPrefillApplied.current) return
+		setEmail(lockedEmail)
+		emailPrefillApplied.current = true
+	}, [lockedEmail])
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (isQrJoin && !email.trim()) {
-			toast.error("Enter the email you will use to sign in")
+		if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+			toast.error("Please fill in all fields")
 			return
-		}
-		if (needsPassword) {
-			if (password.length < 8) {
-				toast.error("Password must be at least 8 characters")
-				return
-			}
-			if (password !== confirm) {
-				toast.error("Passwords do not match")
-				return
-			}
 		}
 		try {
 			const result = await acceptM.mutateAsync({
 				token,
-				email: isQrJoin ? email.trim() : undefined,
-				password: needsPassword ? password : undefined,
-				name: name.trim() || undefined,
+				firstName: firstName.trim(),
+				lastName: lastName.trim(),
+				email: email.trim(),
 			})
+			setDoneMessage(result.message)
 			toast.success(result.message)
-			router.replace("/login?redirect=/dashboard" as Route)
 		} catch (err) {
-			toast.error(getOrpcMutationErrorMessage(err, "Could not join this firm"))
+			toast.error(getOrpcMutationErrorMessage(err, "Failed to join organization"))
 		}
 	}
 
 	const formDisabled = !invite || acceptM.isPending
+	const registerHref = "/register?redirect=%2Fdashboard" as Route
+	const loginHref = "/login?redirect=%2Fdashboard" as Route
 
 	return (
 		<div className="relative flex min-h-screen flex-col overflow-hidden">
 			<div
 				aria-hidden
-				className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_18%,transparent),transparent_55%)]"
+				className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_18%,transparent),transparent_55%),radial-gradient(ellipse_at_bottom_right,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_45%)]"
 			/>
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--foreground)_6%,transparent)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)] [background-size:48px_48px] opacity-[0.35]"
+			/>
+
 			<header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
 				<Logo size="sm" href={"/" as Route} />
-				<p className="text-muted-foreground hidden text-sm sm:block">Firm invite</p>
+				<p className="text-muted-foreground hidden text-sm sm:block">Invite to join</p>
 			</header>
+
 			<main className="relative z-10 flex flex-1 items-center justify-center px-4 pt-4 pb-16">
 				<motion.div
 					className="w-full max-w-md"
@@ -94,30 +128,34 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 							"bg-card/90 border-border/70 overflow-hidden rounded-3xl border shadow-[0_24px_80px_-32px_rgba(0,0,0,0.35)] backdrop-blur-md"
 						)}
 					>
-						<div className="from-primary/12 via-primary/5 space-y-1.5 bg-linear-to-b to-transparent px-6 pt-8 pb-2 text-center sm:px-8">
-							<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
-								Join a law firm
-							</p>
-							<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight">
-								{invite?.orgName ?? "Firm invite"}
-							</h1>
-							{invite ? (
-								<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
-									{isQrJoin ? (
-										<>
-											Scan this QR (or open the link) to join as a client. After joining, you can
-											only notarize with this firm’s notaries.
-										</>
-									) : (
-										<>
-											You were invited as{" "}
-											<span className="text-foreground font-medium">{invite.email}</span>. After
-											joining, you can only notarize with this firm’s notaries.
-										</>
-									)}
+						<div className="from-primary/12 via-primary/5 flex flex-col items-center gap-4 bg-linear-to-b to-transparent px-6 pt-8 pb-2 text-center sm:px-8">
+							{resolveQ.isPending ? (
+								<div className="bg-muted size-20 animate-pulse rounded-2xl" />
+							) : invite ? (
+								<OrgAvatar name={invite.orgName} photoUrl={invite.photoUrl} />
+							) : (
+								<div className="bg-destructive/10 text-destructive flex size-20 items-center justify-center rounded-2xl text-2xl font-semibold">
+									!
+								</div>
+							)}
+
+							<div className="space-y-1.5">
+								<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
+									Join organization
 								</p>
-							) : null}
+								<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem]">
+									{invite?.orgName ?? "Organization"}
+								</h1>
+								{invite ? (
+									<p className="text-muted-foreground mx-auto max-w-sm text-sm leading-relaxed">
+										Enter your details to join{" "}
+										<span className="text-foreground font-medium">{invite.orgName}</span> on Quanby
+										Legal.
+									</p>
+								) : null}
+							</div>
 						</div>
+
 						<div className="space-y-5 px-6 py-7 sm:px-8">
 							{resolveQ.isError ? (
 								<p className="text-destructive bg-destructive/10 rounded-xl px-3 py-2.5 text-sm">
@@ -126,74 +164,93 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 										: "This invite link is invalid or has expired."}
 								</p>
 							) : null}
-							<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>
-								{isQrJoin ? (
+
+							{doneMessage ? (
+								<div className="space-y-4 rounded-2xl border border-emerald-500/20 bg-emerald-500/8 px-4 py-5 text-center">
 									<div className="space-y-2">
-										<Label htmlFor="firm-client-email">Email</Label>
+										<p className="text-foreground text-sm font-medium">{doneMessage}</p>
+										<p className="text-muted-foreground text-sm leading-relaxed">
+											Next, create a Quanby Legal account (or sign in) with the same email to
+											continue as a client of this organization.
+										</p>
+									</div>
+									<div className="flex flex-col gap-2.5">
+										<Link
+											href={registerHref}
+											className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
+										>
+											Create Quanby account
+										</Link>
+										<Link
+											href={loginHref}
+											className={cn(
+												buttonVariants({ variant: "outline", size: "lg" }),
+												"h-11 w-full text-base"
+											)}
+										>
+											Already have an account? Sign in
+										</Link>
+									</div>
+									<p className="text-muted-foreground text-xs leading-relaxed">
+										Sign in or register with the same email you used above so it matches this
+										invite.
+									</p>
+								</div>
+							) : (
+								<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>
+									<div className="grid gap-4 sm:grid-cols-2">
+										<div className="space-y-2">
+											<Label htmlFor="invite-first-name">First name</Label>
+											<Input
+												id="invite-first-name"
+												autoComplete="given-name"
+												placeholder="Jane"
+												className="h-11"
+												value={firstName}
+												onChange={e => setFirstName(e.target.value)}
+												disabled={formDisabled}
+												required
+											/>
+										</div>
+										<div className="space-y-2">
+											<Label htmlFor="invite-last-name">Last name</Label>
+											<Input
+												id="invite-last-name"
+												autoComplete="family-name"
+												placeholder="Doe"
+												className="h-11"
+												value={lastName}
+												onChange={e => setLastName(e.target.value)}
+												disabled={formDisabled}
+												required
+											/>
+										</div>
+									</div>
+									<div className="space-y-2">
+										<Label htmlFor="invite-email">Email</Label>
 										<Input
-											id="firm-client-email"
+											id="invite-email"
 											type="email"
 											autoComplete="email"
+											placeholder="you@company.com"
 											className="h-11"
 											value={email}
 											onChange={e => setEmail(e.target.value)}
-											disabled={formDisabled}
+											disabled={formDisabled || Boolean(lockedEmail)}
+											readOnly={Boolean(lockedEmail)}
 											required
 										/>
 									</div>
-								) : null}
-								{needsPassword ? (
-									<>
-										<div className="space-y-2">
-											<Label htmlFor="firm-client-name">Your name</Label>
-											<Input
-												id="firm-client-name"
-												autoComplete="name"
-												className="h-11"
-												value={name}
-												onChange={e => setName(e.target.value)}
-												disabled={formDisabled}
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="firm-client-password">Password</Label>
-											<Input
-												id="firm-client-password"
-												type="password"
-												autoComplete="new-password"
-												className="h-11"
-												value={password}
-												onChange={e => setPassword(e.target.value)}
-												disabled={formDisabled}
-												required
-												minLength={8}
-											/>
-										</div>
-										<div className="space-y-2">
-											<Label htmlFor="firm-client-password-confirm">Confirm password</Label>
-											<Input
-												id="firm-client-password-confirm"
-												type="password"
-												autoComplete="new-password"
-												className="h-11"
-												value={confirm}
-												onChange={e => setConfirm(e.target.value)}
-												disabled={formDisabled}
-												required
-												minLength={8}
-											/>
-										</div>
-									</>
-								) : null}
-								<Button
-									type="submit"
-									size="lg"
-									className="mt-2 h-11 w-full text-base"
-									disabled={formDisabled}
-								>
-									{acceptM.isPending ? "Joining…" : "Join firm and continue"}
-								</Button>
-							</form>
+									<Button
+										type="submit"
+										size="lg"
+										className="mt-2 h-11 w-full text-base"
+										disabled={formDisabled}
+									>
+										{acceptM.isPending ? "Joining…" : "Join organization"}
+									</Button>
+								</form>
+							)}
 						</div>
 					</div>
 				</motion.div>

@@ -503,26 +503,10 @@ export class AdminController {
 	}
 
 	@Roles(...TENANT_ADMIN_ROLES)
-	@Implement(v1.admin.inviteFirmClient)
-	async inviteFirmClient(@Req() req: Request) {
-		return implement(v1.admin.inviteFirmClient).handler(async ({ input }) => {
-			return runOrpcHandler(() => this.firmClients.invite(input, req.qlegalSessionContext))
-		})
-	}
-
-	@Roles(...TENANT_ADMIN_ROLES)
 	@Implement(v1.admin.listFirmClientInvites)
 	async listFirmClientInvites(@Req() req: Request) {
 		return implement(v1.admin.listFirmClientInvites).handler(async ({ input }) => {
 			return runOrpcHandler(() => this.firmClients.list(input.subOrgId, req.qlegalSessionContext))
-		})
-	}
-
-	@Roles(...TENANT_ADMIN_ROLES)
-	@Implement(v1.admin.resendFirmClientInvite)
-	async resendFirmClientInvite(@Req() req: Request) {
-		return implement(v1.admin.resendFirmClientInvite).handler(async ({ input }) => {
-			return runOrpcHandler(() => this.firmClients.resend(input.id, req.qlegalSessionContext))
 		})
 	}
 

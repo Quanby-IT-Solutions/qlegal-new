@@ -2159,7 +2159,7 @@ export class AdminService {
 	): Promise<string> {
 		if (existingQlegalSubOrgId) {
 			const [existing] = await db
-				.select()
+				.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt })
 				.from(subOrgs)
 				.where(eq(subOrgs.id, existingQlegalSubOrgId))
 				.limit(1)
@@ -2176,7 +2176,7 @@ export class AdminService {
 				createdAt: now,
 				updatedAt: now,
 			})
-			.returning()
+			.returning({ id: subOrgs.id })
 		if (!row) throw new Error("Failed to create Quanby firm sub-organization for invite")
 		return row.id
 	}

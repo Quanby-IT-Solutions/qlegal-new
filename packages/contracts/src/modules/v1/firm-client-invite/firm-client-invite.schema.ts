@@ -11,19 +11,20 @@ export const FirmClientInviteResolveSchema = z.object({
 	kind: FirmClientInviteKindSchema,
 	email: z.string().email().nullable(),
 	orgName: z.string(),
-	needsPassword: z.boolean(),
+	photoUrl: z.string().nullable(),
 })
 
 export const FirmClientInviteAcceptSchema = z.object({
 	token: z.string().min(8).max(200),
-	email: z.string().email().optional(),
-	password: z.string().min(8).max(128).optional(),
-	name: z.string().min(1).max(255).optional(),
+	firstName: z.string().min(1).max(100),
+	lastName: z.string().min(1).max(100),
+	email: z.string().email(),
 })
 
 export const FirmClientInviteAcceptResultSchema = z.object({
 	ok: z.literal(true),
 	message: z.string(),
+	orgName: z.string(),
 })
 
 export const FirmClientJoinLinkSchema = z.object({

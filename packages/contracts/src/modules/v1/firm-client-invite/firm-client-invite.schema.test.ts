@@ -13,7 +13,7 @@ describe("FirmClientInviteResolveSchema", () => {
 			kind: "email",
 			email: "client@firm.ph",
 			orgName: "Armando",
-			needsPassword: false,
+			photoUrl: null,
 		})
 		expect(parsed.kind).toBe("email")
 		expect(parsed.email).toBe("client@firm.ph")
@@ -25,7 +25,7 @@ describe("FirmClientInviteResolveSchema", () => {
 			kind: "qr",
 			email: null,
 			orgName: "Armando",
-			needsPassword: true,
+			photoUrl: null,
 		})
 		expect(parsed.kind).toBe("qr")
 		expect(parsed.email).toBeNull()
@@ -33,14 +33,15 @@ describe("FirmClientInviteResolveSchema", () => {
 })
 
 describe("FirmClientInviteAcceptSchema", () => {
-	it("allows QR joins to send an email", () => {
+	it("requires first name, last name, and email", () => {
 		const parsed = FirmClientInviteAcceptSchema.parse({
 			token: "qr-token-value",
+			firstName: "Maria",
+			lastName: "Santos",
 			email: "client@firm.ph",
-			password: "password1",
-			name: "Maria",
 		})
 		expect(parsed.email).toBe("client@firm.ph")
+		expect(parsed.firstName).toBe("Maria")
 	})
 })
 

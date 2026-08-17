@@ -205,14 +205,13 @@ export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVaria
 		<div className={isEnp ? "flex flex-col gap-5" : "space-y-6"} aria-busy="true">
 			<span className="sr-only">Loading profile...</span>
 			{isEnp ? (
-				<div className="grid gap-4 lg:grid-cols-12">
-					<div className="lg:col-span-4 xl:col-span-3">
+				<>
+					<div className="grid gap-4 lg:grid-cols-2">
 						<ProfileCardSkeleton titleWidth="w-28" rows={2} />
+						<ProfileCardSkeleton titleWidth="w-36" rows={3} />
 					</div>
-					<div className="lg:col-span-8 xl:col-span-9">
-						<ProfileCardSkeleton titleWidth="w-44" rows={4} />
-					</div>
-				</div>
+					<ProfileCardSkeleton titleWidth="w-44" rows={4} />
+				</>
 			) : (
 				<>
 					<ProfileCardSkeleton titleWidth="w-28" rows={1} />
@@ -463,16 +462,30 @@ export function ProfilePageContent({
 				<EnpProfileCompleteCta profile={profile} onStartEditing={openNotarialCredentials} />
 			) : null}
 			{isEnp ? (
-				<div className="grid gap-4 lg:grid-cols-12">
-					<div className="h-full lg:col-span-4 xl:col-span-3">{accountTypeCard}</div>
-					<div className="h-full lg:col-span-8 xl:col-span-9">
-						<IdentityVerificationCard
-							profile={profile}
-							onRefetch={refetchProfile}
-							className="flex h-full flex-col"
-						/>
+				<>
+					<div className="grid items-stretch gap-4 lg:grid-cols-2">
+						<div className="h-full">{accountTypeCard}</div>
+						{profile.firmBranding ? (
+							<div className="h-full">
+								<FirmClientInviteQrCard
+									orgName={profile.firmBranding.name}
+									className="flex h-full flex-col"
+								/>
+							</div>
+						) : (
+							<div className="h-full">
+								<IdentityVerificationCard
+									profile={profile}
+									onRefetch={refetchProfile}
+									className="flex h-full flex-col"
+								/>
+							</div>
+						)}
 					</div>
-				</div>
+					{profile.firmBranding ? (
+						<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
+					) : null}
+				</>
 			) : (
 				<>
 					{accountTypeCard}
@@ -481,10 +494,6 @@ export function ProfilePageContent({
 					) : null}
 				</>
 			)}
-
-			{isEnp && profile.firmBranding ? (
-				<FirmClientInviteQrCard orgName={profile.firmBranding.name} />
-			) : null}
 
 			{isEnp ? <TokensContent role="enp" /> : null}
 

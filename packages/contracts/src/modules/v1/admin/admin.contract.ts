@@ -62,11 +62,8 @@ import {
 	AdminRejectRefundRequestSchema,
 	AdminResendSubOrgAdminInviteResultSchema,
 	AdminResendSubOrgAdminInviteSchema,
-	AdminInviteFirmClientSchema,
 	AdminFirmClientInviteSchema,
 	AdminListFirmClientInvitesSchema,
-	AdminResendFirmClientInviteSchema,
-	AdminResendFirmClientInviteResultSchema,
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
@@ -553,16 +550,6 @@ export const adminContract = {
 		.input(AdminSubOrgUpdateSchema)
 		.output(SubOrgSchema),
 
-	inviteFirmClient: oc
-		.route({
-			method: "POST",
-			path: "/admin/firm-clients/invite",
-			summary: "Invite a client to join this law firm (sub-org admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminInviteFirmClientSchema)
-		.output(AdminFirmClientInviteSchema),
-
 	listFirmClientInvites: oc
 		.route({
 			method: "GET",
@@ -572,16 +559,6 @@ export const adminContract = {
 		})
 		.input(AdminListFirmClientInvitesSchema)
 		.output(z.array(AdminFirmClientInviteSchema)),
-
-	resendFirmClientInvite: oc
-		.route({
-			method: "POST",
-			path: "/admin/firm-clients/invite/resend",
-			summary: "Resend a pending firm client invite",
-			tags: ["Admin"],
-		})
-		.input(AdminResendFirmClientInviteSchema)
-		.output(AdminResendFirmClientInviteResultSchema),
 
 	softDeleteSubOrg: oc
 		.route({

@@ -7,10 +7,17 @@ import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
+import { cn } from "@/core/lib/utils"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
 import { useFirmClientJoinLinkQuery } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 
-export function FirmClientInviteQrCard({ orgName }: { orgName: string }) {
+export function FirmClientInviteQrCard({
+	orgName,
+	className,
+}: {
+	orgName: string
+	className?: string
+}) {
 	const joinLinkQ = useFirmClientJoinLinkQuery(true)
 	const inviteUrl = joinLinkQ.data?.inviteUrl ?? ""
 	const displayName = joinLinkQ.data?.orgName ?? orgName
@@ -26,14 +33,14 @@ export function FirmClientInviteQrCard({ orgName }: { orgName: string }) {
 	}
 
 	return (
-		<Card className="border-border/80 shadow-sm">
+		<Card className={cn("border-border/80 shadow-sm", className)}>
 			<CardHeader className="pb-3">
 				<CardTitle className="text-base">Invite QR — {displayName}</CardTitle>
 			</CardHeader>
-			<CardContent className="space-y-4">
+			<CardContent className="flex flex-1 flex-col space-y-4">
 				<p className="text-muted-foreground text-sm">
-					Reusable invite. Clients can scan this QR (or open the link) to join this law firm. After
-					joining, they can only notarize with this firm’s notaries.
+					Reusable invite. Clients who scan this QR (or open the link) join this law firm and are
+					attributed to you. After joining, they can only notarize with this firm’s notaries.
 				</p>
 				{joinLinkQ.isError ? (
 					<p className="text-destructive text-sm">

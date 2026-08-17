@@ -21,7 +21,7 @@ export default async function AdminFirmClientsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Firm clients"
-				description="Invite clients to join your firm. Joined clients can only notarize with your firm’s notaries."
+				description="Clients who joined this firm through a notary invite. Joined clients can only notarize with your firm’s notaries."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminFirmClientsContent />

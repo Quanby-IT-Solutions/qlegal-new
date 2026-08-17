@@ -46,7 +46,6 @@ async function resolveExpiryYmdFromLogs(
 				log.warn(
 					`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
 				)
-				return null
 			}
 		} catch (error) {
 			log.warn(

@@ -100,6 +100,21 @@ function parseLogsResponse(res: IdvJsonResult): HyperVergeLogsApiResponse | null
 	return JSON.parse(res.text) as HyperVergeLogsApiResponse
 }
 
+/** Link KYC can 200 with an empty `result`; Web SDK OCR then lives on `/v1/output`. */
+export function logsHaveKycPayload(logs: HyperVergeLogsApiResponse | null): boolean {
+	if (!logs) return false
+	const result = logs.result
+	if (!isRecord(result)) return false
+	if (Array.isArray(result.results) && result.results.length > 0) return true
+	if (Array.isArray(result.details) && result.details.length > 0) return true
+	if (isRecord(result.userDetails) && Object.keys(result.userDetails).length > 0) return true
+	if (typeof result.applicationStatus === "string" && result.applicationStatus.trim()) return true
+	if (typeof result.status === "string" && result.status.trim() && Array.isArray(result.details)) {
+		return result.details.length > 0
+	}
+	return false
+}
+
 @Injectable()
 export class HypervergeKycLogsService {
 	private readonly logger = new Logger(HypervergeKycLogsService.name)
@@ -132,10 +147,10 @@ export class HypervergeKycLogsService {
 		})
 
 		const fromLinkKyc = parseLogsResponse(linkKyc)
-		if (fromLinkKyc) return fromLinkKyc
+		if (logsHaveKycPayload(fromLinkKyc)) return fromLinkKyc!
 
 		this.logger.warn(
-			`link-kyc/results has no transaction; trying /v1/output transactionId=${transactionId}`
+			`link-kyc/results has no KYC payload; trying /v1/output transactionId=${transactionId}`
 		)
 
 		const output = await postIdvJson({

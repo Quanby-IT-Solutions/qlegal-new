@@ -504,12 +504,16 @@ export const firmClientInvites = createTable(
 		expiresAt: t.timestamp("expires_at").notNull(),
 		acceptedAt: t.timestamp("accepted_at"),
 		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		invitedByEnpUserId: t
+			.text("invited_by_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
 	t => [
 		index("firm_client_invites_sub_org_id_idx").on(t.subOrgId),
 		index("firm_client_invites_email_idx").on(t.email),
+		index("firm_client_invites_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
 		uniqueIndex("firm_client_invites_token_hash_unique").on(t.tokenHash),
 	]
 )
@@ -639,6 +643,9 @@ export const clientProfiles = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
 		firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		invitedByEnpUserId: t
+			.text("invited_by_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		firstName: t.text("first_name").notNull(),
 		middleName: t.text("middle_name").notNull().default(""),
 		lastName: t.text("last_name").notNull(),
@@ -672,7 +679,10 @@ export const clientProfiles = createTable(
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 	}),
-	t => [index("client_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId)]
+	t => [
+		index("client_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
+		index("client_profiles_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
+	]
 )
 
 export const enpProfiles = createTable("enp_profiles", t => ({
@@ -768,6 +778,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.array()
 		.notNull()
 		.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
+	/** Reusable client-join QR for this firm ENP. Distinct from the firm-wide legacy token. */
+	clientJoinToken: t.text("client_join_token").unique(),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
@@ -3575,6 +3587,10 @@ export const relations = defineRelations(
 				from: r.firmClientInvites.userId,
 				to: r.users.id,
 			}),
+			invitedByEnp: r.one.users({
+				from: r.firmClientInvites.invitedByEnpUserId,
+				to: r.users.id,
+			}),
 		},
 		fileObjects: {
 			subOrg: r.one.subOrgs({
@@ -3634,6 +3650,10 @@ export const relations = defineRelations(
 			firmSubOrg: r.one.subOrgs({
 				from: r.clientProfiles.firmSubOrgId,
 				to: r.subOrgs.id,
+			}),
+			invitedByEnp: r.one.users({
+				from: r.clientProfiles.invitedByEnpUserId,
+				to: r.users.id,
 			}),
 			latestHypervergeTxn: r.one.hypervergeTransactions({
 				from: r.clientProfiles.latestHypervergeTxnId,

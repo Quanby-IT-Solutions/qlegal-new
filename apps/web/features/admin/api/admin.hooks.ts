@@ -53,8 +53,6 @@ import type {
 	UserRole,
 	AdminSubOrgUpdate,
 	AdminFirmClientInvite,
-	AdminInviteFirmClient,
-	AdminResendFirmClientInviteResult,
 } from "@repo/contracts"
 
 import { invalidateAndBroadcastMaintenanceCache } from "@/core/lib/maintenance-cache-sync"
@@ -1088,38 +1086,3 @@ export function useAdminFirmClientInvitesQuery(subOrgId: string | null) {
 	})
 }
 
-export function useInviteFirmClientMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: AdminInviteFirmClient) =>
-			(
-				orpcClient as {
-					admin: {
-						inviteFirmClient: (input: AdminInviteFirmClient) => Promise<AdminFirmClientInvite>
-					}
-				}
-			).admin.inviteFirmClient(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.listFirmClientInvites.key() })
-		},
-	})
-}
-
-export function useResendFirmClientInviteMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (id: string) =>
-			(
-				orpcClient as {
-					admin: {
-						resendFirmClientInvite: (input: {
-							id: string
-						}) => Promise<AdminResendFirmClientInviteResult>
-					}
-				}
-			).admin.resendFirmClientInvite({ id }),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.listFirmClientInvites.key() })
-		},
-	})
-}
