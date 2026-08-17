@@ -397,7 +397,7 @@ export function TermsAcceptanceModal() {
 							className="mt-0.5 shrink-0"
 							aria-label="I have read and accept the terms"
 						/>
-						<span className="font-montserrat text-[11px] leading-relaxed text-[var(--muted-foreground)] select-none sm:text-xs">
+						<span className="font-montserrat text-sm leading-relaxed text-[var(--muted-foreground)] select-none sm:text-base">
 							I have read and understood all three documents. I consent to the collection and
 							processing of my personal information under{" "}
 							<strong className="text-[var(--foreground)]">RA 10173</strong> and agree to

@@ -51,7 +51,6 @@ const footerGroups = [
 	{
 		label: "Get started",
 		items: [
-			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
 			{ title: "Contact sales", href: "/talk-to-sales" },
@@ -242,8 +241,7 @@ export function Footer() {
 						<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
 						<PoweredByQuanby className="pt-1" />
 						<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-							Electronic Notarization Facility for the Philippines — verified identity, secured
-							documents, and Supreme Court–aligned workflows.
+            NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone who needs a document notarized, online or in person. Supreme Court–accredited, secure, and available anywhere in the Philippines..
 						</p>
 					</div>
 
