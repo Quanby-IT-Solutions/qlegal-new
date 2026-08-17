@@ -2,20 +2,20 @@ import { Inject, Injectable, Logger } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
-import type {
-	AcceptDocumentReviewQuote,
-	AcceptDocumentReviewQuoteResponse,
-	AdvanceDocumentReviewQuicksignResponse,
-	ApproveDocumentReviewQuicksignBootstrap,
-	ApproveDocumentReviewRequest,
-	ApproveDocumentReviewRequestResponse,
-	CreateDocumentReviewRequest,
-	DeclineDocumentReviewQuote,
-	DocumentReviewQuicksignQueue,
-	DocumentReviewRequest,
-	SendDocumentReviewQuote,
+import {
+	sessionUsesVideoMeeting,
+	type AcceptDocumentReviewQuote,
+	type AcceptDocumentReviewQuoteResponse,
+	type AdvanceDocumentReviewQuicksignResponse,
+	type ApproveDocumentReviewQuicksignBootstrap,
+	type ApproveDocumentReviewRequest,
+	type ApproveDocumentReviewRequestResponse,
+	type CreateDocumentReviewRequest,
+	type DeclineDocumentReviewQuote,
+	type DocumentReviewQuicksignQueue,
+	type DocumentReviewRequest,
+	type SendDocumentReviewQuote,
 } from "@repo/contracts"
-import { sessionUsesVideoMeeting } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,

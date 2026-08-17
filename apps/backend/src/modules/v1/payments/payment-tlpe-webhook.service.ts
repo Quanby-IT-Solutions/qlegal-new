@@ -18,8 +18,8 @@ import { tryConfirmAppointmentAfterOnlineBookingPayment } from "@/modules/v1/app
 import { tryFinalizeDocumentReviewAfterQuotePayment } from "@/modules/v1/document-review-requests/lib/finalize-document-review-quote-payment"
 import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"

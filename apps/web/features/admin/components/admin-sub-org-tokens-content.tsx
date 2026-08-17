@@ -9,7 +9,13 @@ import { toast } from "sonner"
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import {
 	Dialog,
 	DialogContent,
@@ -52,8 +58,8 @@ import {
 	useRejectEnpTokenGrantMutation,
 	useSubOrgTokenGrantQueueQuery,
 	useSubOrgTokenMembersQuery,
-	useSubOrgTokenPayStatusQuery,
 	useSubOrgTokenPaymentBrandsQuery,
+	useSubOrgTokenPayStatusQuery,
 	useSubOrgTokenPoolQuery,
 } from "@/features/sub-org-tokens/api/sub-org-tokens.hooks"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
@@ -235,7 +241,9 @@ export function AdminSubOrgTokensContent() {
 									Pay quote
 								</Button>
 							) : (
-								<p className="text-muted-foreground text-xs">Waiting for superadmin to set a price.</p>
+								<p className="text-muted-foreground text-xs">
+									Waiting for superadmin to set a price.
+								</p>
 							)}
 						</div>
 					) : (
@@ -346,7 +354,9 @@ export function AdminSubOrgTokensContent() {
 			<Card>
 				<CardHeader>
 					<CardTitle>Grant to a member</CardTitle>
-					<CardDescription>Send tokens from inventory without waiting for a request.</CardDescription>
+					<CardDescription>
+						Send tokens from inventory without waiting for a request.
+					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					<form
@@ -431,9 +441,7 @@ export function AdminSubOrgTokensContent() {
 										Available tokens
 									</p>
 									<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums">
-										{formatTokens(
-											payStatusQ.data?.availableTokens ?? pool?.availableTokens ?? 0
-										)}
+										{formatTokens(payStatusQ.data?.availableTokens ?? pool?.availableTokens ?? 0)}
 									</p>
 								</div>
 							</div>
@@ -452,9 +460,7 @@ export function AdminSubOrgTokensContent() {
 								<AlertDescription>
 									<p className="text-muted-foreground text-left text-xs leading-relaxed">
 										{formatTokens(payStatusQ.data?.tokensToCredit ?? 0)} tokens credited
-										{payStatusQ.data?.amountPhp
-											? ` · ${formatPhp(payStatusQ.data.amountPhp)}`
-											: ""}
+										{payStatusQ.data?.amountPhp ? ` · ${formatPhp(payStatusQ.data.amountPhp)}` : ""}
 										.
 									</p>
 								</AlertDescription>

@@ -24,7 +24,11 @@ describe("isHypervergeTransactionNotFound", () => {
 		expect(
 			isHypervergeTransactionNotFound(
 				422,
-				JSON.stringify({ status: "failure", statusCode: 422, result: { error: "TransactionId not found" } })
+				JSON.stringify({
+					status: "failure",
+					statusCode: 422,
+					result: { error: "TransactionId not found" },
+				})
 			)
 		).toBe(true)
 	})
@@ -34,9 +38,9 @@ describe("isHypervergeTransactionNotFound", () => {
 	})
 
 	it("ignores other 422s", () => {
-		expect(isHypervergeTransactionNotFound(422, JSON.stringify({ result: { error: "Invalid payload" } }))).toBe(
-			false
-		)
+		expect(
+			isHypervergeTransactionNotFound(422, JSON.stringify({ result: { error: "Invalid payload" } }))
+		).toBe(false)
 	})
 })
 
@@ -51,7 +55,9 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 
 	it("returns Link KYC results when the transaction exists there", async () => {
 		const payload = { status: "success", result: { results: [{ module: "id_validation" }] } }
-		global.fetch = jest.fn().mockResolvedValue(jsonResponse(200, payload)) as unknown as typeof fetch
+		global.fetch = jest
+			.fn()
+			.mockResolvedValue(jsonResponse(200, payload)) as unknown as typeof fetch
 
 		await expect(service.getKycLogs("tid-link")).resolves.toEqual(payload)
 		expect(global.fetch).toHaveBeenCalledTimes(1)
@@ -88,9 +94,11 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 	})
 
 	it("does not fall back to /v1/output on unrelated Link KYC errors", async () => {
-		global.fetch = jest.fn().mockResolvedValue(
-			jsonResponse(401, { status: "failure", result: { error: "Unauthorized" } })
-		) as unknown as typeof fetch
+		global.fetch = jest
+			.fn()
+			.mockResolvedValue(
+				jsonResponse(401, { status: "failure", result: { error: "Unauthorized" } })
+			) as unknown as typeof fetch
 
 		await expect(service.getKycLogs("tid-auth")).rejects.toThrow(/401/)
 		expect(global.fetch).toHaveBeenCalledTimes(1)

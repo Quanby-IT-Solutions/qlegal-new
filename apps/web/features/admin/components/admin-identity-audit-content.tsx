@@ -6,7 +6,13 @@ import type { AdminIdentityAudit } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/core/components/ui/card"
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import {
 	Select,
@@ -16,7 +22,6 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { Skeleton } from "@/core/components/ui/skeleton"
-import { Tabs, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	Table,
 	TableBody,
@@ -25,6 +30,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useAdminIdentityAuditsQuery } from "@/features/admin/api/admin.hooks"
 
 const PAGE_SIZE = 10
@@ -119,7 +125,9 @@ export function AdminIdentityAuditContent() {
 	}, [page, safePage])
 
 	const statusOptions =
-		queue === "waiting" ? (["all", "needs_review", "in_progress", "pending"] as const) : STATUS_FILTERS
+		queue === "waiting"
+			? (["all", "needs_review", "in_progress", "pending"] as const)
+			: STATUS_FILTERS
 
 	return (
 		<Card>
@@ -128,7 +136,8 @@ export function AdminIdentityAuditContent() {
 					<div className="space-y-1.5">
 						<CardTitle>KYC</CardTitle>
 						<CardDescription>
-							Decide pending cases in HyperVerge. QLegal updates after HyperVerge records the result.
+							Decide pending cases in HyperVerge. QLegal updates after HyperVerge records the
+							result.
 						</CardDescription>
 					</div>
 					<Tabs value={queue} onValueChange={value => setQueue(value as QueueFilter)}>

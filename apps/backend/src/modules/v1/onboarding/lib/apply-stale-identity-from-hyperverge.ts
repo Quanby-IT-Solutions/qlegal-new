@@ -21,7 +21,11 @@ export async function applyStaleIdentityFromHypervergeOutcome(input: {
 	if (input.workflowKind === "liveness") return false
 
 	const now = input.now ?? new Date()
-	const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, input.userId)).limit(1)
+	const [enp] = await db
+		.select()
+		.from(enpProfiles)
+		.where(eq(enpProfiles.userId, input.userId))
+		.limit(1)
 	const [client] = await db
 		.select()
 		.from(clientProfiles)

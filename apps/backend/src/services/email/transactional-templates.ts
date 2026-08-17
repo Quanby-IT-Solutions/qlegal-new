@@ -382,8 +382,7 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
-	const subject =
-		subjectFallback ?? "Set up your Quanby Legal sub-organization admin account"
+	const subject = subjectFallback ?? "Set up your Quanby Legal sub-organization admin account"
 	const text = [
 		`Hello ${name},`,
 		"",

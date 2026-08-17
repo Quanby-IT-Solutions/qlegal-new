@@ -55,7 +55,9 @@ describe("RecordingPreviewDialog", () => {
 	})
 
 	it("shows the playback error when URL resolution rejects", async () => {
-		vi.mocked(resolveRecordingPlaybackUrl).mockRejectedValueOnce(new Error("Recording is unavailable."))
+		vi.mocked(resolveRecordingPlaybackUrl).mockRejectedValueOnce(
+			new Error("Recording is unavailable.")
+		)
 
 		render(<RecordingPreviewDialog recording={recording} open onOpenChange={vi.fn()} />)
 

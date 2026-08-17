@@ -6,6 +6,8 @@ describe("TokensService firm ENP purchase gate wiring", () => {
 
 	it("blocks firm ENP self-purchase before checkout", () => {
 		expect(source).toContain("assertFirmEnpCannotSelfPurchase")
-		expect(source).toMatch(/async createPurchase\([\s\S]*?await assertFirmEnpCannotSelfPurchase\(ctx\.userId\)/)
+		expect(source).toMatch(
+			/async createPurchase\([\s\S]*?await assertFirmEnpCannotSelfPurchase\(ctx\.userId\)/
+		)
 	})
 })

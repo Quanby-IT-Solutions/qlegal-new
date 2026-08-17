@@ -15,17 +15,6 @@ import {
 
 import { parseDoconchainUserUuidFromToken } from "./doconchain-jwt.util.js"
 import {
-	isNumericDoconchainId,
-	matchLiveSubOrganization,
-	pickDoconchainMemberId,
-	pickNumericDoconchainId,
-	preferNumericDoconchainIds,
-	resolveNumericOrganizationId,
-	collectMemberListCandidates,
-	collectMemberRows,
-	paginatorLastPage,
-} from "./lib/numeric-org-id.js"
-import {
 	buildDoconchainCreateProjectMultipart,
 	buildDoconchainMultipartBody,
 	DOCONCHAIN_UPLOAD_FILENAME,
@@ -47,6 +36,17 @@ import {
 	parseDoconchainVerificationDetails,
 	type DoconchainVerificationDetails,
 } from "./doconchain-verification-details.js"
+import {
+	collectMemberListCandidates,
+	collectMemberRows,
+	isNumericDoconchainId,
+	matchLiveSubOrganization,
+	paginatorLastPage,
+	pickDoconchainMemberId,
+	pickNumericDoconchainId,
+	preferNumericDoconchainIds,
+	resolveNumericOrganizationId,
+} from "./lib/numeric-org-id.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -793,9 +793,9 @@ export class DoconchainAdapterService {
 		const url = `${apiV2}/organization/members?${params.toString()}`
 		const res = await fetch(url, {
 			headers: {
-				Authorization: `Bearer ${token}`,
+				"Authorization": `Bearer ${token}`,
 				"user-token": token,
-				Accept: "application/json",
+				"Accept": "application/json",
 			},
 		})
 		const raw = await res.text()
@@ -842,14 +842,15 @@ export class DoconchainAdapterService {
 		return {
 			id:
 				pickDoconchainMemberId({
-					memberId: this.readStringField(
-						item,
-						"member_id",
-						"memberId",
-						"organization_member_id",
-						"sub_org_member_id",
-						"subOrgMemberId"
-					) ??
+					memberId:
+						this.readStringField(
+							item,
+							"member_id",
+							"memberId",
+							"organization_member_id",
+							"sub_org_member_id",
+							"subOrgMemberId"
+						) ??
 						(nestedMembership
 							? this.readStringField(nestedMembership, "id", "member_id", "memberId")
 							: null),
@@ -893,9 +894,9 @@ export class DoconchainAdapterService {
 		const url = `${apiV2}/sub-organizations/${encodeURIComponent(uuid)}/members?user_type=ENTERPRISE_API`
 		const res = await fetch(url, {
 			headers: {
-				Authorization: `Bearer ${token}`,
+				"Authorization": `Bearer ${token}`,
 				"user-token": token,
-				Accept: "application/json",
+				"Accept": "application/json",
 			},
 		})
 		const raw = await res.text()
@@ -1096,8 +1097,7 @@ export class DoconchainAdapterService {
 			body,
 		})
 		const raw = await res.text()
-		const alreadyExists =
-			res.status === 409 || /already (exists|a member|joined)/i.test(raw)
+		const alreadyExists = res.status === 409 || /already (exists|a member|joined)/i.test(raw)
 		if (!res.ok && !alreadyExists) {
 			throw new Error(`DC add sub-org member failed (${res.status}): ${raw.slice(0, 400)}`)
 		}
@@ -1177,9 +1177,7 @@ export class DoconchainAdapterService {
 				`DocOnChain sub-organization "${live?.name ?? subUuid}" is missing a numeric organization_id required to add members`
 			)
 		}
-		this.log.log(
-			`DC join ${email} organization_id=${numericOrgId} uuid=${liveUuid.slice(0, 8)}…`
-		)
+		this.log.log(`DC join ${email} organization_id=${numericOrgId} uuid=${liveUuid.slice(0, 8)}…`)
 
 		const inTargetOrg = async (): Promise<boolean> => {
 			try {
@@ -1377,7 +1375,10 @@ export class DoconchainAdapterService {
 		)
 	}
 
-	private sameDoconchainOrgId(left: string | null | undefined, right: string | null | undefined): boolean {
+	private sameDoconchainOrgId(
+		left: string | null | undefined,
+		right: string | null | undefined
+	): boolean {
 		const a = left?.trim()
 		const b = right?.trim()
 		if (!a || !b) return false
@@ -1399,14 +1400,10 @@ export class DoconchainAdapterService {
 			const rows = await this.fetchOrganizationMemberRowsWithToken(token)
 			const match = rows.find(row => this.recordMentionsEmail(row, email))
 			if (match) {
-				this.log.log(
-					`DC parent roster listed ${email} after ${delay}ms (${rows.length} members)`
-				)
+				this.log.log(`DC parent roster listed ${email} after ${delay}ms (${rows.length} members)`)
 				return match
 			}
-			this.log.warn(
-				`DC parent roster has ${rows.length} members; ${email} not listed yet`
-			)
+			this.log.warn(`DC parent roster has ${rows.length} members; ${email} not listed yet`)
 		}
 		return null
 	}
@@ -5263,7 +5260,7 @@ export class DoconchainAdapterService {
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
 			this.clearTokenCacheForEmail(orgEmail)
-			return await operation(await this.getParentOrgAccessToken())
+			return operation(await this.getParentOrgAccessToken())
 		}
 	}
 
@@ -5626,7 +5623,8 @@ export class DoconchainAdapterService {
 		creditsById: Map<string, { total: number; remaining: number }>
 	): DoconchainSubOrganization {
 		const rawId = this.readStringField(row, "id") ?? ""
-		const uuidField = this.readStringField(row, "uuid", "organization_uuid", "organizationUuid") ?? ""
+		const uuidField =
+			this.readStringField(row, "uuid", "organization_uuid", "organizationUuid") ?? ""
 		const nestedOrg = this.asRecord(row.organization) ?? this.asRecord(row.org)
 		const numericId = pickNumericDoconchainId(
 			rawId,

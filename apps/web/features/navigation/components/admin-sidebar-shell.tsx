@@ -116,7 +116,12 @@ const adminNavGroups = [
 	},
 	{
 		label: "Compliance",
-		hrefs: ["/admin/sc-sync-monitor", "/admin/identity-audit", "/audit-trails", "/admin/compliance"],
+		hrefs: [
+			"/admin/sc-sync-monitor",
+			"/admin/identity-audit",
+			"/audit-trails",
+			"/admin/compliance",
+		],
 	},
 	{
 		label: "Reports",

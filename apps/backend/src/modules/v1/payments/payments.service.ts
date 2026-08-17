@@ -2,7 +2,13 @@ import { Injectable, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNotNull, lt, lte, or, sql } from "drizzle-orm"
 
-import { appointments, auditEvents, enpProfiles, paymentIntents, paymentRefundRequests } from "@repo/db/schema"
+import {
+	appointments,
+	auditEvents,
+	enpProfiles,
+	paymentIntents,
+	paymentRefundRequests,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"

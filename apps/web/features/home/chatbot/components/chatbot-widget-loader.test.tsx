@@ -1,11 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { ChatbotWidgetLoader } from "./chatbot-widget-loader"
+
 vi.mock("@/features/home/chatbot/components/chatbot-widget", () => ({
 	ChatbotWidget: () => <div data-testid="chatbot-widget">Chatbot loaded</div>,
 }))
-
-import { ChatbotWidgetLoader } from "./chatbot-widget-loader"
 
 describe("ChatbotWidgetLoader", () => {
 	afterEach(() => {

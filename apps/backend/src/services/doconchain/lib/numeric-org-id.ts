@@ -40,11 +40,11 @@ export function matchLiveSubOrganization<T extends { id: string; uuid: string }>
 	orgs: T[],
 	...keys: Array<string | null | undefined>
 ): T | null {
-	const needles = [...new Set(keys.map(key => key?.trim()).filter((key): key is string => Boolean(key)))]
+	const needles = [
+		...new Set(keys.map(key => key?.trim()).filter((key): key is string => Boolean(key))),
+	]
 	if (needles.length === 0) return null
-	return (
-		orgs.find(org => needles.some(key => org.id === key || org.uuid === key)) ?? null
-	)
+	return orgs.find(org => needles.some(key => org.id === key || org.uuid === key)) ?? null
 }
 
 export function resolveNumericOrganizationId(args: {
