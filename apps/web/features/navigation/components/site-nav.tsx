@@ -3,13 +3,13 @@
 import * as React from "react"
 import type { Route } from "next"
 import dynamic from "next/dynamic"
-import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { AnimatePresence, motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
+import { LogoIcon } from "@/core/components/logo"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -65,17 +65,18 @@ const GuidedTourLaunchers = dynamic(
 	{ ssr: false }
 )
 
-// Premium Inline SVGs for Visual Identity
-const LogoIcon = () => (
-	<Image
-		src="/LOGO.png"
-		alt="Q Legal Logo"
-		width={36}
-		height={36}
-		className="pointer-events-none size-9 object-contain select-none"
-		priority
-	/>
-)
+const brandName = (profile?: UserProfile | null) => profile?.firmBranding?.name ?? "Quanby Legal"
+
+function SiteBrandMark({ profile, size = 36 }: { profile?: UserProfile | null; size?: number }) {
+	return (
+		<LogoIcon
+			size={size >= 36 ? "lg" : "default"}
+			src={profile?.firmBranding?.logoUrl}
+			alt={`${brandName(profile)} logo`}
+			className="pointer-events-none size-9 select-none"
+		/>
+	)
+}
 
 const PlusIcon = ({ className }: { className?: string }) => (
 	<svg
@@ -451,10 +452,10 @@ export function SiteNav({
 							whileTap={{ scale: 0.95 }}
 							className="relative flex items-center justify-center"
 						>
-							<LogoIcon />
+							<SiteBrandMark profile={profile} />
 						</motion.div>
 						<span className="font-poppins from-foreground via-foreground to-muted-foreground hidden bg-gradient-to-r bg-clip-text text-base font-bold tracking-tight text-transparent transition-opacity group-hover:opacity-90 sm:inline">
-							Quanby Legal
+							{brandName(profile)}
 						</span>
 					</Link>
 
@@ -756,8 +757,10 @@ export function SiteNav({
 								className="flex items-center gap-3"
 								onClick={() => setMobileMenuOpen(false)}
 							>
-								<LogoIcon />
-								<span className="font-poppins text-lg font-bold tracking-tight">Quanby Legal</span>
+								<SiteBrandMark profile={profile} />
+								<span className="font-poppins text-lg font-bold tracking-tight">
+									{brandName(profile)}
+								</span>
 							</Link>
 							<button
 								onClick={() => setMobileMenuOpen(false)}

@@ -66,11 +66,13 @@ import {
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
 	enpProfiles,
+	fileObjects,
 	hypervergeTransactions,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
+	accounts,
 	subOrgAdminInvites,
 	subOrgs,
 	tickets,
@@ -103,7 +105,7 @@ import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-ind
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
-
+import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	PaymentRefundService,
@@ -214,7 +216,7 @@ export class AdminService {
 			db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
-				.where(inArray(clientProfiles.subOrgId, subOrgIds)),
+				.where(inArray(clientProfiles.firmSubOrgId, subOrgIds)),
 			db.select({ ownerId: subOrgs.ownerId }).from(subOrgs).where(inArray(subOrgs.id, subOrgIds)),
 		])
 		return [
@@ -306,7 +308,13 @@ export class AdminService {
 
 	private toAdminDoconchainSubOrg(
 		org: DoconchainSubOrgFromAdapter,
-		credential?: StoredDoconchainSubOrgCredential | null
+		credential?: StoredDoconchainSubOrgCredential | null,
+		admin?: {
+			adminUserId: string | null
+			adminName: string | null
+			adminEmail: string | null
+			adminInvitePending: boolean
+		} | null
 	): AdminDoconchainSubOrg {
 		const clientId =
 			credential?.clientKey?.trim() || org.clientId?.trim() || org.clientKey?.trim() || null
@@ -332,6 +340,10 @@ export class AdminService {
 			clientSecretMasked,
 			hasClientSecret,
 			hasCredentials: hasClientSecret,
+			adminUserId: admin?.adminUserId ?? null,
+			adminName: admin?.adminName ?? null,
+			adminEmail: admin?.adminEmail ?? null,
+			adminInvitePending: admin?.adminInvitePending ?? false,
 		}
 	}
 
@@ -402,6 +414,115 @@ export class AdminService {
 		return new Map(normalized.map(row => [row.subOrganizationUuid, row]))
 	}
 
+	private async doconchainAdminMap(
+		orgs: DoconchainSubOrgFromAdapter[]
+	): Promise<
+		Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>
+	> {
+		const uuids = Array.from(
+			new Set(orgs.map(o => o.uuid?.trim()).filter((uuid): uuid is string => Boolean(uuid)))
+		)
+		if (uuids.length === 0) return new Map()
+
+		const links = await db
+			.select({
+				uuid: doconchainSubOrgInvites.subOrganizationUuid,
+				qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+			})
+			.from(doconchainSubOrgInvites)
+			.where(inArray(doconchainSubOrgInvites.subOrganizationUuid, uuids))
+
+		const subOrgIds = Array.from(
+			new Set(links.map(link => link.qlegalSubOrgId).filter((id): id is string => Boolean(id)))
+		)
+		if (subOrgIds.length === 0) return new Map()
+
+		const inviteRows = await db
+			.select({
+				subOrgId: subOrgAdminInvites.subOrgId,
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+				acceptedAt: subOrgAdminInvites.acceptedAt,
+				platformRole: users.platformRole,
+			})
+			.from(subOrgAdminInvites)
+			.innerJoin(users, eq(subOrgAdminInvites.userId, users.id))
+			.where(inArray(subOrgAdminInvites.subOrgId, subOrgIds))
+
+		const ownerRows = await db
+			.select({
+				subOrgId: subOrgs.id,
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+				platformRole: users.platformRole,
+			})
+			.from(subOrgs)
+			.innerJoin(users, eq(subOrgs.ownerId, users.id))
+			.where(inArray(subOrgs.id, subOrgIds))
+
+		const inviteBySubOrg = new Map(inviteRows.map(row => [row.subOrgId, row]))
+		const ownerBySubOrg = new Map(ownerRows.map(row => [row.subOrgId, row]))
+		const adminUserIds = Array.from(
+			new Set(
+				[...inviteRows, ...ownerRows]
+					.map(row => row.userId)
+					.filter((id): id is string => Boolean(id))
+			)
+		)
+		const signedInUserIds = new Set<string>()
+		if (adminUserIds.length > 0) {
+			const accountRows = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(inArray(accounts.userId, adminUserIds))
+			for (const row of accountRows) {
+				if (row.userId) signedInUserIds.add(row.userId)
+			}
+		}
+		const admins = new Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>()
+
+		for (const link of links) {
+			const uuid = link.uuid?.trim()
+			const subOrgId = link.qlegalSubOrgId
+			if (!uuid || !subOrgId) continue
+			const invite = inviteBySubOrg.get(subOrgId)
+			const owner = ownerBySubOrg.get(subOrgId)
+			const admin =
+				invite?.userId && invite.email
+					? invite
+					: owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
+						? owner
+						: null
+			if (!admin) continue
+			admins.set(uuid, {
+				adminUserId: admin.userId,
+				adminName: admin.name?.trim() || null,
+				adminEmail: admin.email.trim().toLowerCase(),
+				adminInvitePending:
+					Boolean(invite) && invite.acceptedAt == null && !signedInUserIds.has(admin.userId),
+			})
+		}
+		return admins
+	}
+
 	private async upsertDoconchainCredential(
 		org: DoconchainSubOrgFromAdapter
 	): Promise<StoredDoconchainSubOrgCredential | null> {
@@ -469,7 +590,7 @@ export class AdminService {
 		const clientIds = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.subOrgId, org.id))
+			.where(eq(clientProfiles.firmSubOrgId, org.id))
 		const ids = new Set([...enpIds.map(r => r.userId), ...clientIds.map(r => r.userId)])
 		ids.add(org.ownerId)
 		return ids.size
@@ -492,7 +613,9 @@ export class AdminService {
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
-			logoUrl: null as string | null,
+			logoUrl: firmLogoUrl(row.logoFileObjectId),
+			primaryColor: row.primaryColor,
+			accentColor: row.accentColor,
 			kind: row.kind,
 			ownerName,
 			memberCount,
@@ -624,7 +747,7 @@ export class AdminService {
 		const [clientTotal] = await db
 			.select({ n: count() })
 			.from(clientProfiles)
-			.where(inArray(clientProfiles.subOrgId, subOrgIds))
+			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
 				? [{ n: 0 }]
@@ -1749,8 +1872,30 @@ export class AdminService {
 				}`
 			)
 		}
+		let adminsByUuid = new Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>()
+		try {
+			adminsByUuid = await this.doconchainAdminMap(scopedOrgs)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load sub-org admins while listing DocOnChain orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 		return scopedOrgs.map(org =>
-			this.toAdminDoconchainSubOrg(org, credentialsByUuid.get(org.uuid) ?? null)
+			this.toAdminDoconchainSubOrg(
+				org,
+				credentialsByUuid.get(org.uuid) ?? null,
+				adminsByUuid.get(org.uuid) ?? null
+			)
 		)
 	}
 
@@ -1900,7 +2045,12 @@ export class AdminService {
 			}
 		)
 		return {
-			...this.toAdminDoconchainSubOrg(created, credential),
+			...this.toAdminDoconchainSubOrg(created, credential, {
+				adminUserId,
+				adminName,
+				adminEmail,
+				adminInvitePending: true,
+			}),
 			inviteEmail: adminEmail,
 			qlegalSubOrgId: provisioned.qlegalSubOrgId,
 			adminUserId,
@@ -2116,6 +2266,15 @@ export class AdminService {
 		const [adminUser] = await db.select().from(users).where(eq(users.id, invite.userId)).limit(1)
 		if (!adminUser) throw new NotFoundException("Sub-org admin user not found")
 
+		const [existingAccount] = await db
+			.select({ userId: accounts.userId })
+			.from(accounts)
+			.where(eq(accounts.userId, invite.userId))
+			.limit(1)
+		if (existingAccount) {
+			throw new BadRequestException("This invite has already been accepted")
+		}
+
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		await db
@@ -2150,7 +2309,7 @@ export class AdminService {
 	): Promise<string> {
 		if (existingQlegalSubOrgId) {
 			const [existing] = await db
-				.select()
+				.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt })
 				.from(subOrgs)
 				.where(eq(subOrgs.id, existingQlegalSubOrgId))
 				.limit(1)
@@ -2167,7 +2326,7 @@ export class AdminService {
 				createdAt: now,
 				updatedAt: now,
 			})
-			.returning()
+			.returning({ id: subOrgs.id })
 		if (!row) throw new Error("Failed to create Quanby firm sub-organization for invite")
 		return row.id
 	}
@@ -2422,16 +2581,60 @@ export class AdminService {
 		return this.toSubOrgDto(row)
 	}
 
-	async updateSubOrg(input: { id: string; name?: string }, actorUserId: string) {
+	async updateSubOrg(
+		input: {
+			id: string
+			name?: string
+			primaryColor?: string | null
+			accentColor?: string | null
+			logoFileObjectId?: string | null
+		},
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		const scope = tenantSubOrgIds(ctx)
+		if (scope && !scope.includes(input.id)) {
+			throw new ForbiddenException("You can only update your own sub-organization")
+		}
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.id)).limit(1)
 		if (!existing || existing.deletedAt) throw new NotFoundException("Sub-organization not found")
+		const brandingPatch =
+			input.primaryColor !== undefined ||
+			input.accentColor !== undefined ||
+			input.logoFileObjectId !== undefined
+		if (brandingPatch && existing.kind !== "firm") {
+			throw new ORPCError("BAD_REQUEST", { message: "Branding can only be set on a law firm" })
+		}
+		if (input.logoFileObjectId) {
+			const [logo] = await db
+				.select({
+					id: fileObjects.id,
+					purpose: fileObjects.purpose,
+					subOrgId: fileObjects.subOrgId,
+					deletedAt: fileObjects.deletedAt,
+				})
+				.from(fileObjects)
+				.where(eq(fileObjects.id, input.logoFileObjectId))
+				.limit(1)
+			if (!logo || logo.deletedAt || logo.purpose !== "org_logo" || logo.subOrgId !== input.id) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Logo must be an org_logo file uploaded to this firm",
+				})
+			}
+		}
 		const now = new Date()
 		const patch: Partial<typeof subOrgs.$inferInsert> = { updatedAt: now }
 		if (input.name !== undefined) patch.name = input.name
+		if (input.primaryColor !== undefined) patch.primaryColor = input.primaryColor
+		if (input.accentColor !== undefined) patch.accentColor = input.accentColor
+		if (input.logoFileObjectId !== undefined) patch.logoFileObjectId = input.logoFileObjectId
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
 			name: input.name,
+			primaryColor: input.primaryColor,
+			accentColor: input.accentColor,
+			logoFileObjectId: input.logoFileObjectId,
 		})
 		return this.toSubOrgDto(row)
 	}

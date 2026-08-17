@@ -122,6 +122,9 @@ export class SessionContextService {
 		if (clientRow?.subOrgId) {
 			subOrgIdSet.add(clientRow.subOrgId)
 		}
+		if (clientRow?.firmSubOrgId) {
+			subOrgIdSet.add(clientRow.firmSubOrgId)
+		}
 
 		const role: QlegalRole = qlegalRoleFromProfiles(userRow.platformRole, enpRow, clientRow)
 

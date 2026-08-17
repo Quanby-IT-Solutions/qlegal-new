@@ -5,7 +5,7 @@ import Link from "next/link"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
 	Dialog,
 	DialogContent,
@@ -14,6 +14,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 import { profileKycGateMessage } from "../lib/profile-kyc-gate"
@@ -32,6 +33,9 @@ export function ProfileKycRequiredDialog({
 	profile,
 	context,
 }: ProfileKycRequiredDialogProps) {
+	const isApplyEnp = context === "applyEnp"
+	const hv = useHyperVergeSdk({ initialProfile: profile, skipExpiryGate: true })
+
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="sm:max-w-md">
@@ -39,13 +43,29 @@ export function ProfileKycRequiredDialog({
 					<DialogTitle>Identity verification required</DialogTitle>
 					<DialogDescription>{profileKycGateMessage(profile.role, context)}</DialogDescription>
 				</DialogHeader>
-				<Link
-					href={profilePath(profile.role, { focus: "kyc", hashKyc: true }) as Route}
-					onClick={() => onOpenChange(false)}
-					className={cn(buttonVariants({ variant: "default" }), "self-start")}
-				>
-					Go to Profile verification
-				</Link>
+				{isApplyEnp ? (
+					<div className="space-y-2">
+						<Button
+							type="button"
+							className="w-full"
+							disabled={hv.isLoading}
+							onClick={() => {
+								void hv.launch()
+							}}
+						>
+							{hv.isLoading ? "Opening verification..." : "Verify identity"}
+						</Button>
+						{hv.error ? <p className="text-destructive text-xs break-words">{hv.error}</p> : null}
+					</div>
+				) : (
+					<Link
+						href={profilePath(profile.role, { focus: "kyc", hashKyc: true }) as Route}
+						onClick={() => onOpenChange(false)}
+						className={cn(buttonVariants({ variant: "default" }), "self-start")}
+					>
+						Go to Profile verification
+					</Link>
+				)}
 			</DialogContent>
 		</Dialog>
 	)

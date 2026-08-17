@@ -166,6 +166,7 @@ export function DocumentReviewsContent({
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
 	const isEnp = profile?.role === "enp"
+	const isFirmEnp = isEnp && Boolean(profile?.firmBranding)
 	const isMobile = useIsMobile()
 
 	const listQuery = useDocumentReviewRequestsQuery()
@@ -319,7 +320,19 @@ export function DocumentReviewsContent({
 		return c
 	}, [dateScopedRequests])
 
-	const visibleTabs = React.useMemo(() => TAB_ORDER.filter(t => !t.enpOnly || isEnp), [isEnp])
+	const visibleTabs = React.useMemo(
+		() =>
+			TAB_ORDER.filter(t => {
+				if (t.enpOnly && !isEnp) return false
+				if (t.key === "open" && isFirmEnp) return false
+				return true
+			}),
+		[isEnp, isFirmEnp]
+	)
+
+	React.useEffect(() => {
+		if (isFirmEnp && activeTab === "open") setActiveTab("all")
+	}, [isFirmEnp, activeTab])
 
 	const filtered = React.useMemo(
 		() => dateScopedRequests.filter(r => matchesReviewStatusTab(r, activeTab)),

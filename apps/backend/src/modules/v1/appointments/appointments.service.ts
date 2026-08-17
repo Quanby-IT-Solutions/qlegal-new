@@ -70,6 +70,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	sessionRooms,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -102,6 +103,12 @@ import {
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import {
+	assertSameFirmOrIndependent,
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+	FIRM_PAIRING_MESSAGE,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -139,7 +146,11 @@ import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { buildDirectorySearchWhereClause } from "./lib/directory-search-filters"
+import {
+	buildDirectoryFirmScopeClause,
+	buildDirectorySearchWhereClause,
+	resolveDirectoryFirmAudience,
+} from "./lib/directory-search-filters"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -591,7 +602,13 @@ export class AppointmentsService {
 		}
 	}
 
-	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
+	async searchDirectory(
+		input: DirectorySearchInput,
+		ctx?: QlegalSessionContext | null
+	): Promise<NotaryDirectoryEntry[]> {
+		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForClientUser(ctx.userId) : null
+		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
+
 		const rows = await db
 			.select({
 				userId: enpProfiles.userId,
@@ -605,7 +622,8 @@ export class AppointmentsService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(buildDirectorySearchWhereClause(input))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(and(buildDirectorySearchWhereClause(input), firmScope))
 
 		return rows.map(r => {
 			const [city, province = ""] = splitCityProvince(r.cityProvince)
@@ -625,7 +643,10 @@ export class AppointmentsService {
 		})
 	}
 
-	async resolveBookingInvite(token: string): Promise<ResolvedBookingInvite> {
+	async resolveBookingInvite(
+		token: string,
+		ctx?: QlegalSessionContext | null
+	): Promise<ResolvedBookingInvite> {
 		const hash = sha256Hex(token)
 		const [row] = await db
 			.select({
@@ -649,6 +670,14 @@ export class AppointmentsService {
 
 		if (!row?.expiresAt || row.expiresAt.getTime() < Date.now()) {
 			throw new ORPCError("NOT_FOUND", { message: "Invalid or expired invite" })
+		}
+
+		const enpFirmId = await firmSubOrgIdForEnpUser(row.userId)
+		if (enpFirmId) {
+			if (!ctx?.userId) {
+				throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
+			}
+			await assertSameFirmOrIndependent(ctx.userId, row.userId)
 		}
 
 		const [city, province = ""] = splitCityProvince(row.cityProvince)
@@ -2539,6 +2568,8 @@ export class AppointmentsService {
 		if (!enp || enp.certificateStatus !== "certified") {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
+
+		await assertSameFirmOrIndependent(ctx.userId, input.enpId)
 
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
@@ -5181,6 +5212,7 @@ export class AppointmentsService {
 					})
 				}
 			} else {
+				await assertSameFirmOrIndependent(row.clientUserId, row.enpUserId)
 				// Only the assigned ENP may transition confirmed → in_session.
 				// Clients can join only once the notary has opened the session.
 				if (!isAssignedEnp) {

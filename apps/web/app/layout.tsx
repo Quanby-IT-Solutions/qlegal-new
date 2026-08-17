@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Figtree, Geist, Geist_Mono, Montserrat, Poppins } from "next/font/google"
 
+import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
 import { env } from "@/env"
 
@@ -66,6 +67,7 @@ export default function RootLayout({
 				className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} ${montserrat.variable} antialiased`}
 				suppressHydrationWarning
 			>
+				<GoogleAnalytics measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID} />
 				<RootClientProviders>{children}</RootClientProviders>
 			</body>
 		</html>

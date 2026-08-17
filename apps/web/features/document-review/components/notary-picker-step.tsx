@@ -12,6 +12,7 @@ import { Card } from "@/core/components/ui/card"
 import { Input } from "@/core/components/ui/input"
 import { cn } from "@/core/lib/utils"
 import { useNotaryDirectoryQuery } from "@/features/appointments/api/appointments.hooks"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 
 import { notarizationLabel } from "../lib/constants"
 
@@ -27,6 +28,8 @@ function getInitials(first: string, last: string) {
 export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps) {
 	const [query, setQuery] = React.useState("")
 	const directoryQuery = useNotaryDirectoryQuery({})
+	const profileQ = useAuthProfileMeQuery()
+	const firmName = profileQ.data?.firmBranding?.name ?? null
 
 	const entries = React.useMemo(() => {
 		const raw = directoryQuery.data ?? []
@@ -46,7 +49,9 @@ export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps
 	return (
 		<div className="space-y-4">
 			<div className="space-y-2">
-				<p className="text-sm font-medium">Choose a notary to review your document</p>
+				<p className="text-sm font-medium">
+					{firmName ? `Choose a notary from ${firmName}` : "Choose a notary to review your document"}
+				</p>
 				<Input
 					value={query}
 					onChange={e => setQuery(e.target.value)}
@@ -63,7 +68,9 @@ export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps
 				/>
 			) : entries.length === 0 ? (
 				<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-					No notaries match that search.
+					{firmName
+						? "No notaries at your firm match that search. Ask your firm admin if you expected someone to appear."
+						: "No notaries match that search."}
 				</div>
 			) : (
 				<div className="grid max-h-[420px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">

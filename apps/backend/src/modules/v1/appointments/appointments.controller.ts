@@ -49,16 +49,16 @@ export class AppointmentsController {
 	@AllowAnonymous()
 	@Implement(v1.appointment.searchDirectory)
 	async searchDirectory() {
-		return implement(v1.appointment.searchDirectory).handler(async ({ input }) => {
-			return this.service.searchDirectory(input)
+		return implement(v1.appointment.searchDirectory).handler(async ({ input, context }) => {
+			return this.service.searchDirectory(input, readQlegal(context))
 		})
 	}
 
 	@AllowAnonymous()
 	@Implement(v1.appointment.resolveBookingInvite)
 	async resolveBookingInvite() {
-		return implement(v1.appointment.resolveBookingInvite).handler(async ({ input }) => {
-			return this.service.resolveBookingInvite(input.token)
+		return implement(v1.appointment.resolveBookingInvite).handler(async ({ input, context }) => {
+			return this.service.resolveBookingInvite(input.token, readQlegal(context))
 		})
 	}
 
