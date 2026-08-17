@@ -20,7 +20,20 @@ async function fetchDmFileBlob(fileObjectId: string): Promise<Blob> {
 		credentials: "include",
 	})
 	if (!res.ok) {
-		throw new Error(`Could not load attachment (${res.status})`)
+		let message = `Could not load attachment (${res.status})`
+		try {
+			const json = (await res.json()) as {
+				error?: { message?: string }
+				message?: string
+			}
+			const responseMessage = json.error?.message ?? json.message
+			if (typeof responseMessage === "string" && responseMessage.trim()) {
+				message = responseMessage.trim()
+			}
+		} catch {
+			/* non-JSON response */
+		}
+		throw new Error(message)
 	}
 	return res.blob()
 }
@@ -86,8 +99,8 @@ export function DmMessageAttachment({
 			anchor.click()
 			anchor.remove()
 			URL.revokeObjectURL(url)
-		} catch {
-			toast.error("Could not download the attachment.")
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not download the attachment.")
 		} finally {
 			setDownloading(false)
 		}

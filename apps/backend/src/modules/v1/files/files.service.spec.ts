@@ -1,11 +1,12 @@
-import { BadRequestException } from "@nestjs/common"
+import { BadRequestException, ForbiddenException, HttpException } from "@nestjs/common"
 import { randomUUID } from "node:crypto"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import type { Express } from "express"
+import type { Express, Response } from "express"
 
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 
 import { DOCUMENT_STORAGE_PLATFORM } from "./document-storage-key"
 import { type FileStorageAdapter } from "./file-storage.adapter"
@@ -76,6 +77,36 @@ describe("FilesService", () => {
 	}
 	let service: FilesService
 	let insertedValues: Record<string, unknown> | undefined
+	const ownerContext: QlegalSessionContext = {
+		userId: "file-owner-id",
+		sessionId: "session-id",
+		role: "client",
+		subOrgIds: [],
+		complianceAuditAccess: false,
+	}
+
+	function activeFile(virusScanStatus: "pending" | "clean" | "infected" | "error" | "skipped") {
+		return {
+			id: "file-id",
+			subOrgId: "sub-org-id",
+			ownerUserId: ownerContext.userId,
+			bucket: "qlegal-documents" as const,
+			s3Key: "sub-org-id/document.pdf",
+			purpose: "appointment_attachment",
+			mime: "application/pdf",
+			virusScanStatus,
+		}
+	}
+
+	function mockActiveFile(row: ReturnType<typeof activeFile>) {
+		mockDb.select.mockReturnValue({
+			from: jest.fn().mockReturnValue({
+				where: jest.fn().mockReturnValue({
+					limit: jest.fn().mockResolvedValue([row]),
+				}),
+			}),
+		})
+	}
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -204,5 +235,75 @@ describe("FilesService", () => {
 		} finally {
 			await unlink(tempPath).catch(() => undefined)
 		}
+	})
+
+	it.each([
+		["pending", HttpException, 423, "FILE_SCAN_PENDING", true],
+		["infected", ForbiddenException, 403, "FILE_MALWARE_DETECTED", undefined],
+		["error", ForbiddenException, 403, "FILE_SCAN_ERROR", undefined],
+	] as const)(
+		"blocks %s files on every storage serve path",
+		async (virusScanStatus, exceptionType, statusCode, code, retryable) => {
+			mockActiveFile(activeFile(virusScanStatus))
+			const response = { setHeader: jest.fn() } as Pick<Response, "setHeader">
+			const servePaths = [
+				() => service.getSignedDownloadUrl("file-id", ownerContext, 60),
+				() => service.getSignedDownloadUrlForTenant("file-id", ["sub-org-id"], 60),
+				() => service.getSignedDownloadUrlById("file-id", 60),
+				() => service.openDownloadStream("file-id", ownerContext),
+				() => service.openDownloadStreamForTenant("file-id", ["sub-org-id"]),
+				() => service.openDownloadStreamById("file-id"),
+				() => service.readStoredFileBuffer("file-id"),
+				() => service.pipeStoredFileToResponse("file-id", response as Response),
+			]
+
+			for (const serve of servePaths) {
+				const error = await serve().catch((caught: unknown) => caught)
+				expect(error).toBeInstanceOf(exceptionType)
+				if (!(error instanceof HttpException)) throw error
+				expect(error.getStatus()).toBe(statusCode)
+				expect(error.getResponse()).toMatchObject({
+					code,
+					...(retryable === undefined ? {} : { retryable }),
+				})
+			}
+
+			expect(storage.getSignedGetUrl).not.toHaveBeenCalled()
+			expect(storage.openReadStream).not.toHaveBeenCalled()
+			expect(response.setHeader).not.toHaveBeenCalled()
+		}
+	)
+
+	it.each(["clean", "skipped"] as const)("serves %s files", async virusScanStatus => {
+		mockActiveFile(activeFile(virusScanStatus))
+		storage.getSignedGetUrl.mockResolvedValue("https://storage.example.test/file")
+
+		await expect(service.getSignedDownloadUrl("file-id", ownerContext, 60)).resolves.toEqual({
+			url: "https://storage.example.test/file",
+			expiresInSeconds: 60,
+		})
+
+		expect(storage.getSignedGetUrl).toHaveBeenCalledWith({
+			bucket: "qlegal-documents",
+			key: "sub-org-id/document.pdf",
+			expiresSeconds: 60,
+		})
+	})
+
+	it("allows a pending file to be served once the worker marks it clean", async () => {
+		const file = activeFile("pending")
+		mockActiveFile(file)
+
+		await expect(service.getSignedDownloadUrl("file-id", ownerContext, 60)).rejects.toThrow(
+			HttpException
+		)
+
+		file.virusScanStatus = "clean"
+		storage.getSignedGetUrl.mockResolvedValue("https://storage.example.test/file")
+
+		await expect(service.getSignedDownloadUrl("file-id", ownerContext, 60)).resolves.toEqual({
+			url: "https://storage.example.test/file",
+			expiresInSeconds: 60,
+		})
 	})
 })
