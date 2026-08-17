@@ -120,6 +120,25 @@ export function useTicketingCommentsQuery(ticketId: string | null, enabled = tru
 	})
 }
 
+export function useResolveTicketingEditMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (ticketId: string) => {
+			const [comments, details] = await Promise.all([
+				queryClient.fetchQuery<{ comments: TicketingComment[] }>({
+					...api.ticketing.listComments.queryOptions({ input: { ticketId } }),
+					staleTime: 0,
+				}),
+				queryClient.fetchQuery<TicketingDetailResult>({
+					...api.ticketing.getTicket.queryOptions({ input: { ticketId } }),
+					staleTime: 0,
+				}),
+			])
+			return { comments: comments.comments, ticket: details.ticket }
+		},
+	})
+}
+
 export function useTicketingAttachmentsQuery(ticketId: string | null, enabled = true) {
 	return useQuery<{ attachments: TicketingAttachment[] }>({
 		...api.ticketing.listTicketAttachments.queryOptions({ input: { ticketId: ticketId ?? "" } }),

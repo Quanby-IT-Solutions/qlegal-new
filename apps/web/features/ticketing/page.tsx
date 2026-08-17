@@ -1,16 +1,38 @@
 "use client"
 
 import * as React from "react"
-import { Add01Icon, FileEditFreeIcons } from "@hugeicons/core-free-icons"
+import { Add01Icon, FileEditFreeIcons, Loading03Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
-import { useTicketingTicketsQuery } from "@/features/ticketing/api/ticketing.hooks"
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
+import {
+	useResolveTicketingEditMutation,
+	useTicketingTicketsQuery,
+} from "@/features/ticketing/api/ticketing.hooks"
 import { TicketingDetailsDialog } from "@/features/ticketing/components/ticketing-details-dialog"
 import { TicketingTable } from "@/features/ticketing/components/ticketing-table"
 import { TicketingTicketDialog } from "@/features/ticketing/components/ticketing-ticket-dialog"
-import { TICKETING_PROJECT, type TicketingTicket } from "@/features/ticketing/lib/ticketing"
+import {
+	TICKETING_PROJECT,
+	ticketingErrorMessage,
+	type TicketingTicket,
+} from "@/features/ticketing/lib/ticketing"
+
+type TicketingOverlay =
+	| { type: "create" }
+	| { type: "details"; ticket: TicketingTicket; initialEditing: boolean }
+	| { type: "simple-edit"; ticket: TicketingTicket }
+	| { type: "resolving-edit"; ticket: TicketingTicket }
+	| { type: "edit-error"; ticket: TicketingTicket; message: string }
 
 function TicketingPageSkeleton() {
 	return (
@@ -26,13 +48,107 @@ function TicketingPageSkeleton() {
 	)
 }
 
+function TicketingEditResolutionDialog({
+	state,
+	onClose,
+	onRetry,
+}: {
+	state: Extract<TicketingOverlay, { type: "resolving-edit" | "edit-error" }>
+	onClose: () => void
+	onRetry: (ticket: TicketingTicket) => void
+}) {
+	const isResolving = state.type === "resolving-edit"
+
+	return (
+		<Dialog open onOpenChange={open => !open && onClose()}>
+			<DialogContent className="max-w-[calc(100%-1rem)] sm:max-w-md">
+				<DialogHeader>
+					<DialogTitle>
+						{isResolving ? "Preparing the editor" : "Could not open the editor"}
+					</DialogTitle>
+					<DialogDescription>
+						{isResolving
+							? `Checking ticket #${state.ticket.ticketNumber} for conversation activity.`
+							: `Ticket #${state.ticket.ticketNumber} is still unchanged.`}
+					</DialogDescription>
+				</DialogHeader>
+
+				{isResolving ? (
+					<div
+						className="text-muted-foreground flex items-center gap-3 rounded-lg border p-4 text-sm"
+						role="status"
+					>
+						<HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" strokeWidth={2} />
+						Loading the latest ticket and comments…
+					</div>
+				) : (
+					<div
+						className="border-destructive/30 bg-destructive/5 text-destructive rounded-lg border p-4 text-sm"
+						role="alert"
+					>
+						{state.message}
+					</div>
+				)}
+
+				<DialogFooter>
+					<Button type="button" variant="outline" onClick={onClose}>
+						Cancel
+					</Button>
+					{isResolving ? null : (
+						<Button type="button" onClick={() => onRetry(state.ticket)}>
+							Try again
+						</Button>
+					)}
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	)
+}
+
 export function TicketingPage() {
 	const ticketsQuery = useTicketingTicketsQuery()
-	const [createOpen, setCreateOpen] = React.useState(false)
-	const [editTicket, setEditTicket] = React.useState<TicketingTicket | null>(null)
-	const [detailsTicket, setDetailsTicket] = React.useState<TicketingTicket | null>(null)
+	const resolveEdit = useResolveTicketingEditMutation()
+	const editRequestId = React.useRef(0)
+	const [overlay, setOverlay] = React.useState<TicketingOverlay | null>(null)
 	const tickets = ticketsQuery.data?.tickets ?? []
 	const project = ticketsQuery.data?.project ?? TICKETING_PROJECT
+
+	async function openEditor(ticket: TicketingTicket) {
+		const requestId = ++editRequestId.current
+		setOverlay({ type: "resolving-edit", ticket })
+
+		try {
+			const result = await resolveEdit.mutateAsync(ticket.id)
+			setOverlay(current => {
+				if (
+					requestId !== editRequestId.current ||
+					current?.type !== "resolving-edit" ||
+					current.ticket.id !== ticket.id
+				)
+					return current
+				return result.comments.length > 0
+					? { type: "details", ticket: result.ticket, initialEditing: true }
+					: { type: "simple-edit", ticket: result.ticket }
+			})
+		} catch (error) {
+			setOverlay(current => {
+				if (
+					requestId !== editRequestId.current ||
+					current?.type !== "resolving-edit" ||
+					current.ticket.id !== ticket.id
+				)
+					return current
+				return {
+					type: "edit-error",
+					ticket,
+					message: ticketingErrorMessage(
+						error,
+						"The latest ticket and comments could not be loaded. Try again before editing."
+					),
+				}
+			})
+		}
+	}
 
 	if (ticketsQuery.isPending) return <TicketingPageSkeleton />
 
@@ -79,7 +195,7 @@ export function TicketingPage() {
 					</h1>
 					<p className="text-muted-foreground mt-1 text-sm">{TICKETING_PROJECT.description}</p>
 				</div>
-				<Button type="button" size="lg" onClick={() => setCreateOpen(true)}>
+				<Button type="button" size="lg" onClick={() => setOverlay({ type: "create" })}>
 					<HugeiconsIcon icon={Add01Icon} className="size-4" strokeWidth={2} />
 					New {project.code} ticket
 				</Button>
@@ -87,35 +203,43 @@ export function TicketingPage() {
 
 			<TicketingTable
 				tickets={tickets}
-				onView={setDetailsTicket}
-				onEdit={setEditTicket}
+				onView={ticket => setOverlay({ type: "details", ticket, initialEditing: false })}
+				onEdit={ticket => void openEditor(ticket)}
 				onRefresh={() => void ticketsQuery.refetch()}
 				isRefreshing={ticketsQuery.isFetching}
 			/>
 
-			{createOpen ? (
-				<TicketingTicketDialog key="create-ticket" open={createOpen} onOpenChange={setCreateOpen} />
+			{overlay?.type === "create" ? (
+				<TicketingTicketDialog open onOpenChange={open => !open && setOverlay(null)} />
 			) : null}
 
-			{editTicket ? (
+			{overlay?.type === "simple-edit" ? (
 				<TicketingTicketDialog
-					key={editTicket.id}
+					key={overlay.ticket.id}
 					open
-					ticket={editTicket}
-					onOpenChange={open => {
-						if (!open) setEditTicket(null)
-					}}
+					ticket={overlay.ticket}
+					onOpenChange={open => !open && setOverlay(null)}
 				/>
 			) : null}
 
-			<TicketingDetailsDialog
-				ticket={detailsTicket}
-				open={Boolean(detailsTicket)}
-				onOpenChange={open => {
-					if (!open) setDetailsTicket(null)
-				}}
-				onEdit={setEditTicket}
-			/>
+			{overlay?.type === "details" ? (
+				<TicketingDetailsDialog
+					key={`${overlay.ticket.id}-${overlay.initialEditing ? "edit" : "view"}`}
+					ticket={overlay.ticket}
+					open
+					initialEditing={overlay.initialEditing}
+					onOpenChange={open => !open && setOverlay(null)}
+					onSimpleEdit={ticket => setOverlay({ type: "simple-edit", ticket })}
+				/>
+			) : null}
+
+			{overlay?.type === "resolving-edit" || overlay?.type === "edit-error" ? (
+				<TicketingEditResolutionDialog
+					state={overlay}
+					onClose={() => setOverlay(null)}
+					onRetry={ticket => void openEditor(ticket)}
+				/>
+			) : null}
 		</div>
 	)
 }

@@ -32,15 +32,20 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Input } from "@/core/components/ui/input"
+import { Label } from "@/core/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
+import { Textarea } from "@/core/components/ui/textarea"
 import { cn } from "@/core/lib/utils"
 import {
 	useTicketingAttachmentsQuery,
 	useTicketingCommentsQuery,
 	useTicketingTicketQuery,
+	useUpdateTicketingTicketMutation,
 	useUploadTicketingAttachmentsMutation,
 } from "@/features/ticketing/api/ticketing.hooks"
 import {
@@ -52,8 +57,10 @@ import {
 	formatTicketingDate,
 	formatTicketingFileSize,
 	ticketAttachmentHref,
+	TICKETING_PRIORITY_OPTIONS,
 	ticketingErrorMessage,
 	ticketingLabel,
+	type TicketingPriority,
 	type TicketingTicket,
 } from "@/features/ticketing/lib/ticketing"
 
@@ -67,18 +74,68 @@ function DetailItem({
 	children: React.ReactNode
 }) {
 	return (
-		<div className="flex gap-3 py-2.5">
-			<HugeiconsIcon
-				icon={icon}
-				className="text-muted-foreground mt-0.5 size-4 shrink-0"
-				strokeWidth={2}
-			/>
-			<div className="min-w-0">
-				<dt className="text-muted-foreground text-xs">{label}</dt>
-				<dd className="mt-0.5 text-sm font-medium break-words">{children}</dd>
-			</div>
+		<div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 py-2.5">
+			<dt className="col-span-2 grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3">
+				<HugeiconsIcon
+					icon={icon}
+					className="text-muted-foreground mt-0.5 size-4 shrink-0"
+					strokeWidth={2}
+				/>
+				<span className="text-muted-foreground text-xs">{label}</span>
+			</dt>
+			<dd className="col-start-2 mt-0.5 min-w-0 text-sm font-medium break-words">{children}</dd>
 		</div>
 	)
+}
+
+function DetailEditItem({
+	icon,
+	label,
+	htmlFor,
+	children,
+}: {
+	icon: typeof Tag01Icon
+	label: string
+	htmlFor: string
+	children: React.ReactNode
+}) {
+	return (
+		<div className="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 py-2.5">
+			<dt className="col-span-2 grid grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-3">
+				<HugeiconsIcon
+					icon={icon}
+					className="text-muted-foreground size-4 shrink-0"
+					strokeWidth={2}
+				/>
+				<Label htmlFor={htmlFor} className="text-muted-foreground text-xs">
+					{label}
+				</Label>
+			</dt>
+			<dd className="col-start-2 mt-1 min-w-0">{children}</dd>
+		</div>
+	)
+}
+
+interface TicketingDetailsEditValues {
+	title: string
+	description: string
+	priority: TicketingPriority
+	category: string
+	department: string
+	location: string
+	dueDate: string
+}
+
+function ticketingDetailsEditValues(ticket: TicketingTicket | null): TicketingDetailsEditValues {
+	return {
+		title: ticket?.title ?? "",
+		description: ticket?.description ?? "",
+		priority: ticket?.priority ?? "normal",
+		category: ticket?.category ?? "",
+		department: ticket?.department ?? "",
+		location: ticket?.location ?? "",
+		dueDate: ticket?.dueDate?.slice(0, 10) ?? "",
+	}
 }
 
 function DetailsSkeleton() {
@@ -100,27 +157,120 @@ function DetailsSkeleton() {
 export function TicketingDetailsDialog({
 	ticket,
 	open,
+	initialEditing = false,
 	onOpenChange,
-	onEdit,
+	onSimpleEdit,
 }: {
 	ticket: TicketingTicket | null
 	open: boolean
+	initialEditing?: boolean
 	onOpenChange: (open: boolean) => void
-	onEdit: (ticket: TicketingTicket) => void
+	onSimpleEdit: (ticket: TicketingTicket) => void
 }) {
 	const ticketId = ticket?.id ?? null
 	const details = useTicketingTicketQuery(ticketId, open)
 	const comments = useTicketingCommentsQuery(ticketId, open)
 	const attachments = useTicketingAttachmentsQuery(ticketId, open)
+	const updateTicket = useUpdateTicketingTicketMutation()
 	const uploadAttachments = useUploadTicketingAttachmentsMutation()
+	const editResolutionId = React.useRef(0)
+	const [isEditing, setIsEditing] = React.useState(initialEditing)
+	const [isResolvingEdit, setIsResolvingEdit] = React.useState(false)
+	const [editError, setEditError] = React.useState<string | null>(null)
+	const [editValues, setEditValues] = React.useState(() => ticketingDetailsEditValues(ticket))
 	const current = details.data?.ticket ?? ticket
+	const isBusy = updateTicket.isPending || uploadAttachments.isPending
+	const attachmentActionsDisabled = isBusy || isResolvingEdit
+	const editFormId = `ticketing-details-edit-${ticketId ?? "ticket"}`
 
 	async function refresh() {
 		await Promise.all([details.refetch(), comments.refetch(), attachments.refetch()])
 	}
 
+	async function handleStartEditing() {
+		if (!current || isResolvingEdit || isBusy) return
+		const requestId = ++editResolutionId.current
+		setIsResolvingEdit(true)
+		setEditError(null)
+
+		try {
+			const [latestComments, latestDetails] = await Promise.all([
+				comments.refetch(),
+				details.refetch(),
+			])
+			if (requestId !== editResolutionId.current) return
+			if (latestComments.error) throw latestComments.error
+			if (latestDetails.error) throw latestDetails.error
+			if (!latestComments.data) throw new Error("The latest comments could not be loaded.")
+			if (!latestDetails.data) throw new Error("The latest ticket could not be loaded.")
+			const latestTicket = latestDetails.data.ticket
+
+			if (latestComments.data.comments.length === 0) {
+				editResolutionId.current += 1
+				onSimpleEdit(latestTicket)
+				return
+			}
+
+			setEditValues(ticketingDetailsEditValues(latestTicket))
+			setIsEditing(true)
+		} catch (error) {
+			if (requestId !== editResolutionId.current) return
+			toast.error(ticketingErrorMessage(error, "The latest ticket data could not be loaded."))
+		} finally {
+			if (requestId === editResolutionId.current) setIsResolvingEdit(false)
+		}
+	}
+
+	function handleCancelEditing() {
+		setEditValues(ticketingDetailsEditValues(current))
+		setEditError(null)
+		setIsEditing(false)
+	}
+
+	async function handleSaveEditing() {
+		if (!current || isBusy) return
+
+		const title = editValues.title.trim()
+		const description = editValues.description.trim()
+		const category = editValues.category.trim()
+		const department = editValues.department.trim()
+		const location = editValues.location.trim()
+
+		if (title.length < 3 || title.length > 160) {
+			setEditError("Title must contain 3 to 160 characters.")
+			return
+		}
+		if (!description || description.length > 5000) {
+			setEditError("Description is required and must not exceed 5,000 characters.")
+			return
+		}
+		if (category.length < 2 || category.length > 80) {
+			setEditError("Category must contain 2 to 80 characters.")
+			return
+		}
+
+		setEditError(null)
+		try {
+			const result = await updateTicket.mutateAsync({
+				ticketId: current.id,
+				title,
+				description,
+				priority: editValues.priority,
+				category,
+				department,
+				location,
+				dueDate: editValues.dueDate,
+			})
+			setEditValues(ticketingDetailsEditValues(result.ticket))
+			setIsEditing(false)
+			toast.success(`Ticket #${current.ticketNumber} updated`)
+		} catch (error) {
+			setEditError(ticketingErrorMessage(error, "The ticket could not be updated."))
+		}
+	}
+
 	async function handleAttachmentUpload(event: React.ChangeEvent<HTMLInputElement>) {
-		if (!current || uploadAttachments.isPending) return
+		if (!current || attachmentActionsDisabled) return
 		const input = event.currentTarget
 		const files = Array.from(input.files ?? [])
 		if (files.length === 0) return
@@ -148,8 +298,27 @@ export function TicketingDetailsDialog({
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex max-h-[calc(100svh-1rem)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100svh-2rem)] sm:max-w-6xl">
+		<Dialog
+			open={open}
+			onOpenChange={nextOpen => {
+				if (isBusy) return
+				if (!nextOpen) editResolutionId.current += 1
+				onOpenChange(nextOpen)
+			}}
+		>
+			<DialogContent
+				showCloseButton={!isBusy}
+				className="flex max-h-[calc(100svh-1rem)] max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden p-0 sm:max-h-[calc(100svh-2rem)] sm:max-w-6xl"
+			>
+				{isEditing ? (
+					<form
+						id={editFormId}
+						onSubmit={event => {
+							event.preventDefault()
+							void handleSaveEditing()
+						}}
+					/>
+				) : null}
 				{current ? (
 					<DialogHeader className="shrink-0 border-b px-4 py-4 pr-12 sm:px-6">
 						<div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
@@ -160,9 +329,32 @@ export function TicketingDetailsDialog({
 									</span>
 									<span>Created {formatTicketingDate(current.createdAt)}</span>
 								</div>
-								<DialogTitle className="max-w-3xl text-lg break-words sm:text-xl">
-									{current.title}
+								<DialogTitle
+									className={cn("max-w-3xl text-lg break-words sm:text-xl", isEditing && "sr-only")}
+								>
+									{isEditing ? `Edit ticket #${current.ticketNumber}` : current.title}
 								</DialogTitle>
+								{isEditing ? (
+									<>
+										<Label htmlFor="ticketing-details-title" className="sr-only">
+											Title
+										</Label>
+										<Input
+											autoFocus
+											id="ticketing-details-title"
+											form={editFormId}
+											value={editValues.title}
+											minLength={3}
+											maxLength={160}
+											disabled={isBusy}
+											className="max-w-3xl text-base font-semibold"
+											required
+											onChange={event =>
+												setEditValues(values => ({ ...values, title: event.target.value }))
+											}
+										/>
+									</>
+								) : null}
 								<DialogDescription>
 									Requested by{" "}
 									{details.data?.requester?.name ?? current.requesterName ?? "Ticketing requester"}
@@ -170,18 +362,52 @@ export function TicketingDetailsDialog({
 							</div>
 							<div className="flex shrink-0 flex-wrap items-center gap-2">
 								<TicketingStatusBadge status={current.status} />
-								<TicketingPriorityBadge priority={current.priority} />
-								<Button
-									type="button"
-									variant="outline"
-									onClick={() => {
-										onOpenChange(false)
-										onEdit(current)
-									}}
-								>
-									<HugeiconsIcon icon={Edit02Icon} className="size-4" strokeWidth={2} />
-									Edit
-								</Button>
+								{isEditing ? (
+									<>
+										<Label htmlFor="ticketing-details-priority" className="sr-only">
+											Priority
+										</Label>
+										<Select
+											value={editValues.priority}
+											disabled={isBusy}
+											onValueChange={value =>
+												value &&
+												setEditValues(values => ({
+													...values,
+													priority: value as TicketingPriority,
+												}))
+											}
+										>
+											<SelectTrigger id="ticketing-details-priority" className="w-32">
+												{ticketingLabel(editValues.priority)}
+											</SelectTrigger>
+											<SelectContent side="bottom" align="end" alignItemWithTrigger={false}>
+												{TICKETING_PRIORITY_OPTIONS.map(option => (
+													<SelectItem key={option.value} value={option.value}>
+														{option.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</Select>
+									</>
+								) : (
+									<>
+										<TicketingPriorityBadge priority={current.priority} />
+										<Button
+											type="button"
+											variant="outline"
+											disabled={isResolvingEdit || isBusy}
+											onClick={() => void handleStartEditing()}
+										>
+											<HugeiconsIcon
+												icon={isResolvingEdit ? Loading03Icon : Edit02Icon}
+												className={isResolvingEdit ? "size-4 animate-spin" : "size-4"}
+												strokeWidth={2}
+											/>
+											{isResolvingEdit ? "Checking…" : "Edit"}
+										</Button>
+									</>
+								)}
 							</div>
 						</div>
 					</DialogHeader>
@@ -200,7 +426,15 @@ export function TicketingDetailsDialog({
 						</div>
 					</div>
 				) : details.data && current ? (
-					<div className="min-h-0 overflow-y-auto px-4 py-5 sm:px-6">
+					<div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+						{editError ? (
+							<div
+								className="border-destructive/30 bg-destructive/5 text-destructive mb-5 rounded-lg border px-3 py-2 text-sm"
+								role="alert"
+							>
+								{editError}
+							</div>
+						) : null}
 						<div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
 							<div className="space-y-6">
 								<Card>
@@ -215,9 +449,32 @@ export function TicketingDetailsDialog({
 										</CardTitle>
 									</CardHeader>
 									<CardContent>
-										<p className="text-foreground/85 text-sm leading-7 break-words whitespace-pre-wrap">
-											{current.description}
-										</p>
+										{isEditing ? (
+											<>
+												<Label htmlFor="ticketing-details-description" className="sr-only">
+													Description
+												</Label>
+												<Textarea
+													id="ticketing-details-description"
+													form={editFormId}
+													value={editValues.description}
+													maxLength={5000}
+													disabled={isBusy}
+													className="min-h-36 resize-y"
+													required
+													onChange={event =>
+														setEditValues(values => ({
+															...values,
+															description: event.target.value,
+														}))
+													}
+												/>
+											</>
+										) : (
+											<p className="text-foreground/85 text-sm leading-7 break-words whitespace-pre-wrap">
+												{current.description}
+											</p>
+										)}
 									</CardContent>
 								</Card>
 
@@ -245,13 +502,13 @@ export function TicketingDetailsDialog({
 													type="file"
 													multiple
 													className="sr-only"
-													disabled={uploadAttachments.isPending}
+													disabled={attachmentActionsDisabled}
 													onChange={handleAttachmentUpload}
 												/>
 												<span
 													className={cn(
 														buttonVariants({ variant: "outline", size: "sm" }),
-														uploadAttachments.isPending && "pointer-events-none opacity-50"
+														attachmentActionsDisabled && "pointer-events-none opacity-50"
 													)}
 												>
 													<HugeiconsIcon
@@ -379,9 +636,33 @@ export function TicketingDetailsDialog({
 											<DetailItem icon={FolderLibraryIcon} label="Project">
 												{details.data.project.code} - {details.data.project.title}
 											</DetailItem>
-											<DetailItem icon={Tag01Icon} label="Category">
-												{current.category}
-											</DetailItem>
+											{isEditing ? (
+												<DetailEditItem
+													icon={Tag01Icon}
+													label="Category"
+													htmlFor="ticketing-details-category"
+												>
+													<Input
+														id="ticketing-details-category"
+														form={editFormId}
+														value={editValues.category}
+														minLength={2}
+														maxLength={80}
+														disabled={isBusy}
+														required
+														onChange={event =>
+															setEditValues(values => ({
+																...values,
+																category: event.target.value,
+															}))
+														}
+													/>
+												</DetailEditItem>
+											) : (
+												<DetailItem icon={Tag01Icon} label="Category">
+													{current.category}
+												</DetailItem>
+											)}
 											<DetailItem icon={UserIcon} label="Requester">
 												{details.data.requester?.name ??
 													current.requesterName ??
@@ -392,15 +673,83 @@ export function TicketingDetailsDialog({
 													current.assigneeName ??
 													(current.assigneeId ? "Assigned" : "Unassigned")}
 											</DetailItem>
-											<DetailItem icon={Building02Icon} label="Department">
-												{current.department || "—"}
-											</DetailItem>
-											<DetailItem icon={Location01Icon} label="Location">
-												{current.location || "—"}
-											</DetailItem>
-											<DetailItem icon={Calendar03Icon} label="Due date">
-												{current.dueDate ? formatTicketingDate(current.dueDate) : "No due date"}
-											</DetailItem>
+											{isEditing ? (
+												<DetailEditItem
+													icon={Building02Icon}
+													label="Department"
+													htmlFor="ticketing-details-department"
+												>
+													<Input
+														id="ticketing-details-department"
+														form={editFormId}
+														value={editValues.department}
+														maxLength={80}
+														disabled={isBusy}
+														placeholder="Optional"
+														onChange={event =>
+															setEditValues(values => ({
+																...values,
+																department: event.target.value,
+															}))
+														}
+													/>
+												</DetailEditItem>
+											) : (
+												<DetailItem icon={Building02Icon} label="Department">
+													{current.department || "—"}
+												</DetailItem>
+											)}
+											{isEditing ? (
+												<DetailEditItem
+													icon={Location01Icon}
+													label="Location"
+													htmlFor="ticketing-details-location"
+												>
+													<Input
+														id="ticketing-details-location"
+														form={editFormId}
+														value={editValues.location}
+														maxLength={120}
+														disabled={isBusy}
+														placeholder="Optional"
+														onChange={event =>
+															setEditValues(values => ({
+																...values,
+																location: event.target.value,
+															}))
+														}
+													/>
+												</DetailEditItem>
+											) : (
+												<DetailItem icon={Location01Icon} label="Location">
+													{current.location || "—"}
+												</DetailItem>
+											)}
+											{isEditing ? (
+												<DetailEditItem
+													icon={Calendar03Icon}
+													label="Due date"
+													htmlFor="ticketing-details-due-date"
+												>
+													<Input
+														id="ticketing-details-due-date"
+														form={editFormId}
+														type="date"
+														value={editValues.dueDate}
+														disabled={isBusy}
+														onChange={event =>
+															setEditValues(values => ({
+																...values,
+																dueDate: event.target.value,
+															}))
+														}
+													/>
+												</DetailEditItem>
+											) : (
+												<DetailItem icon={Calendar03Icon} label="Due date">
+													{current.dueDate ? formatTicketingDate(current.dueDate) : "No due date"}
+												</DetailItem>
+											)}
 										</dl>
 									</CardContent>
 								</Card>
@@ -458,6 +807,25 @@ export function TicketingDetailsDialog({
 						<DetailsSkeleton />
 					</div>
 				)}
+
+				{isEditing && details.data && current ? (
+					<DialogFooter className="mx-0 mb-0 shrink-0 rounded-none border-t px-4 py-4 sm:px-6">
+						<p className="text-muted-foreground mr-auto hidden text-xs sm:block">
+							Attachments and the conversation remain available while you edit.
+						</p>
+						<Button type="button" variant="outline" disabled={isBusy} onClick={handleCancelEditing}>
+							Cancel
+						</Button>
+						<Button type="submit" form={editFormId} disabled={isBusy}>
+							<HugeiconsIcon
+								icon={isBusy ? Loading03Icon : Edit02Icon}
+								className={isBusy ? "size-4 animate-spin" : "size-4"}
+								strokeWidth={2}
+							/>
+							{isBusy ? "Saving…" : "Save changes"}
+						</Button>
+					</DialogFooter>
+				) : null}
 			</DialogContent>
 		</Dialog>
 	)
