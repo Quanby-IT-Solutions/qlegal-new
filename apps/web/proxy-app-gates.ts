@@ -12,23 +12,30 @@ function nestApiBase(): string {
 	return env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 }
 
+function isExactPathOrSubpath(pathname: string, allowedPath: string): boolean {
+	return pathname === allowedPath || pathname.startsWith(`${allowedPath}/`)
+}
+
+const MFA_BYPASS_PATHS = [
+	"/_next",
+	"/login",
+	"/register",
+	"/admin/signin",
+	"/superadmin",
+	"/talk-to-sales",
+	"/order-form",
+	"/oauth/callback",
+	"/mfa",
+	"/verify-email",
+]
+
 function isAllowedPath(pathname: string): boolean {
-	if (pathname.startsWith("/_next/")) return true
 	if (pathname === "/favicon.ico") return true
 	if (pathname === "/unsupported-browser") return true
 	if (pathname === "/unsupported-browser.html") return true
-	if (pathname.startsWith("/api/")) return true
 	if (pathname === "/") return true
-	if (pathname.startsWith("/login")) return true
-	if (pathname.startsWith("/register")) return true
-	// Operator sign-in must stay reachable even with another user's MFA-pending cookie.
-	if (pathname.startsWith("/admin/signin")) return true
-	if (pathname.startsWith("/superadmin")) return true
-	if (pathname.startsWith("/talk-to-sales")) return true
-	if (pathname.startsWith("/order-form")) return true
-	if (pathname.startsWith("/oauth/callback")) return true
-	if (pathname.startsWith("/mfa")) return true
-	if (pathname.startsWith("/verify-email")) return true
+	if (isExactPathOrSubpath(pathname, "/api")) return true
+	if (MFA_BYPASS_PATHS.some(path => isExactPathOrSubpath(pathname, path))) return true
 	return false
 }
 
@@ -96,6 +103,13 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 	return false
 }
 
+function redirectToMfa(req: NextRequest): NextResponse {
+	const next = req.nextUrl.clone()
+	next.pathname = "/mfa"
+	next.search = ""
+	return NextResponse.redirect(next)
+}
+
 /** Maintenance + MFA gates (imports `@/env`). Called only after legacy-Safari short-circuit. */
 export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> {
 	const { pathname } = req.nextUrl
@@ -126,16 +140,11 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 			cache: "no-store",
 			signal: AbortSignal.timeout(env.NODE_ENV === "development" ? 800 : 3000),
 		})
-		if (!res.ok) return NextResponse.next()
+		if (!res.ok) return redirectToMfa(req)
 		const data = (await res.json()) as { mfaVerified?: boolean } | null
-		if (data && data.mfaVerified === false) {
-			const next = req.nextUrl.clone()
-			next.pathname = "/mfa"
-			next.search = ""
-			return NextResponse.redirect(next)
-		}
+		if (data?.mfaVerified !== true) return redirectToMfa(req)
 	} catch {
-		// Backend unreachable — fail open.
+		return redirectToMfa(req)
 	}
 
 	return NextResponse.next()

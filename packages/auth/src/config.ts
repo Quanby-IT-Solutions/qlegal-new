@@ -245,6 +245,10 @@ function authCookieNameVariants(name: string): string[] {
 	return [...new Set([name, withoutSecurePrefix, `__Secure-${withoutSecurePrefix}`])]
 }
 
+export function shouldClearAuthCookiesBeforePath(path?: string): boolean {
+	return path === "/sign-in/social" || path === "/sign-in/email" || path === "/sign-up/email"
+}
+
 export function resolveAuthCookieCleanupTargets({
 	authCookieNames,
 	origins,
@@ -334,7 +338,7 @@ function authCookieCleanupPlugin() {
 			before: [
 				{
 					matcher(context: { path?: string }) {
-						return context.path === "/sign-in/social"
+						return shouldClearAuthCookiesBeforePath(context.path)
 					},
 					handler: createAuthMiddleware(async ctx => {
 						clearAuthCookies(ctx)

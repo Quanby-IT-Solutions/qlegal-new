@@ -2,9 +2,10 @@
 
 import * as React from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
 
-import { authClient } from "@/services/better-auth/auth-client"
 import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
+import { sessionOptions } from "@/features/auth/api/session.hooks"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
 import {
@@ -37,7 +38,11 @@ export function AuthRoutesShell() {
 	const searchParams = useSearchParams()
 	const mode = pathname === "/register" ? "register" : "login"
 	const postAuthRedirectPath = readPostLoginRedirectFromQuery(searchParams)
-	const { data: session, isPending } = authClient.useSession()
+	const { data: session, isPending } = useQuery({
+		...sessionOptions,
+		staleTime: 0,
+		refetchOnMount: "always",
+	})
 	const redirectedRef = React.useRef(false)
 	const [initialSessionResolved, setInitialSessionResolved] = React.useState(false)
 	const [staleSessionIgnored, setStaleSessionIgnored] = React.useState(false)
