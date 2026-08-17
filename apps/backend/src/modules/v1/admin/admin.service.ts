@@ -184,6 +184,14 @@ function newSecretaryTemporaryPassword(): string {
 	return `sec_${randomBytes(18).toString("base64url")}`
 }
 
+function isSecretaryAssignmentActivePairUniqueViolation(error: unknown): boolean {
+	if (!error || typeof error !== "object") return false
+	const pgError = error as { code?: unknown; constraint?: unknown }
+	return (
+		pgError.code === "23505" && pgError.constraint === "secretary_enp_assignments_active_pair_uidx"
+	)
+}
+
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -301,6 +309,21 @@ export class AdminService {
 			)
 		}
 		return row
+	}
+
+	private async findActiveSecretaryAssignment(input: AdminSecretaryAssignmentInput) {
+		const [existing] = await db
+			.select()
+			.from(secretaryEnpAssignments)
+			.where(
+				and(
+					eq(secretaryEnpAssignments.secretaryUserId, input.secretaryUserId),
+					eq(secretaryEnpAssignments.enpUserId, input.enpUserId),
+					isNull(secretaryEnpAssignments.deactivatedAt)
+				)
+			)
+			.limit(1)
+		return existing ?? null
 	}
 
 	private async userIdsInTenant(subOrgIds: string[]): Promise<string[]> {
@@ -1039,44 +1062,49 @@ export class AdminService {
 		await this.getActiveSecretaryUser(input.secretaryUserId)
 		const enp = await this.getAssignableEnpUser(input.enpUserId)
 
-		const [existing] = await db
-			.select()
-			.from(secretaryEnpAssignments)
-			.where(
-				and(
-					eq(secretaryEnpAssignments.secretaryUserId, input.secretaryUserId),
-					eq(secretaryEnpAssignments.enpUserId, input.enpUserId),
-					isNull(secretaryEnpAssignments.deactivatedAt)
-				)
-			)
-			.limit(1)
+		const existing = await this.findActiveSecretaryAssignment(input)
 		if (existing) return this.toAdminSecretaryAssignment(existing, enp.user)
 
 		const now = new Date()
-		const [created] = await db
-			.insert(secretaryEnpAssignments)
-			.values({
-				secretaryUserId: input.secretaryUserId,
-				enpUserId: input.enpUserId,
-				createdByUserId: actorUserId,
-				createdAt: now,
-				updatedAt: now,
+		try {
+			const created = await db.transaction(async tx => {
+				const [assignment] = await tx
+					.insert(secretaryEnpAssignments)
+					.values({
+						secretaryUserId: input.secretaryUserId,
+						enpUserId: input.enpUserId,
+						createdByUserId: actorUserId,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning()
+				if (!assignment) throw new Error("Failed to create secretary ENP assignment")
+
+				await tx.insert(auditEvents).values({
+					actorUserId,
+					subOrgId: null,
+					eventType: "admin_secretary_enp_assigned",
+					targetTable: "secretary_enp_assignments",
+					targetId: assignment.id,
+					payload: {
+						secretaryUserId: input.secretaryUserId,
+						enpUserId: input.enpUserId,
+					},
+				})
+
+				return assignment
 			})
-			.returning()
-		if (!created) throw new Error("Failed to create secretary ENP assignment")
 
-		await this.insertAudit(
-			actorUserId,
-			"admin_secretary_enp_assigned",
-			"secretary_enp_assignments",
-			created.id,
-			{
-				secretaryUserId: input.secretaryUserId,
-				enpUserId: input.enpUserId,
+			return this.toAdminSecretaryAssignment(created, enp.user)
+		} catch (error) {
+			if (isSecretaryAssignmentActivePairUniqueViolation(error)) {
+				const concurrentExisting = await this.findActiveSecretaryAssignment(input)
+				if (concurrentExisting) {
+					return this.toAdminSecretaryAssignment(concurrentExisting, enp.user)
+				}
 			}
-		)
-
-		return this.toAdminSecretaryAssignment(created, enp.user)
+			throw error
+		}
 	}
 
 	async unassignSecretaryEnp(
@@ -1097,25 +1125,28 @@ export class AdminService {
 		if (!existing) return { ok: true as const }
 
 		const now = new Date()
-		await db
-			.update(secretaryEnpAssignments)
-			.set({
-				deactivatedAt: now,
-				deactivatedByUserId: actorUserId,
-				updatedAt: now,
-			})
-			.where(eq(secretaryEnpAssignments.id, existing.id))
+		await db.transaction(async tx => {
+			await tx
+				.update(secretaryEnpAssignments)
+				.set({
+					deactivatedAt: now,
+					deactivatedByUserId: actorUserId,
+					updatedAt: now,
+				})
+				.where(eq(secretaryEnpAssignments.id, existing.id))
 
-		await this.insertAudit(
-			actorUserId,
-			"admin_secretary_enp_unassigned",
-			"secretary_enp_assignments",
-			existing.id,
-			{
-				secretaryUserId: input.secretaryUserId,
-				enpUserId: input.enpUserId,
-			}
-		)
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_secretary_enp_unassigned",
+				targetTable: "secretary_enp_assignments",
+				targetId: existing.id,
+				payload: {
+					secretaryUserId: input.secretaryUserId,
+					enpUserId: input.enpUserId,
+				},
+			})
+		})
 
 		return { ok: true as const }
 	}
