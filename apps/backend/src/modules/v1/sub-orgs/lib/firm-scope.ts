@@ -1,4 +1,3 @@
-import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles, fileObjects, subOrgs } from "@repo/db/schema"
@@ -84,6 +83,7 @@ export async function assertSameFirmOrIndependent(
 		firmSubOrgIdForEnpUser(enpUserId),
 	])
 	if (evaluateFirmPairing(clientFirmId, enpFirmId) === "mismatch") {
+		const { ORPCError } = await import("@orpc/server")
 		throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
 	}
 }

@@ -1,15 +1,5 @@
 import { evaluateFirmPairing, firmLogoUrl } from "./firm-scope"
 
-jest.mock("@orpc/server", () => ({
-	ORPCError: class ORPCError extends Error {
-		code: string
-		constructor(code: string, opts?: { message?: string }) {
-			super(opts?.message)
-			this.code = code
-		}
-	},
-}))
-
 jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn() },
 }))
