@@ -1,4 +1,5 @@
 import { BadRequestException } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 import { unlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -53,7 +54,9 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 function createTempFile(name: string, bytes: string): Promise<string> {
-	const path = join(tmpdir(), `${Date.now()}-${name}`)
+	// randomUUID (not Date.now()) avoids same-millisecond path collisions between tests that
+	// reuse the same `name` (e.g. two "template.pdf" fixtures) within this file.
+	const path = join(tmpdir(), `${randomUUID()}-${name}`)
 	return writeFile(path, bytes).then(() => path)
 }
 
@@ -97,57 +100,61 @@ describe("FilesService", () => {
 
 	it("stores legal template uploads under the ENP profile sub-org", async () => {
 		const tempPath = await createTempFile("template.pdf", "pdf")
-		mockDb.select.mockReturnValue({
-			from: jest.fn().mockReturnValue({
-				where: jest.fn().mockReturnValue({
-					limit: jest.fn().mockResolvedValue([{ subOrgId: "enp-sub-org" }]),
+		try {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ subOrgId: "enp-sub-org" }]),
+					}),
 				}),
-			}),
-		})
-
-		const result = await service.uploadLegalTemplateForEnp({
-			userId: "enp-user-id",
-			file: {
-				path: tempPath,
-				mimetype: "application/pdf",
-				size: 3,
-				originalname: "template.pdf",
-			} as Express.Multer.File,
-		})
-
-		expect(result).toEqual({ fileObjectId: "file-object-id" })
-		expect(mockResolveLabels).toHaveBeenCalledWith({
-			subOrgId: "enp-sub-org",
-			preferredUserId: "enp-user-id",
-		})
-		expect(insertedValues).toMatchObject({
-			subOrgId: "enp-sub-org",
-			ownerUserId: "enp-user-id",
-			bucket: "qlegal-documents",
-			mime: "application/pdf",
-			sizeBytes: 3,
-			purpose: "legal_template_upload",
-			virusScanStatus: "pending",
-		})
-		expect(String(insertedValues?.s3Key)).toMatch(
-			new RegExp(
-				`^${DOCUMENT_STORAGE_PLATFORM}/Test Firm/Atty\\. Test Enp/documents/enp-sub-org/[^/]+/template\\.pdf$`
-			)
-		)
-		expect(storage.putObjectFromFile).toHaveBeenCalledWith(
-			expect.objectContaining({
-				bucket: "qlegal-documents",
-				subOrgId: "enp-sub-org",
-				filePath: tempPath,
-				contentType: "application/pdf",
-				key: insertedValues?.s3Key,
 			})
-		)
-		expect(mockDb.transaction).toHaveBeenCalledTimes(1)
-		expect(mockDb.insert).toHaveBeenCalledTimes(2)
-		expect(mockDb.insert.mock.results[1]?.value.values).toHaveBeenCalledWith({
-			fileObjectId: "file-object-id",
-		})
+
+			const result = await service.uploadLegalTemplateForEnp({
+				userId: "enp-user-id",
+				file: {
+					path: tempPath,
+					mimetype: "application/pdf",
+					size: 3,
+					originalname: "template.pdf",
+				} as Express.Multer.File,
+			})
+
+			expect(result).toEqual({ fileObjectId: "file-object-id" })
+			expect(mockResolveLabels).toHaveBeenCalledWith({
+				subOrgId: "enp-sub-org",
+				preferredUserId: "enp-user-id",
+			})
+			expect(insertedValues).toMatchObject({
+				subOrgId: "enp-sub-org",
+				ownerUserId: "enp-user-id",
+				bucket: "qlegal-documents",
+				mime: "application/pdf",
+				sizeBytes: 3,
+				purpose: "legal_template_upload",
+				virusScanStatus: "pending",
+			})
+			expect(String(insertedValues?.s3Key)).toMatch(
+				new RegExp(
+					`^${DOCUMENT_STORAGE_PLATFORM}/Test Firm/Atty\\. Test Enp/documents/enp-sub-org/[^/]+/template\\.pdf$`
+				)
+			)
+			expect(storage.putObjectFromFile).toHaveBeenCalledWith(
+				expect.objectContaining({
+					bucket: "qlegal-documents",
+					subOrgId: "enp-sub-org",
+					filePath: tempPath,
+					contentType: "application/pdf",
+					key: insertedValues?.s3Key,
+				})
+			)
+			expect(mockDb.transaction).toHaveBeenCalledTimes(1)
+			expect(mockDb.insert).toHaveBeenCalledTimes(2)
+			expect(mockDb.insert.mock.results[1]?.value.values).toHaveBeenCalledWith({
+				fileObjectId: "file-object-id",
+			})
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
 	})
 
 	it("rejects legal template uploads through the generic multipart path", async () => {
@@ -174,25 +181,28 @@ describe("FilesService", () => {
 
 	it("rejects legal template uploads when the user has no ENP profile", async () => {
 		const tempPath = await createTempFile("template.pdf", "pdf")
-		mockDb.select.mockReturnValue({
-			from: jest.fn().mockReturnValue({
-				where: jest.fn().mockReturnValue({
-					limit: jest.fn().mockResolvedValue([]),
+		try {
+			mockDb.select.mockReturnValue({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([]),
+					}),
 				}),
-			}),
-		})
-
-		await expect(
-			service.uploadLegalTemplateForEnp({
-				userId: "client-user-id",
-				file: {
-					path: tempPath,
-					mimetype: "application/pdf",
-					size: 3,
-					originalname: "template.pdf",
-				} as Express.Multer.File,
 			})
-		).rejects.toThrow(BadRequestException)
-		await unlink(tempPath)
+
+			await expect(
+				service.uploadLegalTemplateForEnp({
+					userId: "client-user-id",
+					file: {
+						path: tempPath,
+						mimetype: "application/pdf",
+						size: 3,
+						originalname: "template.pdf",
+					} as Express.Multer.File,
+				})
+			).rejects.toThrow(BadRequestException)
+		} finally {
+			await unlink(tempPath).catch(() => undefined)
+		}
 	})
 })
