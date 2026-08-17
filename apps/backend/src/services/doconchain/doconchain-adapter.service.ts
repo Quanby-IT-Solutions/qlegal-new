@@ -5260,7 +5260,7 @@ export class DoconchainAdapterService {
 			if (!this.isDoconchainUnauthorizedMessage(message)) throw err
 			this.log.warn("DC parent-org API returned 401; clearing org token cache and retrying once")
 			this.clearTokenCacheForEmail(orgEmail)
-			return await operation(await this.getParentOrgAccessToken())
+			return operation(await this.getParentOrgAccessToken())
 		}
 	}
 
