@@ -32,6 +32,7 @@ import { platformModulesContract } from "./platform-modules/platform-modules.con
 import { quicksignContract } from "./quicksign/quicksign.contract.js"
 import { registryContract } from "./registry/registry.contract.js"
 import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
+import { secretaryContract } from "./secretary/secretary.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
 import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
@@ -53,6 +54,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		example: v1Example,
 		ticket: ticketContract,
 		salesLead: salesLeadContract,
+		secretary: secretaryContract,
 		partnerOrder: partnerOrderContract,
 		maintenance: maintenanceContract,
 		platformModules: platformModulesContract,

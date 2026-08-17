@@ -34,6 +34,7 @@ import { PlatformModulesModule } from "./platform-modules/platform-modules.modul
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
+import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
@@ -51,6 +52,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,
+		SecretaryModule,
 		PartnerOrdersModule,
 		AuthProfileModule,
 		EmailMfaModule,
