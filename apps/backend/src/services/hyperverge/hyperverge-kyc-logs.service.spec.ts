@@ -1,6 +1,7 @@
 import {
 	HypervergeKycLogsService,
 	isHypervergeTransactionNotFound,
+	logsHaveKycPayload,
 } from "./hyperverge-kyc-logs.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -18,6 +19,21 @@ function jsonResponse(status: number, body: unknown) {
 		text: async () => JSON.stringify(body),
 	}
 }
+
+describe("logsHaveKycPayload", () => {
+	it("rejects empty Link KYC success bodies", () => {
+		expect(logsHaveKycPayload({ status: "success", result: {} })).toBe(false)
+		expect(logsHaveKycPayload({ status: "success" })).toBe(false)
+	})
+
+	it("accepts results, details, or userDetails", () => {
+		expect(logsHaveKycPayload({ status: "success", result: { results: [{ module: "id" }] } })).toBe(true)
+		expect(logsHaveKycPayload({ status: "success", result: { details: [{ moduleId: "m" }] } })).toBe(true)
+		expect(logsHaveKycPayload({ status: "success", result: { userDetails: { doe: "13-08-2035" } } })).toBe(
+			true
+		)
+	})
+})
 
 describe("isHypervergeTransactionNotFound", () => {
 	it("matches Link KYC 422 TransactionId not found", () => {
@@ -90,6 +106,30 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 		await expect(service.getKycLogs("tid-sdk")).resolves.toEqual(outputPayload)
 		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
 		expect(urls.some(url => url.includes("/v1/link-kyc/results"))).toBe(true)
+		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
+	})
+
+	it("falls back to /v1/output when Link KYC 200s with an empty result", async () => {
+		const outputPayload = {
+			status: "success",
+			result: {
+				applicationStatus: "auto_approved",
+				details: [{ moduleId: "module_id" }],
+			},
+		}
+		global.fetch = jest.fn(async (url: string | URL) => {
+			const href = String(url)
+			if (href.includes("/v1/link-kyc/results")) {
+				return jsonResponse(200, { status: "success", statusCode: 200, result: {} })
+			}
+			if (href.includes("/v1/output")) {
+				return jsonResponse(200, outputPayload)
+			}
+			throw new Error(`unexpected url ${href}`)
+		}) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("tid-empty-link")).resolves.toEqual(outputPayload)
+		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
 		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
 	})
 

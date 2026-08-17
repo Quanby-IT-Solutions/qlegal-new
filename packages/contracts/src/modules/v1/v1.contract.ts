@@ -18,6 +18,7 @@ import { enbAccessContract } from "./enb-access/enb-access.contract.js"
 import { enpCommissionApplicationsContract } from "./enp-commission-applications/enp-commission-applications.contract.js"
 import { enpDocumentTypesContract } from "./enp-document-types/enp-document-types.contract.js"
 import { v1Example } from "./examples/v1.example.js"
+import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
 import { healthContract } from "./health/health.contract.js"
 import { homeContract } from "./home/home.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
@@ -76,6 +77,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		admin: adminContract,
 		doconchainInvite: doconchainInviteContract,
 		subOrgAdminInvite: subOrgAdminInviteContract,
+		firmClientInvite: firmClientInviteContract,
 		subOrgTokens: subOrgTokensContract,
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,

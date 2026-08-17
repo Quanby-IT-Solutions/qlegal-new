@@ -51,6 +51,8 @@ import type {
 	SetMaintenanceModeInput,
 	SubOrg,
 	UserRole,
+	AdminSubOrgUpdate,
+	AdminFirmClientInvite,
 } from "@repo/contracts"
 
 import { invalidateAndBroadcastMaintenanceCache } from "@/core/lib/maintenance-cache-sync"
@@ -614,10 +616,7 @@ type AdminSubOrgCreateInput = {
 	kind: "personal" | "firm"
 }
 
-type AdminSubOrgUpdateInput = {
-	id: string
-	name?: string
-}
+type AdminSubOrgUpdateInput = AdminSubOrgUpdate
 
 export function useCreateAdminSubOrgMutation() {
 	const queryClient = useQueryClient()
@@ -645,6 +644,7 @@ export function useUpdateAdminSubOrgMutation() {
 			).admin.updateSubOrg(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({ queryKey: api.authProfile.me.key() })
 		},
 	})
 }
@@ -1075,3 +1075,14 @@ export function useDiscardChatbotDocumentUploadMutation() {
 		},
 	})
 }
+
+export function useAdminFirmClientInvitesQuery(subOrgId: string | null) {
+	return useQuery<AdminFirmClientInvite[]>({
+		...api.admin.listFirmClientInvites.queryOptions({
+			input: { subOrgId: subOrgId ?? "" },
+			staleTime: 15 * 1000,
+			enabled: Boolean(subOrgId?.trim()),
+		}),
+	})
+}
+

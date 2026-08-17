@@ -31,10 +31,16 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
+import {
+	assertSameFirmOrIndependent,
+	firmSubOrgIdForClientUser,
+	FIRM_OPEN_POOL_MESSAGE,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
+	assertFileSizeForPurpose,
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
@@ -81,6 +87,7 @@ const PURPOSES = [
 	"compliance_export",
 	"dm_attachment",
 	"legal_template_upload",
+	"org_logo",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -151,6 +158,7 @@ export class FilesService {
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
 		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
+		assertFileSizeForPurpose(purpose, args.file.size)
 
 		const sha256 = await sha256File(args.file.path)
 		const objectId = randomUUID()
@@ -234,6 +242,8 @@ export class FilesService {
 			throw new BadRequestException("Selected notary is not certified")
 		}
 
+		await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+
 		return this.uploadMultipart({
 			subOrgId: notary.subOrgId,
 			userId: args.userId,
@@ -252,6 +262,9 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
+		if (await firmSubOrgIdForClientUser(args.userId)) {
+			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
+		}
 		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
 		return this.uploadMultipart({
 			subOrgId,

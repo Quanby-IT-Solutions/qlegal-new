@@ -14,6 +14,8 @@ describe("AdminController tenant role contract", () => {
 			"getDoconchainSubOrgCredentials",
 			"ensureDoconchainSubOrgInvite",
 			"resendSubOrgAdminInvite",
+			"updateSubOrg",
+			"listFirmClientInvites",
 			"listDoconchainSubOrgMembers",
 			"moveDoconchainOrgMember",
 			"deleteDoconchainSubOrgMember",

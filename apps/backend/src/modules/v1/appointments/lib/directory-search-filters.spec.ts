@@ -4,9 +4,11 @@ import { PgDialect } from "drizzle-orm/pg-core"
 import type { DirectorySearchInput } from "@repo/contracts"
 
 import {
+	buildDirectoryFirmScopeClause,
 	buildDirectorySearchSessionModeFilter,
 	buildDirectorySearchSpecializationFilter,
 	buildDirectorySearchWhereClause,
+	resolveDirectoryFirmAudience,
 } from "./directory-search-filters"
 
 const dialect = new PgDialect()
@@ -104,3 +106,24 @@ describe("directory search filters", () => {
 		expect(query.inlined).toContain(legacySessionModeFilter(input.sessionMode!))
 	})
 })
+
+describe("directory firm audience", () => {
+	it("hides firm ENPs from the public marketplace", () => {
+		expect(resolveDirectoryFirmAudience(null)).toEqual({ mode: "marketplace" })
+		expect(resolveDirectoryFirmAudience("  ")).toEqual({ mode: "marketplace" })
+		const marketplace = render(buildDirectoryFirmScopeClause({ mode: "marketplace" }))
+		expect(marketplace.inlined).toContain("personal")
+		expect(marketplace.inlined).not.toContain("firm-1")
+	})
+
+	it("limits a joined client to that firm's ENPs", () => {
+		expect(resolveDirectoryFirmAudience("firm-1")).toEqual({
+			mode: "firm",
+			subOrgId: "firm-1",
+		})
+		const firm = render(buildDirectoryFirmScopeClause({ mode: "firm", subOrgId: "firm-1" }))
+		expect(firm.params).toContain("firm-1")
+		expect(firm.inlined).toContain("firm")
+	})
+})
+

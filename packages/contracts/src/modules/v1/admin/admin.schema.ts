@@ -21,7 +21,7 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { BoundedJsonRecordSchema } from "../shared/schemas.js"
+import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
 import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
@@ -192,6 +192,9 @@ export const AdminSubOrgCreateSchema = z.object({
 export const AdminSubOrgUpdateSchema = z.object({
 	id: z.string().min(1),
 	name: z.string().min(1).max(255).optional(),
+	primaryColor: HexColorSchema.nullable().optional(),
+	accentColor: HexColorSchema.nullable().optional(),
+	logoFileObjectId: z.string().min(1).nullable().optional(),
 })
 
 export const AdminDoconchainParentOrgSchema = z.object({
@@ -234,6 +237,12 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	hasClientSecret: z.boolean().default(false),
 	/** Back-compat alias for admin UI controls that need to know credentials exist. */
 	hasCredentials: z.boolean().default(false),
+	/** Provisioned QLegal `sub_org_admin` for this firm, when linked. */
+	adminUserId: z.string().nullable().optional(),
+	adminName: z.string().nullable().optional(),
+	adminEmail: z.string().nullable().optional(),
+	/** True when a sub-org admin invite exists and has not been accepted. */
+	adminInvitePending: z.boolean().optional(),
 })
 
 export const AdminDoconchainSubOrgTypeSchema = z.object({
@@ -304,6 +313,37 @@ export const AdminResendSubOrgAdminInviteSchema = z.object({
 })
 
 export const AdminResendSubOrgAdminInviteResultSchema = z.object({
+	ok: z.literal(true),
+	inviteEmail: z.string().email(),
+})
+
+export const AdminInviteFirmClientSchema = z.object({
+	subOrgId: z.string().min(1),
+	email: z.string().email(),
+	name: z.string().min(1).max(255).optional(),
+})
+
+export const AdminFirmClientInviteSchema = z.object({
+	id: z.string(),
+	subOrgId: z.string(),
+	email: z.string().email(),
+	name: z.string().nullable(),
+	invitedByEnpName: z.string().nullable(),
+	expiresAt: z.string().nullable(),
+	acceptedAt: z.string().nullable(),
+	userId: z.string().nullable(),
+	createdAt: z.string(),
+})
+
+export const AdminListFirmClientInvitesSchema = z.object({
+	subOrgId: z.string().min(1),
+})
+
+export const AdminResendFirmClientInviteSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminResendFirmClientInviteResultSchema = z.object({
 	ok: z.literal(true),
 	inviteEmail: z.string().email(),
 })
@@ -851,6 +891,14 @@ export type AdminDoconchainSubOrgInvite = z.infer<typeof AdminDoconchainSubOrgIn
 export type AdminResendSubOrgAdminInvite = z.infer<typeof AdminResendSubOrgAdminInviteSchema>
 export type AdminResendSubOrgAdminInviteResult = z.infer<
 	typeof AdminResendSubOrgAdminInviteResultSchema
+>
+export type AdminSubOrgUpdate = z.infer<typeof AdminSubOrgUpdateSchema>
+export type AdminInviteFirmClient = z.infer<typeof AdminInviteFirmClientSchema>
+export type AdminFirmClientInvite = z.infer<typeof AdminFirmClientInviteSchema>
+export type AdminListFirmClientInvites = z.infer<typeof AdminListFirmClientInvitesSchema>
+export type AdminResendFirmClientInvite = z.infer<typeof AdminResendFirmClientInviteSchema>
+export type AdminResendFirmClientInviteResult = z.infer<
+	typeof AdminResendFirmClientInviteResultSchema
 >
 export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>

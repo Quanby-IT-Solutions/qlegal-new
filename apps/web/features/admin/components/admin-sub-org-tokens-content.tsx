@@ -20,6 +20,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -87,8 +88,10 @@ export function AdminSubOrgTokensContent() {
 	const directM = useDirectEnpTokenGrantMutation()
 
 	const [requestTokens, setRequestTokens] = React.useState("100")
+	const [requestConfirmOpen, setRequestConfirmOpen] = React.useState(false)
 	const [directEnpId, setDirectEnpId] = React.useState("")
 	const [directTokens, setDirectTokens] = React.useState("10")
+	const [directGrantOpen, setDirectGrantOpen] = React.useState(false)
 	const [payOpen, setPayOpen] = React.useState(false)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
 	const [activeIntentId, setActiveIntentId] = React.useState(returnPaymentIntentId)
@@ -204,6 +207,10 @@ export function AdminSubOrgTokensContent() {
 	const open = pool?.openAllocation ?? null
 	const members = membersQ.data?.items ?? []
 	const grants = grantsQ.data?.items ?? []
+	const parsedRequestTokens = Math.floor(Number(requestTokens))
+	const requestTokensValid = Number.isFinite(parsedRequestTokens) && parsedRequestTokens > 0
+	const parsedDirectTokens = Math.floor(Number(directTokens))
+	const directTokensValid = Number.isFinite(parsedDirectTokens) && parsedDirectTokens > 0
 
 	return (
 		<div className="space-y-6">
@@ -247,38 +254,16 @@ export function AdminSubOrgTokensContent() {
 							)}
 						</div>
 					) : (
-						<form
-							className="flex flex-wrap items-end gap-2"
-							onSubmit={e => {
-								e.preventDefault()
-								const requestedTokens = Math.floor(Number(requestTokens))
-								if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
-									toast.error("Enter a positive token amount")
-									return
-								}
-								createAllocM.mutate(
-									{ requestedTokens },
-									{
-										onSuccess: () => toast.success("Request sent to superadmin"),
-										onError: err => toast.error(getOrpcMutationErrorMessage(err)),
-									}
-								)
+						<Button
+							type="button"
+							disabled={createAllocM.isPending}
+							onClick={() => {
+								setRequestTokens("100")
+								setRequestConfirmOpen(true)
 							}}
 						>
-							<div className="space-y-1">
-								<Label htmlFor="request-tokens">Request tokens</Label>
-								<Input
-									id="request-tokens"
-									className="w-36"
-									inputMode="numeric"
-									value={requestTokens}
-									onChange={e => setRequestTokens(e.target.value)}
-								/>
-							</div>
-							<Button type="submit" disabled={createAllocM.isPending}>
-								Request from superadmin
-							</Button>
-						</form>
+							Request from superadmin
+						</Button>
 					)}
 				</CardContent>
 			</Card>
@@ -359,37 +344,73 @@ export function AdminSubOrgTokensContent() {
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
+					<Button
+						type="button"
+						disabled={directM.isPending}
+						onClick={() => {
+							setDirectEnpId("")
+							setDirectTokens("10")
+							setDirectGrantOpen(true)
+						}}
+					>
+						Grant to a member
+					</Button>
+				</CardContent>
+			</Card>
+
+			<Dialog
+				open={directGrantOpen}
+				onOpenChange={nextOpen => {
+					if (directM.isPending) return
+					setDirectGrantOpen(nextOpen)
+					if (!nextOpen) {
+						setDirectEnpId("")
+						setDirectTokens("10")
+					}
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
 					<form
-						className="flex flex-wrap items-end gap-2"
+						className="grid gap-4"
 						onSubmit={e => {
 							e.preventDefault()
-							const tokens = Math.floor(Number(directTokens))
 							if (!directEnpId) {
 								toast.error("Choose an ENP")
 								return
 							}
-							if (!Number.isFinite(tokens) || tokens <= 0) {
+							if (!directTokensValid) {
 								toast.error("Enter a positive token amount")
 								return
 							}
 							directM.mutate(
-								{ enpUserId: directEnpId, tokens },
+								{ enpUserId: directEnpId, tokens: parsedDirectTokens },
 								{
-									onSuccess: () => toast.success("Tokens granted"),
+									onSuccess: () => {
+										toast.success("Tokens granted")
+										setDirectEnpId("")
+										setDirectTokens("10")
+										setDirectGrantOpen(false)
+									},
 									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 								}
 							)
 						}}
 					>
-						<div className="space-y-1">
-							<Label>ENP</Label>
+						<DialogHeader>
+							<DialogTitle>Grant to a member</DialogTitle>
+							<DialogDescription>
+								Send tokens from inventory without waiting for a request.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-2">
+							<Label htmlFor="direct-enp">ENP</Label>
 							<Select
 								value={directEnpId}
 								onValueChange={value => {
 									if (typeof value === "string") setDirectEnpId(value)
 								}}
 							>
-								<SelectTrigger className="w-64">
+								<SelectTrigger id="direct-enp" className="w-full">
 									<SelectValue>
 										{members.find(m => m.userId === directEnpId)?.name ?? "Select ENP"}
 									</SelectValue>
@@ -403,22 +424,96 @@ export function AdminSubOrgTokensContent() {
 								</SelectContent>
 							</Select>
 						</div>
-						<div className="space-y-1">
+						<div className="space-y-2">
 							<Label htmlFor="direct-tokens">Tokens</Label>
 							<Input
 								id="direct-tokens"
-								className="w-28"
 								inputMode="numeric"
 								value={directTokens}
 								onChange={e => setDirectTokens(e.target.value)}
 							/>
 						</div>
-						<Button type="submit" disabled={directM.isPending}>
-							Grant
-						</Button>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setDirectGrantOpen(false)}
+								disabled={directM.isPending}
+							>
+								Cancel
+							</Button>
+							<Button
+								type="submit"
+								disabled={directM.isPending || !directEnpId || !directTokensValid}
+							>
+								{directM.isPending ? "Granting…" : "Grant"}
+							</Button>
+						</DialogFooter>
 					</form>
-				</CardContent>
-			</Card>
+				</DialogContent>
+			</Dialog>
+
+			<Dialog
+				open={requestConfirmOpen}
+				onOpenChange={nextOpen => {
+					if (createAllocM.isPending) return
+					setRequestConfirmOpen(nextOpen)
+					if (!nextOpen) setRequestTokens("100")
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<form
+						className="grid gap-4"
+						onSubmit={e => {
+							e.preventDefault()
+							if (!requestTokensValid) {
+								toast.error("Enter a positive token amount")
+								return
+							}
+							createAllocM.mutate(
+								{ requestedTokens: parsedRequestTokens },
+								{
+									onSuccess: () => {
+										toast.success("Request sent to superadmin")
+										setRequestTokens("100")
+										setRequestConfirmOpen(false)
+									},
+									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+								}
+							)
+						}}
+					>
+						<DialogHeader>
+							<DialogTitle>Request tokens from superadmin</DialogTitle>
+							<DialogDescription>
+								Enter how many tokens you need. Superadmin will set a price before you can pay.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-2">
+							<Label htmlFor="request-tokens">Tokens</Label>
+							<Input
+								id="request-tokens"
+								inputMode="numeric"
+								value={requestTokens}
+								onChange={e => setRequestTokens(e.target.value)}
+							/>
+						</div>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setRequestConfirmOpen(false)}
+								disabled={createAllocM.isPending}
+							>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={createAllocM.isPending || !requestTokensValid}>
+								{createAllocM.isPending ? "Sending…" : "Send request"}
+							</Button>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
 
 			<Dialog open={payOpen} onOpenChange={handlePayOpenChange}>
 				<DialogContent className="sm:max-w-md">
