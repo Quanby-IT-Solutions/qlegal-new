@@ -1,0 +1,42 @@
+import type { ReactNode } from "react"
+import { render, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+
+import { GoogleAnalytics } from "./google-analytics"
+
+vi.mock("next/script", () => ({
+	default: ({ src, id, children }: { src?: string; id?: string; children?: ReactNode }) => (
+		<script data-testid={id ?? "ga-src"} src={src}>
+			{children}
+		</script>
+	),
+}))
+
+vi.mock("next/navigation", () => ({
+	usePathname: () => "/dashboard",
+}))
+
+describe("GoogleAnalytics", () => {
+	it("renders nothing without a measurement id", () => {
+		const { container } = render(<GoogleAnalytics />)
+		expect(container).toBeEmptyDOMElement()
+	})
+
+	it("renders nothing for an invalid measurement id", () => {
+		const { container } = render(<GoogleAnalytics measurementId="UA-123456-1" />)
+		expect(container).toBeEmptyDOMElement()
+	})
+
+	it("renders both gtag scripts when a measurement id is passed", () => {
+		render(<GoogleAnalytics measurementId="G-FCG92SV27P" />)
+
+		const loader = screen.getByTestId("ga-src")
+		expect(loader).toHaveAttribute(
+			"src",
+			"https://www.googletagmanager.com/gtag/js?id=G-FCG92SV27P"
+		)
+
+		const init = screen.getByTestId("google-analytics")
+		expect(init.textContent).toContain("gtag('config', 'G-FCG92SV27P')")
+	})
+})
