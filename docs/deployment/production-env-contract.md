@@ -1,0 +1,78 @@
+# Production / Staging Host `.env` Contract
+
+`docker-compose.production.yml` and `docker-compose.staging.yml` never read the host's ambient
+environment directly. `scripts/deploy/vps-compose-deploy.sh` runs
+`docker compose --env-file .env -f <compose file> up`, so **every `${VAR}` referenced inside a
+service's `environment:` block only reaches the container if it is also declared in the host
+`.env` file at `APP_DIR` (`/opt/qlegal-new/.env`)** — a var missing from a service's `environment:`
+list is never passed through, even if it happens to be set in the shell or in `.env`.
+
+This doc is the enforcement side of that contract: it lists every variable the host `.env` must
+provide, and CFG-7's cross-check test
+(`apps/backend/src/config/production-env-contract.spec.ts`) fails the build if a variable the
+backend schema requires in production is neither wired into the compose file nor listed here as an
+accepted exception.
+
+## 1. Compose-level substitutions (not app env vars)
+
+Resolved by Docker Compose itself before the container ever starts — required for image pulls,
+independent of anything `apps/backend`'s env schema validates.
+
+- `ECR_REGISTRY` — e.g. `123456789012.dkr.ecr.ap-southeast-1.amazonaws.com`
+- `ECR_REPOSITORY_WEB`, `ECR_REPOSITORY_BACKEND` — ECR repo names
+- `IMAGE_TAG` — prefer an immutable tag (commit SHA) over `latest` for rollback/debugging
+
+## 2. Schema-required in production
+
+These fail `apps/backend/src/config/env.config.ts`'s fail-fast validation (`backend` **and**
+`file-scan-worker`, since the worker imports the same schema even though it doesn't use every
+field) whenever `NODE_ENV=production`. Missing any of these is a boot-time crash, not a silent
+degradation.
+
+- `DATABASE_URL`
+- `CORS_ORIGINS`
+- `BETTER_AUTH_SECRET`
+- `BETTER_AUTH_TRUSTED_ORIGINS`
+- `COMPLIANCE_EXPORT_SIGNING_KEY` — HMAC key for compliance export manifests
+- `DATA_ENCRYPTION_KEY` — envelope-encryption key for stored integration secrets (base64/hex/raw
+  32 bytes — see `apps/backend/src/common/security/envelope-encryption.ts`)
+
+`BETTER_AUTH_URL` is enforced the same way but by `packages/auth/src/config.ts`
+(`assertProductionOAuthConfig`) rather than the zod schema — required, must be `https://`.
+
+## 3. Compose-required (hard-fails at container start, not app boot)
+
+- `FILE_SCAN_OPERATOR_EMAIL` — declared as `${FILE_SCAN_OPERATOR_EMAIL:?FILE_SCAN_OPERATOR_EMAIL must be set}`
+  in `file-scan-worker`; Compose itself refuses to start the container if unset.
+
+## 4. Operationally required, schema-optional
+
+Not enforced by zod (so the app *boots* without them), but production has no viable fallback —
+without these, storage silently degrades to a local disk path inside an ephemeral container.
+
+- `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`,
+  `S3_FORCE_PATH_STYLE` — object storage for documents, KYC images, session recordings, and the
+  landing-page demo video. `LOCAL_FILE_STORAGE_DIR` (the schema's local-disk fallback) is a dev-only
+  escape hatch and must never be relied on in production/staging.
+
+## 5. Feature-flag / integration secrets (pass through only if the feature is live)
+
+Everything else declared in a service's `environment:` block — `GOOGLE_CLIENT_ID`/`SECRET`,
+`GOOGLE_MAPS_API_KEY`, `PROXYCHECK_API_KEY`, `DOCONCHAIN_*`, `TLPE_*`, `HYPERVERGE_*`,
+`METRICS_SCRAPE_TOKEN` (EDG-2), `REDIS_URL`, `LMS_INTEGRATION_*`, etc. — is optional at the schema
+level. Leave unset (or `:-` defaulted) to disable that integration; the app degrades that one
+feature rather than refusing to boot.
+
+## Keeping this contract honest
+
+Whenever a new variable becomes required in production (a new non-optional zod field, or a new
+`.refine(() => NODE_ENV !== "production" ...)` gate) in `apps/backend/src/config/env.config.ts`:
+
+1. Add it to `docker-compose.production.yml` **and** `docker-compose.staging.yml` (both set
+   `NODE_ENV=production`), on every service that imports the schema.
+2. Add it to section 2 (or the relevant section) above.
+3. Add it to the fixture in `apps/backend/src/config/production-env-contract.spec.ts` so the
+   cross-check test actually exercises it.
+
+Cloud-side secret storage/rotation for this `.env` file (e.g. moving it into SSM Parameter Store
+proper instead of a host file) is tracked separately and out of scope here.
