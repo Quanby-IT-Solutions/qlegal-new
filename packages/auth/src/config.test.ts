@@ -4,6 +4,7 @@ import {
 	assertProductionOAuthConfig,
 	resolveAuthCookieCleanupTargets,
 	resolveUseSecureCookies,
+	shouldClearAuthCookiesBeforePath,
 } from "./config.js"
 
 describe("resolveAuthCookieCleanupTargets", () => {
@@ -65,6 +66,20 @@ describe("resolveAuthCookieCleanupTargets", () => {
 			domain: ".quanbyai.com",
 			path: "/api",
 		})
+	})
+})
+
+describe("shouldClearAuthCookiesBeforePath", () => {
+	it("clears stale HttpOnly auth cookies before every new browser sign-in flow", () => {
+		expect(shouldClearAuthCookiesBeforePath("/sign-in/social")).toBe(true)
+		expect(shouldClearAuthCookiesBeforePath("/sign-in/email")).toBe(true)
+		expect(shouldClearAuthCookiesBeforePath("/sign-up/email")).toBe(true)
+	})
+
+	it("does not clear cookies before unrelated auth endpoints", () => {
+		expect(shouldClearAuthCookiesBeforePath("/get-session")).toBe(false)
+		expect(shouldClearAuthCookiesBeforePath("/callback/google")).toBe(false)
+		expect(shouldClearAuthCookiesBeforePath(undefined)).toBe(false)
 	})
 })
 
