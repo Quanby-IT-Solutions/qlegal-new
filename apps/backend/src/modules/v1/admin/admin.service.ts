@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common"
 import { randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
+import { hashPassword } from "better-auth/crypto"
 import {
 	and,
 	count,
@@ -30,11 +31,14 @@ import {
 	resolveCancelReasonCodeFromStored,
 	type AdminApproveChatbotDocumentUploadInput,
 	type AdminApproveChatbotOcrUploadInput,
+	type AdminAssignableEnp,
 	type AdminCancellationAnalytics,
 	type AdminCancellationAnalyticsInput,
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminCreateSecretaryInput,
+	type AdminCreateSecretaryResult,
 	type AdminDoconchainSubOrg,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
@@ -45,6 +49,9 @@ import {
 	type AdminListTokenTransactionsResult,
 	type AdminPartnerOrder,
 	type AdminSalesLead,
+	type AdminSecretary,
+	type AdminSecretaryAssignment,
+	type AdminSecretaryAssignmentInput,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
 	type AdminUpdateChatbotKnowledgeItemInput,
@@ -54,6 +61,7 @@ import {
 	type ChatbotOcrUpload,
 } from "@repo/contracts"
 import {
+	accounts,
 	appointments,
 	auditEvents,
 	chatbotConversations,
@@ -71,6 +79,7 @@ import {
 	paymentIntents,
 	registryActs,
 	salesLeads,
+	secretaryEnpAssignments,
 	subOrgAdminInvites,
 	subOrgs,
 	tickets,
@@ -171,6 +180,10 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 	return { firstName, lastName }
 }
 
+function newSecretaryTemporaryPassword(): string {
+	return `sec_${randomBytes(18).toString("base64url")}`
+}
+
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -202,6 +215,92 @@ export class AdminService {
 			targetId,
 			payload: payload ?? null,
 		})
+	}
+
+	private toAdminSecretary(
+		row: Pick<typeof users.$inferSelect, "id" | "name" | "email" | "deletedAt" | "createdAt">,
+		assignments: AdminSecretaryAssignment[] = []
+	): AdminSecretary {
+		return {
+			id: row.id,
+			email: row.email,
+			name: row.name,
+			role: "secretary",
+			isActive: row.deletedAt === null,
+			activeAssignmentCount: assignments.filter(assignment => assignment.active).length,
+			createdAt: row.createdAt.toISOString(),
+			assignments,
+		}
+	}
+
+	private toAdminSecretaryAssignment(
+		row: typeof secretaryEnpAssignments.$inferSelect,
+		enp: Pick<typeof users.$inferSelect, "name" | "email">
+	): AdminSecretaryAssignment {
+		return {
+			id: row.id,
+			secretaryUserId: row.secretaryUserId,
+			enpUserId: row.enpUserId,
+			enpName: enp.name,
+			enpEmail: enp.email,
+			active: row.deactivatedAt === null,
+			createdAt: row.createdAt.toISOString(),
+			deactivatedAt: row.deactivatedAt?.toISOString() ?? null,
+		}
+	}
+
+	private toAdminAssignableEnp(input: {
+		user: Pick<typeof users.$inferSelect, "id" | "name" | "email">
+		enp: Pick<typeof enpProfiles.$inferSelect, "certificateStatus" | "scCommissionStatus">
+		subOrgName?: string | null
+		assignedSecretaryIds?: string[]
+	}): AdminAssignableEnp {
+		return {
+			id: input.user.id,
+			email: input.user.email,
+			name: input.user.name,
+			certificateStatus:
+				input.enp.certificateStatus === "certified" ? "active" : input.enp.certificateStatus,
+			scCommissionStatus: mapAdminScCommissionStatus(input.enp.scCommissionStatus),
+			subOrgName: input.subOrgName ?? null,
+			assignedSecretaryIds: input.assignedSecretaryIds ?? [],
+		}
+	}
+
+	private async getActiveSecretaryUser(secretaryUserId: string) {
+		const [secretary] = await db
+			.select()
+			.from(users)
+			.where(and(eq(users.id, secretaryUserId), isNull(users.deletedAt)))
+			.limit(1)
+		if (!secretary || secretary.platformRole !== "secretary") {
+			throw new BadRequestException("Secretary user must be an active secretary account")
+		}
+		return secretary
+	}
+
+	private async getAssignableEnpUser(enpUserId: string) {
+		const [row] = await db
+			.select({ user: users, enp: enpProfiles })
+			.from(enpProfiles)
+			.innerJoin(users, eq(enpProfiles.userId, users.id))
+			.where(
+				and(
+					eq(enpProfiles.userId, enpUserId),
+					isNull(users.deletedAt),
+					or(
+						eq(enpProfiles.certificateStatus, "certified"),
+						eq(enpProfiles.scCommissionStatus, "active")
+					)
+				)
+			)
+			.limit(1)
+		if (!row) {
+			throw new BadRequestException(
+				"ENP must be active and certified or have an active SC commission"
+			)
+		}
+		return row
 	}
 
 	private async userIdsInTenant(subOrgIds: string[]): Promise<string[]> {
@@ -786,6 +885,281 @@ export class AdminService {
 			})
 		}
 		return out
+	}
+
+	async listSecretaries(): Promise<AdminSecretary[]> {
+		const secretaryRows = await db
+			.select({
+				id: users.id,
+				email: users.email,
+				name: users.name,
+				deletedAt: users.deletedAt,
+				createdAt: users.createdAt,
+			})
+			.from(users)
+			.where(eq(users.platformRole, "secretary"))
+			.orderBy(desc(users.createdAt))
+
+		const activeAssignments = await db
+			.select({ assignment: secretaryEnpAssignments, enp: users })
+			.from(secretaryEnpAssignments)
+			.innerJoin(users, eq(secretaryEnpAssignments.enpUserId, users.id))
+			.where(isNull(secretaryEnpAssignments.deactivatedAt))
+
+		const assignmentsBySecretaryId = new Map<string, AdminSecretaryAssignment[]>()
+		for (const assignment of activeAssignments) {
+			const items = assignmentsBySecretaryId.get(assignment.assignment.secretaryUserId) ?? []
+			items.push(this.toAdminSecretaryAssignment(assignment.assignment, assignment.enp))
+			assignmentsBySecretaryId.set(assignment.assignment.secretaryUserId, items)
+		}
+
+		return secretaryRows.map(row =>
+			this.toAdminSecretary(row, assignmentsBySecretaryId.get(row.id) ?? [])
+		)
+	}
+
+	async createSecretary(
+		input: AdminCreateSecretaryInput,
+		actorUserId: string
+	): Promise<AdminCreateSecretaryResult> {
+		const name = input.name.trim()
+		const email = input.email.trim().toLowerCase()
+		if (!name) throw new BadRequestException("Secretary name is required")
+
+		const [existingUser] = await db
+			.select({ id: users.id, deletedAt: users.deletedAt })
+			.from(users)
+			.where(sql`lower(${users.email}) = ${email}`)
+			.limit(1)
+		if (existingUser && !existingUser.deletedAt) {
+			throw new BadRequestException("A non-deleted user with this email already exists")
+		}
+		if (existingUser?.deletedAt) {
+			throw new BadRequestException(
+				"A deleted user with this email already exists. Restore or permanently resolve it before creating a secretary."
+			)
+		}
+
+		const temporaryPassword = newSecretaryTemporaryPassword()
+		const passwordHash = await hashPassword(temporaryPassword)
+		const now = new Date()
+		const secretaryUserId = randomUUID()
+
+		const secretary = await db.transaction(async tx => {
+			const [created] = await tx
+				.insert(users)
+				.values({
+					id: secretaryUserId,
+					name,
+					email,
+					emailVerified: true,
+					platformRole: "secretary",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!created) throw new Error("Failed to create secretary user")
+
+			await tx.insert(accounts).values({
+				id: randomUUID(),
+				accountId: secretaryUserId,
+				providerId: "credential",
+				userId: secretaryUserId,
+				password: passwordHash,
+				createdAt: now,
+				updatedAt: now,
+			})
+
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_secretary_created",
+				targetTable: "users",
+				targetId: secretaryUserId,
+				payload: { email },
+			})
+
+			return created
+		})
+
+		return {
+			...this.toAdminSecretary(secretary),
+			temporaryPassword,
+		}
+	}
+
+	async listSecretaryAssignableEnps(): Promise<AdminAssignableEnp[]> {
+		const rows = await db
+			.select({
+				user: users,
+				enp: enpProfiles,
+				subOrgName: subOrgs.name,
+			})
+			.from(enpProfiles)
+			.innerJoin(users, eq(enpProfiles.userId, users.id))
+			.leftJoin(subOrgs, eq(enpProfiles.subOrgId, subOrgs.id))
+			.where(
+				and(
+					isNull(users.deletedAt),
+					or(
+						eq(enpProfiles.certificateStatus, "certified"),
+						eq(enpProfiles.scCommissionStatus, "active")
+					)
+				)
+			)
+			.orderBy(users.name)
+
+		const activeAssignments = await db
+			.select({
+				secretaryUserId: secretaryEnpAssignments.secretaryUserId,
+				enpUserId: secretaryEnpAssignments.enpUserId,
+			})
+			.from(secretaryEnpAssignments)
+			.where(isNull(secretaryEnpAssignments.deactivatedAt))
+
+		const secretaryIdsByEnpId = new Map<string, string[]>()
+		for (const assignment of activeAssignments) {
+			const secretaryIds = secretaryIdsByEnpId.get(assignment.enpUserId) ?? []
+			secretaryIds.push(assignment.secretaryUserId)
+			secretaryIdsByEnpId.set(assignment.enpUserId, secretaryIds)
+		}
+
+		return rows.map(row =>
+			this.toAdminAssignableEnp({
+				...row,
+				assignedSecretaryIds: secretaryIdsByEnpId.get(row.user.id) ?? [],
+			})
+		)
+	}
+
+	async assignSecretaryEnp(
+		input: AdminSecretaryAssignmentInput,
+		actorUserId: string
+	): Promise<AdminSecretaryAssignment> {
+		await this.getActiveSecretaryUser(input.secretaryUserId)
+		const enp = await this.getAssignableEnpUser(input.enpUserId)
+
+		const [existing] = await db
+			.select()
+			.from(secretaryEnpAssignments)
+			.where(
+				and(
+					eq(secretaryEnpAssignments.secretaryUserId, input.secretaryUserId),
+					eq(secretaryEnpAssignments.enpUserId, input.enpUserId),
+					isNull(secretaryEnpAssignments.deactivatedAt)
+				)
+			)
+			.limit(1)
+		if (existing) return this.toAdminSecretaryAssignment(existing, enp.user)
+
+		const now = new Date()
+		const [created] = await db
+			.insert(secretaryEnpAssignments)
+			.values({
+				secretaryUserId: input.secretaryUserId,
+				enpUserId: input.enpUserId,
+				createdByUserId: actorUserId,
+				createdAt: now,
+				updatedAt: now,
+			})
+			.returning()
+		if (!created) throw new Error("Failed to create secretary ENP assignment")
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_secretary_enp_assigned",
+			"secretary_enp_assignments",
+			created.id,
+			{
+				secretaryUserId: input.secretaryUserId,
+				enpUserId: input.enpUserId,
+			}
+		)
+
+		return this.toAdminSecretaryAssignment(created, enp.user)
+	}
+
+	async unassignSecretaryEnp(
+		input: AdminSecretaryAssignmentInput,
+		actorUserId: string
+	): Promise<{ ok: true }> {
+		const [existing] = await db
+			.select()
+			.from(secretaryEnpAssignments)
+			.where(
+				and(
+					eq(secretaryEnpAssignments.secretaryUserId, input.secretaryUserId),
+					eq(secretaryEnpAssignments.enpUserId, input.enpUserId),
+					isNull(secretaryEnpAssignments.deactivatedAt)
+				)
+			)
+			.limit(1)
+		if (!existing) return { ok: true as const }
+
+		const now = new Date()
+		await db
+			.update(secretaryEnpAssignments)
+			.set({
+				deactivatedAt: now,
+				deactivatedByUserId: actorUserId,
+				updatedAt: now,
+			})
+			.where(eq(secretaryEnpAssignments.id, existing.id))
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_secretary_enp_unassigned",
+			"secretary_enp_assignments",
+			existing.id,
+			{
+				secretaryUserId: input.secretaryUserId,
+				enpUserId: input.enpUserId,
+			}
+		)
+
+		return { ok: true as const }
+	}
+
+	async deactivateSecretary(secretaryUserId: string, actorUserId: string): Promise<{ ok: true }> {
+		const [secretary] = await db.select().from(users).where(eq(users.id, secretaryUserId)).limit(1)
+		if (!secretary) throw new NotFoundException(`Secretary ${secretaryUserId} not found`)
+		if (secretary.platformRole !== "secretary") {
+			throw new BadRequestException("User is not a secretary account")
+		}
+		if (secretary.deletedAt) return { ok: true as const }
+
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(users)
+				.set({ deletedAt: now, updatedAt: now })
+				.where(eq(users.id, secretaryUserId))
+
+			await tx
+				.update(secretaryEnpAssignments)
+				.set({
+					deactivatedAt: now,
+					deactivatedByUserId: actorUserId,
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
+						isNull(secretaryEnpAssignments.deactivatedAt)
+					)
+				)
+
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId: null,
+				eventType: "admin_secretary_deactivated",
+				targetTable: "users",
+				targetId: secretaryUserId,
+				payload: {},
+			})
+		})
+
+		return { ok: true as const }
 	}
 
 	async updateUserRole(

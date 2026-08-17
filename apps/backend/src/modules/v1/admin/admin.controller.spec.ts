@@ -39,4 +39,22 @@ describe("AdminController tenant role contract", () => {
 		expect(source).toContain('@Roles("super_admin")')
 		expect(source).toContain("revealDoconchainSubOrgSecret")
 	})
+
+	it("keeps secretary management on admin and super_admin only", () => {
+		for (const method of [
+			"listSecretaries",
+			"createSecretary",
+			"deactivateSecretary",
+			"listSecretaryAssignableEnps",
+			"assignSecretaryEnp",
+			"unassignSecretaryEnp",
+		]) {
+			expect(source).toMatch(
+				new RegExp(`@Roles\\("admin", "super_admin"\\)[\\s\\S]{0,220}async ${method}\\(`)
+			)
+			expect(source).not.toMatch(
+				new RegExp(`@Roles\\(\\.\\.\\.TENANT_ADMIN_ROLES\\)[\\s\\S]{0,220}async ${method}\\(`)
+			)
+		}
+	})
 })
