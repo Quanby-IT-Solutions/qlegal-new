@@ -1,14 +1,14 @@
 import {
-	isNumericDoconchainId,
-	matchLiveSubOrganization,
-	pickNumericDoconchainId,
-	pickDoconchainMemberId,
-	preferNumericDoconchainIds,
-	resolveNumericOrganizationId,
-	firstMemberRowArray,
 	collectMemberListCandidates,
 	collectMemberRows,
+	firstMemberRowArray,
+	isNumericDoconchainId,
+	matchLiveSubOrganization,
 	paginatorLastPage,
+	pickDoconchainMemberId,
+	pickNumericDoconchainId,
+	preferNumericDoconchainIds,
+	resolveNumericOrganizationId,
 } from "./numeric-org-id"
 
 describe("numeric DocOnChain organization ids", () => {
@@ -23,13 +23,7 @@ describe("numeric DocOnChain organization ids", () => {
 	})
 
 	it("picks the first positive integer among mixed ids and uuids", () => {
-		expect(
-			pickNumericDoconchainId(
-				"a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-				"26",
-				36
-			)
-		).toBe("26")
+		expect(pickNumericDoconchainId("a1b2c3d4-e5f6-7890-abcd-ef1234567890", "26", 36)).toBe("26")
 		expect(pickNumericDoconchainId(26, "uuid-here")).toBe("26")
 		expect(pickNumericDoconchainId("uuid-here", 0, -1)).toBeNull()
 	})

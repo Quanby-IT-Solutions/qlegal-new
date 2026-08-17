@@ -703,6 +703,8 @@ export class SessionsService {
 				appointmentTitle: apt.title,
 				intendedRoleLabel: roleLabel,
 				joinMeetingUrl,
+				sessionMode: apt.sessionMode,
+				appearanceMode: input.appearanceMode,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}

@@ -3,17 +3,17 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	DocoChainSignLinkResult,
-	InitiateMeetingSigningResult,
-	ListMeetingDocumentSignerAssignmentsResult,
-	ListMeetingDocumentSignersResult,
-	MarkMeetingDocumentPlotCompleteResult,
-	MarkSignedForCurrentUserResult,
-	MeetingDocumentPlotLinkResult,
-	MeetingSignerParticipant,
+import {
+	defaultSignerAppearance,
+	type DocoChainSignLinkResult,
+	type InitiateMeetingSigningResult,
+	type ListMeetingDocumentSignerAssignmentsResult,
+	type ListMeetingDocumentSignersResult,
+	type MarkMeetingDocumentPlotCompleteResult,
+	type MarkSignedForCurrentUserResult,
+	type MeetingDocumentPlotLinkResult,
+	type MeetingSignerParticipant,
 } from "@repo/contracts"
-import { defaultSignerAppearance } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,
@@ -349,14 +349,24 @@ export class MeetingSignersService {
 
 		// ENP/notary always signs last — ignore client-provided notarial order.
 		const orderedSigners = preSignedEnpOnly
-			? [{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole }]
+			? [
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
+				]
 			: [
 					...nonEnp.map(s => ({
 						userId: s.userId,
 						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
 						appearanceMode: s.appearanceMode,
 					})),
-					{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole },
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
 				]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))

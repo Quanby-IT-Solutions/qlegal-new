@@ -2,6 +2,7 @@ export const EMAIL_ADAPTER = Symbol("EMAIL_ADAPTER")
 
 export type TransactionalEmailTemplate =
 	| "welcome"
+	| "password_reset"
 	| "email_verification_otp"
 	| "login_mfa_otp"
 	| "exam_pass"

@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import type { Route } from "next"
+import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
 
 import { Button } from "@/core/components/ui/button"
@@ -191,9 +193,19 @@ export function AuthEmailCredentialsForm({
 						const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 						return (
 							<Field data-invalid={isInvalid}>
-								<FieldLabel htmlFor="auth-password" className={labelClassName}>
-									Password
-								</FieldLabel>
+								<div className="flex items-center justify-between gap-2">
+									<FieldLabel htmlFor="auth-password" className={labelClassName}>
+										Password
+									</FieldLabel>
+									{isRegister ? null : (
+										<Link
+											href={"/forgot-password" as Route}
+											className="text-primary text-xs font-medium hover:underline dark:text-violet-200"
+										>
+											Forgot password?
+										</Link>
+									)}
+								</div>
 								<PasswordInput
 									id="auth-password"
 									name={field.name}

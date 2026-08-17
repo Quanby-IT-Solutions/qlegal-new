@@ -152,7 +152,15 @@ export function AdminSignInForm() {
 							const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 							return (
 								<Field data-invalid={isInvalid}>
-									<FieldLabel htmlFor="admin-password">Password</FieldLabel>
+									<div className="flex items-center justify-between gap-2">
+										<FieldLabel htmlFor="admin-password">Password</FieldLabel>
+										<Link
+											href={"/forgot-password" as Route}
+											className="text-primary text-xs font-medium hover:underline dark:text-violet-200"
+										>
+											Forgot password?
+										</Link>
+									</div>
 									<PasswordInput
 										id="admin-password"
 										name={field.name}

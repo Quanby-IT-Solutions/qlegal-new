@@ -5,7 +5,7 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { type DocumentReviewRequest, sessionUsesVideoMeeting } from "@repo/contracts"
+import { sessionUsesVideoMeeting, type DocumentReviewRequest } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {

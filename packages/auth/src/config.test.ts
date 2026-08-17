@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
 	assertProductionOAuthConfig,
+	clearAuthLifecycleHandlers,
+	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveUseSecureCookies,
+	setAuthLifecycleHandlers,
+	shouldClearAuthCookiesBeforePath,
 } from "./config.js"
 
 describe("resolveAuthCookieCleanupTargets", () => {
@@ -65,6 +69,22 @@ describe("resolveAuthCookieCleanupTargets", () => {
 			domain: ".quanbyai.com",
 			path: "/api",
 		})
+	})
+})
+
+describe("shouldClearAuthCookiesBeforePath", () => {
+	it("clears stale HttpOnly auth cookies before every new browser sign-in flow", () => {
+		expect(shouldClearAuthCookiesBeforePath("/sign-in/social")).toBe(true)
+		expect(shouldClearAuthCookiesBeforePath("/sign-in/email")).toBe(true)
+		expect(shouldClearAuthCookiesBeforePath("/sign-up/email")).toBe(true)
+	})
+
+	it("does not clear cookies before unrelated auth endpoints", () => {
+		expect(shouldClearAuthCookiesBeforePath("/get-session")).toBe(false)
+		expect(shouldClearAuthCookiesBeforePath("/callback/google")).toBe(false)
+		expect(shouldClearAuthCookiesBeforePath("/request-password-reset")).toBe(false)
+		expect(shouldClearAuthCookiesBeforePath("/reset-password")).toBe(false)
+		expect(shouldClearAuthCookiesBeforePath(undefined)).toBe(false)
 	})
 })
 
@@ -158,5 +178,35 @@ describe("resolveUseSecureCookies (ATH-5)", () => {
 				baseURL: "https://causal-clapping-urgent.ngrok-free.dev",
 			})
 		).toBe(true)
+	})
+})
+
+describe("notifyPasswordResetEmail", () => {
+	afterEach(() => {
+		clearAuthLifecycleHandlers()
+	})
+
+	it("delivers the reset URL through the registered backend handler", async () => {
+		const onPasswordResetEmail = vi.fn()
+		setAuthLifecycleHandlers({ onPasswordResetEmail })
+
+		await notifyPasswordResetEmail({
+			user: { id: "user-1", email: "enp@example.com", name: "ENP" },
+			url: "https://app.example.test/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+		})
+
+		expect(onPasswordResetEmail).toHaveBeenCalledWith({
+			user: { id: "user-1", email: "enp@example.com", name: "ENP" },
+			url: "https://app.example.test/api/v1/auth/reset-password/tok?callbackURL=%2Freset-password",
+		})
+	})
+
+	it("does not throw when no handler is registered", async () => {
+		await expect(
+			notifyPasswordResetEmail({
+				user: { id: "user-1", email: "enp@example.com", name: "ENP" },
+				url: "https://app.example.test/reset",
+			})
+		).resolves.toBeUndefined()
 	})
 })
