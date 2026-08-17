@@ -1,3 +1,4 @@
+import type { SignerAppearanceMode } from "../appointments/session-mode.js"
 import type { IenAttestationRole } from "./ien-attestation.schema.js"
 
 export type NotarialAttestationSigningMode = "live" | "pre_signed"
@@ -14,10 +15,14 @@ export type NotarialAttestationSessionMode = "remote" | "in_person" | "hybrid"
 const LOCATION =
 	"I likewise confirm that, at the time of the electronic notarial act, I was physically located within the Philippines or, where authorized by applicable rules, within a Philippine Embassy, Consular Office, or the Office of a Philippine Honorary Consul abroad."
 
-/** REN = remote/hybrid videoconference; IEN = in-person electronic means. */
+/** REN = remote videoconference; IEN = in-person electronic means. Hybrid uses per-signer appearance. */
 export function notarialAttestationChannel(
-	sessionMode: NotarialAttestationSessionMode
+	sessionMode: NotarialAttestationSessionMode,
+	appearanceMode?: SignerAppearanceMode | null
 ): "ien" | "ren" {
+	if (sessionMode === "hybrid") {
+		return appearanceMode === "in_person" ? "ien" : "ren"
+	}
 	return sessionMode === "in_person" ? "ien" : "ren"
 }
 
@@ -195,8 +200,9 @@ export function notarialAttestationTextFor(args: {
 	sessionMode: NotarialAttestationSessionMode
 	role: IenAttestationRole
 	signingMode?: NotarialAttestationSigningMode
+	appearanceMode?: SignerAppearanceMode | null
 }): string | null {
-	const channel = notarialAttestationChannel(args.sessionMode)
+	const channel = notarialAttestationChannel(args.sessionMode, args.appearanceMode)
 	const signingMode = args.signingMode ?? "live"
 	const act = resolveActType(args.notarizationType)
 

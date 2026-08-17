@@ -64,6 +64,8 @@ export const UserProfileSchema = z.object({
 	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
 	certificateId: z.string().nullable(),
 	subOrgId: z.string().nullable(),
+	/** Firm sub-organization name when this ENP belongs to a firm; null for independent ENPs. */
+	subOrgName: z.string().nullable().optional(),
 	/** ISO timestamp when identity last lapsed (post-expiry notice); cleared on dismiss or new verification */
 	identityLastExpiredAt: z.string().nullable(),
 	/** Configured validity window for identity checks (days); same semantics as quanby `kycVerificationValidityDays` */
@@ -96,6 +98,11 @@ export const UserProfileSchema = z.object({
 	 * When false, purchase UIs show Coming soon and create-purchase APIs reject.
 	 */
 	tokenPurchaseModuleEnabled: z.boolean(),
+	/**
+	 * True when this ENP belongs to a firm whose owner is a sub-org admin.
+	 * Those ENPs request tokens from the admin instead of buying at ₱30.
+	 */
+	tokenGrantFromSubOrg: z.boolean().default(false),
 	/**
 	 * Whether online session/booking payments are enabled platform-wide.
 	 * When false, payment UIs show Coming soon and payment create APIs reject.

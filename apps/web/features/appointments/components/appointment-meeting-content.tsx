@@ -20,12 +20,14 @@ import { toast } from "sonner"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
 	type Appointment,
 	type AppointmentAttachment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
+	type ListMeetingDocumentSignersResult,
 	type MeetingEnbSigningStatus,
 	type MeetingPaymentStatus,
 	type MeetingRecording,
@@ -75,6 +77,7 @@ import { useRecordAppointmentIenAttestationMutation } from "@/features/appointme
 import {
 	useAppointmentAttachmentsQuery,
 	useDeleteMeetingRecordingMutation,
+	useListMeetingDocumentSignersQuery,
 	useMeetingEnbSigningStatusQuery,
 	useMeetingPaymentStatusQuery,
 	useMeetingRecordingsQuery,
@@ -482,6 +485,10 @@ export function AppointmentMeetingContent({
 		documentId: string
 		role: IenAttestationRole
 	} | null>(null)
+	const signAttestationSignersQ = useListMeetingDocumentSignersQuery(
+		appointmentId,
+		pendingSignAttestation?.documentId
+	)
 	const recordEnpAttestation = useRecordAppointmentIenAttestationMutation()
 	const recordSignAttestation = useRecordAppointmentIenAttestationMutation()
 	const attachmentsQ = useAppointmentAttachmentsQuery(appointmentId)
@@ -612,6 +619,7 @@ export function AppointmentMeetingContent({
 				notarizationType: apt.notarizationType,
 				sessionMode: apt.sessionMode,
 				role: "enp",
+				appearanceMode: apt.sessionMode === "hybrid" ? "in_person" : undefined,
 			}) ?? ""
 		)
 	}, [apt])
@@ -630,13 +638,35 @@ export function AppointmentMeetingContent({
 		const rows = (attachmentsQ.data as AppointmentAttachment[] | undefined) ?? []
 		const attachment = rows.find(r => r.fileObjectId === pendingSignAttestation.documentId)
 		const signingMode = attachment?.signingMode === "pre_signed" ? "pre_signed" : "live"
+		const assigned = (signAttestationSignersQ.data as ListMeetingDocumentSignersResult | undefined)
+			?.signers
+		const assignedAppearance = currentUserId
+			? assigned?.find(s => s.userId === currentUserId)?.appearanceMode
+			: undefined
+		const appearanceMode =
+			assignedAppearance === "in_person" || assignedAppearance === "remote"
+				? assignedAppearance
+				: apt.sessionMode === "hybrid"
+					? defaultSignerAppearance({
+							sessionMode: "hybrid",
+							isAppointmentClient: Boolean(currentUserId && apt.clientId === currentUserId),
+							isEnp: Boolean(currentUserId && apt.enpId === currentUserId),
+						})
+					: undefined
 		return resolveRenAttestationText({
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role: pendingSignAttestation.role,
 			signingMode,
+			appearanceMode,
 		})
-	}, [apt, attachmentsQ.data, pendingSignAttestation])
+	}, [
+		apt,
+		attachmentsQ.data,
+		currentUserId,
+		pendingSignAttestation,
+		signAttestationSignersQ.data,
+	])
 
 	const gatedDocumentSigning = React.useMemo(
 		() => ({
@@ -1937,6 +1967,7 @@ export function AppointmentMeetingContent({
 					appointmentId={appointmentId}
 					open={inviteOpen}
 					onOpenChange={setInviteOpen}
+					sessionMode={apt?.sessionMode}
 				/>
 			) : null}
 

@@ -4,7 +4,12 @@ import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
-import type { Appointment, LobbyCheckResult, UserProfile } from "@repo/contracts"
+import {
+	defaultSignerAppearance,
+	type Appointment,
+	type LobbyCheckResult,
+	type UserProfile,
+} from "@repo/contracts"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
@@ -191,6 +196,14 @@ export function GuestMeetingPrejoinChecks({
 					notarizationType={apt.notarizationType}
 					sessionMode={apt.sessionMode}
 					signingMode="live"
+					appearanceMode={
+						apt.sessionMode === "hybrid"
+							? defaultSignerAppearance({
+									sessionMode: "hybrid",
+									isAppointmentClient: false,
+								})
+							: undefined
+					}
 					acknowledged={attestationAcknowledged}
 					onAcknowledgedChange={onAttestationChange}
 					compact

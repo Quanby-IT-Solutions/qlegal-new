@@ -7,6 +7,8 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { sessionUsesVideoMeeting } from "@repo/contracts"
+
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -519,7 +521,7 @@ export function DocumentReviewCard({
 							{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
 						</p>
 						<p className="text-muted-foreground mt-0.5">
-							{r.sessionMode === "remote"
+							{sessionUsesVideoMeeting(r.sessionMode)
 								? isEnp
 									? "The encrypted meeting is created as soon as the client pays."
 									: "Pay to start your encrypted meeting immediately — no scheduling step."
@@ -539,7 +541,13 @@ export function DocumentReviewCard({
 					r.approvedAppointmentId && (
 						<ReviewCallout className="border-primary/20 bg-primary/5">
 							<p className="font-medium">
-								{isEnp ? "REN meeting ready" : "Your REN meeting is ready"}
+								{r.sessionMode === "hybrid"
+									? isEnp
+										? "Hybrid meeting ready"
+										: "Your hybrid meeting is ready"
+									: isEnp
+										? "REN meeting ready"
+										: "Your REN meeting is ready"}
 							</p>
 							<p className="text-muted-foreground mt-0.5">
 								{r.quoteScheduledAt

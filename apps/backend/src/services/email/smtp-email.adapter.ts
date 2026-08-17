@@ -19,6 +19,10 @@ const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	appointment_confirmed: "Your appointment was confirmed",
 	appointment_declined: "Your appointment request was declined",
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
+	sub_org_admin_invite: "Set up your Quanby Legal sub-organization admin account",
+	sub_org_token_allocation_quoted: "Your sub-organization token request has a price",
+	enp_token_grant_approved: "Your token request was approved",
+	enp_token_grant_rejected: "Your token request was not approved",
 }
 
 @Injectable()

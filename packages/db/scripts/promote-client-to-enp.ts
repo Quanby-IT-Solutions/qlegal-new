@@ -109,7 +109,7 @@ async function main(): Promise<void> {
 		directoryOfferedModes:
 			existingEnp?.directoryOfferedModes?.length
 				? existingEnp.directoryOfferedModes
-				: (["remote", "in_person"] as string[]),
+				: (["remote", "in_person", "hybrid"] as string[]),
 		updatedAt: now,
 	}
 

@@ -153,7 +153,7 @@ export function generateCsvContent(acts: RegistryAct[]): string {
 			.map(p => `${p.name}: ${p.role || "on file"}`)
 			.concat(a.witnesses.map(w => `${w}: on file`))
 			.join("; ")
-		const mode = a.sessionMode === "in_person" ? "IEN" : "REN"
+		const mode = a.sessionMode === "in_person" ? "IEN" : a.sessionMode === "hybrid" ? "Hybrid" : "REN"
 		const incomplete =
 			a.completionStatus === "incomplete"
 				? [a.incompleteReason, a.incompleteCircumstances].filter(Boolean).join("; ")
