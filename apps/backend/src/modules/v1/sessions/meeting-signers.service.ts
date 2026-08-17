@@ -349,14 +349,24 @@ export class MeetingSignersService {
 
 		// ENP/notary always signs last — ignore client-provided notarial order.
 		const orderedSigners = preSignedEnpOnly
-			? [{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole }]
+			? [
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
+				]
 			: [
 					...nonEnp.map(s => ({
 						userId: s.userId,
 						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
 						appearanceMode: s.appearanceMode,
 					})),
-					{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole },
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
 				]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
