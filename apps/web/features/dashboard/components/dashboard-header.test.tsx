@@ -35,6 +35,8 @@ vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 }))
 
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -85,7 +87,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 
