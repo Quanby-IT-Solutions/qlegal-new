@@ -66,7 +66,7 @@ function emptyPage<T>(input: Pick<SecretaryScopedListInput, "limit" | "offset">)
 
 @Injectable()
 export class SecretaryService {
-	constructor(private readonly database: SecretaryDb = db) {}
+	private readonly database: SecretaryDb = db
 
 	async listAssignedEnps(
 		secretaryUserId: string,

@@ -15,7 +15,7 @@ const { SecretaryService } = require("./secretary.service") as typeof import("./
 
 describe("SecretaryService", () => {
 	it("returns empty assigned ENPs and zero overview metrics when the secretary has no active assignments", async () => {
-		const service = new SecretaryService(createMemoryDb({ assignedEnps: [], appointments: [] }))
+		const service = createService(createMemoryDb({ assignedEnps: [], appointments: [] }))
 
 		await expect(service.listAssignedEnps("sec-1")).resolves.toEqual([])
 		await expect(service.getOverview("sec-1", {})).resolves.toEqual({
@@ -32,7 +32,7 @@ describe("SecretaryService", () => {
 	})
 
 	it("returns rows only for active assigned ENPs and hides inactive assignment rows", async () => {
-		const service = new SecretaryService(createMemoryDb())
+		const service = createService(createMemoryDb())
 
 		const appointments = await service.listAppointments("sec-1", { limit: 20, offset: 0 })
 
@@ -55,7 +55,7 @@ describe("SecretaryService", () => {
 	})
 
 	it("returns empty data when an enpUserId filter is not assigned to the secretary", async () => {
-		const service = new SecretaryService(createMemoryDb())
+		const service = createService(createMemoryDb())
 
 		await expect(
 			service.listAppointments("sec-1", { enpUserId: "enp-unassigned", limit: 20, offset: 0 })
@@ -78,6 +78,12 @@ describe("SecretaryService", () => {
 		})
 	})
 })
+
+function createService(database: never) {
+	const service = new SecretaryService()
+	Object.assign(service as unknown as { database: never }, { database })
+	return service
+}
 
 function createMemoryDb(
 	overrides: Partial<{
