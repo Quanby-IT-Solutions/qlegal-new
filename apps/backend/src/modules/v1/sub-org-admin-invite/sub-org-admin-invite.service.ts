@@ -44,6 +44,12 @@ export class SubOrgAdminInviteService {
 			.where(and(eq(accounts.userId, invite.userId), eq(accounts.providerId, "credential")))
 			.limit(1)
 		if (existingCredential) {
+			if (!invite.acceptedAt) {
+				await db
+					.update(subOrgAdminInvites)
+					.set({ acceptedAt: new Date(), updatedAt: new Date() })
+					.where(eq(subOrgAdminInvites.id, invite.id))
+			}
 			throw new BadRequestException("This invite has already been accepted")
 		}
 

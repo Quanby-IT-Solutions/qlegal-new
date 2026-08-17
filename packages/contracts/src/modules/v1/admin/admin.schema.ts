@@ -237,6 +237,12 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	hasClientSecret: z.boolean().default(false),
 	/** Back-compat alias for admin UI controls that need to know credentials exist. */
 	hasCredentials: z.boolean().default(false),
+	/** Provisioned QLegal `sub_org_admin` for this firm, when linked. */
+	adminUserId: z.string().nullable().optional(),
+	adminName: z.string().nullable().optional(),
+	adminEmail: z.string().nullable().optional(),
+	/** True when a sub-org admin invite exists and has not been accepted. */
+	adminInvitePending: z.boolean().optional(),
 })
 
 export const AdminDoconchainSubOrgTypeSchema = z.object({

@@ -73,6 +73,7 @@ import {
 	paymentIntents,
 	registryActs,
 	salesLeads,
+	accounts,
 	subOrgs,
 	tickets,
 	users,
@@ -311,7 +312,13 @@ export class AdminService {
 
 	private toAdminDoconchainSubOrg(
 		org: DoconchainSubOrgFromAdapter,
-		credential?: StoredDoconchainSubOrgCredential | null
+		credential?: StoredDoconchainSubOrgCredential | null,
+		admin?: {
+			adminUserId: string | null
+			adminName: string | null
+			adminEmail: string | null
+			adminInvitePending: boolean
+		} | null
 	): AdminDoconchainSubOrg {
 		const clientId =
 			credential?.clientKey?.trim() || org.clientId?.trim() || org.clientKey?.trim() || null
@@ -337,6 +344,10 @@ export class AdminService {
 			clientSecretMasked,
 			hasClientSecret,
 			hasCredentials: hasClientSecret,
+			adminUserId: admin?.adminUserId ?? null,
+			adminName: admin?.adminName ?? null,
+			adminEmail: admin?.adminEmail ?? null,
+			adminInvitePending: admin?.adminInvitePending ?? false,
 		}
 	}
 
@@ -405,6 +416,115 @@ export class AdminService {
 			.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
 		const normalized = await Promise.all(rows.map(row => this.normalizeDoconchainCredential(row)))
 		return new Map(normalized.map(row => [row.subOrganizationUuid, row]))
+	}
+
+	private async doconchainAdminMap(
+		orgs: DoconchainSubOrgFromAdapter[]
+	): Promise<
+		Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>
+	> {
+		const uuids = Array.from(
+			new Set(orgs.map(o => o.uuid?.trim()).filter((uuid): uuid is string => Boolean(uuid)))
+		)
+		if (uuids.length === 0) return new Map()
+
+		const links = await db
+			.select({
+				uuid: doconchainSubOrgInvites.subOrganizationUuid,
+				qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+			})
+			.from(doconchainSubOrgInvites)
+			.where(inArray(doconchainSubOrgInvites.subOrganizationUuid, uuids))
+
+		const subOrgIds = Array.from(
+			new Set(links.map(link => link.qlegalSubOrgId).filter((id): id is string => Boolean(id)))
+		)
+		if (subOrgIds.length === 0) return new Map()
+
+		const inviteRows = await db
+			.select({
+				subOrgId: subOrgAdminInvites.subOrgId,
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+				acceptedAt: subOrgAdminInvites.acceptedAt,
+				platformRole: users.platformRole,
+			})
+			.from(subOrgAdminInvites)
+			.innerJoin(users, eq(subOrgAdminInvites.userId, users.id))
+			.where(inArray(subOrgAdminInvites.subOrgId, subOrgIds))
+
+		const ownerRows = await db
+			.select({
+				subOrgId: subOrgs.id,
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+				platformRole: users.platformRole,
+			})
+			.from(subOrgs)
+			.innerJoin(users, eq(subOrgs.ownerId, users.id))
+			.where(inArray(subOrgs.id, subOrgIds))
+
+		const inviteBySubOrg = new Map(inviteRows.map(row => [row.subOrgId, row]))
+		const ownerBySubOrg = new Map(ownerRows.map(row => [row.subOrgId, row]))
+		const adminUserIds = Array.from(
+			new Set(
+				[...inviteRows, ...ownerRows]
+					.map(row => row.userId)
+					.filter((id): id is string => Boolean(id))
+			)
+		)
+		const signedInUserIds = new Set<string>()
+		if (adminUserIds.length > 0) {
+			const accountRows = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(inArray(accounts.userId, adminUserIds))
+			for (const row of accountRows) {
+				if (row.userId) signedInUserIds.add(row.userId)
+			}
+		}
+		const admins = new Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>()
+
+		for (const link of links) {
+			const uuid = link.uuid?.trim()
+			const subOrgId = link.qlegalSubOrgId
+			if (!uuid || !subOrgId) continue
+			const invite = inviteBySubOrg.get(subOrgId)
+			const owner = ownerBySubOrg.get(subOrgId)
+			const admin =
+				invite?.userId && invite.email
+					? invite
+					: owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
+						? owner
+						: null
+			if (!admin) continue
+			admins.set(uuid, {
+				adminUserId: admin.userId,
+				adminName: admin.name?.trim() || null,
+				adminEmail: admin.email.trim().toLowerCase(),
+				adminInvitePending:
+					Boolean(invite) && invite.acceptedAt == null && !signedInUserIds.has(admin.userId),
+			})
+		}
+		return admins
 	}
 
 	private async upsertDoconchainCredential(
@@ -1758,8 +1878,30 @@ export class AdminService {
 				}`
 			)
 		}
+		let adminsByUuid = new Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>()
+		try {
+			adminsByUuid = await this.doconchainAdminMap(scopedOrgs)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load sub-org admins while listing DocOnChain orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 		return scopedOrgs.map(org =>
-			this.toAdminDoconchainSubOrg(org, credentialsByUuid.get(org.uuid) ?? null)
+			this.toAdminDoconchainSubOrg(
+				org,
+				credentialsByUuid.get(org.uuid) ?? null,
+				adminsByUuid.get(org.uuid) ?? null
+			)
 		)
 	}
 
@@ -1909,7 +2051,12 @@ export class AdminService {
 			}
 		)
 		return {
-			...this.toAdminDoconchainSubOrg(created, credential),
+			...this.toAdminDoconchainSubOrg(created, credential, {
+				adminUserId,
+				adminName,
+				adminEmail,
+				adminInvitePending: true,
+			}),
 			inviteEmail: adminEmail,
 			qlegalSubOrgId: provisioned.qlegalSubOrgId,
 			adminUserId,
@@ -2124,6 +2271,15 @@ export class AdminService {
 
 		const [adminUser] = await db.select().from(users).where(eq(users.id, invite.userId)).limit(1)
 		if (!adminUser) throw new NotFoundException("Sub-org admin user not found")
+
+		const [existingAccount] = await db
+			.select({ userId: accounts.userId })
+			.from(accounts)
+			.where(eq(accounts.userId, invite.userId))
+			.limit(1)
+		if (existingAccount) {
+			throw new BadRequestException("This invite has already been accepted")
+		}
 
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
