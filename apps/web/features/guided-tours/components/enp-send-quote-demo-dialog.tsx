@@ -11,6 +11,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isEnpDemoActive,
@@ -29,6 +30,7 @@ export function EnpSendQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowEnpSendQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
+	const [edstCount, setEdstCount] = React.useState(1)
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -119,6 +121,12 @@ export function EnpSendQuoteDemoDialog() {
 										</Select>
 									</div>
 								</div>
+								<EdstQuoteAttach
+									editable
+									count={edstCount}
+									documentType={ienLiveDemo.upload.fileName}
+									onCountChange={setEdstCount}
+								/>
 							</article>
 						</section>
 
