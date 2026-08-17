@@ -1,4 +1,11 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common"
+import {
+	BadRequestException,
+	ForbiddenException,
+	HttpException,
+	Inject,
+	Injectable,
+	NotFoundException,
+} from "@nestjs/common"
 import { createHash, randomUUID } from "node:crypto"
 import { createReadStream, createWriteStream } from "node:fs"
 import { stat, unlink, writeFile } from "node:fs/promises"
@@ -110,6 +117,47 @@ export class FilesService {
 		@Inject(FILE_STORAGE_ADAPTER)
 		private readonly storage: FileStorageAdapter
 	) {}
+
+	/**
+	 * Files may only be served after a successful scan. Keep this check at the
+	 * record boundary so signed URLs, streams, buffers, and response pipes cannot
+	 * accidentally bypass it.
+	 */
+	private requireServableScanStatus<T extends { virusScanStatus: string | null }>(row: T): T {
+		if (row.virusScanStatus === "clean" || row.virusScanStatus === "skipped") {
+			return row
+		}
+
+		if (row.virusScanStatus === "pending") {
+			throw new HttpException(
+				{
+					code: "FILE_SCAN_PENDING",
+					message: "This file is still being scanned. Please try again shortly.",
+					retryable: true,
+				},
+				423
+			)
+		}
+
+		if (row.virusScanStatus === "infected") {
+			throw new ForbiddenException({
+				code: "FILE_MALWARE_DETECTED",
+				message: "This file is blocked because malware was detected.",
+			})
+		}
+
+		if (row.virusScanStatus === "error") {
+			throw new ForbiddenException({
+				code: "FILE_SCAN_ERROR",
+				message: "This file is unavailable because its security scan did not complete.",
+			})
+		}
+
+		throw new ForbiddenException({
+			code: "FILE_SCAN_UNAVAILABLE",
+			message: "This file is unavailable until its security scan completes.",
+		})
+	}
 
 	async uploadMultipart(args: {
 		subOrgId: string
@@ -457,7 +505,21 @@ export class FilesService {
 			)
 			.limit(1)
 
-		return row ?? null
+		return row ? this.requireServableScanStatus(row) : null
+	}
+
+	/**
+	 * Trusted internal callers do not apply ownership checks, but must still use
+	 * the same scan-status gate as user and tenant file retrieval.
+	 */
+	private async getActiveServableRecordById(fileId: string) {
+		const [row] = await db
+			.select()
+			.from(fileObjects)
+			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
+			.limit(1)
+
+		return row ? this.requireServableScanStatus(row) : null
 	}
 
 	/** Sub-org member, file owner, or appointment ENP/client linked to this file. */
@@ -472,10 +534,10 @@ export class FilesService {
 			return null
 		}
 		if (ctx.subOrgIds.includes(row.subOrgId)) {
-			return row
+			return this.requireServableScanStatus(row)
 		}
 		if (row.ownerUserId === ctx.userId) {
-			return row
+			return this.requireServableScanStatus(row)
 		}
 
 		if (ctx.role === "admin" || ctx.role === "super_admin") {
@@ -485,7 +547,7 @@ export class FilesService {
 				.where(eq(enpProfiles.certificateFileObjectId, fileId))
 				.limit(1)
 			if (enpCert) {
-				return row
+				return this.requireServableScanStatus(row)
 			}
 			const [commissionCert] = await db
 				.select({ id: enpCommissions.id })
@@ -493,7 +555,7 @@ export class FilesService {
 				.where(eq(enpCommissions.certificateFileObjectId, fileId))
 				.limit(1)
 			if (commissionCert) {
-				return row
+				return this.requireServableScanStatus(row)
 			}
 		}
 
@@ -515,7 +577,7 @@ export class FilesService {
 				? false
 				: await isSessionRoomGuestForAppointment(appointment.appointmentId, ctx.userId)
 			if (isParty || isGuest) {
-				return row
+				return this.requireServableScanStatus(row)
 			}
 		}
 
@@ -537,13 +599,13 @@ export class FilesService {
 
 			if (application) {
 				if (application.applicantUserId === ctx.userId) {
-					return row
+					return this.requireServableScanStatus(row)
 				}
 				if (ctx.role === "admin" || ctx.role === "super_admin") {
-					return row
+					return this.requireServableScanStatus(row)
 				}
 				if (ctx.role === "sub_org_admin" && ctx.subOrgIds.includes(application.subOrgId)) {
-					return row
+					return this.requireServableScanStatus(row)
 				}
 			}
 		}
@@ -564,10 +626,10 @@ export class FilesService {
 
 		if (reviewLink) {
 			if (reviewLink.clientUserId === ctx.userId) {
-				return row
+				return this.requireServableScanStatus(row)
 			}
 			if (reviewLink.enpUserId === ctx.userId) {
-				return row
+				return this.requireServableScanStatus(row)
 			}
 			if (reviewLink.status === "open" && !reviewLink.enpUserId) {
 				const [enp] = await db
@@ -576,7 +638,7 @@ export class FilesService {
 					.where(eq(enpProfiles.userId, ctx.userId))
 					.limit(1)
 				if (enp?.certificateStatus === "certified") {
-					return row
+					return this.requireServableScanStatus(row)
 				}
 			}
 		}
@@ -597,7 +659,7 @@ export class FilesService {
 				)
 				.limit(1)
 			if (dmHit) {
-				return row
+				return this.requireServableScanStatus(row)
 			}
 		}
 
@@ -637,11 +699,7 @@ export class FilesService {
 	}
 
 	async getSignedDownloadUrlById(fileId: string, expiresSeconds: number) {
-		const [row] = await db
-			.select()
-			.from(fileObjects)
-			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
-			.limit(1)
+		const row = await this.getActiveServableRecordById(fileId)
 		if (!row) {
 			throw new NotFoundException()
 		}
@@ -678,11 +736,7 @@ export class FilesService {
 	}
 
 	async openDownloadStreamById(fileId: string) {
-		const [row] = await db
-			.select()
-			.from(fileObjects)
-			.where(and(eq(fileObjects.id, fileId), isNull(fileObjects.deletedAt)))
-			.limit(1)
+		const row = await this.getActiveServableRecordById(fileId)
 		if (!row) {
 			throw new NotFoundException()
 		}
