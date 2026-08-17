@@ -1,5 +1,5 @@
 import { authClient } from "@/services/better-auth/auth-client"
-import { clearBetterAuthBrowserCookies } from "@/features/auth/lib/clear-better-auth-cookies"
+import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
 
 /**
  * Clears leftover auth cookies before starting a Google (or other social) OAuth flow.
@@ -17,7 +17,12 @@ export async function prepareFreshAuthSignIn(): Promise<void> {
 	} catch {
 		// Already logged out or API briefly unreachable — still clear what we can.
 	}
-	clearBetterAuthBrowserCookies()
+	clearBetterAuthBrowserState()
+	try {
+		authClient.$store.notify("$sessionSignal")
+	} catch {
+		// Older Better Auth clients may not expose the store; cookie/storage cleanup is enough.
+	}
 }
 
 export async function prepareFreshOAuthSignIn(): Promise<void> {
