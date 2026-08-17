@@ -25,7 +25,18 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
-import { uploadDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
+import {
+	dmFileUrlFromObjectId,
+	uploadDmAttachmentFile,
+} from "@/features/messages/lib/upload-dm-attachment"
+
+export type PendingMessageContext = {
+	label: string
+	title: string
+	fileObjectId: string | null
+	fileName: string | null
+	fileUrl: string | null
+}
 
 type MessagesContextValue = {
 	loadingConversations: boolean
@@ -41,6 +52,7 @@ type MessagesContextValue = {
 	draftHasBlock: boolean
 	draftMasked: boolean
 	draftMaskedText: string
+	pendingContext: PendingMessageContext | null
 	userId: string
 	isSending: boolean
 	isOpeningConversation: boolean
@@ -48,6 +60,7 @@ type MessagesContextValue = {
 	typingParticipantName: string | null
 	setSelectedId: React.Dispatch<React.SetStateAction<string>>
 	setDraft: React.Dispatch<React.SetStateAction<string>>
+	clearPendingContext: () => void
 	clearSelectedConversation: () => void
 	setTyping: (isTyping: boolean) => void
 	loadOlderMessages: () => void
@@ -63,6 +76,13 @@ const MessagesContext = React.createContext<MessagesContextValue | null>(null)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
+function buildContextMessage(context: PendingMessageContext): string {
+	const lines = [`Regarding ${context.label}: ${context.title}`]
+	if (context.fileName) lines.push(`Document: ${context.fileName}`)
+	if (context.fileUrl) lines.push(`Attachment: ${context.fileUrl}`)
+	return lines.join("\n")
+}
+
 export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const queryClient = useQueryClient()
 	const searchParams = useSearchParams()
@@ -76,6 +96,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 	const [selectedId, setSelectedId] = React.useState("")
 	const [draft, setDraft] = React.useState("")
+	const [pendingContext, setPendingContext] = React.useState<PendingMessageContext | null>(null)
 	const filterTermsQuery = useFilterTerms()
 	const draftFilter = React.useMemo(() => {
 		const terms = filterTermsQuery.data ?? []
@@ -93,6 +114,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const send = useSendMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 	const openConversation = useOpenDmConversationMutation()
+	const consumedContextKeyRef = React.useRef<string | null>(null)
 	const markReadRef = React.useRef(markRead)
 	React.useEffect(() => {
 		markReadRef.current = markRead
@@ -114,6 +136,27 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			}
 		}
 	}, [conversations, searchParams, selectedId])
+
+	React.useEffect(() => {
+		const requestedConversation = searchParams.get("conversation")
+		const label = searchParams.get("context_label")?.trim()
+		const title = searchParams.get("context_title")?.trim()
+		if (!requestedConversation || selectedId !== requestedConversation || !label || !title) return
+
+		const fileObjectId = searchParams.get("context_file_id")?.trim() || null
+		const fileName = searchParams.get("context_file_name")?.trim() || null
+		const key = `${requestedConversation}:${label}:${title}:${fileObjectId ?? ""}:${fileName ?? ""}`
+		if (consumedContextKeyRef.current === key) return
+
+		consumedContextKeyRef.current = key
+		setPendingContext({
+			label,
+			title,
+			fileObjectId,
+			fileName,
+			fileUrl: fileObjectId ? dmFileUrlFromObjectId(fileObjectId) : null,
+		})
+	}, [searchParams, selectedId])
 
 	React.useEffect(() => {
 		ensureQlegalSocketConnected()
@@ -208,6 +251,13 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 						})
 						fileUrl = uploaded.fileUrl
 					}
+					if (pendingContext) {
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: buildContextMessage(pendingContext),
+							type: "text",
+						})
+					}
 					await send.mutateAsync({
 						conversationId: selectedId,
 						content: text || (file ? file.name : ""),
@@ -215,6 +265,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 						fileUrl,
 					})
 					setDraft("")
+					setPendingContext(null)
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
@@ -232,7 +283,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[draft, draftFilter.blocked.length, selectedId, send]
+		[draft, draftFilter.blocked.length, pendingContext, selectedId, send]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {
@@ -242,6 +293,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 	const clearSelectedConversation = React.useCallback(() => {
 		setSelectedId("")
+	}, [])
+
+	const clearPendingContext = React.useCallback(() => {
+		setPendingContext(null)
 	}, [])
 
 	const startConversationWithPeer = React.useCallback(
@@ -294,6 +349,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			draftHasBlock: draftFilter.blocked.length > 0,
 			draftMasked: draftFilter.masked,
 			draftMaskedText: draftFilter.maskedText,
+			pendingContext,
 			userId,
 			isSending: send.isPending || isUploadingAttachment,
 			isOpeningConversation: openConversation.isPending,
@@ -301,6 +357,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			typingParticipantName,
 			setSelectedId,
 			setDraft,
+			clearPendingContext,
 			clearSelectedConversation,
 			setTyping,
 			loadOlderMessages,
@@ -318,12 +375,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			selectedConversation,
 			draft,
 			draftFilter,
+			pendingContext,
 			userId,
 			send.isPending,
 			isUploadingAttachment,
 			openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
+			clearPendingContext,
 			clearSelectedConversation,
 			setTyping,
 			loadOlderMessages,

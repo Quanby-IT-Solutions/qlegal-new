@@ -100,9 +100,11 @@ export function MessagesChatArea() {
 		draftHasBlock,
 		draftMasked,
 		draftMaskedText,
+		pendingContext,
 		setDraft,
 		sendMessage,
 		isSending,
+		clearPendingContext,
 		clearSelectedConversation,
 		isPeerTyping,
 		typingParticipantName,
@@ -347,6 +349,40 @@ export function MessagesChatArea() {
 						handleSubmit()
 					}}
 				>
+					{pendingContext ? (
+						<div className="border-border bg-muted/30 mb-2 rounded-xl border px-3 py-2">
+							<div className="flex items-start gap-2">
+								<span className="bg-background text-muted-foreground inline-flex size-8 shrink-0 items-center justify-center rounded-lg border">
+									<HugeiconsIcon icon={Attachment01Icon} className="size-4" />
+								</span>
+								<div className="min-w-0 flex-1">
+									<p className="text-muted-foreground text-[11px] font-semibold uppercase">
+										Regarding {pendingContext.label}
+									</p>
+									<p className="text-foreground truncate text-sm font-medium">
+										{pendingContext.title}
+									</p>
+									{pendingContext.fileName ? (
+										<p className="text-muted-foreground truncate text-xs">
+											{pendingContext.fileName}
+										</p>
+									) : pendingContext.fileUrl ? (
+										<p className="text-muted-foreground text-xs">Attachment linked</p>
+									) : null}
+								</div>
+								<Button
+									type="button"
+									size="icon"
+									variant="ghost"
+									className="size-7 shrink-0"
+									onClick={clearPendingContext}
+									aria-label="Remove message context"
+								>
+									<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+								</Button>
+							</div>
+						</div>
+					) : null}
 					{pendingFile ? (
 						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
 							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>

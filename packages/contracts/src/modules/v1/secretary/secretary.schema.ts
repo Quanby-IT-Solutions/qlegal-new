@@ -1,6 +1,15 @@
 import { z } from "zod"
 
-import { DocumentReviewRequestFileSchema } from "../document-review-requests/document-review-requests.schema.js"
+import {
+	AppointmentNotarizationTypeEnum,
+	AppointmentPurposeEnum,
+	AppointmentSessionModeEnum,
+} from "../appointments/appointments.schema.js"
+import {
+	DocumentReviewRequestFileSchema,
+	DocumentReviewRequestStatusEnum,
+} from "../document-review-requests/document-review-requests.schema.js"
+import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 import { AppointmentStatusEnum, QuicksignStatusEnum, ScStatusEnum } from "../shared/enums.js"
 
 export const SecretaryListInputSchema = z.object({
@@ -41,26 +50,44 @@ export const SecretaryAppointmentRowSchema = z.object({
 	clientUserId: z.string(),
 	clientName: z.string(),
 	status: AppointmentStatusEnum,
+	fileObjectId: z.string().nullable(),
+	fileName: z.string().nullable(),
 	scheduledAt: z.string(),
 	createdAt: z.string(),
 })
 
 export const SecretaryDocumentReviewRowSchema = z.object({
 	id: z.string(),
+	clientId: z.string(),
 	title: z.string(),
+	note: z.string().nullable(),
 	enpUserId: z.string().nullable(),
+	enpId: z.string().nullable(),
 	enpName: z.string().nullable(),
 	clientUserId: z.string(),
 	clientName: z.string(),
-	status: z.enum([
-		"open",
-		"pending",
-		"quote_sent",
-		"approved",
-		"rejected",
-		"declined",
-		"cancelled",
-	]),
+	clientEmail: z.string().email().optional(),
+	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
+	sessionMode: AppointmentSessionModeEnum,
+	signingMode: SigningModeEnum,
+	appointmentPurpose: AppointmentPurposeEnum.default("notarization"),
+	status: DocumentReviewRequestStatusEnum,
+	proposedSlots: z.array(z.string()),
+	rejectionReason: z.string().nullable(),
+	declineReason: z.string().nullable(),
+	quoteSentAt: z.string().nullable(),
+	quoteNotes: z.string().nullable(),
+	quoteProposedSlots: z.array(z.string()).default([]),
+	quoteScheduledAt: z.string().nullable(),
+	quoteDurationMinutes: z.number().int().positive().nullable(),
+	quoteTotalPhp: z.number().int().nonnegative().nullable(),
+	quoteAppointmentId: z.string().nullable().optional(),
+	approvedAppointmentId: z.string().nullable(),
+	approvedPath: z.enum(["meeting", "quicksign"]).nullable(),
+	activeQuicksignProjectId: z.string().nullable(),
+	quicksignQueue: z.null(),
+	notarizationComplete: z.boolean().default(false),
+	respondedAt: z.string().nullable(),
 	files: z.array(DocumentReviewRequestFileSchema),
 	createdAt: z.string(),
 	updatedAt: z.string(),
@@ -71,9 +98,13 @@ export const SecretaryQuicksignRowSchema = z.object({
 	title: z.string(),
 	enpUserId: z.string(),
 	enpName: z.string(),
+	clientUserId: z.string().nullable(),
+	clientName: z.string().nullable(),
 	status: QuicksignStatusEnum,
 	signingMode: z.enum(["live", "pre_signed"]),
 	appointmentId: z.string().nullable(),
+	documentFileObjectId: z.string(),
+	documentName: z.string().nullable(),
 	completedAt: z.string().nullable(),
 	createdAt: z.string(),
 })

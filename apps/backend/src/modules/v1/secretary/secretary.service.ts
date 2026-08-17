@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lte } from "drizzle-or
 
 import type { SecretaryDocumentReviewRow, SecretaryListInput } from "@repo/contracts"
 import {
+	appointmentDocuments,
 	appointments,
 	clientProfiles,
 	documentReviewRequestFiles,
@@ -73,6 +74,18 @@ export class SecretaryService {
 		)
 	}
 
+	private async userEmails(userIds: string[]) {
+		if (userIds.length === 0) return new Map<string, string>()
+		const rows = await db
+			.select({
+				id: users.id,
+				email: users.email,
+			})
+			.from(users)
+			.where(inArray(users.id, [...new Set(userIds)]))
+		return new Map(rows.map(row => [row.id, row.email]))
+	}
+
 	private listWhere(
 		enpIds: string[],
 		// Drizzle column builder metadata differs between timestamp columns with defaults
@@ -138,7 +151,7 @@ export class SecretaryService {
 			this.countWhere(
 				and(
 					inArray(documentReviewRequests.enpUserId, enpIds),
-					inArray(documentReviewRequests.status, ["open", "pending", "quote_sent"])
+					inArray(documentReviewRequests.status, ["open", "pending"])
 				),
 				documentReviewRequests as never
 			),
@@ -194,7 +207,7 @@ export class SecretaryService {
 			.limit(input.limit)
 			.offset(input.offset)
 		const clientNames = await this.userNames(rows.map(row => row.clientUserId))
-		const filesByRequest = await this.documentReviewFiles(rows.map(row => row.id))
+		const filesByAppointment = await this.appointmentFiles(rows.map(row => row.id))
 		return rows.map(row => ({
 			id: row.id,
 			title: row.title,
@@ -203,6 +216,8 @@ export class SecretaryService {
 			clientUserId: row.clientUserId,
 			clientName: clientNames.get(row.clientUserId) ?? "Client",
 			status: row.status,
+			fileObjectId: filesByAppointment.get(row.id)?.fileObjectId ?? null,
+			fileName: filesByAppointment.get(row.id)?.fileName ?? null,
 			scheduledAt: row.scheduledAt.toISOString(),
 			createdAt: row.createdAt.toISOString(),
 		}))
@@ -224,7 +239,7 @@ export class SecretaryService {
 								documentReviewRequests.status,
 								input.status as typeof documentReviewRequests.$inferSelect.status
 							)
-						: undefined,
+						: inArray(documentReviewRequests.status, ["open", "pending"]),
 					parseDate(input.from)
 						? gte(documentReviewRequests.createdAt, parseDate(input.from)!)
 						: undefined,
@@ -237,19 +252,80 @@ export class SecretaryService {
 			.limit(input.limit)
 			.offset(input.offset)
 		const clientNames = await this.userNames(rows.map(row => row.clientUserId))
+		const clientEmails = await this.userEmails(rows.map(row => row.clientUserId))
 		const filesByRequest = await this.documentReviewFiles(rows.map(row => row.id))
 		return rows.map(row => ({
 			id: row.id,
+			clientId: row.clientUserId,
 			title: row.title,
+			note: row.note,
 			enpUserId: row.enpUserId,
+			enpId: row.enpUserId,
 			enpName: row.enpUserId ? (enpNameById.get(row.enpUserId) ?? "ENP") : null,
 			clientUserId: row.clientUserId,
 			clientName: clientNames.get(row.clientUserId) ?? "Client",
+			clientEmail: clientEmails.get(row.clientUserId),
+			notarizationType: row.notarizationType,
+			sessionMode: row.sessionMode,
+			signingMode: row.signingMode,
+			appointmentPurpose: row.appointmentPurpose ?? "notarization",
 			status: row.status,
+			proposedSlots: Array.isArray(row.proposedSlots) ? row.proposedSlots : [],
+			rejectionReason: row.rejectionReason,
+			declineReason: row.declineReason,
+			quoteSentAt: row.quoteSentAt?.toISOString() ?? null,
+			quoteNotes: row.quoteNotes,
+			quoteProposedSlots: Array.isArray(row.quoteProposedSlots) ? row.quoteProposedSlots : [],
+			quoteScheduledAt: row.quoteScheduledAt?.toISOString() ?? null,
+			quoteDurationMinutes: row.quoteDurationMinutes,
+			quoteTotalPhp:
+				(filesByRequest.get(row.id) ?? []).reduce((sum, file) => sum + (file.feePhp ?? 0), 0) ||
+				null,
+			quoteAppointmentId: row.quoteAppointmentId,
+			approvedAppointmentId: row.approvedAppointmentId,
+			approvedPath: row.approvedPath ?? null,
+			activeQuicksignProjectId: row.activeQuicksignProjectId ?? null,
+			quicksignQueue: null,
+			notarizationComplete: false,
+			respondedAt: row.respondedAt?.toISOString() ?? null,
 			files: filesByRequest.get(row.id) ?? [],
 			createdAt: row.createdAt.toISOString(),
 			updatedAt: row.updatedAt.toISOString(),
 		}))
+	}
+
+	private async appointmentFiles(appointmentIds: string[]) {
+		if (appointmentIds.length === 0) {
+			return new Map<string, { fileObjectId: string; fileName: string | null }>()
+		}
+
+		const rows = await db
+			.select({
+				appointmentId: appointmentDocuments.appointmentId,
+				fileObjectId: appointmentDocuments.fileObjectId,
+				displayName: appointmentDocuments.displayName,
+				mime: fileObjects.mime,
+				createdAt: appointmentDocuments.createdAt,
+			})
+			.from(appointmentDocuments)
+			.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
+			.where(
+				and(
+					inArray(appointmentDocuments.appointmentId, appointmentIds),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.orderBy(asc(appointmentDocuments.createdAt))
+
+		const byAppointment = new Map<string, { fileObjectId: string; fileName: string | null }>()
+		for (const row of rows) {
+			if (byAppointment.has(row.appointmentId)) continue
+			byAppointment.set(row.appointmentId, {
+				fileObjectId: row.fileObjectId,
+				fileName: row.displayName ?? null,
+			})
+		}
+		return byAppointment
 	}
 
 	private async documentReviewFiles(reviewRequestIds: string[]) {
@@ -306,8 +382,20 @@ export class SecretaryService {
 		if (enpIds.length === 0) return []
 		const enpNameById = new Map(enps.map(enp => [enp.id, enp.name]))
 		const rows = await db
-			.select()
+			.select({
+				id: quicksignProjects.id,
+				title: quicksignProjects.title,
+				enpUserId: quicksignProjects.enpUserId,
+				status: quicksignProjects.status,
+				signingMode: quicksignProjects.signingMode,
+				appointmentId: quicksignProjects.appointmentId,
+				documentFileObjectId: quicksignProjects.documentFileObjectId,
+				completedAt: quicksignProjects.completedAt,
+				createdAt: quicksignProjects.createdAt,
+				clientUserId: appointments.clientUserId,
+			})
 			.from(quicksignProjects)
+			.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
 			.where(
 				and(
 					inArray(quicksignProjects.enpUserId, enpIds),
@@ -326,14 +414,21 @@ export class SecretaryService {
 			.orderBy(desc(quicksignProjects.createdAt))
 			.limit(input.limit)
 			.offset(input.offset)
+		const clientNames = await this.userNames(
+			rows.map(row => row.clientUserId).filter((id): id is string => Boolean(id))
+		)
 		return rows.map(row => ({
 			id: row.id,
 			title: row.title,
 			enpUserId: row.enpUserId,
 			enpName: enpNameById.get(row.enpUserId) ?? "ENP",
+			clientUserId: row.clientUserId ?? null,
+			clientName: row.clientUserId ? (clientNames.get(row.clientUserId) ?? "Client") : null,
 			status: row.status,
 			signingMode: row.signingMode,
 			appointmentId: row.appointmentId ?? null,
+			documentFileObjectId: row.documentFileObjectId,
+			documentName: row.title,
 			completedAt: row.completedAt?.toISOString() ?? null,
 			createdAt: row.createdAt.toISOString(),
 		}))

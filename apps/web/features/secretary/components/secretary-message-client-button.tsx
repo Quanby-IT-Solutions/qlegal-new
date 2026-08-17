@@ -8,7 +8,20 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { useOpenDmConversationMutation } from "@/features/messages/api/messages.hooks"
 
-export function SecretaryMessageClientButton({ clientUserId }: { clientUserId: string | null }) {
+type MessageSource = {
+	label: string
+	title: string
+	fileObjectId?: string | null
+	fileName?: string | null
+}
+
+export function SecretaryMessageClientButton({
+	clientUserId,
+	source,
+}: {
+	clientUserId: string | null
+	source?: MessageSource
+}) {
 	const router = useRouter()
 	const openConversation = useOpenDmConversationMutation()
 
@@ -23,7 +36,18 @@ export function SecretaryMessageClientButton({ clientUserId }: { clientUserId: s
 			onClick={async () => {
 				try {
 					const conversation = await openConversation.mutateAsync(clientUserId)
-					router.push(`/secretary/messages?conversation=${conversation.id}`)
+					const params = new URLSearchParams({ conversation: conversation.id })
+					if (source) {
+						params.set("context_label", source.label)
+						params.set("context_title", source.title)
+						if (source.fileObjectId?.trim()) {
+							params.set("context_file_id", source.fileObjectId.trim())
+						}
+						if (source.fileName?.trim()) {
+							params.set("context_file_name", source.fileName.trim())
+						}
+					}
+					router.push(`/secretary/messages?${params.toString()}`)
 				} catch (error) {
 					toast.error(error instanceof Error ? error.message : "Could not open conversation")
 				}

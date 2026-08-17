@@ -27,7 +27,7 @@ import type {
 
 import { PageHeader } from "@/core/components/page-header"
 import { Badge } from "@/core/components/ui/badge"
-import { buttonVariants } from "@/core/components/ui/button"
+import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	ChartContainer,
@@ -60,6 +60,7 @@ import {
 } from "@/core/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
+import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
 import {
 	downloadReviewFile,
 	openReviewFile,
@@ -150,15 +151,7 @@ const APPOINTMENT_STATUS_OPTIONS = [
 	"cancelled",
 ] as const
 
-const DOCUMENT_REVIEW_STATUS_OPTIONS = [
-	"open",
-	"pending",
-	"quote_sent",
-	"approved",
-	"rejected",
-	"declined",
-	"cancelled",
-] as const
+const DOCUMENT_REVIEW_STATUS_OPTIONS = ["open", "pending"] as const
 
 const IEN_STATUS_OPTIONS = [
 	"draft",
@@ -810,7 +803,15 @@ function AppointmentsTable({
 									</TableCell>
 									<TableCell>{formatDate(row.scheduledAt)}</TableCell>
 									<TableCell className="text-right">
-										<SecretaryMessageClientButton clientUserId={row.clientUserId} />
+										<SecretaryMessageClientButton
+											clientUserId={row.clientUserId}
+											source={{
+												label: "appointment",
+												title: row.title,
+												fileObjectId: row.fileObjectId,
+												fileName: row.fileName,
+											}}
+										/>
 									</TableCell>
 								</TableRow>
 							))}
@@ -842,6 +843,7 @@ function DocumentReviewsTable({
 		id: string
 		action: "view" | "download"
 	} | null>(null)
+	const [quoteTarget, setQuoteTarget] = React.useState<SecretaryDocumentReviewRow | null>(null)
 	const filteredRows = React.useMemo(
 		() => (statusFilter === ALL_STATUSES ? rows : rows.filter(row => row.status === statusFilter)),
 		[rows, statusFilter]
@@ -903,28 +905,51 @@ function DocumentReviewsTable({
 							<EmptyRow columns={7} label="No review requests match this status." />
 						) : null}
 						{!loading &&
-							pagination.pagedRows.map(row => (
-								<TableRow key={row.id}>
-									<TableCell className="font-medium">{row.title}</TableCell>
-									<TableCell>{row.enpName ?? "-"}</TableCell>
-									<TableCell>{row.clientName}</TableCell>
-									<TableCell>
-										<StatusBadge value={row.status} />
-									</TableCell>
-									<TableCell>
-										<SecretaryReviewFiles
-											files={row.files}
-											fileBusy={fileBusy}
-											onView={fileObjectId => void viewFile(fileObjectId)}
-											onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
-										/>
-									</TableCell>
-									<TableCell>{formatDate(row.createdAt)}</TableCell>
-									<TableCell className="text-right">
-										<SecretaryMessageClientButton clientUserId={row.clientUserId} />
-									</TableCell>
-								</TableRow>
-							))}
+							pagination.pagedRows.map(row => {
+								const primaryFile = row.files[0]
+								return (
+									<TableRow key={row.id}>
+										<TableCell className="font-medium">{row.title}</TableCell>
+										<TableCell>{row.enpName ?? "-"}</TableCell>
+										<TableCell>{row.clientName}</TableCell>
+										<TableCell>
+											<StatusBadge value={row.status} />
+										</TableCell>
+										<TableCell>
+											<SecretaryReviewFiles
+												files={row.files}
+												fileBusy={fileBusy}
+												onView={fileObjectId => void viewFile(fileObjectId)}
+												onDownload={(fileObjectId, name) => void downloadFile(fileObjectId, name)}
+											/>
+										</TableCell>
+										<TableCell>{formatDate(row.createdAt)}</TableCell>
+										<TableCell className="text-right">
+											<div className="flex justify-end gap-2">
+												{row.status === "pending" && row.enpId ? (
+													<Button
+														type="button"
+														size="sm"
+														variant="outline"
+														onClick={() => setQuoteTarget(row)}
+													>
+														Send quote
+													</Button>
+												) : null}
+												<SecretaryMessageClientButton
+													clientUserId={row.clientUserId}
+													source={{
+														label: "document review",
+														title: row.title,
+														fileObjectId: primaryFile?.fileObjectId ?? null,
+														fileName: primaryFile?.displayName ?? null,
+													}}
+												/>
+											</div>
+										</TableCell>
+									</TableRow>
+								)
+							})}
 					</TableBody>
 				</Table>
 				{!loading ? (
@@ -937,6 +962,14 @@ function DocumentReviewsTable({
 					/>
 				) : null}
 			</CardContent>
+			<SendReviewQuoteDialog
+				request={quoteTarget}
+				open={quoteTarget !== null}
+				onOpenChange={open => {
+					if (!open) setQuoteTarget(null)
+				}}
+				onSent={() => setQuoteTarget(null)}
+			/>
 		</Card>
 	)
 }
@@ -1035,16 +1068,18 @@ function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; load
 							<TableHead>ENP</TableHead>
 							<TableHead>Status</TableHead>
 							<TableHead>Mode</TableHead>
+							<TableHead>Client</TableHead>
 							<TableHead>Completed</TableHead>
+							<TableHead className="text-right">Action</TableHead>
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{loading ? <LoadingRows columns={5} /> : null}
+						{loading ? <LoadingRows columns={7} /> : null}
 						{!loading && rows.length === 0 ? (
-							<EmptyRow columns={5} label="No IEN projects." />
+							<EmptyRow columns={7} label="No IEN projects." />
 						) : null}
 						{!loading && rows.length > 0 && filteredRows.length === 0 ? (
-							<EmptyRow columns={5} label="No IEN projects match this status." />
+							<EmptyRow columns={7} label="No IEN projects match this status." />
 						) : null}
 						{!loading &&
 							pagination.pagedRows.map(row => (
@@ -1057,7 +1092,19 @@ function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignRow[]; load
 									<TableCell className="capitalize">
 										{row.signingMode.replaceAll("_", " ")}
 									</TableCell>
+									<TableCell>{row.clientName ?? "-"}</TableCell>
 									<TableCell>{formatDate(row.completedAt)}</TableCell>
+									<TableCell className="text-right">
+										<SecretaryMessageClientButton
+											clientUserId={row.clientUserId}
+											source={{
+												label: "IEN progress",
+												title: row.title,
+												fileObjectId: row.documentFileObjectId,
+												fileName: row.documentName,
+											}}
+										/>
+									</TableCell>
 								</TableRow>
 							))}
 					</TableBody>
