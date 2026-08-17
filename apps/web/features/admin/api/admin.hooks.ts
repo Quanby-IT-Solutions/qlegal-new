@@ -405,12 +405,18 @@ export function useAddDoconchainMemberMutation() {
 							email: string
 							message: string | null
 							action: "moved" | "joined" | "invited"
+							qlegalMembership: "updated" | "already_in_sub_org" | "not_qlegal_enp"
+							qlegalUserId: string | null
+							previousSubOrgId: string | null
 						}>
 					}
 				}
 			).admin.addDoconchainMember(input),
 		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listFirmEnps.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getFirmDashboard.key() })
+			await queryClient.invalidateQueries({ queryKey: api.appointment.searchDirectory.key() })
 			await queryClient.invalidateQueries({
 				queryKey: api.admin.listDoconchainSubOrgMembers.key({
 					input: { subOrgId: variables.subOrgId },
@@ -436,6 +442,7 @@ export function useMoveDoconchainMemberToParentMutation() {
 		mutationFn: async (input: {
 			subOrgId: string
 			memberId: string
+			email?: string
 			role?: "Member" | "Admin" | "Owner"
 		}) =>
 			(
@@ -444,12 +451,16 @@ export function useMoveDoconchainMemberToParentMutation() {
 						moveDoconchainMemberToParent: (input: {
 							subOrgId: string
 							memberId: string
+							email?: string
 							role?: "Member" | "Admin" | "Owner"
 						}) => Promise<{
 							ok: true
 							subOrgId: string
 							memberId: string
+							email: string | null
 							parentOrganizationId: string
+							qlegalMembership?: "restored_previous_sub_org" | "not_in_firm" | "not_qlegal_enp"
+							restoredSubOrgId?: string | null
 							message: string | null
 						}>
 					}
@@ -457,6 +468,9 @@ export function useMoveDoconchainMemberToParentMutation() {
 			).admin.moveDoconchainMemberToParent(input),
 		onSuccess: async (_data, variables) => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.listFirmEnps.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getFirmDashboard.key() })
+			await queryClient.invalidateQueries({ queryKey: api.appointment.searchDirectory.key() })
 			await queryClient.invalidateQueries({
 				queryKey: api.admin.listDoconchainSubOrgMembers.key({
 					input: { subOrgId: variables.subOrgId },

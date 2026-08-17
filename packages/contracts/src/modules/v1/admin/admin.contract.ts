@@ -449,7 +449,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/doconchain/add-member",
-			summary: "Invite a member to a linked DocOnChain sub-organization",
+			summary: "Add an ENP to a linked firm and sync DocOnChain membership",
 			tags: ["Admin", "DocOnChain"],
 		})
 		.input(AdminAddDoconchainMemberSchema)

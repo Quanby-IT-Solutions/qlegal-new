@@ -66,6 +66,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import {
 	useAddDoconchainMemberMutation,
+	useAdminFirmDashboardQuery,
 	useAdminSubOrgsQuery,
 	useAdminUsersQuery,
 	useCreateAdminSubOrgMutation,
@@ -211,6 +212,7 @@ export function AdminSubOrgsContent() {
 	/** Personal workspaces belong under Users & Roles — this page is firm tenancy only. */
 	const orgs = allOrgs.filter(o => o.kind === "firm")
 	const usersQ = useAdminUsersQuery()
+	const firmDashboard = useAdminFirmDashboardQuery()
 	const createOrg = useCreateAdminSubOrgMutation()
 	const updateOrg = useUpdateAdminSubOrgMutation()
 	const transferCredits = useTransferDoconchainCreditsMutation()
@@ -250,6 +252,7 @@ export function AdminSubOrgsContent() {
 	const [transferAmount, setTransferAmount] = React.useState("20")
 
 	const [memberEmail, setMemberEmail] = React.useState("")
+	const [memberEmailFocused, setMemberEmailFocused] = React.useState(false)
 	const [memberFirstName, setMemberFirstName] = React.useState("")
 	const [memberLastName, setMemberLastName] = React.useState("")
 	const [memberRole, setMemberRole] = React.useState<"Member" | "Admin">("Member")
@@ -263,6 +266,26 @@ export function AdminSubOrgsContent() {
 	const adminOwners = users.filter(
 		u => u.role === "admin" || u.role === "super_admin" || u.role === "sub_org_admin"
 	)
+	const enpUsers = React.useMemo(() => {
+		return users
+			.filter(user => user.isActive && user.role === "enp")
+			.sort((a, b) => a.email.localeCompare(b.email))
+	}, [users])
+	const normalizedMemberEmail = memberEmail.trim().toLowerCase()
+	const matchedMemberUser =
+		normalizedMemberEmail.length > 0
+			? (enpUsers.find(user => user.email.trim().toLowerCase() === normalizedMemberEmail) ?? null)
+			: null
+	const memberEmailSuggestions = React.useMemo(() => {
+		if (normalizedMemberEmail.length < 2 || matchedMemberUser) return []
+		return enpUsers
+			.filter(user => {
+				const haystack = `${user.name} ${user.email}`.toLowerCase()
+				return haystack.includes(normalizedMemberEmail)
+			})
+			.slice(0, 5)
+	}, [enpUsers, matchedMemberUser, normalizedMemberEmail])
+	const showMemberEmailSuggestions = memberEmailFocused && memberEmailSuggestions.length > 0
 
 	React.useEffect(() => {
 		if (!ownerUserId && adminOwners[0]?.id) setOwnerUserId(adminOwners[0].id)
@@ -281,6 +304,43 @@ export function AdminSubOrgsContent() {
 	function clearPhotoSelection() {
 		setPhotoFile(null)
 		if (photoInputRef.current) photoInputRef.current.value = ""
+	}
+
+	function splitDisplayName(value: string): { firstName: string; lastName: string } {
+		const parts = value.trim().split(/\s+/).filter(Boolean)
+		if (parts.length === 0) return { firstName: "", lastName: "" }
+		if (parts.length === 1) return { firstName: parts[0]!, lastName: parts[0]! }
+		return { firstName: parts[0]!, lastName: parts.slice(1).join(" ") }
+	}
+
+	function clearMemberForm() {
+		setMemberEmail("")
+		setMemberEmailFocused(false)
+		setMemberFirstName("")
+		setMemberLastName("")
+		setMemberRole("Member")
+	}
+
+	function applyMemberEmailValue(value: string) {
+		const user = enpUsers.find(row => row.email.trim().toLowerCase() === value.trim().toLowerCase())
+		setMemberEmail(value)
+		if (user) {
+			const names = splitDisplayName(user.name)
+			setMemberFirstName(names.firstName)
+			setMemberLastName(names.lastName)
+		} else if (matchedMemberUser) {
+			setMemberFirstName("")
+			setMemberLastName("")
+		}
+	}
+
+	function onMemberEmailChange(value: string) {
+		applyMemberEmailValue(value)
+	}
+
+	function onSelectMemberEmailSuggestion(user: (typeof enpUsers)[number]) {
+		applyMemberEmailValue(user.email)
+		setMemberEmailFocused(false)
 	}
 
 	async function readPhotoForUpload(
@@ -381,21 +441,24 @@ export function AdminSubOrgsContent() {
 				lastName: memberLastName.trim(),
 				role: memberRole,
 			})
+			const qlegalNote =
+				result.qlegalMembership === "updated"
+					? "QLegal ENP profile moved into this firm."
+					: result.qlegalMembership === "already_in_sub_org"
+						? "QLegal ENP profile was already in this firm."
+						: "No QLegal ENP profile found yet."
 			toast.success(
 				result.message ??
 					(result.action === "moved"
-						? `Moved ${result.email} into this sub-org`
+						? `Moved ${result.email} into this DocOnChain sub-org. ${qlegalNote}`
 						: result.action === "joined"
-							? `Added ${result.email} to this sub-org`
-							: `Invitation sent to ${result.email}`)
+							? `Added ${result.email} to this DocOnChain sub-org. ${qlegalNote}`
+							: `Invitation sent to ${result.email}. ${qlegalNote}`)
 			)
 			setMemberOpen(false)
-			setMemberEmail("")
-			setMemberFirstName("")
-			setMemberLastName("")
-			setMemberRole("Member")
+			clearMemberForm()
 		} catch (e) {
-			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not add member")
+			toast.error(getOrpcMutationErrorMessage(e) ?? "Could not add ENP")
 		}
 	}
 
@@ -462,6 +525,7 @@ export function AdminSubOrgsContent() {
 			const result = await moveToParent.mutateAsync({
 				subOrgId: membersListTarget.id,
 				memberId: member.id.trim(),
+				email: member.email.trim() || undefined,
 				role,
 			})
 			toast.success(
@@ -482,9 +546,8 @@ export function AdminSubOrgsContent() {
 					<div>
 						<CardTitle>Sub-Organizations</CardTitle>
 						<CardDescription>
-							Law firm tenancy only (e.g. Gorriceta). Add ENPs here as DocOnChain members so
-							finished appointments debit this firm’s platform credits. Do not delete/recreate the
-							billing firm casually. Personal workspaces stay under Users &amp; Roles.
+							Law firm tenancy and DocOnChain setup. Add day-to-day firm ENPs from Firm ENPs; use
+							this page for firm creation, credentials, credit transfer, and member sync repair.
 						</CardDescription>
 					</div>
 					<Button type="button" onClick={() => setCreateOpen(true)}>
@@ -536,6 +599,7 @@ export function AdminSubOrgsContent() {
 								orgs.map(org => {
 									const dcUuid = org.doconchainSubOrgUuid?.trim()
 									const dcBalance = dcUuid ? dcCreditsByUuid.get(dcUuid) : undefined
+									const isBillingFirm = firmDashboard.data?.subOrgId === org.id
 									return (
 										<TableRow key={org.id}>
 											<TableCell className="font-medium">{org.name}</TableCell>
@@ -583,9 +647,12 @@ export function AdminSubOrgsContent() {
 												{formatCreatedAt(org.createdAt)}
 											</TableCell>
 											<TableCell>
-												<Badge variant={org.isActive ? "default" : "secondary"}>
-													{org.isActive ? "active" : "deleted"}
-												</Badge>
+												<div className="flex flex-wrap gap-1">
+													<Badge variant={org.isActive ? "default" : "secondary"}>
+														{org.isActive ? "active" : "deleted"}
+													</Badge>
+													{isBillingFirm ? <Badge variant="secondary">billing firm</Badge> : null}
+												</div>
 											</TableCell>
 											<TableCell className="text-right">
 												<div className="flex items-center justify-end gap-0.5">
@@ -621,7 +688,7 @@ export function AdminSubOrgsContent() {
 																			type="button"
 																			variant="ghost"
 																			size="icon-sm"
-																			aria-label={`Add member to ${org.name}`}
+																			aria-label={`Add ENP to ${org.name}`}
 																			onClick={() => {
 																				setMemberTarget(org)
 																				setMemberOpen(true)
@@ -635,7 +702,7 @@ export function AdminSubOrgsContent() {
 																		strokeWidth={2}
 																	/>
 																</TooltipTrigger>
-																<TooltipContent>Add member</TooltipContent>
+																<TooltipContent>Add ENP</TooltipContent>
 															</Tooltip>
 															<Tooltip>
 																<TooltipTrigger
@@ -700,6 +767,7 @@ export function AdminSubOrgsContent() {
 																	size="icon-sm"
 																	className="text-muted-foreground hover:text-destructive"
 																	aria-label={`Delete ${org.name}`}
+																	disabled={isBillingFirm}
 																	onClick={() => setDeleteTarget(org)}
 																/>
 															}
@@ -710,7 +778,9 @@ export function AdminSubOrgsContent() {
 																strokeWidth={2}
 															/>
 														</TooltipTrigger>
-														<TooltipContent>Delete</TooltipContent>
+														<TooltipContent>
+															{isBillingFirm ? "Billing firm cannot be deleted here" : "Delete"}
+														</TooltipContent>
 													</Tooltip>
 												</div>
 											</TableCell>
@@ -959,29 +1029,64 @@ export function AdminSubOrgsContent() {
 				open={memberOpen}
 				onOpenChange={open => {
 					setMemberOpen(open)
-					if (!open) setMemberTarget(null)
+					if (!open) {
+						setMemberTarget(null)
+						clearMemberForm()
+					}
 				}}
 			>
 				<DialogContent className="sm:max-w-md">
 					<DialogHeader>
-						<DialogTitle>Add DocOnChain member</DialogTitle>
+						<DialogTitle>Add ENP to firm</DialogTitle>
 						<DialogDescription>
-							Add someone to <strong>{memberTarget?.name}</strong>. Existing Quanby users are
-							usually already on the parent org from login — we move them into this sub-org
-							automatically. New DocOnChain emails may receive an invite.
+							Add an ENP to <strong>{memberTarget?.name}</strong>. This syncs DocOnChain membership
+							and, when the email belongs to an existing QLegal ENP, moves their local ENP profile
+							into this firm so they appear in firm-only notary pickers.
 						</DialogDescription>
 					</DialogHeader>
 					<div className="space-y-3 py-1">
-						<div className="space-y-2">
+						<div className="bg-muted/40 text-muted-foreground rounded-lg border p-3 text-xs leading-relaxed">
+							Existing QLegal ENPs become ready for firm routing immediately after this succeeds.
+							New emails can be invited to DocOnChain, but they will not appear in QLegal firm
+							pickers until they create or complete an ENP profile with this email.
+						</div>
+						<div className="relative space-y-2">
 							<Label htmlFor="dc-member-email">Email</Label>
 							<Input
 								id="dc-member-email"
 								type="email"
 								value={memberEmail}
-								onChange={e => setMemberEmail(e.target.value)}
+								onChange={e => onMemberEmailChange(e.target.value)}
+								onFocus={() => setMemberEmailFocused(true)}
+								onBlur={() => setMemberEmailFocused(false)}
 								placeholder="colleague@firm.com"
 								autoComplete="email"
 							/>
+							{showMemberEmailSuggestions ? (
+								<div className="bg-popover text-popover-foreground absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-md border shadow-md">
+									{memberEmailSuggestions.map(user => (
+										<button
+											key={user.id}
+											type="button"
+											className="hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground flex w-full flex-col items-start px-3 py-2 text-left text-sm outline-none"
+											onMouseDown={event => event.preventDefault()}
+											onClick={() => onSelectMemberEmailSuggestion(user)}
+										>
+											<span className="font-medium">{user.email}</span>
+											<span className="text-muted-foreground text-xs">{user.name}</span>
+										</button>
+									))}
+								</div>
+							) : null}
+							{matchedMemberUser ? (
+								<p className="text-muted-foreground text-xs">
+									Matched existing ENP account: {matchedMemberUser.name}
+								</p>
+							) : normalizedMemberEmail ? (
+								<p className="text-muted-foreground text-xs">
+									No existing ENP account found for this email. This will send a new invite.
+								</p>
+							) : null}
 						</div>
 						<div className="grid gap-3 sm:grid-cols-2">
 							<div className="space-y-2">
@@ -992,6 +1097,7 @@ export function AdminSubOrgsContent() {
 									onChange={e => setMemberFirstName(e.target.value)}
 									placeholder="Juan"
 									autoComplete="given-name"
+									readOnly={Boolean(matchedMemberUser)}
 								/>
 							</div>
 							<div className="space-y-2">
@@ -1002,6 +1108,7 @@ export function AdminSubOrgsContent() {
 									onChange={e => setMemberLastName(e.target.value)}
 									placeholder="Dela Cruz"
 									autoComplete="family-name"
+									readOnly={Boolean(matchedMemberUser)}
 								/>
 							</div>
 						</div>
@@ -1028,7 +1135,7 @@ export function AdminSubOrgsContent() {
 							Cancel
 						</Button>
 						<Button type="button" onClick={() => void onAddMember()} disabled={addMember.isPending}>
-							{addMember.isPending ? "Adding…" : "Add member"}
+							{addMember.isPending ? "Adding…" : "Add ENP"}
 						</Button>
 					</DialogFooter>
 				</DialogContent>
@@ -1137,7 +1244,7 @@ export function AdminSubOrgsContent() {
 								setMemberOpen(true)
 							}}
 						>
-							Add member
+							Add ENP
 						</Button>
 					</DialogFooter>
 				</DialogContent>
@@ -1217,18 +1324,23 @@ export function AdminSubOrgsContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This removes the local sub-organization
-							{deleteTarget?.doconchainSubOrgUuid
-								? " and deletes the linked DocOnChain sub-org (only if it has no members)."
-								: "."}{" "}
-							This cannot be undone.
+							{deleteTarget && firmDashboard.data?.subOrgId === deleteTarget.id
+								? "This firm is used for platform-credit billing and cannot be deleted here."
+								: `This removes the local sub-organization${
+										deleteTarget?.doconchainSubOrgUuid
+											? " and deletes the linked DocOnChain sub-org (only if it has no members)."
+											: "."
+									} This cannot be undone.`}
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={softDeleteOrg.isPending}>Cancel</AlertDialogCancel>
 						<AlertDialogAction
 							variant="destructive"
-							disabled={softDeleteOrg.isPending}
+							disabled={
+								softDeleteOrg.isPending ||
+								(deleteTarget !== null && firmDashboard.data?.subOrgId === deleteTarget.id)
+							}
 							onClick={e => {
 								e.preventDefault()
 								void onDelete()

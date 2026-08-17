@@ -16,7 +16,7 @@ export default async function AdminFirmEnpsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Firm ENPs"
-				description="ENPs linked to your firm via DocOnChain membership."
+				description="Add ENPs to the firm and monitor QLegal routing, DocOnChain membership, and platform-credit billing."
 			/>
 			<AdminFirmEnpsContent />
 		</div>

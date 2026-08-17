@@ -422,6 +422,7 @@ export class AdminService {
 						"admin_doconchain_member_moved",
 						"admin_doconchain_member_joined",
 						"admin_doconchain_member_invited",
+						"admin_doconchain_member_moved_to_parent",
 					])
 				)
 			)
@@ -429,7 +430,7 @@ export class AdminService {
 
 		const latestByEmail = new Map<
 			string,
-			{ membershipEvent: "invited" | "joined" | "moved"; membershipAt: Date }
+			{ membershipEvent: "invited" | "joined" | "moved" | "removed"; membershipAt: Date }
 		>()
 		for (const row of audits) {
 			const email = row.email?.trim().toLowerCase()
@@ -439,7 +440,9 @@ export class AdminService {
 					? "moved"
 					: row.eventType === "admin_doconchain_member_joined"
 						? "joined"
-						: "invited"
+						: row.eventType === "admin_doconchain_member_invited"
+							? "invited"
+							: "removed"
 			latestByEmail.set(email, { membershipEvent, membershipAt: row.occurredAt })
 		}
 
@@ -458,18 +461,27 @@ export class AdminService {
 			.orderBy(users.name)
 
 		const emailSet = new Set(emails)
-		return rows
-			.filter(row => emailSet.has(row.email.trim().toLowerCase()))
-			.map(row => {
-				const meta = latestByEmail.get(row.email.trim().toLowerCase())!
-				return {
-					userId: row.userId,
-					name: row.name,
-					email: row.email,
-					membershipEvent: meta.membershipEvent,
-					membershipAt: meta.membershipAt,
-				}
+		const members: Array<{
+			userId: string
+			name: string
+			email: string
+			membershipEvent: "invited" | "joined" | "moved"
+			membershipAt: Date
+		}> = []
+		for (const row of rows) {
+			const email = row.email.trim().toLowerCase()
+			if (!emailSet.has(email)) continue
+			const meta = latestByEmail.get(email)
+			if (!meta || meta.membershipEvent === "removed") continue
+			members.push({
+				userId: row.userId,
+				name: row.name,
+				email: row.email,
+				membershipEvent: meta.membershipEvent,
+				membershipAt: meta.membershipAt,
 			})
+		}
+		return members
 	}
 
 	async listFirmEnps() {
@@ -1490,6 +1502,68 @@ export class AdminService {
 		}
 	}
 
+	private async syncQlegalEnpSubOrgMembership(args: {
+		email: string
+		subOrgId: string
+		actorUserId: string
+		doconchainAction: "moved" | "joined" | "invited"
+	}): Promise<{
+		qlegalMembership: "updated" | "already_in_sub_org" | "not_qlegal_enp"
+		qlegalUserId: string | null
+		previousSubOrgId: string | null
+	}> {
+		const email = args.email.trim().toLowerCase()
+		const [row] = await db
+			.select({
+				userId: users.id,
+				subOrgId: enpProfiles.subOrgId,
+			})
+			.from(users)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(and(eq(sql`lower(${users.email})`, email), isNull(users.deletedAt)))
+			.limit(1)
+
+		if (!row) {
+			return {
+				qlegalMembership: "not_qlegal_enp",
+				qlegalUserId: null,
+				previousSubOrgId: null,
+			}
+		}
+
+		if (row.subOrgId === args.subOrgId) {
+			return {
+				qlegalMembership: "already_in_sub_org",
+				qlegalUserId: row.userId,
+				previousSubOrgId: row.subOrgId,
+			}
+		}
+
+		await db
+			.update(enpProfiles)
+			.set({ subOrgId: args.subOrgId })
+			.where(eq(enpProfiles.userId, row.userId))
+		await this.insertAudit(
+			args.actorUserId,
+			"admin_qlegal_enp_sub_org_synced",
+			"sub_orgs",
+			args.subOrgId,
+			{
+				email,
+				enpUserId: row.userId,
+				previousSubOrgId: row.subOrgId,
+				subOrgId: args.subOrgId,
+				doconchainAction: args.doconchainAction,
+			}
+		)
+
+		return {
+			qlegalMembership: "updated",
+			qlegalUserId: row.userId,
+			previousSubOrgId: row.subOrgId,
+		}
+	}
+
 	async addDoconchainMember(
 		input: {
 			subOrgId: string
@@ -1530,19 +1604,40 @@ export class AdminService {
 		try {
 			const existingOnTarget = await this.doconchain.listSubOrganizationMembers(dcUuid)
 			const wantEmail = input.email.trim().toLowerCase()
-			if (existingOnTarget.some(m => m.email.trim().toLowerCase() === wantEmail)) {
-				throw new ORPCError("CONFLICT", {
-					message: "That email is already a member of this DocOnChain sub-organization.",
-				})
+			const existingMember = existingOnTarget.find(m => m.email.trim().toLowerCase() === wantEmail)
+
+			const result = existingMember
+				? {
+						action: "joined" as const,
+						message:
+							"That email is already a DocOnChain member of this sub-organization. QLegal membership was checked.",
+					}
+				: await this.doconchain.inviteOrMoveMemberToOrganization({
+						email: input.email,
+						firstName: input.firstName,
+						lastName: input.lastName,
+						role: input.role,
+						organizationId,
+					})
+			const qlegalSync = await this.syncQlegalEnpSubOrgMembership({
+				email: input.email,
+				subOrgId: org.id,
+				actorUserId,
+				doconchainAction: result.action,
+			})
+			let message = result.message
+			if (qlegalSync.qlegalMembership === "updated") {
+				message = `Added ${wantEmail} to DocOnChain and moved their QLegal ENP profile into this firm.`
+			} else if (qlegalSync.qlegalMembership === "already_in_sub_org") {
+				message =
+					result.message ??
+					`${wantEmail} is already connected to this firm in QLegal and DocOnChain.`
+			} else if (result.action === "invited") {
+				message =
+					result.message ??
+					`Invitation sent to ${wantEmail}. QLegal firm membership will apply after this email has an ENP profile.`
 			}
 
-			const result = await this.doconchain.inviteOrMoveMemberToOrganization({
-				email: input.email,
-				firstName: input.firstName,
-				lastName: input.lastName,
-				role: input.role,
-				organizationId,
-			})
 			await this.insertAudit(
 				actorUserId,
 				result.action === "moved"
@@ -1558,6 +1653,9 @@ export class AdminService {
 					email: input.email,
 					role: input.role,
 					action: result.action,
+					qlegalMembership: qlegalSync.qlegalMembership,
+					qlegalUserId: qlegalSync.qlegalUserId,
+					previousSubOrgId: qlegalSync.previousSubOrgId,
 				}
 			)
 			return {
@@ -1565,8 +1663,9 @@ export class AdminService {
 				subOrgId: org.id,
 				doconchainOrganizationId: organizationId,
 				email: input.email.trim().toLowerCase(),
-				message: result.message,
+				message,
 				action: result.action,
+				...qlegalSync,
 			}
 		} catch (e) {
 			if (e instanceof ORPCError) throw e
@@ -1602,12 +1701,107 @@ export class AdminService {
 		}
 	}
 
+	private async restoreQlegalEnpPreviousSubOrg(args: {
+		email: string
+		subOrgId: string
+		actorUserId: string
+		memberId: string
+	}): Promise<{
+		qlegalMembership: "restored_previous_sub_org" | "not_in_firm" | "not_qlegal_enp"
+		qlegalUserId: string | null
+		restoredSubOrgId: string | null
+	}> {
+		const email = args.email.trim().toLowerCase()
+		if (!email) {
+			return { qlegalMembership: "not_qlegal_enp", qlegalUserId: null, restoredSubOrgId: null }
+		}
+
+		const [row] = await db
+			.select({
+				userId: users.id,
+				subOrgId: enpProfiles.subOrgId,
+			})
+			.from(users)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.where(and(eq(sql`lower(${users.email})`, email), isNull(users.deletedAt)))
+			.limit(1)
+
+		if (!row) {
+			return { qlegalMembership: "not_qlegal_enp", qlegalUserId: null, restoredSubOrgId: null }
+		}
+
+		if (row.subOrgId !== args.subOrgId) {
+			return { qlegalMembership: "not_in_firm", qlegalUserId: row.userId, restoredSubOrgId: null }
+		}
+
+		const [syncAudit] = await db
+			.select({
+				previousSubOrgId: sql<string | null>`${auditEvents.payload}->>'previousSubOrgId'`.as(
+					"previous_sub_org_id"
+				),
+			})
+			.from(auditEvents)
+			.where(
+				and(
+					eq(auditEvents.targetId, args.subOrgId),
+					eq(auditEvents.targetTable, "sub_orgs"),
+					eq(auditEvents.eventType, "admin_qlegal_enp_sub_org_synced"),
+					eq(sql`${auditEvents.payload}->>'enpUserId'`, row.userId)
+				)
+			)
+			.orderBy(desc(auditEvents.occurredAt))
+			.limit(1)
+
+		const previousSubOrgId = syncAudit?.previousSubOrgId?.trim()
+		if (!previousSubOrgId || previousSubOrgId === args.subOrgId) {
+			return { qlegalMembership: "not_in_firm", qlegalUserId: row.userId, restoredSubOrgId: null }
+		}
+
+		const [previousOrg] = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.id, previousSubOrgId), isNull(subOrgs.deletedAt)))
+			.limit(1)
+		if (!previousOrg) {
+			return { qlegalMembership: "not_in_firm", qlegalUserId: row.userId, restoredSubOrgId: null }
+		}
+
+		await db
+			.update(enpProfiles)
+			.set({ subOrgId: previousSubOrgId })
+			.where(eq(enpProfiles.userId, row.userId))
+		await this.insertAudit(
+			args.actorUserId,
+			"admin_qlegal_enp_sub_org_restored",
+			"sub_orgs",
+			args.subOrgId,
+			{
+				email,
+				enpUserId: row.userId,
+				restoredSubOrgId: previousSubOrgId,
+				removedFromSubOrgId: args.subOrgId,
+				memberId: args.memberId,
+			}
+		)
+
+		return {
+			qlegalMembership: "restored_previous_sub_org",
+			qlegalUserId: row.userId,
+			restoredSubOrgId: previousSubOrgId,
+		}
+	}
+
 	/**
 	 * Move a DocOnChain member from a firm sub-org back to the parent org
 	 * (`PUT …/organization/members/{id}/move` with parent `organization_id`).
 	 */
 	async moveDoconchainMemberToParent(
-		input: { subOrgId: string; memberId: string; role?: "Member" | "Admin" | "Owner" },
+		input: {
+			subOrgId: string
+			memberId: string
+			email?: string
+			role?: "Member" | "Admin" | "Owner"
+		},
 		actorUserId: string
 	) {
 		const [org] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.subOrgId)).limit(1)
@@ -1647,6 +1841,19 @@ export class AdminService {
 				organizationId: parentOrganizationId,
 				role,
 			})
+			const email = input.email?.trim().toLowerCase() || null
+			const qlegalSync = email
+				? await this.restoreQlegalEnpPreviousSubOrg({
+						email,
+						subOrgId: org.id,
+						actorUserId,
+						memberId,
+					})
+				: {
+						qlegalMembership: "not_qlegal_enp" as const,
+						qlegalUserId: null,
+						restoredSubOrgId: null,
+					}
 			await this.insertAudit(
 				actorUserId,
 				"admin_doconchain_member_moved_to_parent",
@@ -1657,13 +1864,20 @@ export class AdminService {
 					memberId,
 					parentOrganizationId,
 					role,
+					email,
+					qlegalMembership: qlegalSync.qlegalMembership,
+					qlegalUserId: qlegalSync.qlegalUserId,
+					restoredSubOrgId: qlegalSync.restoredSubOrgId,
 				}
 			)
 			return {
 				ok: true as const,
 				subOrgId: org.id,
 				memberId,
+				email,
 				parentOrganizationId,
+				qlegalMembership: qlegalSync.qlegalMembership,
+				restoredSubOrgId: qlegalSync.restoredSubOrgId,
 				message:
 					moved.message ??
 					`Moved member ${memberId} from this sub-org back to the parent organization.`,

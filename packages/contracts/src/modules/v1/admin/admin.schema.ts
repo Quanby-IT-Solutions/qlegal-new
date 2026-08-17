@@ -304,6 +304,13 @@ export const AdminAddDoconchainMemberResultSchema = z.object({
 	 * - `invited`: email invite sent (brand-new DocOnChain users only)
 	 */
 	action: z.enum(["moved", "joined", "invited"]).default("joined"),
+	/**
+	 * QLegal local tenancy sync status. Existing ENPs are moved into this sub-org locally so
+	 * firm-only pickers and firm credits use the same source of truth.
+	 */
+	qlegalMembership: z.enum(["updated", "already_in_sub_org", "not_qlegal_enp"]),
+	qlegalUserId: z.string().nullable(),
+	previousSubOrgId: z.string().nullable(),
 })
 
 export const AdminListDoconchainSubOrgMembersSchema = z.object({
@@ -328,6 +335,8 @@ export const AdminMoveDoconchainMemberToParentSchema = z.object({
 	subOrgId: z.string().min(1),
 	/** DocOnChain member id (from list members). */
 	memberId: z.string().min(1),
+	/** Member email, used to remove matching QLegal ENP firm routing when present. */
+	email: z.string().email().max(320).optional(),
 	/** Role on the parent after move. Preserve Owner when moving the parent org account. */
 	role: z.enum(["Member", "Admin", "Owner"]).default("Member"),
 })
@@ -336,7 +345,12 @@ export const AdminMoveDoconchainMemberToParentResultSchema = z.object({
 	ok: z.literal(true),
 	subOrgId: z.string(),
 	memberId: z.string(),
+	email: z.string().email().nullable(),
 	parentOrganizationId: z.string(),
+	qlegalMembership: z
+		.enum(["restored_previous_sub_org", "not_in_firm", "not_qlegal_enp"])
+		.optional(),
+	restoredSubOrgId: z.string().nullable().optional(),
 	message: z.string().nullable(),
 })
 
