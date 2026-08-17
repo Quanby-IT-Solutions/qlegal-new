@@ -1215,7 +1215,9 @@ export function AdminSubOrgsContent() {
 													variant="ghost"
 													size="sm"
 													className="absolute top-1/2 right-0 size-8 -translate-y-1/2 p-0 hover:bg-transparent!"
-													aria-label={showClientSecret ? "Hide client secret" : "Show client secret"}
+													aria-label={
+														showClientSecret ? "Hide client secret" : "Show client secret"
+													}
 													onClick={() => setShowClientSecret(v => !v)}
 												>
 													<HugeiconsIcon

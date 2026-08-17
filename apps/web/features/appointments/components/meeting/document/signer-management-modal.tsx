@@ -37,7 +37,12 @@ import {
 	type GuestInviteRole,
 } from "@/features/appointments/components/meeting/invite-guest-dialog"
 
-import { getFullName, type SignerAppearance, type SignerParticipant, type SignerRole } from "./meeting-signer-types"
+import {
+	getFullName,
+	type SignerAppearance,
+	type SignerParticipant,
+	type SignerRole,
+} from "./meeting-signer-types"
 
 type WizardStep = "invite" | "select" | "roles" | "order"
 

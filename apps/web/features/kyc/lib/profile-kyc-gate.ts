@@ -9,7 +9,7 @@ export function profileKycGateMessage(
 	context: "booking" | "lobby" | "respond" | "applyEnp"
 ): string {
 	if (context === "applyEnp") {
-		return "Verify your identity on your Profile before you can apply as an ENP."
+		return "We need to verify your identity before you can apply as an ENP. This keeps the notarial application process trusted and confirms that your profile belongs to you."
 	}
 	const isEnp = role === "enp"
 	if (context === "booking") {

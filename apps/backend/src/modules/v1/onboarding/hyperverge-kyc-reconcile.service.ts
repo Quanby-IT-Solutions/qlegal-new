@@ -109,7 +109,10 @@ export class HypervergeKycReconcileService {
 		return result
 	}
 
-	private async resolveHyperStatus(txn: HypervergeTxn, transactionId: string): Promise<string | null> {
+	private async resolveHyperStatus(
+		txn: HypervergeTxn,
+		transactionId: string
+	): Promise<string | null> {
 		const stored = extractHypervergeApplicationStatus(txn.rawResponseJson)
 		if (stored && mapHypervergeStatusToDbStatus(stored) !== "needs_review") {
 			return stored

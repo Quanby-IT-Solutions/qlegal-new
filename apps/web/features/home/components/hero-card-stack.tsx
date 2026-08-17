@@ -46,11 +46,7 @@ export function HeroCardStack() {
 						<span className="bg-primary flex size-6 items-center justify-center rounded-full text-[11px] font-bold text-white">
 							{card.step}
 						</span>
-						<HugeiconsIcon
-							icon={card.icon}
-							strokeWidth={2}
-							className="text-primary size-4"
-						/>
+						<HugeiconsIcon icon={card.icon} strokeWidth={2} className="text-primary size-4" />
 						<span className="text-foreground text-base font-semibold tracking-wide dark:text-white">
 							{card.title}
 						</span>

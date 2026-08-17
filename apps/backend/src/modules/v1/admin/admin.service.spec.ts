@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common"
+
 import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -338,8 +339,9 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 	})
 
 	it("lists DocOnChain sub-orgs when DATA_ENCRYPTION_KEY is missing", async () => {
-		const previous = env.DATA_ENCRYPTION_KEY
-		env.DATA_ENCRYPTION_KEY = undefined
+		const mutableEnv = env as { DATA_ENCRYPTION_KEY: string | undefined }
+		const previous = mutableEnv.DATA_ENCRYPTION_KEY
+		mutableEnv.DATA_ENCRYPTION_KEY = undefined
 		try {
 			const service = createService({
 				fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
@@ -360,7 +362,7 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 			expect(result[0]).not.toHaveProperty("clientSecret")
 			expect(dbMock.update).not.toHaveBeenCalled()
 		} finally {
-			env.DATA_ENCRYPTION_KEY = previous
+			mutableEnv.DATA_ENCRYPTION_KEY = previous
 		}
 	})
 
@@ -595,4 +597,3 @@ describe("AdminService sub-org admin provisioning", () => {
 		expect(dbMock.select).not.toHaveBeenCalled()
 	})
 })
-

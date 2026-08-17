@@ -1,11 +1,15 @@
 import { act, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("@/features/home/demo-video", () => ({
-	DemoVideo: () => <section id="demo" data-testid="demo-video">Demo video loaded</section>,
-}))
-
 import { DeferredDemoVideo } from "./deferred-demo-video"
+
+vi.mock("@/features/home/demo-video", () => ({
+	DemoVideo: () => (
+		<section id="demo" data-testid="demo-video">
+			Demo video loaded
+		</section>
+	),
+}))
 
 class MockIntersectionObserver {
 	static instances: MockIntersectionObserver[] = []
@@ -23,7 +27,10 @@ class MockIntersectionObserver {
 	disconnect = vi.fn()
 
 	intersect() {
-		this.callback([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+		this.callback(
+			[{ isIntersecting: true } as IntersectionObserverEntry],
+			this as unknown as IntersectionObserver
+		)
 	}
 }
 

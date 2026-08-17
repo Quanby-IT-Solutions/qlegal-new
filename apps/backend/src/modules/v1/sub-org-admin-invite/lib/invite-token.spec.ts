@@ -4,7 +4,9 @@ import { hashSubOrgAdminInviteToken, newSubOrgAdminInviteToken } from "./invite-
 
 describe("sub-org admin invite token", () => {
 	it("hashes tokens with sha256 hex", () => {
-		expect(hashSubOrgAdminInviteToken("abc")).toBe(createHash("sha256").update("abc", "utf8").digest("hex"))
+		expect(hashSubOrgAdminInviteToken("abc")).toBe(
+			createHash("sha256").update("abc", "utf8").digest("hex")
+		)
 	})
 
 	it("returns a raw token and matching hash", () => {

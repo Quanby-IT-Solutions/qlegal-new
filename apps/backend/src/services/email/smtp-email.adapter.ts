@@ -10,6 +10,7 @@ import { renderTransactionalEmail } from "./transactional-templates"
 
 const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	welcome: "Welcome to Quanby Legal",
+	password_reset: "Reset your QLegal password",
 	login_mfa_otp: "Your QLegal Login Code",
 	email_verification_otp: "Verify your email — QLegal Code",
 	exam_pass: "Congratulations — you passed the certification exam",

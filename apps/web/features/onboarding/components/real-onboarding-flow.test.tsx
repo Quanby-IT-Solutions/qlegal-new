@@ -137,7 +137,7 @@ describe("RealOnboardingFlow", () => {
 
 		expect(screen.getByText("Identity verification required")).toBeInTheDocument()
 		expect(
-			screen.getByText(/verify your identity on your profile before you can apply as an enp/i)
+			screen.getByText(/we need to verify your identity before you can apply as an enp/i)
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /go to profile verification/i })).toBeInTheDocument()
 		expect(screen.queryByRole("button", { name: /save and continue/i })).not.toBeInTheDocument()

@@ -22,6 +22,7 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
+	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -48,7 +49,6 @@ import {
 	type SendBookingQuote,
 	type SigningScreenShareStatus,
 } from "@repo/contracts"
-import { sessionUsesVideoMeeting } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
@@ -5562,7 +5562,10 @@ export class AppointmentsService {
 	private async ensureConsultationMeetingDocumentsFromReview(
 		appointment: typeof appointments.$inferSelect
 	): Promise<void> {
-		if (!sessionUsesVideoMeeting(appointment.sessionMode) && appointment.sessionMode !== "in_person")
+		if (
+			!sessionUsesVideoMeeting(appointment.sessionMode) &&
+			appointment.sessionMode !== "in_person"
+		)
 			return
 
 		const [review] = await db

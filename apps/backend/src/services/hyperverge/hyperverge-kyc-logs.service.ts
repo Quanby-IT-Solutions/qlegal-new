@@ -74,8 +74,8 @@ async function postIdvJson(params: {
 			method: "POST",
 			headers: {
 				"Content-Type": "application/json",
-				appId: params.appId,
-				appKey: params.appKey,
+				"appId": params.appId,
+				"appKey": params.appKey,
 			},
 			body: JSON.stringify(params.body),
 		})

@@ -1,5 +1,5 @@
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
 import {
 	atomicCreditSubOrgTokenWallet,
@@ -77,7 +77,10 @@ function thenableInsert(returningRows: unknown[] = []) {
 		values: jest.Mock
 		onConflictDoNothing: jest.Mock
 		returning: jest.Mock
-		then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise<unknown>
+		then: (
+			resolve: (value: unknown) => unknown,
+			reject?: (reason: unknown) => unknown
+		) => Promise<unknown>
 	} = {
 		values: jest.fn(),
 		onConflictDoNothing: jest.fn(),
@@ -151,8 +154,12 @@ describe("SubOrgTokensService", () => {
 				return result
 			})
 
-			const first = await service.creditFromSucceededAllocation(succeededAllocationIntent() as never)
-			const second = await service.creditFromSucceededAllocation(succeededAllocationIntent() as never)
+			const first = await service.creditFromSucceededAllocation(
+				succeededAllocationIntent() as never
+			)
+			const second = await service.creditFromSucceededAllocation(
+				succeededAllocationIntent() as never
+			)
 
 			expect(first).toEqual({ credited: true, availableTokens: 100 })
 			expect(second.credited).toBe(false)

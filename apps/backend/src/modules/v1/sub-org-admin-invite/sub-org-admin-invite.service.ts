@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
 import { hashPassword } from "better-auth/crypto"
 import { and, eq, isNull } from "drizzle-orm"
-import { randomUUID } from "node:crypto"
 
 import { accounts, subOrgAdminInvites, subOrgs, users } from "@repo/db/schema"
 
@@ -82,7 +82,9 @@ export class SubOrgAdminInviteService {
 		const [invite] = await db
 			.select()
 			.from(subOrgAdminInvites)
-			.where(and(eq(subOrgAdminInvites.tokenHash, tokenHash), isNull(subOrgAdminInvites.acceptedAt)))
+			.where(
+				and(eq(subOrgAdminInvites.tokenHash, tokenHash), isNull(subOrgAdminInvites.acceptedAt))
+			)
 			.limit(1)
 		if (!invite) {
 			throw new NotFoundException("This invite link is invalid or has already been used")

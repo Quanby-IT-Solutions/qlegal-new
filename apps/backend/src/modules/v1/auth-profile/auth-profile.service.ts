@@ -18,7 +18,6 @@ import type { QlegalRole } from "@/common/session/qlegal-session.types"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
-import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import {
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
@@ -68,6 +67,7 @@ import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-mod
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -567,9 +567,7 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
-		const tokenGrantFromSubOrg = enpRow
-			? await isFirmEnpManagedBySubOrgAdmin(userId)
-			: false
+		const tokenGrantFromSubOrg = enpRow ? await isFirmEnpManagedBySubOrgAdmin(userId) : false
 		const brandingOrgId =
 			role === "sub_org_admin"
 				? await firmSubOrgIdForOwner(userId)
