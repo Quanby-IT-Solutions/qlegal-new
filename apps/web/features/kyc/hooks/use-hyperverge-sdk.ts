@@ -38,6 +38,7 @@ declare global {
 }
 
 export interface UseHyperVergeSdkOptions {
+	initialProfile?: UserProfile | null
 	/** `onboarding` = full KYC; `liveness` = selfie-only (session lobby). Default onboarding. */
 	workflow?: HypervergeWorkflowKind
 	/** When true, clears post-expiry notice before launching (quanby profile / dialog parity). Default true. */
@@ -72,7 +73,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		onCompleteRef.current = options.onComplete
 	}, [options.onComplete])
 
-	const profileQ = useAuthProfileMeQuery()
+	const profileQ = useAuthProfileMeQuery(options.initialProfile)
 	const startMut = useStartHypervergeAttemptMutation()
 	const syncMut = useSyncHypervergeSdkCallbackMutation()
 	const dismissMut = useDismissIdentityExpiryNoticeMutation()
