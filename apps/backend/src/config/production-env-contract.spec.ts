@@ -37,14 +37,10 @@ function bootEnvConfig(env: Record<string, string | undefined>): { ok: boolean; 
 }
 
 describe("production env schema × compose wiring contract (CFG-7)", () => {
-	it(
-		"boots cleanly with the full production fixture (sanity check)",
-		() => {
-			const { ok, stderr } = bootEnvConfig(VALID_PRODUCTION_ENV)
-			expect({ ok, stderr }).toEqual({ ok: true, stderr: "" })
-		},
-		15_000
-	)
+	it("boots cleanly with the full production fixture (sanity check)", () => {
+		const { ok, stderr } = bootEnvConfig(VALID_PRODUCTION_ENV)
+		expect({ ok, stderr }).toEqual({ ok: true, stderr: "" })
+	}, 15_000)
 
 	const requiredKeys = Object.keys(VALID_PRODUCTION_ENV).filter(key => key !== "NODE_ENV")
 

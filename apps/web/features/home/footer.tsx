@@ -6,8 +6,6 @@ import Link from "next/link"
 import { FacebookIcon, LinkedinIcon, Location01Icon, YoutubeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { NotarioPhLogo } from "@/features/home/notarioph-logo"
-import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import {
 	Dialog,
 	DialogContent,
@@ -17,6 +15,8 @@ import {
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { env } from "@/env"
 
 const NPC_SEAL_SRC = "/compliance/npc-dpo-dps-seal.png?v=2"
@@ -241,7 +241,9 @@ export function Footer() {
 						<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
 						<PoweredByQuanby className="pt-1" />
 						<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-            NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone who needs a document notarized, online or in person. Supreme Court–accredited, secure, and available anywhere in the Philippines..
+							NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone
+							who needs a document notarized, online or in person. Supreme Court–accredited, secure,
+							and available anywhere in the Philippines..
 						</p>
 					</div>
 

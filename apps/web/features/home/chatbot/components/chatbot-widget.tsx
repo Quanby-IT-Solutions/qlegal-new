@@ -195,7 +195,13 @@ export function ChatbotWidget() {
 						<div className="from-primary to-primary/85 text-primary-foreground relative shrink-0 bg-gradient-to-br px-5 pt-5 pb-6">
 							<div className="flex items-start gap-3 pr-8">
 								<div className="relative size-12 shrink-0 overflow-hidden rounded-full bg-white p-1.5 shadow-md ring-2 ring-white/25">
-									<Image src="/notarioph-icon.png" alt="" fill sizes="48px" className="object-contain" />
+									<Image
+										src="/notarioph-icon.png"
+										alt=""
+										fill
+										sizes="48px"
+										className="object-contain"
+									/>
 								</div>
 								<div className="min-w-0 flex-1 pt-1">
 									<p className="text-primary-foreground/70 text-[11px] font-bold tracking-[0.18em] uppercase">
@@ -221,8 +227,8 @@ export function ChatbotWidget() {
 							{messages.length === 0 ? (
 								<div className="bg-primary/5 border-primary/10 relative mt-2 ml-1 rounded-2xl border px-4 py-3 text-base leading-relaxed">
 									{/* <span className="bg-primary/5 border-primary/10 absolute -top-1.5 left-6 size-3 rotate-45 border-t border-l" /> */}
-									Hi there! 👋 Ask me anything about NotarioPH&apos;s notarization workflow, features,
-									document verification, compliance, or how to get in touch.
+									Hi there! 👋 Ask me anything about NotarioPH&apos;s notarization workflow,
+									features, document verification, compliance, or how to get in touch.
 								</div>
 							) : null}
 

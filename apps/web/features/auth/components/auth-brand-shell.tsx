@@ -155,11 +155,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 	)
 }
 
-export function AuthBrandShell({
-	children,
-	footer,
-	formWidth = "narrow",
-}: AuthBrandShellProps) {
+export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
