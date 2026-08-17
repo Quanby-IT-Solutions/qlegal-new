@@ -66,7 +66,9 @@ export class SlidingWindowRateLimitService {
 
 				if (!this.redisUnavailableLogged) {
 					this.redisUnavailableLogged = true
-					this.logger.warn(`Redis rate limit failed; falling back to in-memory for this process: ${reason}`)
+					this.logger.warn(
+						`Redis rate limit failed; falling back to in-memory for this process: ${reason}`
+					)
 				}
 			}
 		}

@@ -3,17 +3,17 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	DocoChainSignLinkResult,
-	InitiateMeetingSigningResult,
-	ListMeetingDocumentSignerAssignmentsResult,
-	ListMeetingDocumentSignersResult,
-	MarkMeetingDocumentPlotCompleteResult,
-	MarkSignedForCurrentUserResult,
-	MeetingDocumentPlotLinkResult,
-	MeetingSignerParticipant,
+import {
+	defaultSignerAppearance,
+	type DocoChainSignLinkResult,
+	type InitiateMeetingSigningResult,
+	type ListMeetingDocumentSignerAssignmentsResult,
+	type ListMeetingDocumentSignersResult,
+	type MarkMeetingDocumentPlotCompleteResult,
+	type MarkSignedForCurrentUserResult,
+	type MeetingDocumentPlotLinkResult,
+	type MeetingSignerParticipant,
 } from "@repo/contracts"
-import { defaultSignerAppearance } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointments,

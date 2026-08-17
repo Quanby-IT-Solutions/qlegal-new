@@ -47,7 +47,11 @@ describe("HypervergeKycReconcileService", () => {
 	let mockDb: { select: jest.Mock; update: jest.Mock }
 	let service: HypervergeKycReconcileService
 
-	function mockSelectBatches(needsReview: unknown[], unverifiedSuccess: unknown[] = [], started: unknown[] = []) {
+	function mockSelectBatches(
+		needsReview: unknown[],
+		unverifiedSuccess: unknown[] = [],
+		started: unknown[] = []
+	) {
 		const batches = [needsReview, unverifiedSuccess, started]
 		let i = 0
 		mockDb.select.mockImplementation(() => {
@@ -101,7 +105,8 @@ describe("HypervergeKycReconcileService", () => {
 			]
 		)
 		getKycLogs.mockImplementation(async (id: string) => {
-			if (id === "review-1") return { status: "success", result: { applicationStatus: "needs_review" } }
+			if (id === "review-1")
+				return { status: "success", result: { applicationStatus: "needs_review" } }
 			return { status: "success", result: {} }
 		})
 

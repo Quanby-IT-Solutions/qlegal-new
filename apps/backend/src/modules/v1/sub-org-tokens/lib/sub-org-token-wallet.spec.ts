@@ -1,7 +1,4 @@
-import {
-	atomicCreditSubOrgTokenWallet,
-	atomicDebitSubOrgTokenWallet,
-} from "./sub-org-token-wallet"
+import { atomicCreditSubOrgTokenWallet, atomicDebitSubOrgTokenWallet } from "./sub-org-token-wallet"
 
 function updateReturning(rows: unknown[]) {
 	return {

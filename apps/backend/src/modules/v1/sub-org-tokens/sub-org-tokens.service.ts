@@ -20,22 +20,14 @@ import {
 	enpProfiles,
 	enpTokenGrantRequests,
 	paymentIntents,
+	subOrgs,
 	subOrgTokenAllocationRequests,
 	subOrgTokenLedger,
 	subOrgTokenWallets,
-	subOrgs,
 	users,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
-import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl } from "@/config/env.config"
-import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
-import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
-import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
-import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
-import { TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import {
 	isTlpeBrandUnavailableOnTestApi,
@@ -50,12 +42,18 @@ import {
 } from "@/services/tlpe/tlpe-sync-transaction-ids"
 import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
 import { TlpeService } from "@/services/tlpe/tlpe.service"
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { publicAppUrl } from "@/config/env.config"
+import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
+import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
+import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
+import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
+import { TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 
 import { EventsService } from "../events/events.service"
 import { shouldCreditSubOrgTokenAllocation } from "./lib/allocation-credit"
-import {
-	isFirmEnpManagedBySubOrgAdmin,
-} from "./lib/firm-enp-token-scope"
+import { isFirmEnpManagedBySubOrgAdmin } from "./lib/firm-enp-token-scope"
 import {
 	atomicCreditSubOrgTokenWallet,
 	atomicDebitSubOrgTokenWallet,
@@ -122,11 +120,7 @@ function shapeAllocation(
 	}
 }
 
-function shapeGrant(
-	row: GrantRow,
-	enpName: string,
-	enpEmail: string
-): EnpTokenGrantRequest {
+function shapeGrant(row: GrantRow, enpName: string, enpEmail: string): EnpTokenGrantRequest {
 	return {
 		id: row.id,
 		subOrgId: row.subOrgId,
@@ -171,7 +165,9 @@ export class SubOrgTokensService {
 	}): Promise<ListSubOrgTokenAllocationsResult> {
 		const limit = input.limit ?? 50
 		const offset = input.offset ?? 0
-		const statusFilter = input.status ? eq(subOrgTokenAllocationRequests.status, input.status) : undefined
+		const statusFilter = input.status
+			? eq(subOrgTokenAllocationRequests.status, input.status)
+			: undefined
 
 		const [totalRow] = await db
 			.select({ n: count() })
@@ -347,13 +343,15 @@ export class SubOrgTokensService {
 					status: "pending",
 				})
 				.returning()
-			if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request" })
+			if (!row)
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request" })
 			return this.loadAllocation(row.id)
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			if (msg.includes("sub_org_token_allocation_requests_open_uidx") || msg.includes("unique")) {
 				throw new ORPCError("BAD_REQUEST", {
-					message: "You already have an open token request. Wait for it to be quoted, paid, or rejected.",
+					message:
+						"You already have an open token request. Wait for it to be quoted, paid, or rejected.",
 				})
 			}
 			throw e
@@ -682,7 +680,10 @@ export class SubOrgTokensService {
 			.from(enpTokenGrantRequests)
 			.innerJoin(users, eq(enpTokenGrantRequests.enpUserId, users.id))
 			.where(
-				and(eq(enpTokenGrantRequests.subOrgId, subOrgId), eq(enpTokenGrantRequests.status, "pending"))
+				and(
+					eq(enpTokenGrantRequests.subOrgId, subOrgId),
+					eq(enpTokenGrantRequests.status, "pending")
+				)
 			)
 			.orderBy(desc(enpTokenGrantRequests.createdAt))
 		return {
@@ -865,7 +866,8 @@ export class SubOrgTokensService {
 					status: "pending",
 				})
 				.returning()
-			if (!row) throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request" })
+			if (!row)
+				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request" })
 			const [self] = await db
 				.select({ name: users.name, email: users.email })
 				.from(users)

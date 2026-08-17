@@ -6,8 +6,7 @@ export function buildSessionGuestInviteEmail(args: {
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	appearanceMode?: "in_person" | "remote" | null
 }): { subject: string; html: string; text: string } {
-	const inPersonHybrid =
-		args.sessionMode === "hybrid" && args.appearanceMode === "in_person"
+	const inPersonHybrid = args.sessionMode === "hybrid" && args.appearanceMode === "in_person"
 
 	const subject = inPersonHybrid
 		? `${args.enpName} invited you to appear in person as ${args.intendedRoleLabel}`

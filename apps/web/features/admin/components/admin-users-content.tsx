@@ -13,8 +13,6 @@ import { toast } from "sonner"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -78,6 +76,7 @@ import {
 	downloadAdminUsersCsv,
 	downloadAdminUsersPdf,
 } from "@/features/admin/lib/export-admin-users"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
 import { adminLmsCertificateDownloadHref } from "@/features/integration/lib/lms-certificate-download"
 import { env } from "@/env"

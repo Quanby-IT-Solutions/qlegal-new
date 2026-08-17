@@ -59,9 +59,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 							<span className="text-muted-foreground">
 								{" "}
 								· #{s.sequence} {roleLabel(s.role)}
-								{appearanceLabel(s.appearanceMode)
-									? ` · ${appearanceLabel(s.appearanceMode)}`
-									: ""}
+								{appearanceLabel(s.appearanceMode) ? ` · ${appearanceLabel(s.appearanceMode)}` : ""}
 							</span>
 						</span>
 						<Badge
@@ -91,9 +89,7 @@ export const AssignedSignerList = React.memo(function AssignedSignerList({
 							<p className="truncate text-xs font-medium">{s.displayName}</p>
 							<p className="text-muted-foreground truncate text-[10px]">
 								#{s.sequence} · {roleLabel(s.role)}
-								{appearanceLabel(s.appearanceMode)
-									? ` · ${appearanceLabel(s.appearanceMode)}`
-									: ""}
+								{appearanceLabel(s.appearanceMode) ? ` · ${appearanceLabel(s.appearanceMode)}` : ""}
 							</p>
 						</div>
 						<Badge

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common"
+
 import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -512,4 +513,3 @@ describe("AdminService sub-org admin provisioning", () => {
 		expect(dbMock.select).not.toHaveBeenCalled()
 	})
 })
-

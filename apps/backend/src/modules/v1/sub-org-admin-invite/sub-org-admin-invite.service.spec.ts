@@ -81,12 +81,10 @@ describe("SubOrgAdminInviteService", () => {
 	})
 
 	it("rejects an expired token", async () => {
-		mockSelectSequence([
-			[inviteRow({ expiresAt: new Date(Date.now() - 1000) })],
-		])
-		await expect(service.accept({ token: "valid-token-value", password: "password1" })).rejects.toBeInstanceOf(
-			BadRequestException
-		)
+		mockSelectSequence([[inviteRow({ expiresAt: new Date(Date.now() - 1000) })]])
+		await expect(
+			service.accept({ token: "valid-token-value", password: "password1" })
+		).rejects.toBeInstanceOf(BadRequestException)
 	})
 
 	it("creates a credential account and marks the invite accepted", async () => {
