@@ -11,6 +11,7 @@ import type {
 	SessionChatMessage,
 	SessionGuestIntendedRole,
 	SessionStatus,
+	SignerAppearanceMode,
 } from "@repo/contracts"
 import {
 	accounts,
@@ -690,7 +691,8 @@ export class SessionsService {
 			room.id,
 			ctx!.userId,
 			input.recipientEmail,
-			input.intendedRole
+			input.intendedRole,
+			input.appearanceMode
 		)
 
 		if (input.sendEmail) {
@@ -701,6 +703,8 @@ export class SessionsService {
 				appointmentTitle: apt.title,
 				intendedRoleLabel: roleLabel,
 				joinMeetingUrl,
+				sessionMode: apt.sessionMode,
+				appearanceMode: input.appearanceMode,
 			})
 			await this.email.sendQuicksignSessionInvite(input.recipientEmail.trim(), invite)
 		}
@@ -951,7 +955,8 @@ export class SessionsService {
 		sessionRoomId: string,
 		invitedByUserId: string,
 		recipientEmail: string,
-		intendedRole?: SessionGuestIntendedRole
+		intendedRole?: SessionGuestIntendedRole,
+		appearanceMode?: SignerAppearanceMode
 	): Promise<void> {
 		const emailNorm = recipientEmail.trim().toLowerCase()
 		const [inviteeUser] = await db
@@ -963,6 +968,8 @@ export class SessionsService {
 		const inviteeUserId = inviteeUser?.id ?? null
 		const now = new Date()
 		const role = intendedRole === "principal" || intendedRole === "witness" ? intendedRole : null
+		const appearance =
+			appearanceMode === "in_person" || appearanceMode === "remote" ? appearanceMode : null
 
 		try {
 			await db
@@ -973,6 +980,7 @@ export class SessionsService {
 					inviteeUserId,
 					invitedByUserId,
 					intendedRole: role,
+					appearanceMode: appearance,
 					updatedAt: now,
 				})
 				.onConflictDoUpdate({
@@ -981,11 +989,12 @@ export class SessionsService {
 						...(inviteeUserId ? { inviteeUserId } : {}),
 						invitedByUserId,
 						...(role ? { intendedRole: role } : {}),
+						...(appearance ? { appearanceMode: appearance } : {}),
 						updatedAt: now,
 					},
 				})
 		} catch {
-			// Fallback when `intended_role` column is not migrated yet.
+			// Fallback when `intended_role` / `appearance_mode` columns are not migrated yet.
 			await db
 				.insert(sessionRoomGuestInvites)
 				.values({

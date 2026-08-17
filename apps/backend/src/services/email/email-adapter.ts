@@ -2,6 +2,7 @@ export const EMAIL_ADAPTER = Symbol("EMAIL_ADAPTER")
 
 export type TransactionalEmailTemplate =
 	| "welcome"
+	| "password_reset"
 	| "email_verification_otp"
 	| "login_mfa_otp"
 	| "exam_pass"
@@ -11,6 +12,10 @@ export type TransactionalEmailTemplate =
 	| "appointment_confirmed"
 	| "appointment_declined"
 	| "quicksign_session_invite"
+	| "sub_org_admin_invite"
+	| "sub_org_token_allocation_quoted"
+	| "enp_token_grant_approved"
+	| "enp_token_grant_rejected"
 
 export interface EmailAdapter {
 	sendTransactional(

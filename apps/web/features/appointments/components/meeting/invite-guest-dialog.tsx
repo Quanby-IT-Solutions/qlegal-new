@@ -21,12 +21,14 @@ import { cn } from "@/core/lib/utils"
 import { useInviteSessionGuestMutation } from "@/features/appointments/api/session-guest.hooks"
 
 export type GuestInviteRole = "principal" | "witness"
+export type GuestAppearanceMode = "in_person" | "remote"
 
 export function InviteGuestForm({
 	appointmentId,
 	defaultRole = "witness",
 	lockRole = false,
 	compact = false,
+	sessionMode,
 	onInvited,
 }: {
 	appointmentId: string
@@ -34,12 +36,15 @@ export function InviteGuestForm({
 	/** When true, role is fixed (e.g. opened via "Invite Witness"). */
 	lockRole?: boolean
 	compact?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
 	onInvited?: (role: GuestInviteRole) => void
 }) {
 	const inviteMut = useInviteSessionGuestMutation()
 	const [recipientEmail, setRecipientEmail] = React.useState("")
 	const [lastJoinUrl, setLastJoinUrl] = React.useState<string | null>(null)
 	const [intendedRole, setIntendedRole] = React.useState<GuestInviteRole>(defaultRole)
+	const [appearanceMode, setAppearanceMode] = React.useState<GuestAppearanceMode>("remote")
+	const isHybrid = sessionMode === "hybrid"
 
 	React.useEffect(() => {
 		setIntendedRole(defaultRole)
@@ -56,6 +61,7 @@ export function InviteGuestForm({
 				appointmentId,
 				recipientEmail: email,
 				intendedRole,
+				...(isHybrid ? { appearanceMode } : {}),
 				sendEmail,
 			})) as { joinMeetingUrl: string }
 			setLastJoinUrl(result.joinMeetingUrl)
@@ -135,6 +141,27 @@ export function InviteGuestForm({
 				)}
 			</div>
 
+			{isHybrid ? (
+				<div className="space-y-2">
+					<Label htmlFor="invite-guest-appearance">Appearance</Label>
+					<select
+						id="invite-guest-appearance"
+						className="border-input bg-background ring-offset-background h-10 w-full rounded-md border px-3 py-2 text-sm"
+						value={appearanceMode}
+						onChange={e =>
+							setAppearanceMode(e.target.value === "in_person" ? "in_person" : "remote")
+						}
+						disabled={busy}
+					>
+						<option value="remote">Remote video</option>
+						<option value="in_person">In person</option>
+					</select>
+					<p className="text-muted-foreground text-xs leading-relaxed">
+						Hybrid session: this person either sits with the notary or joins on video.
+					</p>
+				</div>
+			) : null}
+
 			{lastJoinUrl ? (
 				<div className="space-y-2">
 					<Label>Latest invite link</Label>
@@ -179,6 +206,7 @@ export function InviteGuestDialog({
 	onOpenChange,
 	defaultRole = "witness",
 	lockRole = false,
+	sessionMode,
 	title = "Invite Witness or Principal",
 }: {
 	appointmentId: string
@@ -186,6 +214,7 @@ export function InviteGuestDialog({
 	onOpenChange: (open: boolean) => void
 	defaultRole?: GuestInviteRole
 	lockRole?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
 	title?: string
 }) {
 	return (
@@ -197,6 +226,9 @@ export function InviteGuestDialog({
 						Invite a <span className="font-medium">Witness</span> or{" "}
 						<span className="font-medium">Principal</span> into this live session. Their role is
 						saved with the invite and prefilled when you add them as signers on the document.
+						{sessionMode === "hybrid"
+							? " For hybrid, also choose whether they appear in person or on video."
+							: ""}
 					</DialogDescription>
 				</DialogHeader>
 
@@ -207,6 +239,7 @@ export function InviteGuestDialog({
 							appointmentId={appointmentId}
 							defaultRole={defaultRole}
 							lockRole={lockRole}
+							sessionMode={sessionMode}
 						/>
 					) : null}
 				</div>

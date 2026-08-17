@@ -5,7 +5,7 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { type DocumentReviewRequest } from "@repo/contracts"
+import { sessionUsesVideoMeeting, type DocumentReviewRequest } from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -160,7 +160,7 @@ export function SendReviewQuoteDialog({
 		return sum + (Number.isFinite(feePhp) && feePhp > 0 ? feePhp : 0)
 	}, 0)
 
-	const isRen = request?.sessionMode === "remote"
+	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 
 	const bookedTypes = docTypesQ.data ?? []
 
@@ -172,7 +172,7 @@ export function SendReviewQuoteDialog({
 						<DialogTitle className="text-lg">Send quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
 							Validate the document and set per-document fees. When the client pays, the{" "}
-							{isRen ? "meeting" : "visit"} is created immediately — no timeslot selection.
+							{isVideoMeeting ? "meeting" : "visit"} is created immediately — no timeslot selection.
 						</DialogDescription>
 					</DialogHeader>
 

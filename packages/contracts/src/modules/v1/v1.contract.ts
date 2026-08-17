@@ -34,6 +34,8 @@ import { registryContract } from "./registry/registry.contract.js"
 import { salesLeadContract } from "./sales-leads/sales-leads.contract.js"
 import { sessionsContract } from "./sessions/sessions.contract.js"
 import { signedContract } from "./signed/signed.contract.js"
+import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-invite.contract.js"
+import { subOrgTokensContract } from "./sub-org-tokens/sub-org-tokens.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
@@ -73,6 +75,8 @@ export const v1Contract = oc.prefix("/v1").router(
 		chatbot: chatbotContract,
 		admin: adminContract,
 		doconchainInvite: doconchainInviteContract,
+		subOrgAdminInvite: subOrgAdminInviteContract,
+		subOrgTokens: subOrgTokensContract,
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,
 		verify: verifyContract,

@@ -86,6 +86,8 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/compliance": Shield01FreeIcons,
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
+	"/admin/token-allocations": CreditCardIcon,
+	"/admin/tokens": CreditCardIcon,
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
 	"/admin/orders": FileEditIcon,
@@ -113,13 +115,20 @@ const adminNavGroups = [
 	},
 	{
 		label: "Compliance",
-		hrefs: ["/admin/sc-sync-monitor", "/admin/identity-audit", "/audit-trails", "/admin/compliance"],
+		hrefs: [
+			"/admin/sc-sync-monitor",
+			"/admin/identity-audit",
+			"/audit-trails",
+			"/admin/compliance",
+		],
 	},
 	{
 		label: "Reports",
 		hrefs: [
 			"/admin/payments",
 			"/admin/token-transactions",
+			"/admin/token-allocations",
+			"/admin/tokens",
 			"/admin/session-usage",
 			"/admin/cancellation-analytics",
 		],

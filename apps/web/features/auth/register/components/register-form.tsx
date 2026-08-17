@@ -16,11 +16,10 @@ import {
 	FieldSeparator,
 } from "@/core/components/ui/field"
 import { Input } from "@/core/components/ui/input"
-import { sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { PasswordInput } from "@/features/auth/components/password-input"
+import { SignupLegalConsent } from "@/features/auth/components/signup-legal-consent"
 import { SocialLoginButtons } from "@/features/auth/components/social-login-buttons"
-import { TermsPrivacyNote } from "@/features/auth/components/terms-privacy-note"
 
 import { useRegisterMutation } from "../api/register.hooks"
 import { RegisterSchema } from "../api/register.schema"
@@ -34,7 +33,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 			email: "",
 			password: "",
 			name: "",
-			phone: "",
 		},
 		validators: {
 			onSubmit: RegisterSchema,
@@ -120,33 +118,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 							/>
 
 							<form.Field
-								name="phone"
-								children={field => {
-									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
-									return (
-										<Field data-invalid={isInvalid}>
-											<FieldLabel htmlFor={field.name}>Contact number</FieldLabel>
-											<Input
-												id={field.name}
-												name={field.name}
-												type="tel"
-												inputMode="tel"
-												value={field.state.value || ""}
-												onBlur={field.handleBlur}
-												onChange={e => field.handleChange(sanitizePhoneInput(e.target.value))}
-												aria-invalid={isInvalid}
-												placeholder="09XXXXXXXXX or +639XXXXXXXXX"
-												autoComplete="tel"
-												required
-												disabled={isPending}
-											/>
-											{isInvalid && <FieldError errors={field.state.meta.errors} />}
-										</Field>
-									)
-								}}
-							/>
-
-							<form.Field
 								name="password"
 								children={field => {
 									const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
@@ -168,6 +139,14 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 										</Field>
 									)
 								}}
+							/>
+
+							<SignupLegalConsent
+								idPrefix="register-form"
+								consented={hasConsented}
+								onConsentChange={setHasConsented}
+								disabled={isPending}
+								actionLabel="Create account"
 							/>
 
 							<Field>
@@ -210,11 +189,6 @@ export function RegisterForm({ className, ...props }: React.ComponentProps<"div"
 					</div>
 				</CardContent>
 			</Card>
-			<TermsPrivacyNote
-				consentRequired
-				consented={hasConsented}
-				onConsented={() => setHasConsented(true)}
-			/>
 		</div>
 	)
 }

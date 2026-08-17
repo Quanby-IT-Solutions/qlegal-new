@@ -22,6 +22,7 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
+	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
 	type Appointment,
@@ -5529,7 +5530,11 @@ export class AppointmentsService {
 	private async ensureConsultationMeetingDocumentsFromReview(
 		appointment: typeof appointments.$inferSelect
 	): Promise<void> {
-		if (appointment.sessionMode !== "remote" && appointment.sessionMode !== "in_person") return
+		if (
+			!sessionUsesVideoMeeting(appointment.sessionMode) &&
+			appointment.sessionMode !== "in_person"
+		)
+			return
 
 		const [review] = await db
 			.select()
@@ -5977,7 +5982,7 @@ export class AppointmentsService {
 				scheduledAt: row.scheduledAt.toISOString(),
 				durationMinutes: row.durationMinutes,
 				location: row.location,
-				isVirtual: row.sessionMode === "remote",
+				isVirtual: sessionUsesVideoMeeting(row.sessionMode),
 				meetingUrl: row.meetingUrl,
 				notes: row.notes,
 				notarizationType: row.notarizationType,

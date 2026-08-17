@@ -26,6 +26,14 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	}),
 }))
 
+vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
+	useHyperVergeSdk: () => ({
+		error: null,
+		isLoading: false,
+		launch: vi.fn(),
+	}),
+}))
+
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 	return {
 		avatarUrl: null,
@@ -54,6 +62,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		notarizeModuleEnabled: false,
 		appointmentsModuleEnabled: false,
 		tokenPurchaseModuleEnabled: false,
+		tokenGrantFromSubOrg: false,
 		paymentsModuleEnabled: false,
 		mcleDate: null,
 		mcleNumber: null,

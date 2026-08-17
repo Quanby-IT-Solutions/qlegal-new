@@ -1,7 +1,7 @@
 "use client"
 
-import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 
 const DemoVideo = dynamic(() => import("@/features/home/demo-video").then(mod => mod.DemoVideo), {
 	ssr: false,
@@ -38,11 +38,7 @@ export function DeferredDemoVideo() {
 			{shouldLoad ? (
 				<DemoVideo />
 			) : (
-				<div
-					id="demo"
-					className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]"
-					aria-hidden
-				/>
+				<div id="demo" className="min-h-[640px] md:min-h-[800px] lg:min-h-[1000px]" aria-hidden />
 			)}
 		</div>
 	)

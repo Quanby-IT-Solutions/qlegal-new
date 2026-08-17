@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { normalizePhilippineMobile } from "@/core/lib/phone-input"
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
@@ -21,11 +20,6 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			const canSignUp = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath)
 			if (!canSignUp) return { skipped: true as const }
 
-			const phone = normalizePhilippineMobile(data.phone)
-			if (!phone) {
-				throw new Error("Enter a valid Philippine mobile number")
-			}
-
 			const result = await authClient.signUp.email({
 				name: data.name,
 				email: data.email,
@@ -38,8 +32,6 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			try {
 				// eslint-disable-next-line @typescript-eslint/no-explicit-any
 				await (orpcClient as any).authProfile.ensureClientProfile()
-				// eslint-disable-next-line @typescript-eslint/no-explicit-any
-				await (orpcClient as any).authProfile.update({ phone })
 			} catch {
 				// Best-effort — account is already created; profile can be completed later.
 			}

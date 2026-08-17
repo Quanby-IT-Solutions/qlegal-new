@@ -23,6 +23,8 @@ interface AuthBrandShellProps {
 	children: React.ReactNode
 	footer?: React.ReactNode
 	desktopAlign?: "start" | "center"
+	/** Signup needs extra width for terms; sign-in stays compact. */
+	formWidth?: "narrow" | "wide"
 }
 
 const fadeUpItem = {
@@ -116,7 +118,12 @@ function AuthFormFloatingOrbs({ paused }: { paused: boolean }) {
 	)
 }
 
-export function AuthBrandShell({ children, footer, desktopAlign = "center" }: AuthBrandShellProps) {
+export function AuthBrandShell({
+	children,
+	footer,
+	desktopAlign = "center",
+	formWidth = "narrow",
+}: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
@@ -125,7 +132,7 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 	return (
 		<div className="auth-page bg-background relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
 			{/* Brand panel — desktop left: copy + features over blurred mark */}
-			<aside className="bg-foreground text-background relative hidden w-full flex-col justify-between overflow-hidden border-r px-8 py-10 lg:flex lg:min-h-dvh lg:w-[44%] lg:max-w-[34rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[42%]">
+			<aside className="bg-foreground text-background relative hidden w-full flex-col justify-between overflow-hidden border-r px-8 py-10 lg:flex lg:min-h-dvh lg:w-[38%] lg:max-w-[30rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[36%]">
 				<div
 					className="pointer-events-none absolute inset-0"
 					style={{
@@ -282,7 +289,10 @@ export function AuthBrandShell({ children, footer, desktopAlign = "center" }: Au
 						)}
 					>
 						<motion.div
-							className="mx-auto flex w-full max-w-[28rem] flex-col gap-4 sm:max-w-[26rem]"
+							className={cn(
+								"mx-auto flex w-full flex-col gap-4",
+								formWidth === "wide" ? "max-w-xl lg:max-w-2xl" : "max-w-[28rem]"
+							)}
 							variants={shouldReduceMotion ? undefined : formStaggerContainer}
 							{...motionProps}
 						>

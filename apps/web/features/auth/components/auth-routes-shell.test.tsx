@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
 	ensureGuestAuthOrNavigate: vi.fn(),
 	navigateAfterAuth: vi.fn(),
 	routerReplace: vi.fn(),
-	useSession: vi.fn(),
+	useQuery: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -19,9 +19,14 @@ vi.mock("next/navigation", () => ({
 	useSearchParams: () => new URLSearchParams(),
 }))
 
-vi.mock("@/services/better-auth/auth-client", () => ({
-	authClient: {
-		useSession: mocks.useSession,
+vi.mock("@tanstack/react-query", () => ({
+	useQuery: mocks.useQuery,
+}))
+
+vi.mock("@/features/auth/api/session.hooks", () => ({
+	sessionOptions: {
+		queryKey: ["session"],
+		queryFn: vi.fn(),
 	},
 }))
 
@@ -44,7 +49,7 @@ describe("AuthRoutesShell", () => {
 	})
 
 	it("uses a document reload when an existing session is detected", async () => {
-		mocks.useSession.mockReturnValue({
+		mocks.useQuery.mockReturnValue({
 			data: { user: { id: "user-1" } },
 			isPending: false,
 		})
@@ -60,7 +65,7 @@ describe("AuthRoutesShell", () => {
 
 	it("shows the sign-in form when the client session is stale", async () => {
 		mocks.ensureGuestAuthOrNavigate.mockResolvedValue(true)
-		mocks.useSession.mockReturnValue({
+		mocks.useQuery.mockReturnValue({
 			data: { user: { id: "stale-user" } },
 			isPending: false,
 		})

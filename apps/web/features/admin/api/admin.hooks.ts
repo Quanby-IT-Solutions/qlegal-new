@@ -30,6 +30,7 @@ import type {
 	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
+	AdminResendSubOrgAdminInviteResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -366,11 +367,12 @@ export function useAdminSubOrgsQuery() {
 	})
 }
 
-export function useAdminDoconchainParentOrgQuery() {
+export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	return useQuery<AdminDoconchainParentOrg>({
 		...api.admin.doconchainParentOrg.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+		enabled,
 	})
 }
 
@@ -382,11 +384,12 @@ export function useAdminDoconchainSubOrgsQuery() {
 	})
 }
 
-export function useAdminDoconchainSubOrgTypesQuery() {
+export function useAdminDoconchainSubOrgTypesQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrgType[]>({
 		...api.admin.listDoconchainSubOrgTypes.queryOptions({
 			staleTime: 5 * 60 * 1000,
 		}),
+		enabled,
 	})
 }
 
@@ -394,6 +397,8 @@ type AdminDoconchainSubOrgCreateInput = {
 	name: string
 	address: string
 	subOrganizationTypeName: string
+	adminName: string
+	adminEmail: string
 	photo?: { filename: string; contentType: string; base64: string }
 }
 
@@ -492,6 +497,21 @@ export function useEnsureAdminDoconchainSubOrgInviteMutation() {
 					}
 				}
 			).admin.ensureDoconchainSubOrgInvite(input),
+	})
+}
+
+export function useResendAdminSubOrgAdminInviteMutation() {
+	return useMutation({
+		mutationFn: async (input: { subOrganizationUuid: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						resendSubOrgAdminInvite: (input: {
+							subOrganizationUuid: string
+						}) => Promise<AdminResendSubOrgAdminInviteResult>
+					}
+				}
+			).admin.resendSubOrgAdminInvite(input),
 	})
 }
 

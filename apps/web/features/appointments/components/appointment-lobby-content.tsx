@@ -8,6 +8,7 @@ import { useQueryClient } from "@tanstack/react-query"
 
 import {
 	CLIENT_CANCELLATION_FEE_PHP,
+	defaultSignerAppearance,
 	type Appointment,
 	type IenAttestationRole,
 	type JoinTokenPayload,
@@ -688,6 +689,15 @@ export function AppointmentLobbyContent({
 						notarizationType={meetingApt.notarizationType}
 						sessionMode={meetingApt.sessionMode}
 						signingMode={documentSigningMode}
+						appearanceMode={
+							meetingApt.sessionMode === "hybrid"
+								? defaultSignerAppearance({
+										sessionMode: "hybrid",
+										isAppointmentClient: isClientForAppointment,
+										isEnp: isEnpForAppointment,
+									})
+								: undefined
+						}
 						acknowledged={attestationAcknowledged}
 						onAcknowledgedChange={onAttestationChange}
 						disabled={busy}

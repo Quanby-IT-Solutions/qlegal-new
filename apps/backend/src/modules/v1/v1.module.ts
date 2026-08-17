@@ -36,6 +36,8 @@ import { RegistryModule } from "./registry/registry.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
+import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
+import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
@@ -72,6 +74,8 @@ import { WalletModule } from "./wallet/wallet.module"
 		ChatbotModule,
 		AdminModule,
 		DoconchainInviteModule,
+		SubOrgAdminInviteModule,
+		SubOrgTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,

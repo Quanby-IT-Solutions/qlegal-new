@@ -3,16 +3,49 @@ export function buildSessionGuestInviteEmail(args: {
 	appointmentTitle: string
 	intendedRoleLabel: string
 	joinMeetingUrl: string
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	appearanceMode?: "in_person" | "remote" | null
 }): { subject: string; html: string; text: string } {
-	const subject = `${args.enpName} invited you to a notarization session`
+	const inPersonHybrid = args.sessionMode === "hybrid" && args.appearanceMode === "in_person"
+
+	const subject = inPersonHybrid
+		? `${args.enpName} invited you to appear in person as ${args.intendedRoleLabel}`
+		: `${args.enpName} invited you to a notarization session`
+
+	const heading = inPersonHybrid
+		? "You're invited to appear in person"
+		: "You're invited to a session"
+
+	const introText = inPersonHybrid
+		? `${args.enpName} invited you to appear in person at the notary's office as ${args.intendedRoleLabel}. Other parties in this hybrid session may join on video.`
+		: `${args.enpName} has invited you to join a live notarization session as ${args.intendedRoleLabel}.`
+
+	const introHtml = inPersonHybrid
+		? `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to appear
+              <strong style="color:#f1f5f9;">in person</strong> at the notary's office as
+              <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.
+              Other parties in this hybrid session may join on video.`
+		: `<strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to join a live session as
+              <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.`
+
+	const ctaLabel = inPersonHybrid ? "Check in for in-person session" : "Join live meeting"
+
+	const footerText = inPersonHybrid
+		? "Go to the notary's office. Sign in or create an account if prompted, then check in so the notary can include you in the session."
+		: "Sign in with Google or create an account if prompted, then you will enter the live meeting room."
+
+	const linkPrompt = inPersonHybrid
+		? "Check in for the in-person session (sign in or create an account if prompted):"
+		: "Join the live meeting (sign in or create an account if prompted):"
+
 	const text = [
 		"Hello,",
 		"",
-		`${args.enpName} has invited you to join a live notarization session as ${args.intendedRoleLabel}.`,
+		introText,
 		"",
 		`Session: ${args.appointmentTitle}`,
 		"",
-		"Join the live meeting (sign in or create an account if prompted):",
+		linkPrompt,
 		args.joinMeetingUrl,
 		"",
 		"Quanby Legal — Electronic Notarization",
@@ -26,24 +59,23 @@ export function buildSessionGuestInviteEmail(args: {
       <td align="center">
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#0f1117;border-radius:12px;padding:32px;color:#f1f5f9;">
           <tr><td style="text-align:center;padding-bottom:20px;">
-            <h2 style="margin:0 0 8px;color:#a78bfa;font-size:20px;">You're invited to a session</h2>
+            <h2 style="margin:0 0 8px;color:#a78bfa;font-size:20px;">${escapeHtml(heading)}</h2>
             <p style="margin:0;color:#8892a4;font-size:14px;">Quanby Legal — Electronic Notarization</p>
           </td></tr>
           <tr><td style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:20px;font-size:14px;line-height:1.5;">
             <p style="margin:0 0 12px;">Hello,</p>
             <p style="margin:0 0 16px;color:#8892a4;">
-              <strong style="color:#f1f5f9;">${escapeHtml(args.enpName)}</strong> invited you to join a live session as
-              <strong style="color:#f1f5f9;">${escapeHtml(args.intendedRoleLabel)}</strong>.
+              ${introHtml}
             </p>
             <p style="margin:0;"><span style="color:#8892a4;">Session:</span> ${escapeHtml(args.appointmentTitle)}</p>
           </td></tr>
           <tr><td style="padding:24px 0 12px;text-align:center;">
             <a href="${args.joinMeetingUrl}" style="display:inline-block;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#ffffff;padding:14px 28px;border-radius:8px;text-decoration:none;font-weight:700;font-size:15px;">
-              Join live meeting
+              ${escapeHtml(ctaLabel)}
             </a>
           </td></tr>
           <tr><td style="color:#8892a4;font-size:12px;line-height:1.5;text-align:center;">
-            Sign in with Google or create an account if prompted, then you will enter the live meeting room.
+            ${escapeHtml(footerText)}
           </td></tr>
         </table>
       </td>

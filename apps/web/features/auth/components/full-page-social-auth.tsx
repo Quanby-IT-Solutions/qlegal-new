@@ -187,7 +187,10 @@ export function FullPageSocialAuth({
 		: "Access your appointments, documents, and notarial registry."
 
 	return (
-		<AuthBrandShell footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}>
+		<AuthBrandShell
+			formWidth={isRegister ? "wide" : "narrow"}
+			footer={env.NODE_ENV === "development" ? <AuthDevAccessCollapsible /> : null}
+		>
 			<AuthColumnHeading isRegister={isRegister} subtitle={subtitle} />
 
 			<AuthSignInCard

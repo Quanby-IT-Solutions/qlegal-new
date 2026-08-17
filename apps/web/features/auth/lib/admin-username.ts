@@ -11,5 +11,6 @@ export function resolveAdminUsernameEmail(username: string): string | null {
 	if (normalized === ADMIN_USERNAME_EMAILS.superadmin) return ADMIN_USERNAME_EMAILS.superadmin
 	if (normalized === "admin" || normalized === "superadmin")
 		return ADMIN_USERNAME_EMAILS[normalized]
+	if (normalized.includes("@")) return normalized
 	return null
 }

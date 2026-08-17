@@ -60,6 +60,7 @@ import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-mod
 import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notarize-module"
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
+import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -557,6 +558,8 @@ export class AuthProfileService {
 			isTokenPurchaseModuleEnabled(),
 			isPaymentsModuleEnabled(),
 		])
+		const tokenGrantFromSubOrg = enpRow ? await isFirmEnpManagedBySubOrgAdmin(userId) : false
+		const subOrgName = await this.firmSubOrgNameFor(enpRow?.subOrgId ?? clientRow?.subOrgId)
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -590,6 +593,7 @@ export class AuthProfileService {
 				commissionExpiry: calendarYmdFromDate(enpRow.commissionValidUntil ?? undefined),
 				certificateId: enpRow.certificateId ?? null,
 				subOrgId: enpRow.subOrgId,
+				subOrgName,
 				identityLastExpiredAt: dateToIsoOrNull(enpRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
@@ -600,6 +604,7 @@ export class AuthProfileService {
 				notarizeModuleEnabled,
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
+				tokenGrantFromSubOrg,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
@@ -660,6 +665,7 @@ export class AuthProfileService {
 				commissionExpiry: null,
 				certificateId: null,
 				subOrgId: clientRow.subOrgId ?? null,
+				subOrgName,
 				identityLastExpiredAt: dateToIsoOrNull(clientRow.identityLastExpiredAt ?? undefined),
 				identityVerificationValidityDays: validityDays,
 				hasEnpProfile,
@@ -668,6 +674,7 @@ export class AuthProfileService {
 				notarizeModuleEnabled,
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
+				tokenGrantFromSubOrg,
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
@@ -688,7 +695,7 @@ export class AuthProfileService {
 			firstName: fallbackNameParts.firstName,
 			middleName: fallbackNameParts.middleName,
 			lastName: fallbackNameParts.lastName,
-			role: "client",
+			role,
 			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
 			avatarUrl: userRow.image ?? null,
 			phone: null,
@@ -716,6 +723,7 @@ export class AuthProfileService {
 			commissionExpiry: null,
 			certificateId: null,
 			subOrgId: null,
+			subOrgName: null,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
@@ -724,6 +732,7 @@ export class AuthProfileService {
 			notarizeModuleEnabled,
 			appointmentsModuleEnabled,
 			tokenPurchaseModuleEnabled,
+			tokenGrantFromSubOrg,
 			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,
@@ -732,6 +741,18 @@ export class AuthProfileService {
 			createdAt: dateToIsoOrEpoch(userRow.createdAt),
 			updatedAt: dateToIsoOrEpoch(userRow.updatedAt),
 		}
+	}
+
+	private async firmSubOrgNameFor(subOrgId: string | null | undefined): Promise<string | null> {
+		const id = subOrgId?.trim()
+		if (!id) return null
+		const [org] = await db
+			.select({ name: subOrgs.name, kind: subOrgs.kind })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, id))
+			.limit(1)
+		if (!org || org.kind !== "firm") return null
+		return org.name
 	}
 
 	async acceptTerms(userId: string): Promise<{ acceptedAt: string }> {

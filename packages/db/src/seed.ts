@@ -264,7 +264,7 @@ async function seedDatabase() {
 			retakeCount: 0,
 			directoryBaseFeePhp: 750,
 			directorySpecializations: ["acknowledgment", "jurat", "oath_affirmation"],
-			directoryOfferedModes: ["remote", "in_person"],
+			directoryOfferedModes: ["remote", "in_person", "hybrid"],
 			bookingInviteTokenHash: null,
 			bookingInviteExpiresAt: null,
 			kycSkippedAt: null,

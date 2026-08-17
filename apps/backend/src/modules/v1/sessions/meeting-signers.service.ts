@@ -3,15 +3,16 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import type { Response } from "express"
 
-import type {
-	DocoChainSignLinkResult,
-	InitiateMeetingSigningResult,
-	ListMeetingDocumentSignerAssignmentsResult,
-	ListMeetingDocumentSignersResult,
-	MarkMeetingDocumentPlotCompleteResult,
-	MarkSignedForCurrentUserResult,
-	MeetingDocumentPlotLinkResult,
-	MeetingSignerParticipant,
+import {
+	defaultSignerAppearance,
+	type DocoChainSignLinkResult,
+	type InitiateMeetingSigningResult,
+	type ListMeetingDocumentSignerAssignmentsResult,
+	type ListMeetingDocumentSignersResult,
+	type MarkMeetingDocumentPlotCompleteResult,
+	type MarkSignedForCurrentUserResult,
+	type MeetingDocumentPlotLinkResult,
+	type MeetingSignerParticipant,
 } from "@repo/contracts"
 import {
 	appointmentDocuments,
@@ -81,6 +82,7 @@ import { RegistryService } from "@/modules/v1/registry/registry.service"
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
 type MeetingSignerRole = "notary" | "principal" | "witness"
+type SignerAppearanceMode = "in_person" | "remote"
 
 /** Breaks circular import with quicksign.service.ts at module load time. */
 const lazyQuicksignService = () =>
@@ -176,6 +178,8 @@ export class MeetingSignersService {
 
 		const inviteRoleByUserId = new Map<string, "principal" | "witness">()
 		const inviteRoleByEmail = new Map<string, "principal" | "witness">()
+		const inviteAppearanceByUserId = new Map<string, SignerAppearanceMode>()
+		const inviteAppearanceByEmail = new Map<string, SignerAppearanceMode>()
 		if (room?.id) {
 			try {
 				const inviteRows = await db
@@ -183,6 +187,7 @@ export class MeetingSignersService {
 						inviteeUserId: sessionRoomGuestInvites.inviteeUserId,
 						inviteeEmail: sessionRoomGuestInvites.inviteeEmail,
 						intendedRole: sessionRoomGuestInvites.intendedRole,
+						appearanceMode: sessionRoomGuestInvites.appearanceMode,
 					})
 					.from(sessionRoomGuestInvites)
 					.where(eq(sessionRoomGuestInvites.sessionRoomId, room.id))
@@ -191,12 +196,21 @@ export class MeetingSignersService {
 						row.intendedRole === "principal" || row.intendedRole === "witness"
 							? row.intendedRole
 							: null
-					if (!role) continue
-					inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
-					if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
+					if (role) {
+						inviteRoleByEmail.set(row.inviteeEmail.trim().toLowerCase(), role)
+						if (row.inviteeUserId) inviteRoleByUserId.set(row.inviteeUserId, role)
+					}
+					const appearance =
+						row.appearanceMode === "in_person" || row.appearanceMode === "remote"
+							? row.appearanceMode
+							: null
+					if (appearance) {
+						inviteAppearanceByEmail.set(row.inviteeEmail.trim().toLowerCase(), appearance)
+						if (row.inviteeUserId) inviteAppearanceByUserId.set(row.inviteeUserId, appearance)
+					}
 				}
 			} catch {
-				// `intended_role` may be missing until migration/db:push — participants still load.
+				// `intended_role` / `appearance_mode` may be missing until migration/db:push — participants still load.
 			}
 		}
 
@@ -215,12 +229,23 @@ export class MeetingSignersService {
 				inviteRoleByUserId.get(userId) ??
 				inviteRoleByEmail.get(email.trim().toLowerCase()) ??
 				(role === "client" ? ("principal" as const) : undefined)
+			const appearanceMode =
+				inviteAppearanceByUserId.get(userId) ??
+				inviteAppearanceByEmail.get(email.trim().toLowerCase()) ??
+				(apt.sessionMode === "hybrid"
+					? defaultSignerAppearance({
+							sessionMode: "hybrid",
+							isAppointmentClient: userId === apt.clientUserId,
+							isEnp: userId === apt.enpUserId,
+						})
+					: undefined)
 			out.push({
 				userId,
 				displayName: names.get(userId) ?? "Participant",
 				email,
 				role,
 				...(intendedSignerRole ? { intendedSignerRole } : {}),
+				...(appearanceMode ? { appearanceMode } : {}),
 			})
 		}
 		return out
@@ -241,6 +266,7 @@ export class MeetingSignersService {
 				signerUserId: meetingSignatureRequests.signerUserId,
 				signerRole: meetingSignatureRequests.signerRole,
 				signingOrder: meetingSignatureRequests.signingOrder,
+				appearanceMode: meetingSignatureRequests.appearanceMode,
 			})
 			.from(meetingSignatureRequests)
 			.where(
@@ -256,6 +282,10 @@ export class MeetingSignersService {
 				userId: r.signerUserId,
 				role: r.signerRole as MeetingSignerRole,
 				signingOrder: r.signingOrder,
+				appearanceMode:
+					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+						? r.appearanceMode
+						: null,
 			})),
 		}
 	}
@@ -264,7 +294,7 @@ export class MeetingSignersService {
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
 		documentId: string,
-		signers: { userId: string; role: MeetingSignerRole }[],
+		signers: { userId: string; role: MeetingSignerRole; appearanceMode?: SignerAppearanceMode }[],
 		options?: { preservePlottedProject?: boolean }
 	): Promise<ListMeetingDocumentSignerAssignmentsResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
@@ -319,13 +349,24 @@ export class MeetingSignersService {
 
 		// ENP/notary always signs last — ignore client-provided notarial order.
 		const orderedSigners = preSignedEnpOnly
-			? [{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole }]
+			? [
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
+				]
 			: [
 					...nonEnp.map(s => ({
 						userId: s.userId,
 						role: (s.role === "witness" ? "witness" : "principal") as MeetingSignerRole,
+						appearanceMode: s.appearanceMode,
 					})),
-					{ userId: apt.enpUserId, role: "notary" as MeetingSignerRole },
+					{
+						userId: apt.enpUserId,
+						role: "notary" as MeetingSignerRole,
+						appearanceMode: undefined as SignerAppearanceMode | undefined,
+					},
 				]
 
 		const userMeta = await this.loadSignerUserMeta(orderedSigners.map(s => s.userId))
@@ -363,11 +404,23 @@ export class MeetingSignersService {
 			/** Pre-signed paper docs: parties do not sign on DocOnChain — mark them ready for ENB. */
 			const preSignedPartyAlreadySigned =
 				isPreSigned && (role === "principal" || role === "witness") && s.userId !== apt.enpUserId
+			const appearanceMode =
+				role === "notary"
+					? null
+					: s.appearanceMode === "in_person" || s.appearanceMode === "remote"
+						? s.appearanceMode
+						: apt.sessionMode === "hybrid"
+							? defaultSignerAppearance({
+									sessionMode: "hybrid",
+									isAppointmentClient: s.userId === apt.clientUserId,
+								})
+							: null
 			await db.insert(meetingSignatureRequests).values({
 				appointmentId: apt.id,
 				documentFileObjectId: documentId,
 				signerUserId: s.userId,
 				signerRole: role,
+				appearanceMode,
 				signingOrder: order,
 				status: preSignedPartyAlreadySigned ? "signed" : "pending",
 				signedAt: preSignedPartyAlreadySigned ? now : null,
@@ -524,6 +577,7 @@ export class MeetingSignersService {
 					signingOrder: meetingSignatureRequests.signingOrder,
 					status: meetingSignatureRequests.status,
 					signedAt: meetingSignatureRequests.signedAt,
+					appearanceMode: meetingSignatureRequests.appearanceMode,
 				})
 				.from(meetingSignatureRequests)
 				.where(
@@ -607,6 +661,10 @@ export class MeetingSignersService {
 				role: r.signerRole as MeetingSignerRole,
 				signedAt: r.signedAt ? r.signedAt.toISOString() : null,
 				status,
+				appearanceMode:
+					r.appearanceMode === "in_person" || r.appearanceMode === "remote"
+						? r.appearanceMode
+						: null,
 			}
 		})
 

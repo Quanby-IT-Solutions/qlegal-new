@@ -9,6 +9,17 @@ export interface HyperVergeLogsApiResponse {
 	result?: Record<string, unknown>
 }
 
+const TRANSACTION_NOT_FOUND_RE = /transaction\s*id not found/i
+
+type IdvJsonResult = { ok: boolean; status: number; text: string }
+
+/** Link KYC results 422 this for Web SDK workflow IDs; those live on `/v1/output`. */
+export function isHypervergeTransactionNotFound(status: number, body: string): boolean {
+	if (status === 404) return true
+	if (!TRANSACTION_NOT_FOUND_RE.test(body)) return false
+	return status === 200 || status === 400 || status === 422
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v)
 
@@ -50,6 +61,45 @@ export function pickBestFaceImageUrlFromLogs(logs: HyperVergeLogsApiResponse): s
 	return candidates[0]?.url ?? null
 }
 
+async function postIdvJson(params: {
+	primaryUrl: string
+	fallbackUrl: string
+	appId: string
+	appKey: string
+	body: unknown
+	onPrimaryNetworkError: (error: unknown) => void
+}): Promise<IdvJsonResult> {
+	const post = (url: string) =>
+		fetch(url, {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				"appId": params.appId,
+				"appKey": params.appKey,
+			},
+			body: JSON.stringify(params.body),
+		})
+
+	let response: Response
+	try {
+		response = await post(params.primaryUrl)
+	} catch (error) {
+		params.onPrimaryNetworkError(error)
+		response = await post(params.fallbackUrl)
+	}
+
+	const text = await response.text()
+	return { ok: response.ok, status: response.status, text }
+}
+
+function parseLogsResponse(res: IdvJsonResult): HyperVergeLogsApiResponse | null {
+	if (isHypervergeTransactionNotFound(res.status, res.text)) return null
+	if (!res.ok) {
+		throw new Error(`HyperVerge Logs API error: ${res.status} - ${res.text.slice(0, 400)}`)
+	}
+	return JSON.parse(res.text) as HyperVergeLogsApiResponse
+}
+
 @Injectable()
 export class HypervergeKycLogsService {
 	private readonly logger = new Logger(HypervergeKycLogsService.name)
@@ -61,43 +111,47 @@ export class HypervergeKycLogsService {
 			throw new Error("HyperVerge credentials not configured")
 		}
 
-		const body = {
-			transactionId,
-			sendUserDetails: "yes",
-			generateNewLinks: "yes",
-			bucketPathFlag: "yes",
-			sendFlag: "no",
-			includePreviousAttempts: "yes",
-		}
-
 		const idvBase = hypervergeIdvApiBase()
-		const primary = `${idvBase}/v1/link-kyc/results`
-		const fallback = `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/results`
+		const auth = { appId, appKey }
 
-		const post = async (url: string) =>
-			fetch(url, {
-				method: "POST",
-				headers: { "Content-Type": "application/json", appId, appKey },
-				body: JSON.stringify(body),
-			})
+		const linkKyc = await postIdvJson({
+			...auth,
+			primaryUrl: `${idvBase}/v1/link-kyc/results`,
+			fallbackUrl: `${HYPERVERGE_IDV_FALLBACK}/v1/link-kyc/results`,
+			body: {
+				transactionId,
+				sendUserDetails: "yes",
+				generateNewLinks: "yes",
+				bucketPathFlag: "yes",
+				sendFlag: "no",
+				includePreviousAttempts: "yes",
+			},
+			onPrimaryNetworkError: error => {
+				this.logger.warn(`Logs API primary failed: ${String(error)}`)
+			},
+		})
 
-		let response: Response
-		try {
-			response = await post(primary)
-		} catch (e) {
-			this.logger.warn(`Logs API primary failed: ${String(e)}`)
-			response = await post(fallback)
-		}
+		const fromLinkKyc = parseLogsResponse(linkKyc)
+		if (fromLinkKyc) return fromLinkKyc
 
-		const text = await response.text()
-		if (!response.ok) {
-			if (response.status === 404) {
-				return { status: "failure", result: {} }
-			}
-			throw new Error(`HyperVerge Logs API error: ${response.status} - ${text.slice(0, 400)}`)
-		}
+		this.logger.warn(
+			`link-kyc/results has no transaction; trying /v1/output transactionId=${transactionId}`
+		)
 
-		return JSON.parse(text) as HyperVergeLogsApiResponse
+		const output = await postIdvJson({
+			...auth,
+			primaryUrl: `${idvBase}/v1/output`,
+			fallbackUrl: `${HYPERVERGE_IDV_FALLBACK}/v1/output`,
+			body: { transactionId, sendDebugInfo: "yes" },
+			onPrimaryNetworkError: error => {
+				this.logger.warn(`Output API primary failed: ${String(error)}`)
+			},
+		})
+
+		const fromOutput = parseLogsResponse(output)
+		if (fromOutput) return fromOutput
+
+		throw new Error(`HyperVerge Logs API error: ${output.status} - ${output.text.slice(0, 400)}`)
 	}
 
 	async fetchImageUrlAsDataUrl(url: string): Promise<string | null> {
