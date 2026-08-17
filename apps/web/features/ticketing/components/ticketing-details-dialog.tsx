@@ -159,13 +159,11 @@ export function TicketingDetailsDialog({
 	open,
 	initialEditing = false,
 	onOpenChange,
-	onSimpleEdit,
 }: {
 	ticket: TicketingTicket | null
 	open: boolean
 	initialEditing?: boolean
 	onOpenChange: (open: boolean) => void
-	onSimpleEdit: (ticket: TicketingTicket) => void
 }) {
 	const ticketId = ticket?.id ?? null
 	const details = useTicketingTicketQuery(ticketId, open)
@@ -194,22 +192,11 @@ export function TicketingDetailsDialog({
 		setEditError(null)
 
 		try {
-			const [latestComments, latestDetails] = await Promise.all([
-				comments.refetch(),
-				details.refetch(),
-			])
+			const latestDetails = await details.refetch()
 			if (requestId !== editResolutionId.current) return
-			if (latestComments.error) throw latestComments.error
 			if (latestDetails.error) throw latestDetails.error
-			if (!latestComments.data) throw new Error("The latest comments could not be loaded.")
 			if (!latestDetails.data) throw new Error("The latest ticket could not be loaded.")
 			const latestTicket = latestDetails.data.ticket
-
-			if (latestComments.data.comments.length === 0) {
-				editResolutionId.current += 1
-				onSimpleEdit(latestTicket)
-				return
-			}
 
 			setEditValues(ticketingDetailsEditValues(latestTicket))
 			setIsEditing(true)

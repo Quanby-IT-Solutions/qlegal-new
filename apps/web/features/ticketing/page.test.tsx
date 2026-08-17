@@ -2,17 +2,17 @@ import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import type { TicketingComment, TicketingTicket } from "@/features/ticketing/lib/ticketing"
+import type { TicketingTicket } from "@/features/ticketing/lib/ticketing"
 import { TicketingPage } from "@/features/ticketing/page"
 
 const mocks = vi.hoisted(() => ({
-	resolveEditComments: vi.fn(),
+	resolveEdit: vi.fn(),
 	ticketsQuery: vi.fn(),
 }))
 
 vi.mock("@/features/ticketing/api/ticketing.hooks", () => ({
 	useResolveTicketingEditMutation: () => ({
-		mutateAsync: mocks.resolveEditComments,
+		mutateAsync: mocks.resolveEdit,
 	}),
 	useTicketingTicketsQuery: () => mocks.ticketsQuery(),
 }))
@@ -109,34 +109,9 @@ describe("TicketingPage conditional editor", () => {
 		})
 	})
 
-	it("opens the create-style editor when the ticket has no comments", async () => {
+	it("opens the view-style inline editor even when the ticket has no comments", async () => {
 		const user = userEvent.setup()
-		mocks.resolveEditComments.mockResolvedValue({ comments: [], ticket: latestTicket })
-
-		render(<TicketingPage />)
-		await user.click(screen.getByRole("button", { name: "Edit ticket" }))
-
-		expect(await screen.findByTestId("simple-ticket-editor")).toHaveTextContent(
-			"Editing Cannot notarize updated document"
-		)
-		expect(mocks.resolveEditComments).toHaveBeenCalledWith(ticket.id)
-		expect(screen.queryByTestId("ticket-details-dialog")).not.toBeInTheDocument()
-	})
-
-	it("opens the view-style inline editor when the ticket has comments", async () => {
-		const user = userEvent.setup()
-		mocks.resolveEditComments.mockResolvedValue({
-			ticket: latestTicket,
-			comments: [
-				{
-					id: "comment-1",
-					parentCommentId: null,
-					authorName: "Support agent",
-					body: "We are investigating.",
-					createdAt: "2026-08-17T02:00:00.000Z",
-				},
-			],
-		})
+		mocks.resolveEdit.mockResolvedValue({ ticket: latestTicket })
 
 		render(<TicketingPage />)
 		await user.click(screen.getByRole("button", { name: "Edit ticket" }))
@@ -144,15 +119,14 @@ describe("TicketingPage conditional editor", () => {
 		expect(await screen.findByTestId("ticket-details-dialog")).toHaveTextContent(
 			"Inline editing Cannot notarize updated document"
 		)
-		expect(mocks.resolveEditComments).toHaveBeenCalledWith(ticket.id)
-		expect(screen.queryByTestId("simple-ticket-editor")).not.toBeInTheDocument()
+		expect(mocks.resolveEdit).toHaveBeenCalledWith(ticket.id)
 	})
 
 	it("ignores an older same-ticket lookup after Edit is reopened", async () => {
 		const user = userEvent.setup()
-		const firstRequest = deferred<{ comments: TicketingComment[]; ticket: TicketingTicket }>()
-		const secondRequest = deferred<{ comments: TicketingComment[]; ticket: TicketingTicket }>()
-		mocks.resolveEditComments
+		const firstRequest = deferred<{ ticket: TicketingTicket }>()
+		const secondRequest = deferred<{ ticket: TicketingTicket }>()
+		mocks.resolveEdit
 			.mockReturnValueOnce(firstRequest.promise)
 			.mockReturnValueOnce(secondRequest.promise)
 
@@ -162,24 +136,14 @@ describe("TicketingPage conditional editor", () => {
 		await user.click(screen.getByRole("button", { name: "Edit ticket" }))
 
 		await act(async () => {
-			firstRequest.resolve({ comments: [], ticket })
+			firstRequest.resolve({ ticket })
 			await firstRequest.promise
 		})
-		expect(screen.getByText("Loading the latest ticket and comments…")).toBeInTheDocument()
-		expect(screen.queryByTestId("simple-ticket-editor")).not.toBeInTheDocument()
+		expect(screen.getByText("Loading the latest ticket…")).toBeInTheDocument()
 
 		await act(async () => {
 			secondRequest.resolve({
 				ticket: latestTicket,
-				comments: [
-					{
-						id: "comment-2",
-						parentCommentId: null,
-						authorName: "Support agent",
-						body: "A newer comment",
-						createdAt: "2026-08-17T04:00:00.000Z",
-					},
-				],
 			})
 			await secondRequest.promise
 		})

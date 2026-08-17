@@ -4,12 +4,11 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { TicketingDetailsDialog } from "@/features/ticketing/components/ticketing-details-dialog"
-import type { TicketingComment, TicketingTicket } from "@/features/ticketing/lib/ticketing"
+import type { TicketingTicket } from "@/features/ticketing/lib/ticketing"
 
 const mocks = vi.hoisted(() => ({
 	attachmentsQuery: vi.fn(),
 	commentsQuery: vi.fn(),
-	commentsRefetch: vi.fn(),
 	detailsQuery: vi.fn(),
 	detailsRefetch: vi.fn(),
 	updateTicket: vi.fn(),
@@ -79,14 +78,6 @@ const ticket: TicketingTicket = {
 	updatedAt: "2026-08-17T01:00:00.000Z",
 }
 
-const comment: TicketingComment = {
-	id: "comment-1",
-	parentCommentId: null,
-	authorName: "Support agent",
-	body: "We are investigating.",
-	createdAt: "2026-08-17T02:00:00.000Z",
-}
-
 const latestTicket: TicketingTicket = {
 	...ticket,
 	title: "Cannot notarize updated document",
@@ -119,7 +110,7 @@ describe("TicketingDetailsDialog Edit behavior", () => {
 			data: { comments: [] },
 			error: null,
 			isError: false,
-			refetch: mocks.commentsRefetch,
+			refetch: vi.fn(),
 		})
 		mocks.detailsRefetch.mockResolvedValue({
 			data: {
@@ -133,10 +124,8 @@ describe("TicketingDetailsDialog Edit behavior", () => {
 		})
 	})
 
-	it("hands a comment-free ticket to the create-style editor", async () => {
+	it("enters the view-style inline editor regardless of comment count", async () => {
 		const user = userEvent.setup()
-		const onSimpleEdit = vi.fn()
-		mocks.commentsRefetch.mockResolvedValue({ data: { comments: [] }, error: null })
 		mocks.detailsRefetch.mockResolvedValue({
 			data: {
 				ticket: latestTicket,
@@ -148,42 +137,12 @@ describe("TicketingDetailsDialog Edit behavior", () => {
 			error: null,
 		})
 
-		render(
-			<TicketingDetailsDialog
-				ticket={ticket}
-				open
-				onOpenChange={vi.fn()}
-				onSimpleEdit={onSimpleEdit}
-			/>
-		)
-		await user.click(screen.getByRole("button", { name: "Edit" }))
-
-		expect(onSimpleEdit).toHaveBeenCalledWith(latestTicket)
-		expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument()
-	})
-
-	it("edits in the details layout when the ticket has comments", async () => {
-		const user = userEvent.setup()
-		const onSimpleEdit = vi.fn()
-		mocks.commentsRefetch.mockResolvedValue({
-			data: { comments: [comment] },
-			error: null,
-		})
-
-		render(
-			<TicketingDetailsDialog
-				ticket={ticket}
-				open
-				onOpenChange={vi.fn()}
-				onSimpleEdit={onSimpleEdit}
-			/>
-		)
+		render(<TicketingDetailsDialog ticket={ticket} open onOpenChange={vi.fn()} />)
 		await user.click(screen.getByRole("button", { name: "Edit" }))
 
 		expect(await screen.findByRole("button", { name: "Save changes" })).toBeInTheDocument()
-		expect(screen.getByLabelText("Title")).toHaveValue(ticket.title)
+		expect(screen.getByLabelText("Title")).toHaveValue(latestTicket.title)
 		expect(screen.getByTestId("ticket-conversation")).toBeInTheDocument()
-		expect(onSimpleEdit).not.toHaveBeenCalled()
 	})
 
 	it("submits the inline editor form and sends the complete mutation payload", async () => {
@@ -193,15 +152,7 @@ describe("TicketingDetailsDialog Edit behavior", () => {
 			ticket: { ...ticket, title: updatedTitle },
 		})
 
-		render(
-			<TicketingDetailsDialog
-				ticket={ticket}
-				open
-				initialEditing
-				onOpenChange={vi.fn()}
-				onSimpleEdit={vi.fn()}
-			/>
-		)
+		render(<TicketingDetailsDialog ticket={ticket} open initialEditing onOpenChange={vi.fn()} />)
 
 		const titleInput = screen.getByLabelText("Title")
 		await user.clear(titleInput)

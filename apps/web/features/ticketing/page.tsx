@@ -30,7 +30,6 @@ import {
 type TicketingOverlay =
 	| { type: "create" }
 	| { type: "details"; ticket: TicketingTicket; initialEditing: boolean }
-	| { type: "simple-edit"; ticket: TicketingTicket }
 	| { type: "resolving-edit"; ticket: TicketingTicket }
 	| { type: "edit-error"; ticket: TicketingTicket; message: string }
 
@@ -68,7 +67,7 @@ function TicketingEditResolutionDialog({
 					</DialogTitle>
 					<DialogDescription>
 						{isResolving
-							? `Checking ticket #${state.ticket.ticketNumber} for conversation activity.`
+							? `Loading the latest details for ticket #${state.ticket.ticketNumber}.`
 							: `Ticket #${state.ticket.ticketNumber} is still unchanged.`}
 					</DialogDescription>
 				</DialogHeader>
@@ -79,7 +78,7 @@ function TicketingEditResolutionDialog({
 						role="status"
 					>
 						<HugeiconsIcon icon={Loading03Icon} className="size-4 animate-spin" strokeWidth={2} />
-						Loading the latest ticket and comments…
+						Loading the latest ticket…
 					</div>
 				) : (
 					<div
@@ -126,9 +125,7 @@ export function TicketingPage() {
 					current.ticket.id !== ticket.id
 				)
 					return current
-				return result.comments.length > 0
-					? { type: "details", ticket: result.ticket, initialEditing: true }
-					: { type: "simple-edit", ticket: result.ticket }
+				return { type: "details", ticket: result.ticket, initialEditing: true }
 			})
 		} catch (error) {
 			setOverlay(current => {
@@ -143,7 +140,7 @@ export function TicketingPage() {
 					ticket,
 					message: ticketingErrorMessage(
 						error,
-						"The latest ticket and comments could not be loaded. Try again before editing."
+						"The latest ticket could not be loaded. Try again before editing."
 					),
 				}
 			})
@@ -213,15 +210,6 @@ export function TicketingPage() {
 				<TicketingTicketDialog open onOpenChange={open => !open && setOverlay(null)} />
 			) : null}
 
-			{overlay?.type === "simple-edit" ? (
-				<TicketingTicketDialog
-					key={overlay.ticket.id}
-					open
-					ticket={overlay.ticket}
-					onOpenChange={open => !open && setOverlay(null)}
-				/>
-			) : null}
-
 			{overlay?.type === "details" ? (
 				<TicketingDetailsDialog
 					key={`${overlay.ticket.id}-${overlay.initialEditing ? "edit" : "view"}`}
@@ -229,7 +217,6 @@ export function TicketingPage() {
 					open
 					initialEditing={overlay.initialEditing}
 					onOpenChange={open => !open && setOverlay(null)}
-					onSimpleEdit={ticket => setOverlay({ type: "simple-edit", ticket })}
 				/>
 			) : null}
 
