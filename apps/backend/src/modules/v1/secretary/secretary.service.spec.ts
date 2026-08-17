@@ -1,3 +1,4 @@
+import { PARAMTYPES_METADATA } from "@nestjs/common/constants"
 import {
 	appointments,
 	documentReviewRequests,
@@ -6,6 +7,7 @@ import {
 	registryActs,
 	secretaryEnpAssignments,
 } from "@repo/db/schema"
+import { Test } from "@nestjs/testing"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {},
@@ -14,6 +16,18 @@ jest.mock("@/common/database/database.client", () => ({
 const { SecretaryService } = require("./secretary.service") as typeof import("./secretary.service")
 
 describe("SecretaryService", () => {
+	it("can be created by Nest without a database provider override", async () => {
+		const moduleRef = await Test.createTestingModule({
+			providers: [SecretaryService],
+		}).compile()
+
+		expect(moduleRef.get(SecretaryService)).toBeInstanceOf(SecretaryService)
+	})
+
+	it("does not expose its database test override as a Nest constructor dependency", () => {
+		expect(Reflect.getMetadata(PARAMTYPES_METADATA, SecretaryService) ?? []).toEqual([])
+	})
+
 	it("returns empty assigned ENPs and zero overview metrics when the secretary has no active assignments", async () => {
 		const service = createService(createMemoryDb({ assignedEnps: [], appointments: [] }))
 

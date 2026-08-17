@@ -1,8 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { hashPassword } from "better-auth/crypto"
-import { and, eq } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
-import { AUTH_BASE_PATH } from "@repo/auth"
 import { accounts, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -20,6 +19,16 @@ type OperatorAccount = {
 	password: string
 	name: string
 	platformRole: "admin" | "super_admin"
+}
+
+function operatorUserId(platformRole: OperatorAccount["platformRole"]): string {
+	return platformRole === "super_admin" ? "dev-user-super-admin" : "dev-user-admin"
+}
+
+function operatorAccountId(platformRole: OperatorAccount["platformRole"]): string {
+	return platformRole === "super_admin"
+		? "dev-account-super-admin-credential"
+		: "dev-account-admin-credential"
 }
 
 function resolveOperatorAccounts(): OperatorAccount[] {
@@ -70,9 +79,6 @@ export class DevAdminBootstrapService implements OnModuleInit {
 			return
 		}
 
-		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
-		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
-
 		for (const account of operatorAccounts) {
 			try {
 				const [existing] = await db
@@ -80,45 +86,56 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					.from(users)
 					.where(eq(users.email, account.email))
 					.limit(1)
-
-				if (!existing) {
-					const res = await fetch(signUpUrl, {
-						method: "POST",
-						headers: {
-							"Content-Type": "application/json",
-							"Origin": origin,
-						},
-						body: JSON.stringify({
-							email: account.email,
-							password: account.password,
-							name: account.name,
-						}),
-					})
-					if (!res.ok) {
-						const body = await res.text().catch(() => "")
-						this.logger.warn(
-							`Operator sign-up failed for ${account.email} (${res.status}): ${body || "no body"}`
-						)
-					} else {
-						this.logger.log(`Operator account ready (${account.email})`)
-					}
-				} else {
-					// Keep local password in sync with env (no committed literals).
-					const passwordHash = await hashPassword(account.password)
-					await db
-						.update(accounts)
-						.set({ password: passwordHash, updatedAt: new Date() })
-						.where(and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential")))
-				}
+				const now = new Date()
+				const userId = existing?.id ?? operatorUserId(account.platformRole)
+				const passwordHash = await hashPassword(account.password)
 
 				await db
-					.update(users)
-					.set({
+					.insert(users)
+					.values({
+						id: userId,
+						name: account.name,
+						email: account.email,
+						emailVerified: true,
+						image: null,
 						platformRole: account.platformRole,
 						emailMfaEnabled: false,
-						updatedAt: new Date(),
+						deletedAt: null,
+						createdAt: now,
+						updatedAt: now,
 					})
-					.where(eq(users.email, account.email))
+					.onConflictDoUpdate({
+						target: users.email,
+						set: {
+							name: account.name,
+							emailVerified: true,
+							platformRole: account.platformRole,
+							emailMfaEnabled: false,
+							deletedAt: null,
+							updatedAt: now,
+						},
+					})
+				await db
+					.insert(accounts)
+					.values({
+						id: operatorAccountId(account.platformRole),
+						accountId: userId,
+						providerId: "credential",
+						userId,
+						password: passwordHash,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.onConflictDoUpdate({
+						target: [accounts.providerId, accounts.accountId],
+						set: {
+							id: operatorAccountId(account.platformRole),
+							userId,
+							password: passwordHash,
+							updatedAt: now,
+						},
+					})
+				this.logger.log(`Operator account synced (${account.email})`)
 			} catch (error: unknown) {
 				this.logger.warn(
 					`Operator bootstrap skipped for ${account.email}: ${(error as Error | undefined)?.message ?? String(error)}`
