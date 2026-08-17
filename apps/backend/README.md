@@ -72,16 +72,16 @@ Why this flow: it ensures dependent workspace packages are built before backend 
 
 ## Environment Variables
 
-| Variable                      | Required | Description                     |
-| ----------------------------- | -------- | ------------------------------- |
-| `DATABASE_URL`                | Yes      | PostgreSQL connection string    |
-| `BETTER_AUTH_SECRET`          | Yes      | Auth secret key                 |
-| `BETTER_AUTH_TRUSTED_ORIGINS` | Yes      | Comma-separated trusted origins |
-| `CORS_ORIGINS`                | Yes      | Comma-separated CORS origins    |
-| `METRICS_SCRAPE_TOKEN`        | Prod     | Bearer token for metrics scrape |
-| `PORT`                        | No       | Server port (default: 3000)     |
-| `GOOGLE_CLIENT_ID`            | No       | Google OAuth client ID          |
-| `GOOGLE_CLIENT_SECRET`        | No       | Google OAuth client secret      |
+| Variable                      | Required | Description                                                                     |
+| ----------------------------- | -------- | ------------------------------------------------------------------------------- |
+| `DATABASE_URL`                | Yes      | PostgreSQL connection string                                                    |
+| `BETTER_AUTH_SECRET`          | Yes      | Auth secret key                                                                 |
+| `BETTER_AUTH_TRUSTED_ORIGINS` | Yes      | Comma-separated trusted origins                                                 |
+| `CORS_ORIGINS`                | Yes      | Comma-separated CORS origins                                                    |
+| `DATA_ENCRYPTION_KEY`         | Prod     | 32-byte envelope key for stored integration secrets (`base64:`, `hex:`, or raw) |
+| `PORT`                        | No       | Server port (default: 3000)                                                     |
+| `GOOGLE_CLIENT_ID`            | No       | Google OAuth client ID                                                          |
+| `GOOGLE_CLIENT_SECRET`        | No       | Google OAuth client secret                                                      |
 
 See `.env.example` for reference.
 
@@ -90,9 +90,9 @@ See `.env.example` for reference.
 - **Liveness**: `GET /api/v1/health/live` — Process is up (no dependency checks)
 - **Readiness**: `GET /api/v1/health/ready` — Returns 503 when PostgreSQL is unreachable
 - **Health (alias)**: `GET /api/v1/health` — Same as readiness (compatibility)
-- **Metrics**: `GET /api/v1/metrics` — Prometheus scrape endpoint; requires `Authorization: Bearer $METRICS_SCRAPE_TOKEN`
-- **Docs**: `GET /api/v1/docs` — Interactive API documentation (Scalar; disabled in production)
-- **OpenAPI Spec**: `GET /api/v1/spec.json` — Raw OpenAPI JSON (disabled in production)
+- **Metrics**: `GET /api/v1/metrics` — Prometheus scrape endpoint
+- **Docs**: `GET /api/v1/docs` — Interactive API documentation (Scalar)
+- **OpenAPI Spec**: `GET /api/v1/spec.json` — Raw OpenAPI JSON
 
 ## Scripts
 

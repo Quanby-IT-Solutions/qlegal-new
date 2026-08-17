@@ -33,6 +33,7 @@ export const UpdateSessionStatusSchema = z.object({
 })
 
 export const SessionGuestIntendedRoleSchema = z.enum(["principal", "witness"])
+export const SignerAppearanceModeEnum = z.enum(["in_person", "remote"])
 
 export const LobbyCheckInputSchema = z.object({
 	appointmentId: z.string().uuid(),
@@ -71,6 +72,8 @@ export const InviteSessionGuestInputSchema = z.object({
 	recipientEmail: z.string().email(),
 	/** Prefills Assign Roles when this guest is added as a document signer. */
 	intendedRole: SessionGuestIntendedRoleSchema.optional().default("witness"),
+	/** Hybrid sessions: whether this guest appears in person or on video. */
+	appearanceMode: SignerAppearanceModeEnum.optional(),
 	sendEmail: z.boolean().default(true),
 })
 
@@ -380,6 +383,8 @@ export const MeetingSignerParticipantSchema = z.object({
 	role: z.enum(["enp", "client", "guest_signer"]),
 	/** From invite-time role (principal/witness); used to prefill Assign Roles. */
 	intendedSignerRole: SessionGuestIntendedRoleSchema.optional(),
+	/** Hybrid sessions: in-person vs remote appearance, from invite or assignment. */
+	appearanceMode: SignerAppearanceModeEnum.optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({
@@ -396,6 +401,7 @@ export const MeetingDocumentSignerStatusSchema = z.object({
 	role: z.enum(["notary", "principal", "witness"]),
 	signedAt: z.string().nullable(),
 	status: z.enum(["signed", "current", "waiting"]),
+	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
 })
 
 export const InitiateMeetingSigningInputSchema = z
@@ -417,6 +423,7 @@ export const MeetingSignerAssignmentSchema = z.object({
 	userId: z.string(),
 	role: z.enum(["notary", "principal", "witness"]),
 	signingOrder: z.number().int().positive(),
+	appearanceMode: SignerAppearanceModeEnum.nullable().optional(),
 })
 
 export const SetMeetingDocumentSignersInputSchema = z.object({
@@ -427,6 +434,7 @@ export const SetMeetingDocumentSignersInputSchema = z.object({
 			z.object({
 				userId: z.string().min(1),
 				role: z.enum(["notary", "principal", "witness"]),
+				appearanceMode: SignerAppearanceModeEnum.optional(),
 			})
 		)
 		.min(1),

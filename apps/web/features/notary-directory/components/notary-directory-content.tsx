@@ -192,8 +192,8 @@ export function NotaryDirectoryContent() {
 					<DialogHeader>
 						<DialogTitle>Send document for review</DialogTitle>
 						<DialogDescription>
-							Choose remote (REN) or in-person (IEN) notarization, upload your document, and send it
-							to the notary for validation.
+							Choose remote (REN), in-person (IEN), or hybrid notarization, upload your document, and
+							send it to the notary for validation.
 						</DialogDescription>
 					</DialogHeader>
 					{bookingNotary && (

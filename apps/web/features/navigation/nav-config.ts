@@ -51,19 +51,39 @@ export const enpNavItems: NavItem[] = [
 ]
 
 export const adminNavItems: NavItem[] = [
+<<<<<<< HEAD
 	{ label: "System", href: "/admin" as Route },
 	{ label: "Messages", href: "/admin/messages" as Route },
 	{ label: "Ticketing", href: "/admin/ticketing" as Route },
+=======
+	{
+		label: "System",
+		href: "/admin" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Messages",
+		href: "/admin/messages" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+>>>>>>> ef639b3c2262cbc8c5ab095d629de01798bc22c8
 	{
 		label: "Commission Applications",
 		shortLabel: "Commission",
 		href: "/admin/commission-applications" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
-	{ label: "Users & Roles", shortLabel: "Users", href: "/admin/users" as Route },
+	{
+		label: "Users & Roles",
+		shortLabel: "Users",
+		href: "/admin/users" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
 	{
 		label: "Sub-Organizations",
 		shortLabel: "Sub-orgs",
 		href: "/admin/sub-orgs" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
 	},
 	{
 		label: "Message Filters",
@@ -75,8 +95,19 @@ export const adminNavItems: NavItem[] = [
 		label: "Configuration",
 		shortLabel: "Config",
 		href: "/admin/settings" as Route,
+		roles: ["admin", "super_admin"],
 	},
-	{ label: "Compliance", href: "/admin/sc-sync-monitor" as Route },
+	{
+		label: "Compliance",
+		href: "/admin/sc-sync-monitor" as Route,
+		roles: ["admin", "super_admin"],
+	},
+	{
+		label: "KYC",
+		shortLabel: "KYC",
+		href: "/admin/identity-audit" as Route,
+		roles: ["admin", "super_admin"],
+	},
 	{
 		label: "Audit Trails",
 		shortLabel: "Audit Trails",
@@ -89,12 +120,28 @@ export const adminNavItems: NavItem[] = [
 		href: "/admin/compliance" as Route,
 		roles: ["admin", "super_admin"],
 	},
-	{ label: "Reports", href: "/admin/payments" as Route },
+	{
+		label: "Reports",
+		href: "/admin/payments" as Route,
+		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
 	{
 		label: "Token transactions",
 		shortLabel: "Tokens",
 		href: "/admin/token-transactions" as Route,
 		roles: ["super_admin"],
+	},
+	{
+		label: "Token allocations",
+		shortLabel: "Allocations",
+		href: "/admin/token-allocations" as Route,
+		roles: ["super_admin"],
+	},
+	{
+		label: "Sub-org tokens",
+		shortLabel: "Tokens",
+		href: "/admin/tokens" as Route,
+		roles: ["sub_org_admin"],
 	},
 	{
 		label: "Support Tickets",
@@ -106,6 +153,7 @@ export const adminNavItems: NavItem[] = [
 		label: "Chatbot",
 		shortLabel: "Chatbot",
 		href: "/admin/chatbot" as Route,
+		roles: ["admin", "super_admin"],
 	},
 	{
 		label: "Sales Inquiries",
@@ -123,6 +171,7 @@ export const adminNavItems: NavItem[] = [
 		label: "Cancellation Analysis",
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,
+		roles: ["admin", "super_admin"],
 	},
 	{
 		label: "Session usage",
@@ -152,7 +201,9 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 		case "admin":
 		case "super_admin":
 		case "sub_org_admin":
-			return adminNavItems
+			return adminNavItems.filter(
+				item => !item.roles || item.roles.includes(normalizedRole)
+			)
 		case "witness":
 			return witnessNavItems
 		default:

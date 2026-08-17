@@ -458,6 +458,8 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
+	sessionMode,
+	clientUserId,
 }: {
 	attachment: AppointmentAttachment
 	index: number
@@ -483,6 +485,8 @@ function DocumentInstrumentCard({
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
 	isConsultationViewOnly?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	clientUserId?: string
 }) {
 	const signersQ = useListMeetingDocumentSignersQuery(
 		isConsultationViewOnly ? undefined : meetingId,
@@ -1077,6 +1081,8 @@ function DocumentInstrumentCard({
 								isInPersonQuickSign={isInPersonQuickSign}
 								isPreSigned={isPreSigned}
 								presignedEnpDoconchain={presignedEnpDoconchain && hasDoconchainProject}
+								sessionMode={sessionMode}
+								clientUserId={clientUserId}
 							/>
 						) : null}
 					</>
@@ -1228,6 +1234,7 @@ export function SessionDocumentsPanel({
 			email: p.email,
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
+			appearanceMode: p.appearanceMode,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(
@@ -1416,6 +1423,8 @@ export function SessionDocumentsPanel({
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
+				sessionMode={appointment?.sessionMode}
+				clientUserId={appointment?.clientId}
 			/>
 		))
 	}

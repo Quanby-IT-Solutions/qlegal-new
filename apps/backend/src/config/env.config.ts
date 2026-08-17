@@ -1,7 +1,7 @@
 import { createEnv } from "@t3-oss/env-core"
 import { z } from "zod"
 
-import { BETTER_AUTH_SECRET_HINT, isWeakBetterAuthSecret } from "@repo/auth/auth-secret"
+import { isValidEnvelopeEncryptionKey } from "@/common/security/envelope-encryption"
 
 /**
  * Type-safe environment variable validation for Backend API
@@ -45,27 +45,10 @@ export const env = createEnv({
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().url().optional()
 		),
-		/** Bearer token required to scrape `/api/v1/metrics`; required in production. */
-		METRICS_SCRAPE_TOKEN: z
-			.preprocess(
-				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
-				z.string().min(16).optional()
-			)
-			.refine(value => process.env.NODE_ENV !== "production" || Boolean(value), {
-				message: "METRICS_SCRAPE_TOKEN is required in production",
-			}),
 
 		// Authentication
-		BETTER_AUTH_SECRET: z.string().refine(value => !isWeakBetterAuthSecret(value), {
-			message: `BETTER_AUTH_SECRET is missing, too short, or looks like a placeholder. ${BETTER_AUTH_SECRET_HINT}`,
-		}),
+		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
-		/**
-		 * Dev-only passwords for local operator bootstrap (`BootstrapModule`).
-		 * Ignored in production (module graph excludes bootstrap). Never commit real values.
-		 */
-		DEV_ADMIN_PASSWORD: z.string().min(8).optional(),
-		DEV_SUPER_ADMIN_PASSWORD: z.string().min(8).optional(),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
@@ -112,6 +95,7 @@ export const env = createEnv({
 		/** Selfie-only liveness workflow for session lobby (e.g. workflow_liveness). */
 		HYPERVERGE_LIVENESS_WORKFLOW_ID: z.string().optional(),
 		HYPERVERGE_WEB_SDK_VERSION: z.string().optional(),
+		/** HMAC secret matching HyperVerge Cloud Results webhook. Required for POST /api/v1/onboarding/hyperverge/webhook. */
 		HYPERVERGE_WEBHOOK_SECRET: z.string().optional(),
 		/** HTTP header carrying hex HMAC-SHA256(rawBody) using HYPERVERGE_WEBHOOK_SECRET */
 		HYPERVERGE_WEBHOOK_SIGNATURE_HEADER: z.string().optional(),
@@ -122,6 +106,12 @@ export const env = createEnv({
 		/** HMAC-SHA256 hex of raw body; payment gateway webhook must match */
 		PAYMENT_WEBHOOK_SECRET: z.string().optional(),
 
+		/** HitPay (QRPH meeting payments). Sandbox: https://api.sandbox.hit-pay.com */
+		HITPAY_API_KEY: z.string().optional(),
+		HITPAY_API_URL: z.string().url().optional(),
+		/** HMAC-SHA256 of raw JSON body; Hitpay-Signature header on webhooks */
+		HITPAY_WEBHOOK_SALT: z.string().optional(),
+
 		/** Meeting session payment: convenience fee on notarial subtotal (basis points; 500 = 5%). */
 		MEETING_CONVENIENCE_FEE_BPS: z.coerce.number().int().nonnegative().default(500),
 		/** VAT on notarial + convenience + processing (basis points; 1200 = 12%). */
@@ -131,19 +121,12 @@ export const env = createEnv({
 		/** AltPayNet PESONET MDR flat pass-through (PHP per transaction; proposal: ₱120 @ T+3). */
 		MEETING_PESONET_MDR_FLAT_PHP: z.coerce.number().int().nonnegative().default(120),
 
-		/** Meeting session payments use AltPayNet TLPE. Leftover `hitpay` values are coerced. */
-		MEETING_PAYMENT_PROVIDER: z.preprocess(
-			value => {
-				const raw = typeof value === "string" ? value.trim().toLowerCase() : value
-				if (raw === "hitpay" || raw === "" || raw == null) return "tlpe"
-				return raw
-			},
-			z.enum(["tlpe"]).default("tlpe")
-		),
+		/** Meeting session payments: hitpay (sandbox dev) or tlpe (AltPayNet production). */
+		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
 
 		/**
 		 * When `true` and NODE_ENV is `development`, allow simulating REN in-session meeting
-		 * payments without a real TLPE charge (local testing only).
+		 * payments without a real HitPay or TLPE charge (local testing only).
 		 */
 		MEETING_PAYMENT_DEV_SKIP: z.enum(["true", "false"]).optional(),
 
@@ -416,6 +399,25 @@ export const env = createEnv({
 				message: "COMPLIANCE_EXPORT_SIGNING_KEY is required in production",
 			}),
 
+		/** App-level envelope encryption key for stored integration secrets; base64/hex/raw 32 bytes. */
+		DATA_ENCRYPTION_KEY: z
+			.preprocess(
+				value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+				z.string().optional()
+			)
+			.refine(
+				value =>
+					process.env.NODE_ENV !== "production" ||
+					(Boolean(value?.trim()) && isValidEnvelopeEncryptionKey(value)),
+				{
+					message:
+						"DATA_ENCRYPTION_KEY must be configured in production as base64/hex/raw 32 bytes",
+				}
+			)
+			.refine(value => !value || isValidEnvelopeEncryptionKey(value), {
+				message: "DATA_ENCRYPTION_KEY must decode to exactly 32 bytes",
+			}),
+
 		/** G1: Multipart file uploads — max per authenticated user per window. */
 		FILE_UPLOAD_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10_000).default(60),
 		FILE_UPLOAD_RATE_LIMIT_WINDOW_MS: z.coerce
@@ -438,7 +440,7 @@ export const env = createEnv({
 		/** When true, count only business days for settlement due date (off by default). */
 		PAYMENT_SETTLEMENT_USE_BUSINESS_DAYS: z.enum(["true", "false"]).default("false"),
 
-		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission (local/staging only). */
+		/** When `true`, enables POST /cert-exam/dev-perfect for automated perfect exam submission. Ignored in production — never re-enables there (CFG-3). */
 		CERT_EXAM_DEV_ASSIST: z.enum(["true", "false"]).optional(),
 
 		/**
@@ -523,10 +525,7 @@ export const env = createEnv({
 		),
 	},
 	runtimeEnv: process.env,
-	// Validation must run whenever the app actually boots. Only lint/build lifecycles skip it —
-	// `CI` alone must never bypass validation (CFG-1).
-	skipValidation:
-		process.env.npm_lifecycle_event === "build" || process.env.npm_lifecycle_event === "lint",
+	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
 })
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */

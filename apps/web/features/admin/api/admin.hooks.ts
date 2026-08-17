@@ -13,9 +13,11 @@ import type {
 	AdminDoconchainSubOrgCredentials,
 	AdminDoconchainSubOrgInvite,
 	AdminDoconchainSubOrgMember,
+	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
+	AdminResendSubOrgAdminInviteResult,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
@@ -78,32 +80,6 @@ export function useAdminIdentityAuditsQuery() {
 		...api.admin.identityAudits.queryOptions({
 			staleTime: 30 * 1000,
 		}),
-	})
-}
-
-export function useReviewIdentityMutation() {
-	const queryClient = useQueryClient()
-	return useMutation({
-		mutationFn: async (input: {
-			auditId: string
-			decision: "approve" | "reject"
-			notes?: string
-		}) =>
-			(
-				orpcClient as {
-					admin: {
-						reviewIdentity: (input: {
-							auditId: string
-							decision: "approve" | "reject"
-							notes?: string
-						}) => Promise<AdminIdentityAudit>
-					}
-				}
-			).admin.reviewIdentity(input),
-		onSuccess: async () => {
-			await queryClient.invalidateQueries({ queryKey: api.admin.identityAudits.key() })
-			await queryClient.invalidateQueries({ queryKey: api.admin.dashboard.key() })
-		},
 	})
 }
 
@@ -391,11 +367,12 @@ export function useAdminSubOrgsQuery() {
 	})
 }
 
-export function useAdminDoconchainParentOrgQuery() {
+export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	return useQuery<AdminDoconchainParentOrg>({
 		...api.admin.doconchainParentOrg.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+		enabled,
 	})
 }
 
@@ -407,11 +384,12 @@ export function useAdminDoconchainSubOrgsQuery() {
 	})
 }
 
-export function useAdminDoconchainSubOrgTypesQuery() {
+export function useAdminDoconchainSubOrgTypesQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrgType[]>({
 		...api.admin.listDoconchainSubOrgTypes.queryOptions({
 			staleTime: 5 * 60 * 1000,
 		}),
+		enabled,
 	})
 }
 
@@ -419,6 +397,8 @@ type AdminDoconchainSubOrgCreateInput = {
 	name: string
 	address: string
 	subOrganizationTypeName: string
+	adminName: string
+	adminEmail: string
 	photo?: { filename: string; contentType: string; base64: string }
 }
 
@@ -454,6 +434,21 @@ export function useAdminDoconchainSubOrgCredentialsQuery(subOrganizationUuid: st
 			staleTime: 30 * 1000,
 			enabled: Boolean(subOrganizationUuid?.trim()),
 		}),
+	})
+}
+
+export function useRevealAdminDoconchainSubOrgSecretMutation() {
+	return useMutation({
+		mutationFn: async (input: { id: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						revealDoconchainSubOrgSecret: (input: {
+							id: string
+						}) => Promise<AdminDoconchainSubOrgSecretReveal>
+					}
+				}
+			).admin.revealDoconchainSubOrgSecret(input),
 	})
 }
 
@@ -502,6 +497,21 @@ export function useEnsureAdminDoconchainSubOrgInviteMutation() {
 					}
 				}
 			).admin.ensureDoconchainSubOrgInvite(input),
+	})
+}
+
+export function useResendAdminSubOrgAdminInviteMutation() {
+	return useMutation({
+		mutationFn: async (input: { subOrganizationUuid: string }) =>
+			(
+				orpcClient as {
+					admin: {
+						resendSubOrgAdminInvite: (input: {
+							subOrganizationUuid: string
+						}) => Promise<AdminResendSubOrgAdminInviteResult>
+					}
+				}
+			).admin.resendSubOrgAdminInvite(input),
 	})
 }
 

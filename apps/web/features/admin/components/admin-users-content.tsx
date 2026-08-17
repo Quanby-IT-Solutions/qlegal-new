@@ -13,6 +13,8 @@ import { toast } from "sonner"
 
 import type { AdminUser, UserRole } from "@repo/contracts"
 
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -184,6 +186,8 @@ function scStatusBadgeVariant(
 }
 
 export function AdminUsersContent() {
+	const profileQ = useAuthProfileMeQuery()
+	const canMutateUsers = profileQ.data?.role === "admin" || profileQ.data?.role === "super_admin"
 	const { data: users = [], isPending, isError, error, refetch } = useAdminUsersQuery()
 	const reinstateCert = useReinstateCertificateMutation()
 	const revokeCert = useRevokeCertificateMutation()
@@ -396,6 +400,7 @@ export function AdminUsersContent() {
 								<TableRow className="hover:bg-transparent">
 									<TableHead className="min-w-[12rem]">User</TableHead>
 									<TableHead>Role</TableHead>
+									<TableHead>Organization</TableHead>
 									<TableHead>Account</TableHead>
 									<TableHead className="text-center" title="Grants /compliance audit pages only">
 										Audit access
@@ -436,6 +441,13 @@ export function AdminUsersContent() {
 													<Badge variant="secondary" className="font-normal">
 														{ROLE_LABELS[user.role]}
 													</Badge>
+												</TableCell>
+												<TableCell>
+													{user.subOrgName ? (
+														<span className="text-sm">{user.subOrgName}</span>
+													) : (
+														<span className="text-muted-foreground text-sm">—</span>
+													)}
 												</TableCell>
 												<TableCell>
 													<div className="flex flex-wrap items-center gap-1.5">
@@ -485,6 +497,7 @@ export function AdminUsersContent() {
 												<TableCell className="text-right">
 													<AdminUserActionsMenu
 														user={user}
+														canMutateUsers={canMutateUsers}
 														softDeleteUser={softDeleteUser}
 														restoreUser={restoreUser}
 														revokeCert={revokeCert}
@@ -498,7 +511,7 @@ export function AdminUsersContent() {
 									})}
 								{!isPending && !isError && filtered.length === 0 && (
 									<TableRow>
-										<TableCell colSpan={7} className="text-muted-foreground py-8 text-center">
+										<TableCell colSpan={8} className="text-muted-foreground py-8 text-center">
 											No users match the current filters.
 										</TableCell>
 									</TableRow>
@@ -551,6 +564,9 @@ function AdminUsersTableSkeleton() {
 					</TableCell>
 					<TableCell>
 						<Skeleton className="h-5 w-24 rounded-full" />
+					</TableCell>
+					<TableCell>
+						<Skeleton className="h-4 w-28 max-w-full" />
 					</TableCell>
 					<TableCell>
 						<div className="flex items-center gap-2">
@@ -651,6 +667,7 @@ type PendingDialog =
 
 function AdminUserActionsMenu({
 	user,
+	canMutateUsers,
 	softDeleteUser,
 	restoreUser,
 	revokeCert,
@@ -659,6 +676,7 @@ function AdminUserActionsMenu({
 	syncScCommission,
 }: {
 	user: AdminUser
+	canMutateUsers: boolean
 	softDeleteUser: UseMutationResult<{ ok: true }, Error, string, unknown>
 	restoreUser: UseMutationResult<{ ok: true }, Error, string, unknown>
 	revokeCert: UseMutationResult<{ ok: true }, Error, string, unknown>
@@ -688,8 +706,8 @@ function AdminUserActionsMenu({
 		setScCommissionStatus.isPending ||
 		syncScCommission.isPending
 
-	const hasEnpActions = isEnp && user.isActive
-	const hasAnyAction = manageAccess || hasEnpActions
+	const hasEnpActions = canMutateUsers && isEnp && user.isActive
+	const hasAnyAction = canMutateUsers && (manageAccess || hasEnpActions)
 
 	React.useEffect(() => {
 		setScStatusDraft((user.scCommissionStatus as ScCommissionStatusOption | null) ?? "active")

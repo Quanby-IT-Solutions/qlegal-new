@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import {
+	defaultSignerAppearance,
 	notarialAttestationTextFor,
 	type Appointment,
 	type IenAttestationRole,
@@ -118,13 +119,33 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const aptQ = useAppointmentQuery(appointmentId)
 	const apt = aptQ.data as Appointment | undefined
 	const attestationResponse = attestationsQ.data as ListIenAttestationsResponse | undefined
+	const meetingSignersQ = useListMeetingDocumentSignersQuery(
+		appointmentId,
+		documentFileId || undefined,
+		{ pollWhileSigning: role !== "principal" }
+	)
 	const attestationText = React.useMemo(() => {
 		if (!apt) return ""
+		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
+		const assignedAppearance = userId
+			? signers?.find(s => s.userId === userId)?.appearanceMode
+			: undefined
+		const appearanceMode =
+			assignedAppearance === "in_person" || assignedAppearance === "remote"
+				? assignedAppearance
+				: apt.sessionMode === "hybrid"
+					? defaultSignerAppearance({
+							sessionMode: "hybrid",
+							isAppointmentClient: Boolean(userId && apt.clientId === userId),
+							isEnp: role === "enp" || Boolean(userId && apt.enpId === userId),
+						})
+					: undefined
 		const text = notarialAttestationTextFor({
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role,
 			signingMode: attestationResponse?.signingMode ?? "live",
+			appearanceMode,
 		})
 		return (
 			text ??
@@ -133,17 +154,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 				sessionMode: apt.sessionMode,
 				role,
 				signingMode: "live",
+				appearanceMode,
 			}) ??
 			IEN_ATTESTATION_TEXTS[role]
 		)
-	}, [apt, attestationResponse?.signingMode, role])
+	}, [apt, attestationResponse?.signingMode, meetingSignersQ.data, role, userId])
 	const recordAttestation = useRecordAppointmentIenAttestationMutation()
 	const resolveSignUrl = useResolveIenSignUrlMutation()
-	const meetingSignersQ = useListMeetingDocumentSignersQuery(
-		role === "principal" ? undefined : appointmentId,
-		role === "principal" ? undefined : documentFileId,
-		{ pollWhileSigning: role !== "principal" }
-	)
 
 	/** Checkbox on the presence gate (with liveness + location). Remote flows also use this. */
 	const ackStorageKey = React.useMemo(

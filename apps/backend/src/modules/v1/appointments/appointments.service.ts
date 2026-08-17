@@ -48,6 +48,7 @@ import {
 	type SendBookingQuote,
 	type SigningScreenShareStatus,
 } from "@repo/contracts"
+import { sessionUsesVideoMeeting } from "@repo/contracts"
 import {
 	appointmentDocuments,
 	appointmentDocumentTypes,
@@ -5529,7 +5530,8 @@ export class AppointmentsService {
 	private async ensureConsultationMeetingDocumentsFromReview(
 		appointment: typeof appointments.$inferSelect
 	): Promise<void> {
-		if (appointment.sessionMode !== "remote" && appointment.sessionMode !== "in_person") return
+		if (!sessionUsesVideoMeeting(appointment.sessionMode) && appointment.sessionMode !== "in_person")
+			return
 
 		const [review] = await db
 			.select()
@@ -5977,7 +5979,7 @@ export class AppointmentsService {
 				scheduledAt: row.scheduledAt.toISOString(),
 				durationMinutes: row.durationMinutes,
 				location: row.location,
-				isVirtual: row.sessionMode === "remote",
+				isVirtual: sessionUsesVideoMeeting(row.sessionMode),
 				meetingUrl: row.meetingUrl,
 				notes: row.notes,
 				notarizationType: row.notarizationType,

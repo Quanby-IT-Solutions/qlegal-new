@@ -6,8 +6,6 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { Button } from "@/core/components/ui/button"
 import { AuthEmailCredentialsForm } from "@/features/auth/components/auth-email-credentials-form"
 import { AuthModeSegment } from "@/features/auth/components/auth-mode-segment"
-import { GooglePrivacyConsentDialog } from "@/features/auth/components/google-privacy-consent-dialog"
-import { saveOAuthSignupPhone } from "@/features/auth/lib/oauth-signup-phone"
 
 import { GoogleIcon } from "./social-icons"
 
@@ -38,13 +36,6 @@ export function AuthSignInCard({
 }: AuthSignInCardProps) {
 	const isRegister = viewMode === "register"
 	const shouldReduceMotion = useReducedMotion()
-	const [googleConsented, setGoogleConsented] = React.useState(false)
-	const [googleConsentDialogOpen, setGoogleConsentDialogOpen] = React.useState(false)
-
-	React.useEffect(() => {
-		setGoogleConsented(false)
-		setGoogleConsentDialogOpen(false)
-	}, [isRegister])
 
 	const markTermsConsented = React.useCallback(() => {
 		try {
@@ -55,21 +46,11 @@ export function AuthSignInCard({
 	}, [])
 
 	const handleGoogleButtonClick = React.useCallback(() => {
-		setGoogleConsentDialogOpen(true)
-	}, [])
-
-	const handleConfirmGoogleConsent = React.useCallback(
-		(data: { phone?: string }) => {
-			setGoogleConsented(true)
-			setGoogleConsentDialogOpen(false)
+		if (isRegister) {
 			markTermsConsented()
-			if (data.phone) {
-				saveOAuthSignupPhone(data.phone)
-			}
-			onGoogleSignIn()
-		},
-		[markTermsConsented, onGoogleSignIn]
-	)
+		}
+		onGoogleSignIn()
+	}, [isRegister, markTermsConsented, onGoogleSignIn])
 
 	const googleButton = (
 		<Button
@@ -108,14 +89,17 @@ export function AuthSignInCard({
 	) : null
 
 	const emailForm = (
-		<AuthEmailCredentialsForm mode={viewMode} postAuthRedirectPath={postAuthRedirectPath} />
+		<AuthEmailCredentialsForm
+			mode={viewMode}
+			postAuthRedirectPath={postAuthRedirectPath}
+			googlePending={isPending}
+			onGoogleSignIn={isRegister ? handleGoogleButtonClick : undefined}
+		/>
 	)
 
 	const formContent = isRegister ? (
 		<>
-			{googleButton}
 			{errorAlert}
-			{divider}
 			{emailForm}
 		</>
 	) : (
@@ -177,16 +161,6 @@ export function AuthSignInCard({
 					</>
 				)}
 			</p>
-
-			<GooglePrivacyConsentDialog
-				open={googleConsentDialogOpen}
-				onOpenChange={setGoogleConsentDialogOpen}
-				consented={googleConsented}
-				onConsentChange={setGoogleConsented}
-				onConfirm={handleConfirmGoogleConsent}
-				isPending={isPending}
-				mode={viewMode}
-			/>
 		</div>
 	)
 }

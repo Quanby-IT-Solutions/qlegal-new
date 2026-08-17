@@ -71,6 +71,7 @@ export function resolveRenAttestationText(args: {
 	sessionMode: NotarialAttestationSessionMode
 	role: IenAttestationRole
 	signingMode?: NotarialAttestationSigningMode
+	appearanceMode?: "in_person" | "remote" | null
 }): string {
 	const signingMode = args.signingMode ?? "live"
 	const text = notarialAttestationTextFor({
@@ -78,6 +79,7 @@ export function resolveRenAttestationText(args: {
 		sessionMode: args.sessionMode,
 		role: args.role,
 		signingMode,
+		appearanceMode: args.appearanceMode,
 	})
 	if (text) return text
 	return (
@@ -86,6 +88,7 @@ export function resolveRenAttestationText(args: {
 			sessionMode: args.sessionMode,
 			role: args.role,
 			signingMode: "live",
+			appearanceMode: args.appearanceMode,
 		}) ?? ""
 	)
 }

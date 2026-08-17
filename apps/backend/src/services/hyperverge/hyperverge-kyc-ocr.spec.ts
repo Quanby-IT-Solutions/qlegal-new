@@ -136,6 +136,40 @@ describe("hyperverge-kyc-ocr", () => {
 			})
 			expect(extractExpiryDateFromOcr(ocr!)).toBe("2032-03-01")
 		})
+
+		it("extracts fieldsExtracted from /v1/output details.attempts", () => {
+			const logs = {
+				status: "success",
+				result: {
+					applicationStatus: "auto_approved",
+					details: [
+						{
+							module: "ID Card Validation front",
+							moduleId: "module_id",
+							attempts: [
+								{
+									ocr: {
+										details: {
+											fieldsExtracted: {
+												fullName: { value: "DOE, JANE" },
+												dateOfExpiry: { value: "2032-03-01" },
+											},
+										},
+									},
+								},
+							],
+						},
+					],
+				},
+			}
+			expect(extractLegalNameFromLogs(logs)).toEqual({
+				firstName: "JANE",
+				middleName: "",
+				lastName: "DOE",
+				displayName: "JANE DOE",
+			})
+			expect(extractExpiryDateFromLogs(logs)).toBe("2032-03-01")
+		})
 	})
 
 	describe("parseFullNameToLegalParts", () => {

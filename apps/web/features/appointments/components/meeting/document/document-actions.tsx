@@ -22,8 +22,24 @@ import {
 	useSetMeetingDocumentSignersMutation,
 } from "../../../api/meeting.hooks"
 import { AssignedSignerList } from "./assigned-signer-list"
-import type { SignerParticipant, SignerRole } from "./meeting-signer-types"
+import type { SignerAppearance, SignerParticipant, SignerRole } from "./meeting-signer-types"
 import { SignerManagementModal } from "./signer-management-modal"
+
+function assignmentAppearancesFromApi(
+	assignments: {
+		userId: string
+		role: "notary" | "principal" | "witness"
+		appearanceMode?: "in_person" | "remote" | null
+	}[]
+): Record<string, SignerAppearance> {
+	const out: Record<string, SignerAppearance> = {}
+	for (const a of assignments) {
+		if (a.appearanceMode === "in_person" || a.appearanceMode === "remote") {
+			out[a.userId] = a.appearanceMode
+		}
+	}
+	return out
+}
 
 function assignmentRolesFromApi(
 	assignments: { userId: string; role: "notary" | "principal" | "witness" }[]
@@ -57,6 +73,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isInPersonQuickSign = false,
 	isPreSigned = false,
 	presignedEnpDoconchain = false,
+	sessionMode,
+	clientUserId,
 }: {
 	meetingId: string
 	documentId: string
@@ -81,6 +99,8 @@ export const DocumentActions = React.memo(function DocumentActions({
 	isPreSigned?: boolean
 	/** Pre-signed with DocOnChain project: ENP plots and signs the notarial seal. */
 	presignedEnpDoconchain?: boolean
+	sessionMode?: "remote" | "in_person" | "hybrid"
+	clientUserId?: string
 }) {
 	const router = useRouter()
 	const [isSignerModalOpen, setIsSignerModalOpen] = React.useState(false)
@@ -103,6 +123,10 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const signerRoles = React.useMemo(
 		() => assignmentRolesFromApi(assignments?.signers ?? []),
+		[assignments]
+	)
+	const signerAppearances = React.useMemo(
+		() => assignmentAppearancesFromApi(assignments?.signers ?? []),
 		[assignments]
 	)
 
@@ -169,7 +193,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 		Boolean(onPlotClick)
 
 	const handleSignersChange = React.useCallback(
-		async (userIds: string[], roles: Record<string, SignerRole>) => {
+		async (
+			userIds: string[],
+			roles: Record<string, SignerRole>,
+			appearances: Record<string, SignerAppearance>
+		) => {
 			const orderedIds = enpUserId
 				? [...userIds.filter(id => id !== enpUserId), enpUserId]
 				: userIds
@@ -181,6 +209,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 				return {
 					userId,
 					role: (roles[userId] === "witness" ? "witness" : "principal") as "principal" | "witness",
+					...(appearances[userId] ? { appearanceMode: appearances[userId] } : {}),
 				}
 			})
 			try {
@@ -366,6 +395,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 					participants={participants}
 					signerUserIds={signerUserIds}
 					signerRoles={signerRoles}
+					signerAppearances={signerAppearances}
+					sessionMode={sessionMode}
+					clientUserId={clientUserId}
 					isOpen={isSignerModalOpen}
 					onOpenChange={setIsSignerModalOpen}
 					isEnp={isEnp}

@@ -52,6 +52,8 @@ export const AdminUserSchema = z.object({
 	scCommissionStatusAdminOverride: z.boolean().optional(),
 	isActive: z.boolean(),
 	createdAt: z.string(),
+	/** Firm sub-organization name when this user is an ENP in a firm. */
+	subOrgName: z.string().nullable().optional(),
 })
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
@@ -82,6 +84,7 @@ export const AdminIdentityAuditSchema = z.object({
 	userId: z.string(),
 	userName: z.string(),
 	userEmail: z.string(),
+	hvTransactionId: z.string().nullable(),
 	status: HypervergeStatusEnum,
 	documentType: z.string(),
 	submittedAt: z.string(),
@@ -106,12 +109,6 @@ export const AdminUpdateUserRoleSchema = z.object({
 export const AdminSetComplianceAccessSchema = z.object({
 	userId: z.string().min(1),
 	granted: z.boolean(),
-})
-
-export const AdminReviewIdentitySchema = z.object({
-	auditId: z.string(),
-	decision: z.enum(["approve", "reject"]),
-	notes: z.string().optional(),
 })
 
 export const AdminGrantExamRetakeSchema = z.object({
@@ -229,7 +226,13 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	remainingCredits: z.number().nullable(),
 	createdAt: z.string().nullable(),
 	updatedAt: z.string().nullable(),
-	/** True when Quanby Legal stored client key/secret from create. */
+	/** Stored public client key/id for server-side DocOnChain calls. */
+	clientId: z.string().nullable(),
+	/** Masked secret suffix only; raw value requires the explicit reveal endpoint. */
+	clientSecretMasked: z.string().nullable(),
+	/** True when Quanby Legal has a stored client secret for this sub-org. */
+	hasClientSecret: z.boolean().default(false),
+	/** Back-compat alias for admin UI controls that need to know credentials exist. */
 	hasCredentials: z.boolean().default(false),
 })
 
@@ -243,6 +246,8 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 	name: z.string().min(1).max(255),
 	address: z.string().min(1).max(500),
 	subOrganizationTypeName: z.string().min(1).max(100),
+	adminName: z.string().trim().min(1).max(255),
+	adminEmail: z.string().trim().email().max(255),
 	/** Optional branding image for DocOnChain (`photo` multipart field). */
 	photo: z
 		.object({
@@ -253,10 +258,11 @@ export const AdminDoconchainSubOrgCreateSchema = z.object({
 		.optional(),
 })
 
-/** Create response — credentials are only returned at create time (when DocOnChain provides them). */
+/** Create response is masked; raw secrets require the explicit reveal endpoint. */
 export const AdminDoconchainSubOrgCreateResultSchema = AdminDoconchainSubOrgSchema.extend({
-	clientKey: z.string().nullable(),
-	clientSecret: z.string().nullable(),
+	inviteEmail: z.string().email(),
+	qlegalSubOrgId: z.string(),
+	adminUserId: z.string(),
 })
 
 export const AdminDoconchainSubOrgCredentialsInputSchema = z.object({
@@ -267,6 +273,17 @@ export const AdminDoconchainSubOrgCredentialsSchema = z.object({
 	subOrganizationUuid: z.string(),
 	name: z.string(),
 	clientKey: z.string(),
+	clientSecretMasked: z.string().nullable(),
+	hasClientSecret: z.boolean(),
+})
+
+export const AdminDoconchainSubOrgSecretInputSchema = z.object({
+	id: z.string().trim().min(1),
+})
+
+export const AdminDoconchainSubOrgSecretRevealSchema = z.object({
+	id: z.string(),
+	clientId: z.string().nullable(),
 	clientSecret: z.string(),
 })
 
@@ -280,6 +297,15 @@ export const AdminDoconchainSubOrgInviteEnsureSchema = z.object({
 	/** DocOnChain numeric/string org id used for auto-join. */
 	doconchainOrganizationId: z.string().min(1),
 	name: z.string().min(1).max(255),
+})
+
+export const AdminResendSubOrgAdminInviteSchema = z.object({
+	subOrganizationUuid: z.string().min(1),
+})
+
+export const AdminResendSubOrgAdminInviteResultSchema = z.object({
+	ok: z.literal(true),
+	inviteEmail: z.string().email(),
 })
 
 export const AdminDoconchainSubOrgInviteSchema = z.object({
@@ -336,6 +362,8 @@ export const AdminDoconchainSubOrgMemberSchema = z.object({
 	email: z.string(),
 	role: z.string().nullable(),
 	status: z.string().nullable(),
+	/** True when this email is a QLegal ENP assigned to the linked firm sub-org. */
+	qlegalMember: z.boolean().optional(),
 })
 
 export const AdminDoconchainDeleteSubOrgMemberSchema = z.object({
@@ -737,6 +765,7 @@ export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"quote_apply",
 	"quote_apply_reversal",
 	"hearing_apply",
+	"sub_org_grant",
 ])
 
 /** Admin list filter — session charges by kind (legacy session_fee still supported). */
@@ -756,6 +785,7 @@ export const AdminTokenTransactionFilterEnum = z.enum([
 	"quote_apply",
 	"quote_apply_reversal",
 	"hearing_apply",
+	"sub_org_grant",
 ])
 
 export const AdminListTokenTransactionsInputSchema = z.object({
@@ -811,10 +841,17 @@ export type AdminDoconchainSubOrgCreateResult = z.infer<
 export type AdminDoconchainSubOrgCredentials = z.infer<
 	typeof AdminDoconchainSubOrgCredentialsSchema
 >
+export type AdminDoconchainSubOrgSecretReveal = z.infer<
+	typeof AdminDoconchainSubOrgSecretRevealSchema
+>
 export type AdminDoconchainTransferCreditsResult = z.infer<
 	typeof AdminDoconchainTransferCreditsResultSchema
 >
 export type AdminDoconchainSubOrgInvite = z.infer<typeof AdminDoconchainSubOrgInviteSchema>
+export type AdminResendSubOrgAdminInvite = z.infer<typeof AdminResendSubOrgAdminInviteSchema>
+export type AdminResendSubOrgAdminInviteResult = z.infer<
+	typeof AdminResendSubOrgAdminInviteResultSchema
+>
 export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>
 export type AdminDoconchainOrgMember = z.infer<typeof AdminDoconchainOrgMemberSchema>
