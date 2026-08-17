@@ -24,10 +24,7 @@ import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolv
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 
-import {
-	useSendDocumentReviewQuoteMutation,
-	type DocumentReviewRequest as ReviewRequest,
-} from "../api/document-review.hooks"
+import { useSendDocumentReviewQuoteMutation } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import {
 	buildDefaultWeekdayQuoteSlots,
@@ -50,8 +47,13 @@ interface QuoteLineDraft {
 	enpDocumentTypeId: string
 }
 
+type SendReviewQuoteRequest = Pick<
+	DocumentReviewRequest,
+	"id" | "enpId" | "files" | "notarizationType" | "proposedSlots" | "sessionMode"
+>
+
 interface SendReviewQuoteDialogProps {
-	request: ReviewRequest | null
+	request: SendReviewQuoteRequest | null
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onSent?: () => void

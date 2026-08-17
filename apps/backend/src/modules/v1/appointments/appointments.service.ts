@@ -579,6 +579,9 @@ export class AppointmentsService {
 	}
 
 	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
+		const firmSubOrgId = input.firmOnly ? env.ENTERPRISE_FIRM_BILLING_SUB_ORG_ID?.trim() : null
+		if (input.firmOnly && !firmSubOrgId) return []
+
 		const conditions = [
 			eq(enpProfiles.certificateStatus, "certified"),
 			isNull(users.deletedAt),
@@ -602,6 +605,9 @@ export class AppointmentsService {
 		if (input.sessionMode) {
 			const m = input.sessionMode.replace(/'/g, "''")
 			extra.push(sql.raw(`(enp_profiles.directory_offered_modes @> ARRAY['${m}']::text[])`))
+		}
+		if (firmSubOrgId) {
+			extra.push(eq(enpProfiles.subOrgId, firmSubOrgId))
 		}
 
 		const whereClause = extra.length ? and(...conditions, ...extra) : and(...conditions)

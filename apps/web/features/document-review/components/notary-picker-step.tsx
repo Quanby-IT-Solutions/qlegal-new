@@ -26,7 +26,7 @@ function getInitials(first: string, last: string) {
 
 export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps) {
 	const [query, setQuery] = React.useState("")
-	const directoryQuery = useNotaryDirectoryQuery({})
+	const directoryQuery = useNotaryDirectoryQuery({ firmOnly: true })
 
 	const entries = React.useMemo(() => {
 		const raw = directoryQuery.data ?? []
@@ -63,7 +63,7 @@ export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps
 				/>
 			) : entries.length === 0 ? (
 				<div className="text-muted-foreground rounded-lg border border-dashed p-10 text-center text-sm">
-					No notaries match that search.
+					No firm notaries match that search.
 				</div>
 			) : (
 				<div className="grid max-h-[420px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">

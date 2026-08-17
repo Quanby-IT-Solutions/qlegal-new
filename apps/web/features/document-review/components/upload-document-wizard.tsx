@@ -68,7 +68,12 @@ function mutationErrorMessage(error: unknown): string {
 	return "Could not send your request. Try again."
 }
 
-export function UploadDocumentWizard() {
+interface UploadDocumentWizardProps {
+	onCancel?: () => void
+	onSubmitted?: () => void
+}
+
+export function UploadDocumentWizard({ onCancel, onSubmitted }: UploadDocumentWizardProps = {}) {
 	const router = useRouter()
 	const profileQ = useAuthProfileMeQuery()
 	const profile = profileQ.data as UserProfile | undefined
@@ -129,7 +134,11 @@ export function UploadDocumentWizard() {
 				proposedSlots: slotIsos,
 			})
 			toast.success("Your document was sent for review")
-			router.push("/book-appointments")
+			if (onSubmitted) {
+				onSubmitted()
+			} else {
+				router.push("/book-appointments")
+			}
 		} catch (e) {
 			toast.error(mutationErrorMessage(e))
 		}
@@ -199,10 +208,10 @@ export function UploadDocumentWizard() {
 				<Button
 					type="button"
 					variant="outline"
-					onClick={back}
-					disabled={stepIndex === 0 || createMutation.isPending}
+					onClick={stepIndex === 0 && onCancel ? onCancel : back}
+					disabled={(!onCancel && stepIndex === 0) || createMutation.isPending}
 				>
-					Back
+					{stepIndex === 0 && onCancel ? "Choose another option" : "Back"}
 				</Button>
 				{currentStep.key !== "review" ? (
 					<Button type="button" onClick={next} disabled={!canAdvanceFrom[currentStep.key]}>

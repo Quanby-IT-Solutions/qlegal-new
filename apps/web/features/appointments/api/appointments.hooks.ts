@@ -81,7 +81,7 @@ export function useIssueJoinTokenMutation() {
 
 export function useNotaryDirectoryQuery(input: DirectorySearchInput) {
 	return useQuery<NotaryDirectoryEntry[]>({
-		...api.appointment.searchDirectory.queryOptions(input),
+		...api.appointment.searchDirectory.queryOptions({ input }),
 		staleTime: 30 * 1000,
 	})
 }

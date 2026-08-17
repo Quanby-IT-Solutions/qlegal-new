@@ -539,6 +539,10 @@ export const DirectorySearchSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	maxBaseFee: z.coerce.number().int().nonnegative().optional(),
 	sessionMode: AppointmentSessionModeEnum.optional(),
+	/** Restrict results to the configured enterprise firm ENPs. Used by firm-managed booking flows. */
+	firmOnly: z
+		.union([z.boolean(), z.enum(["true", "false"]).transform(value => value === "true")])
+		.optional(),
 })
 
 export const NotaryDirectoryEntrySchema = z.object({

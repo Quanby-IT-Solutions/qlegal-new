@@ -27,6 +27,7 @@ import {
 	fileObjects,
 	paymentIntents,
 	quicksignProjects,
+	secretaryEnpAssignments,
 	users,
 } from "@repo/db/schema"
 
@@ -388,7 +389,7 @@ export class DocumentReviewRequestsService {
 		input: SendDocumentReviewQuote
 	): Promise<DocumentReviewRequest> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
+		const row = await this.assertCanSendQuoteForReview(ctx, input.id)
 
 		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
@@ -1500,6 +1501,59 @@ export class DocumentReviewRequestsService {
 		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
 		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
+
+		return row
+	}
+
+	private async assertCanSendQuoteForReview(
+		ctx: QlegalSessionContext,
+		reviewId: string
+	): Promise<typeof documentReviewRequests.$inferSelect> {
+		const [row] = await db
+			.select()
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, reviewId))
+			.limit(1)
+		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
+		const enpUserId = row.enpUserId
+		if (!enpUserId) {
+			throw new ORPCError("BAD_REQUEST", { message: "This upload has no assigned notary yet" })
+		}
+
+		if (enpUserId !== ctx.userId) {
+			if (ctx.role !== "secretary") {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only the assigned ENP can send a review quote",
+				})
+			}
+			const [assignment] = await db
+				.select({ id: secretaryEnpAssignments.id })
+				.from(secretaryEnpAssignments)
+				.where(
+					and(
+						eq(secretaryEnpAssignments.secretaryUserId, ctx.userId),
+						eq(secretaryEnpAssignments.enpUserId, enpUserId),
+						isNull(secretaryEnpAssignments.deactivatedAt)
+					)
+				)
+				.limit(1)
+			if (!assignment) {
+				throw new ORPCError("FORBIDDEN", {
+					message: "Only an active secretary for this ENP can send a review quote",
+				})
+			}
+		}
+
+		if (row.status !== "pending") {
+			throw new ORPCError("BAD_REQUEST", { message: "Only pending requests can be quoted" })
+		}
+
+		const enpKyc = await assertProfileKycVerified(enpUserId, "enp")
+		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
+		const enpGovId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
+		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
+		const enpCommission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
 		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 
 		return row
