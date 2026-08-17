@@ -84,7 +84,16 @@ export function UploadDocumentWizard() {
 	const createMutation = useCreateDocumentReviewRequestMutation()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(notary?.id ?? null)
 
-	const currentStep = STEPS[stepIndex]!
+	const currentStep = React.useMemo(() => {
+		const step = STEPS[stepIndex]!
+		if (step.key === "notary" && profile?.firmBranding) {
+			return {
+				...step,
+				description: `Choose a notary from ${profile.firmBranding.name}`,
+			}
+		}
+		return step
+	}, [stepIndex, profile?.firmBranding])
 
 	const canAdvanceFrom: Record<StepKey, boolean> = {
 		notary: Boolean(notary),

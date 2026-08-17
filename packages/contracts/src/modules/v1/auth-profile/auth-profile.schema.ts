@@ -104,6 +104,20 @@ export const UserProfileSchema = z.object({
 	 */
 	tokenGrantFromSubOrg: z.boolean().default(false),
 	/**
+	 * White-label colors and logo when this user belongs to a firm (`kind = firm`).
+	 * Null for independent ENPs/clients and platform admins without a firm.
+	 */
+	firmBranding: z
+		.object({
+			subOrgId: z.string(),
+			name: z.string(),
+			primaryColor: z.string().nullable(),
+			accentColor: z.string().nullable(),
+			logoUrl: z.string().nullable(),
+		})
+		.nullable()
+		.default(null),
+	/**
 	 * Whether online session/booking payments are enabled platform-wide.
 	 * When false, payment UIs show Coming soon and payment create APIs reject.
 	 */

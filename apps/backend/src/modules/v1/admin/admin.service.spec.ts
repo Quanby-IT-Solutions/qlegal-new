@@ -153,9 +153,19 @@ function mockAuditInsert() {
 	return { auditValues }
 }
 
-function mockSelectWhereRows(rows: unknown[]) {
+function mockSelectChain(rows: unknown[]) {
 	const where = jest.fn().mockResolvedValue(rows)
-	const from = jest.fn().mockReturnValue({ where })
+	const chain: { where: jest.Mock; innerJoin: jest.Mock } = {
+		where,
+		innerJoin: jest.fn(),
+	}
+	chain.innerJoin.mockReturnValue(chain)
+	const from = jest.fn().mockReturnValue(chain)
+	return { from, where, chain }
+}
+
+function mockSelectWhereRows(rows: unknown[]) {
+	const { from, where } = mockSelectChain(rows)
 	dbMock.select.mockReturnValue({ from })
 	return { from, where }
 }
@@ -249,6 +259,9 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		expect(result).toMatchObject({
 			inviteEmail: "maria@firm.ph",
 			qlegalSubOrgId: "firm-org-1",
+			adminName: "Maria Santos",
+			adminEmail: "maria@firm.ph",
+			adminInvitePending: true,
 		})
 		expect(inserted).toEqual(
 			expect.arrayContaining([
@@ -372,6 +385,74 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		expect(result[0]).not.toHaveProperty("clientSecret")
 	})
 
+	it("includes the linked sub-org admin when listing DocOnChain orgs", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
+		})
+		const credentials = mockSelectChain([storedCredential()])
+		const links = mockSelectChain([{ uuid: "dc-sub-uuid-1", qlegalSubOrgId: "firm-org-1" }])
+		const invites = mockSelectChain([
+			{
+				subOrgId: "firm-org-1",
+				userId: "admin-user-1",
+				name: "Maria Santos",
+				email: "maria@firm.ph",
+				acceptedAt: null,
+				platformRole: "sub_org_admin",
+			},
+		])
+		const owners = mockSelectChain([])
+		dbMock.select
+			.mockReturnValueOnce({ from: credentials.from })
+			.mockReturnValueOnce({ from: links.from })
+			.mockReturnValueOnce({ from: invites.from })
+			.mockReturnValueOnce({ from: owners.from })
+			.mockReturnValueOnce({ from: mockSelectChain([]).from })
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			uuid: "dc-sub-uuid-1",
+			adminUserId: "admin-user-1",
+			adminName: "Maria Santos",
+			adminEmail: "maria@firm.ph",
+			adminInvitePending: true,
+		})
+	})
+
+	it("does not mark invite pending when the sub-org admin already has a login account", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
+		})
+		const credentials = mockSelectChain([storedCredential()])
+		const links = mockSelectChain([{ uuid: "dc-sub-uuid-1", qlegalSubOrgId: "firm-org-1" }])
+		const invites = mockSelectChain([
+			{
+				subOrgId: "firm-org-1",
+				userId: "admin-user-1",
+				name: "Clarence",
+				email: "vegaclarence77@gmail.com",
+				acceptedAt: null,
+				platformRole: "sub_org_admin",
+			},
+		])
+		const owners = mockSelectChain([])
+		const logins = mockSelectChain([{ userId: "admin-user-1" }])
+		dbMock.select
+			.mockReturnValueOnce({ from: credentials.from })
+			.mockReturnValueOnce({ from: links.from })
+			.mockReturnValueOnce({ from: invites.from })
+			.mockReturnValueOnce({ from: owners.from })
+			.mockReturnValueOnce({ from: logins.from })
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			adminEmail: "vegaclarence77@gmail.com",
+			adminInvitePending: false,
+		})
+	})
+
 	it("reveals a stored secret server-side and audits the real target id", async () => {
 		const service = createService()
 		mockSelectWhereLimitRows([storedCredential()])
@@ -463,6 +544,7 @@ describe("AdminService sub-org admin provisioning", () => {
 		const service = createService({
 			fetchSubOrganizations: jest.fn().mockResolvedValue([mine, other]),
 		})
+		const rest = mockSelectChain([])
 		dbMock.select
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
@@ -474,6 +556,7 @@ describe("AdminService sub-org admin provisioning", () => {
 					where: jest.fn().mockResolvedValue([storedCredential()]),
 				}),
 			})
+			.mockReturnValue({ from: rest.from })
 
 		const result = await service.listDoconchainSubOrgs(tenantCtx)
 

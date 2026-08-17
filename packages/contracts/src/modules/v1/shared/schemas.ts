@@ -154,3 +154,8 @@ export const PaginatedResponseMeta = z.object({
 	total: z.number(),
 	totalPages: z.number(),
 })
+
+/** Firm branding color (`#RRGGBB`). */
+export const HEX_COLOR_REGEX = /^#[0-9A-Fa-f]{6}$/
+
+export const HexColorSchema = z.string().regex(HEX_COLOR_REGEX, "Color must be #RRGGBB")

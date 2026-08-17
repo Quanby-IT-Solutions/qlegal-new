@@ -6,6 +6,8 @@ import { clientProfiles, enpProfiles, subOrgs, users } from "@repo/db/schema"
 import { db } from "@/common/database/database.client"
 import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 
+import { firmLogoUrl } from "./lib/firm-scope"
+
 type SubOrgDto = V1Outputs["subOrg"]["list"][number]
 type SubOrgMemberDto = V1Outputs["subOrg"]["members"][number]
 type CreateSubOrgInput = V1Inputs["subOrg"]["create"]
@@ -98,7 +100,7 @@ export class SubOrgsService {
 			})
 			.from(clientProfiles)
 			.innerJoin(users, eq(clientProfiles.userId, users.id))
-			.where(and(eq(clientProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+			.where(and(eq(clientProfiles.firmSubOrgId, subOrgId), isNull(users.deletedAt)))
 
 		const byUser = new Map<
 			string,
@@ -154,7 +156,7 @@ export class SubOrgsService {
 		const clientIds = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.subOrgId, row.id))
+			.where(eq(clientProfiles.firmSubOrgId, row.id))
 		const ids = new Set([...enpIds.map(r => r.userId), ...clientIds.map(r => r.userId)])
 		ids.add(row.ownerId)
 		return ids.size
@@ -177,7 +179,9 @@ export class SubOrgsService {
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null,
-			logoUrl: null,
+			logoUrl: firmLogoUrl(row.logoFileObjectId),
+			primaryColor: row.primaryColor,
+			accentColor: row.accentColor,
 			kind: row.kind,
 			ownerName,
 			memberCount: count,

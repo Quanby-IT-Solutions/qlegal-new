@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { TimestampFields } from "../shared/schemas.js"
+import { HexColorSchema, TimestampFields } from "../shared/schemas.js"
 
 export const SubOrgKindEnum = z.enum(["personal", "firm"])
 export const SUB_ORG_DESCRIPTION_MAX_LENGTH = 2000
@@ -13,6 +13,8 @@ export const SubOrgSchema = z.object({
 	slug: z.string(),
 	description: SubOrgDescriptionSchema.nullable(),
 	logoUrl: z.string().nullable(),
+	primaryColor: HexColorSchema.nullable(),
+	accentColor: HexColorSchema.nullable(),
 	kind: SubOrgKindEnum,
 	ownerName: z.string(),
 	memberCount: z.number().int(),

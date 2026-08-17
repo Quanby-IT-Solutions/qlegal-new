@@ -1,0 +1,45 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+
+import type {
+	FirmClientInviteAccept,
+	FirmClientInviteAcceptResult,
+	FirmClientInviteResolve,
+	FirmClientJoinLink,
+} from "@repo/contracts"
+
+import { orpc, orpcClient } from "@/services/orpc/client"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
+
+export function useFirmClientJoinLinkQuery(enabled: boolean) {
+	return useQuery<FirmClientJoinLink>({
+		...api.firmClientInvite.ensureJoinLink.queryOptions({
+			staleTime: 5 * 60 * 1000,
+			enabled,
+		}),
+	})
+}
+
+export function useFirmClientInviteResolveQuery(token: string | null) {
+	return useQuery<FirmClientInviteResolve>({
+		...api.firmClientInvite.resolve.queryOptions({
+			input: { token: token ?? "" },
+			staleTime: 60 * 1000,
+			enabled: Boolean(token?.trim()),
+		}),
+	})
+}
+
+export function useAcceptFirmClientInviteMutation() {
+	return useMutation({
+		mutationFn: async (input: FirmClientInviteAccept) =>
+			(
+				orpcClient as {
+					firmClientInvite: {
+						accept: (input: FirmClientInviteAccept) => Promise<FirmClientInviteAcceptResult>
+					}
+				}
+			).firmClientInvite.accept(input),
+	})
+}
