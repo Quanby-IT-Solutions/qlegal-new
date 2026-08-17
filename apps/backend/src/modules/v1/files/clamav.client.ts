@@ -22,21 +22,23 @@ export class ClamAvClient {
 			socket.once("end", () =>
 				resolve(Buffer.concat(chunks).toString("utf8").replace(/\0/g, "").trim())
 			)
-			socket.connect(this.port, this.host, async () => {
-				try {
-					socket.write("zINSTREAM\0")
-					for await (const chunk of stream) {
-						const body = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
-						const header = Buffer.allocUnsafe(4)
-						header.writeUInt32BE(body.length)
-						if (!socket.write(Buffer.concat([header, body]))) {
-							await new Promise<void>(resolveDrain => socket.once("drain", resolveDrain))
+			socket.connect(this.port, this.host, () => {
+				void (async () => {
+					try {
+						socket.write("zINSTREAM\0")
+						for await (const chunk of stream) {
+							const body = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+							const header = Buffer.allocUnsafe(4)
+							header.writeUInt32BE(body.length)
+							if (!socket.write(Buffer.concat([header, body]))) {
+								await new Promise<void>(resolveDrain => socket.once("drain", resolveDrain))
+							}
 						}
+						socket.end(Buffer.alloc(4))
+					} catch (error) {
+						socket.destroy(error instanceof Error ? error : new Error(String(error)))
 					}
-					socket.end(Buffer.alloc(4))
-				} catch (error) {
-					socket.destroy(error instanceof Error ? error : new Error(String(error)))
-				}
+				})()
 			})
 		})
 
