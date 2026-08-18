@@ -1,8 +1,6 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
-import type { Route } from "next"
 import {
 	Add01Icon,
 	Copy01Icon,
@@ -39,7 +37,6 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
-	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/core/components/ui/dropdown-menu"
 import { Input } from "@/core/components/ui/input"
@@ -131,10 +128,7 @@ export function AdminSecretariesContent() {
 	const [deactivateTarget, setDeactivateTarget] = React.useState<AdminSecretary | null>(null)
 
 	const activeCount = secretaries.filter(secretary => secretary.isActive).length
-	const assignmentCount = secretaries.reduce(
-		(total, secretary) => total + secretary.activeAssignmentCount,
-		0
-	)
+	const coveredEnpCount = secretaries[0]?.coveredEnpCount ?? 0
 
 	async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
@@ -170,7 +164,7 @@ export function AdminSecretariesContent() {
 			<div className="grid gap-4 sm:grid-cols-3">
 				<KpiTile label="Secretaries" value={secretaries.length} />
 				<KpiTile label="Active" value={activeCount} />
-				<KpiTile label="Active assignments" value={assignmentCount} />
+					<KpiTile label="Covered ENPs" value={coveredEnpCount} />
 			</div>
 
 			<Card>
@@ -201,7 +195,8 @@ export function AdminSecretariesContent() {
 								<TableRow className="hover:bg-transparent">
 									<TableHead className="min-w-[14rem]">Secretary</TableHead>
 									<TableHead>Status</TableHead>
-									<TableHead>Assigned ENPs</TableHead>
+									<TableHead>Organization</TableHead>
+									<TableHead>Covered ENPs</TableHead>
 									<TableHead>Created</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
 								</TableRow>
@@ -221,20 +216,10 @@ export function AdminSecretariesContent() {
 												<SecretaryStatusBadge secretary={secretary} />
 											</TableCell>
 											<TableCell>
-												<div className="flex max-w-lg flex-wrap gap-1.5">
-													{secretary.assignments.length > 0 ? (
-														secretary.assignments.slice(0, 4).map(assignment => (
-															<Badge key={assignment.id} variant="secondary" className="font-normal">
-																{assignment.enpName}
-															</Badge>
-														))
-													) : (
-														<span className="text-muted-foreground text-sm">None</span>
-													)}
-													{secretary.assignments.length > 4 ? (
-														<Badge variant="outline">+{secretary.assignments.length - 4}</Badge>
-													) : null}
-												</div>
+												<span className="text-sm">{secretary.subOrgName}</span>
+											</TableCell>
+											<TableCell>
+												<Badge variant="secondary">{secretary.coveredEnpCount}</Badge>
 											</TableCell>
 											<TableCell className="text-sm">{formatDate(secretary.createdAt)}</TableCell>
 											<TableCell className="text-right">
@@ -255,22 +240,8 @@ export function AdminSecretariesContent() {
 															strokeWidth={2}
 														/>
 													</DropdownMenuTrigger>
-													<DropdownMenuContent align="end">
-														{secretary.isActive ? (
-															<DropdownMenuItem
-																render={
-																	<Link
-																		href={
-																			`/admin/secretaries/${secretary.id}/assignments` as Route
-																		}
-																	/>
-																}
-															>
-																Manage assignments
-															</DropdownMenuItem>
-														) : null}
-														<DropdownMenuSeparator />
-														<DropdownMenuItem
+												<DropdownMenuContent align="end">
+													<DropdownMenuItem
 															disabled={!secretary.isActive}
 															onClick={() => setDeactivateTarget(secretary)}
 														>

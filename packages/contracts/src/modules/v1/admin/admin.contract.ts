@@ -134,7 +134,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries/deactivate",
-			summary: "Deactivate a secretary and their active ENP assignments (admin)",
+			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminUserIdParamSchema)
@@ -144,7 +144,7 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/secretaries/assignable-enps",
-			summary: "List active ENPs that can be assigned to secretaries (admin)",
+			summary: "Deprecated: per-ENP secretary assignment is no longer supported",
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminAssignableEnpSchema)),
@@ -153,7 +153,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries/assign-enp",
-			summary: "Assign an ENP to a secretary (admin)",
+			summary: "Deprecated: per-ENP secretary assignment is no longer supported",
 			tags: ["Admin"],
 		})
 		.input(AdminSecretaryAssignmentInputSchema)
@@ -163,7 +163,7 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries/unassign-enp",
-			summary: "Deactivate an active secretary ENP assignment (admin)",
+			summary: "Deprecated: per-ENP secretary assignment is no longer supported",
 			tags: ["Admin"],
 		})
 		.input(AdminSecretaryAssignmentInputSchema)

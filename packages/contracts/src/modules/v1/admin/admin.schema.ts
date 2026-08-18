@@ -56,6 +56,7 @@ export const AdminUserSchema = z.object({
 	subOrgName: z.string().nullable().optional(),
 })
 
+/** @deprecated Per-ENP secretary assignment is being removed in favor of sub-organization membership. */
 export const AdminSecretaryAssignmentSchema = z.object({
 	id: z.string(),
 	secretaryUserId: z.string(),
@@ -73,9 +74,10 @@ export const AdminSecretarySchema = z.object({
 	name: z.string(),
 	role: z.literal("secretary"),
 	isActive: z.boolean(),
-	activeAssignmentCount: z.number().int().nonnegative(),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	coveredEnpCount: z.number().int().nonnegative(),
 	createdAt: z.string(),
-	assignments: z.array(AdminSecretaryAssignmentSchema),
 })
 
 export const AdminCreateSecretaryInputSchema = z.object({
@@ -87,6 +89,7 @@ export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
 	temporaryPassword: z.string().min(16),
 })
 
+/** @deprecated Per-ENP secretary assignment is being removed in favor of sub-organization membership. */
 export const AdminAssignableEnpSchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
@@ -97,6 +100,7 @@ export const AdminAssignableEnpSchema = z.object({
 	assignedSecretaryIds: z.array(z.string()),
 })
 
+/** @deprecated Per-ENP secretary assignment is being removed in favor of sub-organization membership. */
 export const AdminSecretaryAssignmentInputSchema = z.object({
 	secretaryUserId: z.string().min(1),
 	enpUserId: z.string().min(1),

@@ -226,19 +226,22 @@ export class AdminService {
 		})
 	}
 
-	private toAdminSecretary(
-		row: Pick<typeof users.$inferSelect, "id" | "name" | "email" | "deletedAt" | "createdAt">,
-		assignments: AdminSecretaryAssignment[] = []
-	): AdminSecretary {
+	private toAdminSecretary(input: {
+		user: Pick<typeof users.$inferSelect, "id" | "name" | "email" | "deletedAt" | "createdAt">
+		subOrgId: string
+		subOrgName: string
+		coveredEnpCount: number
+	}): AdminSecretary {
 		return {
-			id: row.id,
-			email: row.email,
-			name: row.name,
+			id: input.user.id,
+			email: input.user.email,
+			name: input.user.name,
 			role: "secretary",
-			isActive: row.deletedAt === null,
-			activeAssignmentCount: assignments.filter(assignment => assignment.active).length,
-			createdAt: row.createdAt.toISOString(),
-			assignments,
+			isActive: input.user.deletedAt === null,
+			subOrgId: input.subOrgId,
+			subOrgName: input.subOrgName,
+			coveredEnpCount: input.coveredEnpCount,
+			createdAt: input.user.createdAt.toISOString(),
 		}
 	}
 
@@ -294,6 +297,29 @@ export class AdminService {
 			throw new ForbiddenException("Not allowed for this sub-organization")
 		}
 		return scope
+	}
+
+	private requireSingleSubOrgAdminScope(ctx: QlegalSessionContext | null | undefined): string {
+		if (ctx?.role !== "sub_org_admin") {
+			throw new ForbiddenException("Only sub-organization admins can manage secretaries")
+		}
+		if (ctx.subOrgIds.length !== 1) {
+			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
+		}
+		const subOrgId = ctx.subOrgIds[0]
+		if (!subOrgId) {
+			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
+		}
+		return subOrgId
+	}
+
+	private async secretaryCoverageForSubOrg(subOrgId: string) {
+		const [{ value: coveredEnpCount } = { value: 0 }] = await db
+			.select({ value: count() })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(and(eq(enpProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+		return Number(coveredEnpCount)
 	}
 
 	private async assertSecretaryInTenant(secretaryUserId: string, subOrgIds: string[] | null) {
@@ -961,75 +987,25 @@ export class AdminService {
 	}
 
 	async listSecretaries(ctx?: QlegalSessionContext | null): Promise<AdminSecretary[]> {
-		const subOrgIds = this.scopedSubOrgIds(ctx)
-		const secretaryRows = subOrgIds
-			? await db
-					.select({
-						id: users.id,
-						email: users.email,
-						name: users.name,
-						deletedAt: users.deletedAt,
-						createdAt: users.createdAt,
-					})
-					.from(users)
-					.innerJoin(
-						secretarySubOrgMemberships,
-						eq(secretarySubOrgMemberships.secretaryUserId, users.id)
-					)
-					.where(
-						and(
-							eq(users.platformRole, "secretary"),
-							inArray(secretarySubOrgMemberships.subOrgId, subOrgIds)
-						)
-					)
-					.orderBy(desc(users.createdAt))
-			: await db
-					.select({
-						id: users.id,
-						email: users.email,
-						name: users.name,
-						deletedAt: users.deletedAt,
-						createdAt: users.createdAt,
-					})
-					.from(users)
-					.where(eq(users.platformRole, "secretary"))
-					.orderBy(desc(users.createdAt))
-
-		const activeAssignments = subOrgIds
-			? await db
-					.select({ assignment: secretaryEnpAssignments, enp: users })
-					.from(secretaryEnpAssignments)
-					.innerJoin(users, eq(secretaryEnpAssignments.enpUserId, users.id))
-					.innerJoin(enpProfiles, eq(secretaryEnpAssignments.enpUserId, enpProfiles.userId))
-					.where(
-						and(
-							isNull(secretaryEnpAssignments.deactivatedAt),
-							inArray(enpProfiles.subOrgId, subOrgIds)
-						)
-					)
-			: await db
-					.select({ assignment: secretaryEnpAssignments, enp: users })
-					.from(secretaryEnpAssignments)
-					.innerJoin(users, eq(secretaryEnpAssignments.enpUserId, users.id))
-					.where(isNull(secretaryEnpAssignments.deactivatedAt))
-
-		const assignmentsBySecretaryId = new Map<string, AdminSecretaryAssignment[]>()
-		for (const assignment of activeAssignments) {
-			const items = assignmentsBySecretaryId.get(assignment.assignment.secretaryUserId) ?? []
-			items.push(this.toAdminSecretaryAssignment(assignment.assignment, assignment.enp))
-			assignmentsBySecretaryId.set(assignment.assignment.secretaryUserId, items)
-		}
-
-		const secretariesById = new Map<string, AdminSecretary>()
-		for (const row of secretaryRows) {
-			if (!secretariesById.has(row.id)) {
-				secretariesById.set(
-					row.id,
-					this.toAdminSecretary(row, assignmentsBySecretaryId.get(row.id) ?? [])
+		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const rows = await db
+			.select({
+				user: users,
+				subOrgId: secretarySubOrgMemberships.subOrgId,
+				subOrgName: subOrgs.name,
+			})
+			.from(secretarySubOrgMemberships)
+			.innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
+			.innerJoin(subOrgs, eq(subOrgs.id, secretarySubOrgMemberships.subOrgId))
+			.where(
+				and(
+					eq(secretarySubOrgMemberships.subOrgId, subOrgId),
+					eq(users.platformRole, "secretary")
 				)
-			}
-		}
-		return [...secretariesById.values()]
+			)
+			.orderBy(desc(users.createdAt))
+		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
+		return rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount }))
 	}
 
 	async createSecretary(
@@ -1037,10 +1013,17 @@ export class AdminService {
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
 	): Promise<AdminCreateSecretaryResult> {
-		const subOrgIds = this.scopedSubOrgIds(ctx)
+		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
 		const name = input.name.trim()
 		const email = input.email.trim().toLowerCase()
 		if (!name) throw new BadRequestException("Secretary name is required")
+		const [subOrg] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, subOrgId))
+			.limit(1)
+		if (!subOrg) throw new NotFoundException(`Sub-organization ${subOrgId} not found`)
+		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
 
 		const [existingUser] = await db
 			.select({ id: users.id, deletedAt: users.deletedAt })
@@ -1087,22 +1070,18 @@ export class AdminService {
 				updatedAt: now,
 			})
 
-			if (subOrgIds) {
-				await tx.insert(secretarySubOrgMemberships).values(
-					subOrgIds.map(subOrgId => ({
-						secretaryUserId: createdSecretaryUserId,
-						subOrgId,
-						createdByUserId: actorUserId,
-						createdAt: now,
-						updatedAt: now,
-					}))
-				)
-			}
+			await tx.insert(secretarySubOrgMemberships).values({
+				secretaryUserId: createdSecretaryUserId,
+				subOrgId,
+				createdByUserId: actorUserId,
+				createdAt: now,
+				updatedAt: now,
+			})
 
 			await tx.insert(auditEvents).values({
 				actorUserId,
-				subOrgId: subOrgIds?.[0] ?? null,
-				eventType: "admin_secretary_created",
+				subOrgId,
+				eventType: "sub_org_secretary_created",
 				targetTable: "users",
 				targetId: createdSecretaryUserId,
 				payload: { email },
@@ -1112,7 +1091,12 @@ export class AdminService {
 		})
 
 		return {
-			...this.toAdminSecretary(secretary),
+			...this.toAdminSecretary({
+				user: secretary,
+				subOrgId,
+				subOrgName: subOrg.name,
+				coveredEnpCount,
+			}),
 			temporaryPassword,
 		}
 	}
@@ -1273,9 +1257,18 @@ export class AdminService {
 		actorUserId: string,
 		ctx?: QlegalSessionContext | null
 	): Promise<{ ok: true }> {
-		const subOrgIds = this.scopedSubOrgIds(ctx)
-		await this.assertSecretaryInTenant(secretaryUserId, subOrgIds)
-		await this.assertSecretaryOnlyInTenant(secretaryUserId, subOrgIds)
+		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const [membership] = await db
+			.select({ id: secretarySubOrgMemberships.id })
+			.from(secretarySubOrgMemberships)
+			.where(
+				and(
+					eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+					eq(secretarySubOrgMemberships.subOrgId, subOrgId)
+				)
+			)
+			.limit(1)
+		if (!membership) throw new ForbiddenException("Secretary is not assigned to this sub-organization")
 		const [secretary] = await db.select().from(users).where(eq(users.id, secretaryUserId)).limit(1)
 		if (!secretary) throw new NotFoundException(`Secretary ${secretaryUserId} not found`)
 		if (secretary.platformRole !== "secretary") {
@@ -1290,27 +1283,13 @@ export class AdminService {
 				.set({ deletedAt: now, updatedAt: now })
 				.where(eq(users.id, secretaryUserId))
 
-			await tx
-				.update(secretaryEnpAssignments)
-				.set({
-					deactivatedAt: now,
-					deactivatedByUserId: actorUserId,
-					updatedAt: now,
-				})
-				.where(
-					and(
-						eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
-						isNull(secretaryEnpAssignments.deactivatedAt)
-					)
-				)
-
 			await tx.insert(auditEvents).values({
 				actorUserId,
-				subOrgId: subOrgIds?.[0] ?? null,
-				eventType: "admin_secretary_deactivated",
+				subOrgId,
+				eventType: "sub_org_secretary_deactivated",
 				targetTable: "users",
 				targetId: secretaryUserId,
-				payload: {},
+				payload: { subOrgId },
 			})
 		})
 

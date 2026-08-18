@@ -11,12 +11,6 @@ describe("AdminController tenant role contract", () => {
 			"listPayments",
 			"listSubOrgs",
 			"listDoconchainSubOrgs",
-			"listSecretaries",
-			"createSecretary",
-			"deactivateSecretary",
-			"listSecretaryAssignableEnps",
-			"assignSecretaryEnp",
-			"unassignSecretaryEnp",
 			"getDoconchainSubOrgCredentials",
 			"ensureDoconchainSubOrgInvite",
 			"resendSubOrgAdminInvite",
@@ -46,18 +40,26 @@ describe("AdminController tenant role contract", () => {
 		expect(source).toContain("revealDoconchainSubOrgSecret")
 	})
 
-	it("opens secretary management to tenant admins", () => {
+	it("limits secretary management to sub-org admins", () => {
+		for (const method of ["listSecretaries", "createSecretary", "deactivateSecretary"]) {
+			expect(source).toMatch(
+				new RegExp(`@Roles\\("sub_org_admin"\\)[\\s\\S]{0,220}async ${method}\\(`)
+			)
+		}
+	})
+
+	it("hard-deprecates per-ENP secretary assignment routes", () => {
 		for (const method of [
-			"listSecretaries",
-			"createSecretary",
-			"deactivateSecretary",
 			"listSecretaryAssignableEnps",
 			"assignSecretaryEnp",
 			"unassignSecretaryEnp",
 		]) {
 			expect(source).toMatch(
-				new RegExp(`@Roles\\(\\.\\.\\.TENANT_ADMIN_ROLES\\)[\\s\\S]{0,220}async ${method}\\(`)
+				new RegExp(`@Roles\\("super_admin"\\)[\\s\\S]{0,220}async ${method}\\(`)
 			)
 		}
+		expect(source).toContain(
+			"Per-ENP secretary assignment is deprecated; secretary scope is managed by sub-organization membership."
+		)
 	})
 })
