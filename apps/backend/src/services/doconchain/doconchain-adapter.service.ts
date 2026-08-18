@@ -1222,8 +1222,9 @@ export class DoconchainAdapterService {
 				)
 			}
 
+			let directMemberId: string | null = null
 			try {
-				await this.autoJoinMemberInOrganization({
+				const directJoin = await this.autoJoinMemberInOrganization({
 					token,
 					email: args.email.trim(),
 					firstName: args.firstName.trim(),
@@ -1231,7 +1232,24 @@ export class DoconchainAdapterService {
 					role,
 					organizationId: numericOrgId,
 				})
+				directMemberId = directJoin.memberId
 				if (await waitUntilInTargetOrg()) return
+				if (directMemberId) {
+					try {
+						await this.moveOrganizationMemberWithToken(token, {
+							memberId: directMemberId,
+							organizationId: numericOrgId,
+							role,
+						})
+						if (await waitUntilInTargetOrg()) return
+					} catch (moveErr) {
+						this.log.warn(
+							`DC move of directly resolved member failed for ${email}: ${
+								moveErr instanceof Error ? moveErr.message : String(moveErr)
+							}`
+						)
+					}
+				}
 			} catch (directErr) {
 				this.log.warn(
 					`DC direct sub-org auto-join failed for ${email}; trying parent join + move: ${
@@ -1254,7 +1272,7 @@ export class DoconchainAdapterService {
 			const { ids: memberIds, foundInRoster } = await this.collectMemberIdsForMove(
 				token,
 				email,
-				joined.memberId
+				directMemberId ?? joined.memberId
 			)
 			if (memberIds.length === 0) {
 				if (await waitUntilInTargetOrg()) return
@@ -1316,6 +1334,28 @@ export class DoconchainAdapterService {
 			ids.push(id)
 		}
 		add(joinedMemberId)
+		if (ids.length === 0) {
+			try {
+				// A parent-org token cannot list a user who currently belongs to another
+				// organization. Generate the user's token and resolve their current membership.
+				const memberToken = await this.getAccessToken(email, {
+					allowMock: false,
+					allowOrgFallback: false,
+					preferGenerated: true,
+				})
+				const memberRows = await this.fetchOrganizationMemberRowsWithToken(memberToken)
+				const memberRow = memberRows.find(row => this.recordMentionsEmail(row, email))
+				if (memberRow) {
+					for (const id of this.extractMoveMemberIdsFromRow(memberRow)) add(id)
+				}
+			} catch (err) {
+				this.log.warn(
+					`DC member-token lookup failed for ${email}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+		}
 		const row = await this.findOrganizationMemberRowByEmailWithRetry(token, email)
 		if (row) {
 			for (const id of this.extractMoveMemberIdsFromRow(row)) add(id)
