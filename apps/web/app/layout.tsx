@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono, Montserrat } from "next/font/google"
 
+import { GoogleAnalytics } from "@/core/components/google-analytics"
 import { RootClientProviders } from "@/core/components/root-client-providers"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { env } from "@/env"
@@ -70,6 +71,7 @@ export default function RootLayout({
 				className={`${geistSans.variable} ${geistMono.variable} font-sans antialiased`}
 				suppressHydrationWarning
 			>
+				<GoogleAnalytics measurementId={env.NEXT_PUBLIC_GA_MEASUREMENT_ID} />
 				<RootClientProviders>{children}</RootClientProviders>
 			</body>
 		</html>
