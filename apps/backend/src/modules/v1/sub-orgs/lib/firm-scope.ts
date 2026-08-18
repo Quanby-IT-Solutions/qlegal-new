@@ -74,6 +74,27 @@ export async function firmSubOrgIdForOwner(userId: string): Promise<string | nul
 	return row?.id ?? null
 }
 
+/** Prefer client membership, then ENP membership, then an owned firm — same order as profile branding. */
+export function pickDirectoryViewerFirmId(
+	clientFirmId: string | null,
+	enpFirmId: string | null,
+	ownedFirmId: string | null
+): string | null {
+	return clientFirmId ?? enpFirmId ?? ownedFirmId
+}
+
+/** Firm id for notary directory search so joined clients see that firm's ENPs. */
+export async function firmSubOrgIdForDirectoryViewer(userId: string): Promise<string | null> {
+	const id = userId.trim()
+	if (!id) return null
+	const [clientFirmId, enpFirmId, ownedFirmId] = await Promise.all([
+		firmSubOrgIdForClientUser(id),
+		firmSubOrgIdForEnpUser(id),
+		firmSubOrgIdForOwner(id),
+	])
+	return pickDirectoryViewerFirmId(clientFirmId, enpFirmId, ownedFirmId)
+}
+
 export async function assertSameFirmOrIndependent(
 	clientUserId: string,
 	enpUserId: string

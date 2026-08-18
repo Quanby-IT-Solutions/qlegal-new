@@ -1,14 +1,19 @@
 "use client"
 
 import * as React from "react"
+import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { toast } from "sonner"
 
 import type {
 	SecretaryAppointment,
 	SecretaryDocumentReview,
 	SecretaryQuicksignProject,
+	SecretaryRequestFile,
 } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
+import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import {
 	Select,
@@ -26,6 +31,10 @@ import {
 	TableRow,
 } from "@/core/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
+import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
+import { downloadReviewFile, openReviewFile } from "@/features/document-review/lib/review-file-actions"
 import {
 	useSecretaryAppointmentsQuery,
 	useSecretaryAssignedEnpsQuery,
@@ -100,7 +109,7 @@ function AppointmentsTable({ rows, loading }: { rows: SecretaryAppointment[]; lo
 		<ReadonlyTable
 			loading={loading}
 			empty="No appointments found."
-			headers={["Title", "ENP", "Status", "Scheduled", "Client"]}
+			headers={["Title", "ENP", "Status", "Scheduled", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
@@ -108,7 +117,14 @@ function AppointmentsTable({ rows, loading }: { rows: SecretaryAppointment[]; lo
 					{row.status}
 				</Badge>,
 				formatDateTime(row.scheduledAt),
-				<SecretaryMessageClientButton key="message" clientUserId={row.clientUserId} />,
+				<RequestActions key="actions">
+					<SecretaryReviewFilesButton files={row.files} />
+					<SecretaryMessageClientButton
+						clientUserId={row.clientUserId}
+						sourceLabel={row.title}
+						attachments={row.files}
+					/>
+				</RequestActions>,
 			])}
 		/>
 	)
@@ -125,7 +141,7 @@ function DocumentReviewsTable({
 		<ReadonlyTable
 			loading={loading}
 			empty="No document reviews found."
-			headers={["Title", "ENP", "Status", "Created", "Client"]}
+			headers={["Title", "ENP", "Status", "Created", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
@@ -133,7 +149,15 @@ function DocumentReviewsTable({
 					{row.status}
 				</Badge>,
 				formatDateTime(row.createdAt),
-				<SecretaryMessageClientButton key="message" clientUserId={row.clientUserId} />,
+				<RequestActions key="actions">
+					<SecretaryReviewFilesButton files={row.files} />
+					<SecretaryMessageClientButton
+						clientUserId={row.clientUserId}
+						sourceLabel={row.title}
+						attachments={row.files}
+					/>
+					{row.status === "pending" ? <SecretarySendQuoteButton reviewId={row.id} /> : null}
+				</RequestActions>,
 			])}
 		/>
 	)
@@ -150,7 +174,7 @@ function QuicksignTable({
 		<ReadonlyTable
 			loading={loading}
 			empty="No QuickSign projects found."
-			headers={["Title", "ENP", "Status", "Signing mode", "Created"]}
+			headers={["Title", "ENP", "Status", "Signing mode", "Actions"]}
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
@@ -158,9 +182,120 @@ function QuicksignTable({
 					{row.status}
 				</Badge>,
 				row.signingMode,
-				formatDateTime(row.createdAt),
+				<RequestActions key="actions">
+					<SecretaryReviewFilesButton
+						files={[
+							{
+								fileObjectId: row.documentFileObjectId,
+								displayName: row.title,
+							},
+						]}
+					/>
+					{row.clientUserId ? (
+						<SecretaryMessageClientButton
+							clientUserId={row.clientUserId}
+							sourceLabel={row.title}
+							attachments={[
+								{
+									fileObjectId: row.documentFileObjectId,
+									displayName: row.title,
+								},
+							]}
+						/>
+					) : null}
+				</RequestActions>,
 			])}
 		/>
+	)
+}
+
+function RequestActions({ children }: { children: React.ReactNode }) {
+	return <div className="flex flex-wrap items-center gap-2">{children}</div>
+}
+
+function SecretaryReviewFilesButton({ files }: { files: SecretaryRequestFile[] }) {
+	const target = files[0]
+	const [busy, setBusy] = React.useState<"view" | "download" | null>(null)
+
+	if (!target) return null
+	const fileObjectId = target.fileObjectId
+	const displayName = target.displayName
+
+	async function handleView() {
+		setBusy("view")
+		try {
+			await openReviewFile(fileObjectId)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not open document")
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	async function handleDownload() {
+		setBusy("download")
+		try {
+			await downloadReviewFile(fileObjectId, displayName)
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : "Could not download document")
+		} finally {
+			setBusy(null)
+		}
+	}
+
+	return (
+		<>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={busy !== null}
+				onClick={() => void handleView()}
+			>
+				<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" />
+				{busy === "view" ? "…" : "Review"}
+			</Button>
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				disabled={busy !== null}
+				onClick={() => void handleDownload()}
+			>
+				<HugeiconsIcon icon={Download04FreeIcons} className="size-3.5" />
+				{busy === "download" ? "…" : "Save"}
+			</Button>
+		</>
+	)
+}
+
+function SecretarySendQuoteButton({ reviewId }: { reviewId: string }) {
+	const [open, setOpen] = React.useState(false)
+	const reviewQ = useDocumentReviewRequestQuery(open ? reviewId : undefined)
+
+	React.useEffect(() => {
+		if (!open || !reviewQ.error) return
+		toast.error(getOrpcMutationErrorMessage(reviewQ.error, "Could not load this review"))
+		setOpen(false)
+	}, [open, reviewQ.error])
+
+	return (
+		<>
+			<Button
+				type="button"
+				size="sm"
+				onClick={() => setOpen(true)}
+				disabled={open && reviewQ.isFetching}
+			>
+				{open && reviewQ.isFetching ? "Loading…" : "Send quote"}
+			</Button>
+			<SendReviewQuoteDialog
+				request={reviewQ.data ?? null}
+				open={open && Boolean(reviewQ.data)}
+				requireAvailabilitySlots
+				onOpenChange={next => setOpen(next)}
+			/>
+		</>
 	)
 }
 

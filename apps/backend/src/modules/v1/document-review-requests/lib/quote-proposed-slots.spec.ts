@@ -1,6 +1,8 @@
 import {
 	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
+	QUOTE_PROPOSED_SLOT_COUNT,
+	requireFirmNotarizationQuoteSlots,
 	resolveAcceptedQuoteSlot,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./quote-proposed-slots"
@@ -35,24 +37,45 @@ describe("normalizeQuoteProposedSlots", () => {
 })
 
 describe("parseQuoteProposedSlotsForSend", () => {
-	it("always returns empty — timeslot offers were removed", () => {
+	it("keeps marketplace quotes instant when no slots are offered", () => {
 		expect(parseQuoteProposedSlotsForSend()).toEqual([])
 		expect(parseQuoteProposedSlotsForSend([])).toEqual([])
-		expect(parseQuoteProposedSlotsForSend([futureIso(1), futureIso(2)])).toEqual([])
+	})
+
+	it("accepts unique future slots up to the firm offer cap", () => {
+		const slots = [futureIso(1), futureIso(2), futureIso(3)]
+		expect(parseQuoteProposedSlotsForSend(slots)).toEqual(slots)
+		expect(QUOTE_PROPOSED_SLOT_COUNT).toBe(5)
+	})
+
+	it("rejects past or invalid slots", () => {
+		expect(() => parseQuoteProposedSlotsForSend([new Date(Date.now() - 60_000).toISOString()])).toThrow(
+			"Offered times must be in the future"
+		)
+		expect(() => parseQuoteProposedSlotsForSend(["not-a-date"])).toThrow(
+			"Each offered time must be a valid timestamp"
+		)
+	})
+
+	it("requires exactly five unique future times for firm notarization", () => {
+		const four = [futureIso(1), futureIso(2), futureIso(3), futureIso(4)]
+		expect(() => requireFirmNotarizationQuoteSlots(four)).toThrow(
+			"Offer exactly 5 available times for firm notarization"
+		)
+		const five = [...four, futureIso(5)]
+		expect(requireFirmNotarizationQuoteSlots(five)).toEqual(five)
 	})
 })
 
 describe("resolveQuoteAppointmentPlaceholderSlot", () => {
-	it("returns now for instant booking", () => {
-		const before = Date.now()
+	it("uses the first offered slot when present", () => {
+		const first = futureIso(10)
 		const result = resolveQuoteAppointmentPlaceholderSlot({
-			quoteProposedSlots: [futureIso(10)],
+			quoteProposedSlots: [first, futureIso(12)],
 			quoteScheduledAt: null,
 			proposedSlots: [futureIso(1)],
 		})
-		const after = Date.now()
-		expect(result.getTime()).toBeGreaterThanOrEqual(before)
-		expect(result.getTime()).toBeLessThanOrEqual(after)
+		expect(result.toISOString()).toBe(first)
 	})
 
 	it("prefers an already-locked quoteScheduledAt", () => {
@@ -67,10 +90,10 @@ describe("resolveQuoteAppointmentPlaceholderSlot", () => {
 })
 
 describe("resolveAcceptedQuoteSlot", () => {
-	it("returns now when nothing is locked yet", () => {
+	it("returns now when nothing is locked and no slots were offered", () => {
 		const before = Date.now()
 		const result = resolveAcceptedQuoteSlot({
-			quoteProposedSlots: [futureIso(2), futureIso(4)],
+			quoteProposedSlots: [],
 			quoteScheduledAt: null,
 			proposedSlots: null,
 		})
@@ -79,28 +102,29 @@ describe("resolveAcceptedQuoteSlot", () => {
 		expect(result.getTime()).toBeLessThanOrEqual(after)
 	})
 
-	it("returns quoteScheduledAt when already locked (e.g. after payment)", () => {
-		const scheduled = new Date(futureIso(7))
-		const result = resolveAcceptedQuoteSlot({
-			quoteProposedSlots: [],
-			quoteScheduledAt: scheduled,
-			proposedSlots: null,
-		})
-		expect(result).toEqual(scheduled)
-	})
+	it("requires the client to pick one of the offered times", () => {
+		const first = futureIso(2)
+		const second = futureIso(4)
+		expect(
+			resolveAcceptedQuoteSlot(
+				{
+					quoteProposedSlots: [first, second],
+					quoteScheduledAt: null,
+					proposedSlots: null,
+				},
+				second
+			).toISOString()
+		).toBe(second)
 
-	it("ignores selectedSlot — timeslot selection was removed", () => {
-		const before = Date.now()
-		const result = resolveAcceptedQuoteSlot(
-			{
-				quoteProposedSlots: [],
-				quoteScheduledAt: null,
-				proposedSlots: null,
-			},
-			futureIso(9)
-		)
-		const after = Date.now()
-		expect(result.getTime()).toBeGreaterThanOrEqual(before)
-		expect(result.getTime()).toBeLessThanOrEqual(after)
+		expect(() =>
+			resolveAcceptedQuoteSlot(
+				{
+					quoteProposedSlots: [first, second],
+					quoteScheduledAt: null,
+					proposedSlots: null,
+				},
+				null
+			)
+		).toThrow("Select one of the notary's offered meeting times")
 	})
 })

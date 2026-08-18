@@ -102,7 +102,7 @@ function hasLikelyAuthCookie(req: NextRequest): boolean {
 	for (const c of req.cookies.getAll()) {
 		const name = c.name.toLowerCase()
 		if (name.includes("better-auth")) return true
-		if (name.includes("session_token")) return true
+		if (name.includes("session_token") || name.includes("session-token")) return true
 	}
 	return false
 }

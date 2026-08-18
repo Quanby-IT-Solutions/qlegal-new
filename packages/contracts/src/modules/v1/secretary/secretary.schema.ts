@@ -47,6 +47,11 @@ export const SecretaryOverviewSchema = z.object({
 	metrics: SecretaryOverviewMetricsSchema,
 })
 
+export const SecretaryRequestFileSchema = z.object({
+	fileObjectId: z.string(),
+	displayName: z.string(),
+})
+
 export const SecretaryAppointmentSchema = z.object({
 	id: z.string(),
 	enpUserId: z.string(),
@@ -58,6 +63,7 @@ export const SecretaryAppointmentSchema = z.object({
 	durationMinutes: z.number().int().positive(),
 	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
 	notarizationType: z.string(),
+	files: z.array(SecretaryRequestFileSchema).default([]),
 	createdAt: z.string(),
 })
 
@@ -79,6 +85,7 @@ export const SecretaryDocumentReviewSchema = z.object({
 	notarizationType: z.string().nullable(),
 	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
 	signingMode: z.enum(["live", "pre_signed"]),
+	files: z.array(SecretaryRequestFileSchema).default([]),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 })
@@ -87,10 +94,12 @@ export const SecretaryQuicksignProjectSchema = z.object({
 	id: z.string(),
 	enpUserId: z.string(),
 	enpName: z.string(),
+	clientUserId: z.string().nullable(),
 	title: z.string(),
 	status: QuicksignStatusEnum,
 	signingMode: z.enum(["live", "pre_signed"]),
 	appointmentId: z.string().nullable(),
+	documentFileObjectId: z.string(),
 	expiresAt: z.string().nullable(),
 	completedAt: z.string().nullable(),
 	createdAt: z.string(),
@@ -166,6 +175,7 @@ export type SecretaryScopedFilterInput = z.infer<typeof SecretaryScopedFilterInp
 export type SecretaryAssignedEnp = z.infer<typeof SecretaryAssignedEnpSchema>
 export type SecretaryOverview = z.infer<typeof SecretaryOverviewSchema>
 export type SecretaryOverviewMetrics = z.infer<typeof SecretaryOverviewMetricsSchema>
+export type SecretaryRequestFile = z.infer<typeof SecretaryRequestFileSchema>
 export type SecretaryAppointment = z.infer<typeof SecretaryAppointmentSchema>
 export type SecretaryDocumentReview = z.infer<typeof SecretaryDocumentReviewSchema>
 export type SecretaryQuicksignProject = z.infer<typeof SecretaryQuicksignProjectSchema>
