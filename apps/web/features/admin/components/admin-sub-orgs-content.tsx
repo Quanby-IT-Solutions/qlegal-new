@@ -751,7 +751,7 @@ export function AdminSubOrgsContent() {
 			>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Create DocOnChain sub-organization</DialogTitle>
+						<DialogTitle>Create sub-organization</DialogTitle>
 					</DialogHeader>
 					<div className="space-y-4 py-2">
 						<div className="space-y-2">
