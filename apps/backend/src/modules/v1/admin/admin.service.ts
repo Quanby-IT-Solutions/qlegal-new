@@ -2732,6 +2732,7 @@ export class AdminService {
 			await this.assertDoconchainOrgIdInTenant(input.organizationId, ctx)
 			const email = input.email.trim().toLowerCase()
 			const role = input.role?.trim() || "Member"
+			await this.doconchainInvites.assertEmailEligibleForEnpOrgInvite(email)
 			const target = await this.resolveDoconchainSubOrgTarget(input.organizationId)
 			if (!target) {
 				throw new ORPCError("NOT_FOUND", {

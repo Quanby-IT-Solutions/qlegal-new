@@ -15,6 +15,10 @@ import { db } from "@/common/database/database.client"
 
 import { decideAttachEnpToFirm } from "./lib/attach-enp-to-firm"
 import { decideDetachEnpFromFirm } from "./lib/detach-enp-from-firm"
+import {
+	decideOrgInviteEligibility,
+	messageForOrgInviteEligibility,
+} from "./lib/org-invite-eligibility"
 
 export type PendingFirmInviteClaim = {
 	claimId: string
@@ -58,6 +62,8 @@ export class DoconchainInviteService {
 		if (!email || !firstName || !lastName) {
 			throw new BadRequestException("First name, last name, and email are required")
 		}
+
+		await this.assertEmailEligibleForEnpOrgInvite(email)
 
 		await this.dc.joinMemberToDoconchainSubOrganization({
 			email,
@@ -143,6 +149,37 @@ export class DoconchainInviteService {
 		const pending = await this.findPendingFirmClaimForEmail(email)
 		if (!pending) return
 		await this.attachEnpUserToFirm(userId, pending.qlegalSubOrgId)
+	}
+
+	/**
+	 * Sub-org admin QR / transfer may only add existing Electronic Notaries.
+	 * Unknown emails and client accounts are rejected.
+	 */
+	async assertEmailEligibleForEnpOrgInvite(email: string): Promise<void> {
+		const normalized = email.trim().toLowerCase()
+		if (!normalized) return
+
+		const [user] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(sql`lower(${users.email}) = ${normalized}`, isNull(users.deletedAt)))
+			.limit(1)
+		const [enp] = user
+			? await db
+					.select({ userId: enpProfiles.userId })
+					.from(enpProfiles)
+					.where(eq(enpProfiles.userId, user.id))
+					.limit(1)
+			: [null]
+		const message = messageForOrgInviteEligibility(
+			decideOrgInviteEligibility({
+				userExists: Boolean(user),
+				hasEnpProfile: Boolean(enp),
+			})
+		)
+		if (message) {
+			throw new BadRequestException(message)
+		}
 	}
 
 	/** Link an existing QLegal ENP to the firm as soon as they join the DocOnChain sub-org. */
