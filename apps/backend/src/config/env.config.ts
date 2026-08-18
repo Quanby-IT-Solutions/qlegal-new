@@ -303,7 +303,8 @@ export const env = createEnv({
 		DOCONCHAIN_VERBOSE_LOGS: z.enum(["true", "false"]).optional(),
 		/**
 		 * When `true`, DocOnChain adapter `getAccessToken` ignores `DOCONCHAIN_API_TOKEN` and always uses
-		 * `POST …/api/v2/generate/token` with **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
+		 * `POST …/api/v2/generate/token` with the ENP's sub-org client key/secret when they belong to a
+		 * DocOnChain-linked firm, otherwise **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
 		 * (ENP / org fallback). Use when a static token is present in `.env` but vault/detail returns 401 for the wrong DC user.
 		 */
 		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),

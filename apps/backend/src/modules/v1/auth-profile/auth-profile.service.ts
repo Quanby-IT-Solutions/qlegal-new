@@ -263,7 +263,10 @@ export class AuthProfileService {
 		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
 
 		try {
-			const token = await this.dc.getAccessToken(orgEmail, { allowMock: false })
+			const token = await this.dc.getAccessToken(orgEmail, {
+				allowMock: false,
+				forceParentCredentials: true,
+			})
 			await this.dc.autoJoinMemberInOrganization({
 				token,
 				email: user.email,

@@ -374,8 +374,9 @@ export class AdminService {
 		const clientSecretMasked =
 			this.storedDoconchainSecretMask(credential?.clientSecretLast4) ??
 			maskSecretLast4(org.clientSecret)
-		const hasClientSecret = Boolean(
-			credential?.clientSecretEncrypted?.trim() || org.clientSecret?.trim()
+		const hasClientSecret = Boolean(credential?.clientSecretEncrypted?.trim())
+		const hasCredentials = Boolean(
+			credential?.clientKey?.trim() || credential?.clientSecretEncrypted?.trim()
 		)
 		return {
 			id: org.id,
@@ -392,7 +393,7 @@ export class AdminService {
 			clientId,
 			clientSecretMasked,
 			hasClientSecret,
-			hasCredentials: hasClientSecret,
+			hasCredentials,
 			adminUserId: admin?.adminUserId ?? null,
 			adminName: admin?.adminName ?? null,
 			adminEmail: admin?.adminEmail ?? null,
@@ -455,16 +456,31 @@ export class AdminService {
 	private async doconchainCredentialMap(
 		orgs: DoconchainSubOrgFromAdapter[]
 	): Promise<Map<string, StoredDoconchainSubOrgCredential>> {
-		const uuids = Array.from(
-			new Set(orgs.map(o => o.uuid?.trim()).filter((uuid): uuid is string => Boolean(uuid)))
+		const keys = Array.from(
+			new Set(
+				orgs
+					.flatMap(org => [org.uuid?.trim(), org.id?.trim()])
+					.filter((key): key is string => Boolean(key))
+			)
 		)
-		if (uuids.length === 0) return new Map()
+		if (keys.length === 0) return new Map()
 		const rows = await db
 			.select()
 			.from(doconchainSubOrgCredentials)
-			.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
+			.where(
+				or(
+					inArray(doconchainSubOrgCredentials.subOrganizationUuid, keys),
+					inArray(doconchainSubOrgCredentials.doconchainOrganizationId, keys)
+				)
+			)
 		const normalized = await Promise.all(rows.map(row => this.normalizeDoconchainCredential(row)))
-		return new Map(normalized.map(row => [row.subOrganizationUuid, row]))
+		const byOrgKey = new Map<string, StoredDoconchainSubOrgCredential>()
+		for (const row of normalized) {
+			byOrgKey.set(row.subOrganizationUuid, row)
+			const organizationId = row.doconchainOrganizationId?.trim()
+			if (organizationId) byOrgKey.set(organizationId, row)
+		}
+		return byOrgKey
 	}
 
 	private async doconchainAdminMap(orgs: DoconchainSubOrgFromAdapter[]): Promise<
@@ -577,10 +593,21 @@ export class AdminService {
 	private async upsertDoconchainCredential(
 		org: DoconchainSubOrgFromAdapter
 	): Promise<StoredDoconchainSubOrgCredential | null> {
-		const subOrganizationUuid = org.uuid?.trim()
+		const subOrganizationUuid = org.uuid?.trim() || org.id?.trim()
 		const clientKey = org.clientKey?.trim() || org.clientId?.trim()
 		const clientSecret = org.clientSecret?.trim()
-		if (!subOrganizationUuid || !clientKey || !clientSecret) return null
+		if (!subOrganizationUuid || !clientKey || !clientSecret) {
+			this.log.warn(
+				`Skipping DocOnChain credential save for ${org.name || "sub-org"}: missing ${[
+					!subOrganizationUuid ? "id/uuid" : null,
+					!clientKey ? "client key" : null,
+					!clientSecret ? "client secret" : null,
+				]
+					.filter(Boolean)
+					.join(", ")}`
+			)
+			return null
+		}
 
 		const now = new Date()
 		const clientSecretEncrypted = encryptEnvelopeString(clientSecret, env.DATA_ENCRYPTION_KEY)
@@ -610,6 +637,20 @@ export class AdminService {
 			})
 			.returning()
 		return row ?? null
+	}
+
+	private async rollbackDoconchainSubOrg(org: DoconchainSubOrgFromAdapter): Promise<void> {
+		const remoteId = org.uuid?.trim() || org.id?.trim()
+		if (!remoteId) return
+		try {
+			await this.dc.deleteSubOrganization(remoteId)
+		} catch (err) {
+			this.log.warn(
+				`Failed to roll back DocOnChain sub-org ${remoteId.slice(0, 8)}… after missing credentials: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 	}
 
 	private async findDoconchainCredential(id: string): Promise<StoredDoconchainSubOrgCredential> {
@@ -2072,9 +2113,9 @@ export class AdminService {
 		const orgs = await this.dc.fetchSubOrganizations()
 		const scope = tenantSubOrgIds(ctx)
 		const scopedOrgs = await this.filterDoconchainOrgsForTenant(orgs, scope)
-		let credentialsByUuid = new Map<string, StoredDoconchainSubOrgCredential>()
+		let credentialsByOrgKey = new Map<string, StoredDoconchainSubOrgCredential>()
 		try {
-			credentialsByUuid = await this.doconchainCredentialMap(scopedOrgs)
+			credentialsByOrgKey = await this.doconchainCredentialMap(scopedOrgs)
 		} catch (err) {
 			this.log.warn(
 				`Failed to load stored DocOnChain credentials while listing sub-orgs: ${
@@ -2103,8 +2144,8 @@ export class AdminService {
 		return scopedOrgs.map(org =>
 			this.toAdminDoconchainSubOrg(
 				org,
-				credentialsByUuid.get(org.uuid) ?? null,
-				adminsByUuid.get(org.uuid) ?? null
+				credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
+				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
 			)
 		)
 	}
@@ -2160,14 +2201,31 @@ export class AdminService {
 			)
 		}
 
-		const created = await this.dc.createSubOrganization(input)
+		let created: Awaited<ReturnType<DoconchainAdapterService["createSubOrganization"]>>
+		try {
+			created = await this.dc.createSubOrganization(input)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (/client key|client secret|credentials/i.test(message)) {
+				throw new BadRequestException(message)
+			}
+			throw err
+		}
+
 		const credential = await this.upsertDoconchainCredential(created)
-		const hasClientCredentials = Boolean(credential)
+		if (!credential) {
+			await this.rollbackDoconchainSubOrg(created)
+			throw new BadRequestException(
+				"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+			)
+		}
+
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
 		const adminUserId = randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
+		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
 
 		const provisioned = await db.transaction(async tx => {
 			await tx.insert(users).values({
@@ -2195,7 +2253,7 @@ export class AdminService {
 			const [existingInvite] = await tx
 				.select()
 				.from(doconchainSubOrgInvites)
-				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, created.uuid))
+				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid))
 				.limit(1)
 
 			if (existingInvite) {
@@ -2213,7 +2271,7 @@ export class AdminService {
 					.where(eq(doconchainSubOrgInvites.id, existingInvite.id))
 			} else {
 				await tx.insert(doconchainSubOrgInvites).values({
-					subOrganizationUuid: created.uuid,
+					subOrganizationUuid,
 					doconchainOrganizationId: created.id,
 					qlegalSubOrgId: firm.id,
 					name: created.name,
@@ -2253,7 +2311,7 @@ export class AdminService {
 				uuid: created.uuid,
 				name: created.name,
 				type: created.type,
-				hasClientCredentials,
+				hasClientCredentials: true,
 				adminUserId,
 				qlegalSubOrgId: provisioned.qlegalSubOrgId,
 				inviteEmail: adminEmail,

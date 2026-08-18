@@ -260,7 +260,7 @@ export function AdminSubOrgsContent() {
 	const [showClientSecret, setShowClientSecret] = React.useState(false)
 
 	const credentialsQ = useAdminDoconchainSubOrgCredentialsQuery(
-		credentialsOverride ? null : (credentialsTarget?.uuid ?? null)
+		credentialsOverride ? null : (credentialsTarget?.uuid ?? credentialsTarget?.id ?? null)
 	)
 	const credentials =
 		credentialsOverride ??
@@ -383,15 +383,13 @@ export function AdminSubOrgsContent() {
 			setShowClientKey(false)
 			setShowClientSecret(false)
 			setRevealedClientSecret(null)
-			setCredentialsOverride(
-				created.clientId
-					? {
-							clientKey: created.clientId,
-							clientSecretMasked: created.clientSecretMasked,
-							hasClientSecret: created.hasClientSecret,
-						}
-					: null
-			)
+			if (created.clientId) {
+				setCredentialsOverride({
+					clientKey: created.clientId,
+					clientSecretMasked: created.clientSecretMasked,
+					hasClientSecret: created.hasClientSecret,
+				})
+			}
 			setCredentialsTarget(created)
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to create DocOnChain sub-organization"))
@@ -681,7 +679,7 @@ export function AdminSubOrgsContent() {
 														Transfer member
 													</DropdownMenuItem>
 													<DropdownMenuItem
-														disabled={!org.uuid || !org.hasCredentials}
+														disabled={!(org.uuid || org.id) || !org.hasCredentials}
 														onClick={() => openCredentials(org)}
 													>
 														View credentials

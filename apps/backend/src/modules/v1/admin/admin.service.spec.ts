@@ -76,6 +76,7 @@ function createService(
 		fetchSubOrganizationTypes: jest.fn(),
 		fetchParentOrganizationOverview: jest.fn(),
 		createSubOrganization: jest.fn(),
+		deleteSubOrganization: jest.fn().mockResolvedValue({ message: "ok" }),
 		fetchSubOrganizationMembers: jest.fn(),
 		moveOrganizationMember: jest.fn(),
 		...dc,
@@ -109,6 +110,7 @@ type DoconchainAdapterMock = {
 	fetchSubOrganizationTypes: jest.Mock
 	fetchParentOrganizationOverview: jest.Mock
 	createSubOrganization: jest.Mock
+	deleteSubOrganization: jest.Mock
 	fetchSubOrganizationMembers: jest.Mock
 	moveOrganizationMember: jest.Mock
 }
@@ -374,6 +376,99 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		)
 	})
 
+	it("persists credentials using the numeric org id when DocOnChain omits uuid", async () => {
+		const rawSecret = "secret-value-1234"
+		const service = createService({
+			createSubOrganization: jest.fn().mockResolvedValue(
+				doconchainOrg({
+					uuid: "",
+					id: "dc-sub-1",
+					clientSecret: rawSecret,
+				})
+			),
+		})
+		const { credentialValues } = mockCredentialInsert(
+			storedCredential({ subOrganizationUuid: "dc-sub-1" })
+		)
+		mockSelectWhereLimitRows([])
+		mockProvisionTransaction()
+
+		const result = await service.createDoconchainSubOrg(
+			{
+				name: "DocOnChain Sub Org",
+				address: "Makati",
+				subOrganizationTypeName: "Firm",
+				adminName: "Maria Santos",
+				adminEmail: "maria@firm.ph",
+			},
+			"admin-user-1"
+		)
+
+		expect(credentialValues.mock.calls[0]?.[0]).toEqual(
+			expect.objectContaining({
+				subOrganizationUuid: "dc-sub-1",
+				doconchainOrganizationId: "dc-sub-1",
+				clientKey: "client-key-1",
+			})
+		)
+		expect(result).toMatchObject({
+			hasClientSecret: true,
+			hasCredentials: true,
+		})
+	})
+
+	it("cancels create when DocOnChain does not return a client secret", async () => {
+		const deleteSubOrganization = jest.fn().mockResolvedValue({ message: "ok" })
+		const service = createService({
+			createSubOrganization: jest.fn().mockResolvedValue(doconchainOrg({ clientSecret: null })),
+			deleteSubOrganization,
+		})
+		mockSelectWhereLimitRows([])
+
+		await expect(
+			service.createDoconchainSubOrg(
+				{
+					name: "DocOnChain Sub Org",
+					address: "Makati",
+					subOrganizationTypeName: "Firm",
+					adminName: "Maria Santos",
+					adminEmail: "maria@firm.ph",
+				},
+				"admin-user-1"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(deleteSubOrganization).toHaveBeenCalledWith("dc-sub-uuid-1")
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("surfaces a DocOnChain credentials error as a bad request", async () => {
+		const createSubOrganization = jest
+			.fn()
+			.mockRejectedValue(
+				new Error(
+					"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+				)
+			)
+		const service = createService({ createSubOrganization })
+		mockSelectWhereLimitRows([])
+
+		await expect(
+			service.createDoconchainSubOrg(
+				{
+					name: "DocOnChain Sub Org",
+					address: "Makati",
+					subOrganizationTypeName: "Firm",
+					adminName: "Maria Santos",
+					adminEmail: "maria@firm.ph",
+				},
+				"admin-user-1"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
 	it("rejects DocOnChain sub-org creation before remote side effects when encryption key is missing", async () => {
 		const mutableEnv = env as { DATA_ENCRYPTION_KEY?: string }
 		const originalKey = mutableEnv.DATA_ENCRYPTION_KEY
@@ -415,9 +510,33 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 				clientId: "client-key-1",
 				clientSecretMasked: "...1234",
 				hasClientSecret: true,
+				hasCredentials: true,
 			}),
 		])
 		expect(result[0]).not.toHaveProperty("clientSecret")
+	})
+
+	it("enables stored credentials when DocOnChain lists the numeric org id as uuid", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([
+				doconchainOrg({
+					id: "dc-sub-1",
+					uuid: "dc-sub-1",
+				}),
+			]),
+		})
+		mockSelectWhereRows([storedCredential()])
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			id: "dc-sub-1",
+			uuid: "dc-sub-1",
+			clientId: "client-key-1",
+			clientSecretMasked: "...1234",
+			hasClientSecret: true,
+			hasCredentials: true,
+		})
 	})
 
 	it("migrates legacy plaintext stored secrets during masked list reads", async () => {

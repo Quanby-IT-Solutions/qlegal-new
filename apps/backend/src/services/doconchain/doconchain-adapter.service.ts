@@ -47,6 +47,7 @@ import {
 	preferNumericDoconchainIds,
 	resolveNumericOrganizationId,
 } from "./lib/numeric-org-id.js"
+import { resolveDoconchainApiCredentialsForEmail } from "./lib/resolve-doconchain-api-credentials.js"
 import {
 	deleteNotarizedPdfBytesCache,
 	readNotarizedPdfBytesCache,
@@ -231,9 +232,14 @@ export class DoconchainAdapterService {
 	}
 
 	clearTokenCacheForEmail(email: string): void {
-		const key = email.toLowerCase().trim()
-		this.tokenCache.delete(key)
-		this.tokenRateLimitUntil.delete(key)
+		const prefix = email.toLowerCase().trim()
+		if (!prefix) return
+		for (const key of this.tokenCache.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenCache.delete(key)
+		}
+		for (const key of this.tokenRateLimitUntil.keys()) {
+			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenRateLimitUntil.delete(key)
+		}
 	}
 
 	private sleepMs(ms: number): Promise<void> {
@@ -340,13 +346,18 @@ export class DoconchainAdapterService {
 		}
 	}
 
+	private tokenCacheKey(email: string, clientKey: string): string {
+		const keyFingerprint = createHash("sha256").update(clientKey).digest("hex").slice(0, 16)
+		return `${email.toLowerCase()}::${keyFingerprint}`
+	}
+
 	private async mintAndCacheTokenForEmail(
 		email: string,
 		baseUrl: string,
 		clientKey: string,
 		clientSecret: string
 	): Promise<{ token: string } | { failure: string }> {
-		const cacheKey = email.toLowerCase()
+		const cacheKey = this.tokenCacheKey(email, clientKey)
 		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
 		const now = Date.now()
 		const rateLimitUntil = this.tokenRateLimitUntil.get(cacheKey) ?? 0
@@ -417,16 +428,17 @@ export class DoconchainAdapterService {
 	/**
 	 * Bearer for DocOnChain API.
 	 *
-	 * **Main org only (this service):** tokens are minted with `DOCONCHAIN_CLIENT_KEY` + `DOCONCHAIN_CLIENT_SECRET` via
-	 * `POST …/api/v2/generate/token` and the given `email`. There is **no** alternate DocOnChain “sub-org client key” path here
-	 * (Quanby sub-orgs in Postgres are for tenancy/files, not DC JWT issuance).
+	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
+	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
+	 * Parent-org admin calls (`forceParentCredentials`) and ENPs without sub-org credentials
+	 * use `DOCONCHAIN_CLIENT_KEY` + `DOCONCHAIN_CLIENT_SECRET`.
 	 *
 	 * If `DOCONCHAIN_API_TOKEN` is set, it is returned as-is unless `DOCONCHAIN_FORCE_GENERATED_TOKEN=true` — then generation
 	 * runs anyway. A static token must belong to the **same DC user** as the vault/project owner or `GET /vault/items/...`
 	 * returns **401** (`E_UNAUTHORIZED_ACCESS`).
 	 *
 	 * Otherwise: `POST .../api/v2/generate/token` with `client_key`, `client_secret`, and `email` (ENP then optional org
-	 * fallback from {@link doconchainOrgEmailFallback}).
+	 * fallback from {@link doconchainOrgEmailFallback} — org fallback is skipped for sub-org credentials).
 	 */
 	async getAccessToken(
 		enpEmail: string,
@@ -435,6 +447,8 @@ export class DoconchainAdapterService {
 			allowOrgFallback?: boolean
 			/** Mint a per-ENP JWT instead of returning `DOCONCHAIN_API_TOKEN` (required for sign-link generate on ENP-owned projects). */
 			preferGenerated?: boolean
+			/** Always mint with parent env credentials (sub-org create/list/credits, auto-join). */
+			forceParentCredentials?: boolean
 		}
 	): Promise<string> {
 		const allowMock = options?.allowMock ?? true
@@ -442,11 +456,17 @@ export class DoconchainAdapterService {
 		const preferGenerated = options?.preferGenerated ?? false
 		const staticToken = env.DOCONCHAIN_API_TOKEN
 		const forceGenerated = env.DOCONCHAIN_FORCE_GENERATED_TOKEN === "true"
-		if (staticToken && !forceGenerated && !preferGenerated) return staticToken
 
 		const baseUrl = env.DOCONCHAIN_API_URL
-		const clientKey = env.DOCONCHAIN_CLIENT_KEY
-		const clientSecret = env.DOCONCHAIN_CLIENT_SECRET
+		const credentials = await resolveDoconchainApiCredentialsForEmail(enpEmail, {
+			forceParent: options?.forceParentCredentials,
+		})
+		const useSubOrgCredentials = credentials?.source === "sub-org"
+		if (staticToken && !forceGenerated && !preferGenerated && !useSubOrgCredentials) {
+			return staticToken
+		}
+		const clientKey = credentials?.clientKey
+		const clientSecret = credentials?.clientSecret
 		if (!baseUrl || !clientKey || !clientSecret) {
 			if (!allowMock) {
 				throw new Error(
@@ -457,9 +477,10 @@ export class DoconchainAdapterService {
 		}
 
 		const emailPrimary = enpEmail.trim()
-		const emailFallback = allowOrgFallback
-			? (doconchainOrgEmailFallback()?.trim() ?? emailPrimary)
-			: emailPrimary
+		const emailFallback =
+			allowOrgFallback && !useSubOrgCredentials
+				? (doconchainOrgEmailFallback()?.trim() ?? emailPrimary)
+				: emailPrimary
 		const tryEmails =
 			emailFallback === emailPrimary ? [emailPrimary] : [emailPrimary, emailFallback]
 
@@ -468,6 +489,11 @@ export class DoconchainAdapterService {
 		for (const email of tryEmails) {
 			const minted = await this.mintAndCacheTokenForEmail(email, baseUrl, clientKey, clientSecret)
 			if ("token" in minted) {
+				if (useSubOrgCredentials) {
+					this.logDcVerbose(
+						`DC token used sub-org credentials uuid=${credentials?.subOrganizationUuid?.slice(0, 8) ?? "unknown"}… email=${email}`
+					)
+				}
 				return minted.token
 			}
 			lastTokenFailure = minted.failure
@@ -476,7 +502,7 @@ export class DoconchainAdapterService {
 
 		// DocOnChain staging can temporarily fail token minting (e.g. Redis MISCONF). If a static token is configured,
 		// fall back instead of hard-failing QuickSign / meeting notarized PDF flows.
-		if (staticToken) {
+		if (staticToken && !useSubOrgCredentials) {
 			this.log.warn(
 				`DocOnChain token generation failed for all candidate emails; falling back to DOCONCHAIN_API_TOKEN.${
 					forceGenerated
@@ -1496,8 +1522,9 @@ export class DoconchainAdapterService {
 		email: string
 	): Promise<{ userId: string | null; clientId: string | null }> {
 		const baseUrl = env.DOCONCHAIN_API_URL?.trim()
-		const clientKey = env.DOCONCHAIN_CLIENT_KEY?.trim()
-		const clientSecret = env.DOCONCHAIN_CLIENT_SECRET?.trim()
+		const credentials = await resolveDoconchainApiCredentialsForEmail(email)
+		const clientKey = credentials?.clientKey
+		const clientSecret = credentials?.clientSecret
 		if (!baseUrl || !clientKey || !clientSecret) return { userId: null, clientId: null }
 
 		const endpoint = `${baseUrl.replace(/\/$/, "")}/api/v2/generate/token`
@@ -5137,6 +5164,7 @@ export class DoconchainAdapterService {
 					allowMock: false,
 					allowOrgFallback: false,
 					preferGenerated: true,
+					forceParentCredentials: true,
 				})
 				const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
 				const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
@@ -5278,6 +5306,7 @@ export class DoconchainAdapterService {
 			allowMock: false,
 			allowOrgFallback: false,
 			preferGenerated: true,
+			forceParentCredentials: true,
 		})
 	}
 
@@ -5396,6 +5425,23 @@ export class DoconchainAdapterService {
 		this.log.log(
 			`DC create sub-org ok uuid=${mapped.uuid.slice(0, 8)}… credentials=${credentials.clientKey ? "present" : "missing"}`
 		)
+		if (!credentials.clientKey || !credentials.clientSecret) {
+			const remoteId = mapped.uuid?.trim() || mapped.id?.trim()
+			if (remoteId) {
+				try {
+					await this.deleteSubOrganization(remoteId)
+				} catch (err) {
+					this.log.warn(
+						`Failed to roll back DocOnChain sub-org ${remoteId.slice(0, 8)}… after missing credentials: ${
+							err instanceof Error ? err.message : String(err)
+						}`
+					)
+				}
+			}
+			throw new Error(
+				"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+			)
+		}
 		return {
 			...mapped,
 			name: mapped.name || input.name.trim(),
@@ -5410,53 +5456,61 @@ export class DoconchainAdapterService {
 		}
 	}
 
-	/** Pull client key/secret from create-sub-org response (field names vary by DC version). */
+	/** Pull client key/secret from create-sub-org response (field names and nesting vary by DC version). */
 	private extractDoconchainClientCredentials(
 		root: Record<string, unknown> | null,
 		subData: Record<string, unknown>
 	): { clientKey: string | null; clientSecret: string | null } {
-		const nestedCandidates = [
-			this.asRecord(root?.credentials),
-			this.asRecord(root?.api_credentials),
-			this.asRecord(root?.apiCredentials),
-			this.asRecord(root?.client_credentials),
-			this.asRecord(root?.clientCredentials),
-			this.asRecord(subData.credentials),
-			this.asRecord(subData.api_credentials),
-			this.asRecord(subData.apiCredentials),
-			this.asRecord(subData.client_credentials),
-			this.asRecord(subData.clientCredentials),
-			this.asRecord(root?.sub_org_data),
-			subData,
-			root,
-		].filter((r): r is Record<string, unknown> => !!r)
+		const fromRoot = this.findDoconchainClientCredentials(root)
+		const fromSub = this.findDoconchainClientCredentials(subData)
+		return {
+			clientKey: fromRoot.clientKey ?? fromSub.clientKey,
+			clientSecret: fromRoot.clientSecret ?? fromSub.clientSecret,
+		}
+	}
 
-		let clientKey: string | null = null
-		let clientSecret: string | null = null
-		for (const record of nestedCandidates) {
-			clientKey =
-				clientKey ??
-				this.readStringField(
-					record,
-					"client_key",
-					"clientKey",
-					"api_key",
-					"apiKey",
-					"app_key",
-					"appKey"
-				)
-			clientSecret =
-				clientSecret ??
-				this.readStringField(
-					record,
-					"client_secret",
-					"clientSecret",
-					"api_secret",
-					"apiSecret",
-					"app_secret",
-					"appSecret"
-				)
-			if (clientKey && clientSecret) break
+	private findDoconchainClientCredentials(
+		node: unknown,
+		depth = 0
+	): { clientKey: string | null; clientSecret: string | null } {
+		if (!node || depth > 6) return { clientKey: null, clientSecret: null }
+		if (Array.isArray(node)) {
+			let clientKey: string | null = null
+			let clientSecret: string | null = null
+			for (const item of node) {
+				const found = this.findDoconchainClientCredentials(item, depth + 1)
+				clientKey = clientKey ?? found.clientKey
+				clientSecret = clientSecret ?? found.clientSecret
+				if (clientKey && clientSecret) return { clientKey, clientSecret }
+			}
+			return { clientKey, clientSecret }
+		}
+		const record = this.asRecord(node)
+		if (!record) return { clientKey: null, clientSecret: null }
+		let clientKey = this.readStringField(
+			record,
+			"client_key",
+			"clientKey",
+			"api_key",
+			"apiKey",
+			"app_key",
+			"appKey"
+		)
+		let clientSecret = this.readStringField(
+			record,
+			"client_secret",
+			"clientSecret",
+			"api_secret",
+			"apiSecret",
+			"app_secret",
+			"appSecret"
+		)
+		if (clientKey && clientSecret) return { clientKey, clientSecret }
+		for (const value of Object.values(record)) {
+			const found = this.findDoconchainClientCredentials(value, depth + 1)
+			clientKey = clientKey ?? found.clientKey
+			clientSecret = clientSecret ?? found.clientSecret
+			if (clientKey && clientSecret) return { clientKey, clientSecret }
 		}
 		return { clientKey, clientSecret }
 	}
