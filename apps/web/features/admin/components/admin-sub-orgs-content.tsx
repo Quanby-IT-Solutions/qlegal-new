@@ -505,7 +505,7 @@ export function AdminSubOrgsContent() {
 		const label = member.email || member.name
 		if (
 			!window.confirm(
-				`Delete member ${label} from ${membersTarget.name}? They will be moved back to the parent organization.`
+				`Delete member ${label} from ${membersTarget.name}? They will lose this firm's access in QLegal and be moved back to the parent organization.`
 			)
 		) {
 			return
