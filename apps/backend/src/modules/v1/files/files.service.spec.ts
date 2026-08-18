@@ -37,13 +37,19 @@ jest.mock("@repo/db/schema", () => {
 		documentReviewRequests: table,
 		enpCommissionApplicationDocuments: table,
 		enpCommissionApplications: table,
+		enpCommissions: table,
 		enpProfiles: table,
 		fileObjects: table,
 		fileScanJobs: table,
+		quicksignProjects: table,
 		subOrgs: table,
 		users: table,
 	}
 })
+
+jest.mock("@/modules/v1/secretary/lib/secretary-can-act-for-enp", () => ({
+	secretaryCanActForEnp: jest.fn().mockResolvedValue(false),
+}))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {

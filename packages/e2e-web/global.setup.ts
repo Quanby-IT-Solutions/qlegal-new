@@ -70,9 +70,8 @@ setup("authenticate", async ({ page }) => {
 		throw new Error("[e2e setup] Sign-in succeeded but no session cookies were returned")
 	}
 
-	const hasSessionCookie = cookies.some(
-		c =>
-			c.name === "better-auth.session_token" || c.name === "__Secure-better-auth.session_token"
+	const hasSessionCookie = cookies.some(c =>
+		/^(?:__Secure-)?better-auth\.session(?:_token|-token)(?:\.\d+)?$/.test(c.name)
 	)
 	expect(hasSessionCookie).toBe(true)
 

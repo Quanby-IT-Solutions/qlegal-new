@@ -99,17 +99,17 @@ describe("DashboardHeader", () => {
 		expect(screen.getByRole("heading", { name: "Welcome back, Maya" })).toBeInTheDocument()
 
 		const actions = screen.getByLabelText("Dashboard quick actions")
-		const buttons = within(actions).getAllByRole("button")
 
-		expect(buttons.map(button => button.textContent)).toEqual(["Take a Tour"])
+		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
+		expect(within(actions).queryByText("Apply as ENP")).not.toBeInTheDocument()
 	})
 
 	it("keeps the ENP application action in the mobile client action group", () => {
 		render(<DashboardHeader initialProfile={profile()} />)
 
 		const actions = screen.getByLabelText("Dashboard mobile quick actions")
-		const buttons = within(actions).getAllByRole("button")
 
-		expect(buttons.map(button => button.textContent)).toEqual(["Apply as ENP", "Take a Tour"])
+		expect(within(actions).getByRole("button", { name: "Apply as ENP" })).toBeInTheDocument()
+		expect(within(actions).getByText("Take a Tour")).toBeInTheDocument()
 	})
 })

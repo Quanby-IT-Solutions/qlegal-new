@@ -23,6 +23,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	fileScanJobs,
+	quicksignProjects,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -30,6 +31,7 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
 	assertSameFirmOrIndependent,
@@ -535,6 +537,9 @@ export class FilesService {
 			if (isParty || isGuest) {
 				return row
 			}
+			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+				return row
+			}
 		}
 
 		const [commissionDoc] = await db
@@ -587,6 +592,9 @@ export class FilesService {
 			if (reviewLink.enpUserId === ctx.userId) {
 				return row
 			}
+			if (reviewLink.enpUserId && (await secretaryCanActForEnp(ctx.userId, reviewLink.enpUserId))) {
+				return row
+			}
 			if (reviewLink.status === "open" && !reviewLink.enpUserId) {
 				const [enp] = await db
 					.select({ certificateStatus: enpProfiles.certificateStatus })
@@ -599,24 +607,41 @@ export class FilesService {
 			}
 		}
 
-		if (row.purpose === "dm_attachment") {
-			const [dmHit] = await db
-				.select({ id: dmMessages.id })
-				.from(dmMessages)
-				.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
-				.where(
-					and(
-						like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
-						or(
-							eq(dmConversations.lowUserId, ctx.userId),
-							eq(dmConversations.highUserId, ctx.userId)
-						)
-					)
+		const [quicksign] = await db
+			.select({ enpUserId: quicksignProjects.enpUserId })
+			.from(quicksignProjects)
+			.where(
+				or(
+					eq(quicksignProjects.documentFileObjectId, fileId),
+					eq(quicksignProjects.notarizedFileObjectId, fileId)
 				)
-				.limit(1)
-			if (dmHit) {
+			)
+			.limit(1)
+		if (quicksign) {
+			if (quicksign.enpUserId === ctx.userId) {
 				return row
 			}
+			if (await secretaryCanActForEnp(ctx.userId, quicksign.enpUserId)) {
+				return row
+			}
+		}
+
+		const [dmHit] = await db
+			.select({ id: dmMessages.id })
+			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+			.where(
+				and(
+					like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
+					or(
+						eq(dmConversations.lowUserId, ctx.userId),
+						eq(dmConversations.highUserId, ctx.userId)
+					)
+				)
+			)
+			.limit(1)
+		if (dmHit) {
+			return row
 		}
 
 		return null
