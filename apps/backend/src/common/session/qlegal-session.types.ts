@@ -6,6 +6,7 @@ export type QlegalRole =
 	| "super_admin"
 	| "sub_org_admin"
 	| "secretary"
+	| "warehouse"
 
 export interface QlegalSessionContext {
 	userId: string

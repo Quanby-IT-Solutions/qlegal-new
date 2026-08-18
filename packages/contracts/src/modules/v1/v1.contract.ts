@@ -43,6 +43,7 @@ import { ticketContract } from "./tickets/tickets.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
+import { warehouseTokensContract } from "./warehouse-tokens/warehouse-tokens.contract.js"
 
 /**
  * V1 contract router (versioned paths: /v1/*)
@@ -81,6 +82,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		subOrgAdminInvite: subOrgAdminInviteContract,
 		firmClientInvite: firmClientInviteContract,
 		subOrgTokens: subOrgTokensContract,
+		warehouseTokens: warehouseTokensContract,
 		contentFilter: contentFilterContract,
 		complianceAudit: complianceAuditContract,
 		verify: verifyContract,

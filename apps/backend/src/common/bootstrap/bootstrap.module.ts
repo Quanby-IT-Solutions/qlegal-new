@@ -6,12 +6,20 @@ import { env } from "@/config/env.config"
 import { DevAdminBootstrapService } from "./dev-admin-bootstrap.service"
 import { DevAdminController } from "./dev-admin.controller"
 
-/** Dev-only operator bootstrap. Excluded from the Nest module graph in production. */
 const isProd = env.NODE_ENV === "production"
+const operatorBootstrapEnabled = Boolean(
+	env.DEV_ADMIN_PASSWORD || env.DEV_SUPER_ADMIN_PASSWORD || env.DEV_WAREHOUSE_PASSWORD
+)
 
+/**
+ * Operator bootstrap.
+ * - Dev/test: controller + service.
+ * - Production (including staging): service only, and only when a DEV_* password is set.
+ *   Leave those unset in true production.
+ */
 @Module({
 	imports: isProd ? [] : [SessionModule],
 	controllers: isProd ? [] : [DevAdminController],
-	providers: isProd ? [] : [DevAdminBootstrapService],
+	providers: !isProd || operatorBootstrapEnabled ? [DevAdminBootstrapService] : [],
 })
 export class BootstrapModule {}

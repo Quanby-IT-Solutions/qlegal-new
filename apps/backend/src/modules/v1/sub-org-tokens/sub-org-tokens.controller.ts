@@ -58,12 +58,12 @@ export class SubOrgTokensController {
 	}
 
 	@Roles("super_admin")
-	@Implement(v1.subOrgTokens.quoteAllocation)
-	async quoteAllocation(@Session() session: UserSession) {
-		return implement(v1.subOrgTokens.quoteAllocation).handler(async ({ input }) => {
+	@Implement(v1.subOrgTokens.approveAllocation)
+	async approveAllocation(@Session() session: UserSession) {
+		return implement(v1.subOrgTokens.approveAllocation).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return runOrpcHandler(() => this.service.quoteAllocation(input, actorId))
+			return runOrpcHandler(() => this.service.approveAllocation(input, actorId))
 		})
 	}
 
@@ -92,38 +92,6 @@ export class SubOrgTokensController {
 		return implement(v1.subOrgTokens.createAllocation).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
 			return runOrpcHandler(() => this.service.createAllocation(ctx, input))
-		})
-	}
-
-	@Roles("sub_org_admin")
-	@Implement(v1.subOrgTokens.listPaymentBrands)
-	async listPaymentBrands(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.subOrgTokens.listPaymentBrands).handler(async ({ context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() => this.service.listPaymentBrands(ctx))
-		})
-	}
-
-	@Roles("sub_org_admin")
-	@Implement(v1.subOrgTokens.payAllocation)
-	async payAllocation(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.subOrgTokens.payAllocation).handler(async ({ input, context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() => this.service.payAllocation(ctx, input))
-		})
-	}
-
-	@Roles("sub_org_admin")
-	@Implement(v1.subOrgTokens.getPayStatus)
-	async getPayStatus(@Req() req: Request, @Session() session: UserSession) {
-		return implement(v1.subOrgTokens.getPayStatus).handler(async ({ input, context }) => {
-			const ctx = resolveQlegalAuth(context, session, req)
-			return runOrpcHandler(() =>
-				this.service.getPayStatus(ctx, input.paymentIntentId, {
-					syncFromRemote: input.syncFromRemote,
-					tlpeTransactionId: input.tlpeTransactionId,
-				})
-			)
 		})
 	}
 

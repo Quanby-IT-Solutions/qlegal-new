@@ -1,12 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { useSearchParams } from "next/navigation"
-import { CheckmarkCircle02Icon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
@@ -41,26 +37,14 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
-import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
-import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
-import { readTlpeTransactionIdFromReturnUrl } from "@/core/lib/tlpe-transaction-id"
-import {
-	defaultPaymentBrandLabel,
-	MeetingPaymentBrandPicker,
-	MeetingPaymentLinkDisplay,
-} from "@/features/appointments/components/meeting/meeting-payment-panel"
-import { isVisaClickToPayBrand } from "@/features/payments/lib/visa-click-to-pay-brand"
 import {
 	useApproveEnpTokenGrantMutation,
 	useCreateSubOrgTokenAllocationMutation,
 	useDirectEnpTokenGrantMutation,
-	usePaySubOrgTokenAllocationMutation,
 	useRejectEnpTokenGrantMutation,
 	useSubOrgTokenGrantQueueQuery,
 	useSubOrgTokenMembersQuery,
-	useSubOrgTokenPaymentBrandsQuery,
-	useSubOrgTokenPayStatusQuery,
 	useSubOrgTokenPoolQuery,
 } from "@/features/sub-org-tokens/api/sub-org-tokens.hooks"
 import { TokenCoinMark } from "@/features/tokens/components/token-coin-mark"
@@ -69,16 +53,7 @@ function formatTokens(n: number): string {
 	return n.toLocaleString("en-PH")
 }
 
-function formatPhp(n: number | null | undefined): string {
-	if (n == null) return "—"
-	return `₱${n.toLocaleString("en-PH")}`
-}
-
 export function AdminSubOrgTokensContent() {
-	const searchParams = useSearchParams()
-	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() || ""
-	const isPaymentReturn = searchParams.get("payment") === "return" || Boolean(returnPaymentIntentId)
-
 	const poolQ = useSubOrgTokenPoolQuery()
 	const grantsQ = useSubOrgTokenGrantQueueQuery()
 	const membersQ = useSubOrgTokenMembersQuery()
@@ -92,105 +67,6 @@ export function AdminSubOrgTokensContent() {
 	const [directEnpId, setDirectEnpId] = React.useState("")
 	const [directTokens, setDirectTokens] = React.useState("10")
 	const [directGrantOpen, setDirectGrantOpen] = React.useState(false)
-	const [payOpen, setPayOpen] = React.useState(false)
-	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
-	const [activeIntentId, setActiveIntentId] = React.useState(returnPaymentIntentId)
-	const [confirmingReturn, setConfirmingReturn] = React.useState(isPaymentReturn)
-
-	const quotedRequestId =
-		poolQ.data?.openAllocation?.status === "quoted" ? poolQ.data.openAllocation.id : null
-	const payM = usePaySubOrgTokenAllocationMutation(quotedRequestId)
-
-	const brandsQ = useSubOrgTokenPaymentBrandsQuery(payOpen)
-	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
-	const tlpeTxn = readTlpeTransactionIdFromReturnUrl(
-		typeof window !== "undefined" ? window.location.search : ""
-	)
-	const payStatusQ = useSubOrgTokenPayStatusQuery(activeIntentId, {
-		enabled: Boolean(activeIntentId),
-		syncFromRemote: isPaymentReturn,
-		tlpeTransactionId: tlpeTxn,
-	})
-	const paid = payStatusQ.data?.paid ?? false
-
-	React.useEffect(() => {
-		if (!brands.length) return
-		setSelectedBrandLabel(prev => {
-			if (prev && brands.some(b => b.label === prev)) return prev
-			return defaultPaymentBrandLabel(brands)
-		})
-	}, [brands])
-
-	React.useEffect(() => {
-		if (isPaymentReturn && returnPaymentIntentId) {
-			setPayOpen(true)
-			setActiveIntentId(returnPaymentIntentId)
-			setConfirmingReturn(true)
-		}
-	}, [isPaymentReturn, returnPaymentIntentId])
-
-	React.useEffect(() => {
-		if (!payM.data?.paymentIntentId) return
-		setActiveIntentId(payM.data.paymentIntentId)
-	}, [payM.data?.paymentIntentId])
-
-	React.useEffect(() => {
-		if (!paid) return
-		setConfirmingReturn(false)
-		void poolQ.refetch()
-	}, [paid, poolQ.refetch])
-
-	const paymentStatusForLink =
-		payStatusQ.data ??
-		(payM.data
-			? {
-					paymentIntentId: payM.data.paymentIntentId,
-					status: payM.data.status,
-					paid: false,
-					amountPhp: payM.data.amountPhp,
-					tokensToCredit: payM.data.tokensToCredit,
-					checkoutUrl: payM.data.checkoutUrl,
-					qrCode: payM.data.qrCode,
-					selectedPaymentBrand: payM.data.selectedPaymentBrand,
-				}
-			: undefined)
-
-	const selectedBrand = React.useMemo(
-		() => brands.find(brand => brand.label === selectedBrandLabel) ?? null,
-		[brands, selectedBrandLabel]
-	)
-	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
-
-	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled:
-			payOpen &&
-			Boolean(quotedRequestId) &&
-			!paid &&
-			!confirmingReturn &&
-			Boolean(brands.length) &&
-			!visaClickToPaySelected,
-		selectedBrandLabel,
-		paymentStatus: paymentStatusForLink,
-		createPayment: payM,
-	})
-
-	useRefetchOnPaymentReturn(
-		() => void payStatusQ.refetch(),
-		payOpen && Boolean(activeIntentId) && !paid
-	)
-
-	function handlePayOpenChange(next: boolean) {
-		setPayOpen(next)
-		if (!next) {
-			void poolQ.refetch()
-			if (paid) {
-				payM.reset()
-				setSelectedBrandLabel("")
-				setActiveIntentId("")
-				setConfirmingReturn(false)
-			}
-		}
-	}
 
 	if (poolQ.isPending) {
 		return <p className="text-muted-foreground text-sm">Loading token inventory…</p>
@@ -238,20 +114,11 @@ export function AdminSubOrgTokensContent() {
 						<div className="space-y-2 rounded-lg border p-3">
 							<div className="flex flex-wrap items-center gap-2">
 								<Badge variant="secondary">{open.status}</Badge>
-								<span className="text-sm">
-									{formatTokens(open.requestedTokens)} tokens
-									{open.quotedAmountPhp != null ? ` · ${formatPhp(open.quotedAmountPhp)}` : ""}
-								</span>
+								<span className="text-sm">{formatTokens(open.requestedTokens)} tokens</span>
 							</div>
-							{open.status === "quoted" ? (
-								<Button size="sm" onClick={() => setPayOpen(true)}>
-									Pay quote
-								</Button>
-							) : (
-								<p className="text-muted-foreground text-xs">
-									Waiting for superadmin to set a price.
-								</p>
-							)}
+							<p className="text-muted-foreground text-xs">
+								Waiting for superadmin to approve this request.
+							</p>
 						</div>
 					) : (
 						<Button
@@ -486,7 +353,8 @@ export function AdminSubOrgTokensContent() {
 						<DialogHeader>
 							<DialogTitle>Request tokens from superadmin</DialogTitle>
 							<DialogDescription>
-								Enter how many tokens you need. Superadmin will set a price before you can pay.
+								Enter how many tokens you need. Superadmin will approve the request from the
+								NotarioPH inventory.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="space-y-2">
@@ -512,109 +380,6 @@ export function AdminSubOrgTokensContent() {
 							</Button>
 						</DialogFooter>
 					</form>
-				</DialogContent>
-			</Dialog>
-
-			<Dialog open={payOpen} onOpenChange={handlePayOpenChange}>
-				<DialogContent className="sm:max-w-md">
-					<DialogHeader>
-						<DialogTitle>{paid ? "Payment complete" : "Pay token quote"}</DialogTitle>
-						<DialogDescription>
-							{paid
-								? "Tokens were added to your organization inventory."
-								: open
-									? `${formatTokens(open.requestedTokens)} tokens for ${formatPhp(open.quotedAmountPhp)}`
-									: "Complete checkout in AltPayNet."}
-						</DialogDescription>
-					</DialogHeader>
-					{paid ? (
-						<div className="space-y-4">
-							<div className="flex min-w-0 items-center gap-4">
-								<TokenCoinMark size="md" />
-								<div className="min-w-0">
-									<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-										Available tokens
-									</p>
-									<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums">
-										{formatTokens(payStatusQ.data?.availableTokens ?? pool?.availableTokens ?? 0)}
-									</p>
-								</div>
-							</div>
-							<Alert className="border-emerald-200 bg-emerald-50/80 dark:border-emerald-900 dark:bg-emerald-950/30">
-								<HugeiconsIcon
-									icon={CheckmarkCircle02Icon}
-									strokeWidth={2}
-									className="text-emerald-600 dark:text-emerald-400"
-								/>
-								<AlertTitle className="text-emerald-800 dark:text-emerald-200">
-									Payment complete
-									{payStatusQ.data?.selectedPaymentBrand
-										? ` · ${payStatusQ.data.selectedPaymentBrand}`
-										: ""}
-								</AlertTitle>
-								<AlertDescription>
-									<p className="text-muted-foreground text-left text-xs leading-relaxed">
-										{formatTokens(payStatusQ.data?.tokensToCredit ?? 0)} tokens credited
-										{payStatusQ.data?.amountPhp ? ` · ${formatPhp(payStatusQ.data.amountPhp)}` : ""}
-										.
-									</p>
-								</AlertDescription>
-							</Alert>
-							<Button type="button" size="sm" onClick={() => handlePayOpenChange(false)}>
-								Done
-							</Button>
-						</div>
-					) : confirmingReturn ? (
-						<div className="space-y-2">
-							<p className="text-muted-foreground text-center text-sm">
-								Confirming your AltPayNet payment…
-							</p>
-							<p className="text-muted-foreground text-center text-xs">
-								Inventory will update as soon as payment is verified.
-							</p>
-						</div>
-					) : (
-						<div className="space-y-3">
-							{brandsQ.isLoading ? (
-								<p className="text-muted-foreground text-xs">Loading payment options…</p>
-							) : brandsQ.isError ? (
-								<p className="text-destructive text-xs" role="alert">
-									{getOrpcMutationErrorMessage(brandsQ.error, "Could not load payment methods.")}
-								</p>
-							) : brands.length > 0 ? (
-								<MeetingPaymentBrandPicker
-									brands={brands}
-									selectedLabel={selectedBrandLabel}
-									onSelect={setSelectedBrandLabel}
-									disabled={preparing}
-								/>
-							) : null}
-
-							{visaClickToPaySelected ? (
-								<p className="text-muted-foreground text-xs leading-relaxed">
-									Visa Click to Pay is only available for booking quotes. Choose another payment
-									method to pay this quote.
-								</p>
-							) : null}
-
-							{preparing ? (
-								<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
-							) : null}
-
-							{checkoutError ? (
-								<p className="text-destructive text-center text-xs" role="alert">
-									{checkoutError}
-								</p>
-							) : null}
-
-							{!visaClickToPaySelected && linkReady && paymentUrl ? (
-								<MeetingPaymentLinkDisplay
-									paymentUrl={paymentUrl}
-									brandLabel={paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel}
-								/>
-							) : null}
-						</div>
-					)}
 				</DialogContent>
 			</Dialog>
 		</div>

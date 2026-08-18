@@ -12,23 +12,27 @@ import {
 	DEV_ADMIN_NAME,
 	DEV_SUPER_ADMIN_EMAIL,
 	DEV_SUPER_ADMIN_NAME,
+	DEV_WAREHOUSE_EMAIL,
+	DEV_WAREHOUSE_NAME,
 } from "./dev-admin.constants"
 
 type OperatorAccount = {
 	email: string
 	password: string
 	name: string
-	platformRole: "admin" | "super_admin"
+	platformRole: "admin" | "super_admin" | "warehouse"
 }
 
 function operatorUserId(platformRole: OperatorAccount["platformRole"]): string {
-	return platformRole === "super_admin" ? "dev-user-super-admin" : "dev-user-admin"
+	if (platformRole === "super_admin") return "dev-user-super-admin"
+	if (platformRole === "warehouse") return "dev-user-warehouse"
+	return "dev-user-admin"
 }
 
 function operatorAccountId(platformRole: OperatorAccount["platformRole"]): string {
-	return platformRole === "super_admin"
-		? "dev-account-super-admin-credential"
-		: "dev-account-admin-credential"
+	if (platformRole === "super_admin") return "dev-account-super-admin-credential"
+	if (platformRole === "warehouse") return "dev-account-warehouse-credential"
+	return "dev-account-admin-credential"
 }
 
 function resolveOperatorAccounts(): OperatorAccount[] {
@@ -52,30 +56,36 @@ function resolveOperatorAccounts(): OperatorAccount[] {
 		})
 	}
 
+	if (env.DEV_WAREHOUSE_PASSWORD) {
+		operatorAccounts.push({
+			email: DEV_WAREHOUSE_EMAIL,
+			password: env.DEV_WAREHOUSE_PASSWORD,
+			name: DEV_WAREHOUSE_NAME,
+			platformRole: "warehouse",
+		})
+	}
+
 	return operatorAccounts
 }
 
 /**
  * Ensures operator accounts exist (email/password) with the correct platform_role.
- * Dev-only: passwords come from `DEV_ADMIN_PASSWORD` / `DEV_SUPER_ADMIN_PASSWORD`.
- * Production never registers this provider (`BootstrapModule` module-graph gate).
+ * Passwords come from `DEV_ADMIN_PASSWORD` / `DEV_SUPER_ADMIN_PASSWORD` /
+ * `DEV_WAREHOUSE_PASSWORD`. The HTTP promo controller stays off in production;
+ * this service may still run in staging when those env vars are set.
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
 	private readonly logger = new Logger(DevAdminBootstrapService.name)
 
 	async onModuleInit(): Promise<void> {
-		// Belt-and-suspenders: module gate should already exclude this in production.
-		if (env.NODE_ENV === "production") {
-			this.logger.warn("DevAdminBootstrapService loaded in production — skipping")
-			return
-		}
-
 		const operatorAccounts = resolveOperatorAccounts()
 		if (operatorAccounts.length === 0) {
-			this.logger.warn(
-				"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD and/or DEV_SUPER_ADMIN_PASSWORD"
-			)
+			if (env.NODE_ENV !== "production") {
+				this.logger.warn(
+					"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD, DEV_SUPER_ADMIN_PASSWORD, and/or DEV_WAREHOUSE_PASSWORD"
+				)
+			}
 			return
 		}
 

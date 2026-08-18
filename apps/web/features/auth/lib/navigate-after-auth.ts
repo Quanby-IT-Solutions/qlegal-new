@@ -112,6 +112,8 @@ export async function navigateAfterAuth(
 			nextPath = "/admin"
 		} else if (me?.role === "secretary") {
 			nextPath = "/secretary"
+		} else if (me?.role === "warehouse") {
+			nextPath = "/warehouse"
 		} else if (me && shouldRedirectToOnboarding(me)) {
 			nextPath = "/onboarding"
 		}

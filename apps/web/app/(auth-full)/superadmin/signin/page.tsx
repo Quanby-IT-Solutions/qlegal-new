@@ -22,6 +22,9 @@ export default async function SuperAdminSignInPage() {
 		) {
 			redirect("/admin")
 		}
+		if (profile?.role === "warehouse") {
+			redirect("/warehouse")
+		}
 	}
 
 	return <SuperAdminSignInForm />

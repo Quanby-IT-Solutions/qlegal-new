@@ -12,6 +12,7 @@ export type EffectiveAppRole =
 	| "super_admin"
 	| "sub_org_admin"
 	| "secretary"
+	| "warehouse"
 	| "enp"
 	| "client"
 
@@ -28,6 +29,7 @@ export function effectiveAppRole(
 	if (platformRole === "admin") return "admin"
 	if (platformRole === "sub_org_admin") return "sub_org_admin"
 	if (platformRole === "secretary") return "secretary"
+	if (platformRole === "warehouse") return "warehouse"
 	if (enp && isEnpOnboardingComplete(enp)) return "enp"
 	if (client) return "client"
 	return "client"
@@ -43,6 +45,7 @@ export function qlegalRoleFromProfiles(
 	if (app === "admin") return "admin"
 	if (app === "sub_org_admin") return "sub_org_admin"
 	if (app === "secretary") return "secretary"
+	if (app === "warehouse") return "warehouse"
 	if (app === "enp") return "enp"
 	if (client) return "client"
 	return "none"

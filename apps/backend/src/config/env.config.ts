@@ -53,7 +53,7 @@ export const env = createEnv({
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
 		/**
-		 * Local-only operator bootstrap (ATH-1). Ignored in production (`BootstrapModule` is gated).
+		 * Operator bootstrap (ATH-1). Staging may set these; leave unset in true production.
 		 * Empty string is treated as unset.
 		 */
 		DEV_ADMIN_PASSWORD: z.preprocess(
@@ -61,6 +61,10 @@ export const env = createEnv({
 			z.string().min(8).optional()
 		),
 		DEV_SUPER_ADMIN_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_WAREHOUSE_PASSWORD: z.preprocess(
 			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
 			z.string().min(8).optional()
 		),

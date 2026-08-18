@@ -677,14 +677,15 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary",
+		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" {
+	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
 		if (platformRole === "secretary") return "secretary"
+		if (platformRole === "warehouse") return "warehouse"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
@@ -877,7 +878,7 @@ export class AdminService {
 			email: string
 			name: string
 			phone: string | null
-			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary"
+			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse"
 			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
 			certificateStatus:

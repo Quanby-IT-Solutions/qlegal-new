@@ -4,7 +4,8 @@ export function isAdminRole(role: string | null | undefined): boolean {
 
 export function homeHrefForRole(
 	role: string | null | undefined
-): "/admin" | "/dashboard" | "/secretary" {
+): "/admin" | "/dashboard" | "/secretary" | "/warehouse" {
+	if (role === "warehouse") return "/warehouse"
 	if (role === "secretary") return "/secretary"
 	return isAdminRole(role) ? "/admin" : "/dashboard"
 }
