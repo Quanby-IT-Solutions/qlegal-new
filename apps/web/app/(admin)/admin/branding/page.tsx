@@ -2,8 +2,8 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminFirmBrandingContent } from "@/features/admin/components/admin-firm-branding-content"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { canAccessFirmAdminPages } from "@/features/admin/lib/firm-admin-access"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 

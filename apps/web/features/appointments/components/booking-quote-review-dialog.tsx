@@ -23,6 +23,7 @@ import {
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { PAYMENTS_COMING_SOON_MESSAGE } from "@/features/tokens/lib/token-purchase-gate"
 
 import { BookingQuotePaymentDialog } from "./booking-quote-payment-dialog"
@@ -163,21 +164,24 @@ export function BookingQuoteReviewDialog({
 						) : (
 							<ul className="space-y-2">
 								{quotedLines.map(line => (
-									<li
-										key={line.fileObjectId}
-										className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
-									>
-										<div className="min-w-0">
-											<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
-											<p className="text-muted-foreground text-xs">
-												{line.documentType
-													? (NOTARIZATION_TYPE_LABELS[
-															line.documentType as keyof typeof NOTARIZATION_TYPE_LABELS
-														] ?? line.documentType)
-													: "Notarial act"}
-											</p>
+									<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
+										<div className="flex items-start justify-between gap-3">
+											<div className="min-w-0">
+												<p className="truncate font-medium">{line.documentName ?? "Document"}</p>
+												<p className="text-muted-foreground text-xs">
+													{line.documentType
+														? (NOTARIZATION_TYPE_LABELS[
+																line.documentType as keyof typeof NOTARIZATION_TYPE_LABELS
+															] ?? line.documentType)
+														: "Notarial act"}
+												</p>
+											</div>
+											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 										</div>
-										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+										<EdstQuoteAttach
+											count={line.edstCount ?? 0}
+											documentType={line.documentName ?? line.documentType}
+										/>
 									</li>
 								))}
 							</ul>

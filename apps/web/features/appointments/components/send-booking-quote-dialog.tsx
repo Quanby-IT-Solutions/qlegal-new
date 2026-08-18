@@ -6,6 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
+	EDST_COUNT_DEFAULT,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -36,6 +37,7 @@ import {
 	downloadReviewFile,
 	openReviewFile,
 } from "@/features/document-review/lib/review-file-actions"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 
 type NotarizationType = Appointment["notarizationType"]
 
@@ -50,6 +52,7 @@ interface QuoteLineDraft {
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
 	enpDocumentTypeId: string
+	edstCount: number
 }
 
 interface SendBookingQuoteDialogProps {
@@ -94,6 +97,7 @@ export function SendBookingQuoteDialog({
 				notarizationType: defaultAct,
 				feePhp: defaultType ? String(defaultType.pricePhpSnapshot) : "",
 				enpDocumentTypeId: defaultType?.id ?? "",
+				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
 		setNotes("")
@@ -154,6 +158,7 @@ export function SendBookingQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
+				edstCount: line.edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -313,6 +318,12 @@ export function SendBookingQuoteDialog({
 													</Select>
 												</div>
 											)}
+											<EdstQuoteAttach
+												editable
+												count={line.edstCount}
+												documentType={selectedBookedType?.name ?? line.label}
+												onCountChange={edstCount => patchLine(line.fileObjectId, { edstCount })}
+											/>
 										</div>
 									)
 								})}

@@ -2307,6 +2307,8 @@ export const appointmentDocuments = createTable(
 			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
+		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
+		edstCount: t.integer("edst_count").notNull().default(0),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -2435,6 +2437,8 @@ export const documentReviewRequestFiles = createTable(
 				| "signature_witnessing"
 			>(),
 		feePhp: t.integer("fee_php"),
+		/** BIR eDST stamps the ENP attached when sending the quote. */
+		edstCount: t.integer("edst_count").notNull().default(0),
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
 			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),

@@ -33,8 +33,8 @@ import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-mod
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
 import {
 	assertSameFirmOrIndependent,
-	firmSubOrgIdForClientUser,
 	FIRM_OPEN_POOL_MESSAGE,
+	firmSubOrgIdForClientUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"

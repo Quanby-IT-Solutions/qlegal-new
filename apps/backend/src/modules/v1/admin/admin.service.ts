@@ -54,6 +54,7 @@ import {
 	type ChatbotOcrUpload,
 } from "@repo/contracts"
 import {
+	accounts,
 	appointments,
 	auditEvents,
 	chatbotConversations,
@@ -72,7 +73,6 @@ import {
 	paymentIntents,
 	registryActs,
 	salesLeads,
-	accounts,
 	subOrgAdminInvites,
 	subOrgs,
 	tickets,
@@ -104,8 +104,9 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
-import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
+
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
 import {
 	PaymentRefundService,
@@ -414,9 +415,7 @@ export class AdminService {
 		return new Map(normalized.map(row => [row.subOrganizationUuid, row]))
 	}
 
-	private async doconchainAdminMap(
-		orgs: DoconchainSubOrgFromAdapter[]
-	): Promise<
+	private async doconchainAdminMap(orgs: DoconchainSubOrgFromAdapter[]): Promise<
 		Map<
 			string,
 			{

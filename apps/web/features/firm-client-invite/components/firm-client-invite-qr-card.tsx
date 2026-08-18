@@ -66,7 +66,12 @@ export function FirmClientInviteQrCard({
 									value={inviteUrl}
 									className="font-mono text-xs"
 								/>
-								<Button type="button" variant="outline" size="sm" onClick={() => void copyInviteLink()}>
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => void copyInviteLink()}
+								>
 									Copy
 								</Button>
 							</div>

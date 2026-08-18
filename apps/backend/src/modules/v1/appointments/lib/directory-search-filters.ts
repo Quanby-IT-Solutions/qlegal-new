@@ -3,9 +3,7 @@ import { and, eq, ilike, isNull, lte, sql, type SQL } from "drizzle-orm"
 import type { DirectorySearchInput } from "@repo/contracts"
 import { enpProfiles, subOrgs, users } from "@repo/db/schema"
 
-export type DirectoryFirmAudience =
-	| { mode: "firm"; subOrgId: string }
-	| { mode: "marketplace" }
+export type DirectoryFirmAudience = { mode: "firm"; subOrgId: string } | { mode: "marketplace" }
 
 /** Public/independent search hides firm ENPs; joined clients only see their firm's ENPs. */
 export function resolveDirectoryFirmAudience(

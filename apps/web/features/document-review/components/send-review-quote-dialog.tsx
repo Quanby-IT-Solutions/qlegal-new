@@ -5,7 +5,11 @@ import { Download04FreeIcons, ViewFreeIcons } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import { sessionUsesVideoMeeting, type DocumentReviewRequest } from "@repo/contracts"
+import {
+	EDST_COUNT_DEFAULT,
+	sessionUsesVideoMeeting,
+	type DocumentReviewRequest,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import {
@@ -22,6 +26,7 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
 import { resolveEnpNotarialActOptions } from "@/features/appointments/lib/resolve-enp-notarial-act-options"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/api/enp-document-types.hooks"
 
 import {
@@ -44,6 +49,7 @@ interface QuoteLineDraft {
 	/** Whole-peso fee entered by the ENP. */
 	feePhp: string
 	enpDocumentTypeId: string
+	edstCount: number
 }
 
 interface SendReviewQuoteDialogProps {
@@ -85,6 +91,7 @@ export function SendReviewQuoteDialog({
 				notarizationType: (request.notarizationType ?? defaultAct) as NotarizationType,
 				feePhp: defaultType ? String(defaultType.pricePhp) : "",
 				enpDocumentTypeId: defaultType?.id ?? "",
+				edstCount: EDST_COUNT_DEFAULT,
 			}))
 		)
 		setNotes("")
@@ -131,6 +138,7 @@ export function SendReviewQuoteDialog({
 				fileObjectId: line.fileObjectId,
 				notarizationType: line.notarizationType,
 				feePhp,
+				edstCount: line.edstCount,
 				...(line.enpDocumentTypeId ? { enpDocumentTypeId: line.enpDocumentTypeId } : {}),
 			})
 		}
@@ -298,6 +306,15 @@ export function SendReviewQuoteDialog({
 														</div>
 													)}
 												</div>
+												<EdstQuoteAttach
+													editable
+													count={line.edstCount}
+													documentType={
+														bookedTypes.find(t => t.id === line.enpDocumentTypeId)?.name ??
+														line.label
+													}
+													onCountChange={edstCount => patchLine(line.fileObjectId, { edstCount })}
+												/>
 											</article>
 										)
 									})}

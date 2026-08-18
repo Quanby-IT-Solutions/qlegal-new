@@ -27,11 +27,15 @@ describe("logsHaveKycPayload", () => {
 	})
 
 	it("accepts results, details, or userDetails", () => {
-		expect(logsHaveKycPayload({ status: "success", result: { results: [{ module: "id" }] } })).toBe(true)
-		expect(logsHaveKycPayload({ status: "success", result: { details: [{ moduleId: "m" }] } })).toBe(true)
-		expect(logsHaveKycPayload({ status: "success", result: { userDetails: { doe: "13-08-2035" } } })).toBe(
+		expect(logsHaveKycPayload({ status: "success", result: { results: [{ module: "id" }] } })).toBe(
 			true
 		)
+		expect(
+			logsHaveKycPayload({ status: "success", result: { details: [{ moduleId: "m" }] } })
+		).toBe(true)
+		expect(
+			logsHaveKycPayload({ status: "success", result: { userDetails: { doe: "13-08-2035" } } })
+		).toBe(true)
 	})
 })
 

@@ -10,4 +10,3 @@ export function GoogleAnalytics({
 	if (!id) return null
 	return <GoogleAnalyticsClient measurementId={id} />
 }
-

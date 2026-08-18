@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+	normalizeEdstCount,
 	sessionUsesVideoMeeting,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
@@ -39,9 +40,9 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import {
 	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
-	FIRM_OPEN_POOL_MESSAGE,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -480,6 +481,7 @@ export class DocumentReviewRequestsService {
 					notarizationType: item.notarizationType,
 					feePhp: Math.floor(item.feePhp),
 					enpDocumentTypeId: enpDocTypeId ?? null,
+					edstCount: normalizeEdstCount(item.edstCount),
 				})
 				.where(
 					and(
@@ -1269,6 +1271,7 @@ export class DocumentReviewRequestsService {
 					documentType: row.title,
 					notarizationType: f.notarizationType ?? input.notarizationType,
 					feePhp: f.feePhp ?? null,
+					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					createdAt: now,
 				}))
@@ -1592,6 +1595,7 @@ export class DocumentReviewRequestsService {
 				sortOrder: documentReviewRequestFiles.sortOrder,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
@@ -2266,6 +2270,7 @@ export class DocumentReviewRequestsService {
 					documentType: row.title,
 					notarizationType: f.notarizationType ?? primaryNotarizationType,
 					feePhp: f.feePhp ?? null,
+					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					createdAt: now,
 				}))
@@ -2359,6 +2364,7 @@ export class DocumentReviewRequestsService {
 				documentType: row.title,
 				notarizationType: f.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})
@@ -2596,6 +2602,7 @@ export class DocumentReviewRequestsService {
 						sortOrder: documentReviewRequestFiles.sortOrder,
 						notarizationType: documentReviewRequestFiles.notarizationType,
 						feePhp: documentReviewRequestFiles.feePhp,
+						edstCount: documentReviewRequestFiles.edstCount,
 						enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 						quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 						mime: fileObjects.mime,
@@ -2630,6 +2637,7 @@ export class DocumentReviewRequestsService {
 				sortOrder: f.sortOrder ?? 0,
 				notarizationType: f.notarizationType ?? null,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),

@@ -22,6 +22,7 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
+	normalizeEdstCount,
 	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
@@ -102,14 +103,14 @@ import {
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import {
-	assertSameFirmOrIndependent,
-	firmSubOrgIdForClientUser,
-	firmSubOrgIdForEnpUser,
-	FIRM_PAIRING_MESSAGE,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_PAIRING_MESSAGE,
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -1316,6 +1317,7 @@ export class AppointmentsService {
 					notarizationType: appointmentDocuments.notarizationType,
 					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
+					edstCount: appointmentDocuments.edstCount,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -1411,6 +1413,8 @@ export class AppointmentsService {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
 				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
+				const edstCount = normalizeEdstCount(r.edstCount)
+				if (edstCount > 0) out.edstCount = edstCount
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -2718,6 +2722,7 @@ export class AppointmentsService {
 					notarizationType: item.notarizationType,
 					feePhp: Math.floor(item.feePhp),
 					enpDocumentTypeId: enpDocTypeId ?? null,
+					edstCount: normalizeEdstCount(item.edstCount),
 				})
 				.where(
 					and(
@@ -5618,6 +5623,7 @@ export class AppointmentsService {
 				displayName: documentReviewRequestFiles.displayName,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				sha256: fileObjects.sha256,
 				s3Key: fileObjects.s3Key,
@@ -5672,6 +5678,7 @@ export class AppointmentsService {
 				documentType: review.title,
 				notarizationType: file.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
+				edstCount: normalizeEdstCount(file.edstCount),
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})
