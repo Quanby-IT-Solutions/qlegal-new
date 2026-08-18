@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common"
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
 import {
+	clientProfiles,
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
 	enpProfiles,
@@ -13,6 +14,7 @@ import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapt
 import { db } from "@/common/database/database.client"
 
 import { decideAttachEnpToFirm } from "./lib/attach-enp-to-firm"
+import { decideDetachEnpFromFirm } from "./lib/detach-enp-from-firm"
 
 export type PendingFirmInviteClaim = {
 	claimId: string
@@ -23,6 +25,8 @@ export type PendingFirmInviteClaim = {
 
 @Injectable()
 export class DoconchainInviteService {
+	private readonly log = new Logger(DoconchainInviteService.name)
+
 	constructor(private readonly dc: DoconchainAdapterService) {}
 
 	async resolve(token: string) {
@@ -198,6 +202,101 @@ export class DoconchainInviteService {
 		})
 		await this.markPendingClaimsClaimed(userId, firmSubOrgId)
 		return true
+	}
+
+	/**
+	 * Drop QLegal firm membership after an admin removes the person from the
+	 * DocOnChain sub-org so they no longer use firm branding, invite QR, or pairing.
+	 */
+	async detachExistingEnpByEmail(email: string, qlegalSubOrgId: string): Promise<boolean> {
+		const normalized = email.trim().toLowerCase()
+		const firmId = qlegalSubOrgId.trim()
+		if (!normalized || !firmId) return false
+
+		const [user] = await db
+			.select({ id: users.id })
+			.from(users)
+			.where(and(sql`lower(${users.email}) = ${normalized}`, isNull(users.deletedAt)))
+			.limit(1)
+		if (!user) return false
+
+		return this.detachEnpUserFromFirm(user.id, firmId)
+	}
+
+	private async detachEnpUserFromFirm(userId: string, firmSubOrgId: string): Promise<boolean> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [firm] = await db.select().from(subOrgs).where(eq(subOrgs.id, firmSubOrgId)).limit(1)
+		const [personalSub] = await db
+			.select({ id: subOrgs.id })
+			.from(subOrgs)
+			.where(and(eq(subOrgs.ownerId, userId), eq(subOrgs.kind, "personal")))
+			.orderBy(desc(subOrgs.createdAt))
+			.limit(1)
+		const decision = decideDetachEnpFromFirm({
+			enp: enp ? { subOrgId: enp.subOrgId } : null,
+			firm: firm ? { id: firm.id, ownerId: firm.ownerId } : null,
+			personalSub,
+			userId,
+			firmSubOrgId,
+		})
+		if (decision.action === "noop") {
+			await this.clearClientFirmMembership(userId, firmSubOrgId)
+			return false
+		}
+		if (decision.action === "skip-owner") {
+			this.log.log(`Skipping firm detach for owner ${userId} of ${firmSubOrgId}`)
+			return false
+		}
+
+		const now = new Date()
+		await db.transaction(async tx => {
+			let personalId = decision.restorePersonalId
+			if (personalId) {
+				await tx
+					.update(subOrgs)
+					.set({ deletedAt: null, updatedAt: now })
+					.where(eq(subOrgs.id, personalId))
+			} else {
+				const name = `${enp?.firstName ?? ""} ${enp?.lastName ?? ""}`.trim() || "ENP workspace"
+				const [created] = await tx
+					.insert(subOrgs)
+					.values({
+						ownerId: userId,
+						name,
+						kind: "personal",
+						createdAt: now,
+						updatedAt: now,
+					})
+					.returning({ id: subOrgs.id })
+				if (!created) throw new Error("Failed to create personal workspace after leaving the firm")
+				personalId = created.id
+			}
+
+			await tx
+				.update(enpProfiles)
+				.set({
+					subOrgId: personalId,
+					clientJoinToken: null,
+					updatedAt: now,
+				})
+				.where(eq(enpProfiles.userId, userId))
+
+			await tx
+				.update(clientProfiles)
+				.set({ firmSubOrgId: null, invitedByEnpUserId: null, updatedAt: now })
+				.where(
+					and(eq(clientProfiles.userId, userId), eq(clientProfiles.firmSubOrgId, firmSubOrgId))
+				)
+		})
+		return true
+	}
+
+	private async clearClientFirmMembership(userId: string, firmSubOrgId: string): Promise<void> {
+		const now = new Date()
+		await db
+			.update(clientProfiles)
+			.set({ firmSubOrgId: null, invitedByEnpUserId: null, updatedAt: now })
+			.where(and(eq(clientProfiles.userId, userId), eq(clientProfiles.firmSubOrgId, firmSubOrgId)))
 	}
 
 	private async markPendingClaimsClaimed(userId: string, firmSubOrgId: string): Promise<void> {
