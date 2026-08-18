@@ -96,7 +96,7 @@ export function AuthEmailCredentialsForm({
 			<AuthFormError error={error} isError={isError} />
 			<FieldGroup className="gap-2.5">
 				{isRegister ? (
-					<div className="grid gap-2.5">
+					<div className="grid gap-2.5 sm:grid-cols-2">
 						<form.Field
 							name="name"
 							children={field => {
@@ -220,6 +220,7 @@ export function AuthEmailCredentialsForm({
 						onConsentChange={setHasConsented}
 						disabled={busy}
 						actionLabel="Create account"
+						variant="inline"
 					/>
 				) : null}
 

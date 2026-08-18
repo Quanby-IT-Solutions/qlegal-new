@@ -65,11 +65,8 @@ export function DemoVideo() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-10 max-w-3xl text-center"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						Product demo
-					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						See electronic notarization in action
+						Notarization in action.
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
 						A short walkthrough of uploading a document, verifying identity, and completing a

@@ -112,7 +112,11 @@ function DocumentReviewStatusMobileFilter({
 
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
-			<SheetTrigger render={<Button variant="outline" size="sm" className="gap-1.5 sm:hidden" />}>
+			<SheetTrigger
+				render={
+					<Button variant="outline" size="sm" nativeButton={false} className="gap-1.5 sm:hidden" />
+				}
+			>
 				<HugeiconsIcon icon={FilterHorizontalFreeIcons} className="size-4" strokeWidth={2} />
 				Filter: {activeLabel}
 			</SheetTrigger>

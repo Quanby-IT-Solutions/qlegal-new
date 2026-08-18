@@ -51,11 +51,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
-import {
-	isNavItemActive,
-	secretaryNavItems,
-	type NavItem,
-} from "@/features/navigation/nav-config"
+import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/secretary": Home01Icon,
@@ -68,7 +64,10 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 
 const navGroups = [
 	{ label: "Workspace", hrefs: ["/secretary", "/secretary/requests", "/secretary/messages"] },
-	{ label: "Records", hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"] },
+	{
+		label: "Records",
+		hrefs: ["/secretary/enb-access", "/secretary/registry", "/secretary/reports"],
+	},
 ] as const
 
 interface SecretarySidebarShellProps {

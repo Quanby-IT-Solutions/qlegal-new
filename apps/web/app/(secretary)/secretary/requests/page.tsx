@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function SecretaryRequestsPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="Requests" description="Read-only appointment, document review, and QuickSign queues." />
+			<PageHeader
+				title="Requests"
+				description="Read-only appointment, document review, and QuickSign queues."
+			/>
 			<SecretaryRequestsContent />
 		</div>
 	)

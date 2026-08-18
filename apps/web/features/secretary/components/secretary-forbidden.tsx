@@ -1,5 +1,5 @@
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 
 import { Button } from "@/core/components/ui/button"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
