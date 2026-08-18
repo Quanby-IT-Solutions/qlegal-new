@@ -19,7 +19,7 @@ export function PrincipalBookNotarizationGuidesMenu() {
 				delay={80}
 				closeDelay={150}
 				render={
-					<Button type="button" variant="outline" size="sm">
+					<Button variant="outline" size="sm" nativeButton={false}>
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 						Guides
 					</Button>

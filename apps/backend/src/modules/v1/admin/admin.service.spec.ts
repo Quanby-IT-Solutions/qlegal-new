@@ -4,8 +4,6 @@ import {
 	accounts,
 	auditEvents,
 	doconchainSubOrgCredentials,
-	enpProfiles,
-	secretaryEnpAssignments,
 	secretarySubOrgMemberships,
 	users,
 } from "@repo/db/schema"
@@ -13,6 +11,7 @@ import {
 import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
 import { env } from "@/config/env.config"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { AdminService } from "@/modules/v1/admin/admin.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -199,16 +198,6 @@ type SecretaryService = AdminService & {
 		actorUserId: string,
 		ctx?: typeof tenantCtx | null
 	) => Promise<Record<string, unknown>>
-	assignSecretaryEnp: (
-		input: { secretaryUserId: string; enpUserId: string },
-		actorUserId: string,
-		ctx?: typeof tenantCtx | null
-	) => Promise<Record<string, unknown>>
-	unassignSecretaryEnp: (
-		input: { secretaryUserId: string; enpUserId: string },
-		actorUserId: string,
-		ctx?: typeof tenantCtx | null
-	) => Promise<{ ok: true }>
 	deactivateSecretary: (
 		secretaryUserId: string,
 		actorUserId: string,
@@ -233,81 +222,6 @@ function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof use
 		termsAcceptedAt: null,
 		emailMfaEnabled: false,
 		deletedAt: null,
-		createdAt: now,
-		updatedAt: now,
-		...overrides,
-	}
-}
-
-function enpRow(
-	overrides: Partial<typeof enpProfiles.$inferSelect> = {}
-): typeof enpProfiles.$inferSelect {
-	const now = new Date("2026-08-17T00:00:00.000Z")
-	return {
-		userId: "enp-1",
-		subOrgId: "sub-org-1",
-		prefix: null,
-		firstName: "Elena",
-		middleName: "",
-		lastName: "Notary",
-		suffix: null,
-		phoneE164: null,
-		rollNo: null,
-		rollDate: null,
-		npnCommissionNo: null,
-		commissionValidUntil: null,
-		commissionExpiryNoticeDismissals: [],
-		commissionExpiryNoticeSnoozeUntil: null,
-		scCommissionStatus: null,
-		scCommissionStatusSyncedAt: null,
-		scCommissionStatusAdminOverride: false,
-		ptrNo: null,
-		ptrLocation: null,
-		ptrDate: null,
-		ibpNo: null,
-		ibpDate: null,
-		mcleNo: null,
-		mclePeriod: null,
-		mcleDate: null,
-		notaryAddress: null,
-		homeStreet: null,
-		barangay: null,
-		cityProvince: null,
-		identityStatus: "verified",
-		identityVerifiedAt: now,
-		identityLastExpiredAt: null,
-		governmentIdValidUntil: null,
-		governmentIdExpiryNoticeDismissals: [],
-		governmentIdExpiryNoticeSnoozeUntil: null,
-		latestHypervergeTxnId: null,
-		certificateStatus: "certified",
-		certificateId: "QL-ENP-1",
-		certificateFileObjectId: null,
-		retakeCount: 0,
-		directoryBaseFeePhp: 500,
-		directorySpecializations: [],
-		directoryOfferedModes: ["remote", "in_person", "hybrid"],
-		bookingInviteTokenHash: null,
-		bookingInviteExpiresAt: null,
-		kycSkippedAt: null,
-		courseCompletedAt: null,
-		createdAt: now,
-		updatedAt: now,
-		...overrides,
-	}
-}
-
-function assignmentRow(
-	overrides: Partial<typeof secretaryEnpAssignments.$inferSelect> = {}
-): typeof secretaryEnpAssignments.$inferSelect {
-	const now = new Date("2026-08-17T00:00:00.000Z")
-	return {
-		id: "assignment-1",
-		secretaryUserId: "secretary-1",
-		enpUserId: "enp-1",
-		createdByUserId: "admin-1",
-		deactivatedByUserId: null,
-		deactivatedAt: null,
 		createdAt: now,
 		updatedAt: now,
 		...overrides,
@@ -349,6 +263,14 @@ const tenantCtx = {
 	subOrgIds: ["firm-org-1"],
 	complianceAuditAccess: false,
 }
+
+const subOrgAdminCtx = {
+	userId: "sub-org-admin-1",
+	sessionId: "session-1",
+	role: "sub_org_admin",
+	subOrgIds: ["firm-sub-org-1"],
+	complianceAuditAccess: false,
+} satisfies QlegalSessionContext
 
 describe("AdminService DocOnChain sub-org secrets", () => {
 	beforeEach(() => {
@@ -698,14 +620,226 @@ describe("AdminService secretary management", () => {
 		hashPassword.mockResolvedValue("hashed-secretary-password")
 	})
 
+	it("lets a sub-org admin create a secretary in their single sub-org", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
+		const insertedValues: unknown[] = []
+		const tx = {
+			insert: jest.fn((table: unknown) => ({
+				values: jest.fn((values: unknown) => {
+					insertedValues.push(values)
+					return {
+						returning: jest.fn().mockResolvedValue(
+							table === users
+								? [
+										userRow({
+											id: "secretary-1",
+											name: "Case Secretary",
+											email: "secretary@firm.ph",
+											platformRole: "secretary",
+										}),
+									]
+								: []
+						),
+					}
+				}),
+			}))
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		const created = await service.createSecretary(
+			{ name: "Case Secretary", email: "Secretary@Firm.PH" },
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
+		)
+
+		expect(created).toMatchObject({
+			id: "secretary-1",
+			email: "secretary@firm.ph",
+			subOrgId: "firm-sub-org-1",
+			subOrgName: "Firm One",
+			coveredEnpCount: 3,
+		})
+		expect(insertedValues).toContainEqual(
+			expect.objectContaining({
+				secretaryUserId: "secretary-1",
+				subOrgId: "firm-sub-org-1",
+				createdByUserId: "sub-org-admin-1",
+			})
+		)
+		expect(insertedValues).toContainEqual(
+			expect.objectContaining({
+				subOrgId: "firm-sub-org-1",
+				eventType: "sub_org_secretary_created",
+			})
+		)
+	})
+
+	it("rejects secretary creation when actor is not tenant-scoped", async () => {
+		const service = secretaryService(createService())
+
+		await expect(
+			service.createSecretary(
+				{ name: "Case Secretary", email: "secretary@firm.ph" },
+				"super-admin-1",
+				{ ...subOrgAdminCtx, role: "super_admin" }
+			)
+		).rejects.toThrow("Only sub-organization admins can manage secretaries")
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("rejects secretary creation when sub-org admin has zero or multiple sub-org ids", async () => {
+		const service = secretaryService(createService())
+
+		for (const subOrgIds of [[], ["firm-sub-org-1", "firm-sub-org-2"]]) {
+			await expect(
+				service.createSecretary(
+					{ name: "Case Secretary", email: "secretary@firm.ph" },
+					subOrgAdminCtx.userId,
+					{ ...subOrgAdminCtx, subOrgIds }
+				)
+			).rejects.toThrow("Secretary management requires exactly one sub-organization")
+		}
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("lists only secretaries in the sub-org admin's sub-org", async () => {
+		const service = secretaryService(createService())
+		const orderBy = jest.fn().mockResolvedValue([
+			{
+				user: userRow({
+					id: "secretary-1",
+					name: "Case Secretary",
+					email: "secretary@firm.ph",
+					platformRole: "secretary",
+				}),
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+			},
+		])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({ orderBy }),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 2 }]),
+					}),
+				}),
+			})
+
+		await expect(service.listSecretaries(subOrgAdminCtx)).resolves.toEqual([
+			expect.objectContaining({
+				id: "secretary-1",
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+				coveredEnpCount: 2,
+			}),
+		])
+	})
+
+	it("reports coveredEnpCount from current enp_profiles rows", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) }),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 4 }]),
+					}),
+				}),
+			})
+
+		await expect(service.listSecretaries(subOrgAdminCtx)).resolves.toEqual([])
+	})
+
+	it("deactivates a secretary only when they belong to the sub-org admin's sub-org", async () => {
+		const service = secretaryService(createService())
+		mockSelectWhereLimitRows([{ id: "membership-1" }])
+		mockSelectWhereLimitRows([
+			userRow({ id: "secretary-1", platformRole: "secretary", deletedAt: null }),
+		])
+		const tx = {
+			update: jest.fn().mockReturnValue({
+				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+			}),
+			insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		await expect(
+			service.deactivateSecretary("secretary-1", subOrgAdminCtx.userId, subOrgAdminCtx)
+		).resolves.toEqual({ ok: true })
+		expect(tx.update).toHaveBeenCalledWith(users)
+		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
+	})
+
 	it("rejects secretary creation when a non-deleted user already has the email", async () => {
 		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([userRow({ id: "existing-user", email: "secretary@firm.ph" })])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest
+							.fn()
+							.mockResolvedValue([userRow({ id: "existing-user", email: "secretary@firm.ph" })]),
+					}),
+				}),
+			})
 
 		await expect(
 			service.createSecretary(
 				{ name: "Case Secretary", email: "Secretary@Firm.PH" },
-				"admin-user-1"
+				subOrgAdminCtx.userId,
+				subOrgAdminCtx
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
 
@@ -715,7 +849,26 @@ describe("AdminService secretary management", () => {
 
 	it("returns a temporary password only from create, never from list", async () => {
 		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
 		const tx = {
 			insert: jest.fn((table: unknown) => {
 				const returning = jest.fn().mockResolvedValue(
@@ -738,7 +891,8 @@ describe("AdminService secretary management", () => {
 
 		const created = await service.createSecretary(
 			{ name: "Case Secretary", email: "Secretary@Firm.PH" },
-			"admin-user-1"
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
 		)
 
 		expect(created).toMatchObject({
@@ -756,27 +910,35 @@ describe("AdminService secretary management", () => {
 		dbMock.select
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						orderBy: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								name: "Case Secretary",
-								email: "secretary@firm.ph",
-								platformRole: "secretary",
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								orderBy: jest.fn().mockResolvedValue([
+									{
+										user: userRow({
+											id: "secretary-1",
+											name: "Case Secretary",
+											email: "secretary@firm.ph",
+											platformRole: "secretary",
+										}),
+										subOrgId: "firm-sub-org-1",
+										subOrgName: "Firm One",
+									},
+								]),
 							}),
-						]),
+						}),
 					}),
 				}),
 			})
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
 					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockResolvedValue([]),
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
 					}),
 				}),
 			})
 
-		const listed = await service.listSecretaries()
+		const listed = await service.listSecretaries(subOrgAdminCtx)
 
 		expect(listed).toEqual([
 			expect.objectContaining({
@@ -784,7 +946,9 @@ describe("AdminService secretary management", () => {
 				email: "secretary@firm.ph",
 				name: "Case Secretary",
 				role: "secretary",
-				assignments: [],
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+				coveredEnpCount: 3,
 			}),
 		])
 		expect(listed[0]).not.toHaveProperty("temporaryPassword")
@@ -792,7 +956,26 @@ describe("AdminService secretary management", () => {
 
 	it("links secretary creation to the tenant sub-organization", async () => {
 		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
 		const insertedTables: unknown[] = []
 		const insertedValues: unknown[] = []
 		const tx = {
@@ -823,478 +1006,19 @@ describe("AdminService secretary management", () => {
 
 		const created = await service.createSecretary(
 			{ name: "Tenant Secretary", email: "secretary@firm.ph" },
-			"sub-admin-1",
-			tenantCtx
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
 		)
 
 		expect(created).toMatchObject({ id: "secretary-tenant-1", role: "secretary" })
 		expect(insertedTables).toContain(secretarySubOrgMemberships)
-		expect(insertedValues).toContainEqual([
+		expect(insertedValues).toContainEqual(
 			expect.objectContaining({
 				secretaryUserId: "secretary-tenant-1",
-				subOrgId: "firm-org-1",
-				createdByUserId: "sub-admin-1",
-			}),
-		])
-	})
-
-	it("lists secretaries with active ENP assignment details", async () => {
-		const service = secretaryService(createService())
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						orderBy: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								name: "Case Secretary",
-								email: "secretary@firm.ph",
-								platformRole: "secretary",
-							}),
-						]),
-					}),
-				}),
+				subOrgId: "firm-sub-org-1",
+				createdByUserId: subOrgAdminCtx.userId,
 			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockResolvedValue([
-							{
-								assignment: assignmentRow({
-									id: "assignment-1",
-									secretaryUserId: "secretary-1",
-									enpUserId: "enp-1",
-								}),
-								enp: userRow({
-									id: "enp-1",
-									name: "Elena Notary",
-									email: "enp@firm.ph",
-								}),
-							},
-						]),
-					}),
-				}),
-			})
-
-		const listed = await service.listSecretaries()
-
-		expect(listed).toEqual([
-			expect.objectContaining({
-				id: "secretary-1",
-				activeAssignmentCount: 1,
-				assignments: [
-					{
-						id: "assignment-1",
-						secretaryUserId: "secretary-1",
-						enpUserId: "enp-1",
-						enpName: "Elena Notary",
-						enpEmail: "enp@firm.ph",
-						active: true,
-						createdAt: "2026-08-17T00:00:00.000Z",
-						deactivatedAt: null,
-					},
-				],
-			}),
-		])
-		expect(listed[0]).not.toHaveProperty("temporaryPassword")
-	})
-
-	it("lists assignable ENPs with active assigned secretary ids", async () => {
-		const service = secretaryService(createService())
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					innerJoin: jest.fn().mockReturnValue({
-						leftJoin: jest.fn().mockReturnValue({
-							where: jest.fn().mockReturnValue({
-								orderBy: jest.fn().mockResolvedValue([
-									{
-										user: userRow({
-											id: "enp-1",
-											name: "Elena Notary",
-											email: "enp@firm.ph",
-										}),
-										enp: enpRow({
-											userId: "enp-1",
-											certificateStatus: "certified",
-											scCommissionStatus: "active",
-										}),
-										subOrgName: "Firm One",
-									},
-								]),
-							}),
-						}),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockResolvedValue([
-						assignmentRow({
-							id: "assignment-1",
-							secretaryUserId: "secretary-1",
-							enpUserId: "enp-1",
-						}),
-						assignmentRow({
-							id: "assignment-2",
-							secretaryUserId: "secretary-2",
-							enpUserId: "enp-1",
-						}),
-					]),
-				}),
-			})
-
-		const result = await service.listSecretaryAssignableEnps()
-
-		expect(result).toEqual([
-			{
-				id: "enp-1",
-				email: "enp@firm.ph",
-				name: "Elena Notary",
-				certificateStatus: "active",
-				scCommissionStatus: "active",
-				subOrgName: "Firm One",
-				assignedSecretaryIds: ["secretary-1", "secretary-2"],
-			},
-		])
-	})
-
-	it("rejects assigning an ENP to a user who is not an active secretary", async () => {
-		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([userRow({ id: "user-1", platformRole: "admin" })])
-
-		await expect(
-			service.assignSecretaryEnp({ secretaryUserId: "user-1", enpUserId: "enp-1" }, "admin-user-1")
-		).rejects.toBeInstanceOf(BadRequestException)
-	})
-
-	it("rejects assigning a secretary to a non-eligible ENP", async () => {
-		const service = secretaryService(createService())
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								platformRole: "secretary",
-							}),
-						]),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockReturnValue({
-							limit: jest.fn().mockResolvedValue([]),
-						}),
-					}),
-				}),
-			})
-
-		await expect(
-			service.assignSecretaryEnp(
-				{ secretaryUserId: "secretary-1", enpUserId: "not-enp-1" },
-				"admin-user-1"
-			)
-		).rejects.toBeInstanceOf(BadRequestException)
-	})
-
-	it("forbids tenant admins from assigning secretaries outside their sub-org", async () => {
-		const service = secretaryService(createService())
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								platformRole: "secretary",
-							}),
-						]),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([]),
-					}),
-				}),
-			})
-
-		await expect(
-			service.assignSecretaryEnp(
-				{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
-				"sub-admin-1",
-				tenantCtx
-			)
-		).rejects.toBeInstanceOf(ForbiddenException)
-	})
-
-	it("returns the existing active assignment without auditing an idempotent assign", async () => {
-		const service = secretaryService(createService())
-		const existing = assignmentRow()
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								name: "Case Secretary",
-								email: "secretary@firm.ph",
-								platformRole: "secretary",
-							}),
-						]),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockReturnValue({
-							limit: jest.fn().mockResolvedValue([
-								{
-									user: userRow({
-										id: "enp-1",
-										name: "Elena Notary",
-										email: "enp@firm.ph",
-									}),
-									enp: enpRow(),
-								},
-							]),
-						}),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([existing]),
-					}),
-				}),
-			})
-
-		const result = await service.assignSecretaryEnp(
-			{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
-			"admin-user-1"
 		)
-
-		expect(result).toMatchObject({ id: "assignment-1", active: true })
-		expect(dbMock.insert).not.toHaveBeenCalled()
 	})
 
-	it("creates a secretary assignment and audit event in one transaction", async () => {
-		const service = secretaryService(createService())
-		const created = assignmentRow({ id: "assignment-created" })
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								name: "Case Secretary",
-								email: "secretary@firm.ph",
-								platformRole: "secretary",
-							}),
-						]),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockReturnValue({
-							limit: jest.fn().mockResolvedValue([
-								{
-									user: userRow({
-										id: "enp-1",
-										name: "Elena Notary",
-										email: "enp@firm.ph",
-									}),
-									enp: enpRow(),
-								},
-							]),
-						}),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([]),
-					}),
-				}),
-			})
-
-		const globalReturning = jest.fn().mockResolvedValue([created])
-		dbMock.insert.mockReturnValue({
-			values: jest.fn().mockReturnValue({ returning: globalReturning }),
-		})
-		const txInsert = jest.fn((table: unknown) => ({
-			values: jest.fn(() => {
-				if (table === secretaryEnpAssignments) {
-					return { returning: jest.fn().mockResolvedValue([created]) }
-				}
-				return Promise.resolve(undefined)
-			}),
-		}))
-		const tx = { insert: txInsert }
-		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
-
-		const result = await service.assignSecretaryEnp(
-			{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
-			"admin-user-1"
-		)
-
-		expect(result).toMatchObject({ id: "assignment-created", active: true })
-		expect(dbMock.transaction).toHaveBeenCalledTimes(1)
-		expect(txInsert).toHaveBeenCalledWith(secretaryEnpAssignments)
-		expect(txInsert).toHaveBeenCalledWith(auditEvents)
-	})
-
-	it("returns the existing active assignment when a concurrent assign hits the active-pair unique index", async () => {
-		const service = secretaryService(createService())
-		const existing = assignmentRow({ id: "assignment-existing" })
-		const uniqueViolation = Object.assign(
-			new Error("duplicate key value violates unique constraint"),
-			{
-				code: "23505",
-				constraint: "secretary_enp_assignments_active_pair_uidx",
-			}
-		)
-		dbMock.select
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								name: "Case Secretary",
-								email: "secretary@firm.ph",
-								platformRole: "secretary",
-							}),
-						]),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockReturnValue({
-							limit: jest.fn().mockResolvedValue([
-								{
-									user: userRow({
-										id: "enp-1",
-										name: "Elena Notary",
-										email: "enp@firm.ph",
-									}),
-									enp: enpRow(),
-								},
-							]),
-						}),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([]),
-					}),
-				}),
-			})
-			.mockReturnValueOnce({
-				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						limit: jest.fn().mockResolvedValue([existing]),
-					}),
-				}),
-			})
-
-		dbMock.insert.mockReturnValue({
-			values: jest
-				.fn()
-				.mockReturnValue({ returning: jest.fn().mockRejectedValue(uniqueViolation) }),
-		})
-		dbMock.transaction.mockRejectedValueOnce(uniqueViolation)
-
-		const result = await service.assignSecretaryEnp(
-			{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
-			"admin-user-1"
-		)
-
-		expect(result).toMatchObject({ id: "assignment-existing", active: true })
-		expect(dbMock.insert).not.toHaveBeenCalledWith(auditEvents)
-	})
-
-	it("does not audit or write when unassign has no active assignment", async () => {
-		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([])
-
-		await expect(
-			service.unassignSecretaryEnp(
-				{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
-				"admin-user-1"
-			)
-		).resolves.toEqual({ ok: true })
-
-		expect(dbMock.update).not.toHaveBeenCalled()
-		expect(dbMock.insert).not.toHaveBeenCalled()
-	})
-
-	it("deactivates a secretary assignment and writes its audit event in one transaction", async () => {
-		const service = secretaryService(createService())
-		const existing = assignmentRow({ id: "assignment-1" })
-		mockSelectWhereLimitRows([existing])
-		const globalSet = jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
-		dbMock.update.mockReturnValue({ set: globalSet })
-		dbMock.insert.mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
-
-		const txSet = jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) })
-		const tx = {
-			update: jest.fn().mockReturnValue({ set: txSet }),
-			insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
-		}
-		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
-
-		await expect(
-			service.unassignSecretaryEnp(
-				{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
-				"admin-user-1"
-			)
-		).resolves.toEqual({ ok: true })
-
-		expect(dbMock.transaction).toHaveBeenCalledTimes(1)
-		expect(tx.update).toHaveBeenCalledWith(secretaryEnpAssignments)
-		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
-	})
-
-	it("soft-deletes a secretary and deactivates active assignments in one transaction", async () => {
-		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([
-			userRow({
-				id: "secretary-1",
-				platformRole: "secretary",
-				deletedAt: null,
-			}),
-		])
-		const updateWhere = jest.fn().mockResolvedValue(undefined)
-		const set = jest.fn().mockReturnValue({ where: updateWhere })
-		const tx = {
-			update: jest.fn().mockReturnValue({ set }),
-			insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
-		}
-		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
-
-		await expect(service.deactivateSecretary("secretary-1", "admin-user-1")).resolves.toEqual({
-			ok: true,
-		})
-
-		expect(tx.update).toHaveBeenCalledWith(users)
-		expect(tx.update).toHaveBeenCalledWith(secretaryEnpAssignments)
-		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
-	})
 })

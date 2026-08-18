@@ -6,7 +6,6 @@ import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
-	AdminAssignableEnpSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
@@ -68,8 +67,6 @@ import {
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
-	AdminSecretaryAssignmentInputSchema,
-	AdminSecretaryAssignmentSchema,
 	AdminSecretarySchema,
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
@@ -134,39 +131,10 @@ export const adminContract = {
 		.route({
 			method: "POST",
 			path: "/admin/secretaries/deactivate",
-			summary: "Deactivate a secretary and their active ENP assignments (admin)",
+			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
 			tags: ["Admin"],
 		})
 		.input(AdminUserIdParamSchema)
-		.output(z.object({ ok: z.literal(true) })),
-
-	listSecretaryAssignableEnps: oc
-		.route({
-			method: "GET",
-			path: "/admin/secretaries/assignable-enps",
-			summary: "List active ENPs that can be assigned to secretaries (admin)",
-			tags: ["Admin"],
-		})
-		.output(z.array(AdminAssignableEnpSchema)),
-
-	assignSecretaryEnp: oc
-		.route({
-			method: "POST",
-			path: "/admin/secretaries/assign-enp",
-			summary: "Assign an ENP to a secretary (admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminSecretaryAssignmentInputSchema)
-		.output(AdminSecretaryAssignmentSchema),
-
-	unassignSecretaryEnp: oc
-		.route({
-			method: "POST",
-			path: "/admin/secretaries/unassign-enp",
-			summary: "Deactivate an active secretary ENP assignment (admin)",
-			tags: ["Admin"],
-		})
-		.input(AdminSecretaryAssignmentInputSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
 	listTickets: oc

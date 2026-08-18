@@ -51,6 +51,7 @@ export const sessions = createTable("sessions", t => ({
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
 
+/** @deprecated Secretary scope is now derived from secretarySubOrgMemberships + enpProfiles.subOrgId. */
 export const secretaryEnpAssignments = createTable(
 	"secretary_enp_assignments",
 	t => ({

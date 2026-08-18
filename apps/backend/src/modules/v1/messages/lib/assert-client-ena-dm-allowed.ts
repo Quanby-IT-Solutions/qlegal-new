@@ -9,7 +9,7 @@ import {
 	enpProfiles,
 	ienNotarialAttestations,
 	quicksignProjects,
-	secretaryEnpAssignments,
+	secretarySubOrgMemberships,
 	users,
 } from "@repo/db/schema"
 
@@ -25,7 +25,7 @@ export type { DmParticipantKind }
 export { CLIENT_ENA_DM_FORBIDDEN_MESSAGE, isClientEnaDmPair }
 
 const SECRETARY_DM_FORBIDDEN_MESSAGE =
-	"Secretary direct messaging is limited to clients connected to an active assigned ENP."
+	"Secretary direct messaging is limited to clients connected to an ENP in the secretary's sub-organization."
 
 function isEnaPlatformRole(
 	platformRole: (typeof users.$inferSelect)["platformRole"] | null | undefined
@@ -63,12 +63,12 @@ async function hasAssignedAppointmentClient(
 ): Promise<boolean> {
 	const [row] = await db
 		.select({ id: appointments.id })
-		.from(secretaryEnpAssignments)
-		.innerJoin(appointments, eq(appointments.enpUserId, secretaryEnpAssignments.enpUserId))
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(appointments, eq(appointments.enpUserId, enpProfiles.userId))
 		.where(
 			and(
-				eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
-				isNull(secretaryEnpAssignments.deactivatedAt),
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
 				eq(appointments.clientUserId, clientUserId)
 			)
 		)
@@ -82,15 +82,15 @@ async function hasAssignedDocumentReviewClient(
 ): Promise<boolean> {
 	const [row] = await db
 		.select({ id: documentReviewRequests.id })
-		.from(secretaryEnpAssignments)
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
 		.innerJoin(
 			documentReviewRequests,
-			eq(documentReviewRequests.enpUserId, secretaryEnpAssignments.enpUserId)
+			eq(documentReviewRequests.enpUserId, enpProfiles.userId)
 		)
 		.where(
 			and(
-				eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
-				isNull(secretaryEnpAssignments.deactivatedAt),
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
 				eq(documentReviewRequests.clientUserId, clientUserId)
 			)
 		)
@@ -104,15 +104,12 @@ async function hasAssignedEnbAccessClient(
 ): Promise<boolean> {
 	const [row] = await db
 		.select({ id: enbAccessRequests.id })
-		.from(secretaryEnpAssignments)
-		.innerJoin(
-			enbAccessRequests,
-			eq(enbAccessRequests.enpUserId, secretaryEnpAssignments.enpUserId)
-		)
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enbAccessRequests, eq(enbAccessRequests.enpUserId, enpProfiles.userId))
 		.where(
 			and(
-				eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
-				isNull(secretaryEnpAssignments.deactivatedAt),
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
 				eq(enbAccessRequests.requesterUserId, clientUserId)
 			)
 		)
@@ -126,19 +123,16 @@ async function hasAssignedQuicksignPrincipalClient(
 ): Promise<boolean> {
 	const [row] = await db
 		.select({ id: quicksignProjects.id })
-		.from(secretaryEnpAssignments)
-		.innerJoin(
-			quicksignProjects,
-			eq(quicksignProjects.enpUserId, secretaryEnpAssignments.enpUserId)
-		)
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(quicksignProjects, eq(quicksignProjects.enpUserId, enpProfiles.userId))
 		.innerJoin(
 			ienNotarialAttestations,
 			eq(ienNotarialAttestations.quicksignProjectId, quicksignProjects.id)
 		)
 		.where(
 			and(
-				eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
-				isNull(secretaryEnpAssignments.deactivatedAt),
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
 				eq(ienNotarialAttestations.role, "principal"),
 				eq(ienNotarialAttestations.userId, clientUserId)
 			)

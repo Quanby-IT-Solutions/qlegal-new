@@ -11,11 +11,7 @@ export const metadata: Metadata = {
 
 export default async function AdminSecretariesPage() {
 	const profile = await loadDashboardProfile()
-	if (
-		profile?.role !== "admin" &&
-		profile?.role !== "super_admin" &&
-		profile?.role !== "sub_org_admin"
-	) {
+	if (profile?.role !== "sub_org_admin") {
 		return <AdminForbidden />
 	}
 
@@ -23,7 +19,7 @@ export default async function AdminSecretariesPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Secretaries"
-				description="Create secretary accounts and manage assigned ENP access."
+				description="Create secretary accounts for your sub-organization. They automatically cover all ENPs in your sub-organization."
 			/>
 			<AdminSecretariesContent />
 		</div>

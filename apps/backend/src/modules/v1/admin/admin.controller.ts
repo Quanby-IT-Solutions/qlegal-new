@@ -42,7 +42,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles(...TENANT_ADMIN_ROLES)
+	@Roles("sub_org_admin")
 	@Implement(v1.admin.listSecretaries)
 	async listSecretaries(@Req() req: Request) {
 		return implement(v1.admin.listSecretaries).handler(async () => {
@@ -53,7 +53,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles(...TENANT_ADMIN_ROLES)
+	@Roles("sub_org_admin")
 	@Implement(v1.admin.createSecretary)
 	async createSecretary(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.admin.createSecretary).handler(async ({ input }) => {
@@ -65,7 +65,7 @@ export class AdminController {
 		})
 	}
 
-	@Roles(...TENANT_ADMIN_ROLES)
+	@Roles("sub_org_admin")
 	@Implement(v1.admin.deactivateSecretary)
 	async deactivateSecretary(@Session() session: UserSession, @Req() req: Request) {
 		return implement(v1.admin.deactivateSecretary).handler(async ({ input }) => {
@@ -73,41 +73,6 @@ export class AdminController {
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 			return runOrpcHandler(() =>
 				this.service.deactivateSecretary(input.userId, actorId, req.qlegalSessionContext)
-			)
-		})
-	}
-
-	@Roles(...TENANT_ADMIN_ROLES)
-	@Implement(v1.admin.listSecretaryAssignableEnps)
-	async listSecretaryAssignableEnps(@Req() req: Request) {
-		return implement(v1.admin.listSecretaryAssignableEnps).handler(async () => {
-			const scenario = getMockScenario(req)
-			if (scenario === "empty") return []
-			applyCommonScenario(scenario, "Secretary assignable ENPs")
-			return this.service.listSecretaryAssignableEnps(req.qlegalSessionContext)
-		})
-	}
-
-	@Roles(...TENANT_ADMIN_ROLES)
-	@Implement(v1.admin.assignSecretaryEnp)
-	async assignSecretaryEnp(@Session() session: UserSession, @Req() req: Request) {
-		return implement(v1.admin.assignSecretaryEnp).handler(async ({ input }) => {
-			const actorId = session.user?.id
-			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return runOrpcHandler(() =>
-				this.service.assignSecretaryEnp(input, actorId, req.qlegalSessionContext)
-			)
-		})
-	}
-
-	@Roles(...TENANT_ADMIN_ROLES)
-	@Implement(v1.admin.unassignSecretaryEnp)
-	async unassignSecretaryEnp(@Session() session: UserSession, @Req() req: Request) {
-		return implement(v1.admin.unassignSecretaryEnp).handler(async ({ input }) => {
-			const actorId = session.user?.id
-			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return runOrpcHandler(() =>
-				this.service.unassignSecretaryEnp(input, actorId, req.qlegalSessionContext)
 			)
 		})
 	}

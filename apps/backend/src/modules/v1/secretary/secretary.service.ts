@@ -21,7 +21,7 @@ import {
 	enpProfiles,
 	quicksignProjects,
 	registryActs,
-	secretaryEnpAssignments,
+	secretarySubOrgMemberships,
 	users,
 } from "@repo/db/schema"
 
@@ -77,16 +77,15 @@ export class SecretaryService {
 				id: users.id,
 				name: users.name,
 				email: users.email,
-				assignmentId: secretaryEnpAssignments.id,
-				assignedAt: secretaryEnpAssignments.createdAt,
+				assignmentId: secretarySubOrgMemberships.id,
+				assignedAt: secretarySubOrgMemberships.createdAt,
 			})
-			.from(secretaryEnpAssignments)
-			.innerJoin(users, eq(users.id, secretaryEnpAssignments.enpUserId))
-			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.from(secretarySubOrgMemberships)
+			.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
 			.where(
 				and(
-					eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
-					isNull(secretaryEnpAssignments.deactivatedAt),
+					eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
 					isNull(users.deletedAt)
 				)
 			)

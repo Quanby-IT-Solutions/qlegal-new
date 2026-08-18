@@ -40,9 +40,9 @@ export function SecretaryConsoleContent() {
 			<Card>
 				<CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
 					<div className="space-y-1">
-						<CardTitle>Assigned ENPs</CardTitle>
+						<CardTitle>Sub-organization ENPs</CardTitle>
 						<p className="text-muted-foreground text-sm">
-							Data shown here is limited to your active assignments.
+							Data shown here is limited to your sub-organization.
 						</p>
 					</div>
 					<Select value={enpUserId} onValueChange={value => setEnpUserId(value ?? "all")}>
@@ -50,7 +50,7 @@ export function SecretaryConsoleContent() {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="all">All assigned ENPs</SelectItem>
+							<SelectItem value="all">All sub-organization ENPs</SelectItem>
 							{assignedEnps.map(enp => (
 								<SelectItem key={enp.id} value={enp.id}>
 									{enp.name}
@@ -74,7 +74,7 @@ export function SecretaryConsoleContent() {
 							))}
 						</div>
 					) : (
-						<p className="text-muted-foreground text-sm">No active ENP assignments yet.</p>
+						<p className="text-muted-foreground text-sm">No ENPs in your sub-organization yet.</p>
 					)}
 				</CardContent>
 			</Card>

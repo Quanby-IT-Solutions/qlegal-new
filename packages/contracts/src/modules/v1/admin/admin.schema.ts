@@ -56,26 +56,16 @@ export const AdminUserSchema = z.object({
 	subOrgName: z.string().nullable().optional(),
 })
 
-export const AdminSecretaryAssignmentSchema = z.object({
-	id: z.string(),
-	secretaryUserId: z.string(),
-	enpUserId: z.string(),
-	enpName: z.string(),
-	enpEmail: z.string().email(),
-	active: z.boolean(),
-	createdAt: z.string(),
-	deactivatedAt: z.string().nullable(),
-})
-
 export const AdminSecretarySchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
 	name: z.string(),
 	role: z.literal("secretary"),
 	isActive: z.boolean(),
-	activeAssignmentCount: z.number().int().nonnegative(),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	coveredEnpCount: z.number().int().nonnegative(),
 	createdAt: z.string(),
-	assignments: z.array(AdminSecretaryAssignmentSchema),
 })
 
 export const AdminCreateSecretaryInputSchema = z.object({
@@ -85,21 +75,6 @@ export const AdminCreateSecretaryInputSchema = z.object({
 
 export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
 	temporaryPassword: z.string().min(16),
-})
-
-export const AdminAssignableEnpSchema = z.object({
-	id: z.string(),
-	email: z.string().email(),
-	name: z.string(),
-	certificateStatus: CertificateStatusEnum,
-	scCommissionStatus: ScCommissionStatusEnum.nullable(),
-	subOrgName: z.string().nullable().optional(),
-	assignedSecretaryIds: z.array(z.string()),
-})
-
-export const AdminSecretaryAssignmentInputSchema = z.object({
-	secretaryUserId: z.string().min(1),
-	enpUserId: z.string().min(1),
 })
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
@@ -874,11 +849,8 @@ export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFi
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
-export type AdminSecretaryAssignment = z.infer<typeof AdminSecretaryAssignmentSchema>
 export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
-export type AdminAssignableEnp = z.infer<typeof AdminAssignableEnpSchema>
-export type AdminSecretaryAssignmentInput = z.infer<typeof AdminSecretaryAssignmentInputSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
