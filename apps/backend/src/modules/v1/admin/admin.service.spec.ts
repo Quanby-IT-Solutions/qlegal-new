@@ -6,6 +6,7 @@ import {
 	doconchainSubOrgCredentials,
 	enpProfiles,
 	secretaryEnpAssignments,
+	secretarySubOrgMemberships,
 	users,
 } from "@repo/db/schema"
 
@@ -192,20 +193,27 @@ function mockSelectWhereOrderRows(rows: unknown[]) {
 }
 
 type SecretaryService = AdminService & {
-	listSecretaries: () => Promise<Array<Record<string, unknown>>>
+	listSecretaries: (ctx?: typeof tenantCtx | null) => Promise<Array<Record<string, unknown>>>
 	createSecretary: (
 		input: { name: string; email: string },
-		actorUserId: string
+		actorUserId: string,
+		ctx?: typeof tenantCtx | null
 	) => Promise<Record<string, unknown>>
 	assignSecretaryEnp: (
 		input: { secretaryUserId: string; enpUserId: string },
-		actorUserId: string
+		actorUserId: string,
+		ctx?: typeof tenantCtx | null
 	) => Promise<Record<string, unknown>>
 	unassignSecretaryEnp: (
 		input: { secretaryUserId: string; enpUserId: string },
-		actorUserId: string
+		actorUserId: string,
+		ctx?: typeof tenantCtx | null
 	) => Promise<{ ok: true }>
-	deactivateSecretary: (secretaryUserId: string, actorUserId: string) => Promise<{ ok: true }>
+	deactivateSecretary: (
+		secretaryUserId: string,
+		actorUserId: string,
+		ctx?: typeof tenantCtx | null
+	) => Promise<{ ok: true }>
 }
 
 function secretaryService(service: AdminService): SecretaryService {
@@ -782,6 +790,54 @@ describe("AdminService secretary management", () => {
 		expect(listed[0]).not.toHaveProperty("temporaryPassword")
 	})
 
+	it("links secretary creation to the tenant sub-organization", async () => {
+		const service = secretaryService(createService())
+		mockSelectWhereLimitRows([])
+		const insertedTables: unknown[] = []
+		const insertedValues: unknown[] = []
+		const tx = {
+			insert: jest.fn((table: unknown) => {
+				insertedTables.push(table)
+				return {
+					values: jest.fn((values: unknown) => {
+						insertedValues.push(values)
+						return {
+							returning: jest.fn().mockResolvedValue(
+								table === users
+									? [
+											userRow({
+												id: "secretary-tenant-1",
+												name: "Tenant Secretary",
+												email: "secretary@firm.ph",
+												platformRole: "secretary",
+											}),
+										]
+									: []
+							),
+						}
+					}),
+				}
+			}),
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		const created = await service.createSecretary(
+			{ name: "Tenant Secretary", email: "secretary@firm.ph" },
+			"sub-admin-1",
+			tenantCtx
+		)
+
+		expect(created).toMatchObject({ id: "secretary-tenant-1", role: "secretary" })
+		expect(insertedTables).toContain(secretarySubOrgMemberships)
+		expect(insertedValues).toContainEqual([
+			expect.objectContaining({
+				secretaryUserId: "secretary-tenant-1",
+				subOrgId: "firm-org-1",
+				createdByUserId: "sub-admin-1",
+			}),
+		])
+	})
+
 	it("lists secretaries with active ENP assignment details", async () => {
 		const service = secretaryService(createService())
 		dbMock.select
@@ -943,6 +999,38 @@ describe("AdminService secretary management", () => {
 				"admin-user-1"
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
+	})
+
+	it("forbids tenant admins from assigning secretaries outside their sub-org", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([
+							userRow({
+								id: "secretary-1",
+								platformRole: "secretary",
+							}),
+						]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([]),
+					}),
+				}),
+			})
+
+		await expect(
+			service.assignSecretaryEnp(
+				{ secretaryUserId: "secretary-1", enpUserId: "enp-1" },
+				"sub-admin-1",
+				tenantCtx
+			)
+		).rejects.toBeInstanceOf(ForbiddenException)
 	})
 
 	it("returns the existing active assignment without auditing an idempotent assign", async () => {

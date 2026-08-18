@@ -11,6 +11,12 @@ describe("AdminController tenant role contract", () => {
 			"listPayments",
 			"listSubOrgs",
 			"listDoconchainSubOrgs",
+			"listSecretaries",
+			"createSecretary",
+			"deactivateSecretary",
+			"listSecretaryAssignableEnps",
+			"assignSecretaryEnp",
+			"unassignSecretaryEnp",
 			"getDoconchainSubOrgCredentials",
 			"ensureDoconchainSubOrgInvite",
 			"resendSubOrgAdminInvite",
@@ -40,7 +46,7 @@ describe("AdminController tenant role contract", () => {
 		expect(source).toContain("revealDoconchainSubOrgSecret")
 	})
 
-	it("keeps secretary management on admin and super_admin only", () => {
+	it("opens secretary management to tenant admins", () => {
 		for (const method of [
 			"listSecretaries",
 			"createSecretary",
@@ -50,9 +56,6 @@ describe("AdminController tenant role contract", () => {
 			"unassignSecretaryEnp",
 		]) {
 			expect(source).toMatch(
-				new RegExp(`@Roles\\("admin", "super_admin"\\)[\\s\\S]{0,220}async ${method}\\(`)
-			)
-			expect(source).not.toMatch(
 				new RegExp(`@Roles\\(\\.\\.\\.TENANT_ADMIN_ROLES\\)[\\s\\S]{0,220}async ${method}\\(`)
 			)
 		}

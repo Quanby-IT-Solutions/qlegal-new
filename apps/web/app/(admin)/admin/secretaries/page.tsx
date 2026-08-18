@@ -11,7 +11,11 @@ export const metadata: Metadata = {
 
 export default async function AdminSecretariesPage() {
 	const profile = await loadDashboardProfile()
-	if (profile?.role !== "admin" && profile?.role !== "super_admin") {
+	if (
+		profile?.role !== "admin" &&
+		profile?.role !== "super_admin" &&
+		profile?.role !== "sub_org_admin"
+	) {
 		return <AdminForbidden />
 	}
 

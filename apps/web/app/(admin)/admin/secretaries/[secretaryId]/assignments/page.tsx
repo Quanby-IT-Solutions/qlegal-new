@@ -15,7 +15,11 @@ export default async function AdminSecretaryAssignmentsPage({
 	params: Promise<{ secretaryId: string }>
 }) {
 	const profile = await loadDashboardProfile()
-	if (profile?.role !== "admin" && profile?.role !== "super_admin") {
+	if (
+		profile?.role !== "admin" &&
+		profile?.role !== "super_admin" &&
+		profile?.role !== "sub_org_admin"
+	) {
 		return <AdminForbidden />
 	}
 

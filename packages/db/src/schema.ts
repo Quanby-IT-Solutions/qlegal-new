@@ -515,6 +515,38 @@ export const subOrgAdminInvites = createTable(
 	]
 )
 
+export const secretarySubOrgMemberships = createTable(
+	"secretary_sub_org_memberships",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		secretaryUserId: t
+			.text("secretary_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("secretary_sub_org_memberships_secretary_sub_org_unique").on(
+			t.secretaryUserId,
+			t.subOrgId
+		),
+		index("secretary_sub_org_memberships_secretary_idx").on(t.secretaryUserId),
+		index("secretary_sub_org_memberships_sub_org_idx").on(t.subOrgId),
+	]
+)
+
 export const fileObjects = createTable(
 	"file_objects",
 	t => ({
@@ -3351,6 +3383,7 @@ export const relations = defineRelations(
 		users,
 		sessions,
 		secretaryEnpAssignments,
+		secretarySubOrgMemberships,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -3472,6 +3505,14 @@ export const relations = defineRelations(
 				from: r.users.id,
 				to: r.secretaryEnpAssignments.deactivatedByUserId,
 			}),
+			secretarySubOrgMemberships: r.many.secretarySubOrgMemberships({
+				from: r.users.id,
+				to: r.secretarySubOrgMemberships.secretaryUserId,
+			}),
+			createdSecretarySubOrgMemberships: r.many.secretarySubOrgMemberships({
+				from: r.users.id,
+				to: r.secretarySubOrgMemberships.createdByUserId,
+			}),
 			wallet: r.one.clientWallets({
 				from: r.users.id,
 				to: r.clientWallets.userId,
@@ -3555,6 +3596,20 @@ export const relations = defineRelations(
 			}),
 			deactivatedBy: r.one.users({
 				from: r.secretaryEnpAssignments.deactivatedByUserId,
+				to: r.users.id,
+			}),
+		},
+		secretarySubOrgMemberships: {
+			secretary: r.one.users({
+				from: r.secretarySubOrgMemberships.secretaryUserId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.secretarySubOrgMemberships.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			createdBy: r.one.users({
+				from: r.secretarySubOrgMemberships.createdByUserId,
 				to: r.users.id,
 			}),
 		},
@@ -4314,6 +4369,7 @@ export const schema = Object.assign(
 		users,
 		sessions,
 		secretaryEnpAssignments,
+		secretarySubOrgMemberships,
 		accounts,
 		verifications,
 		emailVerificationOtps,
