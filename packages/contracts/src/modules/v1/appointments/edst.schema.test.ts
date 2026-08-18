@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import { BookingQuoteLineItemSchema } from "./appointments.schema.js"
-import { EDST_AMOUNT_PHP, EDST_COUNT_MAX, normalizeEdstCount } from "./edst.schema.js"
+import {
+	adjustQuotedFeePhpForEdstCount,
+	EDST_AMOUNT_PHP,
+	EDST_COUNT_MAX,
+	edstInclusiveFeePhp,
+	normalizeEdstCount,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
+} from "./edst.schema.js"
 
 describe("normalizeEdstCount", () => {
 	it("clamps invalid values to 0", () => {
@@ -12,6 +20,31 @@ describe("normalizeEdstCount", () => {
 
 	it("caps at the max stamp count", () => {
 		expect(normalizeEdstCount(EDST_COUNT_MAX + 4)).toBe(EDST_COUNT_MAX)
+	})
+})
+
+describe("quoted notarial fee includes DST", () => {
+	it("seeds the service fee with ₱30 per stamp", () => {
+		expect(seedQuotedFeePhp(1500, 1)).toBe(1530)
+		expect(seedQuotedFeePhp(1500, 3)).toBe(1590)
+		expect(seedQuotedFeePhp(0, 3)).toBe(90)
+	})
+
+	it("adds ₱30 to the fee when more stamps are selected", () => {
+		expect(adjustQuotedFeePhpForEdstCount(1530, 1, 3)).toBe(1590)
+		expect(adjustQuotedFeePhpForEdstCount(90, 3, 1)).toBe(30)
+	})
+
+	it("keeps extra notarial fee the ENP typed on top of DST", () => {
+		expect(adjustQuotedFeePhpForEdstCount(2000, 3, 3)).toBe(2000)
+		expect(adjustQuotedFeePhpForEdstCount(2000, 3, 1)).toBe(1940)
+	})
+
+	it("never lets the fee drop below the DST for the selected stamps", () => {
+		expect(adjustQuotedFeePhpForEdstCount(0, 1, 3)).toBe(90)
+		expect(quotedFeePhpWithEdstFloor(50, 3)).toBe(90)
+		expect(quotedFeePhpWithEdstFloor(1500, 3)).toBe(1500)
+		expect(edstInclusiveFeePhp(3)).toBe(90)
 	})
 })
 

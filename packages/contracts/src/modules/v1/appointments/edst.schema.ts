@@ -24,3 +24,41 @@ export function normalizeEdstCount(value: unknown): number {
 export function edstInclusiveFeePhp(count: number): number {
 	return normalizeEdstCount(count) * EDST_AMOUNT_PHP
 }
+
+/** Whole-peso fee from the quote input; invalid values become 0. */
+export function parseQuotedFeePhp(value: unknown): number {
+	if (typeof value === "number") {
+		return Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0
+	}
+	if (typeof value === "string") {
+		const n = Number.parseInt(value, 10)
+		return Number.isFinite(n) ? Math.max(0, n) : 0
+	}
+	return 0
+}
+
+/** Service fee plus DST for the current stamp count. */
+export function seedQuotedFeePhp(serviceFeePhp: number, count: number): number {
+	return parseQuotedFeePhp(serviceFeePhp) + edstInclusiveFeePhp(count)
+}
+
+/**
+ * When stamp count changes, add or remove ₱30 per stamp.
+ * Never drop the quoted fee below the DST for the new count.
+ */
+export function adjustQuotedFeePhpForEdstCount(
+	currentFeePhp: number,
+	previousCount: number,
+	nextCount: number
+): number {
+	const current = parseQuotedFeePhp(currentFeePhp)
+	const previous = normalizeEdstCount(previousCount)
+	const next = normalizeEdstCount(nextCount)
+	const adjusted = current + (next - previous) * EDST_AMOUNT_PHP
+	return Math.max(edstInclusiveFeePhp(next), adjusted)
+}
+
+/** Quoted notarial fee must at least cover the attached DST. */
+export function quotedFeePhpWithEdstFloor(enteredFeePhp: number, count: number): number {
+	return Math.max(parseQuotedFeePhp(enteredFeePhp), edstInclusiveFeePhp(count))
+}
