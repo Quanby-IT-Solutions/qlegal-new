@@ -16,36 +16,36 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 const solutions = [
 	{
 		icon: Video01Icon,
-		title: "Remote notarization",
+		title: "Remote Notarization",
 		description:
 			"Complete a REN session online — no travel and no office queue, anywhere in the Philippines.",
 	},
 	{
 		icon: UserGroupIcon,
-		title: "In-person notarization",
+		title: "In-Person Notarization",
 		description: "Run an IEN session when the document or parties require a face-to-face act.",
 	},
 	{
 		icon: UserCheck01Icon,
-		title: "Identity verification",
+		title: "Identity Verification",
 		description:
 			"Liveness checks, 13+ government IDs, and PSA validation — aligned with BSP Circulars 1213–1215.",
 	},
 	{
 		icon: SignatureIcon,
-		title: "Digital seal & audit trail",
+		title: "Digital Seal & Audit Trail",
 		description:
 			"Each file carries an accredited notarial seal and a tamper-evident trail of the session.",
 	},
 	{
 		icon: Notebook01Icon,
-		title: "Notarial register",
+		title: "Notarial Register",
 		description:
 			"Acts, audit details, and registry entries update as you work — no separate logbook to reconcile.",
 	},
 	{
 		icon: File02Icon,
-		title: "Document review",
+		title: "Document Review",
 		description:
 			"Clients upload first so the notary can approve the file before anything is scheduled.",
 	},
@@ -64,14 +64,13 @@ export function Features() {
 					className="mx-auto mb-12 max-w-3xl text-center"
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						A single platform
+						Solutions
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						Solutions for every notarization
+						For every notarization
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						One workflow from intake to sealed document — for clients, notaries, and compliance
-						review.
+						One workflow from intake to sealed document. 
 					</p>
 				</MotionEffect>
 

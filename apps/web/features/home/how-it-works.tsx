@@ -19,25 +19,25 @@ const steps = [
 		icon: File02Icon,
 		title: "Upload Your Document",
 		description:
-			"Upload your signed or unsigned document. Select if In Person Electronic Notary Public (IEN) or Remote Electronic Notary Public (REN). Select the type of document for notarization. Click submit and an available Electronic Notary Public will review the document and provide you a quote.",
+			"Upload the document you need notarized. Select IEN (in person) or REN (remote), choose the document type, upload and submit. An available Electronic Notary Public will review your request and send a quote.",
 	},
 	{
 		icon: Calendar03Icon,
 		title: "Review and Pay",
 		description:
-			"Review the quotation provided by the Electronic Notary Public. If you have any questions, send a message to the Electronic Notary Public. Once you are satisfied with the quoted fees, accept the quotation and proceed to payment. Fund your transaction by cash or online payment options.",
+			"Review the quotation from the Electronic Notary Public. If you have questions, message the ENP directly. When you are satisfied with the fees, accept the quotation and proceed to payment. Pay online or with cash.",
 	},
 	{
 		icon: SignatureIcon,
 		title: "Verify and Sign",
 		description:
-			"Once your payment is confirmed, complete the identity verification process including eKTC and a liveness check. After verification, you'll recieve a link to sign the designated fields during your In Person Electronic Notary Public (IEN) or Remote Electronic Notary Public (REN) session. Before signing, ensure you have read, understood and agree to the contents of the document.",
+			"Complete identity verification (eKYC / liveness). You’ll then receive a link to sign the required fields in your IEN (in person) or REN (remote) session. Before signing, make sure you have read, understood, and agree to the document.",
 	},
 	{
 		icon: CheckmarkBadge01Icon,
 		title: "Recieve Your Notarized Document",
 		description:
-			"After your document has been signed and your identity verified, the Electronic Notary Public will complete the notarization. The notarized document will be securely sync to the SCP registry. once notarization is complete, you can download your notarized document anytime from your account.",
+			"After you sign and complete identity verification, the Electronic Notary Public finalizes the notarization. The notarized document is securely synced to the Supreme Court registry. Once complete, you can download it  from your account.",
 	},
 ]
 

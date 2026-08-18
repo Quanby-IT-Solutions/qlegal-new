@@ -227,8 +227,7 @@ export function ChatbotWidget() {
 							{messages.length === 0 ? (
 								<div className="bg-primary/5 border-primary/10 relative mt-2 ml-1 rounded-2xl border px-4 py-3 text-base leading-relaxed">
 									{/* <span className="bg-primary/5 border-primary/10 absolute -top-1.5 left-6 size-3 rotate-45 border-t border-l" /> */}
-									Hi there! 👋 Ask me anything about NotarioPH&apos;s notarization workflow,
-									features, document verification, compliance, or how to get in touch.
+									Greetings! Ask me anything about NotarioPH, ENP setup, notarization workflow, documents, compliance, or support.
 								</div>
 							) : null}
 

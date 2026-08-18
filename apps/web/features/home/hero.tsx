@@ -104,8 +104,9 @@ export function Hero({
 					</h1>
 
 					<p className="text-muted-foreground mx-auto mt-6 max-w-2xl text-base leading-relaxed sm:text-lg lg:mx-0">
-						NotarioPH by QLegal brings the authority of notarial services online—safe, legally
-						valid, and accessible anywhere in the Philippines.
+						NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone
+						who needs a document notarized, online or in person. Supreme Court–accredited, secure,
+						and available anywhere in the Philippines.
 					</p>
 
 					<PoweredByQuanby className="mt-8 justify-center lg:justify-start" />

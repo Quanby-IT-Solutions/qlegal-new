@@ -120,8 +120,10 @@ function googleMapsEmbedHref(coordinates: { latitude: number; longitude: number 
 }
 
 const contactLinks = [
-	{ label: "inquiries@quanbyit.com", href: "mailto:inquiries@quanbyit.com" },
+	{ label: "inquiries@notario.ph", href: "mailto:inquiries@notario.ph" },
 	{ label: "https://quanbyit.com", href: "https://quanbyit.com" },
+  { label: "cmaxwell@notario.ph", href: "mailto:cmaxwell@notario.ph" },
+  { label: "mgorriceta@notario.ph", href: "mailto:mgorriceta@notario.ph" },
 ]
 
 const socialLinks = [
