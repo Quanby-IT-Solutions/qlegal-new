@@ -95,6 +95,7 @@ function hasGroupBreak(previous: Message | undefined, current: Message): boolean
 export function MessagesChatArea() {
 	const {
 		selectedConversation,
+		selectedId,
 		thread,
 		loadingMessages,
 		loadingOlderMessages,
@@ -112,6 +113,9 @@ export function MessagesChatArea() {
 		typingParticipantName,
 		setTyping,
 		loadOlderMessages,
+		pendingSharedFiles,
+		composeSourceLabel,
+		clearPendingSharedFile,
 	} = useMessagesContext()
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -191,7 +195,7 @@ export function MessagesChatArea() {
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
-	if (!selectedConversation || !userId) {
+	if (!selectedId || !userId) {
 		return (
 			<Chat.EmptyState
 				title={!userId ? "Sign in to view messages" : "Select a conversation"}
@@ -209,12 +213,17 @@ export function MessagesChatArea() {
 	}
 
 	const peerName = systemSenderDisplayName(
-		peerProfile?.name ?? getPeerName(selectedConversation, userId)
+		peerProfile?.name ??
+			(selectedConversation ? getPeerName(selectedConversation, userId) : "Client")
 	)
-	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
-	const peerSupportTag = peerProfile?.supportTag ?? getPeerSupportTag(selectedConversation, userId)
+	const peerVerified = peerProfile?.isVerified ?? (selectedConversation ? getPeerVerified(selectedConversation, userId) : false)
+	const peerSupportTag =
+		peerProfile?.supportTag ??
+		(selectedConversation ? getPeerSupportTag(selectedConversation, userId) : null)
 	const peerImage = peerProfile?.image ?? null
-	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
+	const isQuanbyLegalChat = selectedConversation
+		? isQuanbyLegalConversation(selectedConversation, userId)
+		: false
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -359,6 +368,34 @@ export function MessagesChatArea() {
 						handleSubmit()
 					}}
 				>
+					{pendingSharedFiles.length > 0 ? (
+						<div className="mb-2 space-y-2">
+							{composeSourceLabel ? (
+								<p className="text-muted-foreground px-1 text-[11px]">
+									Sharing from {composeSourceLabel}
+								</p>
+							) : null}
+							{pendingSharedFiles.map(file => (
+								<div
+									key={file.fileObjectId}
+									className="flex items-center gap-2 rounded-xl border px-3 py-2"
+								>
+									<p className="min-w-0 flex-1 truncate text-xs font-medium">{file.displayName}</p>
+									<p className="text-muted-foreground shrink-0 text-[10px]">Document</p>
+									<Button
+										type="button"
+										size="icon"
+										variant="ghost"
+										className="size-7 shrink-0"
+										onClick={() => clearPendingSharedFile(file.fileObjectId)}
+										aria-label={`Remove ${file.displayName}`}
+									>
+										<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
+									</Button>
+								</div>
+							))}
+						</div>
+					) : null}
 					{pendingFile ? (
 						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
 							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
@@ -420,7 +457,7 @@ export function MessagesChatArea() {
 							size="icon"
 							className="size-9 shrink-0 rounded-full"
 							disabled={
-								(!draft.trim() && !pendingFile) ||
+								(!draft.trim() && !pendingFile && pendingSharedFiles.length === 0) ||
 								isSending ||
 								draftHasBlock ||
 								draft.length > DM_MESSAGE_MAX_LENGTH

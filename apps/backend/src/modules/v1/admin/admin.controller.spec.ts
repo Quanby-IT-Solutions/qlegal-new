@@ -49,5 +49,4 @@ describe("AdminController tenant role contract", () => {
 			)
 		}
 	})
-
 })

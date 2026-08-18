@@ -15,8 +15,8 @@ import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
 import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
-import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { deriveOnboardingStep } from "./derive-onboarding-step"
@@ -83,7 +83,10 @@ export class OnboardingService {
 		private readonly files: FilesService
 	) {}
 
-	private scheduleKycArtifactSync(txn: { id: string; userId: string }, hvTransactionId: string): void {
+	private scheduleKycArtifactSync(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
 		void syncKycArtifactsFromHyperverge(
 			{ kycLogs: this.hypervergeKycLogs, files: this.files },
 			{ txnId: txn.id, userId: txn.userId, hvTransactionId }

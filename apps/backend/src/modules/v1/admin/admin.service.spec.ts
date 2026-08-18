@@ -10,8 +10,8 @@ import {
 
 import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
-import { env } from "@/config/env.config"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+import { env } from "@/config/env.config"
 import { AdminService } from "@/modules/v1/admin/admin.service"
 
 jest.mock("@/config/env.config", () => ({
@@ -823,7 +823,7 @@ describe("AdminService secretary management", () => {
 						),
 					}
 				}),
-			}))
+			})),
 		}
 		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
 
@@ -1181,5 +1181,4 @@ describe("AdminService secretary management", () => {
 			})
 		)
 	})
-
 })

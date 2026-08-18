@@ -1,8 +1,8 @@
 import {
 	CLIENT_ACCOUNT_ORG_INVITE_MESSAGE,
-	UNKNOWN_ACCOUNT_ORG_INVITE_MESSAGE,
 	decideOrgInviteEligibility,
 	messageForOrgInviteEligibility,
+	UNKNOWN_ACCOUNT_ORG_INVITE_MESSAGE,
 } from "./org-invite-eligibility"
 
 describe("decideOrgInviteEligibility", () => {
@@ -24,7 +24,9 @@ describe("decideOrgInviteEligibility", () => {
 
 	it("maps rejections to the matching messages", () => {
 		expect(messageForOrgInviteEligibility("allow")).toBeNull()
-		expect(messageForOrgInviteEligibility("reject-unknown")).toBe(UNKNOWN_ACCOUNT_ORG_INVITE_MESSAGE)
+		expect(messageForOrgInviteEligibility("reject-unknown")).toBe(
+			UNKNOWN_ACCOUNT_ORG_INVITE_MESSAGE
+		)
 		expect(messageForOrgInviteEligibility("reject-client")).toBe(CLIENT_ACCOUNT_ORG_INVITE_MESSAGE)
 	})
 })

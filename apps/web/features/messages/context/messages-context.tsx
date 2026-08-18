@@ -25,7 +25,15 @@ import {
 	type Conversation,
 	type Message,
 } from "@/features/messages/api/messages.hooks"
-import { uploadDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
+import {
+	clearSecretaryComposeDraft,
+	readSecretaryComposeDraft,
+	type SecretaryComposeAttachment,
+} from "@/features/messages/lib/secretary-compose-draft"
+import {
+	dmFileUrlFromObjectId,
+	uploadDmAttachmentFile,
+} from "@/features/messages/lib/upload-dm-attachment"
 
 type MessagesContextValue = {
 	loadingConversations: boolean
@@ -46,9 +54,12 @@ type MessagesContextValue = {
 	isOpeningConversation: boolean
 	isPeerTyping: boolean
 	typingParticipantName: string | null
+	pendingSharedFiles: SecretaryComposeAttachment[]
+	composeSourceLabel: string | null
 	setSelectedId: React.Dispatch<React.SetStateAction<string>>
 	setDraft: React.Dispatch<React.SetStateAction<string>>
 	clearSelectedConversation: () => void
+	clearPendingSharedFile: (fileObjectId: string) => void
 	setTyping: (isTyping: boolean) => void
 	loadOlderMessages: () => void
 	sendMessage: (opts?: { file?: File | null }) => void
@@ -77,6 +88,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	)
 	const [selectedId, setSelectedId] = React.useState("")
 	const [draft, setDraft] = React.useState("")
+	const [pendingSharedFiles, setPendingSharedFiles] = React.useState<SecretaryComposeAttachment[]>(
+		[]
+	)
+	const [composeSourceLabel, setComposeSourceLabel] = React.useState<string | null>(null)
 	const filterTermsQuery = useFilterTerms()
 	const draftFilter = React.useMemo(() => {
 		const terms = filterTermsQuery.data ?? []
@@ -108,16 +123,28 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 	const typingTimeoutsRef = React.useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
 	React.useEffect(() => {
-		const deepLinkedConversation = conversationParam
-			? conversations.find(conversation => conversation.id === conversationParam)
-			: undefined
-
-		if (deepLinkedConversation) {
-			if (selectedId !== deepLinkedConversation.id) {
-				setSelectedId(deepLinkedConversation.id)
-			}
+		if (!conversationParam) return
+		if (selectedId !== conversationParam) {
+			setSelectedId(conversationParam)
 		}
-	}, [conversationParam, conversations, selectedId])
+	}, [conversationParam, selectedId])
+
+	React.useEffect(() => {
+		if (!selectedId) {
+			setPendingSharedFiles([])
+			setComposeSourceLabel(null)
+			return
+		}
+		const composeDraft = readSecretaryComposeDraft()
+		if (composeDraft && composeDraft.conversationId === selectedId) {
+			setPendingSharedFiles(composeDraft.attachments)
+			setComposeSourceLabel(composeDraft.sourceLabel || null)
+			clearSecretaryComposeDraft(selectedId)
+			return
+		}
+		setPendingSharedFiles([])
+		setComposeSourceLabel(null)
+	}, [selectedId])
 
 	React.useEffect(() => {
 		ensureQlegalSocketConnected()
@@ -200,28 +227,49 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 		(opts?: { file?: File | null }) => {
 			const text = draft.trim()
 			const file = opts?.file ?? null
-			if ((!text && !file) || !selectedId) return
+			const sharedFiles = pendingSharedFiles
+			if ((!text && !file && sharedFiles.length === 0) || !selectedId) return
 			if (text.length > DM_MESSAGE_MAX_LENGTH) return
 			if (text && draftFilter.blocked.length > 0) return
 
 			const run = async () => {
 				try {
-					let fileUrl: string | undefined
+					const attachments: { fileUrl: string; name: string }[] = []
 					if (file) {
 						setIsUploadingAttachment(true)
 						const uploaded = await uploadDmAttachmentFile({
 							file,
 							conversationId: selectedId,
 						})
-						fileUrl = uploaded.fileUrl
+						attachments.push({ fileUrl: uploaded.fileUrl, name: file.name })
 					}
-					await send.mutateAsync({
-						conversationId: selectedId,
-						content: text || (file ? file.name : ""),
-						type: fileUrl ? "file" : "text",
-						fileUrl,
-					})
+					for (const shared of sharedFiles) {
+						attachments.push({
+							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
+							name: shared.displayName,
+						})
+					}
+
+					if (attachments.length === 0) {
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: text,
+							type: "text",
+						})
+					} else {
+						for (const [index, attachment] of attachments.entries()) {
+							await send.mutateAsync({
+								conversationId: selectedId,
+								content: index === 0 ? text || attachment.name : attachment.name,
+								type: "file",
+								fileUrl: attachment.fileUrl,
+							})
+						}
+					}
 					setDraft("")
+					setPendingSharedFiles([])
+					setComposeSourceLabel(null)
+					clearSecretaryComposeDraft(selectedId)
 				} catch (error) {
 					if (isMessageBlockedError(error)) {
 						toast.error("This message can't be sent.")
@@ -239,7 +287,7 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			void run()
 		},
-		[draft, draftFilter.blocked.length, selectedId, send]
+		[draft, draftFilter.blocked.length, pendingSharedFiles, selectedId, send]
 	)
 
 	const loadOlderMessages = React.useCallback(() => {
@@ -249,6 +297,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 	const clearSelectedConversation = React.useCallback(() => {
 		setSelectedId("")
+		setPendingSharedFiles([])
+		setComposeSourceLabel(null)
+	}, [])
+
+	const clearPendingSharedFile = React.useCallback((fileObjectId: string) => {
+		setPendingSharedFiles(prev => prev.filter(file => file.fileObjectId !== fileObjectId))
 	}, [])
 
 	const startConversationWithPeer = React.useCallback(
@@ -306,9 +360,12 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			isOpeningConversation: openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
+			pendingSharedFiles,
+			composeSourceLabel,
 			setSelectedId,
 			setDraft,
 			clearSelectedConversation,
+			clearPendingSharedFile,
 			setTyping,
 			loadOlderMessages,
 			sendMessage,
@@ -331,7 +388,10 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 			openConversation.isPending,
 			isPeerTyping,
 			typingParticipantName,
+			pendingSharedFiles,
+			composeSourceLabel,
 			clearSelectedConversation,
+			clearPendingSharedFile,
 			setTyping,
 			loadOlderMessages,
 			sendMessage,

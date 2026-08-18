@@ -55,7 +55,13 @@ import {
 
 export type { DoconchainProjectDetailsSnapshot } from "./doconchain-project-details.js"
 export {
+	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
+	DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE,
+	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
+	isDoconchainProjectDeclined,
+	isDoconchainSignerDeclined,
+	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
 } from "./doconchain-project-details.js"
 
@@ -1686,53 +1692,10 @@ export class DoconchainAdapterService {
 	}
 
 	/**
-	 * Capture DocOnChain short-link 302 `Location` so the browser opens `token` + `api=true` workspace.
-	 * Do not follow through to the app (consumes one-time token). Plot links only — not signing links.
-	 */
-	private async resolveDoconchainShortLinkForPlot(link: string): Promise<string> {
-		const trimmed = link.trim()
-		if (!/^https?:\/\//i.test(trimmed)) return trimmed
-
-		try {
-			const parsed = new URL(trimmed)
-			if (
-				parsed.searchParams.has("token") ||
-				parsed.searchParams.has("api_token") ||
-				parsed.searchParams.has("apiToken")
-			) {
-				return trimmed
-			}
-		} catch {
-			return trimmed
-		}
-
-		if (!/doconchain\.com/i.test(trimmed)) return trimmed
-
-		try {
-			const res = await fetch(trimmed, {
-				method: "GET",
-				redirect: "manual",
-				headers: {
-					"User-Agent":
-						"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-					"Accept": "text/html,application/xhtml+xml",
-				},
-			})
-			const location = res.headers.get("location") ?? res.headers.get("Location")
-			if (location && /^https?:\/\//i.test(location.trim())) {
-				return location.trim()
-			}
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			this.log.debug(`DC plot short-link resolve skipped: ${msg.slice(0, 120)}`)
-		}
-
-		return trimmed
-	}
-
-	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token; resolves short links to the API plot workspace URL.
+	 * Uses the ENP (project owner) bearer token. Return the raw short link — never GET it here.
+	 * DC short links are one-time: a server-side resolve consumes the token and the browser
+	 * then lands on login with "SESSION ENDED".
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL
@@ -1770,9 +1733,8 @@ export class DoconchainAdapterService {
 			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
 
-		const resolved = await this.resolveDoconchainShortLinkForPlot(link)
 		this.logDcVerbose(`DC plot link minted project=${projectUuid.slice(0, 8)}…`)
-		return resolved
+		return link
 	}
 
 	private extractVaultDocumentUrl(item: Record<string, unknown>): string | undefined {

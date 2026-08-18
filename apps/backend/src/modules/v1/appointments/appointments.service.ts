@@ -109,7 +109,7 @@ import { env } from "@/config/env.config"
 import {
 	assertSameFirmOrIndependent,
 	FIRM_PAIRING_MESSAGE,
-	firmSubOrgIdForClientUser,
+	firmSubOrgIdForDirectoryViewer,
 	firmSubOrgIdForEnpUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -607,7 +607,7 @@ export class AppointmentsService {
 		input: DirectorySearchInput,
 		ctx?: QlegalSessionContext | null
 	): Promise<NotaryDirectoryEntry[]> {
-		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForClientUser(ctx.userId) : null
+		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForDirectoryViewer(ctx.userId) : null
 		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
 
 		const rows = await db

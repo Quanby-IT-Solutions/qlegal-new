@@ -1,7 +1,12 @@
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 
 import { type DoconchainAdapterService } from "./doconchain-adapter.service"
-import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
+import {
+	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
+	isDoconchainEnvelopeDeclined,
+	isDoconchainProjectDeclined,
+	isDoconchainProjectStillDraft,
+} from "./doconchain-project-details"
 
 /**
  * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
@@ -98,6 +103,7 @@ export async function assertDoconchainProjectReadyForSigning(
 			const details = await dc.getProjectDetails({
 				token,
 				projectUuid: args.projectUuid,
+				bypassCache: true,
 			})
 			if (!details) {
 				if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
@@ -105,10 +111,17 @@ export async function assertDoconchainProjectReadyForSigning(
 			}
 			sawDetails = true
 			lastStatus = details.projectStatus ?? null
+			if (isDoconchainEnvelopeDeclined(details)) {
+				throw new Error(DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE)
+			}
 			if (!isDoconchainProjectStillDraft(lastStatus)) {
 				return
 			}
-		} catch {
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			if (msg.includes("declined this document")) {
+				throw e instanceof Error ? e : new Error(msg)
+			}
 			if (attempt < maxAttempts - 1) await sleep(700 * (attempt + 1))
 			continue
 		}
@@ -119,6 +132,10 @@ export async function assertDoconchainProjectReadyForSigning(
 
 	if (!sawDetails) {
 		return
+	}
+
+	if (isDoconchainProjectDeclined(lastStatus)) {
+		throw new Error(DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE)
 	}
 
 	throw new Error(
@@ -148,10 +165,10 @@ export async function generateDoconchainSignLink(
 			})
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
-			// If details lookup fails, still try minting — getSignLink retries cover races.
-			if (/still a draft|click Send/i.test(msg)) {
+			if (/still a draft|click Send|declined this document/i.test(msg)) {
 				throw e instanceof Error ? e : new Error(String(e))
 			}
+			// If details lookup fails, still try minting — getSignLink retries cover races.
 		}
 	}
 

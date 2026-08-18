@@ -4,11 +4,11 @@ import { eq } from "drizzle-orm"
 
 import { auditEvents, clientProfiles, enpProfiles, users } from "@repo/db/schema"
 
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	extractLegalNameFromLogs,
 	pickOcrFieldsFromLogs,

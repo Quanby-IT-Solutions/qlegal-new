@@ -112,9 +112,10 @@ function findOcrFieldsInModule(entry: Record<string, unknown>): Record<string, u
 	return null
 }
 
-export function extractIdImagesFromLogs(
-	logs: HyperVergeLogsApiResponse
-): { front?: string; back?: string } {
+export function extractIdImagesFromLogs(logs: HyperVergeLogsApiResponse): {
+	front?: string
+	back?: string
+} {
 	const result = logs.result
 	if (!isRecord(result)) return {}
 
@@ -201,7 +202,9 @@ function extensionForMime(mime: string): string {
 }
 
 /** Detect JPEG/PNG/WebP from magic bytes. HyperVerge often serves IDs as octet-stream. */
-export function sniffImageMimeFromBuffer(buffer: Buffer): { mime: string; extension: string } | null {
+export function sniffImageMimeFromBuffer(
+	buffer: Buffer
+): { mime: string; extension: string } | null {
 	if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
 		return { mime: "image/jpeg", extension: "jpg" }
 	}

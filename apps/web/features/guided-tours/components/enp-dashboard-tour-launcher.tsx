@@ -5,6 +5,10 @@ import { usePathname } from "next/navigation"
 import { useNextStep } from "nextstepjs"
 
 import {
+	isTermsAcceptanceOpen,
+	useTermsAcceptanceOpen,
+} from "@/features/auth/lib/terms-acceptance-bridge"
+import {
 	isEnpCommissionNoticeOpen,
 	subscribeEnpCommissionNotice,
 } from "@/features/dashboard/lib/enp-commission-notice-bridge"
@@ -21,14 +25,16 @@ import { ENP_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tou
  * and visible in the DOM, so it stays dormant on the mobile off-canvas sidebar or
  * the top-nav layout where those anchors don't exist.
  *
- * Also waits until the commission blocked/expiring dialog is closed so the tour
- * spotlight is not competing with that modal.
+ * Also waits until the commission blocked/expiring dialog and first-login legal
+ * documents modal are closed so the tour spotlight is not competing with them.
  */
 export function EnpDashboardTourLauncher() {
 	const pathname = usePathname()
 	const { startNextStep, closeNextStep, currentTour, isNextStepVisible } = useNextStep()
 	const startedRef = React.useRef(false)
 	const [noticeOpen, setNoticeOpen] = React.useState(() => isEnpCommissionNoticeOpen())
+	const termsOpen = useTermsAcceptanceOpen()
+	const blocked = noticeOpen || termsOpen
 
 	React.useEffect(() => {
 		setNoticeOpen(isEnpCommissionNoticeOpen())
@@ -37,28 +43,37 @@ export function EnpDashboardTourLauncher() {
 		})
 	}, [])
 
-	// If the commission modal opens while this tour is visible, close the tour and
+	// If a blocking modal opens while this tour is visible, close the tour and
 	// allow it to auto-start again after the modal is dismissed.
 	React.useEffect(() => {
+		if (termsOpen) {
+			startedRef.current = false
+			resetTourCompletion(ENP_DASHBOARD_TOUR)
+			if (currentTour === ENP_DASHBOARD_TOUR && isNextStepVisible) {
+				closeNextStep()
+			}
+			return
+		}
+
 		if (!noticeOpen) return
 		if (currentTour !== ENP_DASHBOARD_TOUR || !isNextStepVisible) return
 
 		closeNextStep()
 		startedRef.current = false
 		resetTourCompletion(ENP_DASHBOARD_TOUR)
-	}, [noticeOpen, closeNextStep, currentTour, isNextStepVisible])
+	}, [termsOpen, noticeOpen, closeNextStep, currentTour, isNextStepVisible])
 
 	React.useEffect(() => {
 		if (pathname !== "/dashboard") return
 		if (hasCompletedTour(ENP_DASHBOARD_TOUR)) return
 		if (startedRef.current) return
-		if (noticeOpen) return
+		if (blocked) return
 
 		let attempts = 0
 		const interval = window.setInterval(() => {
 			attempts += 1
 
-			if (isEnpCommissionNoticeOpen()) {
+			if (isEnpCommissionNoticeOpen() || isTermsAcceptanceOpen()) {
 				return
 			}
 
@@ -85,7 +100,7 @@ export function EnpDashboardTourLauncher() {
 		}, 350)
 
 		return () => window.clearInterval(interval)
-	}, [pathname, startNextStep, noticeOpen])
+	}, [pathname, startNextStep, blocked])
 
 	return null
 }

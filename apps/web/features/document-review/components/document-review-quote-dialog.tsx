@@ -19,6 +19,7 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
@@ -73,6 +74,7 @@ export function DocumentReviewQuoteDialog({
 	const [paymentOpen, setPaymentOpen] = React.useState(false)
 	const [quoteAppointmentId, setQuoteAppointmentId] = React.useState<string | null>(null)
 	const [paymentAppointment, setPaymentAppointment] = React.useState<Appointment | null>(null)
+	const [selectedSlot, setSelectedSlot] = React.useState("")
 	const openPaymentInitiallyHandledRef = React.useRef(false)
 
 	const aptQ = useAppointmentQuery(paymentOpen ? (quoteAppointmentId ?? undefined) : undefined)
@@ -80,6 +82,8 @@ export function DocumentReviewQuoteDialog({
 	const quotedLines = request?.files.filter(f => typeof f.feePhp === "number" && f.feePhp > 0) ?? []
 	const quoteTotalPhp = resolveQuoteTotalPhp(request, quotedLines)
 	const feeRequired = quoteTotalPhp > 0
+	const offeredSlots = request?.quoteProposedSlots ?? []
+	const requiresSlot = offeredSlots.length > 0
 	const isVideoMeeting = request ? sessionUsesVideoMeeting(request.sessionMode) : false
 	const videoMeetingReadyLabel =
 		request?.sessionMode === "hybrid" ? "your hybrid meeting is ready" : "your REN meeting is ready"
@@ -91,6 +95,7 @@ export function DocumentReviewQuoteDialog({
 			setPaymentOpen(false)
 			setQuoteAppointmentId(null)
 			setPaymentAppointment(null)
+			setSelectedSlot("")
 			openPaymentInitiallyHandledRef.current = false
 			return
 		}
@@ -149,8 +154,15 @@ export function DocumentReviewQuoteDialog({
 
 	async function handlePayNow() {
 		if (!request) return
+		if (requiresSlot && !selectedSlot) {
+			toast.error("Select one of the notary's offered meeting times")
+			return
+		}
 		try {
-			const result = await ensureQuoteAppointment.mutateAsync({ id: request.id })
+			const result = await ensureQuoteAppointment.mutateAsync({
+				id: request.id,
+				...(selectedSlot ? { selectedSlot } : {}),
+			})
 			setQuoteAppointmentId(result.appointmentId)
 			if (result.reviewRequest) {
 				setPaymentAppointment(null)
@@ -163,8 +175,12 @@ export function DocumentReviewQuoteDialog({
 
 	function handleAcceptZeroFee() {
 		if (!request || acceptQuote.isPending) return
+		if (requiresSlot && !selectedSlot) {
+			toast.error("Select one of the notary's offered meeting times")
+			return
+		}
 		acceptQuote.mutate(
-			{ id: request.id },
+			{ id: request.id, ...(selectedSlot ? { selectedSlot } : {}) },
 			{
 				onSuccess: () => {
 					toast.success(
@@ -198,7 +214,7 @@ export function DocumentReviewQuoteDialog({
 		}
 		acceptInFlightRef.current = true
 		acceptQuote.mutate(
-			{ id: request.id, paymentMethod: "online" },
+			{ id: request.id, paymentMethod: "online", ...(selectedSlot ? { selectedSlot } : {}) },
 			{
 				onSuccess: () => {
 					toast.success(
@@ -217,7 +233,15 @@ export function DocumentReviewQuoteDialog({
 				},
 			}
 		)
-	}, [acceptQuote, isVideoMeeting, onOpenChange, onResponded, request, videoMeetingReadyLabel])
+	}, [
+		acceptQuote,
+		isVideoMeeting,
+		onOpenChange,
+		onResponded,
+		request,
+		selectedSlot,
+		videoMeetingReadyLabel,
+	])
 
 	function handleDecline(e: React.FormEvent) {
 		e.preventDefault()
@@ -263,9 +287,11 @@ export function DocumentReviewQuoteDialog({
 						<DialogDescription>
 							{mode === "decline"
 								? "Tell your notary why you are declining this quote."
-								: isVideoMeeting
-									? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
-									: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
+								: requiresSlot
+									? "Your notary reviewed your document, proposed fees, and offered meeting times. Choose a time, then continue."
+									: isVideoMeeting
+										? "Your notary reviewed your document and proposed fees. Pay to start the meeting immediately."
+										: "Your notary reviewed your document and proposed fees. Pay to confirm your visit."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -276,11 +302,33 @@ export function DocumentReviewQuoteDialog({
 									{isVideoMeeting ? "Meeting" : "Visit"}
 								</p>
 								<p>
-									{isVideoMeeting
-										? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
-										: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
+									{requiresSlot
+										? "Pick one of the times below. Your session is scheduled for that slot after payment."
+										: isVideoMeeting
+											? "Your encrypted meeting is created as soon as payment succeeds — no scheduling step."
+											: "Your notary visit is confirmed as soon as payment succeeds — no scheduling step."}
 								</p>
 							</div>
+
+							{requiresSlot ? (
+								<div className="space-y-2">
+									<p className="text-sm font-medium">Available times</p>
+									<RadioGroup
+										value={selectedSlot}
+										onValueChange={value => setSelectedSlot(typeof value === "string" ? value : "")}
+									>
+										{offeredSlots.map(slot => (
+											<label
+												key={slot}
+												className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 text-sm"
+											>
+												<RadioGroupItem value={slot} />
+												<span>{new Date(slot).toLocaleString()}</span>
+											</label>
+										))}
+									</RadioGroup>
+								</div>
+							) : null}
 
 							<ul className="space-y-2">
 								{quotedLines.map(line => (
@@ -321,7 +369,7 @@ export function DocumentReviewQuoteDialog({
 									<Button
 										type="button"
 										onClick={() => void handlePayNow()}
-										disabled={ensureQuoteAppointment.isPending}
+										disabled={ensureQuoteAppointment.isPending || (requiresSlot && !selectedSlot)}
 									>
 										{ensureQuoteAppointment.isPending ? "Loading…" : "Pay now"}
 									</Button>
@@ -329,7 +377,7 @@ export function DocumentReviewQuoteDialog({
 									<Button
 										type="button"
 										onClick={handleAcceptZeroFee}
-										disabled={acceptQuote.isPending}
+										disabled={acceptQuote.isPending || (requiresSlot && !selectedSlot)}
 									>
 										{acceptQuote.isPending ? "Accepting…" : "Accept quote"}
 									</Button>
@@ -372,7 +420,7 @@ export function DocumentReviewQuoteDialog({
 							? () => {
 									if (!request) return
 									acceptQuote.mutate(
-										{ id: request.id, paymentMethod: "cash" },
+										{ id: request.id, paymentMethod: "cash", ...(selectedSlot ? { selectedSlot } : {}) },
 										{
 											onSuccess: () => {
 												toast.success("Quote accepted — pay your notary in person at the session")

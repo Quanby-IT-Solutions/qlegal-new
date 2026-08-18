@@ -112,6 +112,7 @@ export function Navbar({
 
 					<Sheet>
 						<SheetTrigger
+							nativeButton
 							render={
 								<Button
 									variant="ghost"

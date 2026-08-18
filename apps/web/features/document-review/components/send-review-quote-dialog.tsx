@@ -40,6 +40,11 @@ import {
 } from "../api/document-review.hooks"
 import { NOTARIZATION_TYPE_OPTIONS } from "../lib/constants"
 import { downloadReviewFile, openReviewFile } from "../lib/review-file-actions"
+import {
+	emptyQuoteAvailabilitySlotValues,
+	parseRequiredQuoteAvailabilitySlots,
+	QuoteAvailabilitySlotsFields,
+} from "./quote-availability-slots-fields"
 
 type NotarizationType = NonNullable<DocumentReviewRequest["notarizationType"]>
 
@@ -62,6 +67,8 @@ interface SendReviewQuoteDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onSent?: () => void
+	/** Firm / sub-org notarization: collect 5 ENP availability times. */
+	requireAvailabilitySlots?: boolean
 }
 
 export function SendReviewQuoteDialog({
@@ -69,11 +76,13 @@ export function SendReviewQuoteDialog({
 	open,
 	onOpenChange,
 	onSent,
+	requireAvailabilitySlots,
 }: SendReviewQuoteDialogProps) {
 	const sendQuote = useSendDocumentReviewQuoteMutation()
 	const profileQ = useAuthProfileMeQuery()
 	const docTypesQ = useEnpDocumentTypesForEnpQuery(request?.enpId ?? null)
 	const [notes, setNotes] = React.useState("")
+	const [slotValues, setSlotValues] = React.useState(emptyQuoteAvailabilitySlotValues)
 	const [lines, setLines] = React.useState<QuoteLineDraft[]>([])
 	const [fileBusy, setFileBusy] = React.useState<{
 		id: string
@@ -85,6 +94,8 @@ export function SendReviewQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
+	const requireSlots =
+		requireAvailabilitySlots ?? request?.requiresQuoteAvailabilitySlots ?? false
 
 	React.useEffect(() => {
 		if (!open || !request) return
@@ -100,6 +111,7 @@ export function SendReviewQuoteDialog({
 			}))
 		)
 		setNotes("")
+		setSlotValues(emptyQuoteAvailabilitySlotValues())
 	}, [open, request, docTypesQ.data, defaultAct])
 
 	function patchLine(fileObjectId: string, patch: Partial<QuoteLineDraft>) {
@@ -148,10 +160,20 @@ export function SendReviewQuoteDialog({
 			})
 		}
 
+		let quoteProposedSlots: string[] = []
+		if (requireSlots) {
+			try {
+				quoteProposedSlots = parseRequiredQuoteAvailabilitySlots(slotValues)
+			} catch (error) {
+				toast.error(error instanceof Error ? error.message : "Enter five available times")
+				return
+			}
+		}
+
 		sendQuote.mutate(
 			{
 				id: request.id,
-				quoteProposedSlots: [],
+				quoteProposedSlots,
 				notes: notes.trim() || undefined,
 				lineItems,
 			},
@@ -184,8 +206,12 @@ export function SendReviewQuoteDialog({
 					<DialogHeader className="space-y-2 pb-1 text-left">
 						<DialogTitle className="text-lg">Send quote</DialogTitle>
 						<DialogDescription className="leading-relaxed">
-							Validate the document and set per-document fees. When the client pays, the{" "}
-							{isVideoMeeting ? "meeting" : "visit"} is created immediately — no timeslot selection.
+							Validate the document and set per-document fees.
+							{requireSlots
+								? " Offer five times the notary may be available; the client picks one when they accept."
+								: isVideoMeeting
+									? " When the client pays, the meeting is created immediately — no timeslot selection."
+									: " When the client pays, the visit is created immediately — no timeslot selection."}
 						</DialogDescription>
 					</DialogHeader>
 
@@ -347,6 +373,14 @@ export function SendReviewQuoteDialog({
 									})}
 								</div>
 							</section>
+
+							{requireSlots ? (
+								<QuoteAvailabilitySlotsFields
+									values={slotValues}
+									onChange={setSlotValues}
+									disabled={sendQuote.isPending}
+								/>
+							) : null}
 
 							<section className="space-y-2">
 								<Label htmlFor="rq-notes">Notes for client (optional)</Label>

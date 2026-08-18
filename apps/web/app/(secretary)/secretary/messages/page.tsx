@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 
-import { PageHeader } from "@/core/components/page-header"
-import { MessagesContent } from "@/features/messages/components/messages-content"
+import { MessagesView } from "@/features/messages/components/messages-view"
 
 export const metadata: Metadata = {
 	title: "Secretary Messages",
@@ -9,9 +8,8 @@ export const metadata: Metadata = {
 
 export default function SecretaryMessagesPage() {
 	return (
-		<div className="space-y-6">
-			<PageHeader title="Messages" description="Message clients connected to your assigned ENPs." />
-			<MessagesContent />
+		<div className="min-h-[calc(100vh-6rem)] overflow-hidden rounded-xl border">
+			<MessagesView />
 		</div>
 	)
 }

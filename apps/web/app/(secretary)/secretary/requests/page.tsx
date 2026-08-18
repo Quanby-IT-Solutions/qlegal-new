@@ -12,7 +12,7 @@ export default function SecretaryRequestsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Requests"
-				description="Read-only appointment, document review, and QuickSign queues."
+				description="Review client documents, message the client, and send firm quotes with five availability times."
 			/>
 			<SecretaryRequestsContent />
 		</div>
