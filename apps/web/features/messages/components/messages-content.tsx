@@ -15,6 +15,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
 import { emitQlegalClientEvent, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
+	flattenMessagePages,
 	getPeerName,
 	getPeerSupportTag,
 	useConversationMessagesQuery,
@@ -53,7 +54,7 @@ export function MessagesContent() {
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 
 	const messagesQuery = useConversationMessagesQuery(selectedId || null)
-	const thread: Message[] = (messagesQuery.data as Message[] | undefined) ?? []
+	const thread = React.useMemo(() => flattenMessagePages(messagesQuery.data), [messagesQuery.data])
 	const send = useSendMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 
