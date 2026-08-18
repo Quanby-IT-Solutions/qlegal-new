@@ -72,7 +72,12 @@ function hasQuotedFees(request: DocumentReviewRequest): boolean {
 
 function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
 	return (
-		<div className={cn("rounded-lg border px-3 py-2.5 text-xs leading-relaxed", className)}>
+		<div
+			className={cn(
+				"rounded-lg border border-foreground/20 px-3 py-2.5 text-xs leading-relaxed",
+				className
+			)}
+		>
 			{children}
 		</div>
 	)
@@ -505,7 +510,7 @@ export function DocumentReviewCard({
 				</div>
 
 				{r.status === "open" && (
-					<ReviewCallout className="border-border bg-muted/30">
+					<ReviewCallout className="bg-muted/50">
 						<p className="font-medium">{isEnp ? "New client upload" : "Waiting for a notary"}</p>
 						<p className="text-muted-foreground mt-0.5">
 							{isEnp
@@ -516,7 +521,7 @@ export function DocumentReviewCard({
 				)}
 
 				{r.status === "quote_sent" && (
-					<ReviewCallout className="border-border bg-muted/30">
+					<ReviewCallout className="bg-muted/50">
 						<p className="font-medium">
 							{isEnp ? "Awaiting client payment" : "Quote ready for your review"}
 						</p>

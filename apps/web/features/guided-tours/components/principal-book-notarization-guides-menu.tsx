@@ -16,10 +16,11 @@ export function PrincipalBookNotarizationGuidesMenu() {
 	return (
 		<HoverCard open={open} onOpenChange={setOpen}>
 			<HoverCardTrigger
+				nativeButton
 				delay={80}
 				closeDelay={150}
 				render={
-					<Button variant="outline" size="sm" nativeButton={false}>
+					<Button variant="outline" size="sm">
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 						Guides
 					</Button>

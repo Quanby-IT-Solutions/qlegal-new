@@ -25,7 +25,12 @@ function useIenLiveDemo() {
 
 function ReviewCallout({ children, className }: { children: React.ReactNode; className?: string }) {
 	return (
-		<div className={cn("rounded-lg border px-3 py-2.5 text-xs leading-relaxed", className)}>
+		<div
+			className={cn(
+				"rounded-lg border border-foreground/20 px-3 py-2.5 text-xs leading-relaxed",
+				className
+			)}
+		>
 			{children}
 		</div>
 	)
@@ -77,7 +82,7 @@ export function PrincipalIenLiveDemoPanel() {
 						</div>
 					</div>
 
-					<ReviewCallout className="border-border bg-muted/30">
+					<ReviewCallout className="bg-muted/50">
 						<p className="font-medium">Quote ready for your review</p>
 						<p className="text-muted-foreground mt-0.5">
 							Pay to confirm your visit immediately — no scheduling step.

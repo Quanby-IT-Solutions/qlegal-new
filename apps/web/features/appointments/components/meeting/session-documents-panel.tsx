@@ -516,10 +516,11 @@ function DocumentInstrumentCard({
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
 	const showDocumentActions = isPreSigned ? hasDoconchainProject : hasSigningProject
 	const signingComplete =
-		signersResult?.completed === true ||
-		(signersResult?.totalCount !== undefined &&
-			signersResult.totalCount > 0 &&
-			signersResult.signedCount === signersResult.totalCount)
+		signersResult?.doconchainDeclined !== true &&
+		(signersResult?.completed === true ||
+			(signersResult?.totalCount !== undefined &&
+				signersResult.totalCount > 0 &&
+				signersResult.signedCount === signersResult.totalCount))
 	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const waitForSealedPdf =
@@ -1235,6 +1236,7 @@ export function SessionDocumentsPanel({
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
 			appearanceMode: p.appearanceMode,
+			pendingJoin: p.pendingJoin,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(

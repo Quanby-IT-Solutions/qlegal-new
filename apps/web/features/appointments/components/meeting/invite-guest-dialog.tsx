@@ -101,8 +101,8 @@ export function InviteGuestForm({
 			{!compact ? (
 				<p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-950 dark:text-amber-50">
 					Invite witnesses and principals first. Their role is saved with the invite so you do not
-					need to reassign it later in Assign Roles. They must join (or already have an account)
-					before they appear in Select Signers.
+					need to reassign it later in Assign Roles. Invited people appear in Select Signers right
+					away. If they do not have an account yet, they show as waiting until they join.
 				</p>
 			) : null}
 

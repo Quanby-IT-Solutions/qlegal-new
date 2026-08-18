@@ -224,15 +224,20 @@ export function PrincipalUploadDocumentForm({
 	}
 
 	if (profileQ.isLoading) {
-		return <p className="text-muted-foreground text-sm">Loading your profile…</p>
+		return <p className="text-muted-foreground px-5 py-5 text-sm sm:px-6">Loading your profile…</p>
 	}
 
 	if (profile && !kycVerified) {
-		return <ProfileKycRequiredCard profile={profile} context="booking" />
+		return (
+			<div className="px-5 py-5 sm:px-6">
+				<ProfileKycRequiredCard profile={profile} context="booking" />
+			</div>
+		)
 	}
 
 	return (
-		<form onSubmit={handleSubmit} className="space-y-6">
+		<form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+			<div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-6">
 			{isFirmClient ? (
 				<section className="space-y-3">
 					<SectionHeading
@@ -387,9 +392,10 @@ export function PrincipalUploadDocumentForm({
 				)}
 			</section>
 
+			</div>
 			<div
 				id={tourAnchors.submitUpload}
-				className="border-border/70 bg-background/95 sticky bottom-0 -mx-5 flex justify-end gap-2 border-t px-5 pt-4 pb-1 backdrop-blur-sm sm:-mx-6 sm:px-6"
+				className="border-border/70 bg-popover flex shrink-0 justify-end gap-2 border-t px-5 py-4 sm:px-6"
 			>
 				{onCancel ? (
 					<Button type="button" variant="outline" onClick={onCancel}>

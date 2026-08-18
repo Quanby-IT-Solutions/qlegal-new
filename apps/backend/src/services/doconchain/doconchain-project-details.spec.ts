@@ -1,5 +1,7 @@
 import {
 	isDoconchainProjectCompleted,
+	isDoconchainProjectDeclined,
+	isDoconchainSignerFinished,
 	parseDoconchainProjectDetailsBody,
 } from "./doconchain-project-details"
 
@@ -36,5 +38,75 @@ describe("parseDoconchainProjectDetailsBody", () => {
 			signatureUrl: "https://stg-docstorage.s3.ap-southeast-1.amazonaws.com/sig.png",
 			signatureSource: "Upload",
 		})
+	})
+})
+
+describe("DocOnChain declined envelope", () => {
+	it("does not treat a declined project as completed even when signers have signed_at", () => {
+		const parsed = parseDoconchainProjectDetailsBody({
+			data: {
+				status: "DECLINED",
+				signers: [
+					{
+						email: "principal@example.com",
+						status: "SIGNED",
+						signed_at: "2026-08-18T10:00:00.000Z",
+					},
+				],
+			},
+		})
+		expect(parsed).not.toBeNull()
+		expect(isDoconchainProjectDeclined(parsed!.projectStatus)).toBe(true)
+		expect(isDoconchainProjectCompleted(parsed!)).toBe(false)
+	})
+
+	it("does not treat a project as completed when a signer declined", () => {
+		const parsed = parseDoconchainProjectDetailsBody({
+			data: {
+				status: "IN_PROGRESS",
+				signers: [
+					{
+						email: "principal@example.com",
+						status: "DECLINED",
+						signed_at: "2026-08-18T10:00:00.000Z",
+					},
+				],
+			},
+		})
+		expect(parsed).not.toBeNull()
+		expect(isDoconchainProjectCompleted(parsed!)).toBe(false)
+	})
+})
+
+describe("isDoconchainSignerFinished", () => {
+	it("treats SIGNED status as finished", () => {
+		expect(isDoconchainSignerFinished({ signedAt: new Date(), status: "SIGNED" })).toBe(true)
+	})
+
+	it("does not treat signed_at as finished when the signer declined", () => {
+		expect(
+			isDoconchainSignerFinished({
+				signedAt: new Date("2026-08-18T10:00:00.000Z"),
+				status: "DECLINED",
+			})
+		).toBe(false)
+	})
+
+	it("does not treat signed_at as finished while status is still PENDING", () => {
+		expect(
+			isDoconchainSignerFinished({
+				signedAt: new Date("2026-08-18T10:00:00.000Z"),
+				status: "PENDING",
+			})
+		).toBe(false)
+	})
+
+	it("does not treat signed_at as finished when status is empty", () => {
+		expect(
+			isDoconchainSignerFinished({
+				signedAt: new Date("2026-08-18T10:00:00.000Z"),
+				status: "",
+			})
+		).toBe(false)
 	})
 })
