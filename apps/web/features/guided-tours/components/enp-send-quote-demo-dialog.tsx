@@ -7,8 +7,8 @@ import { useNextStep } from "nextstepjs"
 import { createPortal } from "react-dom"
 
 import {
-	EDST_COUNT_DEFAULT,
 	adjustQuotedFeePhpForEdstCount,
+	EDST_COUNT_DEFAULT,
 	parseQuotedFeePhp,
 	seedQuotedFeePhp,
 } from "@repo/contracts"
@@ -110,12 +110,7 @@ export function EnpSendQuoteDemoDialog() {
 									</div>
 									<div className="space-y-2">
 										<Label htmlFor="ien-demo-rq-fee">Fee (PHP)</Label>
-										<Input
-											id="ien-demo-rq-fee"
-											readOnly
-											tabIndex={-1}
-											value={String(feePhp)}
-										/>
+										<Input id="ien-demo-rq-fee" readOnly tabIndex={-1} value={String(feePhp)} />
 									</div>
 									<div className="space-y-2 sm:col-span-2">
 										<Label>Notarial service (optional)</Label>

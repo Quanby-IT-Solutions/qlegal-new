@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
+import { describe, expect, it } from "vitest"
 
 import config from "./next.config"
 
@@ -57,8 +57,12 @@ describe("staging edge nginx hardening", () => {
 
 		expect(nginxConfig).toContain("server_tokens off;")
 		expect(nginxConfig).toContain("client_max_body_size 5g;")
-		expect(nginxConfig).toContain("limit_req_zone $binary_remote_addr zone=qlegal_auth_per_ip:10m rate=10r/m;")
-		expect(nginxConfig).toContain("limit_conn_zone $binary_remote_addr zone=qlegal_conn_per_ip:10m;")
+		expect(nginxConfig).toContain(
+			"limit_req_zone $binary_remote_addr zone=qlegal_auth_per_ip:10m rate=10r/m;"
+		)
+		expect(nginxConfig).toContain(
+			"limit_conn_zone $binary_remote_addr zone=qlegal_conn_per_ip:10m;"
+		)
 		expect(nginxConfig).toContain("limit_req_status 429;")
 		expect(nginxConfig).toContain("limit_req zone=qlegal_auth_per_ip burst=20 nodelay;")
 		expect(nginxConfig).toContain("limit_conn qlegal_conn_per_ip 20;")

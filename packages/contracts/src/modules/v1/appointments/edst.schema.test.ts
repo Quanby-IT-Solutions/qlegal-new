@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest"
 
 import { BookingQuoteLineItemSchema } from "./appointments.schema.js"
 import {
+	adjustQuotedFeePhpForEdstCount,
 	EDST_AMOUNT_PHP,
 	EDST_COUNT_MAX,
-	adjustQuotedFeePhpForEdstCount,
 	edstInclusiveFeePhp,
 	normalizeEdstCount,
 	quotedFeePhpWithEdstFloor,

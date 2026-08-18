@@ -6,8 +6,8 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
 import {
-	EDST_COUNT_DEFAULT,
 	adjustQuotedFeePhpForEdstCount,
+	EDST_COUNT_DEFAULT,
 	edstInclusiveFeePhp,
 	parseQuotedFeePhp,
 	quotedFeePhpWithEdstFloor,
@@ -100,9 +100,7 @@ export function SendBookingQuoteDialog({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feePhp: String(
-					seedQuotedFeePhp(defaultType?.pricePhpSnapshot ?? 0, EDST_COUNT_DEFAULT)
-				),
+				feePhp: String(seedQuotedFeePhp(defaultType?.pricePhpSnapshot ?? 0, EDST_COUNT_DEFAULT)),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: EDST_COUNT_DEFAULT,
 			}))

@@ -617,9 +617,11 @@ describe("AdminService sub-org admin provisioning", () => {
 		const detachExistingEnpByEmail = jest.fn().mockResolvedValue(true)
 		const service = createService(
 			{
-				fetchSubOrganizationMembers: jest.fn().mockResolvedValue([
-					{ id: "m-enp", email: "vega.clarence.09@gmail.com", role: "Member" },
-				]),
+				fetchSubOrganizationMembers: jest
+					.fn()
+					.mockResolvedValue([
+						{ id: "m-enp", email: "vega.clarence.09@gmail.com", role: "Member" },
+					]),
 				moveOrganizationMember,
 			},
 			{ detachExistingEnpByEmail }
