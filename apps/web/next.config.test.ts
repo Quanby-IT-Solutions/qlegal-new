@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import config from "./next.config"
@@ -21,5 +23,51 @@ describe("next security headers", () => {
 		expect(headerMap.get("x-content-type-options")).toBe("nosniff")
 		expect(headerMap.get("referrer-policy")).toBe("strict-origin-when-cross-origin")
 		expect(headerMap.get("permissions-policy")).toContain("camera=(self)")
+	})
+})
+
+describe("next API rewrites", () => {
+	it("keeps internal API paths from matching the public catch-all backend rewrite", async () => {
+		expect(config.rewrites).toBeTypeOf("function")
+
+		const rewrites = await config.rewrites!()
+		expect(Array.isArray(rewrites)).toBe(true)
+		if (!Array.isArray(rewrites)) throw new Error("Expected rewrite array")
+
+		const sources = rewrites.map(rewrite => rewrite.source)
+
+		for (const deniedSource of [
+			"/api/v1/metrics",
+			"/api/v1/docs",
+			"/api/v1/spec.json",
+			"/api/v1/internal/:path*",
+		]) {
+			expect(sources).toContain(deniedSource)
+			expect(sources.indexOf(deniedSource)).toBeLessThan(sources.indexOf("/api/:path*"))
+		}
+	})
+})
+
+describe("staging edge nginx hardening", () => {
+	it("denies internal API paths and applies edge rate, connection, token, and body-size controls", async () => {
+		const nginxConfig = await readFile(
+			path.resolve(import.meta.dirname, "../../docker/nginx/staging-edge.conf"),
+			"utf8"
+		)
+
+		expect(nginxConfig).toContain("server_tokens off;")
+		expect(nginxConfig).toContain("client_max_body_size 5g;")
+		expect(nginxConfig).toContain(
+			"limit_req_zone $binary_remote_addr zone=qlegal_auth_per_ip:10m rate=10r/m;"
+		)
+		expect(nginxConfig).toContain(
+			"limit_conn_zone $binary_remote_addr zone=qlegal_conn_per_ip:10m;"
+		)
+		expect(nginxConfig).toContain("limit_req_status 429;")
+		expect(nginxConfig).toContain("limit_req zone=qlegal_auth_per_ip burst=20 nodelay;")
+		expect(nginxConfig).toContain("limit_conn qlegal_conn_per_ip 20;")
+		expect(nginxConfig).toMatch(
+			/location ~ \^\/api\/v1\/\(metrics\|docs\|spec\\\.json\|internal\(\?:\/\|\$\)\)/
+		)
 	})
 })

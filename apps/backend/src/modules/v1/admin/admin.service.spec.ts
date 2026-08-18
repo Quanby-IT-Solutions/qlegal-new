@@ -10,6 +10,7 @@ import { AdminService } from "@/modules/v1/admin/admin.service"
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DATA_ENCRYPTION_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		DOCONCHAIN_ORGANIZATION_ID: "parent-org-1",
 	},
 	publicAppUrl: () => "https://app.test",
 	doconchainOrgEmailFallback: () => null,
@@ -51,13 +52,17 @@ const emailMock = {
 	sendTransactional: jest.fn().mockResolvedValue(undefined),
 }
 
-function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
+function createService(
+	dc: Partial<DoconchainAdapterMock> = {},
+	invites: Partial<DoconchainInviteMock> = {}
+): AdminService {
 	const adapter = {
 		fetchSubOrganizations: jest.fn(),
 		fetchSubOrganizationTypes: jest.fn(),
 		fetchParentOrganizationOverview: jest.fn(),
 		createSubOrganization: jest.fn(),
 		fetchSubOrganizationMembers: jest.fn(),
+		moveOrganizationMember: jest.fn(),
 		...dc,
 	}
 	return new AdminService(
@@ -69,8 +74,17 @@ function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
 		{} as never,
 		{} as never,
 		emailMock as never,
-		{ attachExistingEnpByEmail: jest.fn() } as never
+		{
+			attachExistingEnpByEmail: jest.fn(),
+			detachExistingEnpByEmail: jest.fn(),
+			...invites,
+		} as never
 	)
+}
+
+type DoconchainInviteMock = {
+	attachExistingEnpByEmail: jest.Mock
+	detachExistingEnpByEmail: jest.Mock
 }
 
 type DoconchainAdapterMock = {
@@ -79,6 +93,7 @@ type DoconchainAdapterMock = {
 	fetchParentOrganizationOverview: jest.Mock
 	createSubOrganization: jest.Mock
 	fetchSubOrganizationMembers: jest.Mock
+	moveOrganizationMember: jest.Mock
 }
 
 type DoconchainSubOrganization = {
@@ -595,5 +610,66 @@ describe("AdminService sub-org admin provisioning", () => {
 		const result = await service.listUsers({ ...tenantCtx, subOrgIds: [] })
 		expect(result).toEqual([])
 		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("detaches the QLegal ENP from the firm after returning them to the parent org", async () => {
+		const moveOrganizationMember = jest.fn().mockResolvedValue({})
+		const detachExistingEnpByEmail = jest.fn().mockResolvedValue(true)
+		const service = createService(
+			{
+				fetchSubOrganizationMembers: jest
+					.fn()
+					.mockResolvedValue([
+						{ id: "m-enp", email: "vega.clarence.09@gmail.com", role: "Member" },
+					]),
+				moveOrganizationMember,
+			},
+			{ detachExistingEnpByEmail }
+		)
+		mockSelectWhereLimitRows([{ qlegalSubOrgId: "firm-org-1" }])
+		mockAuditInsert()
+
+		await service.deleteDoconchainSubOrgMember(
+			{ subOrganizationUuid: "dc-sub-uuid-1", subOrgMemberId: "m-enp" },
+			"admin-user-1"
+		)
+
+		expect(moveOrganizationMember).toHaveBeenCalledWith({
+			memberId: "m-enp",
+			organizationId: "parent-org-1",
+			role: "Member",
+		})
+		expect(detachExistingEnpByEmail).toHaveBeenCalledWith(
+			"vega.clarence.09@gmail.com",
+			"firm-org-1"
+		)
+	})
+
+	it("detaches a leftover QLegal ENP who is no longer in the DocOnChain roster", async () => {
+		const moveOrganizationMember = jest.fn()
+		const detachExistingEnpByEmail = jest.fn().mockResolvedValue(true)
+		const service = createService(
+			{
+				fetchSubOrganizationMembers: jest.fn().mockResolvedValue([]),
+				moveOrganizationMember,
+			},
+			{ detachExistingEnpByEmail }
+		)
+		mockSelectWhereLimitRows([{ qlegalSubOrgId: "firm-org-1" }])
+		mockAuditInsert()
+
+		await service.deleteDoconchainSubOrgMember(
+			{
+				subOrganizationUuid: "dc-sub-uuid-1",
+				subOrgMemberId: "qlegal:vega.clarence.09@gmail.com",
+			},
+			"admin-user-1"
+		)
+
+		expect(moveOrganizationMember).not.toHaveBeenCalled()
+		expect(detachExistingEnpByEmail).toHaveBeenCalledWith(
+			"vega.clarence.09@gmail.com",
+			"firm-org-1"
+		)
 	})
 })
