@@ -317,7 +317,7 @@ export function AdminSecretariesContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Deactivate secretary?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This blocks the account and removes its active ENP assignments.
+							This deactivates the secretary account and removes its access to the sub-organization secretary console and data.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
