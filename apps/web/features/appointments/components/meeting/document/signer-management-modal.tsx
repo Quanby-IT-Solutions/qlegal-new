@@ -124,11 +124,8 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 
 		if (justOpened) {
 			void queryClient.invalidateQueries({
-				queryKey: (
-					orpc as {
-						session: { listMeetingSignerParticipants: { key: () => unknown } }
-					}
-				).session.listMeetingSignerParticipants.key() as unknown[],
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+				queryKey: (orpc as any).session.listMeetingSignerParticipants.key(),
 			})
 		}
 
