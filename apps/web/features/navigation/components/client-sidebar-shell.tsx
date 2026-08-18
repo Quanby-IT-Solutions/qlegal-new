@@ -54,6 +54,7 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
@@ -326,7 +327,10 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 
 	if (isMeetingSessionPath(pathname)) {
 		return (
-			<div className="client-notarioph bg-background text-foreground relative flex min-h-dvh flex-col">
+			<div
+				className="client-notarioph bg-background text-foreground relative flex min-h-dvh flex-col"
+				style={firmThemeStyle(profile?.firmBranding)}
+			>
 				<SiteRealtimeClient />
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
@@ -341,6 +345,7 @@ export function ClientSidebarShell({ user, profile, children }: ClientSidebarShe
 					"client-notarioph bg-background relative",
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
+				style={firmThemeStyle(profile?.firmBranding)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">

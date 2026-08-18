@@ -53,7 +53,7 @@ export const CommissionHearingPaymentStatusSchema = z.object({
 	checkoutUrl: z.string().nullable(),
 	sandboxTestMode: z.boolean(),
 	paidAt: z.string().nullable(),
-	/** Tokens needed to cover `amountPhp` (₱30 = 1 token). */
+	/** Tokens needed to cover `amountPhp` (₱50 = 1 token). */
 	tokensRequired: z.number().int().nonnegative(),
 	/** Applicant wallet balance available for hearing fee. */
 	tokensAvailable: z.number().int().nonnegative(),
