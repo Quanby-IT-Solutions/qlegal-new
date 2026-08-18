@@ -414,6 +414,33 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		)
 	})
 
+	it("rejects DocOnChain sub-org creation before remote side effects when encryption key is missing", async () => {
+		const mutableEnv = env as { DATA_ENCRYPTION_KEY?: string }
+		const originalKey = mutableEnv.DATA_ENCRYPTION_KEY
+		mutableEnv.DATA_ENCRYPTION_KEY = undefined
+		const createSubOrganization = jest.fn()
+		const service = createService({ createSubOrganization })
+		mockSelectWhereLimitRows([])
+
+		try {
+			await expect(
+				service.createDoconchainSubOrg(
+					{
+						name: "DocOnChain Sub Org",
+						address: "Makati",
+						subOrganizationTypeName: "Firm",
+						adminName: "Maria Santos",
+						adminEmail: "maria@firm.ph",
+					},
+					"admin-user-1"
+				)
+			).rejects.toThrow(BadRequestException)
+			expect(createSubOrganization).not.toHaveBeenCalled()
+		} finally {
+			mutableEnv.DATA_ENCRYPTION_KEY = originalKey
+		}
+	})
+
 	it("returns masked stored secrets when listing DocOnChain sub-orgs", async () => {
 		const service = createService({
 			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),

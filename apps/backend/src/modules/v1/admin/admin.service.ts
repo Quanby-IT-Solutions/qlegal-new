@@ -2205,6 +2205,11 @@ export class AdminService {
 				"A user with this email already exists. Choose a unique work email for the sub-org admin."
 			)
 		}
+		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
+			throw new BadRequestException(
+				"DATA_ENCRYPTION_KEY is required before creating DocOnChain sub-organizations."
+			)
+		}
 
 		const created = await this.dc.createSubOrganization(input)
 		const credential = await this.upsertDoconchainCredential(created)
