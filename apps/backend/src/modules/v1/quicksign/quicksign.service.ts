@@ -2935,9 +2935,7 @@ export class QuicksignService {
 							const enpDcSigner = details?.signers.find(
 								s => s.email.trim().toLowerCase() === enpEmailNorm
 							)
-							allSigned = Boolean(
-								enpDcSigner && isDoconchainSignerFinished(enpDcSigner)
-							)
+							allSigned = Boolean(enpDcSigner && isDoconchainSignerFinished(enpDcSigner))
 						} else {
 							const signers = await this.loadSigners(row.id)
 							allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)

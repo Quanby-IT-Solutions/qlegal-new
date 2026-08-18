@@ -30,9 +30,9 @@ import {
 
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
-	DoconchainAdapterService,
 	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
 	DOCONCHAIN_SIGNATURE_NOT_FINISHED_MESSAGE,
+	DoconchainAdapterService,
 	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
 	isDoconchainSignerDeclined,
@@ -66,11 +66,6 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { docusignEmbeddedReturnUrl, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
-import {
-	isPendingInviteSignerUserId,
-	pendingInviteSignerParticipants,
-	type GuestInviteForSignerList,
-} from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { EventsService } from "@/modules/v1/events/events.service"
@@ -88,6 +83,11 @@ import {
 } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode"
 import type { QuicksignService } from "@/modules/v1/quicksign/quicksign.service"
 import { RegistryService } from "@/modules/v1/registry/registry.service"
+import {
+	isPendingInviteSignerUserId,
+	pendingInviteSignerParticipants,
+	type GuestInviteForSignerList,
+} from "@/modules/v1/sessions/lib/pending-invite-signer-participants"
 
 import { MeetingEnbSigningService } from "./meeting-enb-signing.service"
 
@@ -621,11 +621,7 @@ export class MeetingSignersService {
 						enp.email,
 						apt.enpUserId
 					)
-					if (
-						quicksignProjectId &&
-						!preSignedForSync &&
-						!this.dcDeclinedDocs.has(declineKey)
-					) {
+					if (quicksignProjectId && !preSignedForSync && !this.dcDeclinedDocs.has(declineKey)) {
 						try {
 							await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
 						} catch (e) {

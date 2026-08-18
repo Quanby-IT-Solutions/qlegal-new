@@ -33,11 +33,11 @@ import {
 	SelectValue,
 } from "@/core/components/ui/select"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import {
 	InviteGuestDialog,
 	type GuestInviteRole,
 } from "@/features/appointments/components/meeting/invite-guest-dialog"
-import { orpc } from "@/services/orpc/client"
 
 import {
 	getFullName,

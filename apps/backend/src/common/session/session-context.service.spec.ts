@@ -58,12 +58,13 @@ describe("SessionContextService", () => {
 			platformRole: "secretary",
 			complianceAuditAccess: false,
 		}
-		const secretaryMembershipRows = [
-			{ subOrgId: "firm-sub-org-1" },
-			{ subOrgId: "firm-sub-org-2" },
-		]
+		const secretaryMembershipRows = [{ subOrgId: "firm-sub-org-1" }, { subOrgId: "firm-sub-org-2" }]
 		mockGetAuth.mockReturnValue({
-			api: { getSession: jest.fn().mockResolvedValue({ user: { id: "secretary-user-1" }, session: { id: "session-1" } }) },
+			api: {
+				getSession: jest
+					.fn()
+					.mockResolvedValue({ user: { id: "secretary-user-1" }, session: { id: "session-1" } }),
+			},
 		})
 		mockDb.select
 			.mockReturnValueOnce(selectWithLimit([userRow]))

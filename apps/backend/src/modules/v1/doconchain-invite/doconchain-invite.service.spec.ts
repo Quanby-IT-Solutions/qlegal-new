@@ -67,7 +67,9 @@ describe("DoconchainInviteService.assertEmailEligibleForEnpOrgInvite", () => {
 
 	it("rejects an existing client account", async () => {
 		mockSelectSequence([[{ id: "client-user-1" }], []])
-		await expect(service.assertEmailEligibleForEnpOrgInvite("client@firm.ph")).rejects.toMatchObject({
+		await expect(
+			service.assertEmailEligibleForEnpOrgInvite("client@firm.ph")
+		).rejects.toMatchObject({
 			message: CLIENT_ACCOUNT_ORG_INVITE_MESSAGE,
 		})
 	})

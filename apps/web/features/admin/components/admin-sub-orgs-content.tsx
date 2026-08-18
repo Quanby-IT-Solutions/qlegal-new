@@ -931,8 +931,8 @@ export function AdminSubOrgsContent() {
 					</DialogHeader>
 					<div className="space-y-4 py-1">
 						<p className="text-muted-foreground text-sm">
-							Reusable invite for existing Electronic Notaries only. New emails and client
-							accounts cannot join with this link — a firm notary must invite clients separately.
+							Reusable invite for existing Electronic Notaries only. New emails and client accounts
+							cannot join with this link — a firm notary must invite clients separately.
 						</p>
 						{ensureInvite.isPending || !inviteData ? (
 							<p className="text-muted-foreground text-sm">Generating invite…</p>

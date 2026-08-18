@@ -74,7 +74,7 @@ function ReviewCallout({ children, className }: { children: React.ReactNode; cla
 	return (
 		<div
 			className={cn(
-				"rounded-lg border border-foreground/20 px-3 py-2.5 text-xs leading-relaxed",
+				"border-foreground/20 rounded-lg border px-3 py-2.5 text-xs leading-relaxed",
 				className
 			)}
 		>

@@ -199,8 +199,8 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			return
 		}
 		const declined =
-			(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)
-				?.doconchainDeclined === true
+			(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.doconchainDeclined ===
+			true
 		if (declined) {
 			clearEnpSignPending(appointmentId, documentFileId)
 			return

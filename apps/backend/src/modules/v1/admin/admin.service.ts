@@ -974,10 +974,7 @@ export class AdminService {
 			.innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
 			.innerJoin(subOrgs, eq(subOrgs.id, secretarySubOrgMemberships.subOrgId))
 			.where(
-				and(
-					eq(secretarySubOrgMemberships.subOrgId, subOrgId),
-					eq(users.platformRole, "secretary")
-				)
+				and(eq(secretarySubOrgMemberships.subOrgId, subOrgId), eq(users.platformRole, "secretary"))
 			)
 			.orderBy(desc(users.createdAt))
 		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
@@ -1093,7 +1090,8 @@ export class AdminService {
 				)
 			)
 			.limit(1)
-		if (!membership) throw new ForbiddenException("Secretary is not assigned to this sub-organization")
+		if (!membership)
+			throw new ForbiddenException("Secretary is not assigned to this sub-organization")
 		const [secretary] = await db.select().from(users).where(eq(users.id, secretaryUserId)).limit(1)
 		if (!secretary) throw new NotFoundException(`Secretary ${secretaryUserId} not found`)
 		if (secretary.platformRole !== "secretary") {
