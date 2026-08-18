@@ -100,7 +100,7 @@ export const UserProfileSchema = z.object({
 	tokenPurchaseModuleEnabled: z.boolean(),
 	/**
 	 * True when this ENP belongs to a firm whose owner is a sub-org admin.
-	 * Those ENPs request tokens from the admin instead of buying at ₱30.
+	 * Those ENPs request tokens from the admin instead of buying at ₱50.
 	 */
 	tokenGrantFromSubOrg: z.boolean().default(false),
 	/**

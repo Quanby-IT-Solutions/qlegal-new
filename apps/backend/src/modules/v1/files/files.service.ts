@@ -633,10 +633,7 @@ export class FilesService {
 			.where(
 				and(
 					like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
-					or(
-						eq(dmConversations.lowUserId, ctx.userId),
-						eq(dmConversations.highUserId, ctx.userId)
-					)
+					or(eq(dmConversations.lowUserId, ctx.userId), eq(dmConversations.highUserId, ctx.userId))
 				)
 			)
 			.limit(1)

@@ -580,12 +580,19 @@ export type {
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
-	PaySubOrgTokenAllocationResult,
-	SubOrgTokenAllocationPayStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
 } from "./modules/v1/sub-org-tokens/sub-org-tokens.schema.js"
+export type {
+	ListPlatformTokenSupplyRequestsResult,
+	PlatformInventory,
+	PlatformTokenLedgerEntry,
+	PlatformTokenSupplyRequest,
+	WarehouseInventory,
+	WarehouseSupplyResult,
+	WarehouseTokenLedgerEntry,
+} from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export type {
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,

@@ -131,3 +131,31 @@ html.light .client-notarioph {
 	--sidebar-ring: var(--brand-royal);
 	color-scheme: light;
 }
+
+/*
+ * FirmThemeApplier sets tokens on `html`. NotarioPH shells redefine --primary /
+ * --color-primary / --brand-royal on themselves, which would hide firm colors.
+ * Inherit from html while a saved firm theme is active.
+ */
+html.firm-themed .enp-notarioph,
+html.firm-themed .client-notarioph,
+html.firm-themed.light .enp-notarioph,
+html.firm-themed.light .client-notarioph {
+	--brand-royal: inherit;
+	--primary: inherit;
+	--primary-foreground: inherit;
+	--color-primary: inherit;
+	--color-primary-foreground: inherit;
+	--sidebar-primary: inherit;
+	--sidebar-primary-foreground: inherit;
+	--ring: inherit;
+	--color-ring: inherit;
+	--secondary: inherit;
+	--secondary-foreground: inherit;
+	--color-secondary: inherit;
+	--color-secondary-foreground: inherit;
+	--accent: inherit;
+	--accent-foreground: inherit;
+	--color-accent: inherit;
+	--color-accent-foreground: inherit;
+}

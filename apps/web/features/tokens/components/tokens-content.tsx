@@ -83,12 +83,12 @@ function tokensFromPhp(amountPhp: number): number {
 	return Math.floor(amountPhp / TOKEN_PHP_PER_TOKEN)
 }
 
-/** Fixed whole-PHP packs (₱30 = 1 token). No free-form / decimal amounts. */
+/** Fixed whole-PHP packs (₱50 = 1 token). No free-form / decimal amounts. */
 const TOKEN_PURCHASE_PRESETS_PHP: number[] = [
-	30, 60, 90, 150, 300, 600, 1_500, 3_000, 6_000, 15_000,
+	50, 100, 150, 250, 500, 1_000, 2_500, 5_000, 10_000, 25_000,
 ]
 
-const DEFAULT_PURCHASE_PHP = 300
+const DEFAULT_PURCHASE_PHP = 500
 
 function purchasePresetOptions(selectedPhp: number | null): number[] {
 	const base = TOKEN_PURCHASE_PRESETS_PHP.filter(

@@ -25,9 +25,7 @@ describe("hasLikelyAuthSessionCookie", () => {
 
 	it("ignores OAuth state leftovers that are not a session", () => {
 		expect(
-			hasLikelyAuthSessionCookie(
-				"__Secure-better-auth.state=one; __Secure-better-auth.state=two"
-			)
+			hasLikelyAuthSessionCookie("__Secure-better-auth.state=one; __Secure-better-auth.state=two")
 		).toBe(false)
 	})
 })

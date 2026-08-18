@@ -161,7 +161,7 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	amountTokens: z.number().int().nonnegative(),
 	/** Same as amountTokens (total cancel-origin segment). */
 	totalAmountTokens: z.number().int().nonnegative(),
-	/** PHP value of cancel-origin tokens at ₱30/token. */
+	/** PHP value of cancel-origin tokens at ₱50/token. */
 	amountPhp: z.number().int().nonnegative(),
 	/** Same as amountPhp. */
 	totalAmountPhp: z.number().int().nonnegative(),
@@ -368,7 +368,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** Remaining online amount due after token credit apply (equals totalFeePhp when no credit applied). */
 	amountDuePhp: z.number().int().nonnegative().optional(),
 	/**
-	 * Tokens required to fully cover `amountDuePhp` at ₱30/token (ceil).
+	 * Tokens required to fully cover `amountDuePhp` at ₱50/token (ceil).
 	 * Present on booking-quote status for the tokens-only checkout path.
 	 */
 	tokensRequired: z.number().int().nonnegative().optional(),

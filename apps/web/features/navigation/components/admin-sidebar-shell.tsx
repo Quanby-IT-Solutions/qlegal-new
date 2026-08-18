@@ -51,6 +51,7 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
@@ -90,8 +91,8 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/compliance": Shield01FreeIcons,
 	"/admin/payments": CreditCardIcon,
 	"/admin/token-transactions": CreditCardIcon,
-	"/admin/token-allocations": CreditCardIcon,
-	"/admin/tokens": CreditCardIcon,
+	"/admin/token-allocations": Chart01Icon,
+	"/admin/tokens": Chart01Icon,
 	"/admin/tickets": FileEditIcon,
 	"/admin/sales-leads": Message01FreeIcons,
 	"/admin/orders": FileEditIcon,
@@ -348,6 +349,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					"bg-background relative",
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
+				style={firmThemeStyle(profile?.firmBranding)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">

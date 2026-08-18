@@ -45,6 +45,7 @@ import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
 import { WalletModule } from "./wallet/wallet.module"
+import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
 
 @Module({
 	imports: [
@@ -80,6 +81,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
 		SubOrgTokensModule,
+		WarehouseTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,

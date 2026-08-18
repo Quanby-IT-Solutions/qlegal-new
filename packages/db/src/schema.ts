@@ -18,7 +18,7 @@ export const users = createTable("users", t => ({
 		.text("platform_role")
 		.notNull()
 		.default("none")
-		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "secretary">(),
+		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse">(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
@@ -1378,7 +1378,7 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱30 = 1 token). */
+/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱50 = 1 token). */
 export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	userId: t
 		.text("user_id")
@@ -1479,8 +1479,9 @@ export type SubOrgTokenAllocationRequestStatus =
 	| "rejected"
 	| "cancelled"
 	| "paid"
+	| "approved"
 
-/** Sub-org admin request for a wholesale token allocation; superadmin quotes PHP, then AltPayNet checkout. */
+/** Sub-org admin request for tokens from the NotarioPH pool; superadmin approves and transfers. */
 export const subOrgTokenAllocationRequests = createTable(
 	"sub_org_token_allocation_requests",
 	t => ({
@@ -1519,7 +1520,7 @@ export const subOrgTokenAllocationRequests = createTable(
 		index("sub_org_token_allocation_requests_status_idx").on(t.status),
 		uniqueIndex("sub_org_token_allocation_requests_open_uidx")
 			.on(t.subOrgId)
-			.where(sql`${t.status} in ('pending', 'quoted')`),
+			.where(sql`${t.status} = 'pending'`),
 		index("sub_org_token_allocation_requests_payment_intent_idx").on(t.paymentIntentId),
 	]
 )
@@ -1597,6 +1598,118 @@ export const subOrgTokenLedger = createTable(
 		index("sub_org_token_ledger_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("sub_org_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
+	]
+)
+
+/** Singleton warehouse inventory (source of tokens supplied to NotarioPH). */
+export const WAREHOUSE_TOKEN_WALLET_ID = "default"
+
+export const warehouseTokenWallets = createTable("warehouse_token_wallets", t => ({
+	id: t.text("id").primaryKey().default(WAREHOUSE_TOKEN_WALLET_ID),
+	availableTokens: t.integer("available_tokens").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+/** Singleton NotarioPH (superadmin) token inventory, stocked by the warehouse. */
+export const PLATFORM_TOKEN_WALLET_ID = "notarioph"
+
+export const platformTokenWallets = createTable("platform_token_wallets", t => ({
+	id: t.text("id").primaryKey().default(PLATFORM_TOKEN_WALLET_ID),
+	availableTokens: t.integer("available_tokens").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export type PlatformTokenSupplyRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/** Superadmin request for tokens from the warehouse. */
+export const platformTokenSupplyRequests = createTable(
+	"platform_token_supply_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		status: t.text("status").notNull().default("pending").$type<PlatformTokenSupplyRequestStatus>(),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("platform_token_supply_requests_status_idx").on(t.status),
+		index("platform_token_supply_requests_requested_by_idx").on(t.requestedByUserId),
+	]
+)
+
+export type WarehouseTokenLedgerEntryType = "mint" | "supply" | "supply_reversal"
+
+export const warehouseTokenLedger = createTable(
+	"warehouse_token_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		amountTokens: t.integer("amount_tokens").notNull(),
+		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		entryType: t.text("entry_type").notNull().$type<WarehouseTokenLedgerEntryType>(),
+		supplyRequestId: t
+			.text("supply_request_id")
+			.references(() => platformTokenSupplyRequests.id, { onDelete: "set null" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("warehouse_token_ledger_entry_type_idx").on(t.entryType),
+		index("warehouse_token_ledger_created_at_idx").on(t.createdAt),
+		uniqueIndex("warehouse_token_ledger_supply_request_uidx")
+			.on(t.supplyRequestId)
+			.where(sql`${t.supplyRequestId} is not null`),
+	]
+)
+
+export type PlatformTokenLedgerEntryType = "warehouse_supply" | "sub_org_allocation"
+
+export const platformTokenLedger = createTable(
+	"platform_token_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		amountTokens: t.integer("amount_tokens").notNull(),
+		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		entryType: t.text("entry_type").notNull().$type<PlatformTokenLedgerEntryType>(),
+		supplyRequestId: t
+			.text("supply_request_id")
+			.references(() => platformTokenSupplyRequests.id, { onDelete: "set null" }),
+		allocationRequestId: t
+			.text("allocation_request_id")
+			.references(() => subOrgTokenAllocationRequests.id, { onDelete: "set null" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("platform_token_ledger_entry_type_idx").on(t.entryType),
+		index("platform_token_ledger_created_at_idx").on(t.createdAt),
+		uniqueIndex("platform_token_ledger_supply_request_uidx")
+			.on(t.supplyRequestId)
+			.where(sql`${t.supplyRequestId} is not null`),
+		uniqueIndex("platform_token_ledger_allocation_uidx")
+			.on(t.allocationRequestId)
+			.where(sql`${t.allocationRequestId} is not null`),
 	]
 )
 
@@ -3493,6 +3606,11 @@ export const relations = defineRelations(
 		subOrgTokenAllocationRequests,
 		enpTokenGrantRequests,
 		subOrgTokenLedger,
+		warehouseTokenWallets,
+		platformTokenWallets,
+		platformTokenSupplyRequests,
+		warehouseTokenLedger,
+		platformTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -3996,6 +4114,40 @@ export const relations = defineRelations(
 				to: r.subOrgs.id,
 			}),
 		},
+		platformTokenSupplyRequests: {
+			requestedBy: r.one.users({
+				from: r.platformTokenSupplyRequests.requestedByUserId,
+				to: r.users.id,
+			}),
+			decidedBy: r.one.users({
+				from: r.platformTokenSupplyRequests.decidedByUserId,
+				to: r.users.id,
+			}),
+		},
+		warehouseTokenLedger: {
+			actor: r.one.users({
+				from: r.warehouseTokenLedger.actorUserId,
+				to: r.users.id,
+			}),
+			supplyRequest: r.one.platformTokenSupplyRequests({
+				from: r.warehouseTokenLedger.supplyRequestId,
+				to: r.platformTokenSupplyRequests.id,
+			}),
+		},
+		platformTokenLedger: {
+			actor: r.one.users({
+				from: r.platformTokenLedger.actorUserId,
+				to: r.users.id,
+			}),
+			supplyRequest: r.one.platformTokenSupplyRequests({
+				from: r.platformTokenLedger.supplyRequestId,
+				to: r.platformTokenSupplyRequests.id,
+			}),
+			allocationRequest: r.one.subOrgTokenAllocationRequests({
+				from: r.platformTokenLedger.allocationRequestId,
+				to: r.subOrgTokenAllocationRequests.id,
+			}),
+		},
 		examVersions: {
 			questions: r.many.examQuestions(),
 			attempts: r.many.examAttempts(),
@@ -4460,7 +4612,7 @@ export const relations = defineRelations(
 // ============================================================================
 // SCHEMA
 // ============================================================================
-export const schema = Object.assign(
+export const schema: Record<string, unknown> = Object.assign(
 	{
 		users,
 		sessions,
@@ -4510,6 +4662,11 @@ export const schema = Object.assign(
 		subOrgTokenAllocationRequests,
 		enpTokenGrantRequests,
 		subOrgTokenLedger,
+		warehouseTokenWallets,
+		platformTokenWallets,
+		platformTokenSupplyRequests,
+		warehouseTokenLedger,
+		platformTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
