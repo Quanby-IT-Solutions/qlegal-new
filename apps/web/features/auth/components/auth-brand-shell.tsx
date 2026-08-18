@@ -76,7 +76,7 @@ function BackToHomeLink() {
 	return (
 		<Link
 			href={AUTH_HOME_HREF}
-			className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white sm:text-sm"
+			className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-white/80 transition-colors hover:text-white sm:text-sm"
 		>
 			<HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5" strokeWidth={2} />
 			Back to NotarioPH
@@ -131,22 +131,19 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 	return (
 		<ul
 			className={cn(
-				compact
-					? "grid grid-cols-3 gap-2"
-					: "flex flex-col gap-3 [@media(max-height:700px)]:gap-2"
+				compact ? "grid grid-cols-3 gap-2" : "flex flex-col gap-3 [@media(max-height:700px)]:gap-2"
 			)}
 		>
 			{BRAND_PILLARS.map(pillar => (
 				<li
 					key={pillar.label}
 					className={cn(
-						"border-white/15 bg-white/[0.08] rounded-2xl border backdrop-blur-sm",
-						compact ? "px-2.5 py-3" : "p-4 [@media(max-height:700px)]:p-3"
+						compact ? "px-2 py-2" : "px-0 py-1.5 [@media(max-height:700px)]:py-1"
 					)}
 				>
 					{compact ? (
 						<div className="flex flex-col items-start">
-							<div className="flex size-8 items-center justify-center rounded-lg bg-white/10 text-white">
+							<div className="flex size-8 items-center justify-center text-white">
 								<HugeiconsIcon icon={pillar.icon} className="size-4" strokeWidth={2} />
 							</div>
 							<p className="mt-2.5 text-[0.6rem] font-semibold tracking-[0.18em] text-white/85 uppercase">
@@ -157,7 +154,7 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 						</div>
 					) : (
 						<div className="flex items-start gap-3">
-							<div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white">
+							<div className="flex size-10 shrink-0 items-center justify-center text-white">
 								<HugeiconsIcon icon={pillar.icon} className="size-5" strokeWidth={2} />
 							</div>
 							<div className="min-w-0">
@@ -166,7 +163,7 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 								</p>
 								<div className="mt-1.5 h-px w-7 bg-[#d71920]" aria-hidden />
 								<p className="mt-2 text-sm leading-snug font-semibold text-white">{pillar.title}</p>
-								<p className="mt-1.5 text-xs leading-relaxed text-white/70">{pillar.body}</p>
+								<p className="mt-1.5 text-xs leading-relaxed text-white/85">{pillar.body}</p>
 							</div>
 						</div>
 					)}
@@ -189,7 +186,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 		>
 			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="flex flex-col gap-2.5 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:gap-4"
+				className="flex flex-col gap-2 [@media(max-height:700px)]:gap-2 [@media(min-height:740px)]:gap-3"
 			>
 				<PoweredByQuanby tone="onDark" />
 
@@ -197,7 +194,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 					<h2 className="text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg">
 						Electronic notarization for the Philippines
 					</h2>
-					<p className="text-sm leading-relaxed text-white/75 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs">
+					<p className="text-sm leading-relaxed text-white/85 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs">
 						Court-compliant workflows for attorneys, ENPs, and clients.
 					</p>
 				</div>
@@ -205,7 +202,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-5 [@media(max-height:700px)]:mt-3 [@media(min-height:740px)]:mt-7"
+				className="mt-3 [@media(max-height:700px)]:mt-2 [@media(min-height:740px)]:mt-5"
 			>
 				<BrandPillars />
 			</motion.div>
@@ -232,15 +229,15 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 				<div
 					className={cn(
 						"mx-auto flex min-h-full w-full items-center justify-center",
-						"flex-col gap-4 px-4 pt-14 pb-10",
-						"sm:gap-5 sm:px-6 sm:pt-16 sm:pb-12",
-						"max-lg:max-w-lg max-lg:portrait:pt-16 max-lg:portrait:pb-14",
+						"flex-col gap-4 px-4 pt-10 pb-6",
+						"sm:gap-5 sm:px-6 sm:pt-12 sm:pb-8",
+						"max-lg:max-w-lg max-lg:portrait:pt-12 max-lg:portrait:pb-10",
 						formWidth === "wide"
-							? "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(22rem,34rem)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:px-10 lg:pt-16 lg:pb-16"
-							: "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pt-16 lg:pb-16",
+							? "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(22rem,34rem)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:px-10 lg:pt-12 lg:pb-12"
+							: "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pt-12 lg:pb-12",
 						"xl:gap-14",
-						"lg:landscape:gap-8 lg:landscape:py-12",
-						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:pt-12 [@media(max-height:700px)]:pb-8"
+						"lg:landscape:gap-8 lg:landscape:py-10",
+						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:pt-10 [@media(max-height:700px)]:pb-6"
 					)}
 				>
 					<motion.div

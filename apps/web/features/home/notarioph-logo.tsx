@@ -16,11 +16,13 @@ const horizontalSizeMap = {
 
 /** Landing-page header: display size of the opaque lockup (after padding crop). */
 const headerWidthMap = {
-	sm: 120,
-	default: 148,
-	lg: 176,
-	hero: 210,
+	sm: 140,
+	default: 168,
+	lg: 196,
+	hero: 230,
 } as const
+
+const HEADER_ASPECT = 375 / 666
 
 /** Opaque content bounds inside the header lockup canvas. */
 const HEADER_CONTENT = { x: 54, y: 119, w: 568, h: 147, canvasW: 666, canvasH: 375 } as const
@@ -71,35 +73,35 @@ export function NotarioPhLogo({
 	variant?: "horizontal" | "orbit" | "header"
 }) {
 	if (variant === "header") {
-		const width = headerWidthMap[size]
-		const scale = width / HEADER_CONTENT.w
-		const height = Math.round(HEADER_CONTENT.h * scale)
-		const imgW = Math.round(HEADER_CONTENT.canvasW * scale)
-		const imgH = Math.round(HEADER_CONTENT.canvasH * scale)
-		const offsetX = -Math.round(HEADER_CONTENT.x * scale)
-		const offsetY = -Math.round(HEADER_CONTENT.y * scale)
+		// Both PNGs are 666×375. We render at the target width and derive height
+		// from the true aspect ratio so both images occupy identical space.
+		const w = headerWidthMap[size]
+		const h = Math.round(w * (375 / 666))
+
+		const visibleH = Math.round(h * 0.65)
 
 		const headerImage = (
-			<span className="relative inline-block shrink-0 overflow-hidden" style={{ width, height }}>
+			<span className="relative inline-block shrink-0 overflow-hidden" style={{ width: w, height: visibleH }}>
 				<Image
 					src={HEADER_LOGO}
 					alt={showWordmark ? "" : "NotarioPH"}
-					width={imgW}
-					height={imgH}
+					width={w}
+					height={h}
 					priority={priority}
 					unoptimized
-					className="pointer-events-none absolute max-w-none dark:hidden"
-					style={{ width: imgW, height: imgH, left: offsetX, top: offsetY }}
+					className="absolute left-0 max-w-none dark:hidden"
+					style={{ top: Math.round((visibleH - h) / 2) }}
 				/>
 				<Image
 					src={HEADER_LOGO_DARK}
 					alt=""
 					aria-hidden
-					width={HEADER_DARK.w}
-					height={HEADER_DARK.h}
+					width={w}
+					height={h}
 					priority={priority}
 					unoptimized
-					className="pointer-events-none absolute inset-0 hidden size-full object-contain object-left dark:block"
+					className="absolute left-0 hidden max-w-none dark:block"
+					style={{ top: -Math.round(h * 0.05) }}
 				/>
 			</span>
 		)

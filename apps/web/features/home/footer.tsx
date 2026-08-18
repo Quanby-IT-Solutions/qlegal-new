@@ -121,7 +121,7 @@ function googleMapsEmbedHref(coordinates: { latitude: number; longitude: number 
 
 const contactLinks = [
 	{ label: "inquiries@notario.ph", href: "mailto:inquiries@notario.ph" },
-  { label: "qlegal@quanbyit.com", href: "mailto:qlegal@quanbyit.com" },
+	{ label: "qlegal@quanbyit.com", href: "mailto:qlegal@quanbyit.com" },
 	{ label: "https://quanbyit.com", href: "https://quanbyit.com" },
 ]
 

@@ -12,12 +12,14 @@ const points = [
 	{
 		icon: Clock01Icon,
 		title: "Available 24/7",
-		description: "Start a notarization anytime, day or night, including weekends and holidays — whenever you need it.",
+		description:
+			"Start a notarization anytime, day or night, including weekends and holidays — whenever you need it.",
 	},
 	{
 		icon: Calendar03Icon,
 		title: "No Appointment Needed",
-		description: "Begin your session when you’re ready. No queues, no waiting, and no limited office hours saves time and money.",
+		description:
+			"Begin your session when you’re ready. No queues, no waiting, and no limited office hours saves time and money.",
 	},
 	{
 		icon: Video01Icon,
@@ -45,7 +47,7 @@ export function Availability() {
 					className="mb-10 max-w-3xl"
 				>
 					<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
-            WHEN YOUR DOCUMENTS CAN’T WAIT
+						WHEN YOUR DOCUMENTS CAN’T WAIT
 					</p>
 					<h2
 						id="availability-title"
@@ -54,7 +56,8 @@ export function Availability() {
 						Built for time-sensitive notarizations, 24 hours a day
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
-						When you are finalizing a transaction, filing a legal document, or meeting a critical deadline - NotarioPH gives you secure access to on demand electronic notarization.
+						When you are finalizing a transaction, filing a legal document, or meeting a critical
+						deadline - NotarioPH gives you secure access to on demand electronic notarization.
 					</p>
 				</MotionEffect>
 
