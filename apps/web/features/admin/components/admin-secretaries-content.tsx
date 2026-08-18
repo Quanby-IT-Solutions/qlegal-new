@@ -367,6 +367,9 @@ function SecretaryRowsSkeleton() {
 			<TableCell>
 				<Skeleton className="h-4 w-20" />
 			</TableCell>
+			<TableCell>
+				<Skeleton className="h-4 w-24" />
+			</TableCell>
 			<TableCell className="text-right">
 				<Skeleton className="ml-auto size-8" />
 			</TableCell>

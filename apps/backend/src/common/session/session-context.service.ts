@@ -101,10 +101,12 @@ export class SessionContextService {
 					.select({ id: subOrgs.id })
 					.from(subOrgs)
 					.where(and(eq(subOrgs.ownerId, userId), isNull(subOrgs.deletedAt))),
-				db
-					.select({ subOrgId: secretarySubOrgMemberships.subOrgId })
-					.from(secretarySubOrgMemberships)
-					.where(eq(secretarySubOrgMemberships.secretaryUserId, userId)),
+				userRow.platformRole === "secretary"
+					? db
+							.select({ subOrgId: secretarySubOrgMemberships.subOrgId })
+							.from(secretarySubOrgMemberships)
+							.where(eq(secretarySubOrgMemberships.secretaryUserId, userId))
+					: Promise.resolve([]),
 			])
 		} catch (error: unknown) {
 			console.error("SessionContextService.profile/suborg lookup failed", {

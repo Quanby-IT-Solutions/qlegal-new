@@ -57,6 +57,13 @@ describe("SecretaryService", () => {
 				assignmentId: "membership-1",
 				assignedAt: "2026-08-18T00:00:00.000Z",
 			},
+			{
+				id: "enp-2",
+				name: "ENP Two",
+				email: "enp2@example.com",
+				assignmentId: "membership-2",
+				assignedAt: "2026-08-18T01:00:00.000Z",
+			},
 		])
 	})
 
@@ -151,6 +158,14 @@ function createMemoryDb(
 				subOrgId: "firm-sub-org-1",
 				membershipId: "membership-1",
 				membershipCreatedAt: new Date("2026-08-18T00:00:00.000Z"),
+			},
+			{
+				id: "enp-2",
+				name: "ENP Two",
+				email: "enp2@example.com",
+				subOrgId: "firm-sub-org-1",
+				membershipId: "membership-2",
+				membershipCreatedAt: new Date("2026-08-18T01:00:00.000Z"),
 			},
 		],
 		appointments: [
