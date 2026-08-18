@@ -31,7 +31,7 @@ import { prepareFreshOAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth
 import { useBusinessRegisterMutation } from "../api/business-register.hooks"
 import { BusinessRegisterSchema } from "../api/business-register.schema"
 
-const BACK_FALLBACK = "/#get-started" as const
+const BACK_FALLBACK = "/" as const
 
 const fieldInputClass =
 	"h-10 bg-background dark:border-white/12 dark:bg-white/[0.04] dark:placeholder:text-white/35"

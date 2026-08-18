@@ -13,7 +13,7 @@ type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 /**
  * Restated near the button so the last objection is answered at the point of decision.
- * Both claims are taken verbatim from the pricing section — nothing new is asserted here.
+ * Both claims are restated at the point of decision — nothing new is asserted here.
  */
 const riskReversals = ["Free forever", "No credit card required"]
 

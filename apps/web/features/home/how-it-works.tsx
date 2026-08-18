@@ -12,7 +12,7 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
  * Four steps, mirroring the client workflow described in the FAQ.
- * CTA lives in pricing / final CTA — this section is the product story only.
+ * CTA lives in the final CTA — this section is the product story only.
  */
 const steps = [
 	{

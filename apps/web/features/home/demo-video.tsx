@@ -120,12 +120,12 @@ export function DemoVideo() {
 								nohotkeys
 								className="aspect-video w-full bg-black"
 								style={{
-									width: "100%",
-									aspectRatio: "16 / 9",
+									"width": "100%",
+									"aspectRatio": "16 / 9",
 									// Mux hides every control layer (top/center/bottom bars) when this is `none`.
 									"--controls": "none",
 									// No controls means clicks/hover would only ever pause with no way back.
-									pointerEvents: "none",
+									"pointerEvents": "none",
 								}}
 							/>
 							<button

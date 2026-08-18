@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next"
 import { Geist, Geist_Mono, Montserrat } from "next/font/google"
 
 import { RootClientProviders } from "@/core/components/root-client-providers"
-import { env } from "@/env"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { env } from "@/env"
 
 import "@/core/styles/globals.css"
 /** Separate entry — Turbopack can drop `@import` of theme CSS from globals after rebuilds. */

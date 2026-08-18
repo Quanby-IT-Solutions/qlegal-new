@@ -30,7 +30,6 @@ export type NavbarItem = {
 export const defaultNavItems: NavbarItem[] = [
 	{ label: "How it works", href: "#how-it-works" },
 	{ label: "Solutions", href: "#solutions" },
-	{ label: "Pricing", href: "#get-started" },
 	{ label: "FAQs", href: "#faqs" },
 	{ label: "Contact", href: "#contact" },
 ]

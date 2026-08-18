@@ -174,7 +174,7 @@ export function TalkToSalesContent() {
 			router.back()
 			return
 		}
-		router.push("/#get-started" as Route)
+		router.push("/" as Route)
 	}, [router])
 
 	return (
