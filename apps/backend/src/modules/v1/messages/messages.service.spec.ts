@@ -1,8 +1,8 @@
 import type { ContentFilterService } from "@/common/content-filter/content-filter.service"
 import { db } from "@/common/database/database.client"
 
-import { MessagesService } from "./messages.service"
 import { assertClientEnaDmAllowed } from "./lib/assert-client-ena-dm-allowed"
+import { MessagesService } from "./messages.service"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {

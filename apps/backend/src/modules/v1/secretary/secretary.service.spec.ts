@@ -1,4 +1,6 @@
 import { PARAMTYPES_METADATA } from "@nestjs/common/constants"
+import { Test } from "@nestjs/testing"
+
 import {
 	appointments,
 	documentReviewRequests,
@@ -7,7 +9,6 @@ import {
 	registryActs,
 	secretaryEnpAssignments,
 } from "@repo/db/schema"
-import { Test } from "@nestjs/testing"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {},

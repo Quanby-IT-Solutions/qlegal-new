@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation"
 
+import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { SecretaryForbidden } from "@/features/secretary/components/secretary-forbidden"
 import { SecretarySidebarShell } from "@/features/secretary/components/secretary-sidebar-shell"
-import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 
 export default async function SecretaryLayout({
 	children,

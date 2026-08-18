@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import {
 	Add01Icon,
 	Copy01Icon,
@@ -224,7 +224,11 @@ export function AdminSecretariesContent() {
 												<div className="flex max-w-lg flex-wrap gap-1.5">
 													{secretary.assignments.length > 0 ? (
 														secretary.assignments.slice(0, 4).map(assignment => (
-															<Badge key={assignment.id} variant="secondary" className="font-normal">
+															<Badge
+																key={assignment.id}
+																variant="secondary"
+																className="font-normal"
+															>
 																{assignment.enpName}
 															</Badge>
 														))
@@ -260,9 +264,7 @@ export function AdminSecretariesContent() {
 															<DropdownMenuItem
 																render={
 																	<Link
-																		href={
-																			`/admin/secretaries/${secretary.id}/assignments` as Route
-																		}
+																		href={`/admin/secretaries/${secretary.id}/assignments` as Route}
 																	/>
 																}
 															>

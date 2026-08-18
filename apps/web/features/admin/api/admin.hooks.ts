@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import type {
 	AdminApproveChatbotDocumentUploadInput,
 	AdminApproveChatbotOcrUploadInput,
+	AdminAssignableEnp,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
@@ -33,13 +36,10 @@ import type {
 	AdminResendSubOrgAdminInviteResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
-	AdminSetChatbotKnowledgeItemFeaturedInput,
-	AdminAssignableEnp,
-	AdminCreateSecretaryInput,
-	AdminCreateSecretaryResult,
 	AdminSecretary,
 	AdminSecretaryAssignment,
 	AdminSecretaryAssignmentInput,
+	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
@@ -457,7 +457,9 @@ export function useUnassignAdminSecretaryEnpMutation() {
 		mutationFn: async (input: AdminSecretaryAssignmentInput) =>
 			(
 				orpcClient as {
-					admin: { unassignSecretaryEnp: (input: AdminSecretaryAssignmentInput) => Promise<{ ok: true }> }
+					admin: {
+						unassignSecretaryEnp: (input: AdminSecretaryAssignmentInput) => Promise<{ ok: true }>
+					}
 				}
 			).admin.unassignSecretaryEnp(input),
 		onSuccess: async () => {

@@ -105,7 +105,10 @@ async function hasAssignedEnbAccessClient(
 	const [row] = await db
 		.select({ id: enbAccessRequests.id })
 		.from(secretaryEnpAssignments)
-		.innerJoin(enbAccessRequests, eq(enbAccessRequests.enpUserId, secretaryEnpAssignments.enpUserId))
+		.innerJoin(
+			enbAccessRequests,
+			eq(enbAccessRequests.enpUserId, secretaryEnpAssignments.enpUserId)
+		)
 		.where(
 			and(
 				eq(secretaryEnpAssignments.secretaryUserId, secretaryUserId),
@@ -124,7 +127,10 @@ async function hasAssignedQuicksignPrincipalClient(
 	const [row] = await db
 		.select({ id: quicksignProjects.id })
 		.from(secretaryEnpAssignments)
-		.innerJoin(quicksignProjects, eq(quicksignProjects.enpUserId, secretaryEnpAssignments.enpUserId))
+		.innerJoin(
+			quicksignProjects,
+			eq(quicksignProjects.enpUserId, secretaryEnpAssignments.enpUserId)
+		)
 		.innerJoin(
 			ienNotarialAttestations,
 			eq(ienNotarialAttestations.quicksignProjectId, quicksignProjects.id)

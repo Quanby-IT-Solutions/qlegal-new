@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Link from "next/link"
 import type { Route } from "next"
+import Link from "next/link"
 import {
 	ArrowLeft01Icon,
 	CheckmarkCircle02Icon,
@@ -40,7 +40,14 @@ const PAGE_SIZE = 10
 
 function matchesEnp(enp: AdminAssignableEnp, query: string): boolean {
 	if (!query) return true
-	const haystack = [enp.name, enp.email, enp.id, enp.subOrgName, enp.certificateStatus, enp.scCommissionStatus]
+	const haystack = [
+		enp.name,
+		enp.email,
+		enp.id,
+		enp.subOrgName,
+		enp.certificateStatus,
+		enp.scCommissionStatus,
+	]
 		.filter(Boolean)
 		.join(" ")
 		.toLowerCase()
@@ -63,7 +70,10 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 	const secretary = secretariesQ.data?.find(item => item.id === secretaryId) ?? null
 	const enps = React.useMemo(() => enpsQ.data ?? [], [enpsQ.data])
 	const initialAssigned = React.useMemo(
-		() => new Set(enps.filter(enp => enp.assignedSecretaryIds.includes(secretaryId)).map(enp => enp.id)),
+		() =>
+			new Set(
+				enps.filter(enp => enp.assignedSecretaryIds.includes(secretaryId)).map(enp => enp.id)
+			),
 		[enps, secretaryId]
 	)
 
@@ -76,10 +86,7 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 	}, [initialAssigned])
 
 	const query = search.trim().toLowerCase()
-	const filtered = React.useMemo(
-		() => enps.filter(enp => matchesEnp(enp, query)),
-		[enps, query]
-	)
+	const filtered = React.useMemo(() => enps.filter(enp => matchesEnp(enp, query)), [enps, query])
 	const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
 	const safePage = Math.min(page, pageCount - 1)
 	const pageRows = filtered.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE)
@@ -145,7 +152,9 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 				</Button>
 				<div className="flex flex-wrap items-center gap-2">
 					<Badge variant="secondary">{selected.size} selected</Badge>
-					<Badge variant={addedIds.length > 0 ? "default" : "outline"}>{addedIds.length} added</Badge>
+					<Badge variant={addedIds.length > 0 ? "default" : "outline"}>
+						{addedIds.length} added
+					</Badge>
 					<Badge variant={removedIds.length > 0 ? "destructive" : "outline"}>
 						{removedIds.length} removed
 					</Badge>
@@ -270,15 +279,15 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 													</Badge>
 												</TableCell>
 												<TableCell className="text-sm">
-													{enp.scCommissionStatus ?? <span className="text-muted-foreground">—</span>}
+													{enp.scCommissionStatus ?? (
+														<span className="text-muted-foreground">—</span>
+													)}
 												</TableCell>
 												<TableCell>
 													<div className="flex flex-wrap gap-1.5">
 														{checked ? <Badge>Selected</Badge> : null}
 														{alreadyAssignedElsewhere > 0 ? (
-															<Badge variant="secondary">
-																{alreadyAssignedElsewhere} other
-															</Badge>
+															<Badge variant="secondary">{alreadyAssignedElsewhere} other</Badge>
 														) : null}
 													</div>
 												</TableCell>

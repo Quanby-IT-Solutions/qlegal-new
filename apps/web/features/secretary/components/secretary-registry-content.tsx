@@ -21,9 +21,15 @@ function formatDate(value: string): string {
 }
 
 function entryLabel(row: SecretaryRegistryAct): string {
-	return [row.entryNumber, row.bookNo ? `Book ${row.bookNo}` : null, row.pageNo ? `Page ${row.pageNo}` : null]
-		.filter(Boolean)
-		.join(" / ") || "-"
+	return (
+		[
+			row.entryNumber,
+			row.bookNo ? `Book ${row.bookNo}` : null,
+			row.pageNo ? `Page ${row.pageNo}` : null,
+		]
+			.filter(Boolean)
+			.join(" / ") || "-"
+	)
 }
 
 export function SecretaryRegistryContent() {

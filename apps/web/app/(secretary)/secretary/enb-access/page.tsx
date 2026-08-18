@@ -10,7 +10,10 @@ export const metadata: Metadata = {
 export default function SecretaryEnbAccessPage() {
 	return (
 		<div className="space-y-6">
-			<PageHeader title="ENB Access" description="Read-only ENB access requests for assigned ENPs." />
+			<PageHeader
+				title="ENB Access"
+				description="Read-only ENB access requests for assigned ENPs."
+			/>
 			<SecretaryEnbAccessContent />
 		</div>
 	)

@@ -17,7 +17,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/core/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	Table,
 	TableBody,
@@ -26,6 +25,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/core/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import {
 	useSecretaryAppointmentsQuery,
 	useSecretaryAssignedEnpsQuery,
@@ -49,9 +49,11 @@ export function SecretaryRequestsContent() {
 	const appointmentsQ = useSecretaryAppointmentsQuery(scopedInput)
 	const reviewsQ = useSecretaryDocumentReviewsQuery(scopedInput)
 	const quicksignQ = useSecretaryQuicksignProjectsQuery(scopedInput)
-	const appointments = (appointmentsQ.data as { items?: SecretaryAppointment[] } | undefined)?.items ?? []
+	const appointments =
+		(appointmentsQ.data as { items?: SecretaryAppointment[] } | undefined)?.items ?? []
 	const reviews = (reviewsQ.data as { items?: SecretaryDocumentReview[] } | undefined)?.items ?? []
-	const projects = (quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined)?.items ?? []
+	const projects =
+		(quicksignQ.data as { items?: SecretaryQuicksignProject[] } | undefined)?.items ?? []
 
 	return (
 		<Card>
@@ -102,7 +104,9 @@ function AppointmentsTable({ rows, loading }: { rows: SecretaryAppointment[]; lo
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
-				<Badge key="status" variant="secondary">{row.status}</Badge>,
+				<Badge key="status" variant="secondary">
+					{row.status}
+				</Badge>,
 				formatDateTime(row.scheduledAt),
 				<SecretaryMessageClientButton key="message" clientUserId={row.clientUserId} />,
 			])}
@@ -125,7 +129,9 @@ function DocumentReviewsTable({
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
-				<Badge key="status" variant="secondary">{row.status}</Badge>,
+				<Badge key="status" variant="secondary">
+					{row.status}
+				</Badge>,
 				formatDateTime(row.createdAt),
 				<SecretaryMessageClientButton key="message" clientUserId={row.clientUserId} />,
 			])}
@@ -133,7 +139,13 @@ function DocumentReviewsTable({
 	)
 }
 
-function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignProject[]; loading: boolean }) {
+function QuicksignTable({
+	rows,
+	loading,
+}: {
+	rows: SecretaryQuicksignProject[]
+	loading: boolean
+}) {
 	return (
 		<ReadonlyTable
 			loading={loading}
@@ -142,7 +154,9 @@ function QuicksignTable({ rows, loading }: { rows: SecretaryQuicksignProject[]; 
 			rows={rows.map(row => [
 				row.title,
 				row.enpName,
-				<Badge key="status" variant="secondary">{row.status}</Badge>,
+				<Badge key="status" variant="secondary">
+					{row.status}
+				</Badge>,
 				row.signingMode,
 				formatDateTime(row.createdAt),
 			])}
@@ -174,7 +188,10 @@ function ReadonlyTable({
 				<TableBody>
 					{loading ? (
 						<TableRow>
-							<TableCell colSpan={headers.length} className="text-muted-foreground py-8 text-center">
+							<TableCell
+								colSpan={headers.length}
+								className="text-muted-foreground py-8 text-center"
+							>
 								Loading...
 							</TableCell>
 						</TableRow>
@@ -190,7 +207,10 @@ function ReadonlyTable({
 						))
 					) : (
 						<TableRow>
-							<TableCell colSpan={headers.length} className="text-muted-foreground py-8 text-center">
+							<TableCell
+								colSpan={headers.length}
+								className="text-muted-foreground py-8 text-center"
+							>
 								{empty}
 							</TableCell>
 						</TableRow>
