@@ -1378,7 +1378,7 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱30 = 1 token). */
+/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱50 = 1 token). */
 export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	userId: t
 		.text("user_id")

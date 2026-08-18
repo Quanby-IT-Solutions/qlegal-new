@@ -13,6 +13,10 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useUpdateAdminSubOrgMutation } from "@/features/admin/api/admin.hooks"
 import { uploadOrgLogoFile, validateOrgLogoFile } from "@/features/admin/lib/upload-org-logo"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+
+const PLATFORM_PRIMARY = LANDING_BRAND.colors.royal
+const PLATFORM_ACCENT = LANDING_BRAND.colors.gold
 
 function normalizeHex(value: string): string | null {
 	const trimmed = value.trim()
@@ -28,16 +32,16 @@ export function AdminFirmBrandingContent() {
 	const updateM = useUpdateAdminSubOrgMutation()
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 
-	const [primaryColor, setPrimaryColor] = React.useState("#8B30EC")
-	const [accentColor, setAccentColor] = React.useState("#E22C9A")
+	const [primaryColor, setPrimaryColor] = React.useState(PLATFORM_PRIMARY)
+	const [accentColor, setAccentColor] = React.useState(PLATFORM_ACCENT)
 	const [logoFileObjectId, setLogoFileObjectId] = React.useState<string | null>(null)
 	const [logoPreview, setLogoPreview] = React.useState<string | null>(null)
 	const [uploading, setUploading] = React.useState(false)
 
 	React.useEffect(() => {
 		if (!branding) return
-		setPrimaryColor(branding.primaryColor ?? "#8B30EC")
-		setAccentColor(branding.accentColor ?? "#E22C9A")
+		setPrimaryColor(branding.primaryColor ?? PLATFORM_PRIMARY)
+		setAccentColor(branding.accentColor ?? PLATFORM_ACCENT)
 		setLogoPreview(branding.logoUrl)
 		setLogoFileObjectId(null)
 	}, [branding])
@@ -106,16 +110,17 @@ export function AdminFirmBrandingContent() {
 			})
 			setLogoFileObjectId(null)
 			setLogoPreview(null)
-			setPrimaryColor("#8B30EC")
-			setAccentColor("#E22C9A")
+			setPrimaryColor(PLATFORM_PRIMARY)
+			setAccentColor(PLATFORM_ACCENT)
 			toast.success("Branding reset to Quanby Legal defaults")
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Could not reset branding"))
 		}
 	}
 
-	const previewPrimary = normalizeHex(primaryColor) ?? "#8B30EC"
-	const previewAccent = normalizeHex(accentColor) ?? "#E22C9A"
+	const previewPrimary = normalizeHex(primaryColor) ?? PLATFORM_PRIMARY
+	const previewAccent = normalizeHex(accentColor) ?? PLATFORM_ACCENT
+	const brandingUnsaved = !branding.primaryColor && !branding.accentColor && !branding.logoUrl
 
 	return (
 		<div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -124,6 +129,12 @@ export function AdminFirmBrandingContent() {
 					<CardTitle>Colors and logo</CardTitle>
 				</CardHeader>
 				<CardContent className="space-y-5">
+					{brandingUnsaved ? (
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							No custom colors or logo are saved yet. Members still see NotarioPH until you choose
+							colors and click Save branding.
+						</p>
+					) : null}
 					<div className="grid gap-4 sm:grid-cols-2">
 						<div className="space-y-2">
 							<Label htmlFor="firm-primary-color">Primary</Label>
@@ -138,7 +149,7 @@ export function AdminFirmBrandingContent() {
 								<Input
 									value={primaryColor}
 									onChange={e => setPrimaryColor(e.target.value)}
-									placeholder="#8B30EC"
+									placeholder={PLATFORM_PRIMARY}
 								/>
 							</div>
 						</div>
@@ -155,7 +166,7 @@ export function AdminFirmBrandingContent() {
 								<Input
 									value={accentColor}
 									onChange={e => setAccentColor(e.target.value)}
-									placeholder="#E22C9A"
+									placeholder={PLATFORM_ACCENT}
 								/>
 							</div>
 						</div>
