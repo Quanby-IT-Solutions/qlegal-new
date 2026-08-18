@@ -19,12 +19,6 @@ import type { V1Inputs, V1Outputs } from "@/config/contract-types"
 import { doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { resolveEnpCommissionValidation } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import {
-	firmSubOrgIdForClientUser,
-	firmSubOrgIdForEnpUser,
-	firmSubOrgIdForOwner,
-	loadFirmBranding,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
-import {
 	assertCommissionExpiryOnOrAfterRollDate,
 	assertNotarialCredentialInput,
 	parseProfileCalendarDate,
@@ -68,6 +62,12 @@ import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notar
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
+import {
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+	firmSubOrgIdForOwner,
+	loadFirmBranding,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 

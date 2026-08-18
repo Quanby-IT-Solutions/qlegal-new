@@ -10,14 +10,18 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles, firmClientInvites, subOrgs, users } from "@repo/db/schema"
 
+import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
-import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 
-import { FIRM_CLIENT_INVITE_TTL_MS, hashFirmClientInviteToken, newFirmClientInviteToken } from "./lib/invite-token"
+import {
+	FIRM_CLIENT_INVITE_TTL_MS,
+	hashFirmClientInviteToken,
+	newFirmClientInviteToken,
+} from "./lib/invite-token"
 
 type FirmOrgRow = typeof subOrgs.$inferSelect
 type EmailInviteRow = typeof firmClientInvites.$inferSelect
@@ -203,8 +207,10 @@ export class FirmClientInviteService {
 
 		const invitedByIds = [
 			...new Set(
-				[...inviteRows.map(row => row.invitedByEnpUserId), ...memberRows.map(row => row.invitedByEnpUserId)]
-					.filter((id): id is string => Boolean(id?.trim()))
+				[
+					...inviteRows.map(row => row.invitedByEnpUserId),
+					...memberRows.map(row => row.invitedByEnpUserId),
+				].filter((id): id is string => Boolean(id?.trim()))
 			),
 		]
 		const enpNames = await this.enpDisplayNames(invitedByIds)
@@ -241,7 +247,11 @@ export class FirmClientInviteService {
 	}
 
 	async resend(id: string, ctx: QlegalSessionContext | null | undefined) {
-		const [invite] = await db.select().from(firmClientInvites).where(eq(firmClientInvites.id, id)).limit(1)
+		const [invite] = await db
+			.select()
+			.from(firmClientInvites)
+			.where(eq(firmClientInvites.id, id))
+			.limit(1)
 		if (!invite) throw new NotFoundException("Invite not found")
 		this.assertTenantOrg(invite.subOrgId, ctx)
 		if (invite.acceptedAt) {
@@ -557,11 +567,17 @@ export class FirmClientInviteService {
 	}
 
 	private async userName(userId: string): Promise<string | null> {
-		const [row] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId)).limit(1)
+		const [row] = await db
+			.select({ name: users.name })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
 		return row?.name ?? null
 	}
 
-	private async resolveJoinSource(token: string): Promise<
+	private async resolveJoinSource(
+		token: string
+	): Promise<
 		| { kind: "email"; invite: EmailInviteRow }
 		| { kind: "qr"; org: FirmOrgRow; invitedByEnpUserId: string | null }
 	> {

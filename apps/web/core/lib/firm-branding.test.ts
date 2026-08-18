@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-	absoluteApiFileUrl,
-	contrastForeground,
-	firmThemeCssVars,
-} from "@/core/lib/firm-branding"
+import { absoluteApiFileUrl, contrastForeground, firmThemeCssVars } from "@/core/lib/firm-branding"
 
 describe("firmThemeCssVars", () => {
 	it("maps primary and accent hex onto theme tokens", () => {

@@ -1,8 +1,8 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from "@nestjs/common"
 
 import { db } from "@/common/database/database.client"
-import { hashFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
+import { hashFirmClientInviteToken } from "@/modules/v1/firm-client-invite/lib/invite-token"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 jest.mock("better-auth/crypto", () => ({
@@ -300,13 +300,7 @@ describe("FirmClientInviteService QR join", () => {
 	})
 
 	it("attributes a QR join to the ENP who owns the token", async () => {
-		mockSelectSequence([
-			[],
-			[{ userId: "enp-1", subOrgId: "firm-org-1" }],
-			[firmOrg()],
-			[],
-			[],
-		])
+		mockSelectSequence([[], [{ userId: "enp-1", subOrgId: "firm-org-1" }], [firmOrg()], [], []])
 		const inserted: Record<string, unknown>[] = []
 		dbMock.insert.mockReturnValue({
 			values: jest.fn((vals: Record<string, unknown>) => {

@@ -1,8 +1,8 @@
 "use client"
 
 import * as React from "react"
-import Script from "next/script"
 import { usePathname } from "next/navigation"
+import Script from "next/script"
 
 declare global {
 	interface Window {

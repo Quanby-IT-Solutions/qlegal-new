@@ -50,7 +50,9 @@ export function NotaryPickerStep({ selectedId, onSelect }: NotaryPickerStepProps
 		<div className="space-y-4">
 			<div className="space-y-2">
 				<p className="text-sm font-medium">
-					{firmName ? `Choose a notary from ${firmName}` : "Choose a notary to review your document"}
+					{firmName
+						? `Choose a notary from ${firmName}`
+						: "Choose a notary to review your document"}
 				</p>
 				<Input
 					value={query}

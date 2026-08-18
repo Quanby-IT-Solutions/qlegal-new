@@ -58,9 +58,9 @@ describe("AdminSubOrgUpdateSchema", () => {
 		expect(
 			AdminSubOrgUpdateSchema.safeParse({ id: "firm-1", primaryColor: "purple" }).success
 		).toBe(false)
-		expect(
-			AdminSubOrgUpdateSchema.safeParse({ id: "firm-1", accentColor: "#fff" }).success
-		).toBe(false)
+		expect(AdminSubOrgUpdateSchema.safeParse({ id: "firm-1", accentColor: "#fff" }).success).toBe(
+			false
+		)
 	})
 
 	it("allows clearing branding with nulls", () => {
@@ -74,4 +74,3 @@ describe("AdminSubOrgUpdateSchema", () => {
 		expect(parsed.logoFileObjectId).toBeNull()
 	})
 })
-

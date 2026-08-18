@@ -11,7 +11,13 @@ import { AdminController } from "./admin.controller"
 import { AdminService } from "./admin.service"
 
 @Module({
-	imports: [PaymentsModule, WalletModule, ChatbotModule, DoconchainInviteModule, FirmClientInviteModule],
+	imports: [
+		PaymentsModule,
+		WalletModule,
+		ChatbotModule,
+		DoconchainInviteModule,
+		FirmClientInviteModule,
+	],
 	controllers: [AdminController],
 	providers: [AdminService, emailAdapterProvider],
 })
