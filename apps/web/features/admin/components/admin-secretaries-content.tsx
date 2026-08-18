@@ -128,7 +128,6 @@ export function AdminSecretariesContent() {
 	const [deactivateTarget, setDeactivateTarget] = React.useState<AdminSecretary | null>(null)
 
 	const activeCount = secretaries.filter(secretary => secretary.isActive).length
-	const coveredEnpCount = secretaries[0]?.coveredEnpCount ?? 0
 
 	async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
@@ -164,7 +163,7 @@ export function AdminSecretariesContent() {
 			<div className="grid gap-4 sm:grid-cols-3">
 				<KpiTile label="Secretaries" value={secretaries.length} />
 				<KpiTile label="Active" value={activeCount} />
-					<KpiTile label="Covered ENPs" value={coveredEnpCount} />
+				<KpiTile label="Covered ENPs" value={secretaries[0]?.coveredEnpCount ?? 0} />
 			</div>
 
 			<Card>
@@ -195,7 +194,7 @@ export function AdminSecretariesContent() {
 								<TableRow className="hover:bg-transparent">
 									<TableHead className="min-w-[14rem]">Secretary</TableHead>
 									<TableHead>Status</TableHead>
-									<TableHead>Organization</TableHead>
+									<TableHead>Sub-organization</TableHead>
 									<TableHead>Covered ENPs</TableHead>
 									<TableHead>Created</TableHead>
 									<TableHead className="text-right">Actions</TableHead>
@@ -215,9 +214,7 @@ export function AdminSecretariesContent() {
 											<TableCell>
 												<SecretaryStatusBadge secretary={secretary} />
 											</TableCell>
-											<TableCell>
-												<span className="text-sm">{secretary.subOrgName}</span>
-											</TableCell>
+											<TableCell className="text-sm">{secretary.subOrgName}</TableCell>
 											<TableCell>
 												<Badge variant="secondary">{secretary.coveredEnpCount}</Badge>
 											</TableCell>
@@ -240,8 +237,8 @@ export function AdminSecretariesContent() {
 															strokeWidth={2}
 														/>
 													</DropdownMenuTrigger>
-												<DropdownMenuContent align="end">
-													<DropdownMenuItem
+													<DropdownMenuContent align="end">
+														<DropdownMenuItem
 															disabled={!secretary.isActive}
 															onClick={() => setDeactivateTarget(secretary)}
 														>
@@ -254,7 +251,7 @@ export function AdminSecretariesContent() {
 									))}
 								{!secretariesQ.isPending && !secretariesQ.isError && secretaries.length === 0 ? (
 									<TableRow>
-										<TableCell colSpan={5} className="text-muted-foreground py-8 text-center">
+										<TableCell colSpan={6} className="text-muted-foreground py-8 text-center">
 											No secretary accounts have been created.
 										</TableCell>
 									</TableRow>

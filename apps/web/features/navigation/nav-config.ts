@@ -81,7 +81,7 @@ export const adminNavItems: NavItem[] = [
 	{
 		label: "Secretaries",
 		href: "/admin/secretaries" as Route,
-		roles: ["admin", "super_admin", "sub_org_admin"],
+		roles: ["sub_org_admin"],
 	},
 	{
 		label: "Message Filters",
