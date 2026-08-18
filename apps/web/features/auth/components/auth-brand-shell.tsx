@@ -172,12 +172,14 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 			<div className="relative z-10 flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
 				<div
 					className={cn(
-						"mx-auto flex min-h-full w-full max-w-5xl items-center justify-center",
+						"mx-auto flex min-h-full w-full items-center justify-center",
 						"flex-col gap-4 px-4 py-4 pb-16",
 						"sm:gap-5 sm:px-6 sm:py-5 sm:pb-22",
 						"max-lg:max-w-lg max-lg:portrait:py-6 max-lg:portrait:pb-22",
-						"lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pb-28",
-						"xl:max-w-6xl xl:gap-14",
+						formWidth === "wide"
+							? "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(22rem,34rem)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:px-10 lg:pb-28"
+							: "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pb-28",
+						"xl:gap-14",
 						"lg:landscape:gap-8 lg:landscape:py-4 lg:landscape:pb-24",
 						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 [@media(max-height:700px)]:pb-14"
 					)}
@@ -185,7 +187,7 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 					<motion.div
 						className={cn(
 							"mx-auto w-full min-w-0",
-							formWidth === "wide" ? "max-w-xl" : "max-w-md",
+							formWidth === "wide" ? "max-w-xl lg:max-w-2xl" : "max-w-md",
 							"lg:mx-0 lg:justify-self-end"
 						)}
 						variants={shouldReduceMotion ? undefined : stagger}

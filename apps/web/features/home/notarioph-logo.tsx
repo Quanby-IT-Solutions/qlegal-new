@@ -37,6 +37,10 @@ const LOGO = "/notarioph-logo.png?v=18"
 const LIGHT_LOGO = "/notarioph-logo-light.png?v=18"
 /** Horizontal lockup for landing nav (icon + wordmark). */
 const HEADER_LOGO = "/notarioph-logo-header.png?v=1"
+/** White + red wordmark for the header on dark surfaces. */
+const HEADER_LOGO_DARK = "/notarioph-logo-header-dark.png?v=1"
+/** Trimmed pixel size of `HEADER_LOGO_DARK`. */
+const HEADER_DARK = { w: 603, h: 96 } as const
 /** Primary stacked logo for hero orbit (light). */
 const PRIMARY_LOGO = "/notarioph-primary-logo.png?v=5"
 /** White outline primary logo for hero orbit (dark). */
@@ -84,8 +88,18 @@ export function NotarioPhLogo({
 					height={imgH}
 					priority={priority}
 					unoptimized
-					className="pointer-events-none absolute max-w-none"
+					className="pointer-events-none absolute max-w-none dark:hidden"
 					style={{ width: imgW, height: imgH, left: offsetX, top: offsetY }}
+				/>
+				<Image
+					src={HEADER_LOGO_DARK}
+					alt=""
+					aria-hidden
+					width={HEADER_DARK.w}
+					height={HEADER_DARK.h}
+					priority={priority}
+					unoptimized
+					className="pointer-events-none absolute inset-0 hidden size-full object-contain object-left dark:block"
 				/>
 			</span>
 		)
