@@ -7,9 +7,5 @@ export const metadata: Metadata = {
 }
 
 export default function SecretaryMessagesPage() {
-	return (
-		<div className="min-h-[calc(100vh-6rem)] overflow-hidden rounded-xl border">
-			<MessagesView />
-		</div>
-	)
+	return <MessagesView />
 }

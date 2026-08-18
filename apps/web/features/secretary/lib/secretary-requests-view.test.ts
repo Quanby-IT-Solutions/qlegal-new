@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest"
+
+import {
+	appointmentStatusLabel,
+	partitionSecretaryAppointments,
+	secretaryAppointmentsWhenFromParam,
+	secretaryRequestsSearchParams,
+	secretaryRequestsViewFromSearch,
+	secretaryStatusListParam,
+} from "./secretary-requests-view"
+
+function params(query: string) {
+	return new URLSearchParams(query)
+}
+
+describe("secretary requests view", () => {
+	it("defaults to needs quote and keeps quote sent out of appointments", () => {
+		expect(secretaryRequestsViewFromSearch(params(""))).toBe("needs_quote")
+		expect(secretaryAppointmentsWhenFromParam(null)).toBe("upcoming")
+		expect(
+			secretaryRequestsSearchParams({
+				view: "needs_quote",
+				appointmentsWhen: "upcoming",
+			}).toString()
+		).toBe("")
+		expect(
+			secretaryRequestsSearchParams({
+				view: "quote_sent",
+				appointmentsWhen: "upcoming",
+			}).toString()
+		).toBe("view=quote_sent")
+	})
+
+	it("reads flattened view params and older tab URLs", () => {
+		expect(secretaryRequestsViewFromSearch(params("view=appointments"))).toBe("appointments")
+		expect(secretaryRequestsViewFromSearch(params("tab=appointments"))).toBe("appointments")
+		expect(secretaryRequestsViewFromSearch(params("tab=uploads&filter=quote_sent"))).toBe(
+			"quote_sent"
+		)
+		expect(secretaryRequestsViewFromSearch(params("tab=quicksign"))).toBe("quicksign")
+	})
+
+	it("joins booked appointment statuses for the list filter", () => {
+		expect(secretaryStatusListParam(["confirmed", "in_session", "ended"])).toBe(
+			"confirmed,in_session,ended"
+		)
+	})
+
+	it("hides quote-sent and pending rows from booked appointment buckets", () => {
+		const partitioned = partitionSecretaryAppointments(
+			[
+				{ id: "quoted", status: "quote_sent", scheduledAt: "2026-08-20T10:00:00.000Z" },
+				{ id: "pending", status: "pending", scheduledAt: "2026-08-20T10:00:00.000Z" },
+				{ id: "soon", status: "confirmed", scheduledAt: "2026-08-20T10:00:00.000Z" },
+				{ id: "live", status: "in_session", scheduledAt: "2026-08-19T10:00:00.000Z" },
+				{ id: "old", status: "confirmed", scheduledAt: "2026-08-18T10:00:00.000Z" },
+				{ id: "done", status: "ended", scheduledAt: "2026-08-17T10:00:00.000Z" },
+			],
+			Date.parse("2026-08-19T12:00:00.000Z")
+		)
+
+		expect(partitioned.upcoming.map(row => row.id)).toEqual(["soon"])
+		expect(partitioned.in_session.map(row => row.id)).toEqual(["live"])
+		expect(partitioned.past.map(row => row.id)).toEqual(["old", "done"])
+	})
+
+	it("labels appointment statuses for the table", () => {
+		expect(appointmentStatusLabel("quote_sent")).toBe("Quote sent")
+		expect(appointmentStatusLabel("in_session")).toBe("In session")
+	})
+})

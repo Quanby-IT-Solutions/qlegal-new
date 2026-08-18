@@ -32,6 +32,7 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
@@ -42,6 +43,7 @@ import {
 	QUANBY_LEGAL_SENDER_NAME,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
+import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
 function formatAbsoluteTime(iso: string | Date | null): string {
@@ -378,23 +380,12 @@ export function MessagesChatArea() {
 								</p>
 							) : null}
 							{pendingSharedFiles.map(file => (
-								<div
+								<SecretaryDocumentShareCard
 									key={file.fileObjectId}
-									className="flex items-center gap-2 rounded-xl border px-3 py-2"
-								>
-									<p className="min-w-0 flex-1 truncate text-xs font-medium">{file.displayName}</p>
-									<p className="text-muted-foreground shrink-0 text-[10px]">Document</p>
-									<Button
-										type="button"
-										size="icon"
-										variant="ghost"
-										className="size-7 shrink-0"
-										onClick={() => clearPendingSharedFile(file.fileObjectId)}
-										aria-label={`Remove ${file.displayName}`}
-									>
-										<HugeiconsIcon icon={Cancel01Icon} className="size-3.5" />
-									</Button>
-								</div>
+									share={file}
+									variant="compose"
+									onRemove={() => clearPendingSharedFile(file.fileObjectId)}
+								/>
 							))}
 						</div>
 					) : null}
@@ -598,9 +589,11 @@ function MessageBubble({
 			? QUANBY_LEGAL_SENDER_INITIALS
 			: getInitials(displaySenderName)
 	const content = message.content?.trim() ?? ""
+	const documentShare = parseSecretaryDocumentShare(content)
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
-	const showCaption = Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const showCaption =
+		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
@@ -617,25 +610,35 @@ function MessageBubble({
 				fallback={avatarFallback}
 			/>
 			<div className="space-y-0.5">
-				<Chat.BubbleMessage>
-					{showCaption ? (
+				{showCaption ? (
+					<Chat.BubbleMessage>
 						<LinkifiedText
 							text={content}
 							className="wrap-break-word whitespace-pre-wrap"
 							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
 						/>
-					) : null}
-					{message.fileUrl ? (
+					</Chat.BubbleMessage>
+				) : null}
+				{documentShare ? (
+					<SecretaryDocumentShareCard
+						share={documentShare}
+						fileUrl={message.fileUrl}
+						variant={variant}
+					/>
+				) : message.fileUrl ? (
+					<Chat.BubbleMessage>
 						<DmMessageAttachment
 							fileUrl={message.fileUrl}
 							fileName={attachmentName}
 							variant={variant}
 						/>
-					) : null}
-					{!message.fileUrl && !showCaption ? (
+					</Chat.BubbleMessage>
+				) : null}
+				{!message.fileUrl && !showCaption && !documentShare ? (
+					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
-					) : null}
-				</Chat.BubbleMessage>
+					</Chat.BubbleMessage>
+				) : null}
 				{isLast ? (
 					<Chat.BubbleTimestamp>
 						<span>{formatShortTime(message.createdAt)}</span>

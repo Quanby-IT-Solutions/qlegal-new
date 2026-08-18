@@ -1,7 +1,6 @@
-export type SecretaryComposeAttachment = {
-	fileObjectId: string
-	displayName: string
-}
+import type { SecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
+
+export type SecretaryComposeAttachment = SecretaryDocumentShare
 
 export type SecretaryComposeDraft = {
 	conversationId: string
@@ -15,12 +14,49 @@ function canUseSessionStorage(): boolean {
 	return typeof window !== "undefined" && typeof window.sessionStorage !== "undefined"
 }
 
+function parseAttachment(value: unknown): SecretaryComposeAttachment | null {
+	if (!value || typeof value !== "object") return null
+	const file = value as Partial<SecretaryComposeAttachment>
+	if (typeof file.fileObjectId !== "string" || !file.fileObjectId.trim()) return null
+	if (typeof file.displayName !== "string" || !file.displayName.trim()) return null
+	const sourceKind = file.sourceKind
+	if (sourceKind !== "uploads" && sourceKind !== "appointments" && sourceKind !== "quicksign") {
+		return null
+	}
+	return {
+		fileObjectId: file.fileObjectId.trim(),
+		displayName: file.displayName.trim(),
+		enpName: typeof file.enpName === "string" ? file.enpName.trim() : "",
+		sourceKind,
+		sourceLabel: typeof file.sourceLabel === "string" ? file.sourceLabel.trim() : "",
+		status: typeof file.status === "string" && file.status.trim() ? file.status.trim() : undefined,
+		scheduledAt:
+			typeof file.scheduledAt === "string" && file.scheduledAt.trim()
+				? file.scheduledAt.trim()
+				: undefined,
+		notarizationType:
+			typeof file.notarizationType === "string" && file.notarizationType.trim()
+				? file.notarizationType.trim()
+				: file.notarizationType === null
+					? null
+					: undefined,
+		sessionMode:
+			typeof file.sessionMode === "string" && file.sessionMode.trim()
+				? file.sessionMode.trim()
+				: undefined,
+		signingMode:
+			typeof file.signingMode === "string" && file.signingMode.trim()
+				? file.signingMode.trim()
+				: undefined,
+	}
+}
+
 export function writeSecretaryComposeDraft(draft: SecretaryComposeDraft): void {
 	if (!canUseSessionStorage()) return
 	const conversationId = draft.conversationId.trim()
-	const attachments = draft.attachments.filter(
-		file => file.fileObjectId.trim().length > 0 && file.displayName.trim().length > 0
-	)
+	const attachments = draft.attachments
+		.map(parseAttachment)
+		.filter((file): file is SecretaryComposeAttachment => file !== null)
 	if (!conversationId || attachments.length === 0) return
 	window.sessionStorage.setItem(
 		STORAGE_KEY,
@@ -40,15 +76,9 @@ export function readSecretaryComposeDraft(): SecretaryComposeDraft | null {
 		const parsed = JSON.parse(raw) as Partial<SecretaryComposeDraft>
 		if (typeof parsed.conversationId !== "string" || !parsed.conversationId.trim()) return null
 		if (!Array.isArray(parsed.attachments)) return null
-		const attachments = parsed.attachments.filter((file): file is SecretaryComposeAttachment =>
-			Boolean(
-				file &&
-				typeof file.fileObjectId === "string" &&
-				file.fileObjectId.trim() &&
-				typeof file.displayName === "string" &&
-				file.displayName.trim()
-			)
-		)
+		const attachments = parsed.attachments
+			.map(parseAttachment)
+			.filter((file): file is SecretaryComposeAttachment => file !== null)
 		if (attachments.length === 0) return null
 		return {
 			conversationId: parsed.conversationId.trim(),

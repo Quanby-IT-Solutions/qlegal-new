@@ -29,6 +29,7 @@ import {
 } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
+import { parseSecretaryStatusFilter } from "@/modules/v1/secretary/lib/secretary-status-filter"
 
 type SecretaryDb = typeof db
 type Page<T> = { items: T[]; total: number; limit: number; offset: number }
@@ -40,6 +41,21 @@ const EMPTY_METRICS: SecretaryOverviewMetrics = {
 	enbAccessRequests: 0,
 	registryActs: 0,
 	pendingScSyncs: 0,
+}
+
+function statusCondition(
+	column:
+		| typeof appointments.status
+		| typeof documentReviewRequests.status
+		| typeof quicksignProjects.status,
+	status: string | undefined
+): SQL | undefined {
+	const values = parseSecretaryStatusFilter(status)
+	if (values.length === 0) return undefined
+	if (values.length === 1) {
+		return eq(column, values[0] as never)
+	}
+	return inArray(column, values as never)
 }
 
 function toIso(value: Date | string | null | undefined): string | null {
@@ -396,13 +412,13 @@ export class SecretaryService {
 		}
 	}
 
-	private appointmentWhere(enpIds: string[], input: SecretaryScopedFilterInput): SQL {
+	private appointmentWhere(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): SQL {
 		const conditions: SQL[] = [inArray(appointments.enpUserId, enpIds)]
-		if ("status" in input && input.status) {
-			conditions.push(
-				eq(appointments.status, input.status as typeof appointments.$inferSelect.status)
-			)
-		}
+		const statusSql = statusCondition(appointments.status, input.status)
+		if (statusSql) conditions.push(statusSql)
 		const from = fromYmd(input.from)
 		const to = throughYmd(input.to)
 		if (from) conditions.push(gte(appointments.scheduledAt, from))
@@ -410,16 +426,13 @@ export class SecretaryService {
 		return and(...conditions) as SQL
 	}
 
-	private documentReviewWhere(enpIds: string[], input: SecretaryScopedFilterInput): SQL {
+	private documentReviewWhere(
+		enpIds: string[],
+		input: SecretaryScopedFilterInput & { status?: string }
+	): SQL {
 		const conditions: SQL[] = [inArray(documentReviewRequests.enpUserId, enpIds)]
-		if ("status" in input && input.status) {
-			conditions.push(
-				eq(
-					documentReviewRequests.status,
-					input.status as typeof documentReviewRequests.$inferSelect.status
-				)
-			)
-		}
+		const statusSql = statusCondition(documentReviewRequests.status, input.status)
+		if (statusSql) conditions.push(statusSql)
 		const from = fromYmd(input.from)
 		const to = throughYmd(input.to)
 		if (from) conditions.push(gte(documentReviewRequests.createdAt, from))
