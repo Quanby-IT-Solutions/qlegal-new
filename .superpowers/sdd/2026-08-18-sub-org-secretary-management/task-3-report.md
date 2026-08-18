@@ -27,3 +27,16 @@ All commands passed. The admin service suite has 28 passing tests and 5 skipped 
 ## Concerns
 
 - The direct legacy assignment page and hooks still call the deprecated procedures. They are why contract and service removal is deferred; the API handlers are hard-deprecated and cannot perform assignment mutations. Remove the page/hooks, legacy contract exports, controller methods, service methods, and skipped legacy tests during the planned UI cleanup.
+
+## Fix Round 1
+
+### Delivered
+
+- Restored active coverage for duplicate active-email rejection and temporary-password behavior during scoped secretary creation using a `sub_org_admin` context.
+- Kept skips limited to legacy per-ENP assignment behavior that is superseded by sub-organization membership.
+
+### Verification
+
+- `pnpm --filter @repo/backend test -- admin.service`
+
+Command output: 1 suite passed; 30 tests passed and 3 legacy per-ENP tests skipped.

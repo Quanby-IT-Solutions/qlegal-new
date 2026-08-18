@@ -896,14 +896,38 @@ describe("AdminService secretary management", () => {
 		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
 	})
 
-	it.skip("rejects secretary creation when a non-deleted user already has the email", async () => {
+	it("rejects secretary creation when a non-deleted user already has the email", async () => {
 		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([userRow({ id: "existing-user", email: "secretary@firm.ph" })])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest
+							.fn()
+							.mockResolvedValue([userRow({ id: "existing-user", email: "secretary@firm.ph" })]),
+					}),
+				}),
+			})
 
 		await expect(
 			service.createSecretary(
 				{ name: "Case Secretary", email: "Secretary@Firm.PH" },
-				"admin-user-1"
+				subOrgAdminCtx.userId,
+				subOrgAdminCtx
 			)
 		).rejects.toBeInstanceOf(BadRequestException)
 
@@ -911,9 +935,28 @@ describe("AdminService secretary management", () => {
 		expect(dbMock.transaction).not.toHaveBeenCalled()
 	})
 
-	it.skip("returns a temporary password only from create, never from list", async () => {
+	it("returns a temporary password only from create, never from list", async () => {
 		const service = secretaryService(createService())
-		mockSelectWhereLimitRows([])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
 		const tx = {
 			insert: jest.fn((table: unknown) => {
 				const returning = jest.fn().mockResolvedValue(
@@ -936,7 +979,8 @@ describe("AdminService secretary management", () => {
 
 		const created = await service.createSecretary(
 			{ name: "Case Secretary", email: "Secretary@Firm.PH" },
-			"admin-user-1"
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
 		)
 
 		expect(created).toMatchObject({
@@ -954,27 +998,35 @@ describe("AdminService secretary management", () => {
 		dbMock.select
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
-					where: jest.fn().mockReturnValue({
-						orderBy: jest.fn().mockResolvedValue([
-							userRow({
-								id: "secretary-1",
-								name: "Case Secretary",
-								email: "secretary@firm.ph",
-								platformRole: "secretary",
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								orderBy: jest.fn().mockResolvedValue([
+									{
+										user: userRow({
+											id: "secretary-1",
+											name: "Case Secretary",
+											email: "secretary@firm.ph",
+											platformRole: "secretary",
+										}),
+										subOrgId: "firm-sub-org-1",
+										subOrgName: "Firm One",
+									},
+								]),
 							}),
-						]),
+						}),
 					}),
 				}),
 			})
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
 					innerJoin: jest.fn().mockReturnValue({
-						where: jest.fn().mockResolvedValue([]),
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
 					}),
 				}),
 			})
 
-		const listed = await service.listSecretaries()
+		const listed = await service.listSecretaries(subOrgAdminCtx)
 
 		expect(listed).toEqual([
 			expect.objectContaining({
@@ -982,7 +1034,9 @@ describe("AdminService secretary management", () => {
 				email: "secretary@firm.ph",
 				name: "Case Secretary",
 				role: "secretary",
-				assignments: [],
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+				coveredEnpCount: 3,
 			}),
 		])
 		expect(listed[0]).not.toHaveProperty("temporaryPassword")
