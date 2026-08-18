@@ -33,7 +33,7 @@ jest.mock("@repo/db/schema", () => {
 		enpProfiles: table("enpProfiles"),
 		ienNotarialAttestations: table("ienNotarialAttestations"),
 		quicksignProjects: table("quicksignProjects"),
-		secretaryEnpAssignments: table("secretaryEnpAssignments"),
+		secretarySubOrgMemberships: table("secretarySubOrgMemberships"),
 		users: table("users"),
 	}
 })
@@ -45,6 +45,10 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 const mockDb = db as unknown as { select: jest.Mock }
+const { enpProfiles, secretarySubOrgMemberships } = require("@repo/db/schema") as {
+	enpProfiles: unknown
+	secretarySubOrgMemberships: unknown
+}
 const { assertClientEnaDmAllowed } =
 	require("./assert-client-ena-dm-allowed") as typeof import("./assert-client-ena-dm-allowed")
 
@@ -53,13 +57,15 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 		jest.clearAllMocks()
 	})
 
-	it("allows a secretary to message a client connected through an active assigned appointment", async () => {
+	it("allows a secretary to message a client connected through an appointment with an ENP in the secretary sub-org", async () => {
 		mockResolveKind("secretary")
 		mockResolveKind("client")
-		mockQueryRows([{ id: "appointment-1" }])
+		const connectionQuery = mockQueryRows([{ id: "appointment-1" }])
 
 		await expect(assertClientEnaDmAllowed("secretary-1", "client-1")).resolves.toBeUndefined()
 		expect(mockDb.select).toHaveBeenCalledTimes(3)
+		expect(connectionQuery.from.mock.calls[0]?.[0]).toBe(secretarySubOrgMemberships)
+		expect(connectionQuery.innerJoin.mock.calls[0]?.[0]).toBe(enpProfiles)
 	})
 
 	it("denies a secretary messaging an unrelated client", async () => {
@@ -76,7 +82,7 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 		expect(mockDb.select).toHaveBeenCalledTimes(6)
 	})
 
-	it("denies a secretary when the assignment-derived records are no longer active", async () => {
+	it("denies a secretary when the connected ENP belongs to another sub-org", async () => {
 		mockResolveKind("client")
 		mockResolveKind("secretary")
 		mockQueryRows([])
