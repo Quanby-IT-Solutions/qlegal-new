@@ -76,10 +76,10 @@ test.describe("authenticated dashboard", () => {
 })
 
 test.describe("authenticated client workflow entry points", () => {
-	test("shows the empty Book Appointment workspace", async ({ page }) => {
+	test("shows the empty Notarize workspace", async ({ page }) => {
 		await page.goto("/book-appointments")
 
-		await expect(page.getByRole("heading", { name: /book appointment/i })).toBeVisible()
+		await expect(page.getByRole("heading", { name: /^notarize$/i })).toBeVisible()
 		await expect(page.getByRole("tab", { name: /uploads/i })).toBeVisible()
 		await expect(page.getByText(/no review requests yet/i)).toBeVisible()
 	})

@@ -58,6 +58,10 @@ export const AppointmentSchema = z.object({
 	clientName: z.string(),
 	enpId: z.string(),
 	enpName: z.string(),
+	/**
+	 * ENP-authored session acknowledgment when set. Null keeps platform role-specific defaults.
+	 */
+	notarialAcknowledgmentText: z.string().nullable().optional(),
 	title: z.string(),
 	description: z.string().nullable(),
 	status: AppointmentStatusEnum,

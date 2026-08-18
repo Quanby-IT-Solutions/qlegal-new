@@ -425,6 +425,7 @@ export type {
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
+	DEFAULT_REN_ENP_ACKNOWLEDGMENT_TEXT,
 	ENB_SIGNATURE_ACK_TEXT,
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,
@@ -436,13 +437,16 @@ export {
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
 	NOTARIAL_ACT_ATTESTATION_LABELS,
+	normalizeNotarialAcknowledgmentText,
 	requiresNotarialAttestation,
+	resolveNotarialAttestationText,
 	witnessAttestationApplies,
 } from "./modules/v1/ien-attestation/ien-attestation-texts.js"
 export type {
 	NotarialAttestationActType,
 	NotarialAttestationSessionMode,
 	NotarialAttestationSigningMode,
+	NotarialAttestationTextArgs,
 } from "./modules/v1/ien-attestation/notarial-attestation-texts.js"
 export type {
 	AcceptDocumentReviewQuote,

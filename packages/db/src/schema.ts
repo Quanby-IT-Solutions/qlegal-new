@@ -737,6 +737,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	mclePeriod: t.text("mcle_period"),
 	mcleDate: t.timestamp("mcle_date"),
 	notaryAddress: t.text("notary_address"),
+	/** Optional ENP-authored session lobby acknowledgment; null uses platform role-specific defaults. */
+	notarialAcknowledgmentText: t.text("notarial_acknowledgment_text"),
 	homeStreet: t.text("home_street"),
 	barangay: t.text("barangay"),
 	cityProvince: t.text("city_province"),

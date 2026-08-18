@@ -34,6 +34,7 @@ interface RenSessionAttestationPanelProps {
 	sessionMode: Appointment["sessionMode"]
 	signingMode?: NotarialAttestationSigningMode
 	appearanceMode?: SignerAppearanceMode | null
+	customText?: string | null
 	className?: string
 	compact?: boolean
 	acknowledged: boolean
@@ -79,6 +80,7 @@ export function RenSessionAttestationPanel({
 	sessionMode,
 	signingMode = "live",
 	appearanceMode,
+	customText,
 	className,
 	compact = false,
 	acknowledged,
@@ -93,6 +95,7 @@ export function RenSessionAttestationPanel({
 		role,
 		signingMode,
 		appearanceMode,
+		customText,
 	})
 	if (!attestationText.trim()) return null
 

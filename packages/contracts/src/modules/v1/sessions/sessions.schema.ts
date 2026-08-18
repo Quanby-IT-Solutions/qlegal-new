@@ -58,6 +58,8 @@ export const LobbyCheckResultSchema = z.discriminatedUnion("kind", [
 		displayName: z.string(),
 		appointmentTitle: z.string(),
 		enpName: z.string(),
+		/** ENP-authored session acknowledgment when set; null keeps platform defaults. */
+		notarialAcknowledgmentText: z.string().nullable().optional(),
 		/** Present for guest_signer lobby checks when the ENP chose a role at invite time. */
 		guestIntendedRole: SessionGuestIntendedRoleSchema.optional(),
 		/** HyperVerge onboarding completed (successful transaction on file). */

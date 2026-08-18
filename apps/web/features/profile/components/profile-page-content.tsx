@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import { DEFAULT_REN_ENP_ACKNOWLEDGMENT_TEXT, type UserProfile } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
@@ -88,6 +88,7 @@ type ProfileFormState = {
 	officeAddress: string
 	residentialAddress: string
 	commissionArea: string
+	notarialAcknowledgmentText: string
 }
 
 type ProfileSkeletonVariant = "principal" | "enp"
@@ -118,6 +119,8 @@ const NOTARIAL_FIELDS: Array<keyof ProfileFormState> = [
 	"commissionArea",
 ]
 
+const ACKNOWLEDGMENT_FIELDS: Array<keyof ProfileFormState> = ["notarialAcknowledgmentText"]
+
 function emptyProfileForm(): ProfileFormState {
 	return {
 		firstName: "",
@@ -140,6 +143,7 @@ function emptyProfileForm(): ProfileFormState {
 		officeAddress: "",
 		residentialAddress: "",
 		commissionArea: "",
+		notarialAcknowledgmentText: "",
 	}
 }
 
@@ -169,6 +173,7 @@ function profileToForm(profile: UserProfile): ProfileFormState {
 		officeAddress: profile.officeAddress ?? "",
 		residentialAddress: profile.residentialAddress ?? "",
 		commissionArea: profile.commissionArea ?? profile.regionProvinceCity ?? "",
+		notarialAcknowledgmentText: profile.notarialAcknowledgmentText ?? "",
 	}
 }
 
@@ -224,6 +229,7 @@ export function ProfilePageSkeleton({ variant }: { variant: ProfileSkeletonVaria
 			{isEnp ? (
 				<>
 					<ProfileCardSkeleton titleWidth="w-44" rows={10} />
+					<ProfileCardSkeleton titleWidth="w-52" rows={2} />
 					<div className="grid gap-4 lg:grid-cols-3">
 						<div className="lg:col-span-2">
 							<ProfileCardSkeleton titleWidth="w-40" rows={4} />
@@ -250,6 +256,7 @@ export function ProfilePageContent({
 	const [savedFormSnapshot, setSavedFormSnapshot] =
 		React.useState<ProfileFormState>(emptyProfileForm)
 	const [notarialEditing, setNotarialEditing] = React.useState(false)
+	const [acknowledgmentEditing, setAcknowledgmentEditing] = React.useState(false)
 	const notarialFieldErrors = React.useMemo(() => getNotarialFormFieldErrors(form), [form])
 	const notarialFormHasErrors = Object.keys(notarialFieldErrors).length > 0
 	const personalPhoneError = React.useMemo(() => {
@@ -398,6 +405,31 @@ export function ProfilePageContent({
 			return true
 		} catch {
 			toast.error("Could not save notarial credentials")
+			return false
+		}
+	}
+
+	const saveAcknowledgment = async (): Promise<boolean> => {
+		if (form.notarialAcknowledgmentText.length > 8000) {
+			toast.error("Acknowledgment text must be 8,000 characters or fewer.")
+			return false
+		}
+		try {
+			await updateProfile.mutateAsync({
+				notarialAcknowledgmentText: form.notarialAcknowledgmentText,
+			})
+			setSavedFormSnapshot(previous => ({
+				...previous,
+				notarialAcknowledgmentText: form.notarialAcknowledgmentText.trim(),
+			}))
+			setForm(previous => ({
+				...previous,
+				notarialAcknowledgmentText: form.notarialAcknowledgmentText.trim(),
+			}))
+			toast.success("Notarial acknowledgment saved")
+			return true
+		} catch {
+			toast.error("Could not save notarial acknowledgment")
 			return false
 		}
 	}
@@ -901,6 +933,71 @@ export function ProfilePageContent({
 					</TooltipProvider>
 				</div>
 			)}
+
+			{isEnp ? (
+				<EditableCard
+					title="Notarial acknowledgment"
+					onSave={saveAcknowledgment}
+					onCancel={() => resetFields(ACKNOWLEDGMENT_FIELDS)}
+					editing={acknowledgmentEditing}
+					onEditingChange={editing => {
+						if (editing) {
+							setForm(current =>
+								current.notarialAcknowledgmentText.trim()
+									? current
+									: {
+											...current,
+											notarialAcknowledgmentText: DEFAULT_REN_ENP_ACKNOWLEDGMENT_TEXT,
+										}
+							)
+						}
+						setAcknowledgmentEditing(editing)
+					}}
+				>
+					{editing =>
+						editing ? (
+							<div className="space-y-3">
+								<p className="text-muted-foreground text-sm leading-relaxed">
+									This statement is shown to the ENP, principal, and witnesses in the session lobby
+									and meeting. Leave it blank and save to restore the platform's role-specific
+									defaults.
+								</p>
+								<Textarea
+									id="notarial-acknowledgment-text"
+									rows={8}
+									maxLength={8000}
+									value={form.notarialAcknowledgmentText}
+									onChange={e => update("notarialAcknowledgmentText", e.target.value)}
+								/>
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<Button
+										type="button"
+										variant="outline"
+										size="xs"
+										onClick={() =>
+											update("notarialAcknowledgmentText", DEFAULT_REN_ENP_ACKNOWLEDGMENT_TEXT)
+										}
+									>
+										Restore default
+									</Button>
+									<p className="text-muted-foreground text-xs">
+										{form.notarialAcknowledgmentText.length}/8000
+									</p>
+								</div>
+							</div>
+						) : form.notarialAcknowledgmentText.trim() ? (
+							<p className="text-sm leading-relaxed whitespace-pre-wrap">
+								{form.notarialAcknowledgmentText}
+							</p>
+						) : (
+							<p className="text-muted-foreground text-sm leading-relaxed">
+								Platform role-specific defaults are shown in the session lobby. Add custom wording
+								to show the same statement to the ENP, principal, and witnesses.
+							</p>
+						)
+					}
+				</EditableCard>
+			) : null}
 
 			{isEnp && (
 				<div className={cn("grid gap-4", isCertified ? "lg:grid-cols-3" : "grid-cols-1")}>

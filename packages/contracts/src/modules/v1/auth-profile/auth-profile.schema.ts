@@ -61,6 +61,11 @@ export const UserProfileSchema = z.object({
 	residentialAddress: z.string().nullable(),
 	/** Notarial commission jurisdiction (ENP); stored with region/city */
 	commissionArea: z.string().nullable(),
+	/**
+	 * Optional ENP-authored session acknowledgment. When set, every participant in
+	 * that ENP’s session sees this statement. Null keeps platform role-specific defaults.
+	 */
+	notarialAcknowledgmentText: z.string().nullable(),
 	/** Issued ENP certificate public id (e.g. QL-ENP-…); null until certified */
 	certificateId: z.string().nullable(),
 	subOrgId: z.string().nullable(),
@@ -257,6 +262,7 @@ export const UpdateProfileSchema = z
 		mcleDate: CalendarYmdStringSchema.optional(),
 		residentialAddress: z.string().max(2000).optional(),
 		commissionArea: z.string().max(500).optional(),
+		notarialAcknowledgmentText: z.string().max(8000).optional(),
 		governmentIdExpiry: CalendarYmdStringSchema.optional(),
 	})
 	.superRefine((data, ctx) => {

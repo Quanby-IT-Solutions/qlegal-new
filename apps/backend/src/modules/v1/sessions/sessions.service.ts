@@ -1083,11 +1083,21 @@ export class SessionsService {
 
 	private async loadLobbyAppointmentMeta(
 		apt: typeof appointments.$inferSelect
-	): Promise<{ appointmentTitle: string; enpName: string }> {
+	): Promise<{
+		appointmentTitle: string
+		enpName: string
+		notarialAcknowledgmentText: string | null
+	}> {
 		const names = await this.loadDisplayNames([apt.enpUserId])
+		const [enp] = await db
+			.select({ notarialAcknowledgmentText: enpProfiles.notarialAcknowledgmentText })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, apt.enpUserId))
+			.limit(1)
 		return {
 			appointmentTitle: apt.title,
 			enpName: names.get(apt.enpUserId) ?? "Electronic Notary Public",
+			notarialAcknowledgmentText: enp?.notarialAcknowledgmentText?.trim() || null,
 		}
 	}
 

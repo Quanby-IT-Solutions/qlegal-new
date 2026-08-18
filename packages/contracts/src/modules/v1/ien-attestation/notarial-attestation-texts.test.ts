@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest"
 import {
 	ENB_SIGNATURE_ACK_TEXT,
 	enbSignatureAckTextFor,
+	normalizeNotarialAcknowledgmentText,
 	notarialActAttestationHeading,
 	notarialAttestationChannel,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	resolveNotarialAttestationText,
 	witnessAttestationApplies,
 } from "./notarial-attestation-texts.js"
 
@@ -254,5 +256,46 @@ describe("notarialAttestationTextFor", () => {
 				signingMode: "live",
 			})
 		).toContain("take an oath (or affirmation)")
+	})
+})
+
+describe("resolveNotarialAttestationText", () => {
+	const base = {
+		notarizationType: "acknowledgment" as const,
+		sessionMode: "remote" as const,
+		signingMode: "live" as const,
+	}
+
+	it("uses custom text for ENP, principal, and witness", () => {
+		const custom = "  Custom session statement.  "
+		for (const role of ["enp", "principal", "witness"] as const) {
+			expect(resolveNotarialAttestationText({ ...base, role }, custom)).toBe(
+				"Custom session statement."
+			)
+		}
+	})
+
+	it("keeps role-specific defaults when custom text is blank or omitted", () => {
+		const enpDefault = notarialAttestationTextFor({ ...base, role: "enp" })
+		const principalDefault = notarialAttestationTextFor({ ...base, role: "principal" })
+		const witnessDefault = notarialAttestationTextFor({ ...base, role: "witness" })
+
+		expect(resolveNotarialAttestationText({ ...base, role: "enp" }, null)).toBe(enpDefault)
+		expect(resolveNotarialAttestationText({ ...base, role: "principal" }, "   ")).toBe(
+			principalDefault
+		)
+		expect(resolveNotarialAttestationText({ ...base, role: "witness" })).toBe(witnessDefault)
+		expect(enpDefault).not.toEqual(principalDefault)
+		expect(principalDefault).not.toEqual(witnessDefault)
+	})
+})
+
+describe("normalizeNotarialAcknowledgmentText", () => {
+	it("trims empty values to null and leaves omitted updates undefined", () => {
+		expect(normalizeNotarialAcknowledgmentText(undefined)).toBeUndefined()
+		expect(normalizeNotarialAcknowledgmentText(null)).toBeNull()
+		expect(normalizeNotarialAcknowledgmentText("")).toBeNull()
+		expect(normalizeNotarialAcknowledgmentText("   ")).toBeNull()
+		expect(normalizeNotarialAcknowledgmentText("  Hello  ")).toBe("Hello")
 	})
 })

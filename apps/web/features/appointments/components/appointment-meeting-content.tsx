@@ -659,6 +659,7 @@ export function AppointmentMeetingContent({
 			role: pendingSignAttestation.role,
 			signingMode,
 			appearanceMode,
+			customText: apt.notarialAcknowledgmentText,
 		})
 	}, [apt, attachmentsQ.data, currentUserId, pendingSignAttestation, signAttestationSignersQ.data])
 

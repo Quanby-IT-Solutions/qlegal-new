@@ -75,6 +75,7 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		name: "Maya Cruz",
 		namePrefix: null,
 		officeAddress: null,
+		notarialAcknowledgmentText: null,
 		onboardingStep: "professional_profile",
 		organization: null,
 		phone: null,

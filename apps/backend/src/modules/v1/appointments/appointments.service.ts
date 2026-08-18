@@ -5961,6 +5961,9 @@ export class AppointmentsService {
 
 		const userIds = [...new Set(rows.flatMap(r => [r.clientUserId, r.enpUserId]))]
 		const names = await this.loadDisplayNames(userIds)
+		const acknowledgmentByEnpId = await this.loadEnpAcknowledgmentTexts(
+			[...new Set(rows.map(r => r.enpUserId))]
+		)
 
 		const ids = rows.map(r => r.id)
 		const counts =
@@ -6016,6 +6019,7 @@ export class AppointmentsService {
 				clientName,
 				enpId: row.enpUserId,
 				enpName,
+				notarialAcknowledgmentText: acknowledgmentByEnpId.get(row.enpUserId) ?? null,
 				title: row.title,
 				description: row.description,
 				status: row.status,
@@ -6075,6 +6079,23 @@ export class AppointmentsService {
 		for (const row of rows) {
 			if (!row.appointmentId || map.has(row.appointmentId)) continue
 			map.set(row.appointmentId, row.status)
+		}
+		return map
+	}
+
+	private async loadEnpAcknowledgmentTexts(enpUserIds: string[]): Promise<Map<string, string | null>> {
+		const map = new Map<string, string | null>()
+		if (!enpUserIds.length) return map
+		const rows = await db
+			.select({
+				userId: enpProfiles.userId,
+				notarialAcknowledgmentText: enpProfiles.notarialAcknowledgmentText,
+			})
+			.from(enpProfiles)
+			.where(inArray(enpProfiles.userId, enpUserIds))
+		for (const row of rows) {
+			const trimmed = row.notarialAcknowledgmentText?.trim() || null
+			map.set(row.userId, trimmed)
 		}
 		return map
 	}

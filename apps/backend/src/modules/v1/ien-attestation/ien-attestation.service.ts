@@ -6,6 +6,7 @@ import {
 	meetingAttestationRoleForUser,
 	notarialAttestationTextFor,
 	requiresNotarialAttestation,
+	resolveNotarialAttestationText,
 	witnessAttestationApplies,
 	type IenAttestationRole,
 	type ListIenAttestationsResponse,
@@ -83,11 +84,13 @@ export class IenAttestationService {
 		}
 
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, "enp")
+		const customText = await this.loadEnpCustomAcknowledgment(ctx.userId)
 		const acknowledgmentText = this.resolveAttestationText({
 			notarizationType: actType,
 			sessionMode: "in_person",
 			role: "enp",
 			signingMode: project.signingMode,
+			customText,
 		})
 		const now = new Date()
 		await db
@@ -171,11 +174,13 @@ export class IenAttestationService {
 		await this.assertRoleAllowedForUser(ctx, apt, documentFileId, role)
 
 		const signerName = await this.resolveSignerDisplayName(ctx.userId, role)
+		const customText = await this.loadEnpCustomAcknowledgment(apt.enpUserId)
 		const acknowledgmentText = this.resolveAttestationText({
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role,
 			signingMode: project.signingMode,
+			customText,
 		})
 		const now = new Date()
 		await db
@@ -264,11 +269,13 @@ export class IenAttestationService {
 		}
 
 		const signerName = await this.resolveSignerDisplayName(principalUserId, "principal")
+		const customText = await this.loadEnpCustomAcknowledgment(apt.enpUserId)
 		const acknowledgmentText = this.resolveAttestationText({
 			notarizationType: apt.notarizationType,
 			sessionMode: apt.sessionMode,
 			role: "principal",
 			signingMode: project.signingMode,
+			customText,
 		})
 		const now = new Date()
 		await db
@@ -532,19 +539,32 @@ export class IenAttestationService {
 		return requiresNotarialAttestation({ kind: apt.kind, sessionMode: apt.sessionMode })
 	}
 
+	private async loadEnpCustomAcknowledgment(enpUserId: string): Promise<string | null> {
+		const [enp] = await db
+			.select({ notarialAcknowledgmentText: enpProfiles.notarialAcknowledgmentText })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, enpUserId))
+			.limit(1)
+		return enp?.notarialAcknowledgmentText?.trim() || null
+	}
+
 	private resolveAttestationText(args: {
 		notarizationType: NotarialAttestationActType
 		sessionMode: AppointmentRow["sessionMode"]
 		role: IenAttestationRole
 		signingMode: SigningMode
+		customText?: string | null
 	}): string {
-		const text = notarialAttestationTextFor({
-			notarizationType: args.notarizationType,
-			sessionMode: args.sessionMode,
-			role: args.role,
-			signingMode: args.signingMode,
-		})
-		if (text) return text
+		const resolved = resolveNotarialAttestationText(
+			{
+				notarizationType: args.notarizationType,
+				sessionMode: args.sessionMode,
+				role: args.role,
+				signingMode: args.signingMode,
+			},
+			args.customText
+		)
+		if (resolved) return resolved
 
 		if (
 			args.signingMode === "pre_signed" &&

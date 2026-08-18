@@ -698,6 +698,10 @@ export function AppointmentLobbyContent({
 									})
 								: undefined
 						}
+						customText={
+							meetingApt.notarialAcknowledgmentText ??
+							(lobbyCheck?.kind === "ok" ? lobbyCheck.notarialAcknowledgmentText : null)
+						}
 						acknowledged={attestationAcknowledged}
 						onAcknowledgedChange={onAttestationChange}
 						disabled={busy}

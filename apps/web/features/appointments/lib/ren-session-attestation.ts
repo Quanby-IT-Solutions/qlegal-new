@@ -1,5 +1,5 @@
 import {
-	notarialAttestationTextFor,
+	resolveNotarialAttestationText,
 	requiresNotarialAttestation,
 	witnessAttestationApplies,
 	type Appointment,
@@ -72,24 +72,29 @@ export function resolveRenAttestationText(args: {
 	role: IenAttestationRole
 	signingMode?: NotarialAttestationSigningMode
 	appearanceMode?: "in_person" | "remote" | null
+	customText?: string | null
 }): string {
 	const signingMode = args.signingMode ?? "live"
-	const text = notarialAttestationTextFor({
-		notarizationType: args.notarizationType,
-		sessionMode: args.sessionMode,
-		role: args.role,
-		signingMode,
-		appearanceMode: args.appearanceMode,
-	})
+	const text = resolveNotarialAttestationText(
+		{
+			notarizationType: args.notarizationType,
+			sessionMode: args.sessionMode,
+			role: args.role,
+			signingMode,
+			appearanceMode: args.appearanceMode,
+		},
+		args.customText
+	)
 	if (text) return text
-	return (
-		notarialAttestationTextFor({
+	return resolveNotarialAttestationText(
+		{
 			notarizationType: args.notarizationType,
 			sessionMode: args.sessionMode,
 			role: args.role,
 			signingMode: "live",
 			appearanceMode: args.appearanceMode,
-		}) ?? ""
+		},
+		args.customText
 	)
 }
 

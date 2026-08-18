@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from "@nes
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, isNull, sql } from "drizzle-orm"
 
+import { normalizeNotarialAcknowledgmentText } from "@repo/contracts"
 import {
 	accounts,
 	clientProfiles,
@@ -593,6 +594,7 @@ export class AuthProfileService {
 				...mapEnpNotarialSealProfileFields(enpRow),
 				regionProvinceCity: enpRow.cityProvince ?? null,
 				officeAddress: enpRow.notaryAddress ?? null,
+				notarialAcknowledgmentText: enpRow.notarialAcknowledgmentText ?? null,
 				ptrNumber: enpRow.ptrNo ?? null,
 				ibpNumber: enpRow.ibpNo ?? null,
 				mcleNumber: enpRow.mcleNo ?? null,
@@ -660,6 +662,9 @@ export class AuthProfileService {
 				...sealFields,
 				regionProvinceCity: enpInProgress ? (enpRow?.cityProvince ?? null) : null,
 				officeAddress: enpInProgress ? (enpRow?.notaryAddress ?? null) : null,
+				notarialAcknowledgmentText: enpInProgress
+					? (enpRow?.notarialAcknowledgmentText ?? null)
+					: null,
 				ptrNumber: enpInProgress ? (enpRow?.ptrNo ?? null) : null,
 				ibpNumber: enpInProgress ? (enpRow?.ibpNo ?? null) : null,
 				mcleNumber: enpInProgress ? (enpRow?.mcleNo ?? null) : null,
@@ -720,6 +725,7 @@ export class AuthProfileService {
 			rollDate: null,
 			regionProvinceCity: null,
 			officeAddress: null,
+			notarialAcknowledgmentText: null,
 			ptrNumber: null,
 			ptrLocation: null,
 			ptrDate: null,
@@ -969,6 +975,11 @@ export class AuthProfileService {
 			}
 			if (data.officeAddress !== undefined) {
 				enpPatch.notaryAddress = data.officeAddress || null
+				dirty = true
+			}
+			if (data.notarialAcknowledgmentText !== undefined) {
+				enpPatch.notarialAcknowledgmentText =
+					normalizeNotarialAcknowledgmentText(data.notarialAcknowledgmentText) ?? null
 				dirty = true
 			}
 			if (data.rollDate !== undefined) {

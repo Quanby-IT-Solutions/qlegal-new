@@ -20,7 +20,7 @@ export const bookNotarizationTour: Tour = {
 		{
 			...pageStepOptions,
 			icon: tourIcon.compass,
-			title: "Book Appointment",
+			title: "Notarize",
 			content:
 				"Open Book Appointment from the sidebar whenever you need to upload documents or track notarization requests.",
 			selector: `#${tourAnchors.bookNotarizationNav}`,

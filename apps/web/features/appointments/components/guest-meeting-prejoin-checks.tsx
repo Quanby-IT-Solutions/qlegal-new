@@ -204,6 +204,7 @@ export function GuestMeetingPrejoinChecks({
 								})
 							: undefined
 					}
+					customText={apt.notarialAcknowledgmentText ?? ok?.notarialAcknowledgmentText ?? null}
 					acknowledged={attestationAcknowledged}
 					onAcknowledgedChange={onAttestationChange}
 					compact

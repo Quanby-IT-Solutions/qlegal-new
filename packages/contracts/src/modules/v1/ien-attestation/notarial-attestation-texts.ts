@@ -234,3 +234,36 @@ export function notarialAttestationTextFor(args: {
 	}
 	return OATH_AFFIRMATION_LIVE[channel][args.role] ?? null
 }
+
+/** Platform default shown in the ENP profile editor when no custom text is saved. */
+export const DEFAULT_REN_ENP_ACKNOWLEDGMENT_TEXT = ACKNOWLEDGMENT_LIVE.ren.enp
+
+export type NotarialAttestationTextArgs = {
+	notarizationType: NotarialAttestationActType
+	sessionMode: NotarialAttestationSessionMode
+	role: IenAttestationRole
+	signingMode?: NotarialAttestationSigningMode
+	appearanceMode?: SignerAppearanceMode | null
+}
+
+/**
+ * When `customText` is non-empty, every role sees that statement.
+ * Otherwise keep the canned act/channel/role wording.
+ */
+export function resolveNotarialAttestationText(
+	args: NotarialAttestationTextArgs,
+	customText?: string | null
+): string {
+	const trimmed = customText?.trim()
+	if (trimmed) return trimmed
+	return notarialAttestationTextFor(args) ?? ""
+}
+
+/** Profile write: omit `undefined`, persist trimmed text, store empty/whitespace as `null`. */
+export function normalizeNotarialAcknowledgmentText(
+	value: string | null | undefined
+): string | null | undefined {
+	if (value === undefined) return undefined
+	if (value === null) return null
+	return value.trim() || null
+}
