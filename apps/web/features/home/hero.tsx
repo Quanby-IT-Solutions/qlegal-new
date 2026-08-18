@@ -20,8 +20,7 @@ import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 
 const orbitItems = [
 	{
@@ -67,7 +66,7 @@ export function Hero({
 }: {
 	isLoggedIn?: boolean
 	user?: LandingAccountUser | null
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 }) {
 	const shouldReduceMotion = useReducedMotion()
 
