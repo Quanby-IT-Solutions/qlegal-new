@@ -11,11 +11,13 @@ describe("firmThemeCssVars", () => {
 		expect(vars).toMatchObject({
 			"--primary": "#123456",
 			"--primary-foreground": "#ffffff",
+			"--color-primary": "#123456",
 			"--sidebar-primary": "#123456",
 			"--ring": "#123456",
 			"--secondary": "#FEDCBA",
 			"--accent": "#FEDCBA",
 			"--accent-foreground": "#0a0a0a",
+			"--brand-royal": "#123456",
 		})
 	})
 

@@ -3009,7 +3009,7 @@ export class AppointmentsService {
 		const reusableCredit = await this.tokens.getReusableQuoteCredit(userId)
 		if (reusableCredit.availableTokens <= 0) return null
 		const fromCancel = reusableCredit.fromCancellationTokens
-		const fromCancelPhp = fromCancel * 30
+		const fromCancelPhp = fromCancel * TOKEN_PHP_PER_TOKEN
 		return {
 			amountTokens: fromCancel,
 			totalAmountTokens: fromCancel,

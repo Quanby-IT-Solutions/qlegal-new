@@ -51,6 +51,7 @@ import {
 	useSidebar,
 } from "@/core/components/ui/sidebar"
 import { TooltipProvider } from "@/core/components/ui/tooltip"
+import { firmThemeStyle } from "@/core/lib/firm-branding"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
@@ -348,6 +349,7 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					"bg-background relative",
 					fullBleedContent && "h-svh max-h-dvh overflow-hidden"
 				)}
+				style={firmThemeStyle(profile?.firmBranding)}
 			>
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">

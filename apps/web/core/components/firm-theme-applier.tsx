@@ -22,13 +22,19 @@ export function FirmThemeApplier() {
 		enabled: signedIn,
 	})
 	const branding = signedIn ? (profileQ.data?.firmBranding ?? null) : null
+	const primaryColor = branding?.primaryColor ?? null
+	const accentColor = branding?.accentColor ?? null
 
 	React.useEffect(() => {
-		applyFirmThemeVars(document.documentElement.style, firmThemeCssVars(branding))
+		const root = document.documentElement
+		const vars = firmThemeCssVars({ primaryColor, accentColor })
+		applyFirmThemeVars(root.style, vars)
+		root.classList.toggle("firm-themed", Boolean(vars))
 		return () => {
-			applyFirmThemeVars(document.documentElement.style, null)
+			applyFirmThemeVars(root.style, null)
+			root.classList.remove("firm-themed")
 		}
-	}, [branding])
+	}, [primaryColor, accentColor])
 
 	return null
 }
