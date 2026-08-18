@@ -23,7 +23,7 @@ const BRAND_PILLARS = [
 	{
 		label: "Secure",
 		title: "Protection in every transaction.",
-		body: "Every document is handled with care and confidentiality through secure digital workflows and legally compliant processes.",
+		body: "Every document is handled with care and confidentiality through secure digital workflows, encrypted records, and legally compliant processes that protect each transaction from start to finish.",
 	},
 	{
 		label: "Trusted",
@@ -145,7 +145,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 						<p className="mt-2 text-sm leading-snug font-semibold text-white lg:text-[0.95rem]">
 							{pillar.title}
 						</p>
-						<p className="mt-1.5 text-xs leading-relaxed text-white/70 lg:text-[0.8rem]">
+						<p className="mt-1.5 text-justify text-xs leading-relaxed text-white/70 lg:text-[0.8rem]">
 							{pillar.body}
 						</p>
 					</div>
@@ -155,11 +155,7 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 	)
 }
 
-export function AuthBrandShell({
-	children,
-	footer,
-	formWidth = "narrow",
-}: AuthBrandShellProps) {
+export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
@@ -251,7 +247,7 @@ export function AuthBrandShell({
 										<p className="mt-2 text-xs leading-snug font-semibold text-white">
 											{pillar.title}
 										</p>
-										<p className="mt-1 text-[0.7rem] leading-relaxed text-white/65">
+										<p className="mt-1 text-justify text-[0.7rem] leading-relaxed text-white/65">
 											{pillar.body}
 										</p>
 									</div>

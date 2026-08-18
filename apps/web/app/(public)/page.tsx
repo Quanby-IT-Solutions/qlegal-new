@@ -49,7 +49,7 @@ export default async function Page() {
 			/>
 			<main id="main">
 				{/* Proof-style information order: hero → trust → outcomes → product →
-				    platform → credibility → pricing → FAQ → close → contact */}
+				    platform → credibility → FAQ → close → contact */}
 				<Hero
 					isLoggedIn={Boolean(user)}
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}

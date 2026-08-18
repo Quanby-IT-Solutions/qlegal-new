@@ -24,8 +24,6 @@ import { motion } from "motion/react"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
-import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -59,12 +57,14 @@ import { TooltipProvider } from "@/core/components/ui/tooltip"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import {
 	HeaderExpiryWarningIndicator,
 	HeaderExpiryWarningStrip,
 } from "@/features/navigation/components/header-expiry-warnings"
 import { SidebarAccountMenu } from "@/features/navigation/components/sidebar-account-menu"
+import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { SiteNotificationsMenu } from "@/features/navigation/components/site-notifications-menu"
 import {
 	isMeetingSessionPath,

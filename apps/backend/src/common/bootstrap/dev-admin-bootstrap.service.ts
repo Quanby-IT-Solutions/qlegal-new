@@ -105,10 +105,28 @@ export class DevAdminBootstrapService implements OnModuleInit {
 				} else {
 					// Keep local password in sync with env (no committed literals).
 					const passwordHash = await hashPassword(account.password)
-					await db
-						.update(accounts)
-						.set({ password: passwordHash, updatedAt: new Date() })
+					const [credential] = await db
+						.select({ userId: accounts.userId })
+						.from(accounts)
 						.where(and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential")))
+						.limit(1)
+
+					if (credential) {
+						await db
+							.update(accounts)
+							.set({ password: passwordHash, updatedAt: new Date() })
+							.where(and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential")))
+					} else {
+						await db.insert(accounts).values({
+							id: crypto.randomUUID(),
+							accountId: existing.id,
+							providerId: "credential",
+							userId: existing.id,
+							password: passwordHash,
+							createdAt: new Date(),
+							updatedAt: new Date(),
+						})
+					}
 				}
 
 				await db
@@ -116,6 +134,7 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					.set({
 						platformRole: account.platformRole,
 						emailMfaEnabled: false,
+						deletedAt: null,
 						updatedAt: new Date(),
 					})
 					.where(eq(users.email, account.email))
