@@ -50,6 +50,22 @@ Before sign-off, complete the **Security / privacy** section in `g2-launch-sign-
 - **CORS and cookies**: `CORS_ORIGINS`, `BETTER_AUTH_TRUSTED_ORIGINS`, and production cookie domain align with real web/API URLs only.
 - **Rate limits**: G1 knobs documented in `apps/backend/docs/g1-hardening-runbook.md` — staging load spot-check where abuse matters (uploads, Contract AI, SC sync).
 
+### 3.1 Edge hardening checks
+
+Run after deploying `docker/nginx/staging-edge.conf` to staging:
+
+```bash
+for path in /api/v1/metrics /api/v1/docs /api/v1/spec.json /api/v1/internal/status; do
+  curl -sS -o /dev/null -w "%{http_code} %{url_effective}\n" "https://stg-qlegal.quanbyai.com${path}"
+done
+
+for i in $(seq 1 40); do
+  curl -sS -o /dev/null -w "%{http_code}\n" "https://stg-qlegal.quanbyai.com/api/v1/auth/session"
+done | sort | uniq -c
+```
+
+Expected: denied paths return `404`, and the burst test includes `429` once the edge limit is exceeded.
+
 ## 4. On-call playbooks
 
 ### 4.1 SC sync failures
