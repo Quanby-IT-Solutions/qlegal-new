@@ -154,13 +154,13 @@ describe("SubOrgTokensService", () => {
 				return cb(tx)
 			})
 
-			await expect(service.approveAllocation({ requestId: "alloc-1" }, "sa-1")).rejects.toMatchObject(
-				{
-					code: "BAD_REQUEST",
-					message:
-						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this request. Request more tokens from the warehouse first.",
-				}
-			)
+			await expect(
+				service.approveAllocation({ requestId: "alloc-1" }, "sa-1")
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message:
+					"NotarioPH does not have enough warehouse-supplied tokens to fulfill this request. Request more tokens from the warehouse first.",
+			})
 			expect(creditPool).not.toHaveBeenCalled()
 		})
 	})

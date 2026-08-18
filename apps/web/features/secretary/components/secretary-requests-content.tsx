@@ -34,7 +34,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useDocumentReviewRequestQuery } from "@/features/document-review/api/document-review.hooks"
 import { SendReviewQuoteDialog } from "@/features/document-review/components/send-review-quote-dialog"
-import { downloadReviewFile, openReviewFile } from "@/features/document-review/lib/review-file-actions"
+import {
+	downloadReviewFile,
+	openReviewFile,
+} from "@/features/document-review/lib/review-file-actions"
 import {
 	useSecretaryAppointmentsQuery,
 	useSecretaryAssignedEnpsQuery,

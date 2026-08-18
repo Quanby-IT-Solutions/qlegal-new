@@ -10,7 +10,9 @@ describe("AppointmentsController source contract", () => {
 	it("scopes firm directory search from request session when oRPC qlegal is null", () => {
 		expect(source).toContain("@AllowAnonymous()\n\t@Implement(v1.appointment.searchDirectory)")
 		expect(source).toContain("async searchDirectory(@Req() req: Request)")
-		expect(source).toContain("this.service.searchDirectory(input, readOptionalQlegal(context, req))")
+		expect(source).toContain(
+			"this.service.searchDirectory(input, readOptionalQlegal(context, req))"
+		)
 		expect(source).toContain("return readQlegal(context) ?? req.qlegalSessionContext ?? null")
 	})
 

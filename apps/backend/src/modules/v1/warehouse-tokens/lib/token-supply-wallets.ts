@@ -2,8 +2,8 @@ import { and, eq, sql } from "drizzle-orm"
 
 import {
 	PLATFORM_TOKEN_WALLET_ID,
-	WAREHOUSE_TOKEN_WALLET_ID,
 	platformTokenWallets,
+	WAREHOUSE_TOKEN_WALLET_ID,
 	warehouseTokenWallets,
 } from "@repo/db/schema"
 

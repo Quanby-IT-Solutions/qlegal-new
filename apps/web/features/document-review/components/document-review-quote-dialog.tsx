@@ -420,7 +420,11 @@ export function DocumentReviewQuoteDialog({
 							? () => {
 									if (!request) return
 									acceptQuote.mutate(
-										{ id: request.id, paymentMethod: "cash", ...(selectedSlot ? { selectedSlot } : {}) },
+										{
+											id: request.id,
+											paymentMethod: "cash",
+											...(selectedSlot ? { selectedSlot } : {}),
+										},
 										{
 											onSuccess: () => {
 												toast.success("Quote accepted — pay your notary in person at the session")

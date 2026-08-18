@@ -23,7 +23,7 @@ function page(ids: string[], hasMore = false): MessageListResponse {
 	return {
 		items: ids.map(message),
 		hasMore,
-		nextCursor: hasMore ? ids[0] ?? null : null,
+		nextCursor: hasMore ? (ids[0] ?? null) : null,
 	}
 }
 

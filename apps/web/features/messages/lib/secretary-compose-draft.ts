@@ -40,15 +40,14 @@ export function readSecretaryComposeDraft(): SecretaryComposeDraft | null {
 		const parsed = JSON.parse(raw) as Partial<SecretaryComposeDraft>
 		if (typeof parsed.conversationId !== "string" || !parsed.conversationId.trim()) return null
 		if (!Array.isArray(parsed.attachments)) return null
-		const attachments = parsed.attachments.filter(
-			(file): file is SecretaryComposeAttachment =>
-				Boolean(
-					file &&
-						typeof file.fileObjectId === "string" &&
-						file.fileObjectId.trim() &&
-						typeof file.displayName === "string" &&
-						file.displayName.trim()
-				)
+		const attachments = parsed.attachments.filter((file): file is SecretaryComposeAttachment =>
+			Boolean(
+				file &&
+				typeof file.fileObjectId === "string" &&
+				file.fileObjectId.trim() &&
+				typeof file.displayName === "string" &&
+				file.displayName.trim()
+			)
 		)
 		if (attachments.length === 0) return null
 		return {

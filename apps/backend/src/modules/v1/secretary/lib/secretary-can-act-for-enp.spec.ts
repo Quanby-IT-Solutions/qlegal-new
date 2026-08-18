@@ -1,3 +1,5 @@
+import { db } from "@/common/database/database.client"
+
 import { secretaryCanActForEnp } from "./secretary-can-act-for-enp"
 
 jest.mock("@repo/db/schema", () => ({
@@ -14,8 +16,6 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 	},
 }))
-
-import { db } from "@/common/database/database.client"
 
 function mockJoinQuery(rows: unknown[]) {
 	const query = {

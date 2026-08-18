@@ -209,10 +209,8 @@ export function WarehouseSupplyContent() {
 															approveM.mutate(
 																{ requestId: row.id },
 																{
-																	onSuccess: () =>
-																		toast.success("Tokens supplied to NotarioPH"),
-																	onError: error =>
-																		toast.error(getOrpcMutationErrorMessage(error)),
+																	onSuccess: () => toast.success("Tokens supplied to NotarioPH"),
+																	onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 																}
 															)
 														}}
@@ -228,8 +226,7 @@ export function WarehouseSupplyContent() {
 																{ requestId: row.id },
 																{
 																	onSuccess: () => toast.success("Request rejected"),
-																	onError: error =>
-																		toast.error(getOrpcMutationErrorMessage(error)),
+																	onError: error => toast.error(getOrpcMutationErrorMessage(error)),
 																}
 															)
 														}}

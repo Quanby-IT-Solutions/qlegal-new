@@ -49,9 +49,9 @@ describe("parseQuoteProposedSlotsForSend", () => {
 	})
 
 	it("rejects past or invalid slots", () => {
-		expect(() => parseQuoteProposedSlotsForSend([new Date(Date.now() - 60_000).toISOString()])).toThrow(
-			"Offered times must be in the future"
-		)
+		expect(() =>
+			parseQuoteProposedSlotsForSend([new Date(Date.now() - 60_000).toISOString()])
+		).toThrow("Offered times must be in the future")
 		expect(() => parseQuoteProposedSlotsForSend(["not-a-date"])).toThrow(
 			"Each offered time must be a valid timestamp"
 		)

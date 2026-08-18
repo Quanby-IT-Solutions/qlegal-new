@@ -201,9 +201,7 @@ export const secretaryNavItems: NavItem[] = [
 	{ label: "Messages", href: "/secretary/messages" as Route },
 ]
 
-export const warehouseNavItems: NavItem[] = [
-	{ label: "Token supply", href: "/warehouse" as Route },
-]
+export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
 
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },

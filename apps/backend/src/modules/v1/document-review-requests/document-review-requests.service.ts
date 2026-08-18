@@ -2403,8 +2403,7 @@ export class DocumentReviewRequestsService {
 		if (!appointmentId) return
 
 		const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
-		const scheduledAt =
-			row.quoteScheduledAt ?? (offered.length === 0 ? new Date() : null)
+		const scheduledAt = row.quoteScheduledAt ?? (offered.length === 0 ? new Date() : null)
 		if (!scheduledAt) return
 
 		const now = new Date()

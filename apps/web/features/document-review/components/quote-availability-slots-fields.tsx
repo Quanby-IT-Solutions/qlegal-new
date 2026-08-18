@@ -40,8 +40,8 @@ export function QuoteAvailabilitySlotsFields({
 			<div className="space-y-1">
 				<h3 className="text-sm font-medium">ENP availability</h3>
 				<p className="text-muted-foreground text-xs">
-					Offer {QUOTE_AVAILABILITY_SLOT_COUNT} times the notary may be available. The client picks one
-					when they accept the quote.
+					Offer {QUOTE_AVAILABILITY_SLOT_COUNT} times the notary may be available. The client picks
+					one when they accept the quote.
 				</p>
 			</div>
 			<div className="grid gap-3 sm:grid-cols-2">

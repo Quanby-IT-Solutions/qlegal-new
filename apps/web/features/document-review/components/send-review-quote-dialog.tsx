@@ -94,8 +94,7 @@ export function SendReviewQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = (actOptions[0] ?? "acknowledgment") as NotarizationType
-	const requireSlots =
-		requireAvailabilitySlots ?? request?.requiresQuoteAvailabilitySlots ?? false
+	const requireSlots = requireAvailabilitySlots ?? request?.requiresQuoteAvailabilitySlots ?? false
 
 	React.useEffect(() => {
 		if (!open || !request) return

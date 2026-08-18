@@ -216,7 +216,9 @@ export function MessagesChatArea() {
 		peerProfile?.name ??
 			(selectedConversation ? getPeerName(selectedConversation, userId) : "Client")
 	)
-	const peerVerified = peerProfile?.isVerified ?? (selectedConversation ? getPeerVerified(selectedConversation, userId) : false)
+	const peerVerified =
+		peerProfile?.isVerified ??
+		(selectedConversation ? getPeerVerified(selectedConversation, userId) : false)
 	const peerSupportTag =
 		peerProfile?.supportTag ??
 		(selectedConversation ? getPeerSupportTag(selectedConversation, userId) : null)

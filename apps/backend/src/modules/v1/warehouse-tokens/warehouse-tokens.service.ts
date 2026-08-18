@@ -11,11 +11,11 @@ import type {
 } from "@repo/contracts"
 import {
 	PLATFORM_TOKEN_WALLET_ID,
-	WAREHOUSE_TOKEN_WALLET_ID,
 	platformTokenLedger,
 	platformTokenSupplyRequests,
 	platformTokenWallets,
 	users,
+	WAREHOUSE_TOKEN_WALLET_ID,
 	warehouseTokenLedger,
 	warehouseTokenWallets,
 } from "@repo/db/schema"
@@ -204,17 +204,12 @@ export class WarehouseTokensService {
 			db.select({ n: count() }).from(platformTokenSupplyRequests).where(where),
 		])
 		return {
-			items: rows.map(row =>
-				shapeSupply(row.request, row.requestedByName, row.requestedByEmail)
-			),
+			items: rows.map(row => shapeSupply(row.request, row.requestedByName, row.requestedByEmail)),
 			total: totalRow?.n ?? 0,
 		}
 	}
 
-	async approveSupply(
-		actorUserId: string,
-		requestId: string
-	): Promise<WarehouseSupplyResult> {
+	async approveSupply(actorUserId: string, requestId: string): Promise<WarehouseSupplyResult> {
 		const now = new Date()
 		const [updated] = await db
 			.update(platformTokenSupplyRequests)
@@ -309,11 +304,7 @@ export class WarehouseTokensService {
 				.where(eq(platformTokenSupplyRequests.status, "pending"))
 				.orderBy(desc(platformTokenSupplyRequests.createdAt))
 				.limit(1),
-			db
-				.select()
-				.from(platformTokenLedger)
-				.orderBy(desc(platformTokenLedger.createdAt))
-				.limit(20),
+			db.select().from(platformTokenLedger).orderBy(desc(platformTokenLedger.createdAt)).limit(20),
 		])
 		return {
 			availableTokens: platform?.availableTokens ?? 0,

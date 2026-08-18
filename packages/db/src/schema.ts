@@ -1636,11 +1636,7 @@ export const platformTokenSupplyRequests = createTable(
 			.notNull()
 			.references(() => users.id, { onDelete: "restrict" }),
 		requestedTokens: t.integer("requested_tokens").notNull(),
-		status: t
-			.text("status")
-			.notNull()
-			.default("pending")
-			.$type<PlatformTokenSupplyRequestStatus>(),
+		status: t.text("status").notNull().default("pending").$type<PlatformTokenSupplyRequestStatus>(),
 		decidedByUserId: t
 			.text("decided_by_user_id")
 			.references(() => users.id, { onDelete: "set null" }),
