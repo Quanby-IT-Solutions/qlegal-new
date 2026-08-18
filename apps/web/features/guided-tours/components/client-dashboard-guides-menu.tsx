@@ -18,7 +18,7 @@ export function ClientDashboardGuidesMenu() {
 				delay={80}
 				closeDelay={150}
 				render={
-					<Button type="button" variant="outline" size="sm">
+					<Button variant="outline" size="sm" nativeButton={false}>
 						<HugeiconsIcon icon={HelpCircleFreeIcons} className="size-4" strokeWidth={2} />
 						Take a Tour
 					</Button>

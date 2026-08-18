@@ -66,14 +66,7 @@ function SheetContent({
 				{showCloseButton && (
 					<SheetPrimitive.Close
 						data-slot="sheet-close"
-						render={
-							<Button
-								variant="ghost"
-								nativeButton={false}
-								className="absolute top-3 right-3"
-								size="icon-sm"
-							/>
-						}
+						render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}
 					>
 						<HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} />
 						<span className="sr-only">Close</span>

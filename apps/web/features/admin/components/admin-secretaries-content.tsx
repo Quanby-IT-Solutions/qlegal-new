@@ -223,12 +223,7 @@ export function AdminSecretariesContent() {
 												<DropdownMenu>
 													<DropdownMenuTrigger
 														render={
-															<Button
-																variant="ghost"
-																size="icon"
-																aria-label="Secretary actions"
-																nativeButton={false}
-															/>
+															<Button variant="ghost" size="icon" aria-label="Secretary actions" />
 														}
 													>
 														<HugeiconsIcon
@@ -317,7 +312,8 @@ export function AdminSecretariesContent() {
 					<AlertDialogHeader>
 						<AlertDialogTitle>Deactivate secretary?</AlertDialogTitle>
 						<AlertDialogDescription>
-							This deactivates the secretary account and removes its access to the sub-organization secretary console and data.
+							This deactivates the secretary account and removes its access to the sub-organization
+							secretary console and data.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
