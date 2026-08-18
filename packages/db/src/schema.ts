@@ -401,11 +401,22 @@ export const subOrgs = createTable(
 			.references(() => users.id, { onDelete: "restrict" }),
 		name: t.text("name").notNull(),
 		kind: t.text("kind").notNull().$type<"personal" | "firm">(),
+		primaryColor: t.text("primary_color"),
+		accentColor: t.text("accent_color"),
+		logoFileObjectId: t
+			.text("logo_file_object_id")
+			.references((): AnyPgColumn => fileObjects.id, { onDelete: "set null" }),
+		/** Reusable client-join QR token (plaintext so ENPs can display the URL). */
+		clientJoinToken: t.text("client_join_token"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
 	}),
-	t => [index("sub_orgs_owner_id_idx").on(t.ownerId), index("sub_orgs_kind_idx").on(t.kind)]
+	t => [
+		index("sub_orgs_owner_id_idx").on(t.ownerId),
+		index("sub_orgs_kind_idx").on(t.kind),
+		uniqueIndex("sub_orgs_client_join_token_unique").on(t.clientJoinToken),
+	]
 )
 
 /** Cached DocOnChain API credentials returned when a DC sub-org is created (admin tooling). */
@@ -548,6 +559,36 @@ export const secretarySubOrgMemberships = createTable(
 	]
 )
 
+export const firmClientInvites = createTable(
+	"firm_client_invites",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		email: t.text("email").notNull(),
+		tokenHash: t.text("token_hash").notNull(),
+		expiresAt: t.timestamp("expires_at").notNull(),
+		acceptedAt: t.timestamp("accepted_at"),
+		userId: t.text("user_id").references(() => users.id, { onDelete: "set null" }),
+		invitedByEnpUserId: t
+			.text("invited_by_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("firm_client_invites_sub_org_id_idx").on(t.subOrgId),
+		index("firm_client_invites_email_idx").on(t.email),
+		index("firm_client_invites_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
+		uniqueIndex("firm_client_invites_token_hash_unique").on(t.tokenHash),
+	]
+)
+
 export const fileObjects = createTable(
 	"file_objects",
 	t => ({
@@ -590,6 +631,7 @@ export const fileObjects = createTable(
 				| "compliance_export"
 				| "dm_attachment"
 				| "legal_template_upload"
+				| "org_logo"
 			>(),
 		virusScanStatus: t
 			.text("virus_scan_status")
@@ -656,6 +698,11 @@ export const hypervergeTransactions = createTable(
 		idImageFileId: t
 			.text("id_image_file_id")
 			.references(() => fileObjects.id, { onDelete: "set null" }),
+		idImageBackFileId: t
+			.text("id_image_back_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		ocrJson: t.jsonb("ocr_json"),
+		kycArtifactsSyncedAt: t.timestamp("kyc_artifacts_synced_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -663,45 +710,56 @@ export const hypervergeTransactions = createTable(
 	t => [index("hyperverge_transactions_user_id_idx").on(t.userId)]
 )
 
-export const clientProfiles = createTable("client_profiles", t => ({
-	userId: t
-		.text("user_id")
-		.primaryKey()
-		.references(() => users.id, { onDelete: "restrict" }),
-	subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
-	firstName: t.text("first_name").notNull(),
-	middleName: t.text("middle_name").notNull().default(""),
-	lastName: t.text("last_name").notNull(),
-	phoneE164: t.text("phone_e164"),
-	/** Principal home / mailing address */
-	homeStreet: t.text("home_street"),
-	organization: t.text("organization"),
-	position: t.text("position"),
-	identityStatus: t
-		.text("identity_status")
-		.notNull()
-		.default("unverified")
-		.$type<"unverified" | "pending" | "verified" | "failed">(),
-	identityVerifiedAt: t.timestamp("identity_verified_at"),
-	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
-	/** Expiration date of the government-issued ID on file (`YYYY-MM-DD` in profile). */
-	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
-	governmentIdExpiryNoticeDismissals: t
-		.text("government_id_expiry_notice_dismissals")
-		.array()
-		.notNull()
-		.default(sql`ARRAY[]::text[]`),
-	governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
-	latestHypervergeTxnId: t
-		.text("latest_hyperverge_txn_id")
-		.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
-	kycSkippedAt: t.timestamp("kyc_skipped_at"),
-	retakeCount: t.integer("retake_count").notNull().default(0),
-	/** Lifetime count of client-initiated appointment cancellations (fee after first). */
-	appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
-	createdAt: t.timestamp("created_at").notNull().defaultNow(),
-	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
-}))
+export const clientProfiles = createTable(
+	"client_profiles",
+	t => ({
+		userId: t
+			.text("user_id")
+			.primaryKey()
+			.references(() => users.id, { onDelete: "restrict" }),
+		subOrgId: t.text("sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		firmSubOrgId: t.text("firm_sub_org_id").references(() => subOrgs.id, { onDelete: "set null" }),
+		invitedByEnpUserId: t
+			.text("invited_by_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		firstName: t.text("first_name").notNull(),
+		middleName: t.text("middle_name").notNull().default(""),
+		lastName: t.text("last_name").notNull(),
+		phoneE164: t.text("phone_e164"),
+		/** Principal home / mailing address */
+		homeStreet: t.text("home_street"),
+		organization: t.text("organization"),
+		position: t.text("position"),
+		identityStatus: t
+			.text("identity_status")
+			.notNull()
+			.default("unverified")
+			.$type<"unverified" | "pending" | "verified" | "failed">(),
+		identityVerifiedAt: t.timestamp("identity_verified_at"),
+		identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
+		/** Expiration date of the government-issued ID on file (`YYYY-MM-DD` in profile). */
+		governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+		governmentIdExpiryNoticeDismissals: t
+			.text("government_id_expiry_notice_dismissals")
+			.array()
+			.notNull()
+			.default(sql`ARRAY[]::text[]`),
+		governmentIdExpiryNoticeSnoozeUntil: t.timestamp("government_id_expiry_notice_snooze_until"),
+		latestHypervergeTxnId: t
+			.text("latest_hyperverge_txn_id")
+			.references(() => hypervergeTransactions.id, { onDelete: "set null" }),
+		kycSkippedAt: t.timestamp("kyc_skipped_at"),
+		retakeCount: t.integer("retake_count").notNull().default(0),
+		/** Lifetime count of client-initiated appointment cancellations (fee after first). */
+		appointmentCancellationCount: t.integer("appointment_cancellation_count").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("client_profiles_firm_sub_org_id_idx").on(t.firmSubOrgId),
+		index("client_profiles_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
+	]
+)
 
 export const enpProfiles = createTable("enp_profiles", t => ({
 	userId: t
@@ -796,6 +854,8 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 		.array()
 		.notNull()
 		.default(sql`ARRAY['remote'::text, 'in_person'::text, 'hybrid'::text]`),
+	/** Reusable client-join QR for this firm ENP. Distinct from the firm-wide legacy token. */
+	clientJoinToken: t.text("client_join_token").unique(),
 	/** SHA-256 hex of the active booking invite token (nullable = no invite) */
 	bookingInviteTokenHash: t.text("booking_invite_token_hash").unique(),
 	bookingInviteExpiresAt: t.timestamp("booking_invite_expires_at"),
@@ -2323,6 +2383,8 @@ export const appointmentDocuments = createTable(
 			.references(() => enpDocumentTypes.id, { onDelete: "restrict" }),
 		/** Notarial fee in PHP (ENP sets at upload or when initiating signing). */
 		feePhp: t.integer("fee_php"),
+		/** BIR eDST stamps the ENP attached for this instrument (quote + notarization). */
+		edstCount: t.integer("edst_count").notNull().default(0),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	}),
 	t => [
@@ -2451,6 +2513,8 @@ export const documentReviewRequestFiles = createTable(
 				| "signature_witnessing"
 			>(),
 		feePhp: t.integer("fee_php"),
+		/** BIR eDST stamps the ENP attached when sending the quote. */
+		edstCount: t.integer("edst_count").notNull().default(0),
 		enpDocumentTypeId: t
 			.text("enp_document_type_id")
 			.references(() => enpDocumentTypes.id, { onDelete: "set null" }),
@@ -3402,6 +3466,7 @@ export const relations = defineRelations(
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
+		firmClientInvites,
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,
@@ -3643,10 +3708,28 @@ export const relations = defineRelations(
 				from: r.subOrgs.ownerId,
 				to: r.users.id,
 			}),
+			logoFile: r.one.fileObjects({
+				from: r.subOrgs.logoFileObjectId,
+				to: r.fileObjects.id,
+			}),
 			contractCopilotRuns: r.many.contractCopilotRuns(),
 			tokenWallet: r.one.subOrgTokenWallets({
 				from: r.subOrgs.id,
 				to: r.subOrgTokenWallets.subOrgId,
+			}),
+		},
+		firmClientInvites: {
+			subOrg: r.one.subOrgs({
+				from: r.firmClientInvites.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			user: r.one.users({
+				from: r.firmClientInvites.userId,
+				to: r.users.id,
+			}),
+			invitedByEnp: r.one.users({
+				from: r.firmClientInvites.invitedByEnpUserId,
+				to: r.users.id,
 			}),
 		},
 		fileObjects: {
@@ -3694,6 +3777,10 @@ export const relations = defineRelations(
 				from: r.hypervergeTransactions.idImageFileId,
 				to: r.fileObjects.id,
 			}),
+			idImageBackFile: r.one.fileObjects({
+				from: r.hypervergeTransactions.idImageBackFileId,
+				to: r.fileObjects.id,
+			}),
 		},
 		clientProfiles: {
 			user: r.one.users({
@@ -3703,6 +3790,14 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.clientProfiles.subOrgId,
 				to: r.subOrgs.id,
+			}),
+			firmSubOrg: r.one.subOrgs({
+				from: r.clientProfiles.firmSubOrgId,
+				to: r.subOrgs.id,
+			}),
+			invitedByEnp: r.one.users({
+				from: r.clientProfiles.invitedByEnpUserId,
+				to: r.users.id,
 			}),
 			latestHypervergeTxn: r.one.hypervergeTransactions({
 				from: r.clientProfiles.latestHypervergeTxnId,
@@ -4388,6 +4483,7 @@ export const schema = Object.assign(
 		doconchainSubOrgInvites,
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
+		firmClientInvites,
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,

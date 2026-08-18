@@ -33,11 +33,7 @@ import {
 	commissionWarningDismissKey,
 	deriveEnpCommissionValidation,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
-import {
-	expireClientIdentityIfNeeded,
-	expireEnpIdentityIfNeeded,
-	expireIdentityIfGovernmentIdExpired,
-} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
@@ -50,6 +46,7 @@ import {
 } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import {
 	deriveOnboardingStep,
 	isEnpOnboardingComplete,
@@ -61,6 +58,12 @@ import { isNotarizeModuleEnabled } from "@/modules/v1/platform-modules/lib/notar
 import { isPaymentsModuleEnabled } from "@/modules/v1/platform-modules/lib/payments-module"
 import { isTokenPurchaseModuleEnabled } from "@/modules/v1/platform-modules/lib/token-purchase-module"
 import { isFirmEnpManagedBySubOrgAdmin } from "@/modules/v1/sub-org-tokens/lib/firm-enp-token-scope"
+import {
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+	firmSubOrgIdForOwner,
+	loadFirmBranding,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
@@ -228,7 +231,8 @@ export class AuthProfileService {
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
 		private readonly doconchainInvites: DoconchainInviteService,
-		private readonly lmsSync: LmsSyncService
+		private readonly lmsSync: LmsSyncService,
+		private readonly firmClients: FirmClientInviteService
 	) {}
 
 	private async ensureMiddleNameColumns(): Promise<void> {
@@ -458,6 +462,7 @@ export class AuthProfileService {
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
 		await this.doconchainInvites.claimPendingInvitesForUser(userId, userRow.email)
+		await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
 
 		// Google OAuth users should be treated as verified.
 		let emailVerified = Boolean(userRow.emailVerified)
@@ -506,9 +511,8 @@ export class AuthProfileService {
 				.limit(1)
 		}
 
-		await expireIdentityIfGovernmentIdExpired(userId)
+		await expireIdentityIfNeeded(userId)
 		if (enpRow) {
-			await expireEnpIdentityIfNeeded(userId)
 			try {
 				await syncEnpScCommissionStatusIfStale(userId)
 			} catch {
@@ -517,7 +521,6 @@ export class AuthProfileService {
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
 		if (clientRow) {
-			await expireClientIdentityIfNeeded(userId)
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)
@@ -559,7 +562,16 @@ export class AuthProfileService {
 			isPaymentsModuleEnabled(),
 		])
 		const tokenGrantFromSubOrg = enpRow ? await isFirmEnpManagedBySubOrgAdmin(userId) : false
-		const subOrgName = await this.firmSubOrgNameFor(enpRow?.subOrgId ?? clientRow?.subOrgId)
+		const brandingOrgId =
+			role === "sub_org_admin"
+				? await firmSubOrgIdForOwner(userId)
+				: role === "enp" && enpRow
+					? await firmSubOrgIdForEnpUser(userId)
+					: clientRow
+						? await firmSubOrgIdForClientUser(userId)
+						: null
+		const firmBranding = await loadFirmBranding(brandingOrgId)
+		const subOrgName = firmBranding?.name ?? null
 
 		if (role === "enp" && enpRow) {
 			return {
@@ -605,6 +617,7 @@ export class AuthProfileService {
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
+				firmBranding,
 				paymentsModuleEnabled,
 				commissionValidation: await mapCommissionValidation(userId, enpRow),
 				governmentIdExpiry: calendarYmdFromDate(enpRow.governmentIdValidUntil ?? undefined),
@@ -675,6 +688,7 @@ export class AuthProfileService {
 				appointmentsModuleEnabled,
 				tokenPurchaseModuleEnabled,
 				tokenGrantFromSubOrg,
+				firmBranding,
 				paymentsModuleEnabled,
 				commissionValidation:
 					enpInProgress && enpRow ? await mapCommissionValidation(userId, enpRow) : null,
@@ -722,8 +736,8 @@ export class AuthProfileService {
 			commissionNumber: null,
 			commissionExpiry: null,
 			certificateId: null,
-			subOrgId: null,
-			subOrgName: null,
+			subOrgId: brandingOrgId,
+			subOrgName,
 			identityLastExpiredAt: null,
 			identityVerificationValidityDays: validityDays,
 			hasEnpProfile: false,
@@ -733,6 +747,7 @@ export class AuthProfileService {
 			appointmentsModuleEnabled,
 			tokenPurchaseModuleEnabled,
 			tokenGrantFromSubOrg,
+			firmBranding,
 			paymentsModuleEnabled,
 			commissionValidation: null,
 			governmentIdExpiry: null,

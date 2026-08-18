@@ -93,6 +93,11 @@ export type AuthUserCreatedPayload = {
 	name: string
 }
 
+export type AuthPasswordResetEmailPayload = {
+	user: AuthUserCreatedPayload
+	url: string
+}
+
 export type AuthLifecycleHandlers = {
 	/**
 	 * @deprecated Prefer {@link AuthLifecycleHandlers.onAuthenticatedAccess}.
@@ -105,6 +110,11 @@ export type AuthLifecycleHandlers = {
 	 * Use for welcome email / first-login side effects (must be idempotent).
 	 */
 	onAuthenticatedAccess?: (user: AuthUserCreatedPayload) => void | Promise<void>
+	/**
+	 * Send the password-reset email. Better Auth already looks up the user by
+	 * email (Google SSO included) and creates a credential account on reset.
+	 */
+	onPasswordResetEmail?: (payload: AuthPasswordResetEmailPayload) => void | Promise<void>
 }
 
 let authLifecycleHandlers: AuthLifecycleHandlers = {}
@@ -147,6 +157,26 @@ export async function notifyAuthenticatedAccess(userId: string): Promise<void> {
 	if (!user) return
 	try {
 		await handler(user)
+	} catch {
+		// Handlers must never break auth; backend logs its own failures.
+	}
+}
+
+/**
+ * Deliver the Better Auth password-reset email via the backend handler.
+ * Safe no-op when bootstrap has not registered a handler yet.
+ */
+export async function notifyPasswordResetEmail(
+	payload: AuthPasswordResetEmailPayload
+): Promise<void> {
+	const handler = authLifecycleHandlers.onPasswordResetEmail
+	if (!handler) {
+		// eslint-disable-next-line no-console -- intentional operator-facing diagnostics
+		console.error("[better-auth] Password reset email handler is not registered")
+		return
+	}
+	try {
+		await handler(payload)
 	} catch {
 		// Handlers must never break auth; backend logs its own failures.
 	}
@@ -494,6 +524,18 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
+			resetPasswordTokenExpiresIn: 60 * 60,
+			revokeSessionsOnPasswordReset: true,
+			sendResetPassword: async ({ user, url }) => {
+				await notifyPasswordResetEmail({
+					user: {
+						id: user.id,
+						email: user.email,
+						name: user.name?.trim() || "",
+					},
+					url,
+				})
+			},
 		},
 		...(googleOAuthCredentials && {
 			socialProviders: {

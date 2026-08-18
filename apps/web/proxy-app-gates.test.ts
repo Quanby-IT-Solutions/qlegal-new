@@ -73,6 +73,22 @@ describe("runAppProxyGates", () => {
 		expect(fetchSpy).not.toHaveBeenCalled()
 	})
 
+	it("allows password reset pages without checking MFA status", async () => {
+		const fetchSpy = vi.fn()
+		vi.stubGlobal("fetch", fetchSpy)
+
+		const forgot = await runAppProxyGates(
+			createRequest("/forgot-password", "better-auth.session_token=abc")
+		)
+		const reset = await runAppProxyGates(
+			createRequest("/reset-password?token=abc", "better-auth.session_token=abc")
+		)
+
+		expect(forgot.status).toBe(200)
+		expect(reset.status).toBe(200)
+		expect(fetchSpy).not.toHaveBeenCalled()
+	})
+
 	it("fails closed when MFA status cannot be evaluated for an authenticated request", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("backend unavailable")))
 

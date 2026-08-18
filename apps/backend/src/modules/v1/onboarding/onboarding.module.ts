@@ -3,6 +3,7 @@ import { Module } from "@nestjs/common"
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { IntegrationModule } from "@/modules/v1/integration/integration.module"
+import { FilesModule } from "@/modules/v1/files/files.module"
 
 import { TokensModule } from "../tokens/tokens.module"
 import { HypervergeKycReconcileCron } from "./hyperverge-kyc-reconcile.cron"
@@ -13,7 +14,7 @@ import { OnboardingController } from "./onboarding.controller"
 import { OnboardingService } from "./onboarding.service"
 
 @Module({
-	imports: [IntegrationModule, TokensModule],
+	imports: [IntegrationModule, TokensModule, FilesModule],
 	controllers: [OnboardingController, HypervergeWebhookController],
 	providers: [
 		OnboardingService,

@@ -5,6 +5,10 @@ import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
+	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
+	sleepMs,
+} from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import {
 	extractExpiryDateFromLogs,
 	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
@@ -12,10 +16,7 @@ import { db } from "@/common/database/database.client"
 
 const log = new Logger("SyncGovernmentIdExpiryFromKyc")
 
-/** HyperVerge Logs API is often empty right after SDK callback; retry before giving up. */
-const LOGS_RETRY_DELAYS_MS = [0, 2000, 4000, 6000, 10000] as const
-
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+const sleep = sleepMs
 
 async function resolveExpiryYmdFromLogs(
 	kycLogs: HypervergeKycLogsService,
@@ -24,7 +25,7 @@ async function resolveExpiryYmdFromLogs(
 ): Promise<string | null> {
 	let lastHadOcr = false
 
-	for (const [attempt, delay] of LOGS_RETRY_DELAYS_MS.entries()) {
+	for (const [attempt, delay] of HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS.entries()) {
 		if (delay > 0) await sleep(delay)
 
 		try {
@@ -46,7 +47,6 @@ async function resolveExpiryYmdFromLogs(
 				log.warn(
 					`GOV_ID_EXPIRY_NOT_IN_OCR userId=${userId} transactionId=${hvTransactionId} attempt=${attempt + 1}`
 				)
-				return null
 			}
 		} catch (error) {
 			log.warn(

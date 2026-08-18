@@ -12,6 +12,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { registerUploadDocumentTourHandlers } from "@/features/guided-tours/lib/upload-document-tour-bridge"
 
 import { PrincipalUploadDocumentForm } from "./principal-upload-document-form"
@@ -21,13 +22,22 @@ interface UploadDocumentDialogProps {
 	onOpenChange: (open: boolean) => void
 }
 
-const TRUST_POINTS = [
+const MARKETPLACE_TRUST_POINTS = [
 	{ icon: Upload04Icon, label: "PDF upload" },
 	{ icon: SecurityCheckIcon, label: "No notary pick needed" },
 	{ icon: FileValidationIcon, label: "Lawyer review" },
 ] as const
 
+const FIRM_TRUST_POINTS = [
+	{ icon: Upload04Icon, label: "PDF upload" },
+	{ icon: SecurityCheckIcon, label: "Your firm’s notaries" },
+	{ icon: FileValidationIcon, label: "Lawyer review" },
+] as const
+
 export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialogProps) {
+	const profileQ = useAuthProfileMeQuery()
+	const isFirmClient = Boolean(profileQ.data?.firmBranding)
+	const trustPoints = isFirmClient ? FIRM_TRUST_POINTS : MARKETPLACE_TRUST_POINTS
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogContent className="flex max-h-[min(92vh,44rem)] w-full max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
@@ -50,13 +60,14 @@ export function UploadDocumentDialog({ open, onOpenChange }: UploadDocumentDialo
 									Upload a Document
 								</DialogTitle>
 								<DialogDescription className="text-muted-foreground text-sm leading-relaxed">
-									Send your PDF for review. You do not need to choose a notary — certified lawyers
-									on Quanby Legal can claim the upload and contact you when ready.
+									{isFirmClient
+										? "Send your PDF to one of your firm’s notaries. Marketplace notaries cannot see or claim this upload."
+										: "Send your PDF for review. You do not need to choose a notary — certified lawyers on Quanby Legal can claim the upload and contact you when ready."}
 								</DialogDescription>
 							</div>
 						</div>
 						<ul className="flex flex-wrap gap-2">
-							{TRUST_POINTS.map(point => (
+							{trustPoints.map(point => (
 								<li
 									key={point.label}
 									className="border-border/80 bg-background/80 text-muted-foreground inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur-sm"

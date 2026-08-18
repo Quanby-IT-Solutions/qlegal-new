@@ -3,6 +3,8 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+	normalizeEdstCount,
+	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
@@ -28,6 +30,7 @@ import {
 	fileObjects,
 	paymentIntents,
 	quicksignProjects,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -36,6 +39,12 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
@@ -128,7 +137,8 @@ export class DocumentReviewRequestsService {
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const canBrowseOpenPool = await this.userIsCertifiedEnp(ctx.userId)
+		const canBrowseOpenPool =
+			(await this.userIsCertifiedEnp(ctx.userId)) && !(await firmSubOrgIdForEnpUser(ctx.userId))
 		const visibility = canBrowseOpenPool
 			? or(
 					eq(documentReviewRequests.clientUserId, ctx.userId),
@@ -211,6 +221,11 @@ export class DocumentReviewRequestsService {
 		}
 
 		const targetEnpId = input.enpId?.trim() || null
+		const clientFirmId = await firmSubOrgIdForClientUser(ctx.userId)
+		if (clientFirmId && !targetEnpId) {
+			throw new ORPCError("BAD_REQUEST", { message: FIRM_OPEN_POOL_MESSAGE })
+		}
+
 		let selectedDocTypes: Awaited<
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
 		> = []
@@ -224,6 +239,8 @@ export class DocumentReviewRequestsService {
 			if (!enp || enp.certificateStatus !== "certified") {
 				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 			}
+
+			await assertSameFirmOrIndependent(ctx.userId, targetEnpId)
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -327,6 +344,23 @@ export class DocumentReviewRequestsService {
 		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })
+		}
+
+		if (await firmSubOrgIdForEnpUser(ctx.userId)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Firm notaries cannot claim marketplace uploads",
+			})
+		}
+
+		const [openRow] = await db
+			.select({ clientUserId: documentReviewRequests.clientUserId })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (openRow && (await firmSubOrgIdForClientUser(openRow.clientUserId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "This upload is limited to the client's law firm",
+			})
 		}
 
 		const now = new Date()
@@ -446,8 +480,9 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewRequestFiles)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: Math.floor(item.feePhp),
+					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
 					enpDocumentTypeId: enpDocTypeId ?? null,
+					edstCount: normalizeEdstCount(item.edstCount),
 				})
 				.where(
 					and(
@@ -1237,6 +1272,7 @@ export class DocumentReviewRequestsService {
 					documentType: row.title,
 					notarizationType: f.notarizationType ?? input.notarizationType,
 					feePhp: f.feePhp ?? null,
+					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					createdAt: now,
 				}))
@@ -1560,6 +1596,7 @@ export class DocumentReviewRequestsService {
 				sortOrder: documentReviewRequestFiles.sortOrder,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
@@ -1955,12 +1992,20 @@ export class DocumentReviewRequestsService {
 		clientId: string
 	): Promise<void> {
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId })
+			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(and(eq(enpProfiles.certificateStatus, "certified"), isNull(users.deletedAt)))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt),
+					isNull(subOrgs.deletedAt)
+				)
+			)
 
 		for (const enp of enpRows) {
+			if (enp.kind === "firm") continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
 				clientId,
@@ -1984,6 +2029,12 @@ export class DocumentReviewRequestsService {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
+			if (await firmSubOrgIdForEnpUser(ctx.userId)) {
+				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+			}
+			if (await firmSubOrgIdForClientUser(row.clientUserId)) {
+				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+			}
 			return
 		}
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
@@ -2220,6 +2271,7 @@ export class DocumentReviewRequestsService {
 					documentType: row.title,
 					notarizationType: f.notarizationType ?? primaryNotarizationType,
 					feePhp: f.feePhp ?? null,
+					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					createdAt: now,
 				}))
@@ -2313,6 +2365,7 @@ export class DocumentReviewRequestsService {
 				documentType: row.title,
 				notarizationType: f.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})
@@ -2550,6 +2603,7 @@ export class DocumentReviewRequestsService {
 						sortOrder: documentReviewRequestFiles.sortOrder,
 						notarizationType: documentReviewRequestFiles.notarizationType,
 						feePhp: documentReviewRequestFiles.feePhp,
+						edstCount: documentReviewRequestFiles.edstCount,
 						enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 						quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 						mime: fileObjects.mime,
@@ -2584,6 +2638,7 @@ export class DocumentReviewRequestsService {
 				sortOrder: f.sortOrder ?? 0,
 				notarizationType: f.notarizationType ?? null,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),

@@ -84,6 +84,18 @@ export const adminNavItems: NavItem[] = [
 		roles: ["sub_org_admin"],
 	},
 	{
+		label: "Firm branding",
+		shortLabel: "Branding",
+		href: "/admin/branding" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm clients",
+		shortLabel: "Clients",
+		href: "/admin/clients" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
 		label: "Message Filters",
 		shortLabel: "Filters",
 		href: "/admin/content-filter" as Route,

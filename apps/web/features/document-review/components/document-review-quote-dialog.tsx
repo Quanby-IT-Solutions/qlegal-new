@@ -24,6 +24,7 @@ import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { BookingQuotePaymentDialog } from "@/features/appointments/components/booking-quote-payment-dialog"
 import { NOTARIZATION_TYPE_LABELS } from "@/features/appointments/lib/labels"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 
 import {
 	useAcceptDocumentReviewQuoteMutation,
@@ -283,20 +284,20 @@ export function DocumentReviewQuoteDialog({
 
 							<ul className="space-y-2">
 								{quotedLines.map(line => (
-									<li
-										key={line.fileObjectId}
-										className="flex items-start justify-between gap-3 rounded-lg border p-3 text-sm"
-									>
-										<div className="min-w-0">
-											<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
-											<p className="text-muted-foreground text-xs">
-												{line.notarizationType
-													? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
-														line.notarizationType)
-													: "Notarial act"}
-											</p>
+									<li key={line.fileObjectId} className="space-y-3 rounded-lg border p-3 text-sm">
+										<div className="flex items-start justify-between gap-3">
+											<div className="min-w-0">
+												<p className="truncate font-medium">{line.displayName ?? "Document"}</p>
+												<p className="text-muted-foreground text-xs">
+													{line.notarizationType
+														? (NOTARIZATION_TYPE_LABELS[line.notarizationType] ??
+															line.notarizationType)
+														: "Notarial act"}
+												</p>
+											</div>
+											<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
 										</div>
-										<p className="shrink-0 font-medium">{formatPhp(line.feePhp ?? 0)}</p>
+										<EdstQuoteAttach count={line.edstCount ?? 0} documentType={line.displayName} />
 									</li>
 								))}
 							</ul>

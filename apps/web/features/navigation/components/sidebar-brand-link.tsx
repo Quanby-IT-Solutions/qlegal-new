@@ -4,6 +4,7 @@ import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 
+import { LogoIcon } from "@/core/components/logo"
 import { useSidebar } from "@/core/components/ui/sidebar"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
@@ -15,11 +16,23 @@ const SIDEBAR_ICON = "/notarioph-icon.png?v=primary-21"
 
 /**
  * Sidebar header brand: horizontal NotarioPH lockup when expanded,
- * compact icon when the rail is collapsed.
+ * compact icon when the rail is collapsed. Firm branding replaces the lockup.
  */
-export function SidebarBrandLink({ href, portalLabel }: { href: Route; portalLabel: string }) {
+export function SidebarBrandLink({
+	href,
+	portalLabel,
+	brandName,
+	logoUrl,
+}: {
+	href: Route
+	portalLabel: string
+	brandName?: string | null
+	logoUrl?: string | null
+}) {
 	const { state } = useSidebar()
 	const collapsed = state === "collapsed"
+	const name = brandName?.trim() || LANDING_BRAND.name
+	const firmLogo = logoUrl?.trim() || null
 
 	return (
 		<Link
@@ -28,9 +41,17 @@ export function SidebarBrandLink({ href, portalLabel }: { href: Route; portalLab
 				"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
 				"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 			)}
-			aria-label={LANDING_BRAND.logoAlt}
+			aria-label={firmLogo ? `${name} ${portalLabel}` : LANDING_BRAND.logoAlt}
 		>
-			{collapsed ? (
+			{firmLogo ? (
+				<>
+					<LogoIcon size="sm" className="shrink-0" src={firmLogo} alt={`${name} logo`} />
+					<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
+						<span className="truncate text-sm font-semibold tracking-tight">{name}</span>
+						<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>
+					</div>
+				</>
+			) : collapsed ? (
 				<span className="relative size-7 shrink-0 overflow-hidden rounded-md">
 					<Image
 						src={SIDEBAR_ICON}
