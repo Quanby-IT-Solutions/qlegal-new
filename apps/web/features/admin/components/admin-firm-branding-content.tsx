@@ -32,8 +32,8 @@ export function AdminFirmBrandingContent() {
 	const updateM = useUpdateAdminSubOrgMutation()
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
 
-	const [primaryColor, setPrimaryColor] = React.useState(PLATFORM_PRIMARY)
-	const [accentColor, setAccentColor] = React.useState(PLATFORM_ACCENT)
+	const [primaryColor, setPrimaryColor] = React.useState<string>(PLATFORM_PRIMARY)
+	const [accentColor, setAccentColor] = React.useState<string>(PLATFORM_ACCENT)
 	const [logoFileObjectId, setLogoFileObjectId] = React.useState<string | null>(null)
 	const [logoPreview, setLogoPreview] = React.useState<string | null>(null)
 	const [uploading, setUploading] = React.useState(false)
