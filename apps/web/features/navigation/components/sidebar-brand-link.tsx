@@ -14,9 +14,19 @@ const SIDEBAR_LOGO_DARK = "/notarioph-logo-sidebar-dark.png?v=2"
 /** Collapsed rail — compact mark */
 const SIDEBAR_ICON = "/notarioph-icon.png?v=primary-21"
 
+function firmInitials(name: string): string {
+	return name
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map(part => part[0]?.toUpperCase() ?? "")
+		.join("")
+}
+
 /**
  * Sidebar header brand: horizontal NotarioPH lockup when expanded,
- * compact icon when the rail is collapsed. Firm branding replaces the lockup.
+ * compact icon when the rail is collapsed. Firm membership always shows the
+ * firm name (logo when uploaded, otherwise initials).
  */
 export function SidebarBrandLink({
 	href,
@@ -31,8 +41,10 @@ export function SidebarBrandLink({
 }) {
 	const { state } = useSidebar()
 	const collapsed = state === "collapsed"
-	const name = brandName?.trim() || LANDING_BRAND.name
+	const firmName = brandName?.trim() || null
+	const name = firmName || LANDING_BRAND.name
 	const firmLogo = logoUrl?.trim() || null
+	const showFirmIdentity = Boolean(firmName)
 
 	return (
 		<Link
@@ -41,11 +53,20 @@ export function SidebarBrandLink({
 				"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
 				"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 			)}
-			aria-label={firmLogo ? `${name} ${portalLabel}` : LANDING_BRAND.logoAlt}
+			aria-label={showFirmIdentity ? `${name} ${portalLabel}` : LANDING_BRAND.logoAlt}
 		>
-			{firmLogo ? (
+			{showFirmIdentity ? (
 				<>
-					<LogoIcon size="sm" className="shrink-0" src={firmLogo} alt={`${name} logo`} />
+					{firmLogo ? (
+						<LogoIcon size="sm" className="shrink-0" src={firmLogo} alt={`${name} logo`} />
+					) : (
+						<span
+							aria-hidden
+							className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold"
+						>
+							{firmInitials(name) || "F"}
+						</span>
+					)}
 					<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
 						<span className="truncate text-sm font-semibold tracking-tight">{name}</span>
 						<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>

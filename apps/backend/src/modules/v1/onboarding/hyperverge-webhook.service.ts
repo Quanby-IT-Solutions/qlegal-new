@@ -19,8 +19,8 @@ import {
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
-import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { FilesService } from "@/modules/v1/files/files.service"
+import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
 import { applyStaleIdentityFromHypervergeOutcome } from "./lib/apply-stale-identity-from-hyperverge"
@@ -69,7 +69,10 @@ export class HypervergeWebhookService implements OnModuleInit {
 		private readonly files: FilesService
 	) {}
 
-	private scheduleKycArtifactSync(txn: { id: string; userId: string }, hvTransactionId: string): void {
+	private scheduleKycArtifactSync(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
 		void syncKycArtifactsFromHyperverge(
 			{ kycLogs: this.hypervergeKycLogs, files: this.files },
 			{ txnId: txn.id, userId: txn.userId, hvTransactionId }

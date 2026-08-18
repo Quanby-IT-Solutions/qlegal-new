@@ -84,10 +84,7 @@ async function hasAssignedDocumentReviewClient(
 		.select({ id: documentReviewRequests.id })
 		.from(secretarySubOrgMemberships)
 		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
-		.innerJoin(
-			documentReviewRequests,
-			eq(documentReviewRequests.enpUserId, enpProfiles.userId)
-		)
+		.innerJoin(documentReviewRequests, eq(documentReviewRequests.enpUserId, enpProfiles.userId))
 		.where(
 			and(
 				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),

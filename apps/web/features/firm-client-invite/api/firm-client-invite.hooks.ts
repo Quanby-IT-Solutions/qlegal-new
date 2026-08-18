@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
 	FirmClientInviteAccept,
@@ -32,6 +32,7 @@ export function useFirmClientInviteResolveQuery(token: string | null) {
 }
 
 export function useAcceptFirmClientInviteMutation() {
+	const queryClient = useQueryClient()
 	return useMutation({
 		mutationFn: async (input: FirmClientInviteAccept) =>
 			(
@@ -41,5 +42,10 @@ export function useAcceptFirmClientInviteMutation() {
 					}
 				}
 			).firmClientInvite.accept(input),
+		onSuccess: () => {
+			void queryClient.invalidateQueries({
+				queryKey: api.authProfile.me.queryOptions().queryKey,
+			})
+		},
 	})
 }

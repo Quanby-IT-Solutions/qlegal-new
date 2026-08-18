@@ -1,5 +1,6 @@
 import {
 	HypervergeKycLogsService,
+	HypervergeTransactionNotFoundError,
 	isHypervergeTransactionNotFound,
 	logsHaveKycPayload,
 } from "./hyperverge-kyc-logs.service"
@@ -146,5 +147,21 @@ describe("HypervergeKycLogsService.getKycLogs", () => {
 
 		await expect(service.getKycLogs("tid-auth")).rejects.toThrow(/401/)
 		expect(global.fetch).toHaveBeenCalledTimes(1)
+	})
+
+	it("throws HypervergeTransactionNotFoundError when both endpoints miss the transaction", async () => {
+		const missing = {
+			status: "failure",
+			statusCode: 400,
+			result: { error: "TransactionId not found" },
+		}
+		global.fetch = jest.fn(async () => jsonResponse(400, missing)) as unknown as typeof fetch
+
+		await expect(service.getKycLogs("missing-tid")).rejects.toBeInstanceOf(
+			HypervergeTransactionNotFoundError
+		)
+		const urls = (global.fetch as jest.Mock).mock.calls.map(call => String(call[0]))
+		expect(urls.some(url => url.includes("/v1/link-kyc/results"))).toBe(true)
+		expect(urls.some(url => url.includes("/v1/output"))).toBe(true)
 	})
 })

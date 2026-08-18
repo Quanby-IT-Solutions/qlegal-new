@@ -450,7 +450,17 @@ export function ProfilePageContent({
 						</p>
 					</>
 				) : (
-					<ReadOnlyField label="Role" value={roleDisplayLabel(profile.role)} />
+					<>
+						<ReadOnlyField label="Role" value={roleDisplayLabel(profile.role)} />
+						{isClient && (profile.firmBranding?.name || profile.subOrgName) ? (
+							<div className="space-y-2">
+								<p className="text-muted-foreground text-xs font-medium">Organization</p>
+								<Badge variant="outline" className="h-7 px-3 text-sm font-medium">
+									Member of {profile.firmBranding?.name ?? profile.subOrgName}
+								</Badge>
+							</div>
+						) : null}
+					</>
 				)}
 			</CardContent>
 		</Card>

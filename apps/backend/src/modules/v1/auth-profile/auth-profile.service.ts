@@ -289,17 +289,25 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		if (!existing) {
-			const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
-			const now = new Date()
-			await db.insert(clientProfiles).values({
-				userId,
-				firstName,
-				middleName,
-				lastName,
-				createdAt: now,
-				updatedAt: now,
-			})
-			await this.tryAutoJoinDoconchainOrganization(userRow)
+			await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
+			const [afterClaim] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			if (!afterClaim) {
+				const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
+				const now = new Date()
+				await db.insert(clientProfiles).values({
+					userId,
+					firstName,
+					middleName,
+					lastName,
+					createdAt: now,
+					updatedAt: now,
+				})
+				await this.tryAutoJoinDoconchainOrganization(userRow)
+			}
 		}
 
 		return this.getProfile(userId, "none")
@@ -504,6 +512,15 @@ export class AuthProfileService {
 				updatedAt: now,
 			})
 			await this.tryAutoJoinDoconchainOrganization(userRow)
+			;[clientRow] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+		}
+
+		if (!enpRow && clientRow && !clientRow.firmSubOrgId) {
+			await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)

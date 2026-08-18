@@ -1,6 +1,5 @@
 import { db } from "@/common/database/database.client"
 
-import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
 import {
 	expireClientIdentityIfNeeded,
 	expireEnpIdentityIfNeeded,
@@ -8,6 +7,7 @@ import {
 	expireStaleVerifiedIdentities,
 	shouldExpireVerifiedIdentity,
 } from "./expire-enp-identity-if-needed"
+import { deriveGovernmentIdValidation } from "./government-id-expiry-validation"
 
 jest.mock("@repo/db/schema", () => ({
 	enpProfiles: {

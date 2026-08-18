@@ -440,7 +440,7 @@ export function useMeetingSignerParticipantsQuery(meetingId: string | undefined)
 			input: { meetingId: meetingId ?? "__skip__" },
 		}),
 		enabled: Boolean(meetingId),
-		staleTime: 30 * 1000,
+		staleTime: 5 * 1000,
 	})
 }
 
@@ -489,6 +489,7 @@ export function useListMeetingDocumentSignersQuery(
 				| undefined
 			if (!data?.doconchainProjectUuid) return false
 			if (data.totalCount === 0) return 10_000
+			if ((data as { doconchainDeclined?: boolean }).doconchainDeclined) return false
 			if (!data.completed) return 5_000
 			if (!data.notarizedPdfReady) return 15_000
 			return false

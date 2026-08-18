@@ -198,6 +198,13 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 			clearEnpSignPending(appointmentId, documentFileId)
 			return
 		}
+		const declined =
+			(meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.doconchainDeclined ===
+			true
+		if (declined) {
+			clearEnpSignPending(appointmentId, documentFileId)
+			return
+		}
 		const redirectLockKey = ienSignRedirectLockKey(appointmentId, documentFileId, role)
 		if (hasActiveIenSignRedirectLock(redirectLockKey)) return
 
@@ -205,7 +212,7 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		presenceGateCompletedRef.current = true
 		setRedirecting(false)
 		setShowEnpSignConfirm(true)
-	}, [appointmentId, documentFileId, notaryHasSigned, role])
+	}, [appointmentId, documentFileId, meetingSignersQ.data, notaryHasSigned, role])
 
 	const principalHasSigned = React.useMemo(() => {
 		const signers = (meetingSignersQ.data as ListMeetingDocumentSignersResult | undefined)?.signers
