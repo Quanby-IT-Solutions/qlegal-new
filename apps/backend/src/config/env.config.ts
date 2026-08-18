@@ -22,13 +22,6 @@ export const env = createEnv({
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
 
-		/**
-		 * Dev-only operator bootstrap accounts (DevAdminBootstrapService). Setting one creates/syncs
-		 * that operator account on boot; never registered in production (BootstrapModule module gate).
-		 */
-		DEV_ADMIN_PASSWORD: z.string().optional(),
-		DEV_SUPER_ADMIN_PASSWORD: z.string().optional(),
-
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
 

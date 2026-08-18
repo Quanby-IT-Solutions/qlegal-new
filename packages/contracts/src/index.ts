@@ -192,6 +192,19 @@ export type {
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	SecretaryAppointment,
+	SecretaryAssignedEnp,
+	SecretaryDocumentReview,
+	SecretaryEnbAccessRequest,
+	SecretaryOverview,
+	SecretaryOverviewMetrics,
+	SecretaryQuicksignProject,
+	SecretaryRegistryAct,
+	SecretaryReports,
+	SecretaryScopedFilterInput,
+	SecretaryScopedListInput,
+} from "./modules/v1/secretary/secretary.schema.js"
+export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
@@ -271,7 +284,10 @@ export type {
 	AdminCancellationRecentItem,
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
+	AdminAssignableEnp,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
@@ -301,6 +317,9 @@ export type {
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminSalesLead,
+	AdminSecretary,
+	AdminSecretaryAssignment,
+	AdminSecretaryAssignmentInput,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,

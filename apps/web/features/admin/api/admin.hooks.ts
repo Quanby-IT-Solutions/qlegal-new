@@ -34,6 +34,12 @@ import type {
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
+	AdminAssignableEnp,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
+	AdminSecretary,
+	AdminSecretaryAssignment,
+	AdminSecretaryAssignmentInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
@@ -364,6 +370,102 @@ export function useAdminSubOrgsQuery() {
 		...api.admin.listSubOrgs.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminSecretariesQuery() {
+	return useQuery<AdminSecretary[]>({
+		...api.admin.listSecretaries.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useCreateAdminSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateSecretaryInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createSecretary: (
+							input: AdminCreateSecretaryInput
+						) => Promise<AdminCreateSecretaryResult>
+					}
+				}
+			).admin.createSecretary(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaryAssignableEnps.key() }),
+			])
+		},
+	})
+}
+
+export function useDeactivateAdminSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: { deactivateSecretary: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.deactivateSecretary({ userId }),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaryAssignableEnps.key() }),
+			])
+		},
+	})
+}
+
+export function useAdminSecretaryAssignableEnpsQuery() {
+	return useQuery<AdminAssignableEnp[]>({
+		...api.admin.listSecretaryAssignableEnps.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useAssignAdminSecretaryEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSecretaryAssignmentInput) =>
+			(
+				orpcClient as {
+					admin: {
+						assignSecretaryEnp: (
+							input: AdminSecretaryAssignmentInput
+						) => Promise<AdminSecretaryAssignment>
+					}
+				}
+			).admin.assignSecretaryEnp(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaryAssignableEnps.key() }),
+			])
+		},
+	})
+}
+
+export function useUnassignAdminSecretaryEnpMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminSecretaryAssignmentInput) =>
+			(
+				orpcClient as {
+					admin: { unassignSecretaryEnp: (input: AdminSecretaryAssignmentInput) => Promise<{ ok: true }> }
+				}
+			).admin.unassignSecretaryEnp(input),
+		onSuccess: async () => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() }),
+				queryClient.invalidateQueries({ queryKey: api.admin.listSecretaryAssignableEnps.key() }),
+			])
+		},
 	})
 }
 

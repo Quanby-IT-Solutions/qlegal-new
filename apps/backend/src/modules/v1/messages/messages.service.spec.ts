@@ -2,6 +2,7 @@ import type { ContentFilterService } from "@/common/content-filter/content-filte
 import { db } from "@/common/database/database.client"
 
 import { MessagesService } from "./messages.service"
+import { assertClientEnaDmAllowed } from "./lib/assert-client-ena-dm-allowed"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -40,6 +41,7 @@ jest.mock("@repo/db/schema", () => {
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
+		selectDistinct: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
 	},
@@ -53,6 +55,7 @@ jest.mock("./lib/assert-client-ena-dm-allowed", () => ({
 
 const mockDb = db as unknown as {
 	select: jest.Mock
+	selectDistinct: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
 }
@@ -63,6 +66,24 @@ function mockSelectLimitOnce(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where })
 	mockDb.select.mockReturnValueOnce({ from })
 	return { from, where, limit }
+}
+
+function mockSelectDistinctLimitOnce(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const orderBy = jest.fn().mockReturnValue({ limit })
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const leftJoin2 = jest.fn().mockReturnValue({ where })
+	const leftJoin1 = jest.fn().mockReturnValue({ leftJoin: leftJoin2 })
+	const from = jest.fn().mockReturnValue({ leftJoin: leftJoin1 })
+	mockDb.selectDistinct.mockReturnValueOnce({ from })
+	return { from, where, orderBy, limit }
+}
+
+function mockSelectWhereOnce(rows: unknown[]) {
+	const where = jest.fn().mockResolvedValue(rows)
+	const from = jest.fn().mockReturnValue({ where })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where }
 }
 
 function mockInsertReturningOnce(rows: unknown[]) {
@@ -155,5 +176,49 @@ describe("MessagesService content filtering", () => {
 			"dm:message",
 			expect.objectContaining({ content: "hello *******" })
 		)
+	})
+
+	it("filters peer search results through the DM authorization guard", async () => {
+		mockSelectDistinctLimitOnce([
+			{
+				id: "client-allowed",
+				name: "Allowed Client",
+				email: "allowed@example.com",
+				platformRole: null,
+				emailVerified: true,
+				clientIdentityStatus: "verified",
+				enpIdentityStatus: null,
+				enpCertificateStatus: null,
+			},
+			{
+				id: "enp-denied",
+				name: "Denied ENP",
+				email: "denied@example.com",
+				platformRole: null,
+				emailVerified: true,
+				clientIdentityStatus: null,
+				enpIdentityStatus: "verified",
+				enpCertificateStatus: "certified",
+			},
+		])
+		;(assertClientEnaDmAllowed as jest.Mock).mockImplementation(
+			async (_viewerUserId: string, peerUserId: string) => {
+				if (peerUserId === "enp-denied") throw new Error("denied")
+			}
+		)
+		mockSelectWhereOnce([])
+
+		const result = await service.searchPeers("secretary-1", "e")
+
+		expect(result).toHaveLength(1)
+		expect(result[0]).toEqual(
+			expect.objectContaining({
+				id: "client-allowed",
+				name: "Allowed Client",
+				email: "allowed@example.com",
+			})
+		)
+		expect(assertClientEnaDmAllowed).toHaveBeenCalledWith("secretary-1", "client-allowed")
+		expect(assertClientEnaDmAllowed).toHaveBeenCalledWith("secretary-1", "enp-denied")
 	})
 })
