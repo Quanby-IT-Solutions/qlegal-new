@@ -8,10 +8,7 @@ import {
 	users,
 } from "@repo/db/schema"
 
-import {
-	decryptEnvelopeString,
-	isEnvelopeEncrypted,
-} from "@/common/security/envelope-encryption"
+import { decryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
 import { env } from "@/config/env.config"
 
 const log = new Logger("DoconchainApiCredentials")

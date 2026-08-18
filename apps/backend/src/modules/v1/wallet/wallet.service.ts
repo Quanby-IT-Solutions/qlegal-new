@@ -599,7 +599,9 @@ export class WalletService {
 		}, 0)
 		/** Applied funds are restored on cancel — fee is deferred to the next quote. */
 		const projectedBalance =
-			reusableTokenCreditPhp + creditToTokenTokens * TOKEN_PHP_PER_TOKEN + Math.max(0, tokenCreditAppliedPhp)
+			reusableTokenCreditPhp +
+			creditToTokenTokens * TOKEN_PHP_PER_TOKEN +
+			Math.max(0, tokenCreditAppliedPhp)
 		const deferFeeToNextQuotePhp = cancellationFeePhp
 		const requiresCancellationFeePayment = false
 		const netTokenCreditAfterCancelPhp = projectedBalance

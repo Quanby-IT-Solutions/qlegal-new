@@ -15,12 +15,12 @@ import { motion, useReducedMotion } from "motion/react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn, getInitials } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { HeroAtmosphere } from "@/features/home/hero-atmosphere"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-import type { HomeHref } from "@/features/auth/lib/admin-role"
 
 const orbitItems = [
 	{
