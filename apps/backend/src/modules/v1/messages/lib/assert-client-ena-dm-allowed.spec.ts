@@ -85,13 +85,20 @@ describe("assertClientEnaDmAllowed secretary scope", () => {
 	it("denies a secretary when the connected ENP belongs to another sub-org", async () => {
 		mockResolveKind("client")
 		mockResolveKind("secretary")
-		mockQueryRows([])
+		const appointmentQuery = mockCrossSubOrgAppointmentQuery()
 		mockQueryRows([])
 		mockQueryRows([])
 		mockQueryRows([])
 
 		await expect(assertClientEnaDmAllowed("client-1", "secretary-1")).rejects.toMatchObject({
 			code: "FORBIDDEN",
+		})
+		expect(appointmentQuery.from.mock.calls[0]?.[0]).toBe(secretarySubOrgMemberships)
+		expect(appointmentQuery.innerJoin.mock.calls[0]?.[0]).toBe(enpProfiles)
+		expect(appointmentQuery.innerJoin.mock.calls[0]?.[1]).toMatchObject({
+			op: "eq",
+			left: "enpProfiles.subOrgId",
+			right: "secretarySubOrgMemberships.subOrgId",
 		})
 	})
 
@@ -149,5 +156,24 @@ function mockQueryRows(rows: unknown[]) {
 	query.innerJoin.mockReturnValue(query)
 	query.where.mockReturnValue(query)
 	mockDb.select.mockReturnValueOnce(query)
+	return query
+}
+
+function mockCrossSubOrgAppointmentQuery() {
+	const query = mockQueryRows([])
+	query.limit.mockImplementation(async () => {
+		const [joinedTable, joinedOn] = query.innerJoin.mock.calls[0] ?? []
+		const isScopedToSecretarySubOrg =
+			query.from.mock.calls[0]?.[0] === secretarySubOrgMemberships &&
+			joinedTable === enpProfiles &&
+			JSON.stringify(joinedOn) ===
+				JSON.stringify({
+					op: "eq",
+					left: "enpProfiles.subOrgId",
+					right: "secretarySubOrgMemberships.subOrgId",
+				})
+
+		return isScopedToSecretarySubOrg ? [] : [{ id: "appointment-with-other-sub-org-enp" }]
+	})
 	return query
 }
