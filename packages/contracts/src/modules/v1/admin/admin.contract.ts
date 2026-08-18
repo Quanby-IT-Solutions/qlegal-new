@@ -38,6 +38,7 @@ import {
 	AdminDoconchainSubOrgTypeSchema,
 	AdminDoconchainTransferCreditsResultSchema,
 	AdminDoconchainTransferCreditsSchema,
+	AdminFirmClientInviteSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
@@ -45,6 +46,7 @@ import {
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListFirmClientInvitesSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListRefundRequestsSchema,
@@ -579,6 +581,16 @@ export const adminContract = {
 		})
 		.input(AdminSubOrgUpdateSchema)
 		.output(SubOrgSchema),
+
+	listFirmClientInvites: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-clients/invites",
+			summary: "List firm client invites for a sub-organization",
+			tags: ["Admin"],
+		})
+		.input(AdminListFirmClientInvitesSchema)
+		.output(z.array(AdminFirmClientInviteSchema)),
 
 	softDeleteSubOrg: oc
 		.route({

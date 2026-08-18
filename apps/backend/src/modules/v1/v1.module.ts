@@ -20,6 +20,7 @@ import { EnpCommissionApplicationsModule } from "./enp-commission-applications/e
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
+import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
 import { HealthModule } from "./health/health.module"
 import { HomeModule } from "./home/home.module"
 import { IntegrationModule } from "./integration/integration.module"
@@ -77,6 +78,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		AdminModule,
 		DoconchainInviteModule,
 		SubOrgAdminInviteModule,
+		FirmClientInviteModule,
 		SubOrgTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,

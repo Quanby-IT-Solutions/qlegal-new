@@ -111,6 +111,22 @@ export {
 	AppointmentPurposeEnum,
 } from "./modules/v1/appointments/appointments.schema.js"
 export {
+	EDST_AMOUNT_PHP,
+	EDST_ATC_CODE,
+	EDST_CERTIFICATE_FOOTER,
+	EDST_COUNT_DEFAULT,
+	EDST_COUNT_MAX,
+	EDST_COUNT_MIN,
+	EDST_HEADER,
+	EDST_STAMP_TITLE,
+	adjustQuotedFeePhpForEdstCount,
+	edstInclusiveFeePhp,
+	normalizeEdstCount,
+	parseQuotedFeePhp,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
+} from "./modules/v1/appointments/edst.schema.js"
+export {
 	defaultSignerAppearance,
 	sessionIsInPersonOnly,
 	sessionUsesVideoMeeting,
@@ -299,6 +315,12 @@ export type {
 	AdminDoconchainTransferCreditsResult,
 	AdminIdentityAudit,
 	AdminResendSubOrgAdminInviteResult,
+	AdminInviteFirmClient,
+	AdminFirmClientInvite,
+	AdminListFirmClientInvites,
+	AdminResendFirmClientInvite,
+	AdminResendFirmClientInviteResult,
+	AdminSubOrgUpdate,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
@@ -361,6 +383,13 @@ export type {
 	SubOrgAdminInviteAcceptResult,
 	SubOrgAdminInviteResolve,
 } from "./modules/v1/sub-org-admin-invite/sub-org-admin-invite.schema.js"
+export type {
+	FirmClientInviteAccept,
+	FirmClientInviteAcceptResult,
+	FirmClientInviteKind,
+	FirmClientInviteResolve,
+	FirmClientJoinLink,
+} from "./modules/v1/firm-client-invite/firm-client-invite.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {

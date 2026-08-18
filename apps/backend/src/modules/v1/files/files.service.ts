@@ -31,10 +31,16 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
+	firmSubOrgIdForClientUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
+	assertFileSizeForPurpose,
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
@@ -81,6 +87,7 @@ const PURPOSES = [
 	"compliance_export",
 	"dm_attachment",
 	"legal_template_upload",
+	"org_logo",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -151,6 +158,7 @@ export class FilesService {
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
 		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
+		assertFileSizeForPurpose(purpose, args.file.size)
 
 		const sha256 = await sha256File(args.file.path)
 		const objectId = randomUUID()
@@ -234,6 +242,8 @@ export class FilesService {
 			throw new BadRequestException("Selected notary is not certified")
 		}
 
+		await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+
 		return this.uploadMultipart({
 			subOrgId: notary.subOrgId,
 			userId: args.userId,
@@ -252,6 +262,9 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
+		if (await firmSubOrgIdForClientUser(args.userId)) {
+			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
+		}
 		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
 		return this.uploadMultipart({
 			subOrgId,
@@ -334,6 +347,11 @@ export class FilesService {
 			.limit(1)
 		if (enp?.subOrgId) return enp.subOrgId
 		return this.ensureClientPersonalSubOrgId(userId)
+	}
+
+	/** Personal workspace for KYC artifacts. Creates a client workspace when none exists yet. */
+	async ensureKycOwnerSubOrgId(userId: string): Promise<string> {
+		return this.resolveUploaderSubOrgId(userId)
 	}
 
 	private async ensureClientPersonalSubOrgId(clientUserId: string): Promise<string> {
@@ -795,6 +813,34 @@ export class FilesService {
 			file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "qs_signed",
+		})
+	}
+
+	async uploadKycImageBuffer(args: {
+		subOrgId: string
+		ownerUserId: string
+		buffer: Buffer
+		mime: string
+		originalName: string
+		purpose: "kyc_id" | "kyc_liveness"
+	}): Promise<{ fileObjectId: string }> {
+		const ext = args.originalName.includes(".")
+			? args.originalName.slice(args.originalName.lastIndexOf("."))
+			: ".jpg"
+		const tmpPath = join(os.tmpdir(), `kyc-${randomUUID()}${ext}`)
+		const file = {
+			path: tmpPath,
+			mimetype: args.mime,
+			size: args.buffer.length,
+			originalname: safeOriginalFileName(args.originalName),
+		} as Express.Multer.File
+		await writeFile(tmpPath, args.buffer)
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.ownerUserId,
+			file,
+			rawBucket: "qlegal-kyc",
+			rawPurpose: args.purpose,
 		})
 	}
 

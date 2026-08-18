@@ -80,6 +80,8 @@ const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/admin/users": UserGroupIcon,
 	"/admin/sub-orgs": UserCircleFreeIcons,
 	"/admin/secretaries": UserGroupIcon,
+	"/admin/branding": Settings01FreeIcons,
+	"/admin/clients": UserGroupIcon,
 	"/admin/content-filter": Shield01FreeIcons,
 	"/admin/settings": Settings01FreeIcons,
 	"/admin/sc-sync-monitor": Chart01Icon,
@@ -108,6 +110,8 @@ const adminNavGroups = [
 			"/admin/users",
 			"/admin/sub-orgs",
 			"/admin/secretaries",
+			"/admin/branding",
+			"/admin/clients",
 			"/admin/tickets",
 			"/admin/sales-leads",
 			"/admin/orders",
@@ -348,7 +352,12 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 				<SiteRealtimeClient />
 				<Sidebar collapsible="icon" variant="sidebar" className="border-sidebar-border/80">
 					<SidebarHeader className="flex h-[3.75rem] shrink-0 flex-row items-center gap-0 px-3 py-0">
-						<SidebarBrandLink href={"/admin" as Route} portalLabel="Admin Portal" />
+						<SidebarBrandLink
+							href={"/admin" as Route}
+							portalLabel="Admin Portal"
+							brandName={profile?.firmBranding?.name}
+							logoUrl={profile?.firmBranding?.logoUrl}
+						/>
 					</SidebarHeader>
 
 					<SidebarContent className="gap-0 px-1 py-2">
@@ -370,7 +379,9 @@ export function AdminSidebarShell({ user, profile, role, children }: AdminSideba
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="text-sm font-semibold md:hidden">{LANDING_BRAND.name}</span>
+							<span className="text-sm font-semibold md:hidden">
+								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
+							</span>
 							<div className="min-w-0 flex-1" />
 							<SiteNotificationsMenu />
 							<ThemeSwitcher />

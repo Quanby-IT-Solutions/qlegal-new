@@ -7,6 +7,7 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
+import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
@@ -31,6 +32,8 @@ export const DocumentReviewRequestFileSchema = z.object({
 	sortOrder: z.number().int().nonnegative(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	feePhp: z.number().int().nonnegative().nullable(),
+	/** How many BIR eDST stamps the ENP attached for this instrument. */
+	edstCount: EdstCountSchema.default(0),
 	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),

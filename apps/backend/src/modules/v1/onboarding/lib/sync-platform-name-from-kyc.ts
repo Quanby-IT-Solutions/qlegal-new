@@ -6,6 +6,10 @@ import { auditEvents, clientProfiles, enpProfiles, users } from "@repo/db/schema
 
 import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
+	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
+	sleepMs,
+} from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import {
 	extractLegalNameFromLogs,
 	pickOcrFieldsFromLogs,
 	type LegalNameFromOcr,
@@ -14,10 +18,7 @@ import { db } from "@/common/database/database.client"
 
 const log = new Logger("SyncPlatformNameFromKyc")
 
-/** HyperVerge Logs API is often empty right after SDK callback; retry before giving up. */
-const LOGS_RETRY_DELAYS_MS = [0, 2000, 4000, 6000, 10000] as const
-
-const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+const sleep = sleepMs
 
 async function resolveLegalNameFromLogs(
 	kycLogs: HypervergeKycLogsService,
@@ -26,7 +27,7 @@ async function resolveLegalNameFromLogs(
 ): Promise<LegalNameFromOcr | null> {
 	let lastHadOcr = false
 
-	for (const [attempt, delay] of LOGS_RETRY_DELAYS_MS.entries()) {
+	for (const [attempt, delay] of HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS.entries()) {
 		if (delay > 0) await sleep(delay)
 
 		try {

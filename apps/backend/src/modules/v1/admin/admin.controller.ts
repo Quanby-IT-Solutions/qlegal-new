@@ -10,6 +10,7 @@ import { Roles } from "@/shared/decorators/roles.decorator"
 import { QlegalSessionGuard } from "@/shared/guards/qlegal-session.guard"
 import { RoleGuard } from "@/shared/guards/role.guard"
 
+import { FirmClientInviteService } from "../firm-client-invite/firm-client-invite.service"
 import { applyCommonScenario, getMockScenario } from "../mock-data/mock-scenario.util"
 import { AdminService } from "./admin.service"
 
@@ -19,7 +20,10 @@ const TENANT_ADMIN_ROLES = ["admin", "super_admin", "sub_org_admin"] as const
 @UseGuards(QlegalSessionGuard, RoleGuard)
 @Roles("admin", "super_admin")
 export class AdminController {
-	constructor(private readonly service: AdminService) {}
+	constructor(
+		private readonly service: AdminService,
+		private readonly firmClients: FirmClientInviteService
+	) {}
 
 	@Roles(...TENANT_ADMIN_ROLES)
 	@Implement(v1.admin.dashboard)
@@ -523,12 +527,21 @@ export class AdminController {
 		})
 	}
 
+	@Roles(...TENANT_ADMIN_ROLES)
 	@Implement(v1.admin.updateSubOrg)
-	async updateSubOrg(@Session() session: UserSession) {
+	async updateSubOrg(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateSubOrg).handler(async ({ input }) => {
 			const actorId = session.user?.id
 			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
-			return this.service.updateSubOrg(input, actorId)
+			return this.service.updateSubOrg(input, actorId, req.qlegalSessionContext)
+		})
+	}
+
+	@Roles(...TENANT_ADMIN_ROLES)
+	@Implement(v1.admin.listFirmClientInvites)
+	async listFirmClientInvites(@Req() req: Request) {
+		return implement(v1.admin.listFirmClientInvites).handler(async ({ input }) => {
+			return runOrpcHandler(() => this.firmClients.list(input.subOrgId, req.qlegalSessionContext))
 		})
 	}
 

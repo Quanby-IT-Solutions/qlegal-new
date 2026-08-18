@@ -210,7 +210,16 @@ export function AdminSubOrgsContent() {
 	const filteredOrgs = !searchQuery
 		? orgs
 		: orgs.filter((org: AdminDoconchainSubOrg) => {
-				const haystack = [org.name, org.uuid, org.id, org.type, org.address, org.status]
+				const haystack = [
+					org.name,
+					org.uuid,
+					org.id,
+					org.type,
+					org.address,
+					org.status,
+					org.adminName,
+					org.adminEmail,
+				]
 					.filter(Boolean)
 					.join(" ")
 					.toLowerCase()
@@ -496,7 +505,7 @@ export function AdminSubOrgsContent() {
 		const label = member.email || member.name
 		if (
 			!window.confirm(
-				`Delete member ${label} from ${membersTarget.name}? They will be moved back to the parent organization.`
+				`Delete member ${label} from ${membersTarget.name}? They will lose this firm's access in QLegal and be moved back to the parent organization.`
 			)
 		) {
 			return
@@ -581,6 +590,7 @@ export function AdminSubOrgsContent() {
 						<TableHeader>
 							<TableRow>
 								<TableHead>Name</TableHead>
+								<TableHead>Sub-org admin</TableHead>
 								<TableHead>Type</TableHead>
 								<TableHead>Address</TableHead>
 								<TableHead>Credits</TableHead>
@@ -592,7 +602,7 @@ export function AdminSubOrgsContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										Loading DocOnChain sub-organizations…
 									</TableCell>
 								</TableRow>
@@ -603,6 +613,23 @@ export function AdminSubOrgsContent() {
 										<TableCell>
 											<div className="font-medium">{org.name}</div>
 											<div className="text-muted-foreground font-mono text-xs">{org.uuid}</div>
+										</TableCell>
+										<TableCell className="text-sm">
+											{org.adminName || org.adminEmail ? (
+												<div className="min-w-40">
+													<div className="font-medium">{org.adminName ?? "—"}</div>
+													{org.adminEmail ? (
+														<div className="text-muted-foreground text-xs">{org.adminEmail}</div>
+													) : null}
+													{org.adminInvitePending ? (
+														<Badge variant="secondary" className="mt-1">
+															Invite pending
+														</Badge>
+													) : null}
+												</div>
+											) : (
+												<span className="text-muted-foreground">—</span>
+											)}
 										</TableCell>
 										<TableCell className="text-muted-foreground text-sm">
 											{org.type ?? "—"}
@@ -698,14 +725,14 @@ export function AdminSubOrgsContent() {
 								))}
 							{!isPending && !isError && orgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No DocOnChain sub-organizations yet. Create one to get started.
 									</TableCell>
 								</TableRow>
 							)}
 							{!isPending && !isError && orgs.length > 0 && filteredOrgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No sub-organizations match “{search.trim()}”.
 									</TableCell>
 								</TableRow>
@@ -724,7 +751,7 @@ export function AdminSubOrgsContent() {
 			>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Create DocOnChain sub-organization</DialogTitle>
+						<DialogTitle>Create sub-organization</DialogTitle>
 					</DialogHeader>
 					<div className="space-y-4 py-2">
 						<div className="space-y-2">

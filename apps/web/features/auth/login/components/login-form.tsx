@@ -1,5 +1,6 @@
 "use client"
 
+import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
 import { useForm } from "@tanstack/react-form"
@@ -97,7 +98,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
 											<div className="flex items-center">
 												<FieldLabel htmlFor={field.name}>Password</FieldLabel>
 												<Link
-													href="#"
+													href={"/forgot-password" as Route}
 													className={cn(
 														buttonVariants({ size: "sm", variant: "link" }),
 														"text-card-foreground ml-auto h-auto"

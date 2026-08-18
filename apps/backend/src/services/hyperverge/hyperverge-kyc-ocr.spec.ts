@@ -17,6 +17,10 @@ describe("hyperverge-kyc-ocr", () => {
 			expect(normalizeExpiryToYmd("2030-05-15T00:00:00Z")).toBe("2030-05-15")
 		})
 
+		it("parses DD-MM-YYYY when day > 12", () => {
+			expect(normalizeExpiryToYmd("13-08-2035")).toBe("2035-08-13")
+		})
+
 		it("parses DD/MM/YYYY when day > 12", () => {
 			expect(normalizeExpiryToYmd("25/12/2030")).toBe("2030-12-25")
 		})
@@ -36,6 +40,7 @@ describe("hyperverge-kyc-ocr", () => {
 		it("reads common expiry field aliases", () => {
 			expect(extractExpiryDateFromOcr({ expiryDate: "2031-01-20" })).toBe("2031-01-20")
 			expect(extractExpiryDateFromOcr({ date_of_expiry: "15/06/2029" })).toBe("2029-06-15")
+			expect(extractExpiryDateFromOcr({ doe: "13-08-2035" })).toBe("2035-08-13")
 			expect(extractExpiryDateFromOcr({ validUntil: { value: "2030-12-31" } })).toBe("2030-12-31")
 		})
 
@@ -56,14 +61,27 @@ describe("hyperverge-kyc-ocr", () => {
 	})
 
 	describe("extractExpiryDateFromLogs", () => {
-		it("deep-scans logs when fields are outside fieldsExtracted", () => {
+		it("reads HyperVerge userDetails.doe when fieldsExtracted has no expiry", () => {
 			const logs = {
 				status: "success",
 				result: {
-					userDetails: { valid_until: "2031-11-20" },
+					applicationStatus: "auto_approved",
+					userDetails: { doe: "13-08-2035", fullName: "JANE DOE" },
+					results: [
+						{
+							module: "ID Card Validation front",
+							fieldsExtracted: { fullName: "JANE DOE" },
+						},
+					],
 				},
 			}
-			expect(extractExpiryDateFromLogs(logs)).toBe("2031-11-20")
+			expect(extractExpiryDateFromLogs(logs)).toBe("2035-08-13")
+		})
+
+		it("ignores invalidDateOfExpiry flags", () => {
+			expect(findExpiryDateInNode({ invalidDateOfExpiry: "no", doe: "13-08-2035" })).toBe(
+				"2035-08-13"
+			)
 		})
 	})
 

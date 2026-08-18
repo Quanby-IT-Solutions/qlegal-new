@@ -428,6 +428,23 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	return { subject, text, html }
 }
 
+function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your law firm"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Join your law firm on Quanby Legal"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You have been invited to join ${orgName} on Quanby Legal.`,
+		"Accept the invite using this link (expires in 7 days):",
+		inviteUrl,
+		"",
+		"After you join, sign in to book notarization with the firm's notaries.",
+	].join("\n")
+	return { subject, text }
+}
+
 function renderSubOrgTokenAllocationQuotedEmail(
 	vars: Vars,
 	subjectFallback?: string
@@ -474,6 +491,71 @@ function renderEnpTokenGrantDecisionEmail(
 	return { subject, text }
 }
 
+function renderPasswordResetEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = firstName(String(vars.name ?? ""))
+	const resetUrl = vars.resetUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Reset your QLegal password"
+	const text = [
+		"Reset your QLegal password",
+		"",
+		`Hello ${name},`,
+		"",
+		"We received a request to reset the password for your QLegal account.",
+		"This works whether you sign in with email or Google.",
+		"",
+		"Set a new password using this link (expires in 1 hour):",
+		resetUrl,
+		"",
+		"If you did not request this, you can ignore this email. Your password will stay the same.",
+		"",
+		"Need help?",
+		`Email: ${SUPPORT.email}`,
+		`Phone: ${SUPPORT.phone}`,
+		`Hours: ${SUPPORT.hours}`,
+	].join("\n")
+	const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:0;background:${BRAND.bg};font-family:ui-sans-serif,system-ui,sans-serif;color:${BRAND.text};">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:16px;overflow:hidden;">
+            <tr>
+              <td style="height:5px; background: linear-gradient(90deg, ${BRAND.primary} 0%, ${BRAND.accent} 33%, ${BRAND.secondary} 66%, ${BRAND.hot} 100%);">&nbsp;</td>
+            </tr>
+            <tr>
+              <td style="padding:28px 32px 8px 32px;">
+                <div style="font-size:13px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.primary};">Quanby Legal</div>
+                <h1 style="margin:12px 0 0 0;font-size:22px;line-height:1.3;">Reset your password</h1>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 0 32px;font-size:15px;line-height:1.6;color:${BRAND.muted};">
+                Hello ${escapeHtml(name)}, we received a request to reset the password for your QLegal account.
+                This works whether you sign in with email or Google. The link expires in 1 hour.
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:28px 32px;">
+                <a href="${escapeHtml(resetUrl)}" style="display:inline-block;background:${BRAND.primary};color:#ffffff;font-size:14px;font-weight:700;text-decoration:none;padding:14px 28px;border-radius:12px;">
+                  Set a new password
+                </a>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:0 32px 28px 32px;font-size:13px;line-height:1.6;color:${BRAND.muted};">
+                If you did not request this, you can ignore this email. Your password will stay the same.
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`
+	return { subject, text, html }
+}
+
 export function renderTransactionalEmail(
 	template: TransactionalEmailTemplate,
 	vars: Vars,
@@ -487,8 +569,16 @@ export function renderTransactionalEmail(
 		return renderWelcomeEmail(vars)
 	}
 
+	if (template === "password_reset") {
+		return renderPasswordResetEmail(vars, opts?.subjectFallback)
+	}
+
 	if (template === "sub_org_admin_invite") {
 		return renderSubOrgAdminInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "firm_client_invite") {
+		return renderFirmClientInviteEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "sub_org_token_allocation_quoted") {

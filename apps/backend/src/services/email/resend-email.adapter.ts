@@ -7,6 +7,7 @@ import { renderTransactionalEmail } from "./transactional-templates"
 
 const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	welcome: "Welcome to Quanby Legal",
+	password_reset: "Reset your QLegal password",
 	login_mfa_otp: "Your QLegal Login Code",
 	email_verification_otp: "Verify your email — QLegal Code",
 	exam_pass: "Congratulations — you passed the certification exam",
@@ -17,6 +18,7 @@ const SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	appointment_declined: "Your appointment request was declined",
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
 	sub_org_admin_invite: "Set up your Quanby Legal sub-organization admin account",
+	firm_client_invite: "Join your law firm on Quanby Legal",
 	sub_org_token_allocation_quoted: "Your sub-organization token request has a price",
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",

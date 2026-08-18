@@ -344,6 +344,8 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 						<SidebarBrandLink
 							href={"/dashboard" as Route}
 							portalLabel={LANDING_BRAND.portalLabel.enp}
+							brandName={profile?.firmBranding?.name}
+							logoUrl={profile?.firmBranding?.logoUrl}
 						/>
 					</SidebarHeader>
 
@@ -366,7 +368,9 @@ export function EnpSidebarShell({ user, profile, children }: EnpSidebarShellProp
 					<header className="border-border bg-background/95 supports-[backdrop-filter]:bg-background/60 relative sticky top-0 z-30 shrink-0 border-b backdrop-blur">
 						<div className="flex h-14 items-center gap-3 px-4">
 							<SidebarTrigger />
-							<span className="text-sm font-semibold md:hidden">{LANDING_BRAND.name}</span>
+							<span className="text-sm font-semibold md:hidden">
+								{profile?.firmBranding?.name ?? LANDING_BRAND.name}
+							</span>
 							<div className="min-w-0 flex-1" />
 							<HeaderExpiryWarningIndicator />
 							<SiteNotificationsMenu />

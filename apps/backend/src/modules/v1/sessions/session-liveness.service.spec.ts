@@ -48,6 +48,10 @@ jest.mock("@/config/env.config", () => ({
 	publicAppUrl: "http://localhost:3001",
 }))
 
+jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => ({
+	expireIdentityIfNeeded: jest.fn(async () => false),
+}))
+
 jest.mock("@/modules/v1/sessions/lib/is-dev-session-liveness-bypass", () => ({
 	isDevSessionLivenessBypass: jest.fn().mockResolvedValue(false),
 }))

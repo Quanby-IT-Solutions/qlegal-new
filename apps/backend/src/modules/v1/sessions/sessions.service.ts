@@ -45,6 +45,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
+import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
 import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
@@ -208,6 +209,9 @@ export class SessionsService {
 			const role = isEnp ? "enp" : "client"
 			// Legacy-only compatibility: pre-dedicated ENA hearings used appointment rows with
 			// the ENA in the client slot. New hearings use commission_hearing_rooms instead.
+			if (!isLegacyCommissionHearingAppointment) {
+				await assertSameFirmOrIndependent(apt.clientUserId, apt.enpUserId)
+			}
 			if (!(isLegacyCommissionHearingAppointment && isClient)) {
 				const profileKyc = await assertProfileKycVerified(ctx.userId, role)
 				if (!profileKyc.ok) return { kind: "identity_required", detail: profileKyc.detail }

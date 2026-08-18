@@ -21,6 +21,7 @@ import {
 	Dialog,
 	DialogContent,
 	DialogDescription,
+	DialogFooter,
 	DialogHeader,
 	DialogTitle,
 } from "@/core/components/ui/dialog"
@@ -113,6 +114,7 @@ export function TokensContent(_props: { role: "enp" }) {
 	const grantFromSubOrg = profileQ.data?.tokenGrantFromSubOrg === true
 	const myGrantsQ = useMyEnpGrantRequestsQuery(grantFromSubOrg)
 	const createGrantM = useCreateEnpGrantRequestMutation()
+	const [grantOpen, setGrantOpen] = React.useState(false)
 	const [grantTokens, setGrantTokens] = React.useState("10")
 	const searchParams = useSearchParams()
 	const returnPaymentIntentId = searchParams.get("paymentIntentId")?.trim() || ""
@@ -194,8 +196,14 @@ export function TokensContent(_props: { role: "enp" }) {
 	}, [isPaymentReturn, returnPaymentIntentId, trackIntentId])
 
 	React.useEffect(() => {
-		if (focusTokens && !tokenPurchaseDisabled && !grantFromSubOrg) setBuyOpen(true)
-	}, [focusTokens, tokenPurchaseDisabled, grantFromSubOrg])
+		if (!focusTokens) return
+		if (grantFromSubOrg) {
+			const hasPending = myGrantsQ.data?.items.some(item => item.status === "pending")
+			if (!hasPending) setGrantOpen(true)
+			return
+		}
+		if (!tokenPurchaseDisabled) setBuyOpen(true)
+	}, [focusTokens, tokenPurchaseDisabled, grantFromSubOrg, myGrantsQ.data])
 
 	/** Only reset checkout when the user changes the amount — never when return URL params clear. */
 	React.useEffect(() => {
@@ -601,41 +609,15 @@ export function TokensContent(_props: { role: "enp" }) {
 							</span>
 						</p>
 					) : (
-						<form
-							className="flex flex-wrap items-end gap-2"
-							onSubmit={e => {
-								e.preventDefault()
-								const requestedTokens = Math.floor(Number(grantTokens))
-								if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
-									toast.error("Enter a positive token amount")
-									return
-								}
-								createGrantM.mutate(
-									{ requestedTokens },
-									{
-										onSuccess: () => {
-											toast.success("Request sent to your sub-organization admin")
-											setGrantTokens("10")
-										},
-										onError: err => toast.error(getOrpcMutationErrorMessage(err)),
-									}
-								)
+						<Button
+							type="button"
+							onClick={() => {
+								setGrantTokens("10")
+								setGrantOpen(true)
 							}}
 						>
-							<div className="space-y-1">
-								<Label htmlFor="enp-grant-tokens">Tokens</Label>
-								<Input
-									id="enp-grant-tokens"
-									className="w-28"
-									inputMode="numeric"
-									value={grantTokens}
-									onChange={e => setGrantTokens(e.target.value)}
-								/>
-							</div>
-							<Button type="submit" disabled={createGrantM.isPending}>
-								Request tokens
-							</Button>
-						</form>
+							Request tokens
+						</Button>
 					)}
 					{recentGrants.length > 0 ? (
 						<ul className="space-y-1.5 text-sm">
@@ -649,6 +631,69 @@ export function TokensContent(_props: { role: "enp" }) {
 					) : null}
 				</section>
 			) : null}
+
+			<Dialog
+				open={grantOpen}
+				onOpenChange={open => {
+					setGrantOpen(open)
+					if (!open) setGrantTokens("10")
+				}}
+			>
+				<DialogContent className="sm:max-w-md">
+					<form
+						className="grid gap-4"
+						onSubmit={e => {
+							e.preventDefault()
+							const requestedTokens = Math.floor(Number(grantTokens))
+							if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
+								toast.error("Enter a positive token amount")
+								return
+							}
+							createGrantM.mutate(
+								{ requestedTokens },
+								{
+									onSuccess: () => {
+										toast.success("Request sent to your sub-organization admin")
+										setGrantTokens("10")
+										setGrantOpen(false)
+									},
+									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+								}
+							)
+						}}
+					>
+						<DialogHeader>
+							<DialogTitle>Request tokens</DialogTitle>
+							<DialogDescription>
+								Enter how many tokens you need. Your sub-organization admin will review this
+								request.
+							</DialogDescription>
+						</DialogHeader>
+						<div className="space-y-2">
+							<Label htmlFor="enp-grant-tokens">Tokens</Label>
+							<Input
+								id="enp-grant-tokens"
+								inputMode="numeric"
+								value={grantTokens}
+								onChange={e => setGrantTokens(e.target.value)}
+							/>
+						</div>
+						<DialogFooter>
+							<Button
+								type="button"
+								variant="outline"
+								onClick={() => setGrantOpen(false)}
+								disabled={createGrantM.isPending}
+							>
+								Cancel
+							</Button>
+							<Button type="submit" disabled={createGrantM.isPending}>
+								{createGrantM.isPending ? "Sending…" : "Send request"}
+							</Button>
+						</DialogFooter>
+					</form>
+				</DialogContent>
+			</Dialog>
 
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">

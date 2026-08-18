@@ -38,6 +38,9 @@ const EXPIRY_FIELD_KEYS = [
 	"license_expiry",
 	"dlExpiry",
 	"dl_expiry",
+	"doe",
+	"expDate",
+	"exp_date",
 ] as const
 
 const FULL_NAME_FIELD_KEYS = [
@@ -237,7 +240,9 @@ export function normalizeExpiryToYmd(raw: string): string | null {
 }
 
 function isExpiryFieldKey(key: string): boolean {
-	return NORMALIZED_EXPIRY_KEYS.has(normalizeFieldName(key))
+	const normalized = normalizeFieldName(key)
+	if (normalized.startsWith("invalid")) return false
+	return NORMALIZED_EXPIRY_KEYS.has(normalized)
 }
 
 function isIdTypeFieldKey(key: string): boolean {
