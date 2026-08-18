@@ -110,6 +110,8 @@ export async function navigateAfterAuth(
 
 		if (isAdminRole(me?.role)) {
 			nextPath = "/admin"
+		} else if (me?.role === "secretary") {
+			nextPath = "/secretary"
 		} else if (me && shouldRedirectToOnboarding(me)) {
 			nextPath = "/onboarding"
 		}

@@ -73,4 +73,11 @@ describe("dev-admin-bootstrap.service (ATH-1)", () => {
 		expect(source).not.toMatch(/admin12345/)
 		expect(source).not.toMatch(/superadmin12345/)
 	})
+
+	it("syncs operator accounts directly through the database instead of HTTP sign-up", () => {
+		const source = readFileSync(join(__dirname, "dev-admin-bootstrap.service.ts"), "utf8")
+		expect(source).not.toMatch(/fetch\(/)
+		expect(source).toMatch(/onConflictDoUpdate/)
+		expect(source).toMatch(/deletedAt: null/)
+	})
 })

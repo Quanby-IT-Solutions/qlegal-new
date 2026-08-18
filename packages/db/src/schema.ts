@@ -18,7 +18,7 @@ export const users = createTable("users", t => ({
 		.text("platform_role")
 		.notNull()
 		.default("none")
-		.$type<"none" | "admin" | "super_admin" | "sub_org_admin">(),
+		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "secretary">(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
@@ -50,6 +50,44 @@ export const sessions = createTable("sessions", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+export const secretaryEnpAssignments = createTable(
+	"secretary_enp_assignments",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		secretaryUserId: t
+			.text("secretary_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		deactivatedByUserId: t.text("deactivated_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		deactivatedAt: t.timestamp("deactivated_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("secretary_enp_assignments_secretary_user_id_idx").on(t.secretaryUserId),
+		index("secretary_enp_assignments_enp_user_id_idx").on(t.enpUserId),
+		index("secretary_enp_assignments_active_secretary_lookup_idx")
+			.on(t.secretaryUserId, t.enpUserId)
+			.where(sql`${t.deactivatedAt} is null`),
+		uniqueIndex("secretary_enp_assignments_active_pair_uidx")
+			.on(t.secretaryUserId, t.enpUserId)
+			.where(sql`${t.deactivatedAt} is null`),
+	]
+)
 
 export const accounts = createTable(
 	"accounts",
@@ -474,6 +512,38 @@ export const subOrgAdminInvites = createTable(
 		index("sub_org_admin_invites_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_admin_invites_email_idx").on(t.email),
 		uniqueIndex("sub_org_admin_invites_token_hash_unique").on(t.tokenHash),
+	]
+)
+
+export const secretarySubOrgMemberships = createTable(
+	"secretary_sub_org_memberships",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		secretaryUserId: t
+			.text("secretary_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("secretary_sub_org_memberships_secretary_sub_org_unique").on(
+			t.secretaryUserId,
+			t.subOrgId
+		),
+		index("secretary_sub_org_memberships_secretary_idx").on(t.secretaryUserId),
+		index("secretary_sub_org_memberships_sub_org_idx").on(t.subOrgId),
 	]
 )
 
@@ -3312,6 +3382,8 @@ export const relations = defineRelations(
 	{
 		users,
 		sessions,
+		secretaryEnpAssignments,
+		secretarySubOrgMemberships,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -3417,6 +3489,30 @@ export const relations = defineRelations(
 				from: r.users.id,
 				to: r.enpProfiles.userId,
 			}),
+			secretaryEnpAssignmentsAsSecretary: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.secretaryUserId,
+			}),
+			secretaryEnpAssignmentsAsEnp: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.enpUserId,
+			}),
+			createdSecretaryEnpAssignments: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.createdByUserId,
+			}),
+			deactivatedSecretaryEnpAssignments: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.deactivatedByUserId,
+			}),
+			secretarySubOrgMemberships: r.many.secretarySubOrgMemberships({
+				from: r.users.id,
+				to: r.secretarySubOrgMemberships.secretaryUserId,
+			}),
+			createdSecretarySubOrgMemberships: r.many.secretarySubOrgMemberships({
+				from: r.users.id,
+				to: r.secretarySubOrgMemberships.createdByUserId,
+			}),
 			wallet: r.one.clientWallets({
 				from: r.users.id,
 				to: r.clientWallets.userId,
@@ -3482,6 +3578,38 @@ export const relations = defineRelations(
 		sessions: {
 			user: r.one.users({
 				from: r.sessions.userId,
+				to: r.users.id,
+			}),
+		},
+		secretaryEnpAssignments: {
+			secretary: r.one.users({
+				from: r.secretaryEnpAssignments.secretaryUserId,
+				to: r.users.id,
+			}),
+			enp: r.one.users({
+				from: r.secretaryEnpAssignments.enpUserId,
+				to: r.users.id,
+			}),
+			createdBy: r.one.users({
+				from: r.secretaryEnpAssignments.createdByUserId,
+				to: r.users.id,
+			}),
+			deactivatedBy: r.one.users({
+				from: r.secretaryEnpAssignments.deactivatedByUserId,
+				to: r.users.id,
+			}),
+		},
+		secretarySubOrgMemberships: {
+			secretary: r.one.users({
+				from: r.secretarySubOrgMemberships.secretaryUserId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.secretarySubOrgMemberships.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			createdBy: r.one.users({
+				from: r.secretarySubOrgMemberships.createdByUserId,
 				to: r.users.id,
 			}),
 		},
@@ -4240,6 +4368,8 @@ export const schema = Object.assign(
 	{
 		users,
 		sessions,
+		secretaryEnpAssignments,
+		secretarySubOrgMemberships,
 		accounts,
 		verifications,
 		emailVerificationOtps,

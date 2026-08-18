@@ -445,11 +445,21 @@ export class MessagesService {
 			peerIds.map(async id => [id, await resolveDmParticipantKind(id)] as const)
 		)
 		const peerKindById = new Map(peerKinds)
-		const allowedRows = rows.filter(row => {
+		const visibleRows = rows.filter(row => {
 			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
 			const peerKind = peerKindById.get(peerId) ?? "other"
 			return !isClientEnaDmPair(viewerKind, peerKind)
 		})
+		const allowedRows: typeof rows = []
+		for (const row of visibleRows) {
+			const peerId = row.lowUserId === viewerUserId ? row.highUserId : row.lowUserId
+			try {
+				await assertClientEnaDmAllowed(viewerUserId, peerId)
+				allowedRows.push(row)
+			} catch {
+				// Existing conversations remain in the database, but hidden once access is revoked.
+			}
+		}
 
 		const userIds = new Set<string>()
 		for (const r of allowedRows) {
@@ -723,11 +733,14 @@ export class MessagesService {
 
 		if (peers.length === 0) return []
 
-		const viewerKind = await resolveDmParticipantKind(viewerUserId)
 		const allowedPeers: typeof peers = []
 		for (const peer of peers) {
-			const peerKind = await resolveDmParticipantKind(peer.id)
-			if (!isClientEnaDmPair(viewerKind, peerKind)) allowedPeers.push(peer)
+			try {
+				await assertClientEnaDmAllowed(viewerUserId, peer.id)
+				allowedPeers.push(peer)
+			} catch {
+				// Search only returns peers the viewer may start or continue messaging.
+			}
 		}
 		if (allowedPeers.length === 0) return []
 
@@ -832,6 +845,11 @@ export class MessagesService {
 			.limit(1)
 
 		if (!peer) return null
+		try {
+			await assertClientEnaDmAllowed(viewerUserId, peerUserId)
+		} catch {
+			return null
+		}
 
 		const role: "ENP" | "Client" | "Admin" | "User" =
 			peer.platformRole === "admin" ||

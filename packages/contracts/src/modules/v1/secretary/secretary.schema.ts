@@ -1,0 +1,174 @@
+import { z } from "zod"
+
+import {
+	ActTypeEnum,
+	AppointmentStatusEnum,
+	QuicksignStatusEnum,
+	ScStatusEnum,
+} from "../shared/enums.js"
+import { CalendarYmdStringSchema } from "../shared/schemas.js"
+
+const SecretaryListStatusSchema = z.string().trim().min(1).max(64)
+
+export const SecretaryScopedListInputSchema = z.object({
+	enpUserId: z.string().trim().min(1).max(255).optional(),
+	status: SecretaryListStatusSchema.optional(),
+	from: CalendarYmdStringSchema.optional(),
+	to: CalendarYmdStringSchema.optional(),
+	limit: z.coerce.number().int().min(1).max(100).default(20),
+	offset: z.coerce.number().int().min(0).default(0),
+})
+
+export const SecretaryScopedFilterInputSchema = SecretaryScopedListInputSchema.pick({
+	enpUserId: true,
+	from: true,
+	to: true,
+})
+
+export const SecretaryAssignedEnpSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	email: z.string().email(),
+	assignmentId: z.string(),
+	assignedAt: z.string(),
+})
+
+export const SecretaryOverviewMetricsSchema = z.object({
+	appointments: z.number().int().nonnegative(),
+	documentReviews: z.number().int().nonnegative(),
+	quicksignProjects: z.number().int().nonnegative(),
+	enbAccessRequests: z.number().int().nonnegative(),
+	registryActs: z.number().int().nonnegative(),
+	pendingScSyncs: z.number().int().nonnegative(),
+})
+
+export const SecretaryOverviewSchema = z.object({
+	assignedEnps: z.array(SecretaryAssignedEnpSchema),
+	metrics: SecretaryOverviewMetricsSchema,
+})
+
+export const SecretaryAppointmentSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	clientUserId: z.string(),
+	title: z.string(),
+	status: AppointmentStatusEnum,
+	scheduledAt: z.string(),
+	durationMinutes: z.number().int().positive(),
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
+	notarizationType: z.string(),
+	createdAt: z.string(),
+})
+
+export const SecretaryDocumentReviewSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string().nullable(),
+	enpName: z.string(),
+	clientUserId: z.string(),
+	title: z.string(),
+	status: z.enum([
+		"open",
+		"pending",
+		"quote_sent",
+		"approved",
+		"rejected",
+		"declined",
+		"cancelled",
+	]),
+	notarizationType: z.string().nullable(),
+	sessionMode: z.enum(["remote", "in_person", "hybrid"]),
+	signingMode: z.enum(["live", "pre_signed"]),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const SecretaryQuicksignProjectSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	title: z.string(),
+	status: QuicksignStatusEnum,
+	signingMode: z.enum(["live", "pre_signed"]),
+	appointmentId: z.string().nullable(),
+	expiresAt: z.string().nullable(),
+	completedAt: z.string().nullable(),
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const SecretaryEnbAccessRequestSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	registryActId: z.string().nullable(),
+	requestType: z.enum(["inspect", "copy", "disposal"]),
+	requestMode: z.enum(["physical", "virtual"]).nullable(),
+	certifiedTrueCopy: z.boolean(),
+	requesterName: z.string(),
+	outcome: z.enum(["pending", "granted", "refused"]),
+	requestedAt: z.string(),
+	decidedAt: z.string().nullable(),
+})
+
+export const SecretaryRegistryActSchema = z.object({
+	id: z.string(),
+	enpUserId: z.string(),
+	enpName: z.string(),
+	appointmentId: z.string().nullable(),
+	actNumber: z.string(),
+	actType: ActTypeEnum,
+	title: z.string(),
+	executedAt: z.string(),
+	bookNo: z.string().nullable(),
+	pageNo: z.string().nullable(),
+	feePhp: z.number().int().nullable(),
+	scStatus: ScStatusEnum,
+	entryNumber: z.string().nullable(),
+	completionStatus: z.enum(["completed", "incomplete"]),
+	createdAt: z.string(),
+})
+
+export const SecretaryReportsSchema = z.object({
+	assignedEnps: z.array(SecretaryAssignedEnpSchema),
+	metrics: SecretaryOverviewMetricsSchema,
+	recentAppointments: z.array(SecretaryAppointmentSchema),
+	recentRegistryActs: z.array(SecretaryRegistryActSchema),
+})
+
+export const SecretaryPaginatedAppointmentsSchema = z.object({
+	items: z.array(SecretaryAppointmentSchema),
+	total: z.number().int().nonnegative(),
+	limit: z.number().int().positive().max(100),
+	offset: z.number().int().nonnegative(),
+})
+
+export const SecretaryPaginatedDocumentReviewsSchema = SecretaryPaginatedAppointmentsSchema.extend({
+	items: z.array(SecretaryDocumentReviewSchema),
+})
+
+export const SecretaryPaginatedQuicksignProjectsSchema =
+	SecretaryPaginatedAppointmentsSchema.extend({
+		items: z.array(SecretaryQuicksignProjectSchema),
+	})
+
+export const SecretaryPaginatedEnbAccessRequestsSchema =
+	SecretaryPaginatedAppointmentsSchema.extend({
+		items: z.array(SecretaryEnbAccessRequestSchema),
+	})
+
+export const SecretaryPaginatedRegistryActsSchema = SecretaryPaginatedAppointmentsSchema.extend({
+	items: z.array(SecretaryRegistryActSchema),
+})
+
+export type SecretaryScopedListInput = z.infer<typeof SecretaryScopedListInputSchema>
+export type SecretaryScopedFilterInput = z.infer<typeof SecretaryScopedFilterInputSchema>
+export type SecretaryAssignedEnp = z.infer<typeof SecretaryAssignedEnpSchema>
+export type SecretaryOverview = z.infer<typeof SecretaryOverviewSchema>
+export type SecretaryOverviewMetrics = z.infer<typeof SecretaryOverviewMetricsSchema>
+export type SecretaryAppointment = z.infer<typeof SecretaryAppointmentSchema>
+export type SecretaryDocumentReview = z.infer<typeof SecretaryDocumentReviewSchema>
+export type SecretaryQuicksignProject = z.infer<typeof SecretaryQuicksignProjectSchema>
+export type SecretaryEnbAccessRequest = z.infer<typeof SecretaryEnbAccessRequestSchema>
+export type SecretaryRegistryAct = z.infer<typeof SecretaryRegistryActSchema>
+export type SecretaryReports = z.infer<typeof SecretaryReportsSchema>
