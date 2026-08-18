@@ -70,7 +70,7 @@ export function Features() {
 						For every notarization
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
-						One workflow from intake to sealed document. 
+						One workflow from intake to sealed document.
 					</p>
 				</MotionEffect>
 
