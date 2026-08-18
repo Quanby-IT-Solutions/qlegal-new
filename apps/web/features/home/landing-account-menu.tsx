@@ -15,14 +15,13 @@ import {
 } from "@/core/components/ui/dropdown-menu"
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 
 export interface LandingAccountUser {
 	name: string
 	email?: string | null
 	image?: string | null
 }
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const lightPrimaryMenuContentClassName =
 	"w-60 **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:bg-primar5y! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:**:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:bg-primary! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:text-primary-foreground! **:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:**:text-primary-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:bg-foreground/10! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:focus:**:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:bg-foreground/10! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:text-accent-foreground! dark:**:data-[slot=dropdown-menu-item]:not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground!"
@@ -32,7 +31,7 @@ export function LandingAccountMenu({
 	homeHref = "/dashboard",
 }: {
 	user: LandingAccountUser
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 }) {
 	const signOut = useSignOutMutation()
 
@@ -69,7 +68,13 @@ export function LandingAccountMenu({
 				<DropdownMenuSeparator />
 				<DropdownMenuItem render={<Link href={homeHref as Route} className="gap-2" />}>
 					<HugeiconsIcon icon={Home01Icon} className="size-4" strokeWidth={2} />
-					{homeHref === "/admin" ? "Admin" : homeHref === "/secretary" ? "Secretary" : "Dashboard"}
+					{homeHref === "/admin"
+						? "Admin"
+						: homeHref === "/secretary"
+							? "Secretary"
+							: homeHref === "/warehouse"
+								? "Warehouse"
+								: "Dashboard"}
 				</DropdownMenuItem>
 				<DropdownMenuItem render={<Link href={"/profile" as Route} className="gap-2" />}>
 					<HugeiconsIcon icon={UserCircleFreeIcons} className="size-4" strokeWidth={2} />
