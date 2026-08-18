@@ -137,9 +137,7 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 			{BRAND_PILLARS.map(pillar => (
 				<li
 					key={pillar.label}
-					className={cn(
-						compact ? "px-2 py-2" : "px-0 py-1.5 [@media(max-height:700px)]:py-1"
-					)}
+					className={cn(compact ? "px-2 py-2" : "px-0 py-1.5 [@media(max-height:700px)]:py-1")}
 				>
 					{compact ? (
 						<div className="flex flex-col items-start">
