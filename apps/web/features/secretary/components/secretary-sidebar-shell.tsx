@@ -51,6 +51,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { useConversationsQuery, type Conversation } from "@/features/messages/api/messages.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
+import { isMessagesPath } from "@/features/navigation/lib/navigation-layout-preference"
 import { isNavItemActive, secretaryNavItems, type NavItem } from "@/features/navigation/nav-config"
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
@@ -206,12 +207,14 @@ function SecretaryAccountMenu({ user }: { user: SecretarySidebarShellProps["user
 }
 
 export function SecretarySidebarShell({ user, children }: SecretarySidebarShellProps) {
+	const pathname = usePathname()
 	const conversationsQ = useConversationsQuery()
 	const unreadCount = unreadConversationCount(conversationsQ.data as Conversation[] | undefined)
+	const fullBleedContent = isMessagesPath(pathname)
 
 	return (
 		<TooltipProvider>
-			<SidebarProvider>
+			<SidebarProvider className={cn(fullBleedContent && "h-svh max-h-dvh overflow-hidden")}>
 				<Sidebar collapsible="icon">
 					<SidebarHeader className="gap-3">
 						<div className="flex items-center justify-between gap-2">
@@ -233,7 +236,7 @@ export function SecretarySidebarShell({ user, children }: SecretarySidebarShellP
 					</SidebarFooter>
 					<SidebarRail />
 				</Sidebar>
-				<SidebarInset>
+				<SidebarInset className={cn(fullBleedContent && "min-h-0 flex-1 overflow-hidden")}>
 					<header className="bg-background flex h-12 items-center gap-3 border-b px-4 md:hidden">
 						<SidebarTrigger />
 						<div className="min-w-0">
@@ -241,7 +244,15 @@ export function SecretarySidebarShell({ user, children }: SecretarySidebarShellP
 							<p className="text-muted-foreground truncate text-xs">{user.email}</p>
 						</div>
 					</header>
-					<main className="min-h-screen p-4 md:p-6">{children}</main>
+					<main
+						className={cn(
+							fullBleedContent
+								? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+								: "min-h-screen p-4 md:p-6"
+						)}
+					>
+						{children}
+					</main>
 				</SidebarInset>
 			</SidebarProvider>
 		</TooltipProvider>

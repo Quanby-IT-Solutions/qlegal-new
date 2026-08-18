@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
@@ -12,9 +13,11 @@ export default function SecretaryRequestsPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Requests"
-				description="Review client documents, message the client, and send firm quotes with five availability times."
+				description="Needs quote, quote sent, booked appointments, and QuickSign."
 			/>
-			<SecretaryRequestsContent />
+			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading requests…</p>}>
+				<SecretaryRequestsContent />
+			</Suspense>
 		</div>
 	)
 }

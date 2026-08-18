@@ -31,30 +31,42 @@ export function useSecretaryOverviewQuery(input: SecretaryScopedFilterInput) {
 	})
 }
 
-export function useSecretaryAppointmentsQuery(input: SecretaryScopedListInput) {
+export function useSecretaryAppointmentsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.secretary.appointments.queryOptions({
 			input,
 			staleTime: 20 * 1000,
 		}),
+		enabled: options?.enabled ?? true,
 	})
 }
 
-export function useSecretaryDocumentReviewsQuery(input: SecretaryScopedListInput) {
+export function useSecretaryDocumentReviewsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.secretary.documentReviews.queryOptions({
 			input,
 			staleTime: 20 * 1000,
 		}),
+		enabled: options?.enabled ?? true,
 	})
 }
 
-export function useSecretaryQuicksignProjectsQuery(input: SecretaryScopedListInput) {
+export function useSecretaryQuicksignProjectsQuery(
+	input: SecretaryScopedListInput,
+	options?: { enabled?: boolean }
+) {
 	return useQuery({
 		...api.secretary.quicksignProjects.queryOptions({
 			input,
 			staleTime: 20 * 1000,
 		}),
+		enabled: options?.enabled ?? true,
 	})
 }
 

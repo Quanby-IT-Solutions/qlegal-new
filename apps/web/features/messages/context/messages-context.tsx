@@ -30,6 +30,7 @@ import {
 	readSecretaryComposeDraft,
 	type SecretaryComposeAttachment,
 } from "@/features/messages/lib/secretary-compose-draft"
+import { serializeSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import {
 	dmFileUrlFromObjectId,
 	uploadDmAttachmentFile,
@@ -234,38 +235,38 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 
 			const run = async () => {
 				try {
-					const attachments: { fileUrl: string; name: string }[] = []
+					if (file) setIsUploadingAttachment(true)
+
 					if (file) {
-						setIsUploadingAttachment(true)
 						const uploaded = await uploadDmAttachmentFile({
 							file,
 							conversationId: selectedId,
 						})
-						attachments.push({ fileUrl: uploaded.fileUrl, name: file.name })
-					}
-					for (const shared of sharedFiles) {
-						attachments.push({
-							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
-							name: shared.displayName,
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: file.name,
+							type: "file",
+							fileUrl: uploaded.fileUrl,
 						})
 					}
 
-					if (attachments.length === 0) {
+					for (const shared of sharedFiles) {
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: serializeSecretaryDocumentShare(shared),
+							type: "file",
+							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
+						})
+					}
+
+					if (text) {
 						await send.mutateAsync({
 							conversationId: selectedId,
 							content: text,
 							type: "text",
 						})
-					} else {
-						for (const [index, attachment] of attachments.entries()) {
-							await send.mutateAsync({
-								conversationId: selectedId,
-								content: index === 0 ? text || attachment.name : attachment.name,
-								type: "file",
-								fileUrl: attachment.fileUrl,
-							})
-						}
 					}
+
 					setDraft("")
 					setPendingSharedFiles([])
 					setComposeSourceLabel(null)
