@@ -126,4 +126,3 @@ describe("directory firm audience", () => {
 		expect(firm.inlined).toContain("firm")
 	})
 })
-

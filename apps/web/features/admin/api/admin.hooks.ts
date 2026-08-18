@@ -16,6 +16,7 @@ import type {
 	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
+	AdminFirmClientInvite,
 	AdminIdentityAudit,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
@@ -34,6 +35,7 @@ import type {
 	AdminSalesLead,
 	AdminScSyncStatus,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
+	AdminSubOrgUpdate,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
@@ -51,8 +53,6 @@ import type {
 	SetMaintenanceModeInput,
 	SubOrg,
 	UserRole,
-	AdminSubOrgUpdate,
-	AdminFirmClientInvite,
 } from "@repo/contracts"
 
 import { invalidateAndBroadcastMaintenanceCache } from "@/core/lib/maintenance-cache-sync"
@@ -1085,4 +1085,3 @@ export function useAdminFirmClientInvitesQuery(subOrgId: string | null) {
 		}),
 	})
 }
-

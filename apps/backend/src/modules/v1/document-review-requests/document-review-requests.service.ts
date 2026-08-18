@@ -40,9 +40,9 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import {
 	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
 	firmSubOrgIdForClientUser,
 	firmSubOrgIdForEnpUser,
-	FIRM_OPEN_POOL_MESSAGE,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 

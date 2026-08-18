@@ -137,8 +137,6 @@ export function assertFileSizeForBucket(bucket: QlegalFileBucket, sizeBytes: num
 export function assertFileSizeForPurpose(purpose: QlegalFilePurpose, sizeBytes: number): void {
 	if (purpose !== "org_logo") return
 	if (sizeBytes > ORG_LOGO_MAX_BYTES) {
-		throw new PayloadTooLargeException(
-			`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`
-		)
+		throw new PayloadTooLargeException(`Logo exceeds maximum size of ${ORG_LOGO_MAX_BYTES} bytes`)
 	}
 }

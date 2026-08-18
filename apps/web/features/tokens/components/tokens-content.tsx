@@ -665,7 +665,8 @@ export function TokensContent(_props: { role: "enp" }) {
 						<DialogHeader>
 							<DialogTitle>Request tokens</DialogTitle>
 							<DialogDescription>
-								Enter how many tokens you need. Your sub-organization admin will review this request.
+								Enter how many tokens you need. Your sub-organization admin will review this
+								request.
 							</DialogDescription>
 						</DialogHeader>
 						<div className="space-y-2">

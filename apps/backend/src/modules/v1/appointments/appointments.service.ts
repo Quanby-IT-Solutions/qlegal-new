@@ -103,14 +103,14 @@ import {
 import { VisaSrcService } from "@/services/visa-src/visa-src.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import {
-	assertSameFirmOrIndependent,
-	firmSubOrgIdForClientUser,
-	firmSubOrgIdForEnpUser,
-	FIRM_PAIRING_MESSAGE,
-} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_PAIRING_MESSAGE,
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"

@@ -45,8 +45,8 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EventsService } from "../events/events.service"
 import { normalizeLogicalFileKey } from "../files/file-storage.adapter"
 import { LivekitUsageService } from "../livekit-usage/livekit-usage.service"
-import { TokensService } from "../tokens/tokens.service"
 import { assertSameFirmOrIndependent } from "../sub-orgs/lib/firm-scope"
+import { TokensService } from "../tokens/tokens.service"
 import { hasRecentAllowedLocationAudit } from "./location-verification.service"
 
 function sha256Hex(value: string): string {
