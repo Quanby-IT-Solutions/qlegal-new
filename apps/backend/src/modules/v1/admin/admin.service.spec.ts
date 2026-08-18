@@ -90,6 +90,7 @@ function createService(
 		{} as never,
 		emailMock as never,
 		{
+			assertEmailEligibleForEnpOrgInvite: jest.fn().mockResolvedValue(undefined),
 			attachExistingEnpByEmail: jest.fn(),
 			detachExistingEnpByEmail: jest.fn(),
 			...invites,
@@ -98,6 +99,7 @@ function createService(
 }
 
 type DoconchainInviteMock = {
+	assertEmailEligibleForEnpOrgInvite: jest.Mock
 	attachExistingEnpByEmail: jest.Mock
 	detachExistingEnpByEmail: jest.Mock
 }
