@@ -217,6 +217,7 @@ export type {
 	SecretaryQuicksignProject,
 	SecretaryRegistryAct,
 	SecretaryReports,
+	SecretaryRequestFile,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "./modules/v1/secretary/secretary.schema.js"

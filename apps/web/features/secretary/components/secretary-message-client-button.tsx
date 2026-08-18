@@ -8,15 +8,34 @@ import { toast } from "sonner"
 import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { useOpenDmConversationMutation } from "@/features/messages/api/messages.hooks"
+import {
+	writeSecretaryComposeDraft,
+	type SecretaryComposeAttachment,
+} from "@/features/messages/lib/secretary-compose-draft"
 
-export function SecretaryMessageClientButton({ clientUserId }: { clientUserId: string }) {
+export function SecretaryMessageClientButton({
+	clientUserId,
+	sourceLabel,
+	attachments = [],
+}: {
+	clientUserId: string
+	sourceLabel: string
+	attachments?: SecretaryComposeAttachment[]
+}) {
 	const router = useRouter()
 	const openConversation = useOpenDmConversationMutation()
 
 	async function handleOpen() {
 		try {
-			await openConversation.mutateAsync(clientUserId)
-			router.push("/secretary/messages")
+			const conversation = await openConversation.mutateAsync(clientUserId)
+			if (attachments.length > 0) {
+				writeSecretaryComposeDraft({
+					conversationId: conversation.id,
+					sourceLabel,
+					attachments,
+				})
+			}
+			router.push(`/secretary/messages?conversation=${encodeURIComponent(conversation.id)}`)
 		} catch (error) {
 			toast.error(getOrpcMutationErrorMessage(error, "Could not open conversation"))
 		}

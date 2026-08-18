@@ -11,11 +11,14 @@ import type {
 	SecretaryQuicksignProject,
 	SecretaryRegistryAct,
 	SecretaryReports,
+	SecretaryRequestFile,
 	SecretaryScopedFilterInput,
 	SecretaryScopedListInput,
 } from "@repo/contracts"
 import {
+	appointmentDocuments,
 	appointments,
+	documentReviewRequestFiles,
 	documentReviewRequests,
 	enbAccessRequests,
 	enpProfiles,
@@ -163,6 +166,7 @@ export class SecretaryService {
 				.limit(input.limit)
 				.offset(input.offset),
 		])
+		const filesByAppointment = await this.appointmentFilesById(rows.map(row => row.id))
 
 		return {
 			items: rows.map(row => ({
@@ -170,6 +174,7 @@ export class SecretaryService {
 				enpName: names.get(row.enpUserId) ?? "ENP",
 				scheduledAt: requiredIso(row.scheduledAt),
 				createdAt: requiredIso(row.createdAt),
+				files: filesByAppointment.get(row.id) ?? [],
 			})),
 			total,
 			limit: input.limit,
@@ -207,6 +212,7 @@ export class SecretaryService {
 				.limit(input.limit)
 				.offset(input.offset),
 		])
+		const filesByReview = await this.reviewFilesById(rows.map(row => row.id))
 
 		return {
 			items: rows.map(row => ({
@@ -214,6 +220,7 @@ export class SecretaryService {
 				enpName: row.enpUserId ? (names.get(row.enpUserId) ?? "ENP") : "ENP",
 				createdAt: requiredIso(row.createdAt),
 				updatedAt: requiredIso(row.updatedAt),
+				files: filesByReview.get(row.id) ?? [],
 			})),
 			total,
 			limit: input.limit,
@@ -236,16 +243,19 @@ export class SecretaryService {
 				.select({
 					id: quicksignProjects.id,
 					enpUserId: quicksignProjects.enpUserId,
+					clientUserId: appointments.clientUserId,
 					title: quicksignProjects.title,
 					status: quicksignProjects.status,
 					signingMode: quicksignProjects.signingMode,
 					appointmentId: quicksignProjects.appointmentId,
+					documentFileObjectId: quicksignProjects.documentFileObjectId,
 					expiresAt: quicksignProjects.expiresAt,
 					completedAt: quicksignProjects.completedAt,
 					createdAt: quicksignProjects.createdAt,
 					updatedAt: quicksignProjects.updatedAt,
 				})
 				.from(quicksignProjects)
+				.leftJoin(appointments, eq(appointments.id, quicksignProjects.appointmentId))
 				.where(where)
 				.orderBy(desc(quicksignProjects.createdAt))
 				.limit(input.limit)
@@ -255,6 +265,7 @@ export class SecretaryService {
 		return {
 			items: rows.map(row => ({
 				...row,
+				clientUserId: row.clientUserId ?? null,
 				enpName: names.get(row.enpUserId) ?? "ENP",
 				expiresAt: toIso(row.expiresAt),
 				completedAt: toIso(row.completedAt),
@@ -456,6 +467,52 @@ export class SecretaryService {
 		if (from) conditions.push(gte(registryActs.executedAt, from))
 		if (to) conditions.push(lte(registryActs.executedAt, to))
 		return and(...conditions) as SQL
+	}
+
+	private async appointmentFilesById(
+		appointmentIds: string[]
+	): Promise<Map<string, SecretaryRequestFile[]>> {
+		const filesById = new Map<string, SecretaryRequestFile[]>()
+		if (appointmentIds.length === 0) return filesById
+		const rows = await this.database
+			.select({
+				appointmentId: appointmentDocuments.appointmentId,
+				fileObjectId: appointmentDocuments.fileObjectId,
+				displayName: appointmentDocuments.displayName,
+			})
+			.from(appointmentDocuments)
+			.where(inArray(appointmentDocuments.appointmentId, appointmentIds))
+		for (const row of rows) {
+			const files = filesById.get(row.appointmentId) ?? []
+			files.push({
+				fileObjectId: row.fileObjectId,
+				displayName: row.displayName?.trim() || "Document",
+			})
+			filesById.set(row.appointmentId, files)
+		}
+		return filesById
+	}
+
+	private async reviewFilesById(reviewIds: string[]): Promise<Map<string, SecretaryRequestFile[]>> {
+		const filesById = new Map<string, SecretaryRequestFile[]>()
+		if (reviewIds.length === 0) return filesById
+		const rows = await this.database
+			.select({
+				reviewRequestId: documentReviewRequestFiles.reviewRequestId,
+				fileObjectId: documentReviewRequestFiles.fileObjectId,
+				displayName: documentReviewRequestFiles.displayName,
+			})
+			.from(documentReviewRequestFiles)
+			.where(inArray(documentReviewRequestFiles.reviewRequestId, reviewIds))
+		for (const row of rows) {
+			const files = filesById.get(row.reviewRequestId) ?? []
+			files.push({
+				fileObjectId: row.fileObjectId,
+				displayName: row.displayName?.trim() || "Document",
+			})
+			filesById.set(row.reviewRequestId, files)
+		}
+		return filesById
 	}
 
 	private async countAppointments(

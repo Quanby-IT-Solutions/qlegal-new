@@ -84,6 +84,7 @@ describe("SecretaryService", () => {
 				durationMinutes: 45,
 				sessionMode: "remote",
 				notarizationType: "jurat",
+				files: [],
 				createdAt: "2026-08-18T01:00:00.000Z",
 			},
 		])
@@ -206,6 +207,7 @@ function createQuery(
 			return query
 		},
 		innerJoin: () => query,
+		leftJoin: () => query,
 		where: () => query,
 		orderBy: () => query,
 		limit(value: number) {
