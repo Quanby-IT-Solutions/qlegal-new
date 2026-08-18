@@ -1,13 +1,14 @@
 import { PARAMTYPES_METADATA } from "@nestjs/common/constants"
+import { Test } from "@nestjs/testing"
+
 import {
 	appointments,
 	documentReviewRequests,
 	enbAccessRequests,
 	quicksignProjects,
 	registryActs,
-	secretaryEnpAssignments,
+	secretarySubOrgMemberships,
 } from "@repo/db/schema"
-import { Test } from "@nestjs/testing"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {},
@@ -28,7 +29,7 @@ describe("SecretaryService", () => {
 		expect(Reflect.getMetadata(PARAMTYPES_METADATA, SecretaryService) ?? []).toEqual([])
 	})
 
-	it("returns empty assigned ENPs and zero overview metrics when the secretary has no active assignments", async () => {
+	it("returns empty assigned ENPs and zero overview metrics when the secretary has no sub-org memberships", async () => {
 		const service = createService(createMemoryDb({ assignedEnps: [], appointments: [] }))
 
 		await expect(service.listAssignedEnps("sec-1")).resolves.toEqual([])
@@ -45,7 +46,21 @@ describe("SecretaryService", () => {
 		})
 	})
 
-	it("returns rows only for active assigned ENPs and hides inactive assignment rows", async () => {
+	it("lists every active ENP in the secretary's sub-org memberships", async () => {
+		const service = createService(createMemoryDb())
+
+		await expect(service.listAssignedEnps("sec-1")).resolves.toEqual([
+			{
+				id: "enp-1",
+				name: "ENP One",
+				email: "enp1@example.com",
+				assignmentId: "membership-1",
+				assignedAt: "2026-08-18T00:00:00.000Z",
+			},
+		])
+	})
+
+	it("lists secretary data for ENPs in the secretary's sub-org memberships", async () => {
 		const service = createService(createMemoryDb())
 
 		const appointments = await service.listAppointments("sec-1", { limit: 20, offset: 0 })
@@ -53,8 +68,8 @@ describe("SecretaryService", () => {
 		expect(appointments.items).toEqual([
 			{
 				id: "appt-visible",
-				enpUserId: "enp-active",
-				enpName: "Atty. Active",
+				enpUserId: "enp-1",
+				enpName: "ENP One",
 				clientUserId: "client-1",
 				title: "Visible appointment",
 				status: "confirmed",
@@ -68,18 +83,40 @@ describe("SecretaryService", () => {
 		expect(appointments.total).toBe(1)
 	})
 
-	it("returns empty data when an enpUserId filter is not assigned to the secretary", async () => {
+	it("filters requested ENP only after applying secretary sub-org scope", async () => {
+		const service = createService(createMemoryDb())
+
+		await expect(service.listAssignedEnps("sec-1", "enp-1")).resolves.toEqual([
+			{
+				id: "enp-1",
+				name: "ENP One",
+				email: "enp1@example.com",
+				assignmentId: "membership-1",
+				assignedAt: "2026-08-18T00:00:00.000Z",
+			},
+		])
+	})
+
+	it("returns an empty list when requested ENP is outside the secretary sub-org", async () => {
+		const service = createService(createMemoryDb())
+
+		await expect(service.listAssignedEnps("sec-1", "enp-outside-sub-org")).resolves.toEqual([])
+	})
+
+	it("returns empty data when an enpUserId filter is outside the secretary sub-org", async () => {
 		const service = createService(createMemoryDb())
 
 		await expect(
-			service.listAppointments("sec-1", { enpUserId: "enp-unassigned", limit: 20, offset: 0 })
+			service.listAppointments("sec-1", { enpUserId: "enp-outside-sub-org", limit: 20, offset: 0 })
 		).resolves.toEqual({
 			items: [],
 			total: 0,
 			limit: 20,
 			offset: 0,
 		})
-		await expect(service.getOverview("sec-1", { enpUserId: "enp-unassigned" })).resolves.toEqual({
+		await expect(
+			service.getOverview("sec-1", { enpUserId: "enp-outside-sub-org" })
+		).resolves.toEqual({
 			assignedEnps: [],
 			metrics: {
 				appointments: 0,
@@ -108,17 +145,18 @@ function createMemoryDb(
 	const fixture = {
 		assignedEnps: [
 			{
-				id: "enp-active",
-				name: "Atty. Active",
-				email: "active@example.com",
-				assignmentId: "assignment-active",
-				assignedAt: new Date("2026-08-17T00:00:00.000Z"),
+				id: "enp-1",
+				name: "ENP One",
+				email: "enp1@example.com",
+				subOrgId: "firm-sub-org-1",
+				membershipId: "membership-1",
+				membershipCreatedAt: new Date("2026-08-18T00:00:00.000Z"),
 			},
 		],
 		appointments: [
 			{
 				id: "appt-visible",
-				enpUserId: "enp-active",
+				enpUserId: "enp-1",
 				clientUserId: "client-1",
 				title: "Visible appointment",
 				status: "confirmed",
@@ -179,7 +217,13 @@ function rowsFor(
 	}
 ) {
 	const isCount = Boolean(selection && "total" in selection)
-	if (table === secretaryEnpAssignments) return fixture.assignedEnps
+	if (table === secretarySubOrgMemberships) {
+		return fixture.assignedEnps.map(({ membershipCreatedAt, membershipId, ...enp }) => ({
+			...enp,
+			assignmentId: membershipId,
+			assignedAt: membershipCreatedAt,
+		}))
+	}
 	if (table === appointments)
 		return isCount ? [{ total: fixture.appointments.length }] : fixture.appointments
 	if (
