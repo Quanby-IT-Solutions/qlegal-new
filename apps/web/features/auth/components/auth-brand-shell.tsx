@@ -4,6 +4,13 @@ import * as React from "react"
 import type { Route } from "next"
 import Image from "next/image"
 import Link from "next/link"
+import {
+	ArrowLeft01Icon,
+	Certificate01Icon,
+	Shield01Icon,
+	SmartPhone01Icon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion } from "motion/react"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
@@ -16,19 +23,22 @@ const NOTARIOPH_DARK = "/notarioph-logo.png?v=18"
 
 const BRAND_PILLARS = [
 	{
+		icon: SmartPhone01Icon,
 		label: "Digital",
 		title: "Modern notarization without boundaries.",
-		body: "NotarioPH transforms traditional notarization into a seamless digital experience—making it easy to send, review, and notarize documents online, anytime, anywhere.",
+		body: "NotarioPH transforms traditional notarization into a seamless digital experience — making it easy to send, review, pay and notarize documents online, anytime, anywhere in the Philippines.",
 	},
 	{
+		icon: Shield01Icon,
 		label: "Secure",
 		title: "Protection in every transaction.",
 		body: "Every document is handled with care and confidentiality through secure digital workflows, encrypted records, and legally compliant processes that protect each transaction from start to finish.",
 	},
 	{
+		icon: Certificate01Icon,
 		label: "Trusted",
 		title: "Built on legal integrity.",
-		body: "NotarioPH combines the authority of commissioned notaries with technology you can rely on—delivering notarizations that are valid, binding, and trusted.",
+		body: "NotarioPH combines the authority of commissioned Electronic Notaries Public with deliverable and reliable technology — delivering notarizations that are valid, binding, and trusted.",
 	},
 ] as const
 
@@ -60,6 +70,18 @@ const fadeRight = {
 const stagger = {
 	hidden: {},
 	visible: { transition: { staggerChildren: 0.06, delayChildren: 0.04 } },
+}
+
+function BackToHomeLink() {
+	return (
+		<Link
+			href={AUTH_HOME_HREF}
+			className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white sm:text-sm"
+		>
+			<HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5" strokeWidth={2} />
+			Back to NotarioPH
+		</Link>
+	)
 }
 
 function BrandBackdrop() {
@@ -105,6 +127,55 @@ function BrandBackdrop() {
 	)
 }
 
+function BrandPillars({ compact = false }: { compact?: boolean }) {
+	return (
+		<ul
+			className={cn(
+				compact
+					? "grid grid-cols-3 gap-2"
+					: "flex flex-col gap-3 [@media(max-height:700px)]:gap-2"
+			)}
+		>
+			{BRAND_PILLARS.map(pillar => (
+				<li
+					key={pillar.label}
+					className={cn(
+						"border-white/15 bg-white/[0.08] rounded-2xl border backdrop-blur-sm",
+						compact ? "px-2.5 py-3" : "p-4 [@media(max-height:700px)]:p-3"
+					)}
+				>
+					{compact ? (
+						<div className="flex flex-col items-start">
+							<div className="flex size-8 items-center justify-center rounded-lg bg-white/10 text-white">
+								<HugeiconsIcon icon={pillar.icon} className="size-4" strokeWidth={2} />
+							</div>
+							<p className="mt-2.5 text-[0.6rem] font-semibold tracking-[0.18em] text-white/85 uppercase">
+								{pillar.label}
+							</p>
+							<div className="mt-1.5 h-px w-6 bg-[#d71920]" aria-hidden />
+							<p className="mt-2 text-xs leading-snug font-semibold text-white">{pillar.title}</p>
+						</div>
+					) : (
+						<div className="flex items-start gap-3">
+							<div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white">
+								<HugeiconsIcon icon={pillar.icon} className="size-5" strokeWidth={2} />
+							</div>
+							<div className="min-w-0">
+								<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/85 uppercase">
+									{pillar.label}
+								</p>
+								<div className="mt-1.5 h-px w-7 bg-[#d71920]" aria-hidden />
+								<p className="mt-2 text-sm leading-snug font-semibold text-white">{pillar.title}</p>
+								<p className="mt-1.5 text-xs leading-relaxed text-white/70">{pillar.body}</p>
+							</div>
+						</div>
+					)}
+				</li>
+			))}
+		</ul>
+	)
+}
+
 function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 	const motionProps = reduceMotion
 		? { initial: false as const, animate: undefined }
@@ -134,22 +205,9 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 			<motion.div
 				variants={reduceMotion ? undefined : fadeRight}
-				className="mt-5 grid grid-cols-1 gap-4 border-t border-white/20 pt-5 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-white/20 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:pt-3 [@media(min-height:740px)]:mt-7 [@media(min-height:740px)]:pt-6"
+				className="mt-5 [@media(max-height:700px)]:mt-3 [@media(min-height:740px)]:mt-7"
 			>
-				{BRAND_PILLARS.map(pillar => (
-					<div key={pillar.label} className="sm:px-3 first:sm:pl-0 last:sm:pr-0">
-						<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/90 uppercase lg:text-xs">
-							{pillar.label}
-						</p>
-						<div className="mt-1.5 h-px w-8 bg-[#d71920]" aria-hidden />
-						<p className="mt-2 text-sm leading-snug font-semibold text-white lg:text-[0.95rem]">
-							{pillar.title}
-						</p>
-						<p className="mt-1.5 text-justify text-xs leading-relaxed text-white/70 lg:text-[0.8rem]">
-							{pillar.body}
-						</p>
-					</div>
-				))}
+				<BrandPillars />
 			</motion.div>
 		</motion.aside>
 	)
@@ -165,7 +223,8 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 		<div className="fixed inset-0 z-0 flex w-full flex-col overflow-hidden">
 			<BrandBackdrop />
 
-			<div className="absolute top-2.5 right-2.5 z-30 sm:top-4 sm:right-4">
+			<div className="absolute inset-x-2.5 top-2.5 z-30 flex items-center justify-between sm:inset-x-4 sm:top-4">
+				<BackToHomeLink />
 				<ThemeSwitcher className="border-white/15 bg-white/10 text-white shadow-lg backdrop-blur-md hover:bg-white/20 hover:text-white" />
 			</div>
 
@@ -173,15 +232,15 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 				<div
 					className={cn(
 						"mx-auto flex min-h-full w-full items-center justify-center",
-						"flex-col gap-4 px-4 py-4 pb-16",
-						"sm:gap-5 sm:px-6 sm:py-5 sm:pb-22",
-						"max-lg:max-w-lg max-lg:portrait:py-6 max-lg:portrait:pb-22",
+						"flex-col gap-4 px-4 pt-14 pb-10",
+						"sm:gap-5 sm:px-6 sm:pt-16 sm:pb-12",
+						"max-lg:max-w-lg max-lg:portrait:pt-16 max-lg:portrait:pb-14",
 						formWidth === "wide"
-							? "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(22rem,34rem)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:px-10 lg:pb-28"
-							: "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pb-28",
+							? "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(22rem,34rem)_minmax(0,1fr)] lg:items-center lg:gap-10 lg:px-10 lg:pt-16 lg:pb-16"
+							: "lg:grid lg:max-w-5xl lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-10 lg:pt-16 lg:pb-16",
 						"xl:gap-14",
-						"lg:landscape:gap-8 lg:landscape:py-4 lg:landscape:pb-24",
-						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:py-3 [@media(max-height:700px)]:pb-14"
+						"lg:landscape:gap-8 lg:landscape:py-12",
+						"[@media(max-height:700px)]:gap-3 [@media(max-height:700px)]:pt-12 [@media(max-height:700px)]:pb-8"
 					)}
 				>
 					<motion.div
@@ -238,39 +297,8 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 							</div>
 						</motion.div>
 
-						<div className="mt-4 hidden space-y-4 px-0.5 sm:block lg:hidden">
-							<div className="grid grid-cols-3 gap-0 divide-x divide-white/20 border-t border-white/20 pt-4">
-								{BRAND_PILLARS.map(pillar => (
-									<div key={pillar.label} className="px-2.5 first:pl-0 last:pr-0">
-										<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/90 uppercase">
-											{pillar.label}
-										</p>
-										<div className="mt-1.5 h-px w-7 bg-[#d71920]" aria-hidden />
-										<p className="mt-2 text-xs leading-snug font-semibold text-white">
-											{pillar.title}
-										</p>
-										<p className="mt-1 text-justify text-[0.7rem] leading-relaxed text-white/65">
-											{pillar.body}
-										</p>
-									</div>
-								))}
-							</div>
-							<div className="flex justify-end">
-								<Link
-									href={AUTH_HOME_HREF}
-									className="text-xs text-white/45 transition-colors hover:text-white/80"
-								>
-									&larr; Back to NotarioPH
-								</Link>
-							</div>
-						</div>
-						<div className="mt-4 flex justify-end px-0.5 sm:hidden">
-							<Link
-								href={AUTH_HOME_HREF}
-								className="text-xs text-white/45 transition-colors hover:text-white/80"
-							>
-								&larr; Back to NotarioPH
-							</Link>
+						<div className="mt-4 hidden px-0.5 sm:block lg:hidden">
+							<BrandPillars compact />
 						</div>
 					</motion.div>
 
@@ -278,15 +306,6 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 						<BrandAside reduceMotion={shouldReduceMotion} />
 					</div>
 				</div>
-			</div>
-
-			<div className="pointer-events-none absolute bottom-6 left-1/2 z-20 hidden -translate-x-1/2 sm:bottom-8 lg:block">
-				<Link
-					href={AUTH_HOME_HREF}
-					className="pointer-events-auto text-xs text-white/70 transition-colors hover:text-white"
-				>
-					&larr; Back to NotarioPH
-				</Link>
 			</div>
 		</div>
 	)
