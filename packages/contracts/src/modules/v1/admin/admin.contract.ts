@@ -6,7 +6,6 @@ import { SubOrgIdSchema, SubOrgSchema } from "../sub-orgs/sub-orgs.schema.js"
 import {
 	AdminApproveChatbotDocumentUploadSchema,
 	AdminApproveChatbotOcrUploadSchema,
-	AdminAssignableEnpSchema,
 	AdminAuditEventSchema,
 	AdminCancellationAnalyticsInputSchema,
 	AdminCancellationAnalyticsSchema,
@@ -68,8 +67,6 @@ import {
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
-	AdminSecretaryAssignmentInputSchema,
-	AdminSecretaryAssignmentSchema,
 	AdminSecretarySchema,
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
@@ -138,35 +135,6 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.input(AdminUserIdParamSchema)
-		.output(z.object({ ok: z.literal(true) })),
-
-	listSecretaryAssignableEnps: oc
-		.route({
-			method: "GET",
-			path: "/admin/secretaries/assignable-enps",
-			summary: "Deprecated: per-ENP secretary assignment is no longer supported",
-			tags: ["Admin"],
-		})
-		.output(z.array(AdminAssignableEnpSchema)),
-
-	assignSecretaryEnp: oc
-		.route({
-			method: "POST",
-			path: "/admin/secretaries/assign-enp",
-			summary: "Deprecated: per-ENP secretary assignment is no longer supported",
-			tags: ["Admin"],
-		})
-		.input(AdminSecretaryAssignmentInputSchema)
-		.output(AdminSecretaryAssignmentSchema),
-
-	unassignSecretaryEnp: oc
-		.route({
-			method: "POST",
-			path: "/admin/secretaries/unassign-enp",
-			summary: "Deprecated: per-ENP secretary assignment is no longer supported",
-			tags: ["Admin"],
-		})
-		.input(AdminSecretaryAssignmentInputSchema)
 		.output(z.object({ ok: z.literal(true) })),
 
 	listTickets: oc

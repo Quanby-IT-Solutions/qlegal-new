@@ -78,39 +78,6 @@ export class AdminController {
 	}
 
 	@Roles("super_admin")
-	@Implement(v1.admin.listSecretaryAssignableEnps)
-	async listSecretaryAssignableEnps() {
-		return implement(v1.admin.listSecretaryAssignableEnps).handler(async () => {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Per-ENP secretary assignment is deprecated; secretary scope is managed by sub-organization membership.",
-			})
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.assignSecretaryEnp)
-	async assignSecretaryEnp() {
-		return implement(v1.admin.assignSecretaryEnp).handler(async () => {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Per-ENP secretary assignment is deprecated; secretary scope is managed by sub-organization membership.",
-			})
-		})
-	}
-
-	@Roles("super_admin")
-	@Implement(v1.admin.unassignSecretaryEnp)
-	async unassignSecretaryEnp() {
-		return implement(v1.admin.unassignSecretaryEnp).handler(async () => {
-			throw new ORPCError("FORBIDDEN", {
-				message:
-					"Per-ENP secretary assignment is deprecated; secretary scope is managed by sub-organization membership.",
-			})
-		})
-	}
-
-	@Roles("super_admin")
 	@Implement(v1.admin.listTickets)
 	async listTickets() {
 		return implement(v1.admin.listTickets).handler(async ({ input }) => {

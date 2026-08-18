@@ -48,18 +48,4 @@ describe("AdminController tenant role contract", () => {
 		}
 	})
 
-	it("hard-deprecates per-ENP secretary assignment routes", () => {
-		for (const method of [
-			"listSecretaryAssignableEnps",
-			"assignSecretaryEnp",
-			"unassignSecretaryEnp",
-		]) {
-			expect(source).toMatch(
-				new RegExp(`@Roles\\("super_admin"\\)[\\s\\S]{0,220}async ${method}\\(`)
-			)
-		}
-		expect(source).toContain(
-			"Per-ENP secretary assignment is deprecated; secretary scope is managed by sub-organization membership."
-		)
-	})
 })
