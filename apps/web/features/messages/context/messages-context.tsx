@@ -237,14 +237,6 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 				try {
 					if (file) setIsUploadingAttachment(true)
 
-					if (text) {
-						await send.mutateAsync({
-							conversationId: selectedId,
-							content: text,
-							type: "text",
-						})
-					}
-
 					if (file) {
 						const uploaded = await uploadDmAttachmentFile({
 							file,
@@ -264,6 +256,14 @@ export function MessagesProvider({ children }: { children: React.ReactNode }) {
 							content: serializeSecretaryDocumentShare(shared),
 							type: "file",
 							fileUrl: dmFileUrlFromObjectId(shared.fileObjectId),
+						})
+					}
+
+					if (text) {
+						await send.mutateAsync({
+							conversationId: selectedId,
+							content: text,
+							type: "text",
 						})
 					}
 
