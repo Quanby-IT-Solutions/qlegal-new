@@ -18,7 +18,9 @@ export async function SecretaryForbidden() {
 						This console is only available to secretary accounts assigned by an administrator.
 					</p>
 				</div>
-				<Button render={<Link href={href} />}>Go to your dashboard</Button>
+				<Button nativeButton={false} render={<Link href={href} />}>
+					Go to your dashboard
+				</Button>
 			</div>
 		</div>
 	)

@@ -15,7 +15,7 @@ export function AdminForbidden() {
 						administrators only.
 					</p>
 					<div className="mt-6">
-						<Button variant="outline" render={<Link href="/dashboard" />}>
+						<Button variant="outline" nativeButton={false} render={<Link href="/dashboard" />}>
 							Return to Dashboard
 						</Button>
 					</div>

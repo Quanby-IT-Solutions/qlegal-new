@@ -135,7 +135,11 @@ export function AdminSecretaryAssignmentsContent({ secretaryId }: { secretaryId:
 	return (
 		<div className="space-y-6">
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<Button variant="outline" render={<Link href={"/admin/secretaries" as Route} />}>
+				<Button
+					variant="outline"
+					nativeButton={false}
+					render={<Link href={"/admin/secretaries" as Route} />}
+				>
 					<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
 					Back
 				</Button>

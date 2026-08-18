@@ -241,7 +241,12 @@ export function AdminSecretariesContent() {
 												<DropdownMenu>
 													<DropdownMenuTrigger
 														render={
-															<Button variant="ghost" size="icon" aria-label="Secretary actions" />
+															<Button
+																variant="ghost"
+																size="icon"
+																aria-label="Secretary actions"
+																nativeButton={false}
+															/>
 														}
 													>
 														<HugeiconsIcon
