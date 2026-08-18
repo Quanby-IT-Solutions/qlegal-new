@@ -349,6 +349,11 @@ export class FilesService {
 		return this.ensureClientPersonalSubOrgId(userId)
 	}
 
+	/** Personal workspace for KYC artifacts. Creates a client workspace when none exists yet. */
+	async ensureKycOwnerSubOrgId(userId: string): Promise<string> {
+		return this.resolveUploaderSubOrgId(userId)
+	}
+
 	private async ensureClientPersonalSubOrgId(clientUserId: string): Promise<string> {
 		const [client] = await db
 			.select({
@@ -808,6 +813,34 @@ export class FilesService {
 			file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "qs_signed",
+		})
+	}
+
+	async uploadKycImageBuffer(args: {
+		subOrgId: string
+		ownerUserId: string
+		buffer: Buffer
+		mime: string
+		originalName: string
+		purpose: "kyc_id" | "kyc_liveness"
+	}): Promise<{ fileObjectId: string }> {
+		const ext = args.originalName.includes(".")
+			? args.originalName.slice(args.originalName.lastIndexOf("."))
+			: ".jpg"
+		const tmpPath = join(os.tmpdir(), `kyc-${randomUUID()}${ext}`)
+		const file = {
+			path: tmpPath,
+			mimetype: args.mime,
+			size: args.buffer.length,
+			originalname: safeOriginalFileName(args.originalName),
+		} as Express.Multer.File
+		await writeFile(tmpPath, args.buffer)
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.ownerUserId,
+			file,
+			rawBucket: "qlegal-kyc",
+			rawPurpose: args.purpose,
 		})
 	}
 

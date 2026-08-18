@@ -86,6 +86,7 @@ import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
@@ -3862,6 +3863,7 @@ export class RegistryService {
 			)
 		}
 
+		await expireIdentityIfNeeded(clientUserId)
 		const [client] = await db
 			.select({
 				firstName: clientProfiles.firstName,
@@ -4592,6 +4594,7 @@ export class RegistryService {
 	}
 
 	private async assertRequesterIdentityForVirtualEnbAccess(requesterUserId: string): Promise<void> {
+		await expireIdentityIfNeeded(requesterUserId)
 		const [client] = await db
 			.select({ identityStatus: clientProfiles.identityStatus })
 			.from(clientProfiles)

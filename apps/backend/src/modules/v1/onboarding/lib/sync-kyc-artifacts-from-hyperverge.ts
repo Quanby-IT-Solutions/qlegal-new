@@ -1,0 +1,187 @@
+import { Logger } from "@nestjs/common"
+import { eq } from "drizzle-orm"
+
+import { hypervergeTransactions } from "@repo/db/schema"
+
+import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	buildOcrJsonFromLogs,
+	extractIdImagesFromLogs,
+	fetchImageBufferFromUrl,
+	type KycOcrJson,
+} from "@/services/hyperverge/hyperverge-kyc-artifacts"
+import {
+	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
+	sleepMs,
+} from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import { db } from "@/common/database/database.client"
+import type { FilesService } from "@/modules/v1/files/files.service"
+
+const log = new Logger("SyncKycArtifactsFromHyperverge")
+
+export type SyncKycArtifactsDeps = {
+	kycLogs: HypervergeKycLogsService
+	files: FilesService
+}
+
+export type SyncKycArtifactsResult = {
+	synced: boolean
+	frontFileId?: string
+	backFileId?: string
+}
+
+async function uploadIdSide(args: {
+	files: FilesService
+	subOrgId: string
+	userId: string
+	url: string
+	filename: string
+}): Promise<string> {
+	const fetched = await fetchImageBufferFromUrl(args.url)
+	const { fileObjectId } = await args.files.uploadKycImageBuffer({
+		subOrgId: args.subOrgId,
+		ownerUserId: args.userId,
+		buffer: fetched.buffer,
+		mime: fetched.mime,
+		originalName: `${args.filename}.${fetched.extension}`,
+		purpose: "kyc_id",
+	})
+	return fileObjectId
+}
+
+/**
+ * After successful onboarding KYC, fetch HyperVerge logs and persist ID images to S3
+ * plus structured OCR JSON on the transaction row.
+ */
+export async function syncKycArtifactsFromHyperverge(
+	deps: SyncKycArtifactsDeps,
+	args: {
+		txnId: string
+		userId: string
+		hvTransactionId: string
+	}
+): Promise<SyncKycArtifactsResult> {
+	const [txn] = await db
+		.select()
+		.from(hypervergeTransactions)
+		.where(eq(hypervergeTransactions.id, args.txnId))
+		.limit(1)
+
+	if (!txn) {
+		log.warn(`KYC_ARTIFACTS_TXN_NOT_FOUND txnId=${args.txnId}`)
+		return { synced: false }
+	}
+
+	if (txn.idImageFileId && txn.ocrJson) {
+		return {
+			synced: true,
+			frontFileId: txn.idImageFileId,
+			backFileId: txn.idImageBackFileId ?? undefined,
+		}
+	}
+
+	let subOrgId: string
+	try {
+		subOrgId = await deps.files.ensureKycOwnerSubOrgId(args.userId)
+	} catch (error) {
+		log.warn(
+			`KYC_ARTIFACTS_NO_SUB_ORG userId=${args.userId} txnId=${args.txnId}: ${error instanceof Error ? error.message : String(error)}`
+		)
+		return { synced: false }
+	}
+
+	let images: { front?: string; back?: string } = {}
+	let ocrJson: KycOcrJson | null = null
+	let logsReady = false
+
+	for (const [attempt, delay] of HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS.entries()) {
+		if (delay > 0) await sleepMs(delay)
+
+		try {
+			const logs = await deps.kycLogs.getKycLogs(args.hvTransactionId)
+			images = extractIdImagesFromLogs(logs)
+			ocrJson = buildOcrJsonFromLogs(logs, args.hvTransactionId)
+			if (ocrJson.modules.length > 0 || ocrJson.mergedFields || images.front) {
+				logsReady = true
+				if (attempt > 0) {
+					log.log(
+						`KYC_ARTIFACTS_LOGS_READY_AFTER_RETRY userId=${args.userId} transactionId=${args.hvTransactionId} attempt=${attempt + 1}`
+					)
+				}
+				break
+			}
+		} catch (error) {
+			log.warn(
+				`KYC_ARTIFACTS_LOGS_ATTEMPT_FAILED userId=${args.userId} transactionId=${args.hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+
+	if (!logsReady || !ocrJson) {
+		log.warn(
+			`KYC_ARTIFACTS_NO_LOGS userId=${args.userId} transactionId=${args.hvTransactionId}`
+		)
+		return { synced: false }
+	}
+
+	let frontFileId = txn.idImageFileId ?? undefined
+	let backFileId = txn.idImageBackFileId ?? undefined
+
+	if (!frontFileId && images.front) {
+		try {
+			frontFileId = await uploadIdSide({
+				files: deps.files,
+				subOrgId,
+				userId: args.userId,
+				url: images.front,
+				filename: "kyc-id-front",
+			})
+		} catch (error) {
+			log.warn(
+				`KYC_ARTIFACTS_FRONT_UPLOAD_FAILED userId=${args.userId} transactionId=${args.hvTransactionId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+
+	if (!backFileId && images.back) {
+		try {
+			backFileId = await uploadIdSide({
+				files: deps.files,
+				subOrgId,
+				userId: args.userId,
+				url: images.back,
+				filename: "kyc-id-back",
+			})
+		} catch (error) {
+			log.warn(
+				`KYC_ARTIFACTS_BACK_UPLOAD_FAILED userId=${args.userId} transactionId=${args.hvTransactionId}: ${error instanceof Error ? error.message : String(error)}`
+			)
+		}
+	}
+
+	const now = new Date()
+	const fullySynced = Boolean(frontFileId && ocrJson)
+
+	await db
+		.update(hypervergeTransactions)
+		.set({
+			...(frontFileId ? { idImageFileId: frontFileId } : {}),
+			...(backFileId ? { idImageBackFileId: backFileId } : {}),
+			ocrJson,
+			...(fullySynced ? { kycArtifactsSyncedAt: now } : {}),
+			updatedAt: now,
+		})
+		.where(eq(hypervergeTransactions.id, args.txnId))
+
+	if (fullySynced) {
+		log.log(
+			`KYC_ARTIFACTS_SYNCED userId=${args.userId} transactionId=${args.hvTransactionId} frontFileId=${frontFileId}${backFileId ? ` backFileId=${backFileId}` : ""}`
+		)
+	}
+
+	return {
+		synced: fullySynced,
+		frontFileId,
+		backFileId,
+	}
+}

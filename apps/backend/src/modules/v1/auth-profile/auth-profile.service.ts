@@ -33,11 +33,7 @@ import {
 	commissionWarningDismissKey,
 	deriveEnpCommissionValidation,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
-import {
-	expireClientIdentityIfNeeded,
-	expireEnpIdentityIfNeeded,
-	expireIdentityIfGovernmentIdExpired,
-} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
@@ -515,9 +511,8 @@ export class AuthProfileService {
 				.limit(1)
 		}
 
-		await expireIdentityIfGovernmentIdExpired(userId)
+		await expireIdentityIfNeeded(userId)
 		if (enpRow) {
-			await expireEnpIdentityIfNeeded(userId)
 			try {
 				await syncEnpScCommissionStatusIfStale(userId)
 			} catch {
@@ -526,7 +521,6 @@ export class AuthProfileService {
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
 		if (clientRow) {
-			await expireClientIdentityIfNeeded(userId)
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)

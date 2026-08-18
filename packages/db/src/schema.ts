@@ -627,6 +627,11 @@ export const hypervergeTransactions = createTable(
 		idImageFileId: t
 			.text("id_image_file_id")
 			.references(() => fileObjects.id, { onDelete: "set null" }),
+		idImageBackFileId: t
+			.text("id_image_back_file_id")
+			.references(() => fileObjects.id, { onDelete: "set null" }),
+		ocrJson: t.jsonb("ocr_json"),
+		kycArtifactsSyncedAt: t.timestamp("kyc_artifacts_synced_at"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 		deletedAt: t.timestamp("deleted_at"),
@@ -3641,6 +3646,10 @@ export const relations = defineRelations(
 			}),
 			idImageFile: r.one.fileObjects({
 				from: r.hypervergeTransactions.idImageFileId,
+				to: r.fileObjects.id,
+			}),
+			idImageBackFile: r.one.fileObjects({
+				from: r.hypervergeTransactions.idImageBackFileId,
 				to: r.fileObjects.id,
 			}),
 		},
