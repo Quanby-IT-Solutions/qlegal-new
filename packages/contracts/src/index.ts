@@ -119,8 +119,12 @@ export {
 	EDST_COUNT_MIN,
 	EDST_HEADER,
 	EDST_STAMP_TITLE,
+	adjustQuotedFeePhpForEdstCount,
 	edstInclusiveFeePhp,
 	normalizeEdstCount,
+	parseQuotedFeePhp,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
 } from "./modules/v1/appointments/edst.schema.js"
 export {
 	defaultSignerAppearance,

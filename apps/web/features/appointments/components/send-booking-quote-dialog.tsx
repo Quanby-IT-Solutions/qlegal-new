@@ -7,6 +7,11 @@ import { toast } from "sonner"
 
 import {
 	EDST_COUNT_DEFAULT,
+	adjustQuotedFeePhpForEdstCount,
+	edstInclusiveFeePhp,
+	parseQuotedFeePhp,
+	quotedFeePhpWithEdstFloor,
+	seedQuotedFeePhp,
 	type Appointment,
 	type AppointmentAttachment,
 	type AppointmentBookedDocumentType,
@@ -95,7 +100,9 @@ export function SendBookingQuoteDialog({
 				fileObjectId: att.fileObjectId,
 				label: att.documentName ?? att.fileObjectId.slice(0, 8),
 				notarizationType: defaultAct,
-				feePhp: defaultType ? String(defaultType.pricePhpSnapshot) : "",
+				feePhp: String(
+					seedQuotedFeePhp(defaultType?.pricePhpSnapshot ?? 0, EDST_COUNT_DEFAULT)
+				),
 				enpDocumentTypeId: defaultType?.id ?? "",
 				edstCount: EDST_COUNT_DEFAULT,
 			}))
@@ -114,9 +121,12 @@ export function SendBookingQuoteDialog({
 	function selectBookedType(fileObjectId: string, typeId: string) {
 		const match = bookedTypes?.find(t => t.id === typeId)
 		const line = lines.find(l => l.fileObjectId === fileObjectId)
+		const stampCount = line?.edstCount ?? EDST_COUNT_DEFAULT
 		patchLine(fileObjectId, {
 			enpDocumentTypeId: typeId,
-			feePhp: match ? String(match.pricePhpSnapshot) : (line?.feePhp ?? ""),
+			feePhp: match
+				? String(seedQuotedFeePhp(match.pricePhpSnapshot, stampCount))
+				: (line?.feePhp ?? ""),
 		})
 	}
 
@@ -149,8 +159,8 @@ export function SendBookingQuoteDialog({
 
 		const lineItems = []
 		for (const line of lines) {
-			const feePhp = Number.parseInt(line.feePhp, 10)
-			if (!Number.isFinite(feePhp) || feePhp <= 0) {
+			const feePhp = quotedFeePhpWithEdstFloor(parseQuotedFeePhp(line.feePhp), line.edstCount)
+			if (feePhp <= 0) {
 				toast.error(`Enter a valid PHP fee for ${line.label}`)
 				return
 			}
@@ -285,13 +295,18 @@ export function SendBookingQuoteDialog({
 													<Label className="text-xs">Fee (PHP)</Label>
 													<Input
 														type="number"
-														min={1}
+														min={Math.max(1, edstInclusiveFeePhp(line.edstCount))}
 														step={1}
 														inputMode="numeric"
 														placeholder="e.g. 1500"
 														value={line.feePhp}
 														onChange={e => patchLine(line.fileObjectId, { feePhp: e.target.value })}
 													/>
+													<p className="text-muted-foreground text-xs">
+														{edstInclusiveFeePhp(line.edstCount) > 0
+															? `Includes ${formatPhpLabel(edstInclusiveFeePhp(line.edstCount))} DST. You can enter a higher notarial fee.`
+															: "Set the notarial fee for this document."}
+													</p>
 												</div>
 											</div>
 											{(bookedTypes?.length ?? 0) > 0 && (
@@ -322,7 +337,18 @@ export function SendBookingQuoteDialog({
 												editable
 												count={line.edstCount}
 												documentType={selectedBookedType?.name ?? line.label}
-												onCountChange={edstCount => patchLine(line.fileObjectId, { edstCount })}
+												onCountChange={edstCount =>
+													patchLine(line.fileObjectId, {
+														edstCount,
+														feePhp: String(
+															adjustQuotedFeePhpForEdstCount(
+																parseQuotedFeePhp(line.feePhp),
+																line.edstCount,
+																edstCount
+															)
+														),
+													})
+												}
 											/>
 										</div>
 									)

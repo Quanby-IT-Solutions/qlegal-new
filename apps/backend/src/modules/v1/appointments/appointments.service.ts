@@ -23,6 +23,7 @@ import {
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
 	normalizeEdstCount,
+	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
@@ -2720,7 +2721,7 @@ export class AppointmentsService {
 				.update(appointmentDocuments)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: Math.floor(item.feePhp),
+					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					edstCount: normalizeEdstCount(item.edstCount),
 				})

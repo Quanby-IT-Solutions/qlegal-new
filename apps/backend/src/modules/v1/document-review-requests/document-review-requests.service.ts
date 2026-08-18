@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
 	normalizeEdstCount,
+	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
@@ -479,7 +480,7 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewRequestFiles)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: Math.floor(item.feePhp),
+					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
 					enpDocumentTypeId: enpDocTypeId ?? null,
 					edstCount: normalizeEdstCount(item.edstCount),
 				})
