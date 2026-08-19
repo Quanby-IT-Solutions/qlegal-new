@@ -4,6 +4,7 @@ import { type AuthSession } from "@repo/auth"
 
 import { hasLikelyAuthSessionCookie } from "@/core/lib/auth-session-cookie"
 import { getCookieHeader } from "@/core/lib/cookie-utils"
+import { expireStaleAuthCookiesServer } from "@/core/lib/expire-stale-auth-cookies-server"
 import { getServerAuthUrl } from "@/core/lib/server-utils"
 import {
 	classifySessionHttpResponse,
@@ -70,7 +71,13 @@ export const getSession = cache(async (): Promise<AuthSession | null> => {
 		return null
 	}
 	const outcome = await fetchSessionOutcome(cookieHeader)
-	return outcome.kind === "authenticated" ? outcome.session : null
+	if (outcome.kind === "authenticated") {
+		return outcome.session
+	}
+	if (outcome.kind === "unauthenticated") {
+		await expireStaleAuthCookiesServer()
+	}
+	return null
 })
 
 /**
@@ -90,5 +97,11 @@ export const resolveProtectedSession = cache(async (): Promise<ProtectedSessionR
 	if (outcome.kind === "unreachable") {
 		return { kind: "recoverable" }
 	}
+
+	// Session is definitively invalid but the browser still sent auth cookies
+	// (e.g. stale parent-domain HttpOnly cookies from a previous BETTER_AUTH_COOKIE_DOMAIN).
+	// Expire them server-side so the browser drops them and the redirect loop breaks.
+	await expireStaleAuthCookiesServer()
+
 	return { kind: "unauthenticated" }
 })
