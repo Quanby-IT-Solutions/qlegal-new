@@ -22,17 +22,6 @@ function plotLinkHasSessionToken(url: URL): boolean {
 
 const PLOT_LINK_MAX_ATTEMPTS = 3
 
-/**
- * After a fresh ENP token mint (especially doc 2+), DocOnChain often returns a URL-valid
- * API workspace link whose SPA still boots with Digital Certificate NONE and SAVE/SIGN NOW
- * disabled. Waiting briefly then reminting yields a navigable link against a ready session.
- */
-export const PLOT_LINK_SESSION_WARM_MS = 1000
-
-function sleepMs(ms: number): Promise<void> {
-	return new Promise(resolve => setTimeout(resolve, ms))
-}
-
 export const DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR =
 	"DocOnChain plot link is missing API workspace parameters (user_type=ENTERPRISE_API, rm=true). Recreate the signing project."
 
@@ -113,8 +102,9 @@ export function rawDoconchainPlotLinkIndicatesNonApiProject(rawLink: string): bo
 
 /**
  * Whether a persisted DocOnChain project must be recreated before plotting.
- * `is_api_integration=true` alone is not enough — doc 2+ often still mints signer UI URLs
- * (`signer_role=Signer` without `user_type` / `rm=true`, or wrong `email=`).
+ * Only the API-integration flag is checked here — do not mint a throwaway plot
+ * link (one-time token / extra DC login → SESSION ENDED in the browser).
+ * Signer-UI URLs are still caught when the real plot link is minted.
  */
 export async function doconchainProjectPlotLinkNeedsRecreate(
 	dc: DoconchainAdapterService,
@@ -131,18 +121,7 @@ export async function doconchainProjectPlotLinkNeedsRecreate(
 	if (token.startsWith("mock_dc_token_")) return false
 
 	const apiIntegrated = await dc.readProjectApiIntegrationFlag({ token, projectUuid })
-	if (apiIntegrated === false) return true
-
-	try {
-		const raw = await dc.getEditDraftProjectLink({ token, projectUuid })
-		if (rawDoconchainPlotLinkIndicatesNonApiProject(raw)) return true
-		if (isDoconchainShortPlotLink(raw)) return false
-
-		const normalized = normalizeDoconchainPlotLink(raw)
-		return !isDoconchainPlotWorkspaceUrlReady(normalized, enpEmail)
-	} catch {
-		return true
-	}
+	return apiIntegrated === false
 }
 
 export const DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR =
@@ -188,6 +167,8 @@ export function finalizeDoconchainPlotLinkForClient(
 
 /** Plot links must open the API-integrated signer workspace (`token` + `api=true`), not the raw enterprise editor. */
 export function assertDoconchainEditDraftPlotLink(link: string, projectOwnerEmail: string): void {
+	if (isDoconchainShortPlotLink(link)) return
+
 	const url = new URL(link)
 	const owner = projectOwnerEmail.trim().toLowerCase()
 	const hasSessionToken = plotLinkHasSessionToken(url)
@@ -257,9 +238,7 @@ export async function generateDoconchainPlotLink(
 			projectUuid: args.projectUuid,
 		})
 		if (isDoconchainShortPlotLink(raw)) {
-			const shortLink = raw.trim()
-			assertDoconchainEditDraftPlotLink(shortLink, ownerEmail)
-			return shortLink
+			return raw.trim()
 		}
 		if (rawDoconchainPlotLinkIndicatesNonApiProject(raw)) {
 			throw new Error(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
@@ -270,14 +249,12 @@ export async function generateDoconchainPlotLink(
 	}
 
 	let lastError: unknown
-	let readyLink: string | undefined
 	for (let attempt = 0; attempt < PLOT_LINK_MAX_ATTEMPTS; attempt++) {
 		const refreshToken = attempt > 0
 		try {
 			const link = await mintPlotLink(refreshToken)
 			if (isDoconchainPlotWorkspaceUrlReady(link, ownerEmail)) {
-				readyLink = finalizeDoconchainPlotLinkForClient(link, ownerEmail)
-				break
+				return finalizeDoconchainPlotLinkForClient(link, ownerEmail)
 			}
 			if (attempt < PLOT_LINK_MAX_ATTEMPTS - 1) {
 				dc.clearTokenCacheForEmail(ownerEmail)
@@ -294,21 +271,7 @@ export async function generateDoconchainPlotLink(
 		}
 	}
 
-	if (!readyLink) {
-		throw lastError instanceof Error ? lastError : new Error(String(lastError))
-	}
-
-	// First mint warms the ENP session; remint after settle so the opened tab is not half-ready.
-	await sleepMs(PLOT_LINK_SESSION_WARM_MS)
-	try {
-		const warmed = await mintPlotLink(true)
-		if (isDoconchainPlotWorkspaceUrlReady(warmed, ownerEmail)) {
-			return finalizeDoconchainPlotLinkForClient(warmed, ownerEmail)
-		}
-	} catch {
-		// Prefer the first ready link over failing the plot open.
-	}
-	return readyLink
+	throw lastError instanceof Error ? lastError : new Error(String(lastError))
 }
 
 /**
@@ -359,7 +322,6 @@ export async function mintPresignedDoconchainAccessLink(
 						projectUuid: args.projectUuid,
 					})
 					if (isDoconchainShortPlotLink(raw)) {
-						assertDoconchainEditDraftPlotLink(raw.trim(), ownerEmail)
 						return raw.trim()
 					}
 					return finalizeDoconchainPlotLinkForClient(raw, ownerEmail)
@@ -390,7 +352,6 @@ export async function mintPresignedDoconchainAccessLink(
 				projectUuid: args.projectUuid,
 			})
 			if (isDoconchainShortPlotLink(raw)) {
-				assertDoconchainEditDraftPlotLink(raw.trim(), ownerEmail)
 				return raw.trim()
 			}
 			return finalizeDoconchainPlotLinkForClient(raw, ownerEmail)

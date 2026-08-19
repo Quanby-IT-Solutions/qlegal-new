@@ -28,6 +28,7 @@ import {
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
+	notarialBookFeePhp,
 	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
@@ -246,14 +247,15 @@ function positiveFeePhp(value: number | null | undefined): number | null {
 
 function resolveRegistryFeePhp(args: {
 	appointmentDocumentFeePhp?: number | null
+	appointmentDocumentEdstCount?: number | null
 	projectDescription?: string | null
 	defaultFeePhp: number
 }): number {
-	return (
+	const base =
 		positiveFeePhp(args.appointmentDocumentFeePhp) ??
 		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
 		args.defaultFeePhp
-	)
+	return notarialBookFeePhp(base, args.appointmentDocumentEdstCount ?? 0)
 }
 
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
@@ -1116,6 +1118,7 @@ export class RegistryService {
 				)
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
+					appointmentDocumentEdstCount: link.edstCount,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -3006,7 +3009,10 @@ export class RegistryService {
 		let reservedFeePhp: number | null = null
 		if (appointmentId) {
 			const [docLink] = await db
-				.select({ feePhp: appointmentDocuments.feePhp })
+				.select({
+					feePhp: appointmentDocuments.feePhp,
+					edstCount: appointmentDocuments.edstCount,
+				})
 				.from(appointmentDocuments)
 				.where(
 					and(
@@ -3015,7 +3021,9 @@ export class RegistryService {
 					)
 				)
 				.limit(1)
-			reservedFeePhp = positiveFeePhp(docLink?.feePhp)
+			if (positiveFeePhp(docLink?.feePhp) !== null && docLink?.feePhp != null) {
+				reservedFeePhp = notarialBookFeePhp(docLink.feePhp, docLink.edstCount ?? 0)
+			}
 		}
 
 		const [row] = await db
@@ -3347,7 +3355,7 @@ export class RegistryService {
 		return removed
 	}
 
-	/** Repair acts that stored fee as null/0 (UI showed ₱0). */
+	/** Repair acts that stored fee as null/0, or omitted attached eDST. */
 	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
 		const [enpProf] = await db
 			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
@@ -3365,14 +3373,17 @@ export class RegistryService {
 
 		let updated = 0
 		for (const row of rows) {
-			if (positiveFeePhp(row.feePhp) !== null) continue
 			if (isUnresolvedDoconchainStampAct(row)) continue
 
 			let appointmentFee: number | null = null
+			let appointmentEdstCount = 0
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
-					.select({ feePhp: appointmentDocuments.feePhp })
+					.select({
+						feePhp: appointmentDocuments.feePhp,
+						edstCount: appointmentDocuments.edstCount,
+					})
 					.from(appointmentDocuments)
 					.where(
 						and(
@@ -3382,13 +3393,19 @@ export class RegistryService {
 					)
 					.limit(1)
 				appointmentFee = positiveFeePhp(docLink?.feePhp)
+				appointmentEdstCount = docLink?.edstCount ?? 0
 			}
+
+			if (positiveFeePhp(row.feePhp) !== null && appointmentEdstCount <= 0) continue
 
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
+				appointmentDocumentEdstCount: appointmentEdstCount,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})
+			if (feePhp === row.feePhp) continue
+
 			await db
 				.update(registryActs)
 				.set({ feePhp, updatedAt: new Date() })

@@ -57,7 +57,7 @@ export function AuthSignInCard({
 			type="button"
 			variant="outline"
 			data-testid="continue-with-google"
-			className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#3d2f55] dark:text-white dark:hover:bg-[#463560]"
+			className="border-border/80 bg-background hover:bg-muted/60 h-10 w-full gap-2.5 text-sm font-medium shadow-sm dark:border-white/12 dark:bg-[#0a1a3d] dark:text-white dark:hover:bg-[#12244f]"
 			disabled={isPending}
 			onClick={handleGoogleButtonClick}
 		>
@@ -141,7 +141,7 @@ export function AuthSignInCard({
 						<button
 							type="button"
 							onClick={() => onSwitchMode("login")}
-							className="text-primary font-medium hover:underline dark:text-violet-200 dark:hover:text-white"
+							className="text-primary font-medium hover:underline dark:text-[#5b8dff] dark:hover:text-white"
 							data-testid="switch-to-sign-in"
 						>
 							Sign in
@@ -153,7 +153,7 @@ export function AuthSignInCard({
 						<button
 							type="button"
 							onClick={() => onSwitchMode("register")}
-							className="text-primary font-medium hover:underline dark:text-violet-200 dark:hover:text-white"
+							className="text-primary font-medium hover:underline dark:text-[#5b8dff] dark:hover:text-white"
 							data-testid="switch-to-sign-up"
 						>
 							Sign up

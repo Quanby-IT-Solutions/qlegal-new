@@ -44,7 +44,7 @@ vi.mock("@/features/auth/api/session.hooks", () => ({
 }))
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
-	useAuthProfileMeQuery: (initialProfile?: UserProfile | null) => ({
+	useSessionBootstrapQuery: (initialProfile?: UserProfile | null) => ({
 		data: initialProfile,
 	}),
 }))

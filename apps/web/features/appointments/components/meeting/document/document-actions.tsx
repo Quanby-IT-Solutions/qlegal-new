@@ -132,15 +132,25 @@ export const DocumentActions = React.memo(function DocumentActions({
 
 	const rosterSigners = React.useMemo(() => {
 		const rows = signersResult?.signers ?? []
-		if (!isLocallySigned(documentId) || !currentUserId) return rows
+		if (signersResult?.doconchainDeclined || !isLocallySigned(documentId) || !currentUserId) {
+			return rows
+		}
 		return rows.map(s => (s.userId === currentUserId ? { ...s, status: "signed" as const } : s))
-	}, [currentUserId, documentId, isLocallySigned, signersResult?.signers])
+	}, [
+		currentUserId,
+		documentId,
+		isLocallySigned,
+		signersResult?.doconchainDeclined,
+		signersResult?.signers,
+	])
+	const declined = signersResult?.doconchainDeclined === true
 	const allRosterSigned =
 		rosterSigners.length > 0 && rosterSigners.every(s => s.status === "signed")
 	const allSignersDone =
-		signingComplete ||
-		(signersResult?.completed ?? false) ||
-		(presignedEnpDoconchain && allRosterSigned)
+		!declined &&
+		(signingComplete ||
+			(signersResult?.completed ?? false) ||
+			(presignedEnpDoconchain && allRosterSigned))
 	const plotCompleted = Boolean(signersResult?.plotCompletedAt)
 
 	const currentUserIndex = React.useMemo(() => {
@@ -151,11 +161,12 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const isCurrentUserSigner = currentUserIndex >= 0
 
 	const currentUserSigned = React.useMemo(() => {
+		if (declined) return false
 		if (isLocallySigned(documentId)) return true
 		if (!currentUserId) return false
 		const row = rosterSigners.find(s => s.userId === currentUserId)
 		return row?.status === "signed"
-	}, [currentUserId, documentId, isLocallySigned, rosterSigners])
+	}, [currentUserId, declined, documentId, isLocallySigned, rosterSigners])
 
 	const internalPreviousSignersHaveSigned = React.useMemo(() => {
 		if (currentUserIndex <= 0) return true
@@ -175,14 +186,16 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const userNotInSignerList = Boolean(currentUserId) && !isCurrentUserSigner
 	const hasNoSignersSelected = signerUserIds.length === 0
 
-	const showSignDocument = presignedEnpDoconchain
-		? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
-		: !isPreSigned &&
-			hasDoconchainProject &&
-			signerUserIds.length > 0 &&
-			plotCompleted &&
-			isUsersTurnToSign &&
-			!allSignersDone
+	const showSignDocument =
+		!declined &&
+		(presignedEnpDoconchain
+			? isEnp && hasDoconchainProject && plotCompleted && isUsersTurnToSign && !allSignersDone
+			: !isPreSigned &&
+				hasDoconchainProject &&
+				signerUserIds.length > 0 &&
+				plotCompleted &&
+				isUsersTurnToSign &&
+				!allSignersDone)
 
 	const showPlotFields =
 		isEnp &&
@@ -230,6 +243,9 @@ export const DocumentActions = React.memo(function DocumentActions({
 	const plotLoading = isPlottingThisDocument
 
 	const statusMessage = React.useMemo(() => {
+		if (declined) {
+			return "A recipient declined this document in DocOnChain. It is not signed. Recreate the signing project to continue."
+		}
 		if (allSignersDone || signersStatusLoading) return null
 		if (presignedEnpDoconchain && !isEnp && !allSignersDone) {
 			if (!plotCompleted) {
@@ -271,6 +287,7 @@ export const DocumentActions = React.memo(function DocumentActions({
 		allRosterSigned,
 		currentUserIndex,
 		currentUserSigned,
+		declined,
 		hasDoconchainProject,
 		hasNoSignersSelected,
 		internalPreviousSignersHaveSigned,
@@ -285,10 +302,11 @@ export const DocumentActions = React.memo(function DocumentActions({
 	])
 
 	const statusTone = React.useMemo(() => {
+		if (declined) return "text-destructive"
 		if (isUsersTurnToSign) return "text-blue-600 dark:text-blue-500"
 		if (currentUserSigned) return "text-green-600 dark:text-green-500"
 		return "text-amber-600 dark:text-amber-500"
-	}, [currentUserSigned, isUsersTurnToSign])
+	}, [currentUserSigned, declined, isUsersTurnToSign])
 
 	if (isPreSigned && !presignedEnpDoconchain) {
 		return null

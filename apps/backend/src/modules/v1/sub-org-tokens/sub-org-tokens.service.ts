@@ -7,9 +7,6 @@ import type {
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
-	MeetingPaymentBrands,
-	PaySubOrgTokenAllocationResult,
-	SubOrgTokenAllocationPayStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
@@ -20,6 +17,7 @@ import {
 	enpProfiles,
 	enpTokenGrantRequests,
 	paymentIntents,
+	platformTokenLedger,
 	subOrgs,
 	subOrgTokenAllocationRequests,
 	subOrgTokenLedger,
@@ -29,29 +27,15 @@ import {
 } from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import {
-	isTlpeBrandUnavailableOnTestApi,
-	tlpeBrandUnavailableMessage,
-} from "@/services/tlpe/tlpe-brand-availability"
-import { tlpeSubOrgTokenAllocationCallbackUrl } from "@/services/tlpe/tlpe-callback-url"
-import { trySyncPaymentIntentFromTlpe } from "@/services/tlpe/tlpe-intent-sync"
-import { resolveTlpePaymentOption } from "@/services/tlpe/tlpe-options"
-import {
-	extractTlpeTransactionIdFromCheckoutUrl,
-	resolveTlpeCheckoutExternalId,
-} from "@/services/tlpe/tlpe-sync-transaction-ids"
-import { tlpeConfigured } from "@/services/tlpe/tlpe.client"
-import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
-import { buildPaymentCaptureUpdate } from "@/modules/v1/payments/lib/payment-settlement"
-import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 import { TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 
 import { EventsService } from "../events/events.service"
+import { atomicDebitPlatformTokenWallet } from "../warehouse-tokens/lib/token-supply-wallets"
 import { shouldCreditSubOrgTokenAllocation } from "./lib/allocation-credit"
 import { isFirmEnpManagedBySubOrgAdmin } from "./lib/firm-enp-token-scope"
 import {
@@ -139,7 +123,6 @@ export class SubOrgTokensService {
 	private readonly log = new Logger(SubOrgTokensService.name)
 
 	constructor(
-		private readonly tlpe: TlpeService,
 		private readonly events: EventsService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
@@ -197,40 +180,73 @@ export class SubOrgTokensService {
 		}
 	}
 
-	async quoteAllocation(
-		input: { requestId: string; amountPhp: number },
+	async approveAllocation(
+		input: { requestId: string },
 		actorUserId: string
 	): Promise<SubOrgTokenAllocationRequest> {
-		const amountPhp = Math.floor(input.amountPhp)
-		if (amountPhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", { message: "Quoted amount must be a positive PHP amount" })
-		}
 		const now = new Date()
-		const [updated] = await db
-			.update(subOrgTokenAllocationRequests)
-			.set({
-				quotedAmountPhp: amountPhp,
-				quotedByUserId: actorUserId,
-				quotedAt: now,
-				status: "quoted",
-				updatedAt: now,
-			})
-			.where(
-				and(
-					eq(subOrgTokenAllocationRequests.id, input.requestId),
-					eq(subOrgTokenAllocationRequests.status, "pending")
+		const result = await db.transaction(async tx => {
+			const [updated] = await tx
+				.update(subOrgTokenAllocationRequests)
+				.set({
+					quotedByUserId: actorUserId,
+					quotedAt: now,
+					status: "approved",
+					updatedAt: now,
+				})
+				.where(
+					and(
+						eq(subOrgTokenAllocationRequests.id, input.requestId),
+						eq(subOrgTokenAllocationRequests.status, "pending")
+					)
 				)
-			)
-			.returning()
-		if (!updated) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Only a pending request can be quoted",
+				.returning()
+			if (!updated) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Only a pending request can be approved",
+				})
+			}
+			const tokensToCredit = updated.requestedTokens
+			const platform = await atomicDebitPlatformTokenWallet(tx, {
+				tokens: tokensToCredit,
+				now,
 			})
-		}
-		const shaped = await this.loadAllocation(updated.id)
-		void this.sendQuoteEmail(shaped).catch(err => {
+			if (!platform) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this request. Request more tokens from the warehouse first.",
+				})
+			}
+			const credited = await atomicCreditSubOrgTokenWallet(tx, {
+				subOrgId: updated.subOrgId,
+				tokens: tokensToCredit,
+				now,
+			})
+			await tx.insert(subOrgTokenLedger).values({
+				subOrgId: updated.subOrgId,
+				amountTokens: tokensToCredit,
+				balanceAfterTokens: credited.availableTokens,
+				entryType: "allocation_purchase",
+				allocationRequestId: updated.id,
+				actorUserId,
+				metadata: { tokensToCredit, source: "warehouse_grant" },
+				createdAt: now,
+			})
+			await tx.insert(platformTokenLedger).values({
+				amountTokens: -tokensToCredit,
+				balanceAfterTokens: platform.availableTokens,
+				entryType: "sub_org_allocation",
+				allocationRequestId: updated.id,
+				actorUserId,
+				metadata: { subOrgId: updated.subOrgId, tokensToCredit },
+				createdAt: now,
+			})
+			return updated
+		})
+		const shaped = await this.loadAllocation(result.id)
+		void this.sendApprovedEmail(shaped).catch(err => {
 			this.log.warn(
-				`Failed to email allocation quote ${updated.id}: ${err instanceof Error ? err.message : String(err)}`
+				`Failed to email allocation approval ${result.id}: ${err instanceof Error ? err.message : String(err)}`
 			)
 		})
 		return shaped
@@ -251,13 +267,13 @@ export class SubOrgTokensService {
 			.where(
 				and(
 					eq(subOrgTokenAllocationRequests.id, input.requestId),
-					inArray(subOrgTokenAllocationRequests.status, ["pending", "quoted"])
+					inArray(subOrgTokenAllocationRequests.status, ["pending"])
 				)
 			)
 			.returning()
 		if (!updated) {
 			throw new ORPCError("BAD_REQUEST", {
-				message: "Only a pending or quoted request can be rejected",
+				message: "Only a pending request can be rejected",
 			})
 		}
 		return this.loadAllocation(updated.id)
@@ -284,7 +300,7 @@ export class SubOrgTokensService {
 			.where(
 				and(
 					eq(subOrgTokenAllocationRequests.subOrgId, subOrgId),
-					inArray(subOrgTokenAllocationRequests.status, ["pending", "quoted"])
+					eq(subOrgTokenAllocationRequests.status, "pending")
 				)
 			)
 			.orderBy(desc(subOrgTokenAllocationRequests.createdAt))
@@ -351,216 +367,10 @@ export class SubOrgTokensService {
 			if (msg.includes("sub_org_token_allocation_requests_open_uidx") || msg.includes("unique")) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"You already have an open token request. Wait for it to be quoted, paid, or rejected.",
+						"You already have an open token request. Wait for it to be approved or rejected.",
 				})
 			}
 			throw e
-		}
-	}
-
-	async listPaymentBrands(ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
-		this.requireTenantSubOrgId(ctx)
-		if (!tlpeConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-		try {
-			return await this.tlpe.listPaymentBrands()
-		} catch (e) {
-			const message = e instanceof Error ? e.message : "Could not load TLPE payment brands"
-			throw new ORPCError("BAD_GATEWAY", { message })
-		}
-	}
-
-	async payAllocation(
-		ctx: QlegalSessionContext | null,
-		input: { requestId: string; paymentOptionCode?: string }
-	): Promise<PaySubOrgTokenAllocationResult> {
-		const userId = this.requireUser(ctx)
-		const subOrgId = this.requireTenantSubOrgId(ctx)
-		const [request] = await db
-			.select()
-			.from(subOrgTokenAllocationRequests)
-			.where(eq(subOrgTokenAllocationRequests.id, input.requestId))
-			.limit(1)
-		if (!request || request.subOrgId !== subOrgId) {
-			throw new ORPCError("NOT_FOUND", { message: "Allocation request not found" })
-		}
-		if (request.status !== "quoted" || !request.quotedAmountPhp || request.quotedAmountPhp <= 0) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "This request does not have a price to pay yet",
-			})
-		}
-
-		if (!tlpeConfigured()) {
-			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "AltPayNet TLPE is not configured on this server",
-			})
-		}
-
-		const explicitPreference = input.paymentOptionCode?.trim() || undefined
-		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: tlpeBrandUnavailableMessage(explicitPreference),
-			})
-		}
-		const tlpeResolvedOption = explicitPreference
-			? await resolveTlpePaymentOption(explicitPreference)
-			: await resolveTlpePaymentOption()
-		if (explicitPreference && !tlpeResolvedOption) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
-			})
-		}
-
-		const now = new Date()
-		await db
-			.update(paymentIntents)
-			.set({ status: "cancelled", updatedAt: now })
-			.where(
-				and(
-					eq(paymentIntents.userId, userId),
-					eq(paymentIntents.purpose, "sub_org_token_allocation"),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-
-		const [payer] = await db
-			.select({ email: users.email, name: users.name })
-			.from(users)
-			.where(eq(users.id, userId))
-			.limit(1)
-
-		const amountPhp = request.quotedAmountPhp
-		const tokensToCredit = request.requestedTokens
-		const [intent] = await db
-			.insert(paymentIntents)
-			.values({
-				userId,
-				amount: amountPhp,
-				currency: "PHP",
-				status: "pending",
-				description: `Sub-org token allocation · ${tokensToCredit} tokens`,
-				purpose: "sub_org_token_allocation",
-				provider: "tlpe",
-				createdAt: now,
-				updatedAt: now,
-			})
-			.returning()
-		if (!intent) {
-			throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create payment intent" })
-		}
-
-		await db
-			.update(subOrgTokenAllocationRequests)
-			.set({ paymentIntentId: intent.id, updatedAt: now })
-			.where(eq(subOrgTokenAllocationRequests.id, request.id))
-
-		try {
-			const tlpeResult = await this.tlpe.createEasyPaymentLink({
-				amountPhp,
-				transactionId: intent.id,
-				description: `QLegal sub-org tokens · ${tokensToCredit}`,
-				callbackUrl: tlpeSubOrgTokenAllocationCallbackUrl(intent.id),
-				customer: {
-					email: payer?.email,
-					name: payer?.name,
-				},
-				paymentOptionCode: tlpeResolvedOption?.value ?? explicitPreference,
-			})
-			const tlpeGatewayId =
-				tlpeResult.tlpeTransactionId ?? extractTlpeTransactionIdFromCheckoutUrl(tlpeResult.link)
-			const tlpeExternalId = resolveTlpeCheckoutExternalId(tlpeGatewayId, intent.id)
-			const [updated] = await db
-				.update(paymentIntents)
-				.set({
-					...(tlpeExternalId ? { externalId: tlpeExternalId } : {}),
-					status: "processing",
-					metadata: {
-						tokensToCredit,
-						allocationRequestId: request.id,
-						subOrgId,
-						checkoutUrl: tlpeResult.link,
-						merchantReferenceId: intent.id,
-						...(tlpeGatewayId ? { tlpeTransactionId: tlpeGatewayId } : {}),
-						paymentOptionCode: tlpeResolvedOption?.code ?? null,
-						paymentBrandLabel: tlpeResolvedOption?.value ?? null,
-					},
-					updatedAt: new Date(),
-				})
-				.where(eq(paymentIntents.id, intent.id))
-				.returning()
-			const finalRow = updated ?? intent
-			const meta = paymentMetadata(finalRow)
-			return {
-				paymentIntentId: finalRow.id,
-				checkoutUrl: meta.checkoutUrl,
-				tokensToCredit,
-				amountPhp,
-				status: finalRow.status,
-				qrCode: meta.qrCode,
-				selectedPaymentBrand: meta.paymentBrandLabel,
-				tlpeTestMode: this.tlpe.isTestMode(),
-			}
-		} catch (e) {
-			await db
-				.update(paymentIntents)
-				.set({ status: "failed", updatedAt: new Date() })
-				.where(eq(paymentIntents.id, intent.id))
-			if (e instanceof ORPCError) throw e
-			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_GATEWAY", {
-				message: `AltPayNet payment request failed: ${msg}`,
-			})
-		}
-	}
-
-	async getPayStatus(
-		ctx: QlegalSessionContext | null,
-		paymentIntentId: string,
-		opts?: { syncFromRemote?: boolean; tlpeTransactionId?: string | null }
-	): Promise<SubOrgTokenAllocationPayStatus> {
-		const userId = this.requireUser(ctx)
-		this.requireTenantSubOrgId(ctx)
-		const [intent] = await db
-			.select()
-			.from(paymentIntents)
-			.where(
-				and(
-					eq(paymentIntents.id, paymentIntentId),
-					eq(paymentIntents.userId, userId),
-					eq(paymentIntents.purpose, "sub_org_token_allocation")
-				)
-			)
-			.limit(1)
-		if (!intent) {
-			throw new ORPCError("NOT_FOUND", { message: "Allocation payment not found" })
-		}
-
-		let row = intent
-		if (row.status === "succeeded") {
-			await this.creditFromSucceededAllocation(row)
-		} else if ((row.status === "pending" || row.status === "processing") && opts?.syncFromRemote) {
-			const synced = await this.trySyncAndCredit(row, {
-				force: true,
-				transactionIdHint: opts?.tlpeTransactionId,
-			})
-			if (synced) row = synced
-		}
-
-		const meta = paymentMetadata(row)
-		const pool = row.status === "succeeded" ? await this.getPool(ctx) : null
-		return {
-			paymentIntentId: row.id,
-			status: row.status,
-			paid: row.status === "succeeded",
-			amountPhp: Math.max(0, Math.floor(Number(row.amount) || 0)),
-			tokensToCredit: meta.tokensToCredit,
-			checkoutUrl: meta.checkoutUrl,
-			qrCode: meta.qrCode,
-			selectedPaymentBrand: meta.paymentBrandLabel,
-			availableTokens: pool?.availableTokens,
 		}
 	}
 
@@ -632,6 +442,16 @@ export class SubOrgTokensService {
 			}
 
 			const now = new Date()
+			const platform = await atomicDebitPlatformTokenWallet(tx, {
+				tokens: tokensToCredit,
+				now,
+			})
+			if (!platform) {
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this allocation.",
+				})
+			}
 			const credited = await atomicCreditSubOrgTokenWallet(tx, {
 				subOrgId,
 				tokens: tokensToCredit,
@@ -648,6 +468,19 @@ export class SubOrgTokensService {
 					actorUserId: intent.userId,
 					metadata: {
 						amountPhp: Number(intent.amount),
+						tokensToCredit,
+					},
+					createdAt: now,
+				})
+				await tx.insert(platformTokenLedger).values({
+					amountTokens: -tokensToCredit,
+					balanceAfterTokens: platform.availableTokens,
+					entryType: "sub_org_allocation",
+					allocationRequestId,
+					actorUserId: intent.userId,
+					metadata: {
+						subOrgId,
+						paymentIntentId: intent.id,
 						tokensToCredit,
 					},
 					createdAt: now,
@@ -1010,77 +843,13 @@ export class SubOrgTokensService {
 		return shapeAllocation(row.request, row.orgName, row.requestedByName, row.requestedByEmail)
 	}
 
-	private async trySyncAndCredit(
-		intent: PaymentIntentRow,
-		opts?: { force?: boolean; transactionIdHint?: string | null }
-	): Promise<PaymentIntentRow | null> {
-		if (!this.tlpe.isConfigured()) return null
-		const hint = opts?.transactionIdHint?.trim() || null
-		const remote = await trySyncPaymentIntentFromTlpe({
-			intentId: intent.id,
-			externalId: intent.externalId,
-			metadata: intent.metadata,
-			transactionIdHint: hint,
-			log: this.log,
-			logLabel: "TLPE sub-org token allocation sync failed",
-			force: opts?.force ?? false,
-		})
-		if (!remote) return null
-		if (!remote.paid) {
-			const [failed] = await db
-				.update(paymentIntents)
-				.set({ status: "failed", updatedAt: new Date() })
-				.where(
-					and(
-						eq(paymentIntents.id, intent.id),
-						inArray(paymentIntents.status, ["pending", "processing"])
-					)
-				)
-				.returning()
-			return failed ?? { ...intent, status: "failed" as const }
-		}
-		const owned = await verifyGatewayOwnsIntentOrReject({
-			intent,
-			remote: {
-				transactionId: remote.transactionId,
-				merchantReferenceId: remote.merchantReferenceId,
-				amountPhp: remote.amountPhp,
-			},
-			actorUserId: intent.userId,
-			source: "sub-org-tokens.trySyncAndCredit",
-		})
-		if (!owned) return null
-		const capture = buildPaymentCaptureUpdate({ provider: intent.provider })
-		const [updated] = await db
-			.update(paymentIntents)
-			.set({
-				...capture,
-				...(remote.transactionId && (!intent.externalId || intent.externalId === intent.id)
-					? { externalId: remote.transactionId }
-					: {}),
-			})
-			.where(
-				and(
-					eq(paymentIntents.id, intent.id),
-					inArray(paymentIntents.status, ["pending", "processing"])
-				)
-			)
-			.returning()
-		const finalRow = updated ?? { ...intent, status: "succeeded" as const }
-		if (finalRow.status === "succeeded") {
-			await this.creditFromSucceededAllocation(finalRow)
-		}
-		return finalRow
-	}
-
-	private async sendQuoteEmail(row: SubOrgTokenAllocationRequest): Promise<void> {
-		const payUrl = `${publicAppUrl()}/admin/tokens`
-		await this.email.sendTransactional(row.requestedByEmail, "sub_org_token_allocation_quoted", {
+	private async sendApprovedEmail(row: SubOrgTokenAllocationRequest): Promise<void> {
+		const inventoryUrl = `${publicAppUrl()}/admin/tokens`
+		await this.email.sendTransactional(row.requestedByEmail, "sub_org_token_allocation_approved", {
 			name: row.requestedByName,
 			orgName: row.subOrgName,
 			requestedTokens: String(row.requestedTokens),
-			amountPhp: String(row.quotedAmountPhp ?? 0),
-			payUrl,
+			inventoryUrl,
 		})
 	}
 

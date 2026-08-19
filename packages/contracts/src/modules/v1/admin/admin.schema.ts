@@ -56,6 +56,27 @@ export const AdminUserSchema = z.object({
 	subOrgName: z.string().nullable().optional(),
 })
 
+export const AdminSecretarySchema = z.object({
+	id: z.string(),
+	email: z.string().email(),
+	name: z.string(),
+	role: z.literal("secretary"),
+	isActive: z.boolean(),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	coveredEnpCount: z.number().int().nonnegative(),
+	createdAt: z.string(),
+})
+
+export const AdminCreateSecretaryInputSchema = z.object({
+	name: z.string().trim().min(1).max(255),
+	email: z.string().trim().email().max(255),
+})
+
+export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
+	temporaryPassword: z.string().min(16),
+})
+
 export const AdminSetEnpScCommissionStatusSchema = z.object({
 	userId: z.string().min(1),
 	status: ScCommissionStatusEnum,
@@ -867,6 +888,9 @@ export type AdminListTokenTransactionsResult = z.infer<
 export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFilterEnum>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
+export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
+export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
+export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>

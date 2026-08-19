@@ -1,4 +1,4 @@
-import { evaluateFirmPairing, firmLogoUrl } from "./firm-scope"
+import { evaluateFirmPairing, firmLogoUrl, pickDirectoryViewerFirmId } from "./firm-scope"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn() },
@@ -31,5 +31,14 @@ describe("firmLogoUrl", () => {
 		expect(firmLogoUrl("file-1")).toBe("/v1/files/file-1")
 		expect(firmLogoUrl("  ")).toBeNull()
 		expect(firmLogoUrl(null)).toBeNull()
+	})
+})
+
+describe("pickDirectoryViewerFirmId", () => {
+	it("prefers the client's firm over ENP or owned-firm membership", () => {
+		expect(pickDirectoryViewerFirmId("client-firm", "enp-firm", "owned-firm")).toBe("client-firm")
+		expect(pickDirectoryViewerFirmId(null, "enp-firm", "owned-firm")).toBe("enp-firm")
+		expect(pickDirectoryViewerFirmId(null, null, "owned-firm")).toBe("owned-firm")
+		expect(pickDirectoryViewerFirmId(null, null, null)).toBeNull()
 	})
 })

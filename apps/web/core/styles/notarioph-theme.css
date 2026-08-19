@@ -1,0 +1,161 @@
+/**
+ * NotarioPH white-label theme tokens.
+ * Loaded as a dedicated CSS entry from `app/layout.tsx` (not via `@import` in
+ * `globals.css`) so Turbopack always emits a stylesheet link.
+ *
+ * Brand: White · Light Gray #EEF1F6 · Red #BA1318 · Navy #021A4A (structure only)
+ */
+
+.landing-brand,
+.enp-notarioph,
+.client-notarioph {
+	--brand-navy: #021a4a;
+	--brand-royal: #0346b4;
+	--brand-royal-soft: #5b8dff;
+	--brand-red: #ba1318;
+	--brand-gold: #eef1f6;
+	--brand-gold-soft: #f5f7fb;
+	--brand-white: #ffffff;
+	--brand-dark-gray: #2e2e2e;
+	--brand-midnight: #010d28;
+	--brand-midnight-elevated: #061433;
+	--brand-midnight-muted: #0a1a3d;
+
+	/* Dark: midnight canvas, light-gray primary, red accents, white type */
+	--background: var(--brand-midnight);
+	--foreground: var(--brand-white);
+	--primary: var(--brand-gold);
+	--primary-foreground: var(--brand-navy);
+	--color-primary: var(--brand-gold);
+	--color-primary-foreground: var(--brand-navy);
+	--secondary: var(--brand-midnight-muted);
+	--secondary-foreground: var(--brand-white);
+	--color-secondary: var(--brand-midnight-muted);
+	--color-secondary-foreground: var(--brand-white);
+	--accent: color-mix(in srgb, var(--brand-red) 18%, var(--brand-midnight-elevated));
+	--accent-foreground: var(--brand-white);
+	--color-accent: color-mix(in srgb, var(--brand-red) 18%, var(--brand-midnight-elevated));
+	--color-accent-foreground: var(--brand-white);
+	--muted: var(--brand-midnight-elevated);
+	--muted-foreground: #c8d0dc;
+	--color-muted: var(--brand-midnight-elevated);
+	--color-muted-foreground: #c8d0dc;
+	--card: var(--brand-midnight-elevated);
+	--card-foreground: var(--brand-white);
+	--color-card: var(--brand-midnight-elevated);
+	--color-card-foreground: var(--brand-white);
+	--popover: var(--brand-midnight-elevated);
+	--popover-foreground: var(--brand-white);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-gold) 18%, var(--brand-midnight-elevated));
+	--input: color-mix(in srgb, var(--brand-gold) 18%, var(--brand-midnight-elevated));
+	--ring: var(--brand-gold);
+	--color-border: color-mix(in srgb, var(--brand-gold) 18%, var(--brand-midnight-elevated));
+	--color-ring: var(--brand-gold);
+	--chart-1: var(--brand-gold);
+	--chart-2: var(--brand-red);
+	--chart-3: var(--brand-white);
+	--chart-4: var(--brand-gold-soft);
+	--chart-5: color-mix(in srgb, var(--brand-red) 70%, var(--brand-white));
+	--sidebar: var(--brand-midnight-elevated);
+	--sidebar-foreground: var(--brand-white);
+	--sidebar-primary: var(--brand-gold);
+	--sidebar-primary-foreground: var(--brand-navy);
+	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, var(--brand-midnight-elevated));
+	--sidebar-accent-foreground: var(--brand-white);
+	--sidebar-border: color-mix(in srgb, var(--brand-gold) 16%, var(--brand-midnight-elevated));
+	--sidebar-ring: var(--brand-gold);
+	color-scheme: dark;
+}
+
+/* Portal shells — slightly elevated midnight surfaces */
+.enp-notarioph,
+.client-notarioph {
+	--background: #061433;
+	--card: #0a1a3d;
+	--color-card: #0a1a3d;
+	--popover: #0a1a3d;
+	--secondary: #0a1a3d;
+	--color-secondary: #0a1a3d;
+	--muted: #0a1a3d;
+	--color-muted: #0a1a3d;
+	--sidebar-accent: color-mix(in srgb, var(--brand-gold) 14%, #0a1a3d);
+}
+
+html.light .landing-brand,
+html.light .enp-notarioph,
+html.light .client-notarioph {
+	/* Light: white canvas, navy type, royal blue accents; light-gray/red sparingly */
+	--background: var(--brand-white);
+	--foreground: var(--brand-navy);
+	--primary: var(--brand-royal);
+	--primary-foreground: var(--brand-white);
+	--color-primary: var(--brand-royal);
+	--color-primary-foreground: var(--brand-white);
+	--secondary: #e8eef8;
+	--secondary-foreground: var(--brand-navy);
+	--color-secondary: #e8eef8;
+	--color-secondary-foreground: var(--brand-navy);
+	--accent: #eef1f6;
+	--accent-foreground: var(--brand-navy);
+	--color-accent: #eef1f6;
+	--color-accent-foreground: var(--brand-navy);
+	--muted: #eef1f6;
+	--muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 72%, var(--brand-white));
+	--color-muted: #eef1f6;
+	--color-muted-foreground: color-mix(in srgb, var(--brand-dark-gray) 72%, var(--brand-white));
+	--card: var(--brand-white);
+	--card-foreground: var(--brand-navy);
+	--color-card: var(--brand-white);
+	--color-card-foreground: var(--brand-navy);
+	--popover: var(--brand-white);
+	--popover-foreground: var(--brand-navy);
+	--destructive: var(--brand-red);
+	--border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--input: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--ring: var(--brand-royal);
+	--color-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--color-ring: var(--brand-royal);
+	--chart-1: var(--brand-royal);
+	--chart-2: var(--brand-red);
+	--chart-3: var(--brand-navy);
+	--chart-4: var(--brand-gold);
+	--chart-5: color-mix(in srgb, var(--brand-red) 75%, #7a0c10);
+	--sidebar: var(--brand-white);
+	--sidebar-foreground: var(--brand-navy);
+	--sidebar-primary: var(--brand-royal);
+	--sidebar-primary-foreground: var(--brand-white);
+	--sidebar-accent: #eef1f6;
+	--sidebar-accent-foreground: var(--brand-navy);
+	--sidebar-border: color-mix(in srgb, var(--brand-navy) 12%, var(--brand-white));
+	--sidebar-ring: var(--brand-royal);
+	color-scheme: light;
+}
+
+/*
+ * FirmThemeApplier sets tokens on `html`. NotarioPH shells redefine --primary /
+ * --color-primary / --brand-royal on themselves, which would hide firm colors.
+ * Inherit from html while a saved firm theme is active.
+ */
+html.firm-themed .enp-notarioph,
+html.firm-themed .client-notarioph,
+html.firm-themed.light .enp-notarioph,
+html.firm-themed.light .client-notarioph {
+	--brand-royal: inherit;
+	--primary: inherit;
+	--primary-foreground: inherit;
+	--color-primary: inherit;
+	--color-primary-foreground: inherit;
+	--sidebar-primary: inherit;
+	--sidebar-primary-foreground: inherit;
+	--ring: inherit;
+	--color-ring: inherit;
+	--secondary: inherit;
+	--secondary-foreground: inherit;
+	--color-secondary: inherit;
+	--color-secondary-foreground: inherit;
+	--accent: inherit;
+	--accent-foreground: inherit;
+	--color-accent: inherit;
+	--color-accent-foreground: inherit;
+}

@@ -70,6 +70,36 @@ describe("resolveAuthCookieCleanupTargets", () => {
 			path: "/api",
 		})
 	})
+
+	it("expires chunked hyphen session cookies on host and .quanbyit.com leftovers", () => {
+		const targets = resolveAuthCookieCleanupTargets({
+			authCookieNames: ["__Secure-better-auth.session_token", "__Secure-better-auth.state"],
+			origins: ["https://stg-qlegal.quanbyit.com"],
+			cookieDomain: ".quanbyit.com",
+		})
+
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session-token.0",
+			domain: undefined,
+			path: "/",
+		})
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.session-token.1",
+			domain: ".quanbyit.com",
+			path: "/",
+		})
+		expect(targets).toContainEqual({
+			name: "better-auth.session_token",
+			domain: ".quanbyit.com",
+			path: "/",
+		})
+		expect(targets).toContainEqual({
+			name: "__Secure-better-auth.state",
+			domain: ".quanbyit.com",
+			path: "/",
+		})
+		expect(targets.some(target => target.name.startsWith("--Secure-"))).toBe(false)
+	})
 })
 
 describe("shouldClearAuthCookiesBeforePath", () => {

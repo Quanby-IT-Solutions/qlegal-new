@@ -1,0 +1,119 @@
+export type SecretaryRequestsView =
+	| "needs_quote"
+	| "quote_sent"
+	| "closed"
+	| "appointments"
+	| "quicksign"
+
+export type SecretaryAppointmentsWhen = "upcoming" | "in_session" | "past"
+
+export const SECRETARY_REQUEST_VIEWS: Array<{
+	id: SecretaryRequestsView
+	label: string
+}> = [
+	{ id: "needs_quote", label: "Needs quote" },
+	{ id: "quote_sent", label: "Quote sent" },
+	{ id: "closed", label: "Closed" },
+	{ id: "appointments", label: "Appointments" },
+	{ id: "quicksign", label: "QuickSign" },
+]
+
+export const SECRETARY_CLOSED_UPLOAD_STATUSES = ["rejected", "declined", "cancelled"] as const
+export const SECRETARY_BOOKED_APPOINTMENT_STATUSES = [
+	"confirmed",
+	"in_session",
+	"ended",
+	"cancelled",
+	"declined",
+] as const
+
+const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
+	pending: "Pending",
+	quote_sent: "Quote sent",
+	confirmed: "Confirmed",
+	in_session: "In session",
+	ended: "Ended",
+	declined: "Declined",
+	cancelled: "Cancelled",
+}
+
+const VIEWS = new Set<SecretaryRequestsView>(SECRETARY_REQUEST_VIEWS.map(view => view.id))
+
+export function secretaryRequestsViewFromSearch(params: {
+	get(name: string): string | null
+}): SecretaryRequestsView {
+	const view = params.get("view")
+	if (view && VIEWS.has(view as SecretaryRequestsView)) {
+		return view as SecretaryRequestsView
+	}
+
+	const tab = params.get("tab")
+	if (tab === "appointments") return "appointments"
+	if (tab === "quicksign") return "quicksign"
+
+	const filter = params.get("filter")
+	if (filter === "quote_sent" || filter === "closed") return filter
+	return "needs_quote"
+}
+
+export function secretaryAppointmentsWhenFromParam(
+	value: string | null
+): SecretaryAppointmentsWhen {
+	if (value === "in_session" || value === "past") return value
+	return "upcoming"
+}
+
+export function secretaryRequestsSearchParams(input: {
+	view: SecretaryRequestsView
+	appointmentsWhen: SecretaryAppointmentsWhen
+}): URLSearchParams {
+	const params = new URLSearchParams()
+	if (input.view !== "needs_quote") params.set("view", input.view)
+	if (input.view === "appointments" && input.appointmentsWhen !== "upcoming") {
+		params.set("when", input.appointmentsWhen)
+	}
+	return params
+}
+
+export function secretaryStatusListParam(statuses: readonly string[]): string {
+	return statuses.join(",")
+}
+
+export function appointmentStatusLabel(status: string): string {
+	return APPOINTMENT_STATUS_LABELS[status] ?? status
+}
+
+export function isSecretaryUploadsView(
+	view: SecretaryRequestsView
+): view is "needs_quote" | "quote_sent" | "closed" {
+	return view === "needs_quote" || view === "quote_sent" || view === "closed"
+}
+
+export function partitionSecretaryAppointments<T extends { status: string; scheduledAt: string }>(
+	rows: T[],
+	nowMs: number
+): Record<SecretaryAppointmentsWhen, T[]> {
+	const upcoming: T[] = []
+	const inSession: T[] = []
+	const past: T[] = []
+
+	for (const row of rows) {
+		if (row.status === "pending" || row.status === "quote_sent") continue
+		if (row.status === "in_session") {
+			inSession.push(row)
+			continue
+		}
+		if (row.status === "confirmed") {
+			const scheduledAt = new Date(row.scheduledAt).getTime()
+			if (!Number.isNaN(scheduledAt) && scheduledAt >= nowMs) {
+				upcoming.push(row)
+			} else {
+				past.push(row)
+			}
+			continue
+		}
+		past.push(row)
+	}
+
+	return { upcoming, in_session: inSession, past }
+}

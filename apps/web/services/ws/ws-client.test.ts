@@ -32,8 +32,9 @@ describe("getQlegalSocket", () => {
 		expect(ioMock).toHaveBeenCalledWith(
 			expect.stringContaining("/events"),
 			expect.objectContaining({
-				addTrailingSlash: true,
+				addTrailingSlash: false,
 				path: "/socket.io",
+				transports: ["websocket", "polling"],
 			})
 		)
 	})

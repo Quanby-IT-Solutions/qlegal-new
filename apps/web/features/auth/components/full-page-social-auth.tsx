@@ -72,43 +72,30 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 				animate={{ opacity: 1, y: 0 }}
 				exit={shouldReduceMotion ? undefined : { opacity: 0, y: -6 }}
 				transition={headingTransition}
-				className="space-y-2.5 text-center"
+				className="space-y-1.5 text-left"
 			>
-				<p className="border-border/80 bg-muted/50 text-muted-foreground mx-auto inline-flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-medium tracking-wide uppercase dark:border-white/10 dark:bg-[#3d2f55] dark:text-white/75">
-					<span className="bg-primary size-1.5 animate-pulse rounded-full dark:bg-violet-300" />
-					{isRegister ? "Get started" : "Welcome back"}
-				</p>
 				<h1
 					data-testid="auth-heading"
-					className="text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem] dark:text-white"
+					className="text-2xl font-bold tracking-tight text-[#021a4a] sm:text-[1.7rem] dark:text-white"
 				>
+					{isRegister ? "Create your account" : "Nice to see you again."}
+				</h1>
+				<p className="text-sm text-[#2e2e2e]/70 dark:text-white/60">
 					{isRegister ? (
-						<>
-							Create your{" "}
-							<Link
-								href={AUTH_HOME_HREF}
-								aria-label="Go to QLegal home"
-								className="text-primary hover:underline dark:text-violet-300 dark:hover:text-violet-200"
-							>
-								QLegal
-							</Link>{" "}
-							account
-						</>
+						subtitle
 					) : (
 						<>
-							Sign in to{" "}
+							Sign in to your{" "}
 							<Link
 								href={AUTH_HOME_HREF}
-								aria-label="Go to QLegal home"
-								className="text-primary hover:underline dark:text-violet-300 dark:hover:text-violet-200"
+								aria-label="Go to NotarioPH home"
+								className="font-medium text-[#0346b4] hover:underline dark:text-[#5b8dff]"
 							>
-								QLegal
-							</Link>
+								NotarioPH
+							</Link>{" "}
+							account.
 						</>
 					)}
-				</h1>
-				<p className="text-muted-foreground text-sm leading-relaxed dark:text-white/60">
-					{subtitle}
 				</p>
 			</motion.div>
 		</AnimatePresence>

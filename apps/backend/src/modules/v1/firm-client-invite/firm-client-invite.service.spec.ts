@@ -238,6 +238,92 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 	})
 })
 
+describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
+	const service = new FirmClientInviteService({
+		sendTransactional: jest.fn(),
+	} as never)
+
+	beforeEach(() => {
+		jest.clearAllMocks()
+	})
+
+	it("attaches a client whose invite was already accepted without firm_sub_org_id", async () => {
+		mockSelectSequence([
+			[],
+			[
+				inviteRow({
+					acceptedAt: new Date("2026-08-18T00:00:00.000Z"),
+					email: "client@firm.ph",
+				}),
+			],
+			[{ name: "Maria Santos" }],
+			[],
+			[
+				{
+					userId: "client-user-1",
+					subOrgId: "personal-org-1",
+					firmSubOrgId: null,
+				},
+			],
+		])
+		const updated: Record<string, unknown>[] = []
+		const tx = {
+			update: jest.fn().mockReturnValue({
+				set: jest.fn((vals: Record<string, unknown>) => {
+					updated.push(vals)
+					return { where: jest.fn().mockResolvedValue(undefined) }
+				}),
+			}),
+			insert: jest.fn(),
+			select: jest.fn(),
+		}
+		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		await service.claimPendingInvitesForUser("client-user-1", "client@firm.ph")
+
+		expect(updated[0]).toEqual(
+			expect.objectContaining({
+				firmSubOrgId: "firm-org-1",
+			})
+		)
+	})
+
+	it("attaches from an unaccepted invite after a client profile already exists", async () => {
+		mockSelectSequence([
+			[],
+			[inviteRow({ userId: null, acceptedAt: null })],
+			[{ name: "Maria Santos" }],
+			[],
+			[
+				{
+					userId: "client-user-1",
+					firmSubOrgId: null,
+				},
+			],
+		])
+		const updated: Record<string, unknown>[] = []
+		const tx = {
+			update: jest.fn().mockReturnValue({
+				set: jest.fn((vals: Record<string, unknown>) => {
+					updated.push(vals)
+					return { where: jest.fn().mockResolvedValue(undefined) }
+				}),
+			}),
+			insert: jest.fn(),
+			select: jest.fn(),
+		}
+		dbMock.transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		await service.claimPendingInvitesForUser("client-user-1", "CLIENT@firm.ph")
+
+		expect(updated[0]).toEqual(
+			expect.objectContaining({
+				firmSubOrgId: "firm-org-1",
+			})
+		)
+	})
+})
+
 describe("FirmClientInviteService QR join", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),

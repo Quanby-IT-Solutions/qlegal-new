@@ -260,7 +260,7 @@ export function AdminSubOrgsContent() {
 	const [showClientSecret, setShowClientSecret] = React.useState(false)
 
 	const credentialsQ = useAdminDoconchainSubOrgCredentialsQuery(
-		credentialsOverride ? null : (credentialsTarget?.uuid ?? null)
+		credentialsOverride ? null : (credentialsTarget?.uuid ?? credentialsTarget?.id ?? null)
 	)
 	const credentials =
 		credentialsOverride ??
@@ -383,15 +383,13 @@ export function AdminSubOrgsContent() {
 			setShowClientKey(false)
 			setShowClientSecret(false)
 			setRevealedClientSecret(null)
-			setCredentialsOverride(
-				created.clientId
-					? {
-							clientKey: created.clientId,
-							clientSecretMasked: created.clientSecretMasked,
-							hasClientSecret: created.hasClientSecret,
-						}
-					: null
-			)
+			if (created.clientId) {
+				setCredentialsOverride({
+					clientKey: created.clientId,
+					clientSecretMasked: created.clientSecretMasked,
+					hasClientSecret: created.hasClientSecret,
+				})
+			}
 			setCredentialsTarget(created)
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to create DocOnChain sub-organization"))
@@ -681,7 +679,7 @@ export function AdminSubOrgsContent() {
 														Transfer member
 													</DropdownMenuItem>
 													<DropdownMenuItem
-														disabled={!org.uuid || !org.hasCredentials}
+														disabled={!(org.uuid || org.id) || !org.hasCredentials}
 														onClick={() => openCredentials(org)}
 													>
 														View credentials
@@ -892,8 +890,8 @@ export function AdminSubOrgsContent() {
 							placeholder="user@gmail.com"
 						/>
 						<p className="text-muted-foreground text-xs">
-							If they are not already in this sub-org, they will be joined from the parent
-							DocOnChain organization.
+							The email must already belong to a Quanby Legal Electronic Notary. New emails and
+							client accounts are not allowed — only a firm notary can invite a client.
 						</p>
 					</div>
 					<DialogFooter>
@@ -931,8 +929,8 @@ export function AdminSubOrgsContent() {
 					</DialogHeader>
 					<div className="space-y-4 py-1">
 						<p className="text-muted-foreground text-sm">
-							Reusable invite. ENPs can scan this QR (or open the link) to fill the join form for
-							this DocOnChain sub-organization.
+							Reusable invite for existing Electronic Notaries only. New emails and client accounts
+							cannot join with this link — a firm notary must invite clients separately.
 						</p>
 						{ensureInvite.isPending || !inviteData ? (
 							<p className="text-muted-foreground text-sm">Generating invite…</p>

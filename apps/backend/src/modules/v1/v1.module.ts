@@ -35,6 +35,7 @@ import { PlatformModulesModule } from "./platform-modules/platform-modules.modul
 import { QuicksignModule } from "./quicksign/quicksign.module"
 import { RegistryModule } from "./registry/registry.module"
 import { SalesLeadsModule } from "./sales-leads/sales-leads.module"
+import { SecretaryModule } from "./secretary/secretary.module"
 import { SessionsModule } from "./sessions/sessions.module"
 import { SignedModule } from "./signed/signed.module"
 import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-invite.module"
@@ -44,6 +45,7 @@ import { TicketsModule } from "./tickets/tickets.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
 import { WalletModule } from "./wallet/wallet.module"
+import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.module"
 
 @Module({
 	imports: [
@@ -52,6 +54,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		IntegrationModule,
 		TicketsModule,
 		SalesLeadsModule,
+		SecretaryModule,
 		PartnerOrdersModule,
 		AuthProfileModule,
 		EmailMfaModule,
@@ -78,6 +81,7 @@ import { WalletModule } from "./wallet/wallet.module"
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
 		SubOrgTokensModule,
+		WarehouseTokensModule,
 		ContentFilterAdminModule,
 		ComplianceAuditModule,
 		VerifyModule,

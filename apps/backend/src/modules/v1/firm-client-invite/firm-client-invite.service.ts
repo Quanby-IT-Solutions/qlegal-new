@@ -380,17 +380,15 @@ export class FirmClientInviteService {
 			.limit(1)
 		if (enp) return
 
-		const pending = await db
+		const rows = await db
 			.select()
 			.from(firmClientInvites)
-			.where(
-				and(
-					sql`lower(${firmClientInvites.email}) = ${normalized}`,
-					isNull(firmClientInvites.acceptedAt)
-				)
-			)
+			.where(sql`lower(${firmClientInvites.email}) = ${normalized}`)
 			.orderBy(desc(firmClientInvites.createdAt))
-		const invite = pending.find(row => row.expiresAt.getTime() > Date.now())
+		const now = Date.now()
+		const openInvite = rows.find(row => !row.acceptedAt && row.expiresAt.getTime() > now)
+		const acceptedInvite = rows.find(row => Boolean(row.acceptedAt))
+		const invite = openInvite ?? acceptedInvite
 		if (!invite) return
 
 		const { firstName, lastName } = splitDisplayName((await this.userName(userId)) || normalized)

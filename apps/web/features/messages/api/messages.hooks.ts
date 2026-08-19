@@ -26,8 +26,8 @@ export { DM_MESSAGE_MAX_LENGTH, DM_MESSAGES_DEFAULT_PAGE_SIZE }
 export function flattenMessagePages(
 	data: InfiniteData<MessageListResponse> | undefined
 ): Message[] {
-	if (!data) return []
-	return [...data.pages].reverse().flatMap(page => page.items)
+	if (!data?.pages || !Array.isArray(data.pages)) return []
+	return [...data.pages].reverse().flatMap(page => (Array.isArray(page.items) ? page.items : []))
 }
 
 export function useConversationsQuery() {

@@ -4,12 +4,12 @@ import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { AdminSidebarShell } from "@/features/navigation/components/admin-sidebar-shell"
 import type { SiteRole } from "@/features/navigation/nav-config"
 
 function adminSiteRole(
-	role: NonNullable<Awaited<ReturnType<typeof loadDashboardProfile>>>["role"]
+	role: NonNullable<Awaited<ReturnType<typeof loadSessionBootstrap>>>["role"]
 ): SiteRole {
 	switch (role) {
 		case "admin":
@@ -45,18 +45,19 @@ export default async function AdminLayout({
 	}
 
 	const session = auth.session
-	const mfa = await loadEmailMfaStatus()
+	const [mfa, profile] = await Promise.all([loadEmailMfaStatus(), loadSessionBootstrap()])
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-
-	const profile = await loadDashboardProfile()
 
 	if (
 		profile?.role !== "admin" &&
 		profile?.role !== "super_admin" &&
 		profile?.role !== "sub_org_admin"
 	) {
+		if (profile?.role === "warehouse") {
+			redirect("/warehouse")
+		}
 		return <AdminForbidden />
 	}
 

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common"
 import { ORPCError } from "@orpc/server"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNull } from "drizzle-orm"
 
 import {
 	accounts,
@@ -33,18 +33,12 @@ import {
 	commissionWarningDismissKey,
 	deriveEnpCommissionValidation,
 } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
-import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import {
 	deriveGovernmentIdValidation,
 	GOVERNMENT_ID_EXPIRY_REMIND_SNOOZE_HOURS,
 	governmentIdWarningDismissKey,
 } from "@/modules/v1/auth-profile/lib/government-id-expiry-validation"
-import { reconcileStaleIdentityFailure } from "@/modules/v1/auth-profile/lib/reconcile-stale-identity-failure"
-import {
-	enpIdentitySeedFromClient,
-	syncEnpIdentityFromClientIfNeeded,
-} from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
-import { syncEnpScCommissionStatusIfStale } from "@/modules/v1/auth-profile/lib/sync-enp-sc-commission-status"
+import { enpIdentitySeedFromClient } from "@/modules/v1/auth-profile/lib/sync-enp-identity-from-client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
 import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import {
@@ -68,6 +62,7 @@ import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { calendarYmdFromDate, dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 type UserProfileDto = V1Outputs["authProfile"]["me"]
+type SessionBootstrapDto = V1Outputs["authProfile"]["bootstrap"]
 type HypervergeTransactionDto = V1Outputs["authProfile"]["identityHistory"][number]
 
 type UpdateProfileInput = V1Inputs["authProfile"]["update"]
@@ -224,9 +219,6 @@ function readTxnMeta(raw: unknown): {
 
 @Injectable()
 export class AuthProfileService {
-	private readonly log = new Logger(AuthProfileService.name)
-	private middleNameColumnsEnsured = false
-
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly tokens: TokensService,
@@ -234,18 +226,6 @@ export class AuthProfileService {
 		private readonly lmsSync: LmsSyncService,
 		private readonly firmClients: FirmClientInviteService
 	) {}
-
-	private async ensureMiddleNameColumns(): Promise<void> {
-		if (this.middleNameColumnsEnsured) return
-		// Backward-compatible guard: allow upgraded app code to run before migration is applied.
-		await db.execute(
-			sql`ALTER TABLE "client_profiles" ADD COLUMN IF NOT EXISTS "middle_name" text DEFAULT '' NOT NULL`
-		)
-		await db.execute(
-			sql`ALTER TABLE "enp_profiles" ADD COLUMN IF NOT EXISTS "middle_name" text DEFAULT '' NOT NULL`
-		)
-		this.middleNameColumnsEnsured = true
-	}
 
 	private async tryAutoJoinDoconchainOrganization(user: typeof users.$inferSelect): Promise<void> {
 		const organizationId = env.DOCONCHAIN_ORGANIZATION_ID?.trim()
@@ -263,7 +243,10 @@ export class AuthProfileService {
 		const role = env.DOCONCHAIN_ORGANIZATION_MEMBER_ROLE?.trim() || "Member"
 
 		try {
-			const token = await this.dc.getAccessToken(orgEmail, { allowMock: false })
+			const token = await this.dc.getAccessToken(orgEmail, {
+				allowMock: false,
+				forceParentCredentials: true,
+			})
 			await this.dc.autoJoinMemberInOrganization({
 				token,
 				email: user.email,
@@ -279,7 +262,6 @@ export class AuthProfileService {
 	}
 
 	async ensureClientProfile(userId: string): Promise<UserProfileDto> {
-		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -289,24 +271,31 @@ export class AuthProfileService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 		if (!existing) {
-			const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
-			const now = new Date()
-			await db.insert(clientProfiles).values({
-				userId,
-				firstName,
-				middleName,
-				lastName,
-				createdAt: now,
-				updatedAt: now,
-			})
-			await this.tryAutoJoinDoconchainOrganization(userRow)
+			await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
+			const [afterClaim] = await db
+				.select()
+				.from(clientProfiles)
+				.where(eq(clientProfiles.userId, userId))
+				.limit(1)
+			if (!afterClaim) {
+				const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
+				const now = new Date()
+				await db.insert(clientProfiles).values({
+					userId,
+					firstName,
+					middleName,
+					lastName,
+					createdAt: now,
+					updatedAt: now,
+				})
+				await this.tryAutoJoinDoconchainOrganization(userRow)
+			}
 		}
 
 		return this.getProfile(userId, "none")
 	}
 
 	async bootstrapRole(userId: string, input: BootstrapRoleInput): Promise<UserProfileDto> {
-		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
@@ -457,14 +446,10 @@ export class AuthProfileService {
 	}
 
 	async getProfile(userId: string, _qlegalRole: QlegalRole): Promise<UserProfileDto> {
-		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 
-		await this.doconchainInvites.claimPendingInvitesForUser(userId, userRow.email)
-		await this.firmClients.claimPendingInvitesForUser(userId, userRow.email)
-
-		// Google OAuth users should be treated as verified.
+		// Google OAuth users should be treated as verified. Persist off the request path.
 		let emailVerified = Boolean(userRow.emailVerified)
 		if (!emailVerified) {
 			const [google] = await db
@@ -474,71 +459,17 @@ export class AuthProfileService {
 				.limit(1)
 			if (google) {
 				emailVerified = true
-				await db
+				void db
 					.update(users)
 					.set({ emailVerified: true, updatedAt: new Date() })
 					.where(eq(users.id, userId))
 			}
 		}
 
-		let [enpRow] = await db
-			.select()
-			.from(enpProfiles)
-			.where(eq(enpProfiles.userId, userId))
-			.limit(1)
-		let [clientRow] = await db
-			.select()
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
-
-		if (!enpRow && !clientRow) {
-			const { firstName, middleName, lastName } = splitDisplayName(userRow.name)
-			const now = new Date()
-			await db.insert(clientProfiles).values({
-				userId,
-				firstName,
-				middleName,
-				lastName,
-				createdAt: now,
-				updatedAt: now,
-			})
-			await this.tryAutoJoinDoconchainOrganization(userRow)
-			;[clientRow] = await db
-				.select()
-				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
-				.limit(1)
-		}
-
-		await expireIdentityIfNeeded(userId)
-		if (enpRow) {
-			try {
-				await syncEnpScCommissionStatusIfStale(userId)
-			} catch {
-				// SC sync is best-effort; profile load must not fail when SC is unreachable.
-			}
-			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		}
-		if (clientRow) {
-			;[clientRow] = await db
-				.select()
-				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
-				.limit(1)
-		}
-		await reconcileStaleIdentityFailure(userId)
-		await syncEnpIdentityFromClientIfNeeded(userId)
-		if (enpRow) {
-			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		}
-		if (clientRow) {
-			;[clientRow] = await db
-				.select()
-				.from(clientProfiles)
-				.where(eq(clientProfiles.userId, userId))
-				.limit(1)
-		}
+		const [[enpRow], [clientRow]] = await Promise.all([
+			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
+			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+		])
 
 		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
 		// When `createEnv({ skipValidation })` is on (CI), Zod defaults/coercion are skipped —
@@ -549,13 +480,14 @@ export class AuthProfileService {
 		const onboardingStep = deriveOnboardingStep(enpRow, clientRow)
 		const hasEnpProfile = Boolean(enpRow)
 		const lmsCertificationEnabled = isLmsCertificationPath()
-		const commissionApplicationsModuleEnabled = await isCommissionApplicationsModuleEnabled()
 		const [
+			commissionApplicationsModuleEnabled,
 			notarizeModuleEnabled,
 			appointmentsModuleEnabled,
 			tokenPurchaseModuleEnabled,
 			paymentsModuleEnabled,
 		] = await Promise.all([
+			isCommissionApplicationsModuleEnabled(),
 			isNotarizeModuleEnabled(),
 			isAppointmentsModuleEnabled(),
 			isTokenPurchaseModuleEnabled(),
@@ -758,6 +690,79 @@ export class AuthProfileService {
 		}
 	}
 
+	/** Read-only shell payload — no invite claims, SC sync, schema mutations, or DocOnChain auto-join. */
+	async getBootstrap(userId: string): Promise<SessionBootstrapDto> {
+		const [userRow] = await db
+			.select({
+				id: users.id,
+				email: users.email,
+				name: users.name,
+				image: users.image,
+				platformRole: users.platformRole,
+				complianceAuditAccess: users.complianceAuditAccess,
+				termsAcceptedAt: users.termsAcceptedAt,
+				deletedAt: users.deletedAt,
+			})
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
+
+		const [
+			[enpRow],
+			[clientRow],
+			commissionApplicationsModuleEnabled,
+			notarizeModuleEnabled,
+			appointmentsModuleEnabled,
+			tokenPurchaseModuleEnabled,
+			paymentsModuleEnabled,
+		] = await Promise.all([
+			db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1),
+			db.select().from(clientProfiles).where(eq(clientProfiles.userId, userId)).limit(1),
+			isCommissionApplicationsModuleEnabled(),
+			isNotarizeModuleEnabled(),
+			isAppointmentsModuleEnabled(),
+			isTokenPurchaseModuleEnabled(),
+			isPaymentsModuleEnabled(),
+		])
+
+		const role = effectiveAppRole(userRow.platformRole, enpRow, clientRow) as UserRoleApi
+		const brandingOrgId =
+			role === "sub_org_admin"
+				? await firmSubOrgIdForOwner(userId)
+				: role === "enp" && enpRow
+					? await firmSubOrgIdForEnpUser(userId)
+					: clientRow
+						? await firmSubOrgIdForClientUser(userId)
+						: null
+		const firmBranding = await loadFirmBranding(brandingOrgId)
+		const identityStatus =
+			role === "enp" && enpRow
+				? mapIdentityFromEnp(enpRow.identityStatus)
+				: clientRow
+					? mapIdentityFromEnp(clientRow.identityStatus)
+					: "unverified"
+
+		return {
+			id: userRow.id,
+			email: userRow.email,
+			name: userRow.name,
+			role,
+			avatarUrl: userRow.image ?? null,
+			termsAcceptedAt: dateToIsoOrNull(userRow.termsAcceptedAt ?? undefined),
+			hasEnpProfile: Boolean(enpRow),
+			onboardingStep: deriveOnboardingStep(enpRow, clientRow),
+			identityStatus,
+			complianceAuditAccess: userRow.complianceAuditAccess ?? false,
+			commissionApplicationsModuleEnabled,
+			notarizeModuleEnabled,
+			appointmentsModuleEnabled,
+			tokenPurchaseModuleEnabled,
+			paymentsModuleEnabled,
+			firmBranding,
+		}
+	}
+
 	private async firmSubOrgNameFor(subOrgId: string | null | undefined): Promise<string | null> {
 		const id = subOrgId?.trim()
 		if (!id) return null
@@ -777,7 +782,6 @@ export class AuthProfileService {
 	}
 
 	async updateProfile(userId: string, data: UpdateProfileInput): Promise<UserProfileDto> {
-		await this.ensureMiddleNameColumns()
 		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
 		if (!userRow || userRow.deletedAt) throw new NotFoundException("User profile not found")
 

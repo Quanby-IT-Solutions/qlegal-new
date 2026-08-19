@@ -7,6 +7,7 @@ import Link from "next/link"
 
 import { AuthenticatedFileImage } from "@/core/components/authenticated-file-image"
 import { cn } from "@/core/lib/utils"
+import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 export interface LogoIconProps extends React.ComponentPropsWithoutRef<"div"> {
 	size?: "sm" | "default" | "lg"
@@ -22,7 +23,7 @@ const sizeMap = {
 }
 
 export const LogoIcon = React.memo(
-	({ size = "default", className, src, alt = "Quanby Legal Logo", ...props }: LogoIconProps) => {
+	({ size = "default", className, src, alt = LANDING_BRAND.name, ...props }: LogoIconProps) => {
 		const width = sizeMap[size]
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>
@@ -36,11 +37,12 @@ export const LogoIcon = React.memo(
 					/>
 				) : (
 					<Image
-						src="/LOGO.png"
+						src="/notarioph-icon.png?v=primary-21"
 						alt={alt}
 						width={width}
 						height={width}
 						priority
+						unoptimized
 						className="object-contain"
 					/>
 				)}
@@ -60,7 +62,7 @@ export interface LogoProps {
 }
 
 export function Logo({
-	text = "Quanby Legal",
+	text = LANDING_BRAND.name,
 	href,
 	size = "lg",
 	showIcon = true,

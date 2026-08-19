@@ -1,5 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common"
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
 
@@ -117,7 +117,9 @@ export class HypervergeKycReconcileService {
 
 		const artifactResult = await this.reconcileMissingKycArtifacts(now)
 		if (artifactResult.synced > 0 || artifactResult.failed > 0) {
-			this.log.log(JSON.stringify({ event: "hyperverge_kyc_artifact_reconcile", ...artifactResult }))
+			this.log.log(
+				JSON.stringify({ event: "hyperverge_kyc_artifact_reconcile", ...artifactResult })
+			)
 		}
 
 		return result
@@ -247,10 +249,8 @@ export class HypervergeKycReconcileService {
 					isNull(hypervergeTransactions.deletedAt),
 					isNotNull(hypervergeTransactions.hvTransactionId),
 					eq(hypervergeTransactions.status, "success"),
-					or(
-						isNull(hypervergeTransactions.idImageFileId),
-						isNull(hypervergeTransactions.ocrJson)
-					)
+					or(isNull(hypervergeTransactions.idImageFileId), isNull(hypervergeTransactions.ocrJson)),
+					sql`coalesce(${hypervergeTransactions.rawResponseJson}->>'kycArtifactsUnavailable', '') = ''`
 				)
 			)
 			.orderBy(asc(hypervergeTransactions.updatedAt))

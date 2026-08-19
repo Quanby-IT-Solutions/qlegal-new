@@ -1,0 +1,112 @@
+import { Logger } from "@nestjs/common"
+import { and, desc, eq, isNull, sql } from "drizzle-orm"
+
+import {
+	doconchainSubOrgCredentials,
+	doconchainSubOrgInvites,
+	enpProfiles,
+	users,
+} from "@repo/db/schema"
+
+import { decryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
+import { env } from "@/config/env.config"
+
+const log = new Logger("DoconchainApiCredentials")
+
+export type DoconchainApiCredentialSource = "parent" | "sub-org"
+
+export type DoconchainApiCredentials = {
+	source: DoconchainApiCredentialSource
+	clientKey: string
+	clientSecret: string
+	subOrganizationUuid?: string
+}
+
+export function parentDoconchainApiCredentialsFromEnv(): DoconchainApiCredentials | null {
+	const clientKey = env.DOCONCHAIN_CLIENT_KEY?.trim()
+	const clientSecret = env.DOCONCHAIN_CLIENT_SECRET?.trim()
+	if (!clientKey || !clientSecret) return null
+	return { source: "parent", clientKey, clientSecret }
+}
+
+export function decryptStoredDoconchainClientSecret(
+	stored: string,
+	keyMaterial: string | undefined
+): string | null {
+	const value = stored.trim()
+	if (!value) return null
+	if (!isEnvelopeEncrypted(value)) return value
+	try {
+		return decryptEnvelopeString(value, keyMaterial)
+	} catch (err) {
+		log.warn(
+			`Failed to decrypt DocOnChain sub-org client secret: ${
+				err instanceof Error ? err.message : String(err)
+			}`
+		)
+		return null
+	}
+}
+
+/**
+ * ENPs who belong to a Quanby firm that is linked to a DocOnChain sub-org mint JWTs with
+ * that sub-org's stored `client_key` / `client_secret`. Everyone else (and explicit parent
+ * admin calls) uses `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET`.
+ */
+export async function resolveDoconchainApiCredentialsForEmail(
+	email: string,
+	options?: { forceParent?: boolean }
+): Promise<DoconchainApiCredentials | null> {
+	const parent = parentDoconchainApiCredentialsFromEnv()
+	if (options?.forceParent) return parent
+
+	const normalized = email.trim().toLowerCase()
+	if (!normalized) return parent
+
+	try {
+		const { db } = await import("@/common/database/database.client")
+		const [row] = await db
+			.select({
+				clientKey: doconchainSubOrgCredentials.clientKey,
+				clientSecretEncrypted: doconchainSubOrgCredentials.clientSecretEncrypted,
+				subOrganizationUuid: doconchainSubOrgCredentials.subOrganizationUuid,
+			})
+			.from(users)
+			.innerJoin(enpProfiles, eq(enpProfiles.userId, users.id))
+			.innerJoin(
+				doconchainSubOrgInvites,
+				eq(doconchainSubOrgInvites.qlegalSubOrgId, enpProfiles.subOrgId)
+			)
+			.innerJoin(
+				doconchainSubOrgCredentials,
+				eq(
+					doconchainSubOrgCredentials.subOrganizationUuid,
+					doconchainSubOrgInvites.subOrganizationUuid
+				)
+			)
+			.where(and(sql`lower(${users.email}) = ${normalized}`, isNull(users.deletedAt)))
+			.orderBy(desc(doconchainSubOrgInvites.updatedAt))
+			.limit(1)
+
+		const clientKey = row?.clientKey?.trim()
+		const clientSecret = row
+			? decryptStoredDoconchainClientSecret(row.clientSecretEncrypted, env.DATA_ENCRYPTION_KEY)
+			: null
+		if (clientKey && clientSecret) {
+			return {
+				source: "sub-org",
+				clientKey,
+				clientSecret,
+				subOrganizationUuid: row.subOrganizationUuid,
+			}
+		}
+	} catch (err) {
+		log.warn(
+			`DocOnChain sub-org credential lookup failed for ${normalized}: ${
+				err instanceof Error ? err.message : String(err)
+			}`
+		)
+	}
+
+	return parent
+}

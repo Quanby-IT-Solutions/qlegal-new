@@ -170,6 +170,11 @@ export function DashboardContent({ initialProfile }: { initialProfile: UserProfi
 		return null
 	}
 
+	if (profile.role === "warehouse") {
+		if (typeof window !== "undefined") window.location.replace("/warehouse")
+		return null
+	}
+
 	if (profile.role === "enp") {
 		return <EnpDashboard profile={profile} />
 	}

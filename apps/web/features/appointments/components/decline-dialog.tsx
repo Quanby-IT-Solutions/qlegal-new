@@ -98,7 +98,7 @@ export function DeclineDialog({
 						<div className="space-y-1.5">
 							<Label htmlFor="enp-reason">Reason</Label>
 							<Select
-								value={selectedReason || undefined}
+								value={selectedReason || null}
 								onValueChange={value => setSelectedReason(String(value ?? ""))}
 							>
 								<SelectTrigger id="enp-reason" className="w-full">

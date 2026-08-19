@@ -121,7 +121,9 @@ export {
 	EDST_STAMP_TITLE,
 	adjustQuotedFeePhpForEdstCount,
 	edstInclusiveFeePhp,
+	feePhpIncludesAttachedEdst,
 	normalizeEdstCount,
+	notarialBookFeePhp,
 	parseQuotedFeePhp,
 	quotedFeePhpWithEdstFloor,
 	seedQuotedFeePhp,
@@ -208,6 +210,20 @@ export type {
 } from "./modules/v1/quicksign/quicksign.schema.js"
 export { SetQuicksignSigningModeSchema } from "./modules/v1/quicksign/quicksign.schema.js"
 export type {
+	SecretaryAppointment,
+	SecretaryAssignedEnp,
+	SecretaryDocumentReview,
+	SecretaryEnbAccessRequest,
+	SecretaryOverview,
+	SecretaryOverviewMetrics,
+	SecretaryQuicksignProject,
+	SecretaryRegistryAct,
+	SecretaryReports,
+	SecretaryRequestFile,
+	SecretaryScopedFilterInput,
+	SecretaryScopedListInput,
+} from "./modules/v1/secretary/secretary.schema.js"
+export type {
 	CreateCtcPaymentResult,
 	CtcPaymentStatus,
 	RequestCertifiedTrueCopy,
@@ -275,6 +291,7 @@ export type {
 	DismissGovernmentIdExpiryWarning,
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
+	SessionBootstrap,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"
@@ -288,6 +305,8 @@ export type {
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
@@ -323,6 +342,7 @@ export type {
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
 	AdminSalesLead,
+	AdminSecretary,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
@@ -563,12 +583,19 @@ export type {
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
 	ListSubOrgTokenMembersResult,
-	PaySubOrgTokenAllocationResult,
-	SubOrgTokenAllocationPayStatus,
 	SubOrgTokenAllocationRequest,
 	SubOrgTokenGrantResult,
 	SubOrgTokenPool,
 } from "./modules/v1/sub-org-tokens/sub-org-tokens.schema.js"
+export type {
+	ListPlatformTokenSupplyRequestsResult,
+	PlatformInventory,
+	PlatformTokenLedgerEntry,
+	PlatformTokenSupplyRequest,
+	WarehouseInventory,
+	WarehouseSupplyResult,
+	WarehouseTokenLedgerEntry,
+} from "./modules/v1/warehouse-tokens/warehouse-tokens.schema.js"
 export type {
 	CreateTokenPurchaseInput,
 	CreateTokenPurchaseResult,

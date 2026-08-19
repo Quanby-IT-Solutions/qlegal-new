@@ -35,8 +35,11 @@ export function useInviteSessionGuestMutation() {
 					session: { inviteSessionGuest: (p: InviteSessionGuestInput) => Promise<unknown> }
 				}
 			).session.inviteSessionGuest(payload),
-		onSuccess: (_data, variables) => {
-			void queryClient.invalidateQueries({
+		onSuccess: async (_data, variables) => {
+			await queryClient.invalidateQueries({
+				queryKey: api.session.listMeetingSignerParticipants.key(),
+			})
+			await queryClient.invalidateQueries({
 				queryKey: api.session.listMeetingSignerParticipants.key({
 					input: { meetingId: variables.appointmentId },
 				}),

@@ -14,6 +14,10 @@ const api = orpc as any
 const POLL_MS = 800
 const POPUP_MIN_OPEN_MS = 1500
 
+function isDoconchainDeclinedMessage(message: string): boolean {
+	return /declined this document/i.test(message)
+}
+
 export function ienEnpSignPendingStorageKey(meetingId: string, documentId: string) {
 	return `qlegal:ien-enp-sign-pending:${meetingId}:${documentId}`
 }
@@ -104,14 +108,25 @@ export function useIenEnpSignCompletion(
 		try {
 			const result = (await queryClient.fetchQuery(
 				api.session.listMeetingDocumentSigners.queryOptions({
-					input: { meetingId, documentId },
+					input: { meetingId, documentId, awaitDoconchainSync: true },
 				})
 			)) as
 				| {
 						completed?: boolean
+						doconchainDeclined?: boolean
 						signers?: Array<{ role?: string; status?: string }>
 				  }
 				| undefined
+
+			if (result?.doconchainDeclined) {
+				clearEnpSignPending(meetingId, documentId)
+				setLocalEnpSigned(false)
+				await refetchDocumentSigners()
+				toast.error(
+					"A recipient declined this document in DocOnChain. It is not signed, and the notarized PDF cannot be generated."
+				)
+				return
+			}
 
 			const notarySigned = result?.signers?.some(s => s.role === "notary" && s.status === "signed")
 
@@ -121,6 +136,27 @@ export function useIenEnpSignCompletion(
 				await refetchDocumentSigners()
 				toast.success("Notary signature recorded — preparing the sealed document.")
 				return
+			}
+
+			try {
+				await (orpcClient as any).session.markSignedForCurrentUser({
+					meetingId,
+					documentId,
+				})
+				clearEnpSignPending(meetingId, documentId)
+				setLocalEnpSigned(true)
+				await refetchDocumentSigners()
+				toast.success("Notary signature recorded — preparing the sealed document.")
+				return
+			} catch (e) {
+				const msg = getOrpcMutationErrorMessage(e, "")
+				if (isDoconchainDeclinedMessage(msg)) {
+					clearEnpSignPending(meetingId, documentId)
+					setLocalEnpSigned(false)
+					await refetchDocumentSigners()
+					toast.error(msg)
+					return
+				}
 			}
 		} catch {
 			// Fall through to manual confirm if sync fetch fails.
@@ -202,7 +238,12 @@ export function useIenEnpSignCompletion(
 			toast.success("Notary signature recorded — preparing the sealed document.")
 		} catch (e) {
 			const msg = getOrpcMutationErrorMessage(e, "")
-			if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
+			if (isDoconchainDeclinedMessage(msg)) {
+				clearEnpSignPending(meetingId, documentId)
+				setLocalEnpSigned(false)
+				await refetchDocumentSigners()
+				toast.error(msg)
+			} else if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
 				toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
 			}
 			signMarkTriggeredRef.current = false
@@ -223,8 +264,7 @@ export function useIenEnpSignCompletion(
 			const win = signPopupWindowRef.current
 			if (win && !win.closed) return
 
-			signMarkTriggeredRef.current = true
-			setSignConfirmOpenState(true)
+			void tryOpenSignConfirmDialog()
 		}
 
 		checkPendingConfirm()
@@ -238,7 +278,7 @@ export function useIenEnpSignCompletion(
 			window.removeEventListener("focus", onFocus)
 			document.removeEventListener("visibilitychange", onVisibility)
 		}
-	}, [documentId, localEnpSigned, meetingId, signConfirmOpen])
+	}, [documentId, localEnpSigned, meetingId, signConfirmOpen, tryOpenSignConfirmDialog])
 
 	const promptSignConfirm = React.useCallback(() => {
 		signMarkTriggeredRef.current = true

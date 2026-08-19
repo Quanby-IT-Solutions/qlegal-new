@@ -6,7 +6,6 @@ import Link from "next/link"
 import { FacebookIcon, LinkedinIcon, Location01Icon, YoutubeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Logo } from "@/core/components/logo"
 import {
 	Dialog,
 	DialogContent,
@@ -16,6 +15,8 @@ import {
 	DialogTrigger,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
+import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { env } from "@/env"
 
 const NPC_SEAL_SRC = "/compliance/npc-dpo-dps-seal.png?v=2"
@@ -50,7 +51,6 @@ const footerGroups = [
 	{
 		label: "Get started",
 		items: [
-			{ title: "Pricing", href: "/#get-started" },
 			{ title: "Create account", href: "/register" },
 			{ title: "Log in", href: "/login" },
 			{ title: "Contact sales", href: "/talk-to-sales" },
@@ -120,7 +120,8 @@ function googleMapsEmbedHref(coordinates: { latitude: number; longitude: number 
 }
 
 const contactLinks = [
-	{ label: "inquiries@quanbyit.com", href: "mailto:inquiries@quanbyit.com" },
+	{ label: "inquiries@notario.ph", href: "mailto:inquiries@notario.ph" },
+	{ label: "qlegal@quanbyit.com", href: "mailto:qlegal@quanbyit.com" },
 	{ label: "https://quanbyit.com", href: "https://quanbyit.com" },
 ]
 
@@ -136,7 +137,7 @@ const socialLinks = [
 		icon: FacebookIcon,
 	},
 	{
-		label: "Facebook - Quanby Legal",
+		label: "Facebook - NotarioPH",
 		href: "https://www.facebook.com/profile.php?id=61575593270836",
 		icon: FacebookIcon,
 	},
@@ -151,7 +152,7 @@ const organizationJsonLd = {
 	"@context": "https://schema.org",
 	"@type": "Organization",
 	"name": "Quanby Solutions Inc.",
-	"alternateName": "Quanby Legal",
+	"alternateName": "NotarioPH",
 	"email": "inquiries@quanbyit.com",
 	"url": "https://quanbyit.com",
 	"sameAs": socialLinks.map(link => link.href),
@@ -238,10 +239,12 @@ export function Footer() {
 			<div className="mx-auto max-w-7xl space-y-10">
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
-						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
+						<NotarioPhLogo href={"/" as Route} size="default" variant="header" />
+						<PoweredByQuanby className="pt-1" />
 						<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
-							Electronic Notarization Facility for the Philippines — verified identity, secured
-							documents, and Supreme Court–aligned workflows.
+							NotarioPH by QLegal brings notarial authority online — for ENPs, law firms, and anyone
+							who needs a document notarized, online or in person. Supreme Court–accredited, secure,
+							and available anywhere in the Philippines..
 						</p>
 					</div>
 
@@ -400,7 +403,7 @@ export function Footer() {
 							)}
 						</div>
 						<p className="text-muted-foreground text-xs">
-							&copy; {COPYRIGHT_YEAR} Quanby Legal. All rights reserved.
+							&copy; {COPYRIGHT_YEAR} NotarioPH. All rights reserved.
 						</p>
 					</div>
 				</div>

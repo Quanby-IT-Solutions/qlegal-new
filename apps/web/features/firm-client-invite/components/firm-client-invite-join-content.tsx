@@ -12,6 +12,7 @@ import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { authClient } from "@/services/better-auth/auth-client"
 import {
 	useAcceptFirmClientInviteMutation,
 	useFirmClientInviteResolveQuery,
@@ -60,21 +61,37 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 	const reduceMotion = useReducedMotion()
 	const resolveQ = useFirmClientInviteResolveQuery(token)
 	const acceptM = useAcceptFirmClientInviteMutation()
+	const { data: session } = authClient.useSession()
 
 	const [firstName, setFirstName] = React.useState("")
 	const [lastName, setLastName] = React.useState("")
 	const [email, setEmail] = React.useState("")
 	const [doneMessage, setDoneMessage] = React.useState<string | null>(null)
 	const emailPrefillApplied = React.useRef(false)
+	const namePrefillApplied = React.useRef(false)
 
 	const invite = resolveQ.data
-	const lockedEmail = invite?.email?.trim() || ""
+	const sessionEmail = session?.user?.email?.trim() || ""
+	const lockedEmail = invite?.email?.trim() || sessionEmail
+	const joinedAsSignedInUser =
+		Boolean(sessionEmail) && email.trim().toLowerCase() === sessionEmail.toLowerCase()
 
 	React.useEffect(() => {
 		if (!lockedEmail || emailPrefillApplied.current) return
 		setEmail(lockedEmail)
 		emailPrefillApplied.current = true
 	}, [lockedEmail])
+
+	React.useEffect(() => {
+		if (namePrefillApplied.current) return
+		const sessionName = session?.user?.name?.trim()
+		if (!sessionName) return
+		const parts = sessionName.split(/\s+/).filter(Boolean)
+		if (parts.length === 0) return
+		setFirstName(parts[0] ?? "")
+		setLastName(parts.slice(1).join(" "))
+		namePrefillApplied.current = true
+	}, [session?.user?.name])
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
@@ -170,31 +187,45 @@ export function FirmClientInviteJoinContent({ token }: { token: string }) {
 									<div className="space-y-2">
 										<p className="text-foreground text-sm font-medium">{doneMessage}</p>
 										<p className="text-muted-foreground text-sm leading-relaxed">
-											Next, create a Quanby Legal account (or sign in) with the same email to
-											continue as a client of this organization.
+											{joinedAsSignedInUser
+												? "Open your dashboard to continue as a client of this organization."
+												: "Next, create a Quanby Legal account (or sign in) with the same email to continue as a client of this organization."}
 										</p>
 									</div>
 									<div className="flex flex-col gap-2.5">
-										<Link
-											href={registerHref}
-											className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
-										>
-											Create Quanby account
-										</Link>
-										<Link
-											href={loginHref}
-											className={cn(
-												buttonVariants({ variant: "outline", size: "lg" }),
-												"h-11 w-full text-base"
-											)}
-										>
-											Already have an account? Sign in
-										</Link>
+										{joinedAsSignedInUser ? (
+											<Link
+												href={"/dashboard" as Route}
+												className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
+											>
+												Continue to dashboard
+											</Link>
+										) : (
+											<>
+												<Link
+													href={registerHref}
+													className={cn(buttonVariants({ size: "lg" }), "h-11 w-full text-base")}
+												>
+													Create Quanby account
+												</Link>
+												<Link
+													href={loginHref}
+													className={cn(
+														buttonVariants({ variant: "outline", size: "lg" }),
+														"h-11 w-full text-base"
+													)}
+												>
+													Already have an account? Sign in
+												</Link>
+											</>
+										)}
 									</div>
-									<p className="text-muted-foreground text-xs leading-relaxed">
-										Sign in or register with the same email you used above so it matches this
-										invite.
-									</p>
+									{joinedAsSignedInUser ? null : (
+										<p className="text-muted-foreground text-xs leading-relaxed">
+											Sign in or register with the same email you used above so it matches this
+											invite.
+										</p>
+									)}
 								</div>
 							) : (
 								<form className="space-y-4" onSubmit={e => void handleSubmit(e)}>

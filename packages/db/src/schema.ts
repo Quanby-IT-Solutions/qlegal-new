@@ -18,7 +18,7 @@ export const users = createTable("users", t => ({
 		.text("platform_role")
 		.notNull()
 		.default("none")
-		.$type<"none" | "admin" | "super_admin" | "sub_org_admin">(),
+		.$type<"none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse">(),
 	/** Grant for read-only data-sharing audit access (GF-16, GF-26). NOT a role. */
 	complianceAuditAccess: t.boolean("compliance_audit_access").notNull().default(false),
 	/** Timestamp when the user explicitly accepted the Terms & Conditions / Data Privacy Act consent. Null = not yet accepted. */
@@ -50,6 +50,45 @@ export const sessions = createTable("sessions", t => ({
 	createdAt: t.timestamp("created_at").notNull().defaultNow(),
 	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
 }))
+
+/** @deprecated Secretary scope is now derived from secretarySubOrgMemberships + enpProfiles.subOrgId. */
+export const secretaryEnpAssignments = createTable(
+	"secretary_enp_assignments",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		secretaryUserId: t
+			.text("secretary_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		deactivatedByUserId: t.text("deactivated_by_user_id").references(() => users.id, {
+			onDelete: "set null",
+		}),
+		deactivatedAt: t.timestamp("deactivated_at"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("secretary_enp_assignments_secretary_user_id_idx").on(t.secretaryUserId),
+		index("secretary_enp_assignments_enp_user_id_idx").on(t.enpUserId),
+		index("secretary_enp_assignments_active_secretary_lookup_idx")
+			.on(t.secretaryUserId, t.enpUserId)
+			.where(sql`${t.deactivatedAt} is null`),
+		uniqueIndex("secretary_enp_assignments_active_pair_uidx")
+			.on(t.secretaryUserId, t.enpUserId)
+			.where(sql`${t.deactivatedAt} is null`),
+	]
+)
 
 export const accounts = createTable(
 	"accounts",
@@ -485,6 +524,38 @@ export const subOrgAdminInvites = createTable(
 		index("sub_org_admin_invites_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_admin_invites_email_idx").on(t.email),
 		uniqueIndex("sub_org_admin_invites_token_hash_unique").on(t.tokenHash),
+	]
+)
+
+export const secretarySubOrgMemberships = createTable(
+	"secretary_sub_org_memberships",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		secretaryUserId: t
+			.text("secretary_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("secretary_sub_org_memberships_secretary_sub_org_unique").on(
+			t.secretaryUserId,
+			t.subOrgId
+		),
+		index("secretary_sub_org_memberships_secretary_idx").on(t.secretaryUserId),
+		index("secretary_sub_org_memberships_sub_org_idx").on(t.subOrgId),
 	]
 )
 
@@ -1307,7 +1378,7 @@ export const clientCancellationFeeDebts = createTable(
 	]
 )
 
-/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱30 = 1 token). */
+/** Per-user token balance (client or ENP; purchased via AltPayNet; ₱50 = 1 token). */
 export const clientTokenWallets = createTable("client_token_wallets", t => ({
 	userId: t
 		.text("user_id")
@@ -1408,8 +1479,9 @@ export type SubOrgTokenAllocationRequestStatus =
 	| "rejected"
 	| "cancelled"
 	| "paid"
+	| "approved"
 
-/** Sub-org admin request for a wholesale token allocation; superadmin quotes PHP, then AltPayNet checkout. */
+/** Sub-org admin request for tokens from the NotarioPH pool; superadmin approves and transfers. */
 export const subOrgTokenAllocationRequests = createTable(
 	"sub_org_token_allocation_requests",
 	t => ({
@@ -1448,7 +1520,7 @@ export const subOrgTokenAllocationRequests = createTable(
 		index("sub_org_token_allocation_requests_status_idx").on(t.status),
 		uniqueIndex("sub_org_token_allocation_requests_open_uidx")
 			.on(t.subOrgId)
-			.where(sql`${t.status} in ('pending', 'quoted')`),
+			.where(sql`${t.status} = 'pending'`),
 		index("sub_org_token_allocation_requests_payment_intent_idx").on(t.paymentIntentId),
 	]
 )
@@ -1526,6 +1598,118 @@ export const subOrgTokenLedger = createTable(
 		index("sub_org_token_ledger_sub_org_id_idx").on(t.subOrgId),
 		index("sub_org_token_ledger_entry_type_idx").on(t.entryType),
 		uniqueIndex("sub_org_token_ledger_payment_intent_uidx").on(t.paymentIntentId),
+	]
+)
+
+/** Singleton warehouse inventory (source of tokens supplied to NotarioPH). */
+export const WAREHOUSE_TOKEN_WALLET_ID = "default"
+
+export const warehouseTokenWallets = createTable("warehouse_token_wallets", t => ({
+	id: t.text("id").primaryKey().default(WAREHOUSE_TOKEN_WALLET_ID),
+	availableTokens: t.integer("available_tokens").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+/** Singleton NotarioPH (superadmin) token inventory, stocked by the warehouse. */
+export const PLATFORM_TOKEN_WALLET_ID = "notarioph"
+
+export const platformTokenWallets = createTable("platform_token_wallets", t => ({
+	id: t.text("id").primaryKey().default(PLATFORM_TOKEN_WALLET_ID),
+	availableTokens: t.integer("available_tokens").notNull().default(0),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+export type PlatformTokenSupplyRequestStatus = "pending" | "approved" | "rejected" | "cancelled"
+
+/** Superadmin request for tokens from the warehouse. */
+export const platformTokenSupplyRequests = createTable(
+	"platform_token_supply_requests",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		requestedByUserId: t
+			.text("requested_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		requestedTokens: t.integer("requested_tokens").notNull(),
+		status: t.text("status").notNull().default("pending").$type<PlatformTokenSupplyRequestStatus>(),
+		decidedByUserId: t
+			.text("decided_by_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		decidedAt: t.timestamp("decided_at"),
+		rejectedReason: t.text("rejected_reason"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("platform_token_supply_requests_status_idx").on(t.status),
+		index("platform_token_supply_requests_requested_by_idx").on(t.requestedByUserId),
+	]
+)
+
+export type WarehouseTokenLedgerEntryType = "mint" | "supply" | "supply_reversal"
+
+export const warehouseTokenLedger = createTable(
+	"warehouse_token_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		amountTokens: t.integer("amount_tokens").notNull(),
+		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		entryType: t.text("entry_type").notNull().$type<WarehouseTokenLedgerEntryType>(),
+		supplyRequestId: t
+			.text("supply_request_id")
+			.references(() => platformTokenSupplyRequests.id, { onDelete: "set null" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("warehouse_token_ledger_entry_type_idx").on(t.entryType),
+		index("warehouse_token_ledger_created_at_idx").on(t.createdAt),
+		uniqueIndex("warehouse_token_ledger_supply_request_uidx")
+			.on(t.supplyRequestId)
+			.where(sql`${t.supplyRequestId} is not null`),
+	]
+)
+
+export type PlatformTokenLedgerEntryType = "warehouse_supply" | "sub_org_allocation"
+
+export const platformTokenLedger = createTable(
+	"platform_token_ledger",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		amountTokens: t.integer("amount_tokens").notNull(),
+		balanceAfterTokens: t.integer("balance_after_tokens").notNull(),
+		entryType: t.text("entry_type").notNull().$type<PlatformTokenLedgerEntryType>(),
+		supplyRequestId: t
+			.text("supply_request_id")
+			.references(() => platformTokenSupplyRequests.id, { onDelete: "set null" }),
+		allocationRequestId: t
+			.text("allocation_request_id")
+			.references(() => subOrgTokenAllocationRequests.id, { onDelete: "set null" }),
+		actorUserId: t.text("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+		metadata: t.jsonb("metadata").$type<Record<string, unknown> | null>(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("platform_token_ledger_entry_type_idx").on(t.entryType),
+		index("platform_token_ledger_created_at_idx").on(t.createdAt),
+		uniqueIndex("platform_token_ledger_supply_request_uidx")
+			.on(t.supplyRequestId)
+			.where(sql`${t.supplyRequestId} is not null`),
+		uniqueIndex("platform_token_ledger_allocation_uidx")
+			.on(t.allocationRequestId)
+			.where(sql`${t.allocationRequestId} is not null`),
 	]
 )
 
@@ -3376,6 +3560,8 @@ export const relations = defineRelations(
 	{
 		users,
 		sessions,
+		secretaryEnpAssignments,
+		secretarySubOrgMemberships,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -3420,6 +3606,11 @@ export const relations = defineRelations(
 		subOrgTokenAllocationRequests,
 		enpTokenGrantRequests,
 		subOrgTokenLedger,
+		warehouseTokenWallets,
+		platformTokenWallets,
+		platformTokenSupplyRequests,
+		warehouseTokenLedger,
+		platformTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,
@@ -3481,6 +3672,30 @@ export const relations = defineRelations(
 			enpProfile: r.one.enpProfiles({
 				from: r.users.id,
 				to: r.enpProfiles.userId,
+			}),
+			secretaryEnpAssignmentsAsSecretary: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.secretaryUserId,
+			}),
+			secretaryEnpAssignmentsAsEnp: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.enpUserId,
+			}),
+			createdSecretaryEnpAssignments: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.createdByUserId,
+			}),
+			deactivatedSecretaryEnpAssignments: r.many.secretaryEnpAssignments({
+				from: r.users.id,
+				to: r.secretaryEnpAssignments.deactivatedByUserId,
+			}),
+			secretarySubOrgMemberships: r.many.secretarySubOrgMemberships({
+				from: r.users.id,
+				to: r.secretarySubOrgMemberships.secretaryUserId,
+			}),
+			createdSecretarySubOrgMemberships: r.many.secretarySubOrgMemberships({
+				from: r.users.id,
+				to: r.secretarySubOrgMemberships.createdByUserId,
 			}),
 			wallet: r.one.clientWallets({
 				from: r.users.id,
@@ -3547,6 +3762,38 @@ export const relations = defineRelations(
 		sessions: {
 			user: r.one.users({
 				from: r.sessions.userId,
+				to: r.users.id,
+			}),
+		},
+		secretaryEnpAssignments: {
+			secretary: r.one.users({
+				from: r.secretaryEnpAssignments.secretaryUserId,
+				to: r.users.id,
+			}),
+			enp: r.one.users({
+				from: r.secretaryEnpAssignments.enpUserId,
+				to: r.users.id,
+			}),
+			createdBy: r.one.users({
+				from: r.secretaryEnpAssignments.createdByUserId,
+				to: r.users.id,
+			}),
+			deactivatedBy: r.one.users({
+				from: r.secretaryEnpAssignments.deactivatedByUserId,
+				to: r.users.id,
+			}),
+		},
+		secretarySubOrgMemberships: {
+			secretary: r.one.users({
+				from: r.secretarySubOrgMemberships.secretaryUserId,
+				to: r.users.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.secretarySubOrgMemberships.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			createdBy: r.one.users({
+				from: r.secretarySubOrgMemberships.createdByUserId,
 				to: r.users.id,
 			}),
 		},
@@ -3865,6 +4112,40 @@ export const relations = defineRelations(
 			subOrg: r.one.subOrgs({
 				from: r.subOrgTokenLedger.subOrgId,
 				to: r.subOrgs.id,
+			}),
+		},
+		platformTokenSupplyRequests: {
+			requestedBy: r.one.users({
+				from: r.platformTokenSupplyRequests.requestedByUserId,
+				to: r.users.id,
+			}),
+			decidedBy: r.one.users({
+				from: r.platformTokenSupplyRequests.decidedByUserId,
+				to: r.users.id,
+			}),
+		},
+		warehouseTokenLedger: {
+			actor: r.one.users({
+				from: r.warehouseTokenLedger.actorUserId,
+				to: r.users.id,
+			}),
+			supplyRequest: r.one.platformTokenSupplyRequests({
+				from: r.warehouseTokenLedger.supplyRequestId,
+				to: r.platformTokenSupplyRequests.id,
+			}),
+		},
+		platformTokenLedger: {
+			actor: r.one.users({
+				from: r.platformTokenLedger.actorUserId,
+				to: r.users.id,
+			}),
+			supplyRequest: r.one.platformTokenSupplyRequests({
+				from: r.platformTokenLedger.supplyRequestId,
+				to: r.platformTokenSupplyRequests.id,
+			}),
+			allocationRequest: r.one.subOrgTokenAllocationRequests({
+				from: r.platformTokenLedger.allocationRequestId,
+				to: r.subOrgTokenAllocationRequests.id,
 			}),
 		},
 		examVersions: {
@@ -4331,10 +4612,12 @@ export const relations = defineRelations(
 // ============================================================================
 // SCHEMA
 // ============================================================================
-export const schema = Object.assign(
+export const schema: Record<string, unknown> = Object.assign(
 	{
 		users,
 		sessions,
+		secretaryEnpAssignments,
+		secretarySubOrgMemberships,
 		accounts,
 		verifications,
 		emailVerificationOtps,
@@ -4379,6 +4662,11 @@ export const schema = Object.assign(
 		subOrgTokenAllocationRequests,
 		enpTokenGrantRequests,
 		subOrgTokenLedger,
+		warehouseTokenWallets,
+		platformTokenWallets,
+		platformTokenSupplyRequests,
+		warehouseTokenLedger,
+		platformTokenLedger,
 		examVersions,
 		examQuestions,
 		examQuestionRevisions,

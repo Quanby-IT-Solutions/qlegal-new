@@ -1,8 +1,19 @@
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
+import {
+	HypervergeTransactionNotFoundError,
+	type HypervergeKycLogsService,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
 import { syncKycArtifactsFromHyperverge } from "./sync-kyc-artifacts-from-hyperverge"
+
+jest.mock("@/config/env.config", () => ({
+	env: {
+		HYPERVERGE_APP_ID: "test-app-id",
+		HYPERVERGE_APP_KEY: "test-app-key",
+		HYPERVERGE_API_URL: "https://ind.idv.hyperverge.co",
+	},
+}))
 
 jest.mock("@/common/database/database.client", () => ({
 	db: {
@@ -40,17 +51,16 @@ describe("syncKycArtifactsFromHyperverge", () => {
 	})
 
 	it("returns early when front file and OCR already exist", async () => {
-		mockDb.select
-			.mockReturnValueOnce(
-				chainSelect([
-					{
-						id: "txn-1",
-						idImageFileId: "front-1",
-						idImageBackFileId: null,
-						ocrJson: { modules: [] },
-					},
-				]) as never
-			)
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: "front-1",
+					idImageBackFileId: null,
+					ocrJson: { modules: [] },
+				},
+			]) as never
+		)
 
 		const result = await syncKycArtifactsFromHyperverge(
 			{ kycLogs, files },
@@ -86,7 +96,10 @@ describe("syncKycArtifactsFromHyperverge", () => {
 			},
 		})
 
-		const fetchSpy = jest.spyOn(await import("@/services/hyperverge/hyperverge-kyc-artifacts"), "fetchImageBufferFromUrl")
+		const fetchSpy = jest.spyOn(
+			await import("@/services/hyperverge/hyperverge-kyc-artifacts"),
+			"fetchImageBufferFromUrl"
+		)
 		fetchSpy.mockResolvedValue({
 			buffer: Buffer.from("image"),
 			mime: "image/jpeg",
@@ -121,5 +134,46 @@ describe("syncKycArtifactsFromHyperverge", () => {
 		)
 
 		fetchSpy.mockRestore()
+	})
+
+	it("stops retrying and records when HyperVerge has no transaction", async () => {
+		mockDb.select.mockReturnValueOnce(
+			chainSelect([
+				{
+					id: "txn-1",
+					idImageFileId: null,
+					idImageBackFileId: null,
+					ocrJson: null,
+					rawResponseJson: { workflowKind: "onboarding" },
+				},
+			]) as never
+		)
+		files.ensureKycOwnerSubOrgId = jest.fn().mockResolvedValue("org-1")
+		kycLogs.getKycLogs = jest
+			.fn()
+			.mockRejectedValue(
+				new HypervergeTransactionNotFoundError(
+					"hv-missing",
+					400,
+					'{"error":"TransactionId not found"}'
+				)
+			)
+
+		const result = await syncKycArtifactsFromHyperverge(
+			{ kycLogs, files },
+			{ txnId: "txn-1", userId: "u1", hvTransactionId: "hv-missing" }
+		)
+
+		expect(result).toEqual({ synced: false, skipReason: "transaction_not_found" })
+		expect(kycLogs.getKycLogs).toHaveBeenCalledTimes(1)
+		const setCall = mockDb.update.mock.results[0]?.value.set as jest.Mock
+		expect(setCall).toHaveBeenCalledWith(
+			expect.objectContaining({
+				rawResponseJson: expect.objectContaining({
+					workflowKind: "onboarding",
+					kycArtifactsUnavailable: "transaction_not_found",
+				}),
+			})
+		)
 	})
 })
