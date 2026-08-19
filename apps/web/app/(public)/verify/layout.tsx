@@ -1,6 +1,6 @@
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { Footer } from "@/features/home/footer"
 import { Navbar, type NavbarItem } from "@/features/home/navbar"
 
@@ -20,7 +20,7 @@ export default async function VerifyLayout({
 }>) {
 	const session = await getSession()
 	const user = session?.user ?? null
-	const profile = user ? await loadDashboardProfile() : null
+	const profile = user ? await loadSessionBootstrap() : null
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (

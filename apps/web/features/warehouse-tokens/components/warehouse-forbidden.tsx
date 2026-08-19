@@ -3,10 +3,10 @@ import Link from "next/link"
 
 import { Button } from "@/core/components/ui/button"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export async function WarehouseForbidden() {
-	const profile = await loadDashboardProfile()
+	const profile = await loadSessionBootstrap()
 	const href = homeHrefForRole(profile?.role) as Route
 
 	return (

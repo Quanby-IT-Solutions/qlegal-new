@@ -55,6 +55,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { useMeetingScreenShareGate } from "@/features/appointments/components/meeting-screen-share-gate"
@@ -1194,8 +1195,10 @@ export function SessionDocumentsPanel({
 	const sessionPollsDoconchain =
 		!isConsultationViewOnly &&
 		(appointment?.status === "in_session" || appointment?.status === "confirmed")
+	const socketConnected = useQlegalSocketConnected()
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
-		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
+		refetchIntervalMs:
+			!socketConnected && appointment?.status === "in_session" ? 5_000 : false,
 	})
 	const queryClient = useQueryClient()
 

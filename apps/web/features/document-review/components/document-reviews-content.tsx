@@ -24,6 +24,7 @@ import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
+import { orpc } from "@/services/orpc/client"
 import {
 	useBookingQuotePaymentReturnFromAltPayNet,
 	type BookingQuotePaymentReturnSynced,
@@ -68,6 +69,9 @@ import { DocumentReviewLayoutToggle } from "./document-review-layout-toggle"
 import { DocumentReviewQuoteDialog } from "./document-review-quote-dialog"
 import { RejectReviewDialog } from "./reject-review-dialog"
 import { SendReviewQuoteDialog } from "./send-review-quote-dialog"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 type StatusTab = DocumentReviewRequest["status"] | "all" | "for_approval"
 
@@ -241,13 +245,20 @@ export function DocumentReviewsContent({
 
 	React.useEffect(() => {
 		const offOpen = subscribeQlegalEvent("document-review:open", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 		})
 		const offPending = subscribeQlegalEvent("document-review:pending", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
 		})
-		const offUpdated = subscribeQlegalEvent("document-review:updated", () => {
-			void queryClient.invalidateQueries()
+		const offUpdated = subscribeQlegalEvent("document-review:updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.list.key() })
+			if (payload.reviewRequestId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.documentReviewRequest.get.key({
+						input: { id: payload.reviewRequestId },
+					}),
+				})
+			}
 		})
 		return () => {
 			offOpen()

@@ -16,7 +16,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -73,7 +73,7 @@ const navGroups = [
 
 interface SecretarySidebarShellProps {
 	user: { name: string; email: string; image?: string | null }
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	children?: React.ReactNode
 }
 

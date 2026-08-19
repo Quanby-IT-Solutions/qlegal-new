@@ -22,7 +22,7 @@ import { profileKycGateMessage } from "../lib/profile-kyc-gate"
 interface ProfileKycRequiredDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
-	profile: UserProfile
+	profile: Pick<UserProfile, "role">
 	context: "booking" | "lobby" | "respond" | "applyEnp"
 }
 
@@ -34,7 +34,7 @@ export function ProfileKycRequiredDialog({
 	context,
 }: ProfileKycRequiredDialogProps) {
 	const isApplyEnp = context === "applyEnp"
-	const hv = useHyperVergeSdk({ initialProfile: profile, skipExpiryGate: true })
+	const hv = useHyperVergeSdk({ skipExpiryGate: true })
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>

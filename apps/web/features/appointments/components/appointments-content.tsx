@@ -34,6 +34,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/t
 import { useIsMobile } from "@/core/hooks/use-mobile"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
+import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	APPOINTMENTS_PAGE_SIZE,
@@ -75,6 +76,9 @@ import { ClientPendingCancellationFeeBanner } from "./client-pending-cancellatio
 import { DeclineDialog } from "./decline-dialog"
 import { EnpAppointmentsCalendar } from "./enp-appointments-calendar"
 import { SendBookingQuoteDialog } from "./send-booking-quote-dialog"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 type TabKey = Appointment["status"] | "all"
 
@@ -228,13 +232,23 @@ export function AppointmentsContent() {
 
 	React.useEffect(() => {
 		const offPending = subscribeQlegalEvent("appointments:pending", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
 		})
-		const offUpdated = subscribeQlegalEvent("appointments:updated", () => {
-			void queryClient.invalidateQueries()
+		const offUpdated = subscribeQlegalEvent("appointments:updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+			if (payload.appointmentId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.appointment.get.key({ input: { id: payload.appointmentId } }),
+				})
+			}
 		})
-		const offPayment = subscribeQlegalEvent("appointments:payment-updated", () => {
-			void queryClient.invalidateQueries()
+		const offPayment = subscribeQlegalEvent("appointments:payment-updated", payload => {
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+			if (payload.appointmentId) {
+				void queryClient.invalidateQueries({
+					queryKey: api.appointment.get.key({ input: { id: payload.appointmentId } }),
+				})
+			}
 		})
 		return () => {
 			offPending()

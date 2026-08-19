@@ -5,14 +5,14 @@ import { PageHeader } from "@/core/components/page-header"
 import { AdminFirmClientsContent } from "@/features/admin/components/admin-firm-clients-content"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { canAccessFirmAdminPages } from "@/features/admin/lib/firm-admin-access"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
 	title: "Firm clients",
 }
 
 export default async function AdminFirmClientsPage() {
-	const profile = await loadDashboardProfile()
+	const profile = await loadSessionBootstrap()
 	if (!canAccessFirmAdminPages(profile?.role)) {
 		return <AdminForbidden />
 	}

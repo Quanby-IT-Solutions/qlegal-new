@@ -3734,15 +3734,7 @@ export class AppointmentsService {
 			if (succeeded) {
 				// Intent may have been captured while confirm/finalize was skipped (webhook race).
 				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
-				continue
 			}
-			const active = await this.findActiveMeetingPaymentIntent(row.id)
-			if (!active) continue
-			await this.trySyncMeetingPaymentFromRemote(
-				active,
-				{ clientUserId: row.clientUserId, enpUserId: row.enpUserId },
-				{ force: true }
-			)
 		}
 	}
 

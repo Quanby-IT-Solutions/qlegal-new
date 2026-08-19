@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { WarehouseSignInForm } from "@/features/auth/components/warehouse-sign-in-form"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
 	title: {
@@ -16,7 +16,7 @@ export default async function WarehouseSignInPage() {
 	const auth = await resolveProtectedSession()
 
 	if (auth.kind === "authenticated") {
-		const profile = await loadDashboardProfile()
+		const profile = await loadSessionBootstrap()
 		if (profile?.role === "warehouse") {
 			redirect("/warehouse")
 		}

@@ -461,8 +461,6 @@ export function AppointmentMeetingContent({
 		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
-		refetchInterval:
-			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
@@ -541,8 +539,8 @@ export function AppointmentMeetingContent({
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
 				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
-				toast.warning("Could not join the realtime session room. Check the browser console.")
 			}
+			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
 		return () => {
 			leaveSessionRoom(roomId)

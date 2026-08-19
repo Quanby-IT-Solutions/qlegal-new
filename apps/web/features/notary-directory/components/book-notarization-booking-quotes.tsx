@@ -65,7 +65,10 @@ export function BookNotarizationBookingQuotes() {
 			toast.success("Payment received — appointment confirmed")
 			setQuoteTarget(null)
 			setOpenPaymentInitially(false)
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.appointment.list.key() })
+			void queryClient.invalidateQueries({
+				queryKey: api.appointment.get.key({ input: { id: appointmentId } }),
+			})
 			return
 		}
 		const match = directBookingQuotes.find(a => a.id === appointmentId)

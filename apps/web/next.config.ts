@@ -51,9 +51,11 @@ const config: NextConfig = {
 	},
 
 	/**
-	 * Proxy `/api/*` and `/socket.io/*` through Next so the browser stays same-origin (`:3001`).
-	 * Session cookies set by Better Auth on the same host then attach to `fetch("/api/...")`.
-	 * Runs in dev AND prod (`pnpm start`) — set `BACKEND_PROXY_ORIGIN` to point at the Nest origin.
+	 * Local `pnpm dev` / `pnpm start` without nginx: proxy `/api/*` and `/socket.io/*`
+	 * through Next so the browser stays same-origin (`:3001`). Session cookies then attach
+	 * to `fetch("/api/...")`. Set `BACKEND_PROXY_ORIGIN` to the Nest origin.
+	 * Docker staging/production split `/api` to Nest at nginx (`docker/nginx/staging-edge.conf`);
+	 * these rewrites are not on the public request path there. RSC still uses INTERNAL_API_BASE_URL.
 	 */
 	async rewrites() {
 		const backend = DEV_BACKEND_ORIGIN.replace(/\/$/, "")

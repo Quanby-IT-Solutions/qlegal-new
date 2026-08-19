@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { SecretaryForbidden } from "@/features/secretary/components/secretary-forbidden"
 import { SecretarySidebarShell } from "@/features/secretary/components/secretary-sidebar-shell"
 
@@ -29,12 +29,10 @@ export default async function SecretaryLayout({
 	}
 
 	const session = auth.session
-	const mfa = await loadEmailMfaStatus()
+	const [mfa, profile] = await Promise.all([loadEmailMfaStatus(), loadSessionBootstrap()])
 	if (mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
-
-	const profile = await loadDashboardProfile()
 	if (profile?.role !== "secretary") {
 		return <SecretaryForbidden />
 	}
