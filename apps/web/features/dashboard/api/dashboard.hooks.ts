@@ -1,7 +1,12 @@
 import * as React from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { EnpDocumentTypeOverview, MaintenanceWindow, UserProfile } from "@repo/contracts"
+import type {
+	EnpDocumentTypeOverview,
+	MaintenanceWindow,
+	SessionBootstrap,
+	UserProfile,
+} from "@repo/contracts"
 
 import { orpc } from "@/services/orpc/client"
 import { authProfileShouldPreferIncoming } from "@/features/dashboard/lib/auth-profile-cache"
@@ -27,6 +32,17 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 		...queryOptions,
 		...(initialProfile !== null && initialProfile !== undefined
 			? { initialData: initialProfile }
+			: {}),
+	})
+}
+
+export function useSessionBootstrapQuery(initialBootstrap?: SessionBootstrap | null) {
+	return useQuery<SessionBootstrap>({
+		...api.authProfile.bootstrap.queryOptions({
+			staleTime: 60 * 1000,
+		}),
+		...(initialBootstrap !== null && initialBootstrap !== undefined
+			? { initialData: initialBootstrap }
 			: {}),
 	})
 }

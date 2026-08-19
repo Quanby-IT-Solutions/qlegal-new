@@ -3,14 +3,14 @@ import type { Metadata } from "next"
 import { PageHeader } from "@/core/components/page-header"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminTokenTransactionsContent } from "@/features/admin/components/admin-token-transactions-content"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
 	title: "Token transactions",
 }
 
 export default async function AdminTokenTransactionsPage() {
-	const profile = await loadDashboardProfile()
+	const profile = await loadSessionBootstrap()
 	if (profile?.role !== "super_admin") {
 		return <AdminForbidden />
 	}

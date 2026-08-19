@@ -14,7 +14,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { Badge } from "@/core/components/ui/badge"
@@ -30,7 +30,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/core/components/ui/to
 import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-to-onboarding"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredDialog } from "@/features/kyc/components/profile-kyc-required-dialog"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
@@ -44,7 +44,7 @@ import { profilePathForSiteRole } from "@/features/profile/lib/profile-routes"
 
 interface SidebarAccountMenuProps {
 	user: { name: string; email: string; image?: string | null }
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	role: Extract<SiteRole, "client" | "enp" | "attorney_enp">
 }
 
@@ -64,7 +64,7 @@ export function SidebarAccountMenu({
 	const router = useRouter()
 	const bootstrap = useBootstrapRoleMutation()
 	const [kycGateOpen, setKycGateOpen] = React.useState(false)
-	const profileQ = useAuthProfileMeQuery(initialProfile)
+	const profileQ = useSessionBootstrapQuery(initialProfile ?? undefined)
 	const profile = profileQ.data ?? initialProfile ?? null
 	const accountName = profile?.name ?? user.name
 	const accountEmail = profile?.email ?? user.email
@@ -249,7 +249,7 @@ export function SidebarAccountMenu({
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
-			{profile ? (
+			{profile && kycGateOpen ? (
 				<ProfileKycRequiredDialog
 					open={kycGateOpen}
 					onOpenChange={setKycGateOpen}

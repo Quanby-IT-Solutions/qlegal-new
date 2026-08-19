@@ -4,13 +4,13 @@ import * as React from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { formatDistanceToNowStrict } from "date-fns"
 
-import type { Conversation, DocumentReviewRequest, UserProfile } from "@repo/contracts"
+import type { Conversation, DocumentReviewRequest, SessionBootstrap } from "@repo/contracts"
 
 import { authClient } from "@/services/better-auth/auth-client"
 import { orpc } from "@/services/orpc/client"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { isAdminRole } from "@/features/auth/lib/admin-role"
-import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { useSessionBootstrapQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useDocumentReviewRequestsQuery } from "@/features/document-review/api/document-review.hooks"
 import { getPeerName, useConversationsQuery } from "@/features/messages/api/messages.hooks"
 
@@ -111,8 +111,8 @@ function buildMessageNotifications(
 
 export function useSiteNotifications() {
 	const queryClient = useQueryClient()
-	const profileQ = useAuthProfileMeQuery()
-	const profile = profileQ.data as UserProfile | undefined
+	const profileQ = useSessionBootstrapQuery()
+	const profile = profileQ.data as SessionBootstrap | undefined
 	const isEnp = profile?.role === "enp"
 	const messagesHref = isAdminRole(profile?.role) ? "/admin/messages" : "/messages"
 	const { data: session } = authClient.useSession()

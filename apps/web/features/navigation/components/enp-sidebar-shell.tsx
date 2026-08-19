@@ -22,7 +22,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 
-import type { UserProfile } from "@repo/contracts"
+import type { SessionBootstrap, UserProfile } from "@repo/contracts"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
@@ -76,7 +76,7 @@ import { SiteRealtimeClient } from "@/features/realtime/components/site-realtime
 
 interface EnpSidebarShellProps {
 	user: { name: string; email: string; image?: string | null } | null
-	profile?: UserProfile | null
+	profile?: UserProfile | SessionBootstrap | null
 	children?: React.ReactNode
 }
 

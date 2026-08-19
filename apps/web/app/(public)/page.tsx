@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
 
 import "@/features/home/landing-brand.css"
@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 export default async function Page() {
 	const session = await getSession()
 	const user = session?.user ?? null
-	const profile = user ? await loadDashboardProfile() : null
+	const profile = user ? await loadSessionBootstrap() : null
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
