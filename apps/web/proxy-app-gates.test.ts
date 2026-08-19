@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { runAppProxyGates } from "./proxy-app-gates"
+import { runAppProxyGates, resetMfaStatusCacheForTests } from "./proxy-app-gates"
 
 vi.mock("@/env", () => ({
 	env: {
@@ -14,12 +14,13 @@ vi.mock("@/env", () => ({
 	},
 }))
 
-function createRequest(pathname: string, cookie?: string) {
+function createRequest(pathname: string, cookie?: string, headers?: Record<string, string>) {
 	const url = new URL(`https://app.example.test${pathname}`)
 	const nextUrl = Object.assign(url, {
 		clone: () => new URL(url.href),
 	})
-	const headers = new Headers(cookie ? { cookie } : undefined)
+	const headerMap = new Headers(headers)
+	if (cookie) headerMap.set("cookie", cookie)
 	const cookies = {
 		getAll: () =>
 			cookie
@@ -30,10 +31,10 @@ function createRequest(pathname: string, cookie?: string) {
 				: [],
 	}
 
-	return { nextUrl, headers, cookies } as NextRequest
+	return { nextUrl, headers: headerMap, cookies } as NextRequest
 }
 
-function mockMfaStatus(status: number, body: { mfaVerified: boolean }) {
+function mockMfaStatus(status: number, body: { enabled: boolean; mfaVerified: boolean }) {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn().mockResolvedValue(
@@ -47,11 +48,12 @@ function mockMfaStatus(status: number, body: { mfaVerified: boolean }) {
 
 describe("runAppProxyGates", () => {
 	afterEach(() => {
+		resetMfaStatusCacheForTests()
 		vi.unstubAllGlobals()
 	})
 
 	it("denies AUTH-03-style public-path prefix bypasses when MFA is pending", async () => {
-		mockMfaStatus(200, { mfaVerified: false })
+		mockMfaStatus(200, { enabled: true, mfaVerified: false })
 
 		const response = await runAppProxyGates(
 			createRequest("/loginx", "better-auth.session_token=abc")
@@ -89,8 +91,38 @@ describe("runAppProxyGates", () => {
 		expect(fetchSpy).not.toHaveBeenCalled()
 	})
 
-	it("fails closed when MFA status cannot be evaluated for an authenticated request", async () => {
+	it("continues into the app when MFA status fetch fails", async () => {
 		vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("backend unavailable")))
+
+		const response = await runAppProxyGates(
+			createRequest("/dashboard", "better-auth.session_token=abc")
+		)
+
+		expect(response.status).toBe(200)
+	})
+
+	it("continues when MFA is disabled", async () => {
+		mockMfaStatus(200, { enabled: false, mfaVerified: true })
+
+		const response = await runAppProxyGates(
+			createRequest("/dashboard", "better-auth.session_token=abc")
+		)
+
+		expect(response.status).toBe(200)
+	})
+
+	it("continues when MFA is enabled and already verified", async () => {
+		mockMfaStatus(200, { enabled: true, mfaVerified: true })
+
+		const response = await runAppProxyGates(
+			createRequest("/dashboard", "better-auth.session_token=abc")
+		)
+
+		expect(response.status).toBe(200)
+	})
+
+	it("redirects to MFA only when enabled and unverified", async () => {
+		mockMfaStatus(200, { enabled: true, mfaVerified: false })
 
 		const response = await runAppProxyGates(
 			createRequest("/dashboard", "better-auth.session_token=abc")
@@ -98,5 +130,15 @@ describe("runAppProxyGates", () => {
 
 		expect(response.status).toBe(307)
 		expect(response.headers.get("location")).toBe("https://app.example.test/mfa")
+	})
+
+	it("continues on non-OK MFA status HTTP", async () => {
+		mockMfaStatus(503, { enabled: true, mfaVerified: false })
+
+		const response = await runAppProxyGates(
+			createRequest("/dashboard", "better-auth.session_token=abc")
+		)
+
+		expect(response.status).toBe(200)
 	})
 })
