@@ -599,53 +599,45 @@ export class MeetingSignersService {
 				.orderBy(asc(meetingSignatureRequests.signingOrder))
 
 		let rows = await loadSignatureRows()
-		const sessionPollsDoconchain = apt.status === "in_session" || apt.status === "confirmed"
 		const declineKey = `${apt.id}:${documentId}`
 
 		if (
+			opts?.awaitDoconchainSync &&
 			projectUuid &&
-			sessionPollsDoconchain &&
-			!usesDocusignForLiveSigning(qs?.signingMode) &&
-			(opts?.awaitDoconchainSync || !this.isDcSignerSyncThrottled(apt.id, documentId))
+			(apt.status === "in_session" || apt.status === "confirmed") &&
+			!usesDocusignForLiveSigning(qs?.signingMode)
 		) {
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (enp?.email) {
-				this.markDcSignerSyncRan(apt.id, documentId)
 				const quicksignProjectId = qs?.id
 				const preSignedForSync = isPreSigned
-				const runSync = async () => {
-					await this.syncMeetingSignaturesFromDoconchain(
-						apt.id,
-						documentId,
-						projectUuid,
-						enp.email,
-						apt.enpUserId
-					)
-					if (quicksignProjectId && !preSignedForSync && !this.dcDeclinedDocs.has(declineKey)) {
-						try {
-							await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
-						} catch (e) {
-							const msg = e instanceof Error ? e.message : String(e)
-							this.log.warn(
-								`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
-							)
-						}
+				await this.syncMeetingSignaturesFromDoconchain(
+					apt.id,
+					documentId,
+					projectUuid,
+					enp.email,
+					apt.enpUserId
+				)
+				if (quicksignProjectId && !preSignedForSync && !this.dcDeclinedDocs.has(declineKey)) {
+					try {
+						await this.quicksign.sendSequentialIenInvitesIfDue(quicksignProjectId)
+					} catch (e) {
+						const msg = e instanceof Error ? e.message : String(e)
+						this.log.warn(
+							`Sequential IEN signing invites after meeting signer sync: ${msg.slice(0, 200)}`
+						)
 					}
 				}
-				if (opts?.awaitDoconchainSync) {
-					await runSync()
-					rows = await loadSignatureRows()
-					qs = (await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)) ?? qs
-				} else {
-					// Return DB signer rows immediately; DocOnChain can be slow or time out (504).
-					void runSync()
-				}
+				rows = await loadSignatureRows()
+				qs = (await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)) ?? qs
 			}
 		}
 
 		const userIds = rows.map(r => r.signerUserId)
-		const emails = await this.loadEmails(userIds)
-		const names = await this.loadDisplayNames(userIds)
+		const [emails, names] = await Promise.all([
+			this.loadEmails(userIds),
+			this.loadDisplayNames(userIds),
+		])
 
 		const qsSignerCount = qs
 			? (
@@ -721,28 +713,7 @@ export class MeetingSignersService {
 
 		const notarizationStatus = qs?.status ?? null
 		const notarizedStoredInDb = Boolean(qs?.notarizedFileObjectId?.trim())
-		if (qs?.id) {
-			await ensureReviewFileQuicksignLink(qs.id)
-		}
-		const isPreSignedForPdf = qs?.id
-			? await this.notarizedArchive.isPreSignedQuicksignProject(qs.id)
-			: false
-		let notarizedPdfReady = false
-		if (
-			(completed || isPreSignedForPdf) &&
-			qs?.id &&
-			sessionPollsDoconchain &&
-			!doconchainDeclined
-		) {
-			try {
-				notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(qs.id)
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				this.log.debug(
-					`Meeting notarized PDF readiness probe skipped project=${qs.id}: ${msg.slice(0, 120)}`
-				)
-			}
-		}
+		const notarizedPdfReady = notarizedStoredInDb || qs?.status === "completed"
 
 		return {
 			signers,
