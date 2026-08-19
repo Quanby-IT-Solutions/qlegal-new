@@ -12,26 +12,24 @@ const points = [
 	{
 		icon: Clock01Icon,
 		title: "Available 24/7",
-		description:
-			"Start a notarization anytime, day or night, including weekends and holidays — whenever you need it.",
+		description: "Start a notarization anytime, day or night, including weekends and holidays.",
 	},
 	{
 		icon: Calendar03Icon,
 		title: "No Appointment Needed",
-		description:
-			"Begin your session when you’re ready. No queues, no waiting, and no limited office hours saves time and money.",
+		description: "Begin your session when your ready. No queues or limited office hours.",
 	},
 	{
 		icon: Video01Icon,
 		title: "Remote or In Person",
 		description:
-			"Complete your notarization through REN (remote) or IEN (in person), based on your transaction requirements.",
+			"Complete your notarization through Remote Electronic Notary Public (REN) or In Person Electronic Notary Public (IEN) sessions depending on your requirements.",
 	},
 	{
 		icon: GlobeIcon,
 		title: "Accessible Nationwide",
 		description:
-			"Connect with a commissioned Notary Public from anywhere in the Philippines — no travel required.",
+			"Connect with a commissioned Electronic Notary Public from anywhere in the Philippines without the need to travel.",
 	},
 ]
 
@@ -47,7 +45,7 @@ export function Availability() {
 					className="mb-10 max-w-3xl"
 				>
 					<p className="text-primary text-xs font-semibold tracking-[0.18em] uppercase">
-						WHEN YOUR DOCUMENTS CAN’T WAIT
+						Available when your documents can&apos;t wait
 					</p>
 					<h2
 						id="availability-title"
@@ -56,8 +54,9 @@ export function Availability() {
 						Built for time-sensitive notarizations, 24 hours a day
 					</h2>
 					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
-						When you are finalizing a transaction, filing a legal document, or meeting a critical
-						deadline - NotarioPH gives you secure access to on demand electronic notarization.
+						Whether you&apos;re closing a transaction, filing a legal document, or meeting a
+						critical deadline — Quanby Legal gives you secure access to electronic notarization
+						whenever you need it.
 					</p>
 				</MotionEffect>
 

@@ -176,7 +176,7 @@ export function FAQ() {
 						Applicant-ENP enrollment questions
 					</h2>
 					<p className="text-muted-foreground mt-4 text-base leading-relaxed lg:text-lg">
-						Enrollment, fees, account features, commissioning, and NotarioPH policies for lawyers
+						Enrollment, fees, account features, commissioning, and QLegal policies for lawyers
 						applying as Electronic Notaries Public.
 					</p>
 				</MotionEffect>

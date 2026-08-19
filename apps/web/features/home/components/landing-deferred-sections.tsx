@@ -3,7 +3,7 @@
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
 
-import type { HomeHref } from "@/features/auth/lib/admin-role"
+type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const SectionFallback = ({ className = "min-h-64", id }: { className?: string; id?: string }) => (
 	<div id={id} className={className} aria-hidden />
@@ -51,6 +51,10 @@ const Availability = dynamic(
 		loading: () => <SectionFallback className="min-h-[620px]" />,
 	}
 )
+const CTA = dynamic(() => import("@/features/home/cta").then(mod => mod.CTA), {
+	ssr: false,
+	loading: () => <SectionFallback id="get-started" className="min-h-[520px]" />,
+})
 const FinalCTA = dynamic(() => import("@/features/home/final-cta").then(mod => mod.FinalCTA), {
 	ssr: false,
 	loading: () => <SectionFallback className="min-h-[420px]" />,
@@ -66,7 +70,7 @@ export function LandingDeferredSections({
 	faq,
 }: {
 	isLoggedIn: boolean
-	homeHref: HomeHref
+	homeHref: LandingHomeHref
 	faq: ReactNode
 }) {
 	return (
@@ -78,6 +82,7 @@ export function LandingDeferredSections({
 			<DeferredDemoVideo />
 			<Features />
 			<Availability />
+			<CTA />
 			{faq}
 			<FinalCTA isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<Footer />

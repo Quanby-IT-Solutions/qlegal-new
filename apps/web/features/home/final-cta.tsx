@@ -7,12 +7,13 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
-import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+
+type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 /**
  * Restated near the button so the last objection is answered at the point of decision.
- * Both claims are restated at the point of decision — nothing new is asserted here.
+ * Both claims are taken verbatim from the pricing section — nothing new is asserted here.
  */
 const riskReversals = ["Free forever", "No credit card required"]
 
@@ -21,7 +22,7 @@ export function FinalCTA({
 	homeHref = "/dashboard",
 }: {
 	isLoggedIn?: boolean
-	homeHref?: HomeHref
+	homeHref?: LandingHomeHref
 }) {
 	return (
 		<section className="relative overflow-hidden py-20 lg:py-28">

@@ -22,6 +22,7 @@ vi.mock("@/features/home/features", () => ({ Features: () => <section data-testi
 vi.mock("@/features/home/availability", () => ({
 	Availability: () => <section data-testid="availability" />,
 }))
+vi.mock("@/features/home/cta", () => ({ CTA: () => <section data-testid="cta" /> }))
 vi.mock("@/features/home/final-cta", () => ({
 	FinalCTA: ({ homeHref }: { homeHref: string }) => (
 		<section data-testid="final-cta">Final {homeHref}</section>
@@ -39,7 +40,7 @@ describe("LandingDeferredSections", () => {
 			/>
 		)
 
-		for (const id of ["how-it-works", "solutions", "faqs", "demo", "contact"]) {
+		for (const id of ["how-it-works", "solutions", "get-started", "faqs", "demo", "contact"]) {
 			expect(document.querySelectorAll(`#${id}`)).toHaveLength(1)
 		}
 	})
@@ -61,6 +62,7 @@ describe("LandingDeferredSections", () => {
 			"demo-video",
 			"features",
 			"availability",
+			"cta",
 			"faq",
 			"final-cta",
 			"footer",

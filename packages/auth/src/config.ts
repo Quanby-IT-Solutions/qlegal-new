@@ -191,6 +191,8 @@ const AUTH_COOKIE_KEYS = [
 	"dont_remember",
 ] as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
+/** Sign-out only needs host-only clears on paths Better Auth actually uses. */
+const SIGN_OUT_COOKIE_PATHS = ["/", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
 const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
 /**
@@ -349,13 +351,66 @@ export function resolveAuthCookieCleanupTargets({
 	return targets
 }
 
-function clearAuthCookies(ctx: {
-	context: {
-		createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
+/** Host-only names cleared on sign-out (avoids hundreds of Set-Cookie headers). */
+function authCookieNamesForSignOut(name: string): string[] {
+	const names = new Set<string>([name, hyphenateAuthCookieName(name)])
+	if (name.includes("session")) {
+		const hyphenated = hyphenateAuthCookieName(name)
+		for (const index of AUTH_COOKIE_CHUNK_INDEXES) {
+			names.add(`${hyphenated}.${index}`)
+		}
 	}
-	setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
-}) {
+	return [...names]
+}
+
+function expireAuthCookieTarget(
+	ctx: {
+		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+	},
+	target: OAuthCookieCleanupTarget,
+	attributes: Record<string, unknown>
+) {
+	const { domain: _ignoredDomain, ...attributesWithoutDomain } = attributes
+	void _ignoredDomain
+	const cookieAttributes: Record<string, unknown> = {
+		...attributesWithoutDomain,
+		path: target.path,
+		maxAge: 0,
+	}
+	if (target.domain) {
+		cookieAttributes.domain = target.domain
+	} else {
+		delete cookieAttributes.domain
+	}
+	ctx.setCookie(target.name, "", cookieAttributes)
+}
+
+function clearAuthCookies(
+	ctx: {
+		context: {
+			createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
+		}
+		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+	},
+	scope: "full" | "sign-out" = "full"
+) {
 	const cookieConfigs = AUTH_COOKIE_KEYS.map(cookieKey => ctx.context.createAuthCookie(cookieKey))
+
+	if (scope === "sign-out") {
+		for (const cookieConfig of cookieConfigs) {
+			for (const name of authCookieNamesForSignOut(cookieConfig.name)) {
+				for (const path of SIGN_OUT_COOKIE_PATHS) {
+					expireAuthCookieTarget(
+						ctx,
+						{ name, domain: undefined, path },
+						cookieConfig.attributes
+					)
+				}
+			}
+		}
+		return
+	}
+
 	const cookieAttributesByName = new Map(
 		cookieConfigs.flatMap(cookieConfig =>
 			expandAuthCookieNamesForCleanup(cookieConfig.name).map(
@@ -376,19 +431,7 @@ function clearAuthCookies(ctx: {
 	for (const target of targets) {
 		const attributes = cookieAttributesByName.get(target.name)
 		if (!attributes) continue
-		const { domain: _ignoredDomain, ...attributesWithoutDomain } = attributes
-		void _ignoredDomain
-		const cookieAttributes: Record<string, unknown> = {
-			...attributesWithoutDomain,
-			path: target.path,
-			maxAge: 0,
-		}
-		if (target.domain) {
-			cookieAttributes.domain = target.domain
-		} else {
-			delete cookieAttributes.domain
-		}
-		ctx.setCookie(target.name, "", cookieAttributes)
+		expireAuthCookieTarget(ctx, target, attributes)
 	}
 }
 
@@ -408,7 +451,7 @@ function authCookieCleanupPlugin() {
 						return shouldClearAuthCookiesBeforePath(context.path)
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearAuthCookies(ctx)
+						clearAuthCookies(ctx, "full")
 					}),
 				},
 			],
@@ -418,7 +461,7 @@ function authCookieCleanupPlugin() {
 						return context.path === "/sign-out"
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearAuthCookies(ctx)
+						clearAuthCookies(ctx, "sign-out")
 					}),
 				},
 			],
