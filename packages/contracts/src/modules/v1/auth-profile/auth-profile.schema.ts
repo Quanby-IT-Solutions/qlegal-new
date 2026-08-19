@@ -285,7 +285,39 @@ export const HypervergeTransactionSchema = z.object({
 	...TimestampFields,
 })
 
+/**
+ * Read-only shell payload for authenticated layouts. No invite claiming, SC sync, or other writes.
+ */
+export const SessionBootstrapSchema = z.object({
+	id: z.string(),
+	email: z.string().email(),
+	name: z.string(),
+	role: UserRoleEnum,
+	avatarUrl: z.string().nullable(),
+	termsAcceptedAt: z.string().nullable(),
+	hasEnpProfile: z.boolean(),
+	onboardingStep: OnboardingStepEnum,
+	identityStatus: IdentityStatusEnum,
+	complianceAuditAccess: z.boolean(),
+	commissionApplicationsModuleEnabled: z.boolean(),
+	notarizeModuleEnabled: z.boolean(),
+	appointmentsModuleEnabled: z.boolean(),
+	tokenPurchaseModuleEnabled: z.boolean(),
+	paymentsModuleEnabled: z.boolean(),
+	firmBranding: z
+		.object({
+			subOrgId: z.string(),
+			name: z.string(),
+			primaryColor: z.string().nullable(),
+			accentColor: z.string().nullable(),
+			logoUrl: z.string().nullable(),
+		})
+		.nullable()
+		.default(null),
+})
+
 export type UserProfile = z.infer<typeof UserProfileSchema>
+export type SessionBootstrap = z.infer<typeof SessionBootstrapSchema>
 export type UpdateProfile = z.infer<typeof UpdateProfileSchema>
 export type BootstrapRole = z.infer<typeof BootstrapRoleSchema>
 export type HypervergeTransaction = z.infer<typeof HypervergeTransactionSchema>

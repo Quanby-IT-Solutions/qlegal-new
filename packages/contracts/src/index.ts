@@ -289,6 +289,7 @@ export type {
 	DismissGovernmentIdExpiryWarning,
 	SnoozeCommissionExpiryWarning,
 	SnoozeGovernmentIdExpiryWarning,
+	SessionBootstrap,
 	UpdateProfile,
 	UserProfile,
 } from "./modules/v1/auth-profile/auth-profile.schema.js"

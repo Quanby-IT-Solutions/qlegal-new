@@ -29,6 +29,20 @@ export class AuthProfileController {
 		})
 	}
 
+	@Implement(v1.authProfile.bootstrap)
+	async getBootstrap(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.authProfile.bootstrap).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) {
+				throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			}
+			const scenario = getMockScenario(req)
+			applyCommonScenario(scenario, "Profile")
+			await applyDelay(scenario)
+			return this.service.getBootstrap(userId)
+		})
+	}
+
 	@Implement(v1.authProfile.ensureClientProfile)
 	async ensureClientProfile(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.authProfile.ensureClientProfile).handler(async () => {
