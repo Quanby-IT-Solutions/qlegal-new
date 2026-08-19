@@ -20,6 +20,7 @@ function cookieDomainVariants(): string[] {
 
 	for (const legacy of LEGACY_PARENT_DOMAINS) {
 		domains.push(legacy)
+		domains.push(legacy.replace(/^\./, ""))
 	}
 
 	const host =
@@ -74,27 +75,23 @@ export async function expireStaleAuthCookiesServer(): Promise<void> {
 	if (staleNames.length === 0) return
 
 	const domains = cookieDomainVariants()
+	const forceSecure =
+		(process.env.BETTER_AUTH_URL?.startsWith("https://") ?? false) ||
+		(process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false)
 
 	for (const name of staleNames) {
 		for (const path of COOKIE_PATHS) {
-			// Host-only (no domain attribute)
-			cookieStore.set(name, "", {
-				path,
-				maxAge: 0,
-				httpOnly: true,
-				secure: true,
-				sameSite: "lax",
-			})
-
-			// Each parent-domain variant
+			// Only delete domain-scoped (parent-domain) cookies.
+			// This avoids deleting the freshly created host-only cookies that
+			// may exist right after a successful sign-in, which would otherwise
+			// cause a bounce back to /login.
 			for (const domain of domains) {
 				cookieStore.set(name, "", {
 					path,
 					maxAge: 0,
 					domain,
 					httpOnly: true,
-					secure: true,
-					sameSite: "lax",
+					...(forceSecure ? { secure: true } : {}),
 				})
 			}
 		}
