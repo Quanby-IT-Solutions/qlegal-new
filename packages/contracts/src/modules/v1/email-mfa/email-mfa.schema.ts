@@ -6,8 +6,12 @@ export const RequestEmailMfaOtpResultSchema = z.object({
 })
 
 export const EmailMfaStatusSchema = z.object({
-	/** Whether the user has MFA enabled in Settings → Security. */
+	/**
+	 * Whether the user has MFA enabled in Settings → Security.
+	 * When `false`, clients must not challenge — treat the session as MFA-clear.
+	 */
 	enabled: z.boolean(),
+	/** When `enabled` is true: `true` means this session already passed MFA for this login. */
 	mfaVerified: z.boolean(),
 	expiresAt: z.string().nullable(),
 	resendAvailableAt: z.string().nullable(),

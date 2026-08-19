@@ -12,6 +12,11 @@ function isAuthPath(pathname: string): boolean {
 	return prefix !== undefined && (pathname === prefix || pathname.startsWith(`${prefix}/`))
 }
 
+/** MFA status only needs Better Auth session id + user id — skip ENP/client/sub-org graph. */
+function isEmailMfaStatusPath(pathname: string): boolean {
+	return /^\/api\/(?:v\d+\/)?email\/mfa\/status\/?$/.test(pathname)
+}
+
 /**
  * Runs early for API routes so guards and oRPC share one resolved session context per request.
  */
@@ -21,7 +26,7 @@ export class SessionContextMiddleware implements NestMiddleware {
 
 	use(req: Request, _res: Response, next: NextFunction): void {
 		const pathname = pathnameFromRequest(req)
-		if (!pathname.startsWith("/api/") || isAuthPath(pathname)) {
+		if (!pathname.startsWith("/api/") || isAuthPath(pathname) || isEmailMfaStatusPath(pathname)) {
 			next()
 			return
 		}
