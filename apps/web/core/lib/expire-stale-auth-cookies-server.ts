@@ -8,16 +8,53 @@ import { getCookieHeader } from "@/core/lib/cookie-utils"
 const BETTER_AUTH_COOKIE_MARKER = "better-auth."
 
 /**
+ * Parent domains this product has historically used for auth cookies.
+ * Must match the backend's LEGACY_AUTH_COOKIE_PARENT_DOMAINS so we expire
+ * every variant the browser might still be sending.
+ */
+const LEGACY_PARENT_DOMAINS = [".quanbyit.com", ".quanbyai.com"] as const
+const COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
+
+function cookieDomainVariants(): string[] {
+	const domains: string[] = []
+
+	for (const legacy of LEGACY_PARENT_DOMAINS) {
+		domains.push(legacy)
+	}
+
+	const host =
+		typeof process !== "undefined"
+			? process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || ""
+			: ""
+	if (host) {
+		try {
+			const hostname = new URL(host).hostname
+			const labels = hostname.split(".")
+			if (labels.length >= 2) {
+				domains.push(`.${labels.slice(-2).join(".")}`)
+			}
+			if (labels.length >= 3) {
+				domains.push(`.${labels.slice(-3).join(".")}`)
+			}
+		} catch {
+			/* invalid URL — skip */
+		}
+	}
+
+	return [...new Set(domains)]
+}
+
+/**
  * Expire all Better Auth cookies server-side via Set-Cookie headers.
+ *
+ * To properly expire a cookie the Set-Cookie must match the Domain + Path
+ * the cookie was originally created with. We iterate all known domain
+ * variants (host-only, legacy parent domains, derived parent domains)
+ * and all paths Better Auth has used.
  *
  * This handles HttpOnly cookies that `document.cookie` cannot touch — the main
  * cause of redirect loops when `BETTER_AUTH_COOKIE_DOMAIN` was previously set
- * and then removed. The browser still sends the old parent-domain cookies, the
- * backend rejects them, SSR redirects to "/", and the cycle repeats because
- * the client-side cleanup cannot reach HttpOnly cookies.
- *
- * Call this when SSR confirms the session is definitively invalid (not just
- * unreachable) while auth cookies are still present in the request.
+ * and then removed.
  */
 export async function expireStaleAuthCookiesServer(): Promise<void> {
 	const cookieHeader = await getCookieHeader()
@@ -34,13 +71,32 @@ export async function expireStaleAuthCookiesServer(): Promise<void> {
 		}
 	}
 
+	if (staleNames.length === 0) return
+
+	const domains = cookieDomainVariants()
+
 	for (const name of staleNames) {
-		cookieStore.set(name, "", {
-			path: "/",
-			maxAge: 0,
-			httpOnly: true,
-			secure: true,
-			sameSite: "lax",
-		})
+		for (const path of COOKIE_PATHS) {
+			// Host-only (no domain attribute)
+			cookieStore.set(name, "", {
+				path,
+				maxAge: 0,
+				httpOnly: true,
+				secure: true,
+				sameSite: "lax",
+			})
+
+			// Each parent-domain variant
+			for (const domain of domains) {
+				cookieStore.set(name, "", {
+					path,
+					maxAge: 0,
+					domain,
+					httpOnly: true,
+					secure: true,
+					sameSite: "lax",
+				})
+			}
+		}
 	}
 }
