@@ -9,6 +9,8 @@ import {
 	normalizeEdstCount,
 	quotedFeePhpWithEdstFloor,
 	seedQuotedFeePhp,
+	feePhpIncludesAttachedEdst,
+	notarialBookFeePhp,
 } from "./edst.schema.js"
 
 describe("normalizeEdstCount", () => {
@@ -45,6 +47,24 @@ describe("quoted notarial fee includes DST", () => {
 		expect(quotedFeePhpWithEdstFloor(50, 3)).toBe(90)
 		expect(quotedFeePhpWithEdstFloor(1500, 3)).toBe(1500)
 		expect(edstInclusiveFeePhp(3)).toBe(90)
+	})
+})
+
+describe("notarialBookFeePhp", () => {
+	it("adds DST when the stored fee is the service price only", () => {
+		expect(notarialBookFeePhp(500, 1)).toBe(530)
+		expect(notarialBookFeePhp(500, 2)).toBe(560)
+		expect(feePhpIncludesAttachedEdst(500, 1)).toBe(false)
+	})
+
+	it("does not double-count DST when the quote already seeded service + stamp", () => {
+		expect(notarialBookFeePhp(530, 1)).toBe(530)
+		expect(notarialBookFeePhp(1590, 3)).toBe(1590)
+		expect(feePhpIncludesAttachedEdst(530, 1)).toBe(true)
+	})
+
+	it("leaves the fee unchanged when no stamps are attached", () => {
+		expect(notarialBookFeePhp(500, 0)).toBe(500)
 	})
 })
 
