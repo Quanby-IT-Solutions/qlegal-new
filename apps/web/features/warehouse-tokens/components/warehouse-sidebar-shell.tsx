@@ -41,6 +41,7 @@ import { cn, getInitials } from "@/core/lib/utils"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
 import { SidebarBrandLink } from "@/features/navigation/components/sidebar-brand-link"
 import { isNavItemActive, warehouseNavItems, type NavItem } from "@/features/navigation/nav-config"
+import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
 
 const navIconByHref: Record<string, typeof Home01Icon> = {
 	"/warehouse": Home01Icon,
@@ -159,7 +160,11 @@ export function WarehouseSidebarShell({ user, children }: WarehouseSidebarShellP
 				<Sidebar collapsible="icon">
 					<SidebarHeader className="gap-3">
 						<div className="flex items-center justify-between gap-2">
-							<SidebarBrandLink href={"/warehouse" as Route} portalLabel="Token Warehouse" />
+							<SidebarBrandLink
+								href={"/warehouse" as Route}
+								portalLabel={QUANBY_LEGAL_BRAND.portalLabel}
+								platformBrand="quanby"
+							/>
 							<SidebarTrigger className="md:hidden" />
 						</div>
 						<Badge variant="secondary" className="w-fit group-data-[collapsible=icon]:hidden">

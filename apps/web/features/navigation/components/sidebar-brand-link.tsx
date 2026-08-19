@@ -8,6 +8,7 @@ import { LogoIcon } from "@/core/components/logo"
 import { useSidebar } from "@/core/components/ui/sidebar"
 import { cn } from "@/core/lib/utils"
 import { LANDING_BRAND } from "@/features/home/lib/landing-brand"
+import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
 
 const SIDEBAR_LOGO = "/notarioph-logo-sidebar.png?v=2"
 const SIDEBAR_LOGO_DARK = "/notarioph-logo-sidebar-dark.png?v=2"
@@ -33,18 +34,27 @@ export function SidebarBrandLink({
 	portalLabel,
 	brandName,
 	logoUrl,
+	platformBrand = "notarioph",
 }: {
 	href: Route
 	portalLabel: string
 	brandName?: string | null
 	logoUrl?: string | null
+	platformBrand?: "notarioph" | "quanby"
 }) {
 	const { state } = useSidebar()
 	const collapsed = state === "collapsed"
 	const firmName = brandName?.trim() || null
-	const name = firmName || LANDING_BRAND.name
+	const name =
+		firmName || (platformBrand === "quanby" ? QUANBY_LEGAL_BRAND.name : LANDING_BRAND.name)
 	const firmLogo = logoUrl?.trim() || null
 	const showFirmIdentity = Boolean(firmName)
+	const quanby = platformBrand === "quanby" && !showFirmIdentity
+	const ariaLabel = showFirmIdentity
+		? `${name} ${portalLabel}`
+		: quanby
+			? QUANBY_LEGAL_BRAND.logoAlt
+			: LANDING_BRAND.logoAlt
 
 	return (
 		<Link
@@ -53,7 +63,7 @@ export function SidebarBrandLink({
 				"ring-sidebar-ring hover:bg-sidebar-accent/60 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-2 transition-colors outline-none focus-visible:ring-2",
 				"group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
 			)}
-			aria-label={showFirmIdentity ? `${name} ${portalLabel}` : LANDING_BRAND.logoAlt}
+			aria-label={ariaLabel}
 		>
 			{showFirmIdentity ? (
 				<>
@@ -69,6 +79,26 @@ export function SidebarBrandLink({
 					)}
 					<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
 						<span className="truncate text-sm font-semibold tracking-tight">{name}</span>
+						<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>
+					</div>
+				</>
+			) : quanby ? (
+				<>
+					<span className="relative flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[#13091f]">
+						<Image
+							src={QUANBY_LEGAL_BRAND.logoSrc}
+							alt={QUANBY_LEGAL_BRAND.name}
+							width={28}
+							height={28}
+							unoptimized
+							className="size-7 object-contain"
+							priority
+						/>
+					</span>
+					<div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
+						<span className="truncate text-sm font-semibold tracking-tight">
+							{QUANBY_LEGAL_BRAND.name}
+						</span>
 						<span className="text-primary truncate text-[11px] font-medium">{portalLabel}</span>
 					</div>
 				</>

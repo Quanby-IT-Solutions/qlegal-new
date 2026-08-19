@@ -6,7 +6,9 @@ import { WarehouseSignInForm } from "@/features/auth/components/warehouse-sign-i
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 
 export const metadata: Metadata = {
-	title: "Warehouse Sign In",
+	title: {
+		absolute: "Warehouse Sign In | Quanby Legal",
+	},
 	robots: { index: false, follow: false },
 }
 

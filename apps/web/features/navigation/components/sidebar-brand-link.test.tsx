@@ -56,4 +56,15 @@ describe("SidebarBrandLink", () => {
 		expect(screen.getByRole("link", { name: /NotarioPH/ })).toBeInTheDocument()
 		expect(screen.queryByText("Armando Law")).not.toBeInTheDocument()
 	})
+
+	it("shows Quanby Legal identity for the warehouse platform brand", () => {
+		renderBrand({
+			href: "/warehouse",
+			portalLabel: "Token Warehouse",
+			platformBrand: "quanby",
+		})
+		expect(screen.getByRole("link", { name: "Quanby Legal" })).toBeInTheDocument()
+		expect(screen.getByText("Quanby Legal")).toBeInTheDocument()
+		expect(screen.getByText("Token Warehouse")).toBeInTheDocument()
+	})
 })

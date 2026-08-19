@@ -10,6 +10,11 @@ const NOTARIO_RED = "#D71920"
 const LIGHT_BLUE = "#2F6BFF"
 const LIGHT_GRAY = "#EEF1F6"
 
+const QUANBY_DEEP = "#4a0173"
+const QUANBY_VIOLET = "#8b30ec"
+const QUANBY_MAGENTA = "#d91f8c"
+const QUANBY_MIST = "#f7f4fb"
+
 /**
  * Single-line path data — multiline JSX string literals keep Windows `\r\n`
  * and tabs on the client while SSR may normalize whitespace, causing hydration mismatches.
@@ -34,14 +39,21 @@ export function BrandWave({
 	tone = "light",
 	className,
 	idPrefix = "brand",
+	brand = "notarioph",
 }: {
-	/** `light` = landing canvas; `onDark` = auth blue gradient */
+	/** `light` = landing canvas; `onDark` = auth gradient */
 	tone?: "light" | "onDark"
 	className?: string
 	/** Unique SVG gradient/filter ids when multiple waves mount */
 	idPrefix?: string
+	brand?: "notarioph" | "quanby"
 }) {
 	const onDark = tone === "onDark"
+	const quanby = brand === "quanby"
+	const deep = quanby ? QUANBY_DEEP : NOTARIO_BLUE
+	const light = quanby ? QUANBY_VIOLET : LIGHT_BLUE
+	const accent = quanby ? QUANBY_MAGENTA : NOTARIO_RED
+	const frost = quanby ? QUANBY_MIST : LIGHT_GRAY
 	const g = (name: string) => `${idPrefix}-${name}`
 	const reduceMotion = useReducedMotion()
 
@@ -64,34 +76,38 @@ export function BrandWave({
 					<linearGradient id={g("navy")} x1="0" y1="0" x2="0" y2="1">
 						<stop
 							offset="0%"
-							stopColor={onDark ? "#021a4a" : NOTARIO_BLUE}
+							stopColor={onDark ? (quanby ? "#2a0142" : "#021a4a") : deep}
 							stopOpacity={onDark ? 0.95 : 1}
 						/>
-						<stop offset="100%" stopColor={onDark ? "#010d28" : NOTARIO_BLUE} stopOpacity={1} />
+						<stop
+							offset="100%"
+							stopColor={onDark ? (quanby ? "#13091f" : "#010d28") : deep}
+							stopOpacity={1}
+						/>
 					</linearGradient>
 					<linearGradient id={g("light-blue")} x1="0%" y1="0%" x2="100%" y2="0%">
-						<stop offset="0%" stopColor={LIGHT_BLUE} stopOpacity={onDark ? 0.55 : 0.75} />
-						<stop offset="55%" stopColor={LIGHT_BLUE} stopOpacity={onDark ? 0.35 : 0.45} />
-						<stop offset="100%" stopColor={LIGHT_BLUE} stopOpacity={onDark ? 0.45 : 0.55} />
+						<stop offset="0%" stopColor={light} stopOpacity={onDark ? 0.55 : 0.75} />
+						<stop offset="55%" stopColor={light} stopOpacity={onDark ? 0.35 : 0.45} />
+						<stop offset="100%" stopColor={light} stopOpacity={onDark ? 0.45 : 0.55} />
 					</linearGradient>
 					<linearGradient id={g("frost")} x1="0%" y1="0%" x2="40%" y2="100%">
 						<stop
 							offset="0%"
-							stopColor={onDark ? "#ffffff" : LIGHT_GRAY}
+							stopColor={onDark ? "#ffffff" : frost}
 							stopOpacity={onDark ? 0.35 : 0.95}
 						/>
 						<stop
 							offset="50%"
-							stopColor={onDark ? "#ffffff" : LIGHT_GRAY}
+							stopColor={onDark ? "#ffffff" : frost}
 							stopOpacity={onDark ? 0.12 : 0.55}
 						/>
-						<stop offset="100%" stopColor={onDark ? "#ffffff" : LIGHT_GRAY} stopOpacity={0.05} />
+						<stop offset="100%" stopColor={onDark ? "#ffffff" : frost} stopOpacity={0.05} />
 					</linearGradient>
 					<linearGradient id={g("mist")} x1="0%" y1="0%" x2="100%" y2="0%">
-						<stop offset="0%" stopColor={LIGHT_BLUE} stopOpacity={onDark ? 0.28 : 0.35} />
+						<stop offset="0%" stopColor={light} stopOpacity={onDark ? 0.28 : 0.35} />
 						<stop
 							offset="100%"
-							stopColor={onDark ? "#ffffff" : LIGHT_GRAY}
+							stopColor={onDark ? "#ffffff" : frost}
 							stopOpacity={onDark ? 0.1 : 0.2}
 						/>
 					</linearGradient>
@@ -109,10 +125,10 @@ export function BrandWave({
 				{/* Soft mist ribbon */}
 				<path d={WAVE_MIST} fill={`url(#${g("mist")})`} />
 
-				{/* Notario Red accent along right crest */}
+				{/* Accent along right crest */}
 				<path
 					d={WAVE_RED_ACCENT}
-					stroke={NOTARIO_RED}
+					stroke={accent}
 					strokeWidth="3"
 					strokeLinecap="round"
 					fill="none"
@@ -132,7 +148,7 @@ export function BrandWave({
 							dx="0"
 							dy="1"
 							stdDeviation="1.4"
-							floodColor={onDark ? "#ffffff" : NOTARIO_BLUE}
+							floodColor={onDark ? "#ffffff" : deep}
 							floodOpacity={onDark ? 0.25 : 0.2}
 						/>
 					</filter>
@@ -142,14 +158,14 @@ export function BrandWave({
 						pixel.fill === "navy"
 							? onDark
 								? "#ffffff"
-								: NOTARIO_BLUE
+								: deep
 							: pixel.fill === "light"
-								? LIGHT_BLUE
+								? light
 								: pixel.fill === "red"
-									? NOTARIO_RED
+									? accent
 									: onDark
 										? "rgba(255,255,255,0.7)"
-										: LIGHT_GRAY
+										: frost
 					return (
 						<motion.rect
 							key={`${pixel.x}-${pixel.y}-${pixel.size}`}

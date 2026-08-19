@@ -9,6 +9,7 @@ import { env } from "@/env"
 import "@/core/styles/globals.css"
 /** Separate entry — Turbopack can drop `@import` of theme CSS from globals after rebuilds. */
 import "@/core/styles/notarioph-theme.css"
+import "@/core/styles/quanby-legal-theme.css"
 import "@/services/orpc/orpc-server"
 
 /** Brand typography: Montserrat Regular (400) + Bold (700); 500/600 for UI medium/semibold. */

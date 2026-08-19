@@ -4,7 +4,9 @@ import { PageHeader } from "@/core/components/page-header"
 import { WarehouseSupplyContent } from "@/features/warehouse-tokens/components/warehouse-supply-content"
 
 export const metadata: Metadata = {
-	title: "Token Warehouse",
+	title: {
+		absolute: "Token Warehouse | Quanby Legal",
+	},
 }
 
 export default function WarehousePage() {

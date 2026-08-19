@@ -47,13 +47,13 @@ export function WarehouseSignInForm() {
 	})
 
 	return (
-		<AuthBrandShell>
+		<AuthBrandShell brand="quanby">
 			<div className="space-y-1.5 text-left">
-				<h1 className="text-2xl font-bold tracking-tight text-[#021a4a] sm:text-[1.7rem] dark:text-white">
+				<h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]">
 					Token Warehouse
 				</h1>
-				<p className="text-sm text-[#2e2e2e]/70 dark:text-white/60">
-					Authorized warehouse operators only.
+				<p className="text-muted-foreground text-sm">
+					Authorized Quanby Legal warehouse operators only.
 				</p>
 			</div>
 
@@ -102,7 +102,7 @@ export function WarehouseSignInForm() {
 										<FieldLabel htmlFor="warehouse-password">Password</FieldLabel>
 										<Link
 											href={"/forgot-password" as Route}
-											className="text-primary text-xs font-medium hover:underline dark:text-violet-200"
+											className="text-primary text-xs font-medium hover:underline"
 										>
 											Forgot password?
 										</Link>
@@ -127,7 +127,7 @@ export function WarehouseSignInForm() {
 
 					<Button
 						type="submit"
-						className="h-11 w-full bg-[#0346b4] font-medium text-white hover:bg-[#032d7a] dark:hover:bg-[#5b8dff]"
+						className="h-11 w-full font-medium"
 						disabled={isPending}
 					>
 						{isPending ? (

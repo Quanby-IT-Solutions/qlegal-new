@@ -6,6 +6,7 @@ import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
 import { WarehouseForbidden } from "@/features/warehouse-tokens/components/warehouse-forbidden"
 import { WarehouseSidebarShell } from "@/features/warehouse-tokens/components/warehouse-sidebar-shell"
+import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
 
 export default async function WarehouseLayout({
 	children,
@@ -20,11 +21,13 @@ export default async function WarehouseLayout({
 
 	if (auth.kind === "recoverable") {
 		return (
-			<SessionRecoveryShell>
-				<div className="flex min-h-screen items-center justify-center p-8">
-					<p className="text-muted-foreground text-sm">Restoring warehouse session…</p>
-				</div>
-			</SessionRecoveryShell>
+			<WarehouseThemeScope>
+				<SessionRecoveryShell>
+					<div className="flex min-h-screen items-center justify-center p-8">
+						<p className="text-muted-foreground text-sm">Restoring warehouse session…</p>
+					</div>
+				</SessionRecoveryShell>
+			</WarehouseThemeScope>
 		)
 	}
 
@@ -36,15 +39,21 @@ export default async function WarehouseLayout({
 
 	const profile = await loadDashboardProfile()
 	if (profile?.role !== "warehouse") {
-		return <WarehouseForbidden />
+		return (
+			<WarehouseThemeScope>
+				<WarehouseForbidden />
+			</WarehouseThemeScope>
+		)
 	}
 
 	return (
-		<WarehouseSidebarShell
-			user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
-			profile={profile}
-		>
-			{children}
-		</WarehouseSidebarShell>
+		<WarehouseThemeScope className="min-h-dvh">
+			<WarehouseSidebarShell
+				user={{ name: session.user.name, email: session.user.email, image: session.user.image }}
+				profile={profile}
+			>
+				{children}
+			</WarehouseSidebarShell>
+		</WarehouseThemeScope>
 	)
 }

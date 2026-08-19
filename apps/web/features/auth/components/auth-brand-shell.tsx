@@ -17,6 +17,8 @@ import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { cn } from "@/core/lib/utils"
 import { BrandWave } from "@/features/home/brand-wave"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
+import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
+import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
 
 const AUTH_HOME_HREF = "/" as Route
 const NOTARIOPH_DARK = "/notarioph-logo.png?v=18"
@@ -42,11 +44,34 @@ const BRAND_PILLARS = [
 	},
 ] as const
 
+const QUANBY_PILLARS = [
+	{
+		icon: Shield01Icon,
+		label: "Secure",
+		title: "Operator-only token inventory.",
+		body: "The warehouse sits above NotarioPH. Only Quanby Legal operators can stock, supply, and approve platform token transfers.",
+	},
+	{
+		icon: Certificate01Icon,
+		label: "Trusted",
+		title: "Built for the NotarioPH network.",
+		body: "Tokens supplied here become the NotarioPH pool that firms allocate to their sub-organizations.",
+	},
+	{
+		icon: SmartPhone01Icon,
+		label: "Controlled",
+		title: "Audited supply, not public access.",
+		body: "This console is reserved for Quanby Legal operators and is separate from ENP, client, and admin portals.",
+	},
+] as const
+
 interface AuthBrandShellProps {
 	children: React.ReactNode
 	footer?: React.ReactNode
 	desktopAlign?: "start" | "center"
 	formWidth?: "narrow" | "wide"
+	/** NotarioPH by default. Warehouse sign-in uses Quanby Legal. */
+	brand?: "notarioph" | "quanby"
 }
 
 const fadeUp = {
@@ -72,7 +97,21 @@ const stagger = {
 	visible: { transition: { staggerChildren: 0.06, delayChildren: 0.04 } },
 }
 
-function BackToHomeLink() {
+function BackToHomeLink({ brand }: { brand: "notarioph" | "quanby" }) {
+	if (brand === "quanby") {
+		return (
+			<a
+				href={QUANBY_LEGAL_BRAND.siteUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				className="inline-flex items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-white/80 transition-colors hover:text-white sm:text-sm"
+			>
+				<HugeiconsIcon icon={ArrowLeft01Icon} className="size-3.5" strokeWidth={2} />
+				{QUANBY_LEGAL_BRAND.name}
+			</a>
+		)
+	}
+
 	return (
 		<Link
 			href={AUTH_HOME_HREF}
@@ -84,13 +123,16 @@ function BackToHomeLink() {
 	)
 }
 
-function BrandBackdrop() {
+function BrandBackdrop({ brand }: { brand: "notarioph" | "quanby" }) {
+	const quanby = brand === "quanby"
 	return (
 		<>
 			<div
 				className="pointer-events-none absolute inset-0"
 				style={{
-					background: "linear-gradient(135deg, #021a4a 0%, #032d7a 42%, #0346b4 72%, #5b8dff 100%)",
+					background: quanby
+						? "linear-gradient(135deg, #2a0142 0%, #4a0173 42%, #8b30ec 72%, #d91f8c 100%)"
+						: "linear-gradient(135deg, #021a4a 0%, #032d7a 42%, #0346b4 72%, #5b8dff 100%)",
 				}}
 			/>
 			<div
@@ -116,25 +158,39 @@ function BrandBackdrop() {
 			/>
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(20vh,150px)] bg-linear-to-t from-[#010d28]/45 to-transparent sm:h-[min(28vh,220px)] sm:from-[#010d28]/50 lg:h-[min(36vh,280px)] lg:from-[#010d28]/55"
+				className={cn(
+					"pointer-events-none absolute inset-x-0 bottom-0 h-[min(20vh,150px)] bg-linear-to-t to-transparent sm:h-[min(28vh,220px)] lg:h-[min(36vh,280px)]",
+					quanby
+						? "from-[#13091f]/45 sm:from-[#13091f]/50 lg:from-[#13091f]/55"
+						: "from-[#010d28]/45 sm:from-[#010d28]/50 lg:from-[#010d28]/55"
+				)}
 			/>
 			<BrandWave
 				tone="onDark"
-				idPrefix="auth-wave"
+				brand={brand}
+				idPrefix={quanby ? "auth-wave-quanby" : "auth-wave"}
 				className="h-[min(14vh,105px)] opacity-80 sm:h-[min(18vh,140px)] sm:opacity-85 lg:h-[min(22vh,180px)] lg:opacity-90"
 			/>
 		</>
 	)
 }
 
-function BrandPillars({ compact = false }: { compact?: boolean }) {
+function BrandPillars({
+	compact = false,
+	brand = "notarioph",
+}: {
+	compact?: boolean
+	brand?: "notarioph" | "quanby"
+}) {
+	const pillars = brand === "quanby" ? QUANBY_PILLARS : BRAND_PILLARS
+	const accent = brand === "quanby" ? "bg-[#d7ad4b]" : "bg-[#d71920]"
 	return (
 		<ul
 			className={cn(
 				compact ? "grid grid-cols-3 gap-2" : "flex flex-col gap-3 [@media(max-height:700px)]:gap-2"
 			)}
 		>
-			{BRAND_PILLARS.map(pillar => (
+			{pillars.map(pillar => (
 				<li
 					key={pillar.label}
 					className={cn(compact ? "px-2 py-2" : "px-0 py-1.5 [@media(max-height:700px)]:py-1")}
@@ -147,7 +203,7 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 							<p className="mt-2.5 text-[0.6rem] font-semibold tracking-[0.18em] text-white/85 uppercase">
 								{pillar.label}
 							</p>
-							<div className="mt-1.5 h-px w-6 bg-[#d71920]" aria-hidden />
+							<div className={cn("mt-1.5 h-px w-6", accent)} aria-hidden />
 							<p className="mt-2 text-xs leading-snug font-semibold text-white">{pillar.title}</p>
 						</div>
 					) : (
@@ -159,7 +215,7 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 								<p className="text-[0.65rem] font-semibold tracking-[0.18em] text-white/85 uppercase">
 									{pillar.label}
 								</p>
-								<div className="mt-1.5 h-px w-7 bg-[#d71920]" aria-hidden />
+								<div className={cn("mt-1.5 h-px w-7", accent)} aria-hidden />
 								<p className="mt-2 text-sm leading-snug font-semibold text-white">{pillar.title}</p>
 								<p className="mt-1.5 text-xs leading-relaxed text-white/85">{pillar.body}</p>
 							</div>
@@ -171,10 +227,17 @@ function BrandPillars({ compact = false }: { compact?: boolean }) {
 	)
 }
 
-function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
+function BrandAside({
+	reduceMotion,
+	brand,
+}: {
+	reduceMotion: boolean | null
+	brand: "notarioph" | "quanby"
+}) {
 	const motionProps = reduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
+	const quanby = brand === "quanby"
 
 	return (
 		<motion.aside
@@ -190,10 +253,14 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 
 				<div className="space-y-1.5 [@media(min-height:740px)]:space-y-2">
 					<h2 className="text-xl leading-tight font-bold tracking-tight text-white lg:text-3xl xl:text-4xl [@media(max-height:700px)]:text-lg">
-						Electronic notarization for the Philippines
+						{quanby
+							? "Quanby Legal token warehouse"
+							: "Electronic notarization for the Philippines"}
 					</h2>
 					<p className="text-sm leading-relaxed text-white/85 lg:text-base xl:text-lg [@media(max-height:700px)]:text-xs">
-						Court-compliant workflows for attorneys, ENPs, and clients.
+						{quanby
+							? "Stock platform inventory and supply tokens to NotarioPH."
+							: "Court-compliant workflows for attorneys, ENPs, and clients."}
 					</p>
 				</div>
 			</motion.div>
@@ -202,24 +269,81 @@ function BrandAside({ reduceMotion }: { reduceMotion: boolean | null }) {
 				variants={reduceMotion ? undefined : fadeRight}
 				className="mt-3 [@media(max-height:700px)]:mt-2 [@media(min-height:740px)]:mt-5"
 			>
-				<BrandPillars />
+				<BrandPillars brand={brand} />
 			</motion.div>
 		</motion.aside>
 	)
 }
 
-export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthBrandShellProps) {
+function AuthBrandMark({ brand }: { brand: "notarioph" | "quanby" }) {
+	if (brand === "quanby") {
+		return (
+			<div className="flex items-center gap-2.5">
+				<div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[#13091f]">
+					<Image
+						src={QUANBY_LEGAL_BRAND.logoSrc}
+						alt=""
+						width={36}
+						height={36}
+						priority
+						unoptimized
+						className="size-9 object-contain"
+					/>
+				</div>
+				<div className="min-w-0 leading-tight">
+					<p className="truncate text-sm font-semibold tracking-tight text-[#4a0173] dark:text-white">
+						{QUANBY_LEGAL_BRAND.name}
+					</p>
+					<p className="text-primary truncate text-[11px] font-medium">
+						{QUANBY_LEGAL_BRAND.portalLabel}
+					</p>
+				</div>
+			</div>
+		)
+	}
+
+	return (
+		<Link href={AUTH_HOME_HREF} aria-label="NotarioPH home" className="inline-flex items-center">
+			<Image
+				src="/notarioph-logo-light.png?v=18"
+				alt="NotarioPH"
+				width={180}
+				height={68}
+				priority
+				unoptimized
+				className="h-10 w-auto object-contain sm:h-11 dark:hidden"
+			/>
+			<Image
+				src={NOTARIOPH_DARK}
+				alt=""
+				width={180}
+				height={68}
+				priority
+				unoptimized
+				className="hidden h-10 w-auto object-contain sm:h-11 dark:block"
+			/>
+		</Link>
+	)
+}
+
+export function AuthBrandShell({
+	children,
+	footer,
+	formWidth = "narrow",
+	brand = "notarioph",
+}: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
+	const quanby = brand === "quanby"
 
-	return (
+	const shell = (
 		<div className="fixed inset-0 z-0 flex w-full flex-col overflow-hidden">
-			<BrandBackdrop />
+			<BrandBackdrop brand={brand} />
 
 			<div className="absolute inset-x-2.5 top-2.5 z-30 flex items-center justify-between sm:inset-x-4 sm:top-4">
-				<BackToHomeLink />
+				<BackToHomeLink brand={brand} />
 				<ThemeSwitcher className="border-white/15 bg-white/10 text-white shadow-lg backdrop-blur-md hover:bg-white/20 hover:text-white" />
 			</div>
 
@@ -250,37 +374,14 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 						<motion.div
 							variants={shouldReduceMotion ? undefined : fadeUp}
 							className={cn(
-								"relative rounded-2xl border border-white/25 bg-white shadow-[0_24px_70px_-20px_rgba(2,26,74,0.55)]",
-								"dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
+								"relative rounded-2xl border border-white/25 bg-white",
+								quanby
+									? "shadow-[0_24px_70px_-20px_rgba(74,1,115,0.55)] dark:border-white/10 dark:bg-[#1d0d2e]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
+									: "shadow-[0_24px_70px_-20px_rgba(2,26,74,0.55)] dark:border-white/10 dark:bg-[#0a1a3d]/95 dark:shadow-[0_24px_70px_-20px_rgba(0,0,0,0.65)]"
 							)}
 						>
 							<div className="flex flex-col gap-3 p-4 sm:gap-4 sm:p-5 [@media(max-height:700px)]:gap-2.5 [@media(max-height:700px)]:p-3.5 [@media(min-height:740px)]:sm:p-6">
-								<div className="flex items-center gap-2.5">
-									<Link
-										href={AUTH_HOME_HREF}
-										aria-label="NotarioPH home"
-										className="inline-flex items-center"
-									>
-										<Image
-											src="/notarioph-logo-light.png?v=18"
-											alt="NotarioPH"
-											width={180}
-											height={68}
-											priority
-											unoptimized
-											className="h-10 w-auto object-contain sm:h-11 dark:hidden"
-										/>
-										<Image
-											src={NOTARIOPH_DARK}
-											alt=""
-											width={180}
-											height={68}
-											priority
-											unoptimized
-											className="hidden h-10 w-auto object-contain sm:h-11 dark:block"
-										/>
-									</Link>
-								</div>
+								<AuthBrandMark brand={brand} />
 
 								{React.Children.map(children, (child, index) => (
 									<div key={index} className="w-full min-w-0">
@@ -293,15 +394,21 @@ export function AuthBrandShell({ children, footer, formWidth = "narrow" }: AuthB
 						</motion.div>
 
 						<div className="mt-4 hidden px-0.5 sm:block lg:hidden">
-							<BrandPillars compact />
+							<BrandPillars compact brand={brand} />
 						</div>
 					</motion.div>
 
 					<div className="hidden lg:block lg:justify-self-start">
-						<BrandAside reduceMotion={shouldReduceMotion} />
+						<BrandAside reduceMotion={shouldReduceMotion} brand={brand} />
 					</div>
 				</div>
 			</div>
 		</div>
 	)
+
+	if (quanby) {
+		return <WarehouseThemeScope>{shell}</WarehouseThemeScope>
+	}
+
+	return shell
 }
