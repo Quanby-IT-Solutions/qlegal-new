@@ -208,7 +208,10 @@ export function useFinalizeQuicksignMutation() {
 		mutationFn: async (input: QuicksignFinalizeInput) =>
 			(orpcClient as any).quicksign.finalize(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.quicksign.key() })
+			await queryClient.invalidateQueries({
+				queryKey: api.quicksign.listInPersonSessions.key(),
+			})
 		},
 	})
 }
