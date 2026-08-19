@@ -43,7 +43,7 @@ function mockSelectSequence(results: unknown[][]) {
 }
 
 describe("DoconchainInviteService.assertEmailEligibleForEnpOrgInvite", () => {
-	const service = new DoconchainInviteService({} as never)
+	const service = new DoconchainInviteService({} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()

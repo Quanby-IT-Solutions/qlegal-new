@@ -406,6 +406,8 @@ export const subOrgs = createTable(
 		logoFileObjectId: t
 			.text("logo_file_object_id")
 			.references((): AnyPgColumn => fileObjects.id, { onDelete: "set null" }),
+		/** External CDN logo URL (e.g. from DocOnChain) used when no uploaded logo exists. */
+		externalLogoUrl: t.text("external_logo_url"),
 		/** Reusable client-join QR token (plaintext so ENPs can display the URL). */
 		clientJoinToken: t.text("client_join_token"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),

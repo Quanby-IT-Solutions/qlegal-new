@@ -8,7 +8,14 @@ import {
 } from "@nestjs/common"
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, firmClientInvites, subOrgs, users } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	fileObjects,
+	firmClientInvites,
+	subOrgs,
+	users,
+} from "@repo/db/schema"
 
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
@@ -16,6 +23,7 @@ import type { QlegalSessionContext } from "@/common/session/qlegal-session.types
 import { publicAppUrl } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 import {
 	FIRM_CLIENT_INVITE_TTL_MS,
@@ -66,7 +74,10 @@ function clientDisplayName(
 export class FirmClientInviteService {
 	private readonly log = new Logger(FirmClientInviteService.name)
 
-	constructor(@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter) {}
+	constructor(
+		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
+		private readonly filesService: FilesService,
+	) {}
 
 	private assertTenantOrg(subOrgId: string, ctx: QlegalSessionContext | null | undefined): void {
 		const scope = tenantSubOrgIds(ctx)
@@ -323,12 +334,12 @@ export class FirmClientInviteService {
 				kind: "qr" as const,
 				email: null,
 				orgName: source.org.name,
-				photoUrl: null,
+				photoUrl: await this.resolveSubOrgLogoUrl(source.org.id),
 			}
 		}
 		const invite = source.invite
 		const [org] = await db
-			.select({ name: subOrgs.name })
+			.select({ id: subOrgs.id, name: subOrgs.name })
 			.from(subOrgs)
 			.where(eq(subOrgs.id, invite.subOrgId))
 			.limit(1)
@@ -337,8 +348,31 @@ export class FirmClientInviteService {
 			kind: "email" as const,
 			email: invite.email,
 			orgName: org?.name ?? "Organization",
-			photoUrl: null,
+			photoUrl: org ? await this.resolveSubOrgLogoUrl(org.id) : null,
 		}
+	}
+
+	private async resolveSubOrgLogoUrl(subOrgId: string): Promise<string | null> {
+		const [row] = await db
+			.select({
+				logoFileObjectId: subOrgs.logoFileObjectId,
+				externalLogoUrl: subOrgs.externalLogoUrl,
+				logoDeletedAt: fileObjects.deletedAt,
+			})
+			.from(subOrgs)
+			.leftJoin(fileObjects, eq(fileObjects.id, subOrgs.logoFileObjectId))
+			.where(eq(subOrgs.id, subOrgId))
+			.limit(1)
+		const logoId = row?.logoFileObjectId
+		if (logoId && !row.logoDeletedAt) {
+			try {
+				const { url } = await this.filesService.getSignedDownloadUrlById(logoId, 3600)
+				return url
+			} catch {
+				// fall through to external URL
+			}
+		}
+		return row?.externalLogoUrl ?? null
 	}
 
 	async accept(input: { token: string; firstName: string; lastName: string; email: string }) {

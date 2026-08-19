@@ -84,7 +84,7 @@ function mockSelectSequence(results: unknown[][]) {
 describe("FirmClientInviteService.accept", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),
-	} as never)
+	} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -192,7 +192,7 @@ describe("FirmClientInviteService.accept", () => {
 describe("FirmClientInviteService.ensureJoinLink", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),
-	} as never)
+	} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -241,7 +241,7 @@ describe("FirmClientInviteService.ensureJoinLink", () => {
 describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),
-	} as never)
+	} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -327,7 +327,7 @@ describe("FirmClientInviteService.claimPendingInvitesForUser", () => {
 describe("FirmClientInviteService QR join", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),
-	} as never)
+	} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
@@ -345,7 +345,12 @@ describe("FirmClientInviteService QR join", () => {
 	}
 
 	it("resolves a reusable QR token without a locked email", async () => {
-		mockSelectSequence([[], [], [firmOrg()]])
+		mockSelectSequence([
+			[],
+			[],
+			[firmOrg()],
+			[{ logoFileObjectId: null, externalLogoUrl: null, logoDeletedAt: null }],
+		])
 		const result = await service.resolve("reusable-join-token-value")
 		expect(result).toEqual({
 			token: "reusable-join-token-value",
@@ -428,7 +433,7 @@ describe("FirmClientInviteService QR join", () => {
 describe("FirmClientInviteService.list", () => {
 	const service = new FirmClientInviteService({
 		sendTransactional: jest.fn(),
-	} as never)
+	} as never, {} as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()

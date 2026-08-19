@@ -123,6 +123,7 @@ export async function loadFirmBranding(
 			primaryColor: subOrgs.primaryColor,
 			accentColor: subOrgs.accentColor,
 			logoFileObjectId: subOrgs.logoFileObjectId,
+			externalLogoUrl: subOrgs.externalLogoUrl,
 			logoDeletedAt: fileObjects.deletedAt,
 		})
 		.from(subOrgs)
@@ -130,11 +131,12 @@ export async function loadFirmBranding(
 		.where(eq(subOrgs.id, id))
 		.limit(1)
 	if (!row || row.kind !== "firm" || row.deletedAt) return null
+	const uploadedLogoUrl = row.logoDeletedAt ? null : firmLogoUrl(row.logoFileObjectId)
 	return {
 		subOrgId: row.id,
 		name: row.name,
 		primaryColor: row.primaryColor,
 		accentColor: row.accentColor,
-		logoUrl: row.logoDeletedAt ? null : firmLogoUrl(row.logoFileObjectId),
+		logoUrl: uploadedLogoUrl ?? row.externalLogoUrl ?? null,
 	}
 }

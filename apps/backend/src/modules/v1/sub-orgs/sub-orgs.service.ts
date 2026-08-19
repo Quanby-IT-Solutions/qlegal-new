@@ -179,7 +179,7 @@ export class SubOrgsService {
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null,
-			logoUrl: firmLogoUrl(row.logoFileObjectId),
+			logoUrl: firmLogoUrl(row.logoFileObjectId) ?? row.externalLogoUrl ?? null,
 			primaryColor: row.primaryColor,
 			accentColor: row.accentColor,
 			kind: row.kind,

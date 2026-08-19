@@ -705,7 +705,7 @@ export class AdminService {
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
-			logoUrl: firmLogoUrl(row.logoFileObjectId),
+			logoUrl: firmLogoUrl(row.logoFileObjectId) ?? row.externalLogoUrl ?? null,
 			primaryColor: row.primaryColor,
 			accentColor: row.accentColor,
 			kind: row.kind,
@@ -2141,6 +2141,7 @@ export class AdminService {
 				}`
 			)
 		}
+		void this.syncExternalLogoUrls(scopedOrgs).catch(() => {})
 		return scopedOrgs.map(org =>
 			this.toAdminDoconchainSubOrg(
 				org,
@@ -2148,6 +2149,32 @@ export class AdminService {
 				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
 			)
 		)
+	}
+
+	/** Best-effort sync of DocOnChain photo URLs to linked QLegal sub-orgs. */
+	private async syncExternalLogoUrls(dcOrgs: DoconchainSubOrgFromAdapter[]): Promise<void> {
+		const invites = await db
+			.select({
+				uuid: doconchainSubOrgInvites.subOrganizationUuid,
+				dcId: doconchainSubOrgInvites.doconchainOrganizationId,
+				qlegalId: doconchainSubOrgInvites.qlegalSubOrgId,
+			})
+			.from(doconchainSubOrgInvites)
+			.where(sql`${doconchainSubOrgInvites.qlegalSubOrgId} IS NOT NULL`)
+		for (const invite of invites) {
+			const dc = dcOrgs.find(o => o.uuid === invite.uuid || o.id === invite.dcId)
+			const photoUrl = dc?.photoUrl?.trim() || null
+			if (!photoUrl || !invite.qlegalId) continue
+			await db
+				.update(subOrgs)
+				.set({ externalLogoUrl: photoUrl })
+				.where(
+					and(
+						eq(subOrgs.id, invite.qlegalId),
+						isNull(subOrgs.externalLogoUrl),
+					)
+				)
+		}
 	}
 
 	private async filterDoconchainOrgsForTenant(
@@ -2244,6 +2271,7 @@ export class AdminService {
 					ownerId: adminUserId,
 					name: created.name.trim() || input.name.trim(),
 					kind: "firm",
+					externalLogoUrl: created.photoUrl?.trim() || null,
 					createdAt: now,
 					updatedAt: now,
 				})

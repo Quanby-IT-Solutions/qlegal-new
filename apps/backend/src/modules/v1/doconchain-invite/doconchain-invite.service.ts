@@ -6,12 +6,14 @@ import {
 	doconchainSubOrgInviteClaims,
 	doconchainSubOrgInvites,
 	enpProfiles,
+	fileObjects,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { db } from "@/common/database/database.client"
+import { FilesService } from "@/modules/v1/files/files.service"
 
 import { decideAttachEnpToFirm } from "./lib/attach-enp-to-firm"
 import { decideDetachEnpFromFirm } from "./lib/detach-enp-from-firm"
@@ -31,20 +33,32 @@ export type PendingFirmInviteClaim = {
 export class DoconchainInviteService {
 	private readonly log = new Logger(DoconchainInviteService.name)
 
-	constructor(private readonly dc: DoconchainAdapterService) {}
+	constructor(
+		private readonly dc: DoconchainAdapterService,
+		private readonly filesService: FilesService,
+	) {}
 
 	async resolve(token: string) {
 		const row = await this.findActiveInvite(token)
+
 		let photoUrl: string | null = null
-		try {
-			const orgs = await this.dc.fetchSubOrganizations()
-			const match = orgs.find(
-				o => o.uuid === row.subOrganizationUuid || o.id === row.doconchainOrganizationId
-			)
-			photoUrl = match?.photoUrl?.trim() || null
-		} catch {
-			// Invite still resolves if DocOnChain photo lookup fails.
+
+		if (row.qlegalSubOrgId) {
+			photoUrl = await this.resolveSubOrgLogoUrl(row.qlegalSubOrgId)
 		}
+
+		if (!photoUrl) {
+			try {
+				const orgs = await this.dc.fetchSubOrganizations()
+				const match = orgs.find(
+					o => o.uuid === row.subOrganizationUuid || o.id === row.doconchainOrganizationId
+				)
+				photoUrl = match?.photoUrl?.trim() || null
+			} catch {
+				// Invite still resolves if DocOnChain photo lookup fails.
+			}
+		}
+
 		return {
 			token: row.token,
 			subOrganizationUuid: row.subOrganizationUuid,
@@ -395,6 +409,29 @@ export class DoconchainInviteService {
 			.returning()
 		if (!updated) throw new Error("Failed to link invite to Quanby sub-organization")
 		return updated
+	}
+
+	private async resolveSubOrgLogoUrl(subOrgId: string): Promise<string | null> {
+		const [org] = await db
+			.select({
+				logoFileObjectId: subOrgs.logoFileObjectId,
+				externalLogoUrl: subOrgs.externalLogoUrl,
+				logoDeletedAt: fileObjects.deletedAt,
+			})
+			.from(subOrgs)
+			.leftJoin(fileObjects, eq(fileObjects.id, subOrgs.logoFileObjectId))
+			.where(eq(subOrgs.id, subOrgId))
+			.limit(1)
+		const logoId = org?.logoFileObjectId
+		if (logoId && !org.logoDeletedAt) {
+			try {
+				const { url } = await this.filesService.getSignedDownloadUrlById(logoId, 3600)
+				return url
+			} catch {
+				// fall through to external URL
+			}
+		}
+		return org?.externalLogoUrl ?? null
 	}
 
 	private async findActiveInvite(token: string) {
