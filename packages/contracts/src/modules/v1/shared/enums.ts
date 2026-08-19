@@ -100,6 +100,7 @@ export const UserRoleEnum = z.enum([
 	"super_admin",
 	"sub_org_admin",
 	"secretary",
+	"warehouse",
 ])
 
 export type UserRole = z.infer<typeof UserRoleEnum>

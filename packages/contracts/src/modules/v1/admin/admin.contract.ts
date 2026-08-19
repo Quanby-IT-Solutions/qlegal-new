@@ -16,6 +16,8 @@ import {
 	AdminChatbotOcrExtractSchema,
 	AdminChatbotOcrUploadIdSchema,
 	AdminCreateChatbotKnowledgeItemSchema,
+	AdminCreateSecretaryInputSchema,
+	AdminCreateSecretaryResultSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -67,6 +69,7 @@ import {
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
+	AdminSecretarySchema,
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
@@ -106,6 +109,35 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminUserSchema)),
+
+	listSecretaries: oc
+		.route({
+			method: "GET",
+			path: "/admin/secretaries",
+			summary: "List secretary accounts (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminSecretarySchema)),
+
+	createSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries",
+			summary: "Create a secretary account with temporary credentials (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateSecretaryInputSchema)
+		.output(AdminCreateSecretaryResultSchema),
+
+	deactivateSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries/deactivate",
+			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
 
 	listTickets: oc
 		.route({

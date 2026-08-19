@@ -44,9 +44,7 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 						</p>
 					) : open ? (
 						<p className="text-muted-foreground mt-1 text-sm">
-							{open.status === "quoted"
-								? "Quote ready to pay"
-								: "Waiting for superadmin to set a price"}
+							Waiting for superadmin to approve your request
 						</p>
 					) : (
 						<p className="text-muted-foreground mt-1 text-sm">
@@ -59,7 +57,7 @@ export function SubOrgTokenBalanceBanner({ enabled = true }: { enabled?: boolean
 				href={"/admin/tokens" as Route}
 				className={cn(buttonVariants({ size: "sm" }), "shrink-0 self-start sm:self-center")}
 			>
-				{open?.status === "quoted" ? "Pay quote" : "Manage tokens"}
+				Manage tokens
 			</Link>
 		</section>
 	)

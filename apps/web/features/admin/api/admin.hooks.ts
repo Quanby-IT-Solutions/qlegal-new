@@ -6,6 +6,8 @@ import type {
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
@@ -34,6 +36,7 @@ import type {
 	AdminResendSubOrgAdminInviteResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
+	AdminSecretary,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
 	AdminSubOrgUpdate,
 	AdminSyncQlearnEnpProfilesResult,
@@ -366,6 +369,48 @@ export function useAdminSubOrgsQuery() {
 		...api.admin.listSubOrgs.queryOptions({
 			staleTime: 30 * 1000,
 		}),
+	})
+}
+
+export function useAdminSecretariesQuery() {
+	return useQuery<AdminSecretary[]>({
+		...api.admin.listSecretaries.queryOptions({
+			staleTime: 30 * 1000,
+		}),
+	})
+}
+
+export function useCreateAdminSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateSecretaryInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createSecretary: (
+							input: AdminCreateSecretaryInput
+						) => Promise<AdminCreateSecretaryResult>
+					}
+				}
+			).admin.createSecretary(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+		},
+	})
+}
+
+export function useDeactivateAdminSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: { deactivateSecretary: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.deactivateSecretary({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+		},
 	})
 }
 

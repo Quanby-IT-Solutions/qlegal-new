@@ -10,6 +10,8 @@ import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
+import { WarehouseThemeScope } from "@/features/warehouse-tokens/components/warehouse-theme-scope"
+import { QUANBY_LEGAL_BRAND } from "@/features/warehouse-tokens/lib/quanby-legal-brand"
 
 const AUTH_HOME_HREF = "/" as Route
 
@@ -25,6 +27,8 @@ interface AuthBrandShellProps {
 	desktopAlign?: "start" | "center"
 	/** Signup needs extra width for terms; sign-in stays compact. */
 	formWidth?: "narrow" | "wide"
+	/** Warehouse operator sign-in uses Quanby Legal tokens. */
+	brand?: "quanby"
 }
 
 const fadeUpItem = {
@@ -118,20 +122,90 @@ function AuthFormFloatingOrbs({ paused }: { paused: boolean }) {
 	)
 }
 
+function BrandPanelLogo({ brand }: { brand?: "quanby" }) {
+	if (brand === "quanby") {
+		return (
+			<a
+				href={QUANBY_LEGAL_BRAND.siteUrl}
+				target="_blank"
+				rel="noopener noreferrer"
+				aria-label={QUANBY_LEGAL_BRAND.name}
+				className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
+			>
+				<Image
+					src="/qlegal_long.png"
+					alt={QUANBY_LEGAL_BRAND.name}
+					width={280}
+					height={72}
+					priority
+					className="h-12 w-auto object-contain brightness-0 invert md:h-14"
+				/>
+			</a>
+		)
+	}
+
+	return (
+		<Link
+			href={AUTH_HOME_HREF}
+			aria-label="Go to Quanby Legal home"
+			className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
+		>
+			<Image
+				src="/qlegal_long.png"
+				alt="Quanby Legal"
+				width={280}
+				height={72}
+				priority
+				className="h-12 w-auto object-contain brightness-0 invert md:h-14"
+			/>
+		</Link>
+	)
+}
+
+function BrandPanelCopy({ brand }: { brand?: "quanby" }) {
+	if (brand === "quanby") {
+		return (
+			<>
+				<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
+					Quanby Legal token warehouse
+				</h1>
+				<p className="max-w-md text-justify text-sm leading-relaxed text-white/80 md:text-base">
+					Stock platform inventory and supply tokens to the NotarioPH network. This console is
+					reserved for authorized Quanby Legal operators only.
+				</p>
+			</>
+		)
+	}
+
+	return (
+		<>
+			<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
+				Digital Notarization Made Secure, Simple, and Trusted.
+			</h1>
+			<p className="max-w-md text-justify text-sm leading-relaxed text-white/80 md:text-base">
+				Powering trusted digital notarization across every industry. From legal and real estate to
+				banking, healthcare, energy, government and corporate services. Our platform brings document
+				preparation, electronic signing, notarization, registry and compliance together in one secure
+				workspace–accessible anytime, anywhere, 24/7 or by appointment.
+			</p>
+		</>
+	)
+}
+
 export function AuthBrandShell({
 	children,
 	footer,
 	desktopAlign = "center",
 	formWidth = "narrow",
+	brand,
 }: AuthBrandShellProps) {
 	const shouldReduceMotion = useReducedMotion()
 	const motionProps = shouldReduceMotion
 		? { initial: false as const, animate: undefined }
 		: { initial: "hidden" as const, animate: "visible" as const }
 
-	return (
+	const shell = (
 		<div className="auth-page bg-background relative flex min-h-dvh w-full flex-col overflow-x-hidden lg:flex-row">
-			{/* Brand panel — desktop left: copy + features over blurred mark */}
 			<aside className="bg-foreground text-background relative hidden w-full flex-col justify-between overflow-hidden border-r px-8 py-10 lg:flex lg:min-h-dvh lg:w-[38%] lg:max-w-[30rem] lg:shrink-0 lg:px-12 lg:py-14 xl:w-[36%]">
 				<div
 					className="pointer-events-none absolute inset-0"
@@ -140,7 +214,6 @@ export function AuthBrandShell({
 							"radial-gradient(ellipse 85% 75% at 50% 48%, rgb(110 35 150 / 0.98) 0%, rgb(55 16 85 / 0.98) 42%, rgb(18 6 32) 100%)",
 					}}
 				/>
-				{/* Big blurred mark as background only */}
 				<div
 					aria-hidden="true"
 					className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
@@ -184,59 +257,39 @@ export function AuthBrandShell({
 					{...motionProps}
 				>
 					<motion.div variants={shouldReduceMotion ? undefined : fadeLeftItem}>
-						<Link
-							href={AUTH_HOME_HREF}
-							aria-label="Go to QLegal home"
-							className="w-fit rounded-md transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none"
-						>
-							<Image
-								src="/qlegal_long.png"
-								alt="Quanby Legal"
-								width={280}
-								height={72}
-								priority
-								className="h-12 w-auto object-contain brightness-0 invert md:h-14"
-							/>
-						</Link>
+						<BrandPanelLogo brand={brand} />
 					</motion.div>
 
 					<motion.div
 						className="space-y-4"
 						variants={shouldReduceMotion ? undefined : fadeLeftItem}
 					>
-						<h1 className="max-w-md text-2xl leading-tight font-semibold tracking-tight text-white md:text-3xl xl:text-4xl">
-							Digital Notarization Made Secure, Simple, and Trusted.
-						</h1>
-						<p className="max-w-md text-justify text-sm leading-relaxed text-white/80 md:text-base">
-							Powering trusted digital notarization across every industry. From legal and real
-							estate to banking, healthcare, energy, government and corporate sercivers. Our
-							platform brings document preparation, electronic signing, notarization, registry and
-							compliance together in one secure workspace–accessible anytime, anywhere, 24/7 or by
-							appointment.
-						</p>
+						<BrandPanelCopy brand={brand} />
 					</motion.div>
 
-					<motion.div
-						className="flex max-w-lg flex-wrap items-center gap-2"
-						variants={shouldReduceMotion ? undefined : fadeLeftItem}
-					>
-						{BRAND_CTAS.map((cta, index) => {
-							const isPrimary = index === BRAND_CTAS.length - 1
-							const className = cn(
-								buttonVariants({ size: "sm" }),
-								"h-8 px-3 text-[0.75rem] font-medium tracking-wide",
-								isPrimary
-									? "bg-white text-[rgb(55,16,85)] shadow-sm hover:bg-white/90"
-									: "border-white/20 bg-transparent text-white/95 hover:border-white/40 hover:bg-white/10"
-							)
+					{brand !== "quanby" ? (
+						<motion.div
+							className="flex max-w-lg flex-wrap items-center gap-2"
+							variants={shouldReduceMotion ? undefined : fadeLeftItem}
+						>
+							{BRAND_CTAS.map((cta, index) => {
+								const isPrimary = index === BRAND_CTAS.length - 1
+								const className = cn(
+									buttonVariants({ size: "sm" }),
+									"h-8 px-3 text-[0.75rem] font-medium tracking-wide",
+									isPrimary
+										? "bg-white text-[rgb(55,16,85)] shadow-sm hover:bg-white/90"
+										: "border-white/20 bg-transparent text-white/95 hover:border-white/40 hover:bg-white/10"
+								)
 
-							return (
-								<Link key={cta.label} href={cta.href} className={className}>
-									{cta.label}
-								</Link>
-							)
-						})}
-					</motion.div>
+								return (
+									<Link key={cta.label} href={cta.href} className={className}>
+										{cta.label}
+									</Link>
+								)
+							})}
+						</motion.div>
+					) : null}
 				</motion.div>
 
 				<motion.p
@@ -249,7 +302,6 @@ export function AuthBrandShell({
 				</motion.p>
 			</aside>
 
-			{/* Form column */}
 			<div className="relative flex w-full flex-1 flex-col overflow-hidden dark:bg-[#14101c]">
 				<div aria-hidden="true" className="pointer-events-none absolute inset-0">
 					<AuthFormFloatingOrbs paused={shouldReduceMotion === true} />
@@ -342,4 +394,10 @@ export function AuthBrandShell({
 			</div>
 		</div>
 	)
+
+	if (brand === "quanby") {
+		return <WarehouseThemeScope>{shell}</WarehouseThemeScope>
+	}
+
+	return shell
 }

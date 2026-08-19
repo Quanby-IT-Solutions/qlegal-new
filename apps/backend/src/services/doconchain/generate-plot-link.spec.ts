@@ -67,6 +67,12 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 		expect(isDoconchainPlotWorkspaceUrlReady(normalizeDoconchainPlotLink(badUrl), owner)).toBe(true)
 	})
 
+	it("accepts DocOnChain short plot links without inspecting query params", () => {
+		expect(() =>
+			assertDoconchainEditDraftPlotLink("https://link.doconchain.com/abc123", owner)
+		).not.toThrow()
+	})
+
 	it("rejects viewer plot links", () => {
 		expect(() =>
 			assertDoconchainEditDraftPlotLink(
@@ -97,15 +103,11 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 })
 
 describe("doconchainProjectPlotLinkNeedsRecreate", () => {
-	it("recreates when is_api_integration is true but plot link is signer UI only", async () => {
+	it("recreates when the API-integration flag is false", async () => {
 		const { doconchainProjectPlotLinkNeedsRecreate } = await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
-		const readProjectApiIntegrationFlag = jest.fn().mockResolvedValue(true)
-		const getEditDraftProjectLink = jest
-			.fn()
-			.mockResolvedValue(
-				"https://stg-app.doconchain.com/PUwdM0XybZs7qG0?token=abc&api_token=xyz&page=1&email=principal%40example.com&signer_role=Signer&api=true"
-			)
+		const readProjectApiIntegrationFlag = jest.fn().mockResolvedValue(false)
+		const getEditDraftProjectLink = jest.fn()
 		const dc = {
 			getAccessToken,
 			readProjectApiIntegrationFlag,
@@ -118,17 +120,14 @@ describe("doconchainProjectPlotLinkNeedsRecreate", () => {
 				enpEmail: "enp@example.com",
 			})
 		).resolves.toBe(true)
+		expect(getEditDraftProjectLink).not.toHaveBeenCalled()
 	})
 
-	it("keeps project when plot link has ENTERPRISE_API workspace params for ENP", async () => {
+	it("keeps the project when the API-integration flag is true without minting a plot link", async () => {
 		const { doconchainProjectPlotLinkNeedsRecreate } = await import("./generate-plot-link")
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const readProjectApiIntegrationFlag = jest.fn().mockResolvedValue(true)
-		const getEditDraftProjectLink = jest
-			.fn()
-			.mockResolvedValue(
-				"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
-			)
+		const getEditDraftProjectLink = jest.fn()
 		const dc = {
 			getAccessToken,
 			readProjectApiIntegrationFlag,
@@ -141,17 +140,11 @@ describe("doconchainProjectPlotLinkNeedsRecreate", () => {
 				enpEmail: "enp@example.com",
 			})
 		).resolves.toBe(false)
+		expect(getEditDraftProjectLink).not.toHaveBeenCalled()
 	})
 })
 
 describe("generateDoconchainPlotLink", () => {
-	beforeEach(() => {
-		jest.useFakeTimers()
-	})
-	afterEach(() => {
-		jest.useRealTimers()
-	})
-
 	it("recreates-worthy when DocOnChain returns a non-API-integrated plot URL", async () => {
 		const { generateDoconchainPlotLink, DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR } =
 			await import("./generate-plot-link")
@@ -175,13 +168,32 @@ describe("generateDoconchainPlotLink", () => {
 		).rejects.toThrow(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 	})
 
-	it("reuses cached ENP token on first attempt and only clears cache after 401, then warm-remints", async () => {
-		const { generateDoconchainPlotLink, PLOT_LINK_SESSION_WARM_MS } =
-			await import("./generate-plot-link")
+	it("returns the unused short link without reminting a second DC session", async () => {
+		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
+		const shortLink = "https://link.doconchain.com/abc123"
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+		}
+
+		const link = await generateDoconchainPlotLink(dc as never, {
+			projectUuid: "project-uuid",
+			projectOwnerEmail: "enp@example.com",
+		})
+
+		expect(link).toBe(shortLink)
+		expect(getAccessToken).toHaveBeenCalledTimes(1)
+		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(1)
+		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
+	})
+
+	it("reuses cached ENP token on first attempt and only clears cache after 401", async () => {
+		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const readyUrl =
 			"https://stg-app.doconchain.com/abc?token=abc&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
-		const warmedUrl =
-			"https://stg-app.doconchain.com/abc?token=warm&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest
 			.fn()
@@ -189,56 +201,26 @@ describe("generateDoconchainPlotLink", () => {
 				new Error('DC plot link 401: {"errors":[{"message":"E_UNAUTHORIZED_ACCESS"}]}')
 			)
 			.mockResolvedValueOnce(readyUrl)
-			.mockResolvedValueOnce(warmedUrl)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
 		}
 
-		const linkPromise = generateDoconchainPlotLink(dc as never, {
+		const link = await generateDoconchainPlotLink(dc as never, {
 			projectUuid: "project-uuid",
 			projectOwnerEmail: "enp@example.com",
 		})
-		await jest.advanceTimersByTimeAsync(PLOT_LINK_SESSION_WARM_MS)
-		const link = await linkPromise
 
 		const params = new URL(link).searchParams
-		expect(params.get("token")).toBe("warm")
+		expect(params.get("token")).toBe("abc")
 		expect(params.get("api")).toBe("true")
 		expect(params.get("user_type")).toBe("ENTERPRISE_API")
 		expect(params.get("rm")).toBe("true")
-		expect(getAccessToken).toHaveBeenCalledTimes(3)
-		// 401 retry clears once; warm remint clears again.
-		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(2)
-		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledWith("enp@example.com")
-	})
-
-	it("falls back to the first ready link when warm remint fails", async () => {
-		const { generateDoconchainPlotLink, PLOT_LINK_SESSION_WARM_MS } =
-			await import("./generate-plot-link")
-		const readyUrl =
-			"https://stg-app.doconchain.com/abc?token=first&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
-		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
-		const getEditDraftProjectLink = jest
-			.fn()
-			.mockResolvedValueOnce(readyUrl)
-			.mockRejectedValueOnce(new Error("DC plot link 500: warm failed"))
-		const dc = {
-			clearTokenCacheForEmail: jest.fn(),
-			getAccessToken,
-			getEditDraftProjectLink,
-		}
-
-		const linkPromise = generateDoconchainPlotLink(dc as never, {
-			projectUuid: "project-uuid",
-			projectOwnerEmail: "enp@example.com",
-		})
-		await jest.advanceTimersByTimeAsync(PLOT_LINK_SESSION_WARM_MS)
-		const link = await linkPromise
-
-		expect(new URL(link).searchParams.get("token")).toBe("first")
+		expect(getAccessToken).toHaveBeenCalledTimes(2)
 		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(2)
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledTimes(1)
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledWith("enp@example.com")
 	})
 })
 

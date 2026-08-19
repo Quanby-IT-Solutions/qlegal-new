@@ -62,3 +62,27 @@ export function adjustQuotedFeePhpForEdstCount(
 export function quotedFeePhpWithEdstFloor(enteredFeePhp: number, count: number): number {
 	return Math.max(parseQuotedFeePhp(enteredFeePhp), edstInclusiveFeePhp(count))
 }
+
+/**
+ * True when `feePhp` already includes the attached DST (quote seed: service fee + ₱30/stamp).
+ * Meeting fees are often the document-type price only (e.g. ₱500) with DST stored separately.
+ */
+export function feePhpIncludesAttachedEdst(feePhp: number, edstCount: number): boolean {
+	const fee = parseQuotedFeePhp(feePhp)
+	const dst = edstInclusiveFeePhp(edstCount)
+	if (dst <= 0 || fee < dst) return false
+	const withoutDst = fee - dst
+	return withoutDst > 0 && withoutDst % 50 === 0
+}
+
+/**
+ * Amount recorded in the notarial book: notarial/service fee plus BIR eDST when DST is not
+ * already included in `feePhp`.
+ */
+export function notarialBookFeePhp(feePhp: number, edstCount: number): number {
+	const fee = parseQuotedFeePhp(feePhp)
+	const dst = edstInclusiveFeePhp(edstCount)
+	if (dst <= 0) return fee
+	if (feePhpIncludesAttachedEdst(fee, edstCount)) return fee
+	return fee + dst
+}

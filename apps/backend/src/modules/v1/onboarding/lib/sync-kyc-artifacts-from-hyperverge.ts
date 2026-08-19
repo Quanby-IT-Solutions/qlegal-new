@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm"
 
 import { hypervergeTransactions } from "@repo/db/schema"
 
-import type { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
 	buildOcrJsonFromLogs,
 	extractIdImagesFromLogs,
@@ -14,6 +13,10 @@ import {
 	HYPERVERGE_KYC_LOGS_RETRY_DELAYS_MS,
 	sleepMs,
 } from "@/services/hyperverge/hyperverge-kyc-logs-retry"
+import {
+	HypervergeTransactionNotFoundError,
+	type HypervergeKycLogsService,
+} from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import { db } from "@/common/database/database.client"
 import type { FilesService } from "@/modules/v1/files/files.service"
 
@@ -28,6 +31,13 @@ export type SyncKycArtifactsResult = {
 	synced: boolean
 	frontFileId?: string
 	backFileId?: string
+	skipReason?: "transaction_not_found"
+}
+
+function mergeTxnRaw(raw: unknown, extra: Record<string, unknown>): Record<string, unknown> {
+	const prior =
+		raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+	return { ...prior, ...extra }
 }
 
 async function uploadIdSide(args: {
@@ -80,6 +90,15 @@ export async function syncKycArtifactsFromHyperverge(
 		}
 	}
 
+	const alreadyUnavailable =
+		txn.rawResponseJson &&
+		typeof txn.rawResponseJson === "object" &&
+		!Array.isArray(txn.rawResponseJson) &&
+		typeof (txn.rawResponseJson as Record<string, unknown>).kycArtifactsUnavailable === "string"
+	if (alreadyUnavailable) {
+		return { synced: false, skipReason: "transaction_not_found" }
+	}
+
 	let subOrgId: string
 	try {
 		subOrgId = await deps.files.ensureKycOwnerSubOrgId(args.userId)
@@ -111,6 +130,23 @@ export async function syncKycArtifactsFromHyperverge(
 				break
 			}
 		} catch (error) {
+			if (error instanceof HypervergeTransactionNotFoundError) {
+				const now = new Date()
+				await db
+					.update(hypervergeTransactions)
+					.set({
+						rawResponseJson: mergeTxnRaw(txn.rawResponseJson, {
+							kycArtifactsUnavailable: "transaction_not_found",
+							kycArtifactsUnavailableAt: now.toISOString(),
+						}),
+						updatedAt: now,
+					})
+					.where(eq(hypervergeTransactions.id, args.txnId))
+				log.warn(
+					`KYC_ARTIFACTS_TRANSACTION_NOT_FOUND userId=${args.userId} transactionId=${args.hvTransactionId}`
+				)
+				return { synced: false, skipReason: "transaction_not_found" }
+			}
 			log.warn(
 				`KYC_ARTIFACTS_LOGS_ATTEMPT_FAILED userId=${args.userId} transactionId=${args.hvTransactionId} attempt=${attempt + 1}: ${error instanceof Error ? error.message : String(error)}`
 			)
@@ -118,9 +154,7 @@ export async function syncKycArtifactsFromHyperverge(
 	}
 
 	if (!logsReady || !ocrJson) {
-		log.warn(
-			`KYC_ARTIFACTS_NO_LOGS userId=${args.userId} transactionId=${args.hvTransactionId}`
-		)
+		log.warn(`KYC_ARTIFACTS_NO_LOGS userId=${args.userId} transactionId=${args.hvTransactionId}`)
 		return { synced: false }
 	}
 

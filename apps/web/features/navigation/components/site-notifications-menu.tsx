@@ -84,7 +84,7 @@ export function SiteNotificationsMenu({ triggerClassName }: { triggerClassName?:
 			>
 				<HugeiconsIcon icon={Notification03FreeIcons} className="size-4" strokeWidth={2} />
 				{notifications.length > 0 ? (
-					<Badge className="bg-accent absolute -top-1 -right-1 size-4 justify-center p-0 text-[9px] text-white">
+					<Badge className="bg-primary text-primary-foreground absolute -top-1 -right-1 size-4 justify-center p-0 text-[9px]">
 						{notifications.length > 9 ? "9+" : notifications.length}
 					</Badge>
 				) : null}

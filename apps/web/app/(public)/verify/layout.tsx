@@ -1,8 +1,10 @@
 import { getSession } from "@/services/better-auth/auth-server"
 import { homeHrefForRole } from "@/features/auth/lib/admin-role"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { Footer } from "@/features/home/footer"
 import { Navbar, type NavbarItem } from "@/features/home/navbar"
+
+import "@/features/home/landing-brand.css"
 
 const verifyNavItems: NavbarItem[] = [
 	{ label: "Home", href: "/" },
@@ -18,11 +20,11 @@ export default async function VerifyLayout({
 }>) {
 	const session = await getSession()
 	const user = session?.user ?? null
-	const profile = user ? await loadDashboardProfile() : null
+	const profile = user ? await loadSessionBootstrap() : null
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
-		<div className="relative min-h-screen">
+		<div className="landing-brand relative min-h-screen">
 			<Navbar
 				user={user ? { name: user.name, email: user.email, image: user.image } : null}
 				homeHref={homeHref}

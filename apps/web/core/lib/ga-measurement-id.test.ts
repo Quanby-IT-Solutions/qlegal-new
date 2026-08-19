@@ -4,11 +4,11 @@ import { parseGaMeasurementId } from "./ga-measurement-id"
 
 describe("parseGaMeasurementId", () => {
 	it("accepts a GA4 measurement ID", () => {
-		expect(parseGaMeasurementId("G-FCG92SV27P")).toBe("G-FCG92SV27P")
+		expect(parseGaMeasurementId("G-R41ZVFL9HC")).toBe("G-R41ZVFL9HC")
 	})
 
 	it("trims surrounding whitespace", () => {
-		expect(parseGaMeasurementId("  G-FCG92SV27P  ")).toBe("G-FCG92SV27P")
+		expect(parseGaMeasurementId("  G-R41ZVFL9HC  ")).toBe("G-R41ZVFL9HC")
 	})
 
 	it("rejects empty, Universal Analytics, and garbage values", () => {
@@ -19,6 +19,6 @@ describe("parseGaMeasurementId", () => {
 		expect(parseGaMeasurementId("UA-123456-1")).toBeUndefined()
 		expect(parseGaMeasurementId("gtm-abc")).toBeUndefined()
 		expect(parseGaMeasurementId("G-")).toBeUndefined()
-		expect(parseGaMeasurementId("G-fcg92sv27p")).toBeUndefined()
+		expect(parseGaMeasurementId("G-r41zvfl9hc")).toBeUndefined()
 	})
 })

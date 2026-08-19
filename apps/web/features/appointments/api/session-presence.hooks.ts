@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
 
 import { orpc } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -14,13 +15,20 @@ export function usePresenceStatusQuery(
 	appointmentId: string | undefined,
 	options?: { enabled?: boolean }
 ) {
+	const socketConnected = useQlegalSocketConnected()
+
 	return useQuery({
 		...api.session.presence.getPresenceStatus.queryOptions({
 			input: { appointmentId: appointmentId ?? "__none__" },
 		}),
 		enabled: Boolean(appointmentId) && (options?.enabled ?? true),
-		refetchInterval: 4000,
-		staleTime: 0,
+		staleTime: 5_000,
+		refetchInterval: query => {
+			const data = query.state.data as { gateOpen?: boolean } | undefined
+			if (data?.gateOpen) return false
+			if (socketConnected) return false
+			return 4_000
+		},
 	})
 }
 

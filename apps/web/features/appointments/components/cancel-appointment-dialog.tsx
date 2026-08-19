@@ -121,7 +121,7 @@ export function CancelAppointmentDialog({
 					<div className="space-y-2">
 						<Label htmlFor="client-cancel-reason">Reason</Label>
 						<Select
-							value={selectedReason || undefined}
+							value={selectedReason}
 							onValueChange={value => setSelectedReason(String(value ?? ""))}
 							disabled={isPending}
 						>

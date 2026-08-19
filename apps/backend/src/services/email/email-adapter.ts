@@ -14,7 +14,7 @@ export type TransactionalEmailTemplate =
 	| "quicksign_session_invite"
 	| "sub_org_admin_invite"
 	| "firm_client_invite"
-	| "sub_org_token_allocation_quoted"
+	| "sub_org_token_allocation_approved"
 	| "enp_token_grant_approved"
 	| "enp_token_grant_rejected"
 

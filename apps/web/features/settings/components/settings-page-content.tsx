@@ -127,6 +127,8 @@ function roleLabel(role: UserProfile["role"]): string {
 			return "Super Admin"
 		case "sub_org_admin":
 			return "Organization Admin"
+		case "warehouse":
+			return "Token Warehouse"
 		default:
 			return role
 	}
