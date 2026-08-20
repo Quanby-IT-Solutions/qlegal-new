@@ -14,6 +14,15 @@ jest.mock("./hyperverge-webhook.service", () => ({
 	HypervergeWebhookService: class HypervergeWebhookService {},
 }))
 
+jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
+	syncKycArtifactsFromHyperverge: jest.fn(async () => ({ synced: false })),
+}))
+
+jest.mock("@/modules/v1/files/files.service", () => ({
+	__esModule: true,
+	FilesService: class FilesService {},
+}))
+
 jest.mock("@repo/db/schema", () => ({
 	__esModule: true,
 	hypervergeTransactions: {
@@ -27,6 +36,7 @@ jest.mock("@repo/db/schema", () => ({
 		webhookReceivedAt: "webhookReceivedAt",
 		selfieFileId: "selfieFileId",
 		idImageFileId: "idImageFileId",
+		ocrJson: "ocrJson",
 		createdAt: "createdAt",
 		updatedAt: "updatedAt",
 	},
@@ -50,9 +60,10 @@ describe("HypervergeKycReconcileService", () => {
 	function mockSelectBatches(
 		needsReview: unknown[],
 		unverifiedSuccess: unknown[] = [],
-		started: unknown[] = []
+		started: unknown[] = [],
+		missingArtifacts: unknown[] = []
 	) {
-		const batches = [needsReview, unverifiedSuccess, started]
+		const batches = [needsReview, unverifiedSuccess, started, missingArtifacts]
 		let i = 0
 		mockDb.select.mockImplementation(() => {
 			const rows = batches[i++] ?? []
@@ -74,7 +85,8 @@ describe("HypervergeKycReconcileService", () => {
 		})
 		service = new HypervergeKycReconcileService(
 			{ getKycLogs } as never,
-			{ handleVerifiedJsonPayload } as never
+			{ handleVerifiedJsonPayload } as never,
+			{} as never
 		)
 	})
 

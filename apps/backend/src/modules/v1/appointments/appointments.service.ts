@@ -109,7 +109,7 @@ import { env } from "@/config/env.config"
 import {
 	assertSameFirmOrIndependent,
 	FIRM_PAIRING_MESSAGE,
-	firmSubOrgIdForClientUser,
+	firmSubOrgIdForDirectoryViewer,
 	firmSubOrgIdForEnpUser,
 } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -607,7 +607,7 @@ export class AppointmentsService {
 		input: DirectorySearchInput,
 		ctx?: QlegalSessionContext | null
 	): Promise<NotaryDirectoryEntry[]> {
-		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForClientUser(ctx.userId) : null
+		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForDirectoryViewer(ctx.userId) : null
 		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
 
 		const rows = await db
@@ -3009,7 +3009,7 @@ export class AppointmentsService {
 		const reusableCredit = await this.tokens.getReusableQuoteCredit(userId)
 		if (reusableCredit.availableTokens <= 0) return null
 		const fromCancel = reusableCredit.fromCancellationTokens
-		const fromCancelPhp = fromCancel * 30
+		const fromCancelPhp = fromCancel * TOKEN_PHP_PER_TOKEN
 		return {
 			amountTokens: fromCancel,
 			totalAmountTokens: fromCancel,
@@ -3734,15 +3734,7 @@ export class AppointmentsService {
 			if (succeeded) {
 				// Intent may have been captured while confirm/finalize was skipped (webhook race).
 				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
-				continue
 			}
-			const active = await this.findActiveMeetingPaymentIntent(row.id)
-			if (!active) continue
-			await this.trySyncMeetingPaymentFromRemote(
-				active,
-				{ clientUserId: row.clientUserId, enpUserId: row.enpUserId },
-				{ force: true }
-			)
 		}
 	}
 

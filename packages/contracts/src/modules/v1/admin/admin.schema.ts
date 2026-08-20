@@ -44,8 +44,12 @@ export const AdminUserSchema = z.object({
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
 	certificateId: z.string().nullable().optional(),
+	/** True when the stored certificate id is a real QLearn-issued certificate. */
+	hasQlearnCertificate: z.boolean().optional(),
 	/** Stored ENP certification / QLearn certificate PDF file object. */
 	certificateFileObjectId: z.string().nullable().optional(),
+	/** ENP training completion timestamp used for QLearn certificate issuance tracking. */
+	courseCompletedAt: z.string().nullable().optional(),
 	/** ENP only — last known SC commission status (synced or admin override). */
 	scCommissionStatus: ScCommissionStatusEnum.nullable().optional(),
 	/** ENP only — true when `scCommissionStatus` was set manually by admin. */
@@ -54,6 +58,27 @@ export const AdminUserSchema = z.object({
 	createdAt: z.string(),
 	/** Firm sub-organization name when this user is an ENP in a firm. */
 	subOrgName: z.string().nullable().optional(),
+})
+
+export const AdminSecretarySchema = z.object({
+	id: z.string(),
+	email: z.string().email(),
+	name: z.string(),
+	role: z.literal("secretary"),
+	isActive: z.boolean(),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	coveredEnpCount: z.number().int().nonnegative(),
+	createdAt: z.string(),
+})
+
+export const AdminCreateSecretaryInputSchema = z.object({
+	name: z.string().trim().min(1).max(255),
+	email: z.string().trim().email().max(255),
+})
+
+export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
+	temporaryPassword: z.string().min(16),
 })
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
@@ -867,6 +892,9 @@ export type AdminListTokenTransactionsResult = z.infer<
 export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFilterEnum>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
+export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
+export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
+export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>

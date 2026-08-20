@@ -385,11 +385,15 @@ export const MeetingSignerParticipantSchema = z.object({
 	intendedSignerRole: SessionGuestIntendedRoleSchema.optional(),
 	/** Hybrid sessions: in-person vs remote appearance, from invite or assignment. */
 	appearanceMode: SignerAppearanceModeEnum.optional(),
+	/** Invited by email but has no account / has not joined yet. Shown in Select Signers, not assignable. */
+	pendingJoin: z.boolean().optional(),
 })
 
 export const ListMeetingDocumentSignersInputSchema = z.object({
 	meetingId: z.string().min(1),
 	documentId: z.string().min(1),
+	/** When true, wait for a DocOnChain status sync before returning (used after the signing tab closes). */
+	awaitDoconchainSync: z.boolean().optional(),
 })
 
 export const MeetingDocumentSignerStatusSchema = z.object({
@@ -476,6 +480,8 @@ export const ListMeetingDocumentSignersResultSchema = z.object({
 	notarizedPdfReady: z.boolean(),
 	/** Password for opening the sealed notarized PDF (DocOnChain `document_password`). */
 	documentPassword: z.string().nullable(),
+	/** True when DocOnChain reports the envelope was declined/voided by a recipient. */
+	doconchainDeclined: z.boolean().optional(),
 })
 
 export type NotarialSession = z.infer<typeof NotarialSessionSchema>

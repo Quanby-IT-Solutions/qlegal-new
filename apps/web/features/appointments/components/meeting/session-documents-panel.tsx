@@ -55,6 +55,7 @@ import { Spinner } from "@/core/components/ui/spinner"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
 import { useMeetingScreenShareGate } from "@/features/appointments/components/meeting-screen-share-gate"
@@ -516,10 +517,11 @@ function DocumentInstrumentCard({
 		attachmentNeedsSigningProjectInitiation(attachment) && !hasDoconchainProject
 	const showDocumentActions = isPreSigned ? hasDoconchainProject : hasSigningProject
 	const signingComplete =
-		signersResult?.completed === true ||
-		(signersResult?.totalCount !== undefined &&
-			signersResult.totalCount > 0 &&
-			signersResult.signedCount === signersResult.totalCount)
+		signersResult?.doconchainDeclined !== true &&
+		(signersResult?.completed === true ||
+			(signersResult?.totalCount !== undefined &&
+				signersResult.totalCount > 0 &&
+				signersResult.signedCount === signersResult.totalCount))
 	const notarizedPdfReady = signersResult?.notarizedPdfReady === true
 	const documentPassword = signersResult?.documentPassword?.trim() || null
 	const waitForSealedPdf =
@@ -1193,8 +1195,9 @@ export function SessionDocumentsPanel({
 	const sessionPollsDoconchain =
 		!isConsultationViewOnly &&
 		(appointment?.status === "in_session" || appointment?.status === "confirmed")
+	const socketConnected = useQlegalSocketConnected()
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
-		refetchIntervalMs: appointment?.status === "in_session" ? 5_000 : false,
+		refetchIntervalMs: !socketConnected && appointment?.status === "in_session" ? 5_000 : false,
 	})
 	const queryClient = useQueryClient()
 
@@ -1235,6 +1238,7 @@ export function SessionDocumentsPanel({
 			role: p.role,
 			intendedSignerRole: p.intendedSignerRole,
 			appearanceMode: p.appearanceMode,
+			pendingJoin: p.pendingJoin,
 		}))
 	}, [participantsQ.data])
 	const enpUserId = React.useMemo(

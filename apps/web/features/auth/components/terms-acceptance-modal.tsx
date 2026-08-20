@@ -35,6 +35,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/compone
 import { cn } from "@/core/lib/utils"
 import { orpcClient } from "@/services/orpc/client"
 import { useSignOutMutation } from "@/features/auth/api/session.hooks"
+import { setTermsAcceptanceOpen } from "@/features/auth/lib/terms-acceptance-bridge"
 
 // ─── Document data ────────────────────────────────────────────────────────────
 
@@ -234,6 +235,11 @@ export function TermsAcceptanceModal() {
 	const [isCancelConfirmOpen, setIsCancelConfirmOpen] = React.useState(false)
 	const [showScrollHint, setShowScrollHint] = React.useState(true)
 	const scrollRef = React.useRef<HTMLDivElement>(null)
+
+	React.useLayoutEffect(() => {
+		setTermsAcceptanceOpen(true)
+		return () => setTermsAcceptanceOpen(false)
+	}, [])
 
 	const tab = TABS[activeStep] ?? TABS[0]!
 	const isFinalStep = activeStep === TABS.length - 1

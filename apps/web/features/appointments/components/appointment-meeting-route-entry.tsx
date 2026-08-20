@@ -1,7 +1,9 @@
 "use client"
 
+import { useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 
+import { acquireQlegalSocketConnection } from "@/services/ws/ws-client"
 import { readGuestInviteTokenFromSearchParams } from "@/features/appointments/lib/guest-session-url"
 
 import { AppointmentMeetingContent } from "./appointment-meeting-content"
@@ -15,6 +17,8 @@ import { AppointmentMeetingContent } from "./appointment-meeting-content"
 export function AppointmentMeetingRouteEntry({ appointmentId }: { appointmentId: string }) {
 	const searchParams = useSearchParams()
 	const guestInviteToken = readGuestInviteTokenFromSearchParams(searchParams)
+
+	useEffect(() => acquireQlegalSocketConnection(), [])
 
 	return (
 		<AppointmentMeetingContent appointmentId={appointmentId} guestInviteToken={guestInviteToken} />

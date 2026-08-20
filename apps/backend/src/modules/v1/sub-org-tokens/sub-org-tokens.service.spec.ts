@@ -6,6 +6,7 @@ import {
 	atomicDebitSubOrgTokenWallet,
 } from "@/modules/v1/sub-org-tokens/lib/sub-org-token-wallet"
 import { SubOrgTokensService } from "@/modules/v1/sub-org-tokens/sub-org-tokens.service"
+import { atomicDebitPlatformTokenWallet } from "@/modules/v1/warehouse-tokens/lib/token-supply-wallets"
 
 jest.mock("@orpc/server", () => ({
 	ORPCError: class ORPCError extends Error {
@@ -41,6 +42,10 @@ jest.mock("@/modules/v1/sub-org-tokens/lib/sub-org-token-wallet", () => ({
 	ensureSubOrgTokenWalletTx: jest.fn(),
 }))
 
+jest.mock("@/modules/v1/warehouse-tokens/lib/token-supply-wallets", () => ({
+	atomicDebitPlatformTokenWallet: jest.fn(),
+}))
+
 const dbMock = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
@@ -51,6 +56,7 @@ const dbMock = db as unknown as {
 const creditPool = atomicCreditSubOrgTokenWallet as jest.Mock
 const debitPool = atomicDebitSubOrgTokenWallet as jest.Mock
 const creditEnp = atomicCreditTokenWalletAgainstDebt as jest.Mock
+const debitPlatform = atomicDebitPlatformTokenWallet as jest.Mock
 
 function adminCtx(subOrgId: string, userId = "admin-1"): QlegalSessionContext {
 	return {
@@ -116,21 +122,54 @@ function succeededAllocationIntent() {
 describe("SubOrgTokensService", () => {
 	const events = { emitToUser: jest.fn() }
 	const email = { sendTransactional: jest.fn().mockResolvedValue(undefined) }
-	const service = new SubOrgTokensService(
-		{ isTestMode: () => true } as never,
-		events as never,
-		email as never
-	)
+	const service = new SubOrgTokensService(events as never, email as never)
 
 	beforeEach(() => {
 		jest.clearAllMocks()
 		email.sendTransactional.mockResolvedValue(undefined)
 	})
 
+	describe("approveAllocation", () => {
+		it("does not credit the sub-org when NotarioPH inventory is short", async () => {
+			debitPlatform.mockResolvedValue(null)
+			creditPool.mockResolvedValue({ availableTokens: 100 })
+			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
+				const tx = {
+					update: jest.fn().mockReturnValue({
+						set: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								returning: jest.fn().mockResolvedValue([
+									{
+										id: "alloc-1",
+										subOrgId: "org-a",
+										requestedTokens: 100,
+										status: "approved",
+									},
+								]),
+							}),
+						}),
+					}),
+					insert: jest.fn(() => thenableInsert()),
+				}
+				return cb(tx)
+			})
+
+			await expect(
+				service.approveAllocation({ requestId: "alloc-1" }, "sa-1")
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message:
+					"NotarioPH does not have enough warehouse-supplied tokens to fulfill this request. Request more tokens from the warehouse first.",
+			})
+			expect(creditPool).not.toHaveBeenCalled()
+		})
+	})
+
 	describe("allocation credit idempotency", () => {
 		it("credits the pool once, then ignores a second webhook for the same intent", async () => {
 			let existingLedger: { id: string }[] = []
 			creditPool.mockResolvedValue({ availableTokens: 100 })
+			debitPlatform.mockResolvedValue({ availableTokens: 900 })
 			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
 				const tx = {
 					select: jest.fn().mockReturnValue({
@@ -168,25 +207,6 @@ describe("SubOrgTokensService", () => {
 	})
 
 	describe("tenant isolation", () => {
-		it("does not let a sub-org admin pay another org's allocation", async () => {
-			mockSelectLimit([
-				{
-					id: "alloc-1",
-					subOrgId: "org-a",
-					status: "quoted",
-					quotedAmountPhp: 4500,
-					requestedTokens: 100,
-				},
-			])
-
-			await expect(
-				service.payAllocation(adminCtx("org-b", "admin-2"), { requestId: "alloc-1" })
-			).rejects.toMatchObject({
-				code: "NOT_FOUND",
-				message: "Allocation request not found",
-			})
-		})
-
 		it("does not let a sub-org admin approve another org's ENP grant", async () => {
 			mockSelectLimit([
 				{

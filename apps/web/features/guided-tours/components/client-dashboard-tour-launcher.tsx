@@ -4,7 +4,15 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { useNextStep } from "nextstepjs"
 
-import { hasCompletedTour, markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
+import {
+	isTermsAcceptanceOpen,
+	useTermsAcceptanceOpen,
+} from "@/features/auth/lib/terms-acceptance-bridge"
+import {
+	hasCompletedTour,
+	markTourCompleted,
+	resetTourCompletion,
+} from "@/features/guided-tours/lib/tour-completion"
 import { CLIENT_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 
 /**
@@ -12,20 +20,39 @@ import { CLIENT_DASHBOARD_TOUR, tourAnchors } from "@/features/guided-tours/lib/
  * `/dashboard`. It only fires once the first sidebar anchor is actually present
  * and visible in the DOM, so it stays dormant on the mobile off-canvas sidebar or
  * the top-nav layout where those anchors don't exist.
+ *
+ * Also waits until the first-login legal documents modal is closed so the tour
+ * is not competing with that required checkbox.
  */
 export function ClientDashboardTourLauncher() {
 	const pathname = usePathname()
-	const { startNextStep } = useNextStep()
+	const { startNextStep, closeNextStep, currentTour, isNextStepVisible } = useNextStep()
 	const startedRef = React.useRef(false)
+	const termsOpen = useTermsAcceptanceOpen()
+
+	React.useEffect(() => {
+		if (!termsOpen) return
+
+		startedRef.current = false
+		resetTourCompletion(CLIENT_DASHBOARD_TOUR)
+		if (currentTour === CLIENT_DASHBOARD_TOUR && isNextStepVisible) {
+			closeNextStep()
+		}
+	}, [termsOpen, closeNextStep, currentTour, isNextStepVisible])
 
 	React.useEffect(() => {
 		if (pathname !== "/dashboard") return
 		if (hasCompletedTour(CLIENT_DASHBOARD_TOUR)) return
 		if (startedRef.current) return
+		if (termsOpen) return
 
 		let attempts = 0
 		const interval = window.setInterval(() => {
 			attempts += 1
+
+			if (isTermsAcceptanceOpen()) {
+				return
+			}
 
 			const anchor = document.getElementById(tourAnchors.sidebarDashboard)
 			const isVisible = anchor !== null && anchor.getClientRects().length > 0
@@ -50,7 +77,7 @@ export function ClientDashboardTourLauncher() {
 		}, 350)
 
 		return () => window.clearInterval(interval)
-	}, [pathname, startNextStep])
+	}, [pathname, startNextStep, termsOpen])
 
 	return null
 }

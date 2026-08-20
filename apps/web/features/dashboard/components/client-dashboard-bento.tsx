@@ -171,6 +171,12 @@ export function ClientActivityBento({
 		<div className="space-y-8">
 			<section className="space-y-3">
 				<BentoSectionTitle icon={Calendar03FreeIcons}>My workspace</BentoSectionTitle>
+				{profile.firmBranding?.name ? (
+					<p className="text-muted-foreground text-sm">
+						Client of{" "}
+						<span className="text-foreground font-medium">{profile.firmBranding.name}</span>
+					</p>
+				) : null}
 				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
 					<VizBentoTile fillHeight label="Action required" icon={Message01FreeIcons}>
 						{appointmentsLoading ? (

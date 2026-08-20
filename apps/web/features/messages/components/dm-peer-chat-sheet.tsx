@@ -51,7 +51,9 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
+import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import {
 	uploadDmAttachmentFile,
 	validateDmAttachmentFile,
@@ -556,9 +558,11 @@ function DmMessageBubble({
 	const variant = isMe ? "sent" : "received"
 	const avatarFallback = getInitials(message.senderName ?? "")
 	const content = message.content?.trim() ?? ""
+	const documentShare = parseSecretaryDocumentShare(content)
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
-	const showCaption = Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const showCaption =
+		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
@@ -575,25 +579,35 @@ function DmMessageBubble({
 				fallback={avatarFallback}
 			/>
 			<div className="space-y-0.5">
-				<Chat.BubbleMessage>
-					{showCaption ? (
+				{showCaption ? (
+					<Chat.BubbleMessage>
 						<LinkifiedText
 							text={content}
 							className="text-sm"
 							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
 						/>
-					) : null}
-					{message.fileUrl ? (
+					</Chat.BubbleMessage>
+				) : null}
+				{documentShare ? (
+					<SecretaryDocumentShareCard
+						share={documentShare}
+						fileUrl={message.fileUrl}
+						variant={variant}
+					/>
+				) : message.fileUrl ? (
+					<Chat.BubbleMessage>
 						<DmMessageAttachment
 							fileUrl={message.fileUrl}
 							fileName={attachmentName}
 							variant={variant}
 						/>
-					) : null}
-					{!message.fileUrl && !showCaption ? (
+					</Chat.BubbleMessage>
+				) : null}
+				{!message.fileUrl && !showCaption && !documentShare ? (
+					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
-					) : null}
-				</Chat.BubbleMessage>
+					</Chat.BubbleMessage>
+				) : null}
 				{isLast ? (
 					<Chat.BubbleTimestamp>
 						<span>{formatShortTime(message.createdAt)}</span>

@@ -1,8 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from "@nestjs/common"
 import { hashPassword } from "better-auth/crypto"
-import { and, eq } from "drizzle-orm"
+import { eq } from "drizzle-orm"
 
-import { AUTH_BASE_PATH } from "@repo/auth"
 import { accounts, users } from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
@@ -13,13 +12,27 @@ import {
 	DEV_ADMIN_NAME,
 	DEV_SUPER_ADMIN_EMAIL,
 	DEV_SUPER_ADMIN_NAME,
+	DEV_WAREHOUSE_EMAIL,
+	DEV_WAREHOUSE_NAME,
 } from "./dev-admin.constants"
 
 type OperatorAccount = {
 	email: string
 	password: string
 	name: string
-	platformRole: "admin" | "super_admin"
+	platformRole: "admin" | "super_admin" | "warehouse"
+}
+
+function operatorUserId(platformRole: OperatorAccount["platformRole"]): string {
+	if (platformRole === "super_admin") return "dev-user-super-admin"
+	if (platformRole === "warehouse") return "dev-user-warehouse"
+	return "dev-user-admin"
+}
+
+function operatorAccountId(platformRole: OperatorAccount["platformRole"]): string {
+	if (platformRole === "super_admin") return "dev-account-super-admin-credential"
+	if (platformRole === "warehouse") return "dev-account-warehouse-credential"
+	return "dev-account-admin-credential"
 }
 
 function resolveOperatorAccounts(): OperatorAccount[] {
@@ -43,35 +56,38 @@ function resolveOperatorAccounts(): OperatorAccount[] {
 		})
 	}
 
+	if (env.DEV_WAREHOUSE_PASSWORD) {
+		operatorAccounts.push({
+			email: DEV_WAREHOUSE_EMAIL,
+			password: env.DEV_WAREHOUSE_PASSWORD,
+			name: DEV_WAREHOUSE_NAME,
+			platformRole: "warehouse",
+		})
+	}
+
 	return operatorAccounts
 }
 
 /**
  * Ensures operator accounts exist (email/password) with the correct platform_role.
- * Dev-only: passwords come from `DEV_ADMIN_PASSWORD` / `DEV_SUPER_ADMIN_PASSWORD`.
- * Production never registers this provider (`BootstrapModule` module-graph gate).
+ * Passwords come from `DEV_ADMIN_PASSWORD` / `DEV_SUPER_ADMIN_PASSWORD` /
+ * `DEV_WAREHOUSE_PASSWORD`. The HTTP promo controller stays off in production;
+ * this service may still run in staging when those env vars are set.
  */
 @Injectable()
 export class DevAdminBootstrapService implements OnModuleInit {
 	private readonly logger = new Logger(DevAdminBootstrapService.name)
 
 	async onModuleInit(): Promise<void> {
-		// Belt-and-suspenders: module gate should already exclude this in production.
-		if (env.NODE_ENV === "production") {
-			this.logger.warn("DevAdminBootstrapService loaded in production — skipping")
-			return
-		}
-
 		const operatorAccounts = resolveOperatorAccounts()
 		if (operatorAccounts.length === 0) {
-			this.logger.warn(
-				"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD and/or DEV_SUPER_ADMIN_PASSWORD"
-			)
+			if (env.NODE_ENV !== "production") {
+				this.logger.warn(
+					"Operator bootstrap skipped: set DEV_ADMIN_PASSWORD, DEV_SUPER_ADMIN_PASSWORD, and/or DEV_WAREHOUSE_PASSWORD"
+				)
+			}
 			return
 		}
-
-		const origin = process.env.BETTER_AUTH_URL?.replace(/\/$/, "") ?? "http://localhost:3001"
-		const signUpUrl = `${origin}${AUTH_BASE_PATH}/sign-up/email`
 
 		for (const account of operatorAccounts) {
 			try {
@@ -80,45 +96,56 @@ export class DevAdminBootstrapService implements OnModuleInit {
 					.from(users)
 					.where(eq(users.email, account.email))
 					.limit(1)
-
-				if (!existing) {
-					const res = await fetch(signUpUrl, {
-						method: "POST",
-						headers: {
-							"Content-Type": "application/json",
-							"Origin": origin,
-						},
-						body: JSON.stringify({
-							email: account.email,
-							password: account.password,
-							name: account.name,
-						}),
-					})
-					if (!res.ok) {
-						const body = await res.text().catch(() => "")
-						this.logger.warn(
-							`Operator sign-up failed for ${account.email} (${res.status}): ${body || "no body"}`
-						)
-					} else {
-						this.logger.log(`Operator account ready (${account.email})`)
-					}
-				} else {
-					// Keep local password in sync with env (no committed literals).
-					const passwordHash = await hashPassword(account.password)
-					await db
-						.update(accounts)
-						.set({ password: passwordHash, updatedAt: new Date() })
-						.where(and(eq(accounts.userId, existing.id), eq(accounts.providerId, "credential")))
-				}
+				const now = new Date()
+				const userId = existing?.id ?? operatorUserId(account.platformRole)
+				const passwordHash = await hashPassword(account.password)
 
 				await db
-					.update(users)
-					.set({
+					.insert(users)
+					.values({
+						id: userId,
+						name: account.name,
+						email: account.email,
+						emailVerified: true,
+						image: null,
 						platformRole: account.platformRole,
 						emailMfaEnabled: false,
-						updatedAt: new Date(),
+						deletedAt: null,
+						createdAt: now,
+						updatedAt: now,
 					})
-					.where(eq(users.email, account.email))
+					.onConflictDoUpdate({
+						target: users.email,
+						set: {
+							name: account.name,
+							emailVerified: true,
+							platformRole: account.platformRole,
+							emailMfaEnabled: false,
+							deletedAt: null,
+							updatedAt: now,
+						},
+					})
+				await db
+					.insert(accounts)
+					.values({
+						id: operatorAccountId(account.platformRole),
+						accountId: userId,
+						providerId: "credential",
+						userId,
+						password: passwordHash,
+						createdAt: now,
+						updatedAt: now,
+					})
+					.onConflictDoUpdate({
+						target: [accounts.providerId, accounts.accountId],
+						set: {
+							id: operatorAccountId(account.platformRole),
+							userId,
+							password: passwordHash,
+							updatedAt: now,
+						},
+					})
+				this.logger.log(`Operator account synced (${account.email})`)
 			} catch (error: unknown) {
 				this.logger.warn(
 					`Operator bootstrap skipped for ${account.email}: ${(error as Error | undefined)?.message ?? String(error)}`

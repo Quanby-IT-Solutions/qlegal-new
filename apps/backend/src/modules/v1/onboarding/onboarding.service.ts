@@ -14,11 +14,8 @@ import { HypervergeClient } from "@/services/hyperverge/hyperverge.client"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import type { V1Outputs } from "@/config/contract-types"
-import {
-	expireClientIdentityIfNeeded,
-	expireEnpIdentityIfNeeded,
-	expireIdentityIfGovernmentIdExpired,
-} from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
+import { FilesService } from "@/modules/v1/files/files.service"
 import { IntegrationService } from "@/modules/v1/integration/integration.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
@@ -30,6 +27,7 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 const STEP_ORDER = [
@@ -81,8 +79,19 @@ export class OnboardingService {
 		private readonly integration: IntegrationService,
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly tokens: TokensService,
-		private readonly lmsSync: LmsSyncService
+		private readonly lmsSync: LmsSyncService,
+		private readonly files: FilesService
 	) {}
+
+	private scheduleKycArtifactSync(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void syncKycArtifactsFromHyperverge(
+			{ kycLogs: this.hypervergeKycLogs, files: this.files },
+			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
+		)
+	}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
 		let [enpRow] = await db
@@ -96,13 +105,11 @@ export class OnboardingService {
 			.where(eq(clientProfiles.userId, userId))
 			.limit(1)
 
-		await expireIdentityIfGovernmentIdExpired(userId)
+		await expireIdentityIfNeeded(userId)
 		if (enpRow) {
-			await expireEnpIdentityIfNeeded(userId)
 			;[enpRow] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
 		}
 		if (clientRow) {
-			await expireClientIdentityIfNeeded(userId)
 			;[clientRow] = await db
 				.select()
 				.from(clientProfiles)
@@ -289,6 +296,7 @@ export class OnboardingService {
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+				this.scheduleKycArtifactSync(txn, tid)
 				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			}
 			return { ok: true as const }
@@ -411,6 +419,7 @@ export class OnboardingService {
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, tid)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, tid)
+			this.scheduleKycArtifactSync(txn, tid)
 			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 		}
 

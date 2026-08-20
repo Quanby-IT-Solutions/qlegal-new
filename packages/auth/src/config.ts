@@ -191,6 +191,15 @@ const AUTH_COOKIE_KEYS = [
 	"dont_remember",
 ] as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
+/** Sign-out only needs host-only clears on paths Better Auth actually uses. */
+const SIGN_OUT_COOKIE_PATHS = ["/", "/api/v1/auth"] as const
+/** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
+const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
+/**
+ * Parent domains this product has used for auth cookies. Always expire leftovers
+ * here so a host-only vs `.quanbyit.com` duplicate cannot survive a new sign-in.
+ */
+const LEGACY_AUTH_COOKIE_PARENT_DOMAINS = [".quanbyit.com", ".quanbyai.com"] as const
 
 interface OAuthCookieCleanupTarget {
 	name: string
@@ -275,6 +284,32 @@ function authCookieNameVariants(name: string): string[] {
 	return [...new Set([name, withoutSecurePrefix, `__Secure-${withoutSecurePrefix}`])]
 }
 
+function hyphenateAuthCookieName(name: string): string {
+	const securePrefix = "__Secure-"
+	if (name.startsWith(securePrefix)) {
+		return `${securePrefix}${name.slice(securePrefix.length).replaceAll("_", "-")}`
+	}
+	return name.replaceAll("_", "-")
+}
+
+/**
+ * Expire every Better Auth spelling we have shipped: `__Secure-` vs plain,
+ * `session_token` vs chunked `session-token.0`, host-only vs parent Domain.
+ */
+export function expandAuthCookieNamesForCleanup(name: string): string[] {
+	const names = new Set<string>()
+	for (const variant of authCookieNameVariants(name)) {
+		const hyphenated = hyphenateAuthCookieName(variant)
+		for (const base of [variant, hyphenated]) {
+			names.add(base)
+			for (const index of AUTH_COOKIE_CHUNK_INDEXES) {
+				names.add(`${base}.${index}`)
+			}
+		}
+	}
+	return [...names]
+}
+
 export function shouldClearAuthCookiesBeforePath(path?: string): boolean {
 	return path === "/sign-in/social" || path === "/sign-in/email" || path === "/sign-up/email"
 }
@@ -290,6 +325,10 @@ export function resolveAuthCookieCleanupTargets({
 		domains.add(cookieDomain.trim())
 	}
 
+	for (const legacyDomain of LEGACY_AUTH_COOKIE_PARENT_DOMAINS) {
+		domains.add(legacyDomain)
+	}
+
 	for (const origin of origins) {
 		const hostname = hostnameFromOrigin(origin.trim())
 		if (!hostname) continue
@@ -300,7 +339,7 @@ export function resolveAuthCookieCleanupTargets({
 
 	const targets: OAuthCookieCleanupTarget[] = []
 	for (const name of authCookieNames) {
-		for (const variantName of authCookieNameVariants(name)) {
+		for (const variantName of expandAuthCookieNamesForCleanup(name)) {
 			for (const domain of domains) {
 				for (const path of AUTH_COOKIE_PATHS) {
 					targets.push({ name: variantName, domain, path })
@@ -312,16 +351,65 @@ export function resolveAuthCookieCleanupTargets({
 	return targets
 }
 
-function clearAuthCookies(ctx: {
-	context: {
-		createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
+/** Host-only names cleared on sign-out (avoids hundreds of Set-Cookie headers). */
+function authCookieNamesForSignOut(name: string): string[] {
+	const names = new Set<string>([name, hyphenateAuthCookieName(name)])
+	if (name.includes("session")) {
+		const hyphenated = hyphenateAuthCookieName(name)
+		for (const index of AUTH_COOKIE_CHUNK_INDEXES) {
+			names.add(`${hyphenated}.${index}`)
+		}
 	}
-	setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
-}) {
+	return [...names]
+}
+
+function expireAuthCookieTarget(
+	ctx: {
+		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+	},
+	target: OAuthCookieCleanupTarget,
+	attributes: Record<string, unknown>
+) {
+	const { domain: _ignoredDomain, ...attributesWithoutDomain } = attributes
+	void _ignoredDomain
+	const cookieAttributes: Record<string, unknown> = {
+		...attributesWithoutDomain,
+		path: target.path,
+		maxAge: 0,
+	}
+	if (target.domain) {
+		cookieAttributes.domain = target.domain
+	} else {
+		delete cookieAttributes.domain
+	}
+	ctx.setCookie(target.name, "", cookieAttributes)
+}
+
+function clearAuthCookies(
+	ctx: {
+		context: {
+			createAuthCookie: (key: string) => { name: string; attributes: Record<string, unknown> }
+		}
+		setCookie: (name: string, value: string, attributes: Record<string, unknown>) => void
+	},
+	scope: "full" | "sign-out" = "full"
+) {
 	const cookieConfigs = AUTH_COOKIE_KEYS.map(cookieKey => ctx.context.createAuthCookie(cookieKey))
+
+	if (scope === "sign-out") {
+		for (const cookieConfig of cookieConfigs) {
+			for (const name of authCookieNamesForSignOut(cookieConfig.name)) {
+				for (const path of SIGN_OUT_COOKIE_PATHS) {
+					expireAuthCookieTarget(ctx, { name, domain: undefined, path }, cookieConfig.attributes)
+				}
+			}
+		}
+		return
+	}
+
 	const cookieAttributesByName = new Map(
 		cookieConfigs.flatMap(cookieConfig =>
-			authCookieNameVariants(cookieConfig.name).map(
+			expandAuthCookieNamesForCleanup(cookieConfig.name).map(
 				name => [name, cookieConfig.attributes] as const
 			)
 		)
@@ -339,19 +427,7 @@ function clearAuthCookies(ctx: {
 	for (const target of targets) {
 		const attributes = cookieAttributesByName.get(target.name)
 		if (!attributes) continue
-		const { domain: _ignoredDomain, ...attributesWithoutDomain } = attributes
-		void _ignoredDomain
-		const cookieAttributes: Record<string, unknown> = {
-			...attributesWithoutDomain,
-			path: target.path,
-			maxAge: 0,
-		}
-		if (target.domain) {
-			cookieAttributes.domain = target.domain
-		} else {
-			delete cookieAttributes.domain
-		}
-		ctx.setCookie(target.name, "", cookieAttributes)
+		expireAuthCookieTarget(ctx, target, attributes)
 	}
 }
 
@@ -371,7 +447,7 @@ function authCookieCleanupPlugin() {
 						return shouldClearAuthCookiesBeforePath(context.path)
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearAuthCookies(ctx)
+						clearAuthCookies(ctx, "full")
 					}),
 				},
 			],
@@ -381,7 +457,7 @@ function authCookieCleanupPlugin() {
 						return context.path === "/sign-out"
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearAuthCookies(ctx)
+						clearAuthCookies(ctx, "sign-out")
 					}),
 				},
 			],
@@ -544,7 +620,8 @@ export function createAuth(): ReturnType<typeof betterAuth> {
 				/**
 				 * Only enable when web and API run on different subdomains of the same parent
 				 * (e.g. app.example.com + api.example.com). On a single host (stg-qlegal…),
-				 * omit BETTER_AUTH_COOKIE_DOMAIN to avoid duplicate/stale cookies on .quanbyai.com.
+				 * omit BETTER_AUTH_COOKIE_DOMAIN — parent-domain + host-only cookies duplicate
+				 * and Google OAuth fails with state_mismatch until site data is cleared.
 				 */
 				crossSubDomainCookies: {
 					enabled: true,

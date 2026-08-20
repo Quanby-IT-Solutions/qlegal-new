@@ -13,6 +13,19 @@ const TRANSACTION_NOT_FOUND_RE = /transaction\s*id not found/i
 
 type IdvJsonResult = { ok: boolean; status: number; text: string }
 
+/** Both Link KYC and `/v1/output` reported that HyperVerge has no record for this ID. */
+export class HypervergeTransactionNotFoundError extends Error {
+	readonly transactionId: string
+	readonly status: number
+
+	constructor(transactionId: string, status: number, body: string) {
+		super(`HyperVerge Logs API error: ${status} - ${body.slice(0, 400)}`)
+		this.name = "HypervergeTransactionNotFoundError"
+		this.transactionId = transactionId
+		this.status = status
+	}
+}
+
 /** Link KYC results 422 this for Web SDK workflow IDs; those live on `/v1/output`. */
 export function isHypervergeTransactionNotFound(status: number, body: string): boolean {
 	if (status === 404) return true
@@ -149,8 +162,11 @@ export class HypervergeKycLogsService {
 		const fromLinkKyc = parseLogsResponse(linkKyc)
 		if (logsHaveKycPayload(fromLinkKyc)) return fromLinkKyc!
 
+		const linkMissing = isHypervergeTransactionNotFound(linkKyc.status, linkKyc.text)
 		this.logger.warn(
-			`link-kyc/results has no KYC payload; trying /v1/output transactionId=${transactionId}`
+			linkMissing
+				? `link-kyc/results transaction not found; trying /v1/output transactionId=${transactionId}`
+				: `link-kyc/results has no KYC payload; trying /v1/output transactionId=${transactionId}`
 		)
 
 		const output = await postIdvJson({
@@ -165,6 +181,10 @@ export class HypervergeKycLogsService {
 
 		const fromOutput = parseLogsResponse(output)
 		if (fromOutput) return fromOutput
+
+		if (isHypervergeTransactionNotFound(output.status, output.text)) {
+			throw new HypervergeTransactionNotFoundError(transactionId, output.status, output.text)
+		}
 
 		throw new Error(`HyperVerge Logs API error: ${output.status} - ${output.text.slice(0, 400)}`)
 	}

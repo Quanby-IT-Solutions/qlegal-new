@@ -70,7 +70,7 @@ services:
       - NODE_ENV=production
       - PORT=3001
       - INTERNAL_API_BASE_URL=http://backend:${BACKEND_PORT:-3100}/api
-      # Next rewrites + RSC server fetches (must match backend service name on Docker network)
+      # RSC talks to Nest on the Docker network. Browser `/api` is split at nginx, not via Next rewrites.
       - BACKEND_PROXY_ORIGIN=http://backend:${BACKEND_PORT:-3100}
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
       - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
@@ -100,6 +100,8 @@ services:
       - BETTER_AUTH_URL=${BETTER_AUTH_URL}
       - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS}
       - BETTER_AUTH_COOKIE_DOMAIN=${BETTER_AUTH_COOKIE_DOMAIN}
+      # Staging operator bootstrap — unset in true production
+      - DEV_WAREHOUSE_PASSWORD=${DEV_WAREHOUSE_PASSWORD:-}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       # Lobby location verification (reverse geocoding)

@@ -7,6 +7,7 @@ import { shouldRedirectToOnboarding } from "@/features/auth/lib/should-redirect-
 import { DashboardContent } from "@/features/dashboard/components/dashboard-content"
 import { DashboardHeader } from "@/features/dashboard/components/dashboard-header"
 import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { EnpApplyDemo } from "@/features/guided-tours/components/enp-apply-demo"
 import { env } from "@/env"
 
@@ -15,21 +16,30 @@ export const metadata: Metadata = {
 }
 
 export default async function DashboardPage() {
-	const initialProfile = await loadDashboardProfile()
-	if (isAdminRole(initialProfile?.role)) {
+	const [bootstrap, initialProfile] = await Promise.all([
+		loadSessionBootstrap(),
+		loadDashboardProfile(),
+	])
+	const role = bootstrap?.role ?? initialProfile?.role
+	if (isAdminRole(role)) {
 		redirect("/admin")
 	}
-	if (initialProfile?.role === "secretary") {
+	if (role === "secretary") {
 		redirect("/secretary")
 	}
 
 	const devBypassOnboardingGuard =
 		env.NODE_ENV !== "production" && env.NEXT_PUBLIC_CERT_EXAM_DEV_ASSIST === "true"
-	if (initialProfile && shouldRedirectToOnboarding(initialProfile) && !devBypassOnboardingGuard) {
+	const onboardingProfile = bootstrap ?? initialProfile
+	if (
+		onboardingProfile &&
+		shouldRedirectToOnboarding(onboardingProfile) &&
+		!devBypassOnboardingGuard
+	) {
 		return <ClientRedirect to="/onboarding" />
 	}
 
-	const isEnp = initialProfile?.role === "enp"
+	const isEnp = role === "enp"
 	const isEnpDashboard = isEnp
 
 	return (

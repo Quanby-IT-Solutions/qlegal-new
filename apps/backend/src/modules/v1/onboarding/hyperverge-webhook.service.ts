@@ -19,6 +19,7 @@ import {
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { db } from "@/common/database/database.client"
 import { env } from "@/config/env.config"
+import { FilesService } from "@/modules/v1/files/files.service"
 import { TokensService } from "@/modules/v1/tokens/tokens.service"
 
 import { mapHypervergeStatusToDbStatus } from "./hyperverge-status-mapping"
@@ -29,6 +30,7 @@ import {
 	resolveHypervergeIdentityProfileUpdate,
 } from "./lib/resolve-hyperverge-identity-profile-update"
 import { syncGovernmentIdExpiryFromKyc } from "./lib/sync-government-id-expiry-from-kyc"
+import { syncKycArtifactsFromHyperverge } from "./lib/sync-kyc-artifacts-from-hyperverge"
 import { syncPlatformNameFromKyc } from "./lib/sync-platform-name-from-kyc"
 
 function readHeader(headers: Record<string, unknown>, name: string): string | undefined {
@@ -63,8 +65,19 @@ export class HypervergeWebhookService implements OnModuleInit {
 	constructor(
 		private readonly hypervergeKycLogs: HypervergeKycLogsService,
 		private readonly tokens: TokensService,
-		private readonly lmsSync: LmsSyncService
+		private readonly lmsSync: LmsSyncService,
+		private readonly files: FilesService
 	) {}
+
+	private scheduleKycArtifactSync(
+		txn: { id: string; userId: string },
+		hvTransactionId: string
+	): void {
+		void syncKycArtifactsFromHyperverge(
+			{ kycLogs: this.hypervergeKycLogs, files: this.files },
+			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
+		)
+	}
 
 	onModuleInit(): void {
 		if (!env.HYPERVERGE_WEBHOOK_SECRET?.trim()) {
@@ -139,6 +152,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 				})
 				await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 				await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+				this.scheduleKycArtifactSync(txn, transactionId)
 				void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 			}
 			return
@@ -252,6 +266,7 @@ export class HypervergeWebhookService implements OnModuleInit {
 			})
 			await syncGovernmentIdExpiryFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
 			await syncPlatformNameFromKyc(this.hypervergeKycLogs, txn.userId, transactionId)
+			this.scheduleKycArtifactSync(txn, transactionId)
 			void this.lmsSync.syncEnpProfileToQlearn(txn.userId)
 		}
 	}

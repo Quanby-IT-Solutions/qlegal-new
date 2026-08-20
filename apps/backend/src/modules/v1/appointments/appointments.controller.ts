@@ -1,7 +1,8 @@
-import { Controller } from "@nestjs/common"
+import { Controller, Req } from "@nestjs/common"
 import { Implement } from "@orpc/nest"
 import { implement, ORPCError } from "@orpc/server"
 import { AllowAnonymous, Session, type UserSession } from "@thallesp/nestjs-better-auth"
+import type { Request } from "express"
 
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { v1 } from "@/config/api-versions.config"
@@ -11,6 +12,11 @@ import { AppointmentsService } from "./appointments.service"
 
 function readQlegal(context: unknown): QlegalSessionContext | null {
 	return (context as { qlegal: QlegalSessionContext | null }).qlegal
+}
+
+/** Guests stay anonymous; signed-in users still get session when oRPC `context.qlegal` is null. */
+function readOptionalQlegal(context: unknown, req: Request): QlegalSessionContext | null {
+	return readQlegal(context) ?? req.qlegalSessionContext ?? null
 }
 
 function requireAuthSession(session: UserSession): string {
@@ -48,17 +54,17 @@ export class AppointmentsController {
 
 	@AllowAnonymous()
 	@Implement(v1.appointment.searchDirectory)
-	async searchDirectory() {
+	async searchDirectory(@Req() req: Request) {
 		return implement(v1.appointment.searchDirectory).handler(async ({ input, context }) => {
-			return this.service.searchDirectory(input, readQlegal(context))
+			return this.service.searchDirectory(input, readOptionalQlegal(context, req))
 		})
 	}
 
 	@AllowAnonymous()
 	@Implement(v1.appointment.resolveBookingInvite)
-	async resolveBookingInvite() {
+	async resolveBookingInvite(@Req() req: Request) {
 		return implement(v1.appointment.resolveBookingInvite).handler(async ({ input, context }) => {
-			return this.service.resolveBookingInvite(input.token, readQlegal(context))
+			return this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))
 		})
 	}
 

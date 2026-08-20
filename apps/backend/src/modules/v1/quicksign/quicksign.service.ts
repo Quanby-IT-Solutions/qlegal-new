@@ -32,7 +32,10 @@ import {
 import { createDoconchainProjectWithEnbStamp } from "@/services/doconchain/create-doconchain-project-with-enb-stamp"
 import {
 	DoconchainAdapterService,
+	isDoconchainEnvelopeDeclined,
 	isDoconchainProjectCompleted,
+	isDoconchainSignerDeclined,
+	isDoconchainSignerFinished,
 	resolvePreSignedNotarySignedAt,
 } from "@/services/doconchain/doconchain-adapter.service"
 import { DoconchainProjectProvisionService } from "@/services/doconchain/doconchain-project-provision.service"
@@ -1690,10 +1693,9 @@ export class QuicksignService {
 			let activeUuid = projectUuid
 			const maxPlotAttempts = 3
 
-			// Drop stale ENP tokens so doc 2+ does not open DC ?action=login or signer UI.
-			// generateDoconchainPlotLink warm-remints after settle so the tab is not half-ready
-			// (Digital Certificate NONE / SAVE disabled) on the first open.
-			this.dc.clearTokenCacheForEmail(enp.email)
+			// Reuse the cached ENP token. Clearing it here mints a new DC login and
+			// invalidates the browser session from the previous plot → SESSION ENDED.
+			// generateDoconchainPlotLink remints only after 401.
 
 			if (!row.plotCompletedAt) {
 				let needsRecreate = row.status === "pending_signatures"
@@ -2234,8 +2236,18 @@ export class QuicksignService {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
-		const details = await this.dc.getProjectDetails({ token, projectUuid })
+		const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
 		if (!details) return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
+
+		if (isDoconchainEnvelopeDeclined(details)) {
+			await this.meetingSigners.revertMeetingSignaturesAfterDoconchainDecline({
+				appointmentId,
+				documentFileId,
+				qsId: qsRowEarly?.id ?? null,
+				plotCompletedAt: qsRowEarly?.plotCompletedAt ?? null,
+			})
+			return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
+		}
 
 		const [apt] = await db
 			.select({ confirmedAt: appointments.confirmedAt, createdAt: appointments.createdAt })
@@ -2280,6 +2292,7 @@ export class QuicksignService {
 			}
 
 			if (isPreSignedEnpDc && row.signerRole === "notary") {
+				if (isDoconchainSignerDeclined(dcSigner?.status)) continue
 				if (!qsRow?.plotCompletedAt || !sessionStartedAt) continue
 				const acceptedSignedAt = resolvePreSignedNotarySignedAt({
 					sessionStartedAt,
@@ -2297,12 +2310,12 @@ export class QuicksignService {
 				continue
 			}
 
-			if (!dcSigner?.signedAt) continue
+			if (!dcSigner || !isDoconchainSignerFinished(dcSigner)) continue
 
 			signaturesUpdated = true
 			await db
 				.update(meetingSignatureRequests)
-				.set({ status: "signed", signedAt: dcSigner.signedAt, updatedAt: now })
+				.set({ status: "signed", signedAt: dcSigner.signedAt ?? now, updatedAt: now })
 				.where(eq(meetingSignatureRequests.id, row.id))
 		}
 
@@ -2907,17 +2920,26 @@ export class QuicksignService {
 						})
 				} else {
 					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-					const details = await this.dc.getProjectDetails({ token, projectUuid })
-					dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
-					if (isPreSigned || effectiveSigningMode === "pre_signed") {
-						const enpEmailNorm = enpEmail.trim().toLowerCase()
-						const enpDcSigner = details?.signers.find(
-							s => s.email.trim().toLowerCase() === enpEmailNorm
-						)
-						allSigned = Boolean(enpDcSigner?.signedAt)
+					const details = await this.dc.getProjectDetails({
+						token,
+						projectUuid,
+						bypassCache: true,
+					})
+					if (details && isDoconchainEnvelopeDeclined(details)) {
+						dcCompleted = false
+						allSigned = false
 					} else {
-						const signers = await this.loadSigners(row.id)
-						allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+						dcCompleted = Boolean(details && isDoconchainProjectCompleted(details))
+						if (isPreSigned || effectiveSigningMode === "pre_signed") {
+							const enpEmailNorm = enpEmail.trim().toLowerCase()
+							const enpDcSigner = details?.signers.find(
+								s => s.email.trim().toLowerCase() === enpEmailNorm
+							)
+							allSigned = Boolean(enpDcSigner && isDoconchainSignerFinished(enpDcSigner))
+						} else {
+							const signers = await this.loadSigners(row.id)
+							allSigned = signers.length > 0 && signers.every(s => s.signedAt !== null)
+						}
 					}
 				}
 			} catch {
@@ -3015,8 +3037,9 @@ export class QuicksignService {
 	): Promise<void> {
 		try {
 			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-			const details = await this.dc.getProjectDetails({ token, projectUuid })
+			const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
 			if (!details?.signers.length) return
+			if (isDoconchainEnvelopeDeclined(details)) return
 
 			const localSigners = await this.loadSigners(projectId)
 			const now = new Date()
@@ -3024,7 +3047,7 @@ export class QuicksignService {
 				const dcSigner = details.signers.find(
 					s => s.email.trim().toLowerCase() === local.email.trim().toLowerCase()
 				)
-				if (!dcSigner?.signedAt) continue
+				if (!dcSigner || !isDoconchainSignerFinished(dcSigner) || !dcSigner.signedAt) continue
 				if (local.signedAt && local.signedAt >= dcSigner.signedAt) continue
 				await db
 					.update(quicksignSigners)

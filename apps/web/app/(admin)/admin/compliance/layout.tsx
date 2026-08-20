@@ -1,12 +1,12 @@
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export default async function AdminComplianceLayout({
 	children,
 }: Readonly<{
 	children: React.ReactNode
 }>) {
-	const profile = await loadDashboardProfile()
+	const profile = await loadSessionBootstrap()
 
 	if (profile?.role !== "admin" && profile?.role !== "super_admin") {
 		return <AdminForbidden />

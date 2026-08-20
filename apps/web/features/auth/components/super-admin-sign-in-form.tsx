@@ -49,12 +49,10 @@ export function SuperAdminSignInForm() {
 	return (
 		<AuthBrandShell>
 			<div className="space-y-1.5 text-left">
-				<h1 className="text-2xl font-bold tracking-tight text-[#021a4a] sm:text-[1.7rem] dark:text-white">
+				<h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]">
 					Operator Access
 				</h1>
-				<p className="text-sm text-[#2e2e2e]/70 dark:text-white/60">
-					Authorized platform operators only.
-				</p>
+				<p className="text-muted-foreground text-sm">Authorized platform operators only.</p>
 			</div>
 
 			<form
@@ -125,11 +123,7 @@ export function SuperAdminSignInForm() {
 						}}
 					/>
 
-					<Button
-						type="submit"
-						className="h-11 w-full bg-[#0346b4] font-medium text-white hover:bg-[#032d7a] dark:hover:bg-[#5b8dff]"
-						disabled={isPending}
-					>
+					<Button type="submit" className="h-11 w-full font-medium" disabled={isPending}>
 						{isPending ? (
 							<>
 								<Spinner />
@@ -142,12 +136,9 @@ export function SuperAdminSignInForm() {
 				</FieldGroup>
 			</form>
 
-			<p className="text-center text-sm text-[#2e2e2e]/70 dark:text-white/60">
+			<p className="text-muted-foreground text-center text-sm">
 				Need a regular account?{" "}
-				<Link
-					href={"/login" as Route}
-					className="font-medium text-[#0346b4] hover:underline dark:text-[#5b8dff]"
-				>
+				<Link href={"/login" as Route} className="text-primary font-medium hover:underline">
 					Use email sign-in
 				</Link>
 			</p>

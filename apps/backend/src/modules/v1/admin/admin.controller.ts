@@ -46,6 +46,41 @@ export class AdminController {
 		})
 	}
 
+	@Roles("sub_org_admin")
+	@Implement(v1.admin.listSecretaries)
+	async listSecretaries(@Req() req: Request) {
+		return implement(v1.admin.listSecretaries).handler(async () => {
+			const scenario = getMockScenario(req)
+			if (scenario === "empty") return []
+			applyCommonScenario(scenario, "Secretary management")
+			return this.service.listSecretaries(req.qlegalSessionContext)
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.admin.createSecretary)
+	async createSecretary(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.createSecretary).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.createSecretary(input, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
+	@Roles("sub_org_admin")
+	@Implement(v1.admin.deactivateSecretary)
+	async deactivateSecretary(@Session() session: UserSession, @Req() req: Request) {
+		return implement(v1.admin.deactivateSecretary).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() =>
+				this.service.deactivateSecretary(input.userId, actorId, req.qlegalSessionContext)
+			)
+		})
+	}
+
 	@Roles("super_admin")
 	@Implement(v1.admin.listTickets)
 	async listTickets() {

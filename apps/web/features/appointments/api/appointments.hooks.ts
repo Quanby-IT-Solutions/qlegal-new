@@ -24,6 +24,7 @@ import {
 	resolveTlpeTransactionIdForAppointment,
 } from "@/core/lib/tlpe-transaction-id"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 
 /** OpenAPI client typing is looser than the contract router; keep calls runtime-safe. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
@@ -35,6 +36,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 	const page = input.page ?? 1
 	const limit = input.limit ?? APPOINTMENTS_PAGE_SIZE
 	const status = input.status
+	const socketConnected = useQlegalSocketConnected()
 
 	return useQuery({
 		...api.appointment.list.queryOptions({
@@ -48,6 +50,7 @@ export function useAppointmentsQuery(input: Partial<ListAppointmentsInput> = {})
 			refetchOnWindowFocus: true,
 		}),
 		refetchInterval: () => {
+			if (socketConnected) return false
 			if (status === "quote_sent") return TLPE_UNPAID_LIST_POLL_MS
 			return 12 * 1000
 		},
@@ -77,14 +80,16 @@ export function useIssueJoinTokenMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap vs contract router
 			(orpcClient as any).session.issueJoinToken({ appointmentId }),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.session.key() })
 		},
 	})
 }
 
 export function useNotaryDirectoryQuery(input: DirectorySearchInput) {
 	return useQuery<NotaryDirectoryEntry[]>({
-		...api.appointment.searchDirectory.queryOptions(input),
+		...api.appointment.searchDirectory.queryOptions({
+			input,
+		}),
 		staleTime: 30 * 1000,
 	})
 }
@@ -98,7 +103,7 @@ export function useAppointmentStatusMutation() {
 			declineReason?: string
 		}) => (orpcClient as any).appointment.updateStatus(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }
@@ -108,7 +113,7 @@ export function useCreateAppointmentMutation() {
 	return useMutation({
 		mutationFn: async (input: CreateAppointment) => (orpcClient as any).appointment.create(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }
@@ -119,7 +124,7 @@ export function useSendBookingQuoteMutation() {
 		mutationFn: async (input: SendBookingQuote) =>
 			(orpcClient as any).appointment.sendBookingQuote(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }
@@ -130,7 +135,7 @@ export function useAcceptBookingQuoteMutation() {
 		mutationFn: async (input: AcceptBookingQuote) =>
 			(orpcClient as any).appointment.acceptBookingQuote(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }
@@ -342,7 +347,7 @@ export function useCancelAppointmentMutation() {
 		mutationFn: async (input: { id: string; reason: string; reasonCode?: string }) =>
 			(orpcClient as any).appointment.cancelAppointment(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }
@@ -353,7 +358,7 @@ export function useApplyClientNoShowMutation() {
 		mutationFn: async (input: { id: string }) =>
 			(orpcClient as any).appointment.applyClientNoShow(input) as Promise<Appointment>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }
@@ -373,7 +378,7 @@ export function useDeclineBookingQuoteMutation() {
 		mutationFn: async (input: DeclineBookingQuote) =>
 			(orpcClient as any).appointment.declineBookingQuote(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.appointment.key() })
 		},
 	})
 }

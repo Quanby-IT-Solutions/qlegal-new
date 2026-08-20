@@ -1,8 +1,8 @@
 /** Keep in sync with @repo/contracts token pricing constants. */
-export const TOKEN_PHP_PER_TOKEN = 30 as const
+export const TOKEN_PHP_PER_TOKEN = 50 as const
 export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
 /** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
-export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
+export const TOKEN_PURCHASE_MAX_PHP = 50_000 as const
 /** Free tokens credited once when a new user's wallet is created. */
 export const TOKEN_SIGNUP_BONUS = 3 as const
 
@@ -12,7 +12,7 @@ export const TOKEN_PURCHASE_TEMPORARILY_DISABLED = false
 export const TOKEN_PURCHASE_COMING_SOON_MESSAGE =
 	"Token purchases will be available soon. Thanks for your patience — we'll open buying shortly."
 
-/** ₱30 = 1 token; only whole tokens are credited. */
+/** ₱50 = 1 token; only whole tokens are credited. */
 export function tokensToCreditFromPurchaseAmount(amountPhp: number): number {
 	const n = Math.max(0, Math.floor(Number(amountPhp) || 0))
 	return Math.floor(n / TOKEN_PHP_PER_TOKEN)

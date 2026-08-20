@@ -6,6 +6,7 @@ import {
 	DismissCommissionExpiryWarningSchema,
 	DismissGovernmentIdExpiryWarningSchema,
 	HypervergeTransactionSchema,
+	SessionBootstrapSchema,
 	SnoozeCommissionExpiryWarningSchema,
 	SnoozeGovernmentIdExpiryWarningSchema,
 	UpdateProfileSchema,
@@ -22,6 +23,15 @@ export const authProfileContract = {
 			tags: ["Auth Profile"],
 		})
 		.output(UserProfileSchema),
+
+	bootstrap: oc
+		.route({
+			method: "GET",
+			path: "/profile/bootstrap",
+			summary: "Slim session bootstrap for authenticated shells (read-only)",
+			tags: ["Auth Profile"],
+		})
+		.output(SessionBootstrapSchema),
 
 	update: oc
 		.route({

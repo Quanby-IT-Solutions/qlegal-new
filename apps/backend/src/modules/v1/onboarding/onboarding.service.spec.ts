@@ -18,6 +18,15 @@ jest.mock("./lib/sync-platform-name-from-kyc", () => ({
 	syncPlatformNameFromKyc: jest.fn(async () => ({ saved: false, displayName: null })),
 }))
 
+jest.mock("./lib/sync-kyc-artifacts-from-hyperverge", () => ({
+	syncKycArtifactsFromHyperverge: jest.fn(async () => ({ synced: false })),
+}))
+
+jest.mock("@/modules/v1/files/files.service", () => ({
+	__esModule: true,
+	FilesService: class FilesService {},
+}))
+
 jest.mock("./lib/apply-stale-identity-from-hyperverge", () => ({
 	applyStaleIdentityFromHypervergeOutcome: jest.fn(async () => false),
 }))
@@ -67,9 +76,7 @@ jest.mock("@/common/database/database.client", () => ({
 }))
 
 jest.mock("@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed", () => ({
-	expireEnpIdentityIfNeeded: jest.fn(async () => {}),
-	expireClientIdentityIfNeeded: jest.fn(async () => {}),
-	expireIdentityIfGovernmentIdExpired: jest.fn(async () => {}),
+	expireIdentityIfNeeded: jest.fn(async () => false),
 }))
 
 describe("OnboardingService", () => {
@@ -103,7 +110,8 @@ describe("OnboardingService", () => {
 			integration as never,
 			{} as never,
 			tokens as never,
-			lmsSync as never
+			lmsSync as never,
+			{} as never
 		)
 	})
 

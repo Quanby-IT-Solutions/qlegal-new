@@ -70,7 +70,7 @@ export const tokensContract = {
 		.route({
 			method: "POST",
 			path: "/tokens/purchase",
-			summary: "Create AltPayNet checkout to buy tokens (₱30 = 1 token)",
+			summary: "Create AltPayNet checkout to buy tokens (₱50 = 1 token)",
 			tags: ["Tokens"],
 		})
 		.input(CreateTokenPurchaseInputSchema)

@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react"
+
 import { env } from "@/env"
 
 export const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/
@@ -5,13 +7,23 @@ export const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/
 export const FIRM_THEME_VAR_KEYS = [
 	"--primary",
 	"--primary-foreground",
+	"--color-primary",
+	"--color-primary-foreground",
 	"--sidebar-primary",
 	"--sidebar-primary-foreground",
+	"--color-sidebar-primary",
+	"--color-sidebar-primary-foreground",
 	"--ring",
+	"--color-ring",
 	"--secondary",
 	"--secondary-foreground",
+	"--color-secondary",
+	"--color-secondary-foreground",
 	"--accent",
 	"--accent-foreground",
+	"--color-accent",
+	"--color-accent-foreground",
+	"--brand-royal",
 ] as const
 
 export type FirmThemeBranding = {
@@ -51,14 +63,32 @@ export function firmThemeCssVars(
 	return {
 		"--primary": primary,
 		"--primary-foreground": primaryFg,
+		"--color-primary": primary,
+		"--color-primary-foreground": primaryFg,
 		"--sidebar-primary": primary,
 		"--sidebar-primary-foreground": primaryFg,
+		"--color-sidebar-primary": primary,
+		"--color-sidebar-primary-foreground": primaryFg,
 		"--ring": primary,
+		"--color-ring": primary,
 		"--secondary": accent,
 		"--secondary-foreground": accentFg,
+		"--color-secondary": accent,
+		"--color-secondary-foreground": accentFg,
 		"--accent": accent,
 		"--accent-foreground": accentFg,
+		"--color-accent": accent,
+		"--color-accent-foreground": accentFg,
+		"--brand-royal": primary,
 	}
+}
+
+export function firmThemeStyle(
+	branding: FirmThemeBranding | null | undefined
+): CSSProperties | undefined {
+	const vars = firmThemeCssVars(branding)
+	if (!vars) return undefined
+	return vars as CSSProperties
 }
 
 export function applyFirmThemeVars(

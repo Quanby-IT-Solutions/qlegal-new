@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 
-import type { EnbAccessRequest, RegistryAct as RegistryActApi, UserProfile } from "@repo/contracts"
+import type {
+	EnbAccessRequest,
+	RegistryAct as RegistryActApi,
+	SessionBootstrap,
+	UserProfile,
+} from "@repo/contracts"
 
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
@@ -55,10 +60,18 @@ const DEFAULT_REGISTRY_PAGE_SIZE: RegistryPageSize = 10
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const registryApi = orpc as any
 
-export function RegistryContent({ initialProfile }: { initialProfile?: UserProfile | null }) {
-	const profileQ = useAuthProfileMeQuery()
-	const profile = (profileQ.data as UserProfile | undefined) ?? initialProfile ?? undefined
-	const role = profile?.role
+export function RegistryContent({
+	initialProfile,
+}: {
+	initialProfile?: UserProfile | SessionBootstrap | null
+}) {
+	const profileQ = useAuthProfileMeQuery(
+		initialProfile && "createdAt" in initialProfile ? initialProfile : undefined
+	)
+	const profile =
+		(profileQ.data as UserProfile | undefined) ??
+		(initialProfile && "createdAt" in initialProfile ? initialProfile : undefined)
+	const role = profile?.role ?? initialProfile?.role
 	const isEnp = role === "enp"
 
 	// Gate on the resolved role (server-provided when available), so the list fires on mount for

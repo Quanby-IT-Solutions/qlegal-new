@@ -28,15 +28,15 @@ describe("GoogleAnalytics", () => {
 	})
 
 	it("renders both gtag scripts when a measurement id is passed", () => {
-		render(<GoogleAnalytics measurementId="G-FCG92SV27P" />)
+		render(<GoogleAnalytics measurementId="G-R41ZVFL9HC" />)
 
 		const loader = screen.getByTestId("ga-src")
 		expect(loader).toHaveAttribute(
 			"src",
-			"https://www.googletagmanager.com/gtag/js?id=G-FCG92SV27P"
+			"https://www.googletagmanager.com/gtag/js?id=G-R41ZVFL9HC"
 		)
 
 		const init = screen.getByTestId("google-analytics")
-		expect(init.textContent).toContain("gtag('config', 'G-FCG92SV27P')")
+		expect(init.textContent).toContain("gtag('config', 'G-R41ZVFL9HC')")
 	})
 })

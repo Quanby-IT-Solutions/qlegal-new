@@ -12,6 +12,7 @@ import {
 	readPostLoginRedirectFromQuery,
 	savePostLoginRedirect,
 } from "@/features/auth/lib/post-login-redirect"
+import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 function PostLoginRedirectSync() {
 	const searchParams = useSearchParams()
@@ -56,16 +57,24 @@ export function AuthRoutesShell() {
 	React.useEffect(() => {
 		if (isPending || !session?.user || redirectedRef.current || staleSessionIgnored) return
 		redirectedRef.current = true
-		void ensureGuestAuthOrNavigate(router, postAuthRedirectPath, { documentReload: true })
-			.then(canSignIn => {
+		void (async () => {
+			try {
+				const canSignIn = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath, {
+					documentReload: true,
+				})
 				if (!canSignIn) return
+
+				// The session is definitively not usable, but the browser may still
+				// have stale HttpOnly cookies (e.g. after changing BETTER_AUTH_COOKIE_DOMAIN).
+				// Better Auth can reliably clear those via signOut().
+				await prepareFreshAuthSignIn()
+
 				redirectedRef.current = false
-				clearBetterAuthBrowserState()
 				setStaleSessionIgnored(true)
-			})
-			.catch(() => {
+			} catch {
 				redirectedRef.current = false
-			})
+			}
+		})()
 	}, [isPending, postAuthRedirectPath, router, session?.user, staleSessionIgnored])
 
 	// Only blank during the first session check — never on focus/refetch, or Alt-Tab
