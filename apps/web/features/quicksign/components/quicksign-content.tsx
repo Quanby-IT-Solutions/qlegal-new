@@ -57,9 +57,11 @@ import { formatQuicksignProjectLabel, getQuicksignErrorDetails } from "../lib/qu
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
+	coerceIenReviewUiStep,
 	isIenQuicksignSessionPending,
 	loadPersistedQuicksignSession,
 	mergeQuickSignStateFromProject,
+	persistedSessionIsIenFromReview,
 	pickResumableProject,
 	resolveIenReviewWizardStep,
 	savePersistedQuicksignSession,
@@ -121,10 +123,7 @@ export function QuickSignContent() {
 			const ienFromReview = Boolean(
 				reviewBootstrap ||
 				queueFromReviews ||
-				(persisted?.projectId === resumable.id &&
-					(persisted.ienFromReview ||
-						persisted.reviewQueue ||
-						persisted.sessionMode === "in_person"))
+				(persisted?.projectId === resumable.id && persistedSessionIsIenFromReview(persisted))
 			)
 
 			setState(prev => {
@@ -175,20 +174,18 @@ export function QuickSignContent() {
 		} else if (persisted) {
 			setState(prev => {
 				const initial = createInitialQuickSignState()
-				const step =
-					(persisted.step as string) === "plot_fields" ||
-					(persisted.step as string) === "assign_signer" ||
-					(persisted.step as string) === "upload"
-						? persisted.ienFromReview
-							? (persisted.step as WizardStep)
-							: (persisted.step as WizardStep)
-						: persisted.step
+				const ienFromReview = persistedSessionIsIenFromReview(persisted)
+				const signingMode = persisted.signingMode ?? initial.signingMode
+				const restoredStep = (persisted.step as WizardStep | undefined) ?? initial.step
 				return {
 					...initial,
 					fixtureFailure: persisted.fixtureFailure ?? prev.fixtureFailure,
-					step: step ?? initial.step,
+					step: ienFromReview
+						? coerceIenReviewUiStep(restoredStep, signingMode)
+						: restoredStep,
+					projectId: persisted.projectId ?? null,
 					documentFileId: persisted.documentFileId ?? null,
-					signingMode: persisted.signingMode ?? initial.signingMode,
+					signingMode,
 					sessionMode: persisted.sessionMode ?? initial.sessionMode,
 					signer: persisted.signer ?? initial.signer,
 					documentTypeIds: persisted.documentTypeIds ?? initial.documentTypeIds,
@@ -199,10 +196,7 @@ export function QuickSignContent() {
 					},
 					meeting: persisted.meeting ?? initial.meeting,
 					reviewQueue: persisted.reviewQueue ?? null,
-					ienFromReview:
-						persisted.ienFromReview === true ||
-						Boolean(persisted.reviewQueue) ||
-						persisted.sessionMode === "in_person",
+					ienFromReview,
 					witnesses: persisted.witnesses ?? initial.witnesses,
 				}
 			})
@@ -242,16 +236,17 @@ export function QuickSignContent() {
 
 	React.useEffect(() => {
 		if (!sessionReady || !state.ienFromReview) return
+		if (
+			state.step === "upload" ||
+			state.step === "select_types" ||
+			state.step === "assign_signer"
+		) {
+			patch({ step: coerceIenReviewUiStep(state.step, state.signingMode) })
+			return
+		}
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
 		const project = activeProjectQ.data as QuicksignProject | undefined
 		if (state.signingMode === "pre_signed") {
-			if (
-				state.step === "upload" ||
-				state.step === "select_types" ||
-				state.step === "assign_signer"
-			) {
-				patch({ step: "plot_fields" })
-			}
 			return
 		}
 		if (project?.plotCompletedAt) {
@@ -645,8 +640,6 @@ export function QuickSignContent() {
 				patch({
 					step: "plot_fields",
 				})
-			} else if (state.step === "plot_fields" && !liveIenPlotPanel) {
-				patch({ step: "assign_signer" })
 			}
 			return
 		}
@@ -720,7 +713,7 @@ export function QuickSignContent() {
 	const plotCompletedAt =
 		(activeProjectQ.data as QuicksignProject | undefined)?.plotCompletedAt ?? null
 
-	const showAsIenSession = state.ienFromReview || pendingIenChrome
+	const showAsIenSession = state.ienFromReview || (!sessionReady && pendingIenChrome)
 
 	return (
 		<div className="space-y-4">
@@ -863,16 +856,11 @@ export function QuickSignContent() {
 						isLoading={state.isLoading}
 						error={state.error}
 						onContinue={() => patch({ step: "create_meeting", error: null, errorCode: null })}
-						onBack={
-							state.ienFromReview && !liveIenPlotPanel
-								? () => patch({ step: "assign_signer", error: null, errorCode: null })
-								: undefined
-						}
 						onStartAnother={handleStartAnother}
 					/>
 				)}
 
-				{sessionReady && state.step === "assign_signer" && (
+				{sessionReady && !state.ienFromReview && state.step === "assign_signer" && (
 					<StepAssignSigner
 						signer={state.signer}
 						witnesses={state.witnesses}
@@ -889,14 +877,14 @@ export function QuickSignContent() {
 					/>
 				)}
 
-				{sessionReady && state.step === "select_types" && (
+				{sessionReady && !state.ienFromReview && state.step === "select_types" && (
 					<StepSelectTypes
 						selectedIds={state.documentTypeIds}
 						onChange={documentTypeIds => patch({ documentTypeIds, error: null, errorCode: null })}
 					/>
 				)}
 
-				{sessionReady && state.step === "upload" && (
+				{sessionReady && !state.ienFromReview && state.step === "upload" && (
 					<StepUpload
 						upload={state.upload}
 						savedDocumentName={
@@ -938,9 +926,7 @@ export function QuickSignContent() {
 						onBack={() =>
 							patch({
 								step: state.ienFromReview
-									? state.signingMode === "pre_signed"
-										? "assign_signer"
-										: "plot_fields"
+									? "plot_fields"
 									: state.projectId && state.documentFileId
 										? "upload"
 										: "select_types",
@@ -957,28 +943,6 @@ export function QuickSignContent() {
 						onSessionModeChange={handleSessionModeChange}
 					/>
 				)}
-
-				{sessionReady &&
-					state.ienFromReview &&
-					!state.meetingCreated &&
-					state.step === "assign_signer" && (
-						<div className="flex w-full items-center justify-between gap-2">
-							<Button type="button" variant="outline" onClick={goBack} disabled={state.isLoading}>
-								Back
-							</Button>
-							<Button
-								type="button"
-								onClick={() => void goNext()}
-								disabled={!canGoNext || state.isLoading}
-							>
-								{state.isLoading
-									? "Saving…"
-									: state.signingMode === "pre_signed"
-										? "Continue"
-										: "Continue to plotting"}
-							</Button>
-						</div>
-					)}
 
 				{sessionReady &&
 					!state.ienFromReview &&
