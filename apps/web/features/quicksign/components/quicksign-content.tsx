@@ -243,35 +243,18 @@ export function QuickSignContent() {
 			return
 		}
 		if (!state.projectId || !state.documentFileId || !state.signerAdded) return
+		if (state.signingMode === "pre_signed") return
+
 		const project = activeProjectQ.data as QuicksignProject | undefined
-		if (state.signingMode === "pre_signed") {
-			return
-		}
+		// Live IEN: keep the plot panel even after plotCompletedAt (send/sign stays on that step).
 		if (project?.plotCompletedAt) {
 			// Wait until review queue metadata loads so live IEN is not mis-routed to create_meeting.
-			if (state.ienFromReview && state.projectId && !state.reviewQueue && reviewListQ.isPending) {
+			if (state.projectId && !state.reviewQueue && reviewListQ.isPending) {
 				return
 			}
-			const liveIenPlotPanel = state.signingMode === "live"
-			if (!liveIenPlotPanel) {
-				if (
-					state.step === "plot_fields" ||
-					state.step === "assign_signer" ||
-					state.step === "upload"
-				) {
-					patch({ step: "create_meeting" })
-				}
-			} else if (state.step === "create_meeting") {
+			if (state.step === "create_meeting") {
 				patch({ step: "plot_fields" })
 			}
-			return
-		}
-		if (
-			state.step === "upload" ||
-			state.step === "select_types" ||
-			(state.signingMode === "live" && state.step === "assign_signer")
-		) {
-			patch({ step: "plot_fields" })
 		}
 	}, [
 		activeProjectQ.data,

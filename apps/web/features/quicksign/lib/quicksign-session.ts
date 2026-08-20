@@ -108,13 +108,6 @@ function coalesceIenReviewWizardStep(
 	if (signingMode === "pre_signed" && prevStep === "plot_fields") {
 		return canonical
 	}
-	if (
-		isLiveIenFromReview(options) &&
-		signingMode !== "pre_signed" &&
-		prevStep === "assign_signer"
-	) {
-		return "plot_fields"
-	}
 	const coalesced = maxWizardStep(nextStep, prevStep)
 
 	// Live IEN review: plot/send/sign per document on the plot panel — never create_meeting.
