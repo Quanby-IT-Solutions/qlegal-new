@@ -180,9 +180,7 @@ export function QuickSignContent() {
 				return {
 					...initial,
 					fixtureFailure: persisted.fixtureFailure ?? prev.fixtureFailure,
-					step: ienFromReview
-						? coerceIenReviewUiStep(restoredStep, signingMode)
-						: restoredStep,
+					step: ienFromReview ? coerceIenReviewUiStep(restoredStep, signingMode) : restoredStep,
 					projectId: persisted.projectId ?? null,
 					documentFileId: persisted.documentFileId ?? null,
 					signingMode,
