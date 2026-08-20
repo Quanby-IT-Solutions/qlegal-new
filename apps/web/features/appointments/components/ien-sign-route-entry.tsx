@@ -110,6 +110,12 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	const documentFileId = searchParams.get("documentFileId")?.trim() ?? ""
 	const role = parseRole(searchParams.get("role"))
 
+	/** Avoid SSR/client auth mismatch: server often has no session while the browser cookie does. */
+	const [hydrated, setHydrated] = React.useState(false)
+	React.useEffect(() => {
+		setHydrated(true)
+	}, [])
+
 	const { data: session, isPending: sessionPending } = authClient.useSession()
 	const userId = session?.user?.id
 
@@ -243,10 +249,10 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 	}, [appointmentId, documentFileId, role])
 
 	React.useEffect(() => {
-		if (sessionPending || session?.user?.id) return
+		if (!hydrated || sessionPending || session?.user?.id) return
 		savePostLoginRedirect(returnPath)
 		router.replace(`/login?redirect=${encodeURIComponent(returnPath)}` as Route)
-	}, [returnPath, router, session?.user?.id, sessionPending])
+	}, [hydrated, returnPath, router, session?.user?.id, sessionPending])
 
 	const attestations = attestationResponse?.attestations ?? []
 
@@ -462,7 +468,16 @@ export function IenSignRouteEntry({ appointmentId }: { appointmentId: string }) 
 		)
 	}
 
-	if (sessionPending || !session?.user?.id) {
+	if (!hydrated || sessionPending) {
+		return (
+			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
+				<Spinner />
+				Loading…
+			</div>
+		)
+	}
+
+	if (!session?.user?.id) {
 		return (
 			<div className="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm">
 				<Spinner />
