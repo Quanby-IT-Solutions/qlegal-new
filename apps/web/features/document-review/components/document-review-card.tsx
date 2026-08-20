@@ -137,9 +137,7 @@ function ReviewRequestFilesList({
 	const isPreSigned = signingMode === "pre_signed"
 
 	return (
-		<div
-			className={cn("space-y-3", compact && "max-h-56 overflow-y-auto pr-0.5", className)}
-		>
+		<div className={cn("space-y-3", compact && "max-h-56 overflow-y-auto pr-0.5", className)}>
 			{groups.map(group => (
 				<section key={group.documentType ?? "__untyped__"} className="space-y-2">
 					{showGroupHeaders ? (
@@ -163,15 +161,12 @@ function ReviewRequestFilesList({
 								<li
 									key={f.fileObjectId}
 									className={cn(
-										"bg-background flex items-center gap-2 rounded-lg border border-border px-2.5 text-xs",
+										"bg-background border-border flex items-center gap-2 rounded-lg border px-2.5 text-xs",
 										compact ? "py-2" : "py-2.5"
 									)}
 								>
 									<div className="min-w-0 flex-1">
-										<p
-											className="truncate font-medium"
-											title={f.displayName ?? "Document"}
-										>
+										<p className="truncate font-medium" title={f.displayName ?? "Document"}>
 											{f.displayName ?? "Document"}
 										</p>
 										<div className="text-muted-foreground mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -179,10 +174,7 @@ function ReviewRequestFilesList({
 											{isPreSigned ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge
-														variant="secondary"
-														className="h-5 px-1.5 text-[10px] font-normal"
-													>
+													<Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">
 														Pre-signed
 													</Badge>
 												</>
@@ -190,10 +182,7 @@ function ReviewRequestFilesList({
 											{showQuote && f.notarizationType ? (
 												<>
 													<span aria-hidden>·</span>
-													<Badge
-														variant="outline"
-														className="h-5 px-1.5 text-[10px] font-normal"
-													>
+													<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">
 														{notarizationLabel(f.notarizationType)}
 													</Badge>
 													<span aria-hidden>·</span>
@@ -214,11 +203,7 @@ function ReviewRequestFilesList({
 											aria-label={`View ${f.displayName ?? "document"}`}
 											title="View"
 										>
-											<HugeiconsIcon
-												icon={ViewFreeIcons}
-												className="size-3.5"
-												strokeWidth={2}
-											/>
+											<HugeiconsIcon icon={ViewFreeIcons} className="size-3.5" strokeWidth={2} />
 										</Button>
 										<Button
 											type="button"
@@ -458,7 +443,7 @@ export function DocumentReviewCard({
 		) : null
 
 	const cardClassName = cn(
-		"border-border bg-card ring-0 border shadow-xs",
+		"border-border bg-card border shadow-xs ring-0",
 		approvalGlow && "animate-document-approved-glow z-10 transition-[box-shadow] duration-300"
 	)
 

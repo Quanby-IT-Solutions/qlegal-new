@@ -81,7 +81,11 @@ const mfaStatusCache = new Map<string, MfaStatusCacheEntry>()
 function sessionCookieCacheKey(req: NextRequest): string | null {
 	for (const c of req.cookies.getAll()) {
 		const name = c.name.toLowerCase()
-		if (name.includes("better-auth") || name.includes("session_token") || name.includes("session-token")) {
+		if (
+			name.includes("better-auth") ||
+			name.includes("session_token") ||
+			name.includes("session-token")
+		) {
 			return `${name}=${c.value}`
 		}
 	}
@@ -192,9 +196,7 @@ export async function runAppProxyGates(req: NextRequest): Promise<NextResponse> 
 	if (!isMaintenanceBypass(pathname)) {
 		const envOn = env.MAINTENANCE_MODE?.toLowerCase() === "true"
 		const dbOn =
-			env.NODE_ENV === "development" || env.NODE_ENV === "test"
-				? false
-				: await isDbMaintenanceOn()
+			env.NODE_ENV === "development" || env.NODE_ENV === "test" ? false : await isDbMaintenanceOn()
 		if (envOn || dbOn) {
 			const next = req.nextUrl.clone()
 			next.pathname = "/maintenance"

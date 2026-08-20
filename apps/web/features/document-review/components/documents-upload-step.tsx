@@ -79,13 +79,7 @@ function PdfFileIcon({ className }: { className?: string }) {
 	)
 }
 
-function FileChip({
-	document,
-	onRemove,
-}: {
-	document: UploadedDocument
-	onRemove: () => void
-}) {
+function FileChip({ document, onRemove }: { document: UploadedDocument; onRemove: () => void }) {
 	return (
 		<div
 			draggable
@@ -418,9 +412,7 @@ export function DocumentsUploadStep({
 				}
 				onChange(prev => [...prev, next])
 				toast.success(
-					pdf.name !== sourceName
-						? `Converted ${sourceName} → PDF and added`
-						: `Added ${pdf.name}`
+					pdf.name !== sourceName ? `Converted ${sourceName} → PDF and added` : `Added ${pdf.name}`
 				)
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : "Upload failed"
@@ -532,9 +524,7 @@ export function DocumentsUploadStep({
 			bucket.instrumentSelected,
 			bucket.instrumentCustomTitle
 		).trim()
-		const docs = title
-			? (typedGroups.find(g => g.documentType === title)?.documents ?? [])
-			: []
+		const docs = title ? (typedGroups.find(g => g.documentType === title)?.documents ?? []) : []
 		return { bucket, title, docs, typeReady: Boolean(title) }
 	})
 

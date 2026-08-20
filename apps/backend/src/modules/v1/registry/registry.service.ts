@@ -94,12 +94,12 @@ import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/li
 import type { DoconchainNotarialBookStampFields } from "@/utils/build-doconchain-document-stamp"
 
 import { resolveNotarizationLocationsForAppointments } from "./lib/resolve-notarization-location.js"
+import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import {
 	hasAuthoritativeRegistryFeeSource,
 	positiveFeePhp,
 	resolveRegistryFeePhp,
 } from "./lib/resolve-registry-fee-php.js"
-import { resolvePartyIdentityEvidenceForActs } from "./lib/resolve-party-identity-evidence.js"
 import { selectRegistryActRowForMeetingDocument } from "./select-registry-act-for-meeting-document"
 
 const ACT_TYPES: RegistryAct["actType"][] = [
@@ -1104,9 +1104,7 @@ export class RegistryService {
 					.limit(1)
 				const reviewFileFeePhp = positiveFeePhp(reviewFeeRow?.feePhp)
 				const edstCount =
-					link.edstCount && link.edstCount > 0
-						? link.edstCount
-						: (reviewFeeRow?.edstCount ?? 0)
+					link.edstCount && link.edstCount > 0 ? link.edstCount : (reviewFeeRow?.edstCount ?? 0)
 
 				// Keep appointment_documents in sync when IEN finalize omitted the quote fee.
 				if (positiveFeePhp(link.feePhp) === null && reviewFileFeePhp !== null) {

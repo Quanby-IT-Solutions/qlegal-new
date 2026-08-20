@@ -391,9 +391,7 @@ export function destroyQlegalSocket(): void {
 }
 
 /** Subscribe to Socket.IO connect/disconnect for poll gating (PERF-9). */
-export function subscribeQlegalSocketConnected(
-	listener: (connected: boolean) => void
-): () => void {
+export function subscribeQlegalSocketConnected(listener: (connected: boolean) => void): () => void {
 	socketConnectedListeners.add(listener)
 	listener(socketConnected)
 	return () => {

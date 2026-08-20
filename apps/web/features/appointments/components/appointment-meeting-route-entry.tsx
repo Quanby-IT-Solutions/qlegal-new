@@ -3,8 +3,8 @@
 import { useEffect } from "react"
 import { useSearchParams } from "next/navigation"
 
-import { readGuestInviteTokenFromSearchParams } from "@/features/appointments/lib/guest-session-url"
 import { acquireQlegalSocketConnection } from "@/services/ws/ws-client"
+import { readGuestInviteTokenFromSearchParams } from "@/features/appointments/lib/guest-session-url"
 
 import { AppointmentMeetingContent } from "./appointment-meeting-content"
 

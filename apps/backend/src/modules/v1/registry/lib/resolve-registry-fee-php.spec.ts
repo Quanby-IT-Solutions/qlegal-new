@@ -1,3 +1,10 @@
+import {
+	hasAuthoritativeRegistryFeeSource,
+	parseFeesFromDescription,
+	positiveFeePhp,
+	resolveRegistryFeePhp,
+} from "./resolve-registry-fee-php"
+
 jest.mock("@repo/contracts", () => ({
 	notarialBookFeePhp: (feePhp: number, edstCount: number) => {
 		const fee = Math.max(0, Math.floor(feePhp))
@@ -6,13 +13,6 @@ jest.mock("@repo/contracts", () => ({
 		return fee + dst
 	},
 }))
-
-import {
-	hasAuthoritativeRegistryFeeSource,
-	parseFeesFromDescription,
-	positiveFeePhp,
-	resolveRegistryFeePhp,
-} from "./resolve-registry-fee-php"
 
 describe("positiveFeePhp", () => {
 	it("rejects null, zero, and negative", () => {
