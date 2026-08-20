@@ -1197,8 +1197,7 @@ export function SessionDocumentsPanel({
 		(appointment?.status === "in_session" || appointment?.status === "confirmed")
 	const socketConnected = useQlegalSocketConnected()
 	const q = useAppointmentAttachmentsQuery(appointmentId, {
-		refetchIntervalMs:
-			!socketConnected && appointment?.status === "in_session" ? 5_000 : false,
+		refetchIntervalMs: !socketConnected && appointment?.status === "in_session" ? 5_000 : false,
 	})
 	const queryClient = useQueryClient()
 

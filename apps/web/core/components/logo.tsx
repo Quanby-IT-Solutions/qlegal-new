@@ -26,7 +26,11 @@ const sizeMap = {
 function isAuthenticatedLogoSrc(src: string | null | undefined): src is string {
 	if (!src?.trim()) return false
 	const value = src.trim()
-	if (value.startsWith("/LOGO") || value.startsWith("/partners/") || value.startsWith("/notarioph")) {
+	if (
+		value.startsWith("/LOGO") ||
+		value.startsWith("/partners/") ||
+		value.startsWith("/notarioph")
+	) {
 		return false
 	}
 	return true

@@ -501,8 +501,8 @@ export function AdminUsersContent() {
 					<p className="text-muted-foreground text-xs">
 						<strong>Deactivate</strong> blocks sign-in and platform use.{" "}
 						<strong>Audit access</strong> only grants the compliance audit pages. For ENPs, use{" "}
-						<strong>SC status</strong> or revoke certificate to block notarial acts.
-						{" "}QLearn certificate filters and issuance counts are based on ENP course completion records.
+						<strong>SC status</strong> or revoke certificate to block notarial acts. QLearn
+						certificate filters and issuance counts are based on ENP course completion records.
 					</p>
 					<div className="flex flex-wrap items-center gap-2 text-sm">
 						<Badge variant="secondary" className="tabular-nums">

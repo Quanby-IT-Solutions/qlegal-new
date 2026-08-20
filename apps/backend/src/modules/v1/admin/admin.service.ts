@@ -86,8 +86,8 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
-import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
+import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,

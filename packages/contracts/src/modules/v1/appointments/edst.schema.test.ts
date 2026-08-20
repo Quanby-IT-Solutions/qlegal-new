@@ -6,11 +6,11 @@ import {
 	EDST_AMOUNT_PHP,
 	EDST_COUNT_MAX,
 	edstInclusiveFeePhp,
+	feePhpIncludesAttachedEdst,
 	normalizeEdstCount,
+	notarialBookFeePhp,
 	quotedFeePhpWithEdstFloor,
 	seedQuotedFeePhp,
-	feePhpIncludesAttachedEdst,
-	notarialBookFeePhp,
 } from "./edst.schema.js"
 
 describe("normalizeEdstCount", () => {

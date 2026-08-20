@@ -1,3 +1,9 @@
+import { isEmailMfaRequiredForUser } from "@repo/auth/mfa-requirement"
+
+import { db } from "@/common/database/database.client"
+
+import { EmailMfaService } from "./email-mfa.service"
+
 jest.mock("@/services/email/email-adapter", () => ({
 	EMAIL_ADAPTER: "EMAIL_ADAPTER",
 }))
@@ -45,12 +51,6 @@ jest.mock("@/common/database/database.client", () => ({
 jest.mock("@/config/env.config", () => ({
 	env: { BETTER_AUTH_SECRET: "test-secret" },
 }))
-
-import { isEmailMfaRequiredForUser } from "@repo/auth/mfa-requirement"
-
-import { db } from "@/common/database/database.client"
-
-import { EmailMfaService } from "./email-mfa.service"
 
 const mockIsEmailMfaRequiredForUser = isEmailMfaRequiredForUser as jest.MockedFunction<
 	typeof isEmailMfaRequiredForUser

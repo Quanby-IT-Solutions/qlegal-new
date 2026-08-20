@@ -400,11 +400,7 @@ function clearAuthCookies(
 		for (const cookieConfig of cookieConfigs) {
 			for (const name of authCookieNamesForSignOut(cookieConfig.name)) {
 				for (const path of SIGN_OUT_COOKIE_PATHS) {
-					expireAuthCookieTarget(
-						ctx,
-						{ name, domain: undefined, path },
-						cookieConfig.attributes
-					)
+					expireAuthCookieTarget(ctx, { name, domain: undefined, path }, cookieConfig.attributes)
 				}
 			}
 		}

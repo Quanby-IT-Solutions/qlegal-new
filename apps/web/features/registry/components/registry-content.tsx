@@ -68,7 +68,8 @@ export function RegistryContent({
 	const profileQ = useAuthProfileMeQuery(
 		initialProfile && "createdAt" in initialProfile ? initialProfile : undefined
 	)
-	const profile = (profileQ.data as UserProfile | undefined) ??
+	const profile =
+		(profileQ.data as UserProfile | undefined) ??
 		(initialProfile && "createdAt" in initialProfile ? initialProfile : undefined)
 	const role = profile?.role ?? initialProfile?.role
 	const isEnp = role === "enp"

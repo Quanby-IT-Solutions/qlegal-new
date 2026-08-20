@@ -185,8 +185,8 @@ function BrandPanelCopy({ brand }: { brand?: "quanby" }) {
 			<p className="max-w-md text-justify text-sm leading-relaxed text-white/80 md:text-base">
 				Powering trusted digital notarization across every industry. From legal and real estate to
 				banking, healthcare, energy, government and corporate services. Our platform brings document
-				preparation, electronic signing, notarization, registry and compliance together in one secure
-				workspace–accessible anytime, anywhere, 24/7 or by appointment.
+				preparation, electronic signing, notarization, registry and compliance together in one
+				secure workspace–accessible anytime, anywhere, 24/7 or by appointment.
 			</p>
 		</>
 	)

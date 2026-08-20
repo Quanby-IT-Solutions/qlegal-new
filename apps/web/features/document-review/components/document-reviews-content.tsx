@@ -23,8 +23,8 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { useIsMobile } from "@/core/hooks/use-mobile"
-import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import { orpc } from "@/services/orpc/client"
+import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
 	useBookingQuotePaymentReturnFromAltPayNet,
 	type BookingQuotePaymentReturnSynced,

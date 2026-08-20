@@ -68,7 +68,10 @@ export function NotarioPhLogo({
 		const h = Math.round(w * 0.36)
 
 		const headerImage = (
-			<span className="relative inline-block shrink-0 overflow-hidden" style={{ width: w, height: h }}>
+			<span
+				className="relative inline-block shrink-0 overflow-hidden"
+				style={{ width: w, height: h }}
+			>
 				<Image
 					src={HEADER_LOGO}
 					alt={showWordmark ? "" : "Quanby Legal"}
@@ -138,9 +141,7 @@ export function NotarioPhLogo({
 	const content = showWordmark ? (
 		<span className="inline-flex items-center gap-2.5">
 			{image}
-			<span className="text-foreground text-base font-semibold tracking-tight">
-				Quanby Legal
-			</span>
+			<span className="text-foreground text-base font-semibold tracking-tight">Quanby Legal</span>
 		</span>
 	) : (
 		image

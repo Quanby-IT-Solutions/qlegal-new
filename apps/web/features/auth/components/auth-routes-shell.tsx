@@ -7,12 +7,12 @@ import { useQuery } from "@tanstack/react-query"
 import { sessionOptions } from "@/features/auth/api/session.hooks"
 import { FullPageSocialAuth } from "@/features/auth/components/full-page-social-auth"
 import { clearBetterAuthBrowserState } from "@/features/auth/lib/clear-better-auth-cookies"
-import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 import { ensureGuestAuthOrNavigate } from "@/features/auth/lib/navigate-after-auth"
 import {
 	readPostLoginRedirectFromQuery,
 	savePostLoginRedirect,
 } from "@/features/auth/lib/post-login-redirect"
+import { prepareFreshAuthSignIn } from "@/features/auth/lib/prepare-fresh-oauth-sign-in"
 
 function PostLoginRedirectSync() {
 	const searchParams = useSearchParams()
