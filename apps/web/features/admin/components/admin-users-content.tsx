@@ -367,7 +367,7 @@ export function AdminUsersContent() {
 
 	return (
 		<div className="space-y-6">
-			<div className="grid gap-4 sm:grid-cols-4">
+			<div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
 				<KpiTile label="Total" value={kpis.total} />
 				<KpiTile label="Active" value={kpis.active} />
 				<KpiTile label="Deactivated" value={kpis.deleted} />
@@ -504,6 +504,21 @@ export function AdminUsersContent() {
 						<strong>SC status</strong> or revoke certificate to block notarial acts.
 						{" "}QLearn certificate filters and issuance counts are based on ENP course completion records.
 					</p>
+					<div className="flex flex-wrap items-center gap-2 text-sm">
+						<Badge variant="secondary" className="tabular-nums">
+							{filtered.length.toLocaleString()} matching user
+							{filtered.length === 1 ? "" : "s"}
+						</Badge>
+						{certificateFilter !== "all" ? (
+							<Badge variant="outline">{CERTIFICATE_FILTER_LABELS[certificateFilter]}</Badge>
+						) : null}
+						{roleFilter !== "all" ? (
+							<Badge variant="outline">{ROLE_LABELS[roleFilter]}</Badge>
+						) : null}
+						{datePreset !== "all" ? (
+							<Badge variant="outline">{DATE_PRESET_LABELS[datePreset]}</Badge>
+						) : null}
+					</div>
 
 					<div className="overflow-x-auto rounded-lg border">
 						<Table>
