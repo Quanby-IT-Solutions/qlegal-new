@@ -2615,6 +2615,8 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
+		documentType: t.text("document_type"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")

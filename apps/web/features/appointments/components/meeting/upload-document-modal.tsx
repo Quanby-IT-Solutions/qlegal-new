@@ -312,7 +312,12 @@ export function UploadDocumentModal({
 							id="meeting-doc-instrument"
 							selected={instrumentSelected}
 							customTitle={instrumentCustomTitle}
-							onSelectedChange={setInstrumentSelected}
+							onSelectedChange={value => {
+								setInstrumentSelected(value)
+								if (value !== DOCUMENT_INSTRUMENT_OTHER_VALUE) {
+									setInstrumentCustomTitle("")
+								}
+							}}
 							onCustomTitleChange={setInstrumentCustomTitle}
 						/>
 					) : (

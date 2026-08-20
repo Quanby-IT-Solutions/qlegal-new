@@ -26,7 +26,10 @@ export function useAuthProfileMeQuery(initialProfile?: UserProfile | null) {
 		if (authProfileShouldPreferIncoming(cached, initialProfile)) {
 			queryClient.setQueryData(queryOptions.queryKey, initialProfile)
 		}
-	}, [initialProfile, queryClient, queryOptions.queryKey])
+		// Seed only when the SSR/profile payload changes — not when queryOptions()
+		// allocates a new queryKey array on every render.
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- queryKey identity is unstable
+	}, [initialProfile, queryClient])
 
 	return useQuery<UserProfile>({
 		...queryOptions,

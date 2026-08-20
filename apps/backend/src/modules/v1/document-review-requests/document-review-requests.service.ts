@@ -49,6 +49,7 @@ import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
@@ -306,6 +307,7 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: inserted.id,
 			fileObjectId: doc.fileObjectId,
 			displayName: doc.displayName?.trim() || null,
+			documentType: doc.documentType.trim(),
 			sortOrder: index,
 			createdAt: now,
 		}))
@@ -453,7 +455,6 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.enpDocumentTypeId))
-		const enpCatalogTypeIds = new Set<string>()
 		const quoteEnpTypeIds = [
 			...new Set(
 				input.lineItems
@@ -461,13 +462,13 @@ export class DocumentReviewRequestsService {
 					.filter((id): id is string => Boolean(id))
 			),
 		]
-		if (quoteEnpTypeIds.length) {
-			const catalogRows = await this.enpDocTypes.resolveAndValidateSelection({
-				enpId: requireAssignedEnpUserId(row),
-				documentTypeIds: quoteEnpTypeIds,
-			})
-			for (const catalogRow of catalogRows) enpCatalogTypeIds.add(catalogRow.id)
-		}
+		const catalogRows = quoteEnpTypeIds.length
+			? await this.enpDocTypes.resolveAndValidateSelection({
+					enpId: requireAssignedEnpUserId(row),
+					documentTypeIds: quoteEnpTypeIds,
+				})
+			: []
+		const enpCatalogTypeIds = new Set(catalogRows.map(t => t.id))
 
 		const now = new Date()
 		for (const item of input.lineItems) {
@@ -498,6 +499,21 @@ export class DocumentReviewRequestsService {
 						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
 					)
 				)
+		}
+
+		// Persist unique ENP catalog types from the quote so same-type files share one Document Type section.
+		if (catalogRows.length) {
+			await db
+				.delete(documentReviewRequestDocumentTypes)
+				.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
+			await db.insert(documentReviewRequestDocumentTypes).values(
+				catalogRows.map(t => ({
+					reviewRequestId: row.id,
+					enpDocumentTypeId: t.id,
+					pricePhpSnapshot: Math.floor(t.pricePhp),
+					createdAt: now,
+				}))
+			)
 		}
 
 		const primaryNotarizationType =
@@ -1277,7 +1293,7 @@ export class DocumentReviewRequestsService {
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
-					documentType: row.title,
+					documentType: this.resolveReviewFileDocumentType(f, row.title),
 					notarizationType: f.notarizationType ?? input.notarizationType,
 					feePhp: f.feePhp ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
@@ -1611,6 +1627,7 @@ export class DocumentReviewRequestsService {
 			.select({
 				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				displayName: documentReviewRequestFiles.displayName,
+				documentType: documentReviewRequestFiles.documentType,
 				sortOrder: documentReviewRequestFiles.sortOrder,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
@@ -1621,6 +1638,18 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
+	}
+
+	/** Prefer per-file instrument title; fall back to the review request title. */
+	private resolveReviewFileDocumentType(
+		file: { documentType?: string | null; displayName?: string | null },
+		reviewTitle: string
+	): string {
+		return resolveInstrumentDocumentType({
+			documentType: file.documentType,
+			reviewRequestTitle: reviewTitle,
+			fallbackTitle: file.displayName,
+		})
 	}
 
 	private async loadClientSignerInfo(clientUserId: string) {
@@ -2287,7 +2316,7 @@ export class DocumentReviewRequestsService {
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
-					documentType: row.title,
+					documentType: this.resolveReviewFileDocumentType(f, row.title),
 					notarizationType: f.notarizationType ?? primaryNotarizationType,
 					feePhp: f.feePhp ?? null,
 					edstCount: normalizeEdstCount(f.edstCount),
@@ -2307,6 +2336,25 @@ export class DocumentReviewRequestsService {
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
+
+		const reviewDocTypes = await db
+			.select({
+				enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId,
+				pricePhpSnapshot: documentReviewRequestDocumentTypes.pricePhpSnapshot,
+			})
+			.from(documentReviewRequestDocumentTypes)
+			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
+
+		if (reviewDocTypes.length) {
+			await db.insert(appointmentDocumentTypes).values(
+				reviewDocTypes.map(t => ({
+					appointmentId: createdAppt.id,
+					enpDocumentTypeId: t.enpDocumentTypeId,
+					pricePhpSnapshot: t.pricePhpSnapshot,
+					createdAt: now,
+				}))
+			)
+		}
 
 		return createdAppt.id
 	}
@@ -2381,7 +2429,7 @@ export class DocumentReviewRequestsService {
 				appointmentId,
 				fileObjectId,
 				displayName,
-				documentType: row.title,
+				documentType: this.resolveReviewFileDocumentType(f, row.title),
 				notarizationType: f.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
 				edstCount: normalizeEdstCount(f.edstCount),
@@ -2635,6 +2683,7 @@ export class DocumentReviewRequestsService {
 						reviewRequestId: documentReviewRequestFiles.reviewRequestId,
 						fileObjectId: documentReviewRequestFiles.fileObjectId,
 						displayName: documentReviewRequestFiles.displayName,
+						documentType: documentReviewRequestFiles.documentType,
 						sortOrder: documentReviewRequestFiles.sortOrder,
 						notarizationType: documentReviewRequestFiles.notarizationType,
 						feePhp: documentReviewRequestFiles.feePhp,
@@ -2668,6 +2717,7 @@ export class DocumentReviewRequestsService {
 			arr.push({
 				fileObjectId: f.fileObjectId,
 				displayName: f.displayName ?? null,
+				documentType: f.documentType?.trim() || null,
 				mimeType: f.mime ?? "application/octet-stream",
 				sizeBytes: sizeBytesNum,
 				sortOrder: f.sortOrder ?? 0,

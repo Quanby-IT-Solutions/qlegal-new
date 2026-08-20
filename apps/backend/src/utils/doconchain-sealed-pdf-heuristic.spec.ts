@@ -37,6 +37,15 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 		expect(pdfHasDoconchainNotarialSeal(interim)).toBe(false)
 	})
 
+	it("multi-page originals without seal markers are not treated as sealed by strict missing-seal check", () => {
+		// Slide decks have many pages but no blank Doc./Page/Book template — must not look "sealed".
+		const deck = Buffer.from(
+			`%PDF-1.4\n/Type /Page\n/Type /Page\n/Type /Page\nALIGNMENT MEETING WITH ENF PROVIDERS\n`
+		)
+		expect(pdfHasDoconchainNotarialSeal(deck)).toBe(false)
+		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(deck)).toBe(false)
+	})
+
 	it("isAcceptableSealedNotarizedPdf trusts DocOnChain when streams are compressed", () => {
 		const compressedLike = Buffer.from(`%PDF-1.4\n/Filter/FlateDecode\n`)
 		expect(isAcceptableSealedNotarizedPdf(compressedLike, false)).toBe(false)

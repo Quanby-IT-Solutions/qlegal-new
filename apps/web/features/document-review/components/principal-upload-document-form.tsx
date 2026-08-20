@@ -16,7 +16,6 @@ import { toast } from "sonner"
 
 import type { NotaryDirectoryEntry, SigningMode, UserProfile } from "@repo/contracts"
 
-import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
@@ -27,10 +26,6 @@ import { markTourCompleted } from "@/features/guided-tours/lib/tour-completion"
 import { BOOK_NOTARIZATION_TOUR, tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
-} from "@/features/legal-templates/lib/document-instrument-options"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import {
@@ -39,6 +34,11 @@ import {
 	type WizardAppointmentPurpose,
 	type WizardSessionMode,
 } from "../lib/constants"
+import {
+	allUploadedDocumentsHaveTypes,
+	resolveUploadedDocumentType,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
 
@@ -155,8 +155,6 @@ export function PrincipalUploadDocumentForm({
 		closeNextStep()
 	}, [closeNextStep, currentTour, isNextStepVisible, kycVerified, profile])
 
-	const [instrumentSelected, setInstrumentSelected] = React.useState("")
-	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
 	const [appointmentPurpose, setAppointmentPurpose] =
 		React.useState<WizardAppointmentPurpose | null>(null)
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode | null>(null)
@@ -167,15 +165,14 @@ export function PrincipalUploadDocumentForm({
 
 	const createMutation = useCreateDocumentReviewRequestMutation()
 
-	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
+	const title = resolveUploadRequestTitle(uploadedDocs)
 	const isConsultation = appointmentPurpose === "consultation"
 	const isInPersonUpload = sessionMode === "in_person"
 	const isHybridUpload = sessionMode === "hybrid"
 	const isValid =
 		appointmentPurpose !== null &&
 		sessionMode !== null &&
-		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
-		uploadedDocs.length > 0 &&
+		allUploadedDocumentsHaveTypes(uploadedDocs) &&
 		(!isFirmClient || Boolean(notary))
 
 	async function handleSubmit(e: React.FormEvent) {
@@ -185,6 +182,7 @@ export function PrincipalUploadDocumentForm({
 			!isValid ||
 			!sessionMode ||
 			!appointmentPurpose ||
+			!title ||
 			createMutation.isPending ||
 			docsUploading ||
 			(isFirmClient && !notary)
@@ -203,6 +201,7 @@ export function PrincipalUploadDocumentForm({
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
+					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
 			})
@@ -295,18 +294,9 @@ export function PrincipalUploadDocumentForm({
 				<section className="space-y-3">
 					<SectionHeading
 						icon={NoteIcon}
-						title="Document details"
-						description="Tell us what this file is and anything the lawyer should know."
+						title="Notes"
+						description="Anything the notary or lawyer should know when they review your upload."
 					/>
-					<div id={tourAnchors.documentType}>
-						<DocumentInstrumentSelect
-							id="upload-instrument"
-							selected={instrumentSelected}
-							customTitle={instrumentCustomTitle}
-							onSelectedChange={setInstrumentSelected}
-							onCustomTitleChange={setInstrumentCustomTitle}
-						/>
-					</div>
 					<div id={tourAnchors.notesOptional} className="space-y-1.5">
 						<Label htmlFor="upload-note">Notes (optional)</Label>
 						<Textarea
@@ -368,8 +358,8 @@ export function PrincipalUploadDocumentForm({
 						title="Attach documents"
 						description={
 							isFirmClient && !notary
-								? "Choose a firm notary first, then upload PDFs (max 20 MB each)."
-								: "Upload one or more PDFs. Max 20 MB each."
+								? "Choose a firm notary first, then put each kind of document in its own box and drop the PDFs in (max 20 MB each)."
+								: "Put each kind of document in its own box, then drop the matching PDFs in. Max 20 MB each."
 						}
 					/>
 					{isFirmClient && !notary ? (
@@ -377,12 +367,14 @@ export function PrincipalUploadDocumentForm({
 							Select one of your firm’s notaries above before attaching files.
 						</p>
 					) : (
-						<DocumentsUploadStep
-							notaryId={notary?.id ?? null}
-							uploaded={uploadedDocs}
-							onChange={setUploadedDocs}
-							onUploadingChange={setDocsUploading}
-						/>
+						<div id={tourAnchors.documentType}>
+							<DocumentsUploadStep
+								notaryId={notary?.id ?? null}
+								uploaded={uploadedDocs}
+								onChange={setUploadedDocs}
+								onUploadingChange={setDocsUploading}
+							/>
+						</div>
 					)}
 				</section>
 			</div>

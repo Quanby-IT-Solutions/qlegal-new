@@ -25,7 +25,6 @@ import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
-	pdfApproxPageCount,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainNotarialSeal,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
@@ -850,8 +849,9 @@ export class NotarizedPdfArchiveService {
 		// DocOnChain password-protected exports hide seal text from latin1 scans.
 		if (pdfBufferLooksEncrypted(bytes)) return true
 		if (opts?.requireReadableSeal) {
-			// Sign-only copies stay single-page; sealed exports usually add a certification page.
-			if (pdfApproxPageCount(bytes) > 1) return true
+			// Do not treat "multi-page" as sealed. Long originals (e.g. slide decks) are
+			// multi-page without password/seal; accepting them archived the wrong PDF for
+			// IEN document 3+ while the UI still showed the initiate-time password.
 			return false
 		}
 		// Background archive: seal text may live in compressed streams (latin1 scan misses it).

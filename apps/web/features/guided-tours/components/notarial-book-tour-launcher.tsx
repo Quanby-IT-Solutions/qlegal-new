@@ -23,6 +23,7 @@ export function NotarialBookTourLauncher() {
 		if (startedRef.current) return
 
 		let attempts = 0
+		let startTimer: number | undefined
 		const interval = window.setInterval(() => {
 			attempts += 1
 
@@ -32,7 +33,11 @@ export function NotarialBookTourLauncher() {
 			if (isVisible) {
 				window.clearInterval(interval)
 				startedRef.current = true
-				startNextStep(NOTARIAL_BOOK_TOUR)
+				// Defer past the current React commit so NextStep does not setState on
+				// tour UI that is still mounting with the registry page.
+				startTimer = window.setTimeout(() => {
+					startNextStep(NOTARIAL_BOOK_TOUR)
+				}, 0)
 				return
 			}
 
@@ -41,7 +46,10 @@ export function NotarialBookTourLauncher() {
 			}
 		}, 350)
 
-		return () => window.clearInterval(interval)
+		return () => {
+			window.clearInterval(interval)
+			if (startTimer !== undefined) window.clearTimeout(startTimer)
+		}
 	}, [pathname, startNextStep])
 
 	return null

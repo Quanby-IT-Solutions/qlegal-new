@@ -4,9 +4,9 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
-	pdfApproxPageCount,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainNotarialSeal,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
@@ -4062,20 +4062,30 @@ export class DoconchainAdapterService {
 		return looksLikePdfStrictlyMissingDoconchainNotarialSeal(buf)
 	}
 
-	/** Vault `GET …/items/{uuid}/download` — trust DC unless bytes are clearly interim. */
+	/**
+	 * Vault `GET …/items/{uuid}/download` — accept sealed/passworded PDFs only.
+	 * Slide decks and other multi-page originals have no blank notarial template lines,
+	 * so a length-only check previously archived unencrypted interim copies.
+	 */
 	private isVaultDownloadAcceptable(buf: Buffer): boolean {
+		if (buf.length < 256) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return false
 		if (pdfHasBlankNotarialTemplateLines(buf)) return false
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return false
-		return buf.length >= 256
+		if (pdfBufferLooksEncrypted(buf)) return true
+		if (pdfHasDoconchainNotarialSeal(buf)) return true
+		return false
 	}
 
-	/** When the source URL is a sign-only file, require seal text or an extra certification page. */
+	/** When the source URL is a sign-only file, require seal text or password encryption. */
 	private isDownloadedNotarizedPdfAcceptable(buf: Buffer, sourceUrl: string): boolean {
 		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
-		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) return true
-		if (pdfHasDoconchainNotarialSeal(buf)) return true
-		return pdfApproxPageCount(buf) > 1
+		if (pdfBufferLooksEncrypted(buf) || pdfHasDoconchainNotarialSeal(buf)) return true
+		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) {
+			// Non-interim URLs can still return the working/source PDF before seal+password.
+			return false
+		}
+		return false
 	}
 
 	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */
@@ -4093,7 +4103,7 @@ export class DoconchainAdapterService {
 		if (!args.forceVaultScan) {
 			const cached = await readNotarizedPdfBytesCache(projectUuid)
 			if (cached?.length && cached.subarray(0, 4).toString("ascii") === "%PDF") {
-				if (!this.isInterimSignOnlyNotarizedPdf(cached)) return cached
+				if (this.isVaultDownloadAcceptable(cached)) return cached
 				await deleteNotarizedPdfBytesCache(projectUuid)
 			}
 		}
