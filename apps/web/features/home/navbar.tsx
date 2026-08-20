@@ -18,9 +18,8 @@ import {
 	SheetTrigger,
 } from "@/core/components/ui/sheet"
 import { cn } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 export type NavbarItem = {
 	label: string
@@ -41,7 +40,7 @@ export function Navbar({
 	items = defaultNavItems,
 }: {
 	user?: LandingAccountUser | null
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)

@@ -3,7 +3,7 @@
 import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
 
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 
 const SectionFallback = ({ className = "min-h-64", id }: { className?: string; id?: string }) => (
 	<div id={id} className={className} aria-hidden />
@@ -70,7 +70,7 @@ export function LandingDeferredSections({
 	faq,
 }: {
 	isLoggedIn: boolean
-	homeHref: LandingHomeHref
+	homeHref: HomeHref
 	faq: ReactNode
 }) {
 	return (

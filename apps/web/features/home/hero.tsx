@@ -25,10 +25,9 @@ import {
 	type CarouselApi,
 } from "@/core/components/ui/carousel"
 import { cn, getInitials } from "@/core/lib/utils"
+import type { HomeHref } from "@/features/auth/lib/admin-role"
 import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
-
-type LandingHomeHref = "/admin" | "/dashboard" | "/secretary"
 
 const proofPoints = [
 	"Supreme Court–aligned workflows",
@@ -74,7 +73,7 @@ export function Hero({
 }: {
 	isLoggedIn?: boolean
 	user?: LandingAccountUser | null
-	homeHref?: LandingHomeHref
+	homeHref?: HomeHref
 }) {
 	const [carouselApi, setCarouselApi] = React.useState<CarouselApi>()
 	const [selectedSlide, setSelectedSlide] = React.useState(0)
@@ -197,7 +196,9 @@ export function Hero({
 										? "Go to admin"
 										: homeHref === "/secretary"
 											? "Go to secretary"
-											: "Go to dashboard"}
+											: homeHref === "/warehouse"
+												? "Go to warehouse"
+												: "Go to dashboard"}
 								</Link>
 								<a
 									href="#demo"
