@@ -38,11 +38,8 @@ export const metadata: Metadata = {
 	description:
 		"Quanby Legal — Supreme Court-compliant electronic notarization for the Philippines. Online appointments, document signing, notarial registers, and compliance workflows.",
 	icons: {
-		icon: [
-			{ url: "/favicon.ico?v=primary-21", sizes: "any" },
-			{ url: "/LOGO.png", type: "image/png", sizes: "512x512" },
-		],
-		apple: [{ url: "/apple-touch-icon.png?v=primary-21", sizes: "180x180" }],
+		icon: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
+		apple: [{ url: "/LOGO.png", type: "image/png", sizes: "1024x1024" }],
 	},
 	openGraph: {
 		type: "website",
