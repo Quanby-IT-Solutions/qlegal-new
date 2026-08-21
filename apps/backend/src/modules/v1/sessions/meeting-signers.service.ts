@@ -56,7 +56,10 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
-import { AdobeSignService } from "@/services/adobe-sign/adobe-sign.service"
+import {
+	AdobeSignService,
+	type AdobeSignAgreementSigner,
+} from "@/services/adobe-sign/adobe-sign.service"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -1257,6 +1260,35 @@ export class MeetingSignersService {
 		return out
 	}
 
+	/** Adobe Sign counterpart of buildDocusignSignersFromMeetingAssignments — see AdobeSignService.updateDraftSigners for why this must be the complete roster, not a patch. */
+	private buildAdobeSignSignersFromMeetingAssignments(args: {
+		enpUserId: string
+		enpEmail: string
+		enpName: string
+		signers: { userId: string; role: MeetingSignerRole }[]
+		userMeta: Map<string, { firstName: string; lastName: string; email: string }>
+	}): AdobeSignAgreementSigner[] {
+		const roleOrder: MeetingSignerRole[] = ["principal", "witness", "notary"]
+		const sorted = [...args.signers].sort(
+			(a, b) => roleOrder.indexOf(a.role) - roleOrder.indexOf(b.role)
+		)
+		const out: AdobeSignAgreementSigner[] = []
+		for (const signer of sorted) {
+			const meta = args.userMeta.get(signer.userId)
+			const isEnp = signer.userId === args.enpUserId || signer.role === "notary"
+			const email = (isEnp ? args.enpEmail : (meta?.email ?? "")).trim()
+			if (!email) continue
+			const name = isEnp
+				? args.enpName
+				: `${meta?.firstName ?? ""} ${meta?.lastName ?? ""}`.trim() || email
+			out.push({ email, name, role: signer.role })
+		}
+		if (!out.some(s => s.email.toLowerCase() === args.enpEmail.trim().toLowerCase())) {
+			out.push({ email: args.enpEmail.trim(), name: args.enpName, role: "notary" })
+		}
+		return out
+	}
+
 	async streamMeetingDocumentNotarizedPdf(
 		ctx: QlegalSessionContext | null,
 		meetingId: string,
@@ -1975,16 +2007,49 @@ export class MeetingSignersService {
 		}
 
 		if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
-			// Meeting-document plotting for Adobe Sign is not yet wired here — it needs
-			// the same recreate-with-full-roster design already implemented in
-			// QuicksignService.generatePlotLink (Adobe can't update participants on an
-			// existing draft; see AdobeSignService.updateDraftSigners), adapted to this
-			// method's meeting-assignment-based signer list. Deliberately explicit
-			// rather than silently misrouting to DocOnChain calls with an Adobe agreement id.
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Adobe Sign meeting-document plotting is not yet implemented. Use QuickSign for Adobe Sign live signing for now.",
-			})
+			if (!qs) {
+				throw new ORPCError("BAD_REQUEST", { message: "E-sign project is not ready yet" })
+			}
+			try {
+				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				if (agreementStatus.status !== "authoring") {
+					// Already sent — open the return page so the meeting tab can mark plot
+					// complete without re-tagging (mirrors the DocuSign alreadySent check above).
+					return {
+						plotLink: adobeSignEmbeddedReturnUrl({
+							kind: "plot",
+							projectId: qs.id,
+							meetingId,
+							documentId,
+						}),
+						projectUuid,
+					}
+				}
+
+				const adobeSigners = this.buildAdobeSignSignersFromMeetingAssignments({
+					enpUserId: apt.enpUserId,
+					enpEmail: enp.email,
+					enpName: [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+					signers: signersForPlot,
+					userMeta,
+				})
+				const newUuid = await this.recreateDraftDoconchainProjectForMeetingDocument({
+					apt,
+					documentId,
+					qsId: qs.id,
+					adobeSignSigners: adobeSigners,
+				})
+				const { url } = await this.adobeSign.createEmbeddedAuthoringView({ agreementId: newUuid })
+				this.log.debug(
+					`generateMeetingDocumentPlotLink (Adobe Sign) appointment=${apt.id} document=${documentId} agreement=…${newUuid.slice(-12)}`
+				)
+				return { plotLink: url, projectUuid: newUuid }
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Could not open Adobe Sign authoring view: ${msg.slice(0, 240)}`,
+				})
+			}
 		}
 
 		const ensurePlotSignersOnProject = async (uuid: string) => {
@@ -2203,13 +2268,30 @@ export class MeetingSignersService {
 		}
 
 		if (resolveLiveSigningProvider(qs.signingMode) === "adobe_sign") {
-			// Same gap as generateMeetingDocumentPlotLink above — needs the
-			// recreate-with-full-roster design from QuicksignService.markPlotComplete
-			// adapted here. Explicit rather than silently misrouting to DocOnChain.
-			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Adobe Sign meeting-document plot confirmation is not yet implemented. Use QuickSign for Adobe Sign live signing for now.",
-			})
+			try {
+				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				if (agreementStatus.status === "authoring") {
+					// No reliable "did the ENP place fields" signal exists (see
+					// AdobeSignService.createEmbeddedAuthoringView) — trust the confirm click,
+					// same as QuicksignService.markPlotComplete's Adobe branch.
+					await this.adobeSign.sendAgreement(projectUuid)
+				}
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throw new ORPCError("BAD_REQUEST", {
+					message: `Could not finalize Adobe Sign agreement after plotting: ${msg.slice(0, 240)}`,
+				})
+			}
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({
+					plotCompletedAt: now,
+					status: "pending_signatures",
+					updatedAt: now,
+				})
+				.where(eq(quicksignProjects.id, qs.id))
+			return { ok: true, plotCompletedAt: now.toISOString() }
 		}
 
 		try {
@@ -3246,6 +3328,8 @@ export class MeetingSignersService {
 		apt: typeof appointments.$inferSelect
 		documentId: string
 		qsId: string
+		/** Full roster for Adobe Sign — required there since it can't update participants post-creation. */
+		adobeSignSigners?: AdobeSignAgreementSigner[]
 	}): Promise<string> {
 		const [docLink] = await db
 			.select({ displayName: appointmentDocuments.displayName })
@@ -3284,6 +3368,8 @@ export class MeetingSignersService {
 				appointmentId: args.apt.id,
 				creatorAsViewer: false,
 				documentPassword: qsRow?.documentPassword?.trim() || resolveDoconchainDocumentPassword(),
+				quicksignProjectId: args.qsId,
+				adobeSignSigners: args.adobeSignSigners,
 			}
 		)
 

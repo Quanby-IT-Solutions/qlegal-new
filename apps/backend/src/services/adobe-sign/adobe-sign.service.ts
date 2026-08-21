@@ -205,22 +205,48 @@ export class AdobeSignService {
 	 * fields" from "ENP closed the tab without doing anything" — trust the
 	 * manual confirm click instead, same as DocuSign's markPlotComplete does.
 	 *
-
 	 * Note: this is a genuinely different mechanism from the SIGN step below
 	 * — createSigningUrl / postSignOption on createDraftAgreementFromPdf DOES
 	 * support a real redirect (confirmed against a live completed signature),
 	 * so only the AUTHORING view lacks one.
+	 *
+	 * CONFIRMED LIVE (2026-08-21, real meeting-document flow): calling this
+	 * immediately after creating a fresh AUTHORING-state agreement (i.e. right
+	 * after createDraftAgreementFromPdf/recreate) can return 400
+	 * VIEW_NOT_AVAILABLE — same propagation-race family already confirmed for
+	 * signingUrls' AGREEMENT_NOT_EXPOSED. Retries with the same backoff.
 	 */
 	async createEmbeddedAuthoringView(args: { agreementId: string }): Promise<{ url: string }> {
-		const result = await this.requestJson<{
+		type ViewsResponse = {
 			agreementViewList?: Array<{ url?: string; name?: string; embeddedCode?: string }>
-		}>(`/agreements/${encodeURIComponent(args.agreementId)}/views`, {
-			method: "POST",
-			body: { name: "AUTHORING" },
-		})
-		const url = result.agreementViewList?.[0]?.url?.trim()
-		if (!url) throw new Error("Adobe Sign agreement views (AUTHORING) did not return a URL")
-		return { url }
+		}
+
+		const delaysMs = [0, 500, 1500, 3000, 5000]
+		let lastError: unknown
+		for (const delay of delaysMs) {
+			if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
+			try {
+				const result = await this.requestJson<ViewsResponse>(
+					`/agreements/${encodeURIComponent(args.agreementId)}/views`,
+					{ method: "POST", body: { name: "AUTHORING" } }
+				)
+				const url = result.agreementViewList?.[0]?.url?.trim()
+				if (!url) throw new Error("Adobe Sign agreement views (AUTHORING) did not return a URL")
+				return { url }
+			} catch (e) {
+				lastError = e
+				const msg = e instanceof Error ? e.message : String(e)
+				if (!msg.includes("VIEW_NOT_AVAILABLE")) throw e instanceof Error ? e : new Error(msg)
+				this.log.debug(
+					`Adobe Sign AUTHORING view not available yet, retrying: agreement=…${args.agreementId.slice(-12)}`
+				)
+			}
+		}
+		throw lastError instanceof Error
+			? lastError
+			: new Error(
+					`Adobe Sign AUTHORING view still not available for agreement …${args.agreementId.slice(-12)} after retries`
+				)
 	}
 
 	/**
