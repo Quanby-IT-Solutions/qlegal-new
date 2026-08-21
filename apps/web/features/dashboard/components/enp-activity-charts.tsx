@@ -29,15 +29,15 @@ import {
 } from "@/core/components/ui/chart"
 import { cn } from "@/core/lib/utils"
 
-/** Explicit Quanby Legal brand colors for Recharts (gold / red / white / navy / royal). */
+/** Explicit NotarioPH brand colors for Recharts (gold / red / white / navy / royal). */
 const C = {
 	gold: "#f3b11c",
 	goldSoft: "#f7c84a",
 	red: "#ba1318",
 	redSoft: "#d43a3e",
-	royal: "#8b30ec",
-	royalSoft: "#b57cff",
-	navy: "#4a0173",
+	royal: "#0346b4",
+	royalSoft: "#5b8dff",
+	navy: "#021a4a",
 	white: "#ffffff",
 	slate: "#94a3b8",
 	mutedTrack: "rgba(243, 177, 28, 0.14)",

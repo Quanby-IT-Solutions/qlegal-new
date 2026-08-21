@@ -76,11 +76,11 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 			>
 				<h1
 					data-testid="auth-heading"
-					className="text-foreground text-2xl font-bold tracking-tight sm:text-[1.7rem]"
+					className="text-2xl font-bold tracking-tight text-[#021a4a] sm:text-[1.7rem] dark:text-white"
 				>
 					{isRegister ? "Create your account" : "Nice to see you again."}
 				</h1>
-				<p className="text-muted-foreground text-sm">
+				<p className="text-sm text-[#2e2e2e]/70 dark:text-white/60">
 					{isRegister ? (
 						subtitle
 					) : (
@@ -88,10 +88,10 @@ function AuthColumnHeading({ isRegister, subtitle }: { isRegister: boolean; subt
 							Sign in to your{" "}
 							<Link
 								href={AUTH_HOME_HREF}
-								aria-label="Go to Quanby Legal home"
-								className="text-primary font-medium hover:underline"
+								aria-label="Go to NotarioPH home"
+								className="font-medium text-[#0346b4] hover:underline dark:text-[#5b8dff]"
 							>
-								Quanby Legal
+								NotarioPH
 							</Link>{" "}
 							account.
 						</>

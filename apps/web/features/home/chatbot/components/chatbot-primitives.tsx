@@ -150,7 +150,7 @@ export function AssistantAvatar() {
 			className="relative size-7 shrink-0 overflow-hidden rounded-full bg-white p-0.5 shadow-sm"
 			aria-hidden
 		>
-			<Image src="/LOGO.png" alt="" fill sizes="28px" className="object-contain" />
+			<Image src="/notarioph-icon.png" alt="" fill sizes="28px" className="object-contain" />
 		</div>
 	)
 }

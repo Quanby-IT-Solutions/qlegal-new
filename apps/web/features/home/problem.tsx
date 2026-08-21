@@ -23,14 +23,14 @@ const pillars = [
 		icon: UserCheck01Icon,
 		title: "Built for High-Volume Notarization",
 		description:
-			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, Quanby Legal gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
+			"Whether you're an ENP handling daily transactions or an organization processing thousands of documents, NotarioPH gives you the secure infrastructure to notarize with confidence, support compliance, and scale with ease.",
 		cta: "enterprise" as const,
 	},
 	{
 		icon: FileValidationIcon,
 		title: "Enterprise-Ready Integration",
 		description:
-			"Connect Quanby Legal with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
+			"Connect NotarioPH with your ERP, case management, or document management system through secure APIs. Automate notarization workflows while maintaining verifiable records, tamper-evident documents, and audit-ready transaction histories at scale.",
 		cta: "api" as const,
 	},
 ]
@@ -100,7 +100,7 @@ export function Problem() {
 											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 											style={{ textDecorationLine: "underline" }}
 										>
-											Explore Quanby Legal for Enterprise
+											Explore NotarioPH for Enterprise
 										</a>
 									</>
 								) : null}

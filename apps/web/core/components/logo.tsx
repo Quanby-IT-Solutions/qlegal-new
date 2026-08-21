@@ -22,27 +22,12 @@ const sizeMap = {
 	lg: 40,
 }
 
-/** Firm uploads use authenticated API URLs; `/public` assets load directly. */
-function isAuthenticatedLogoSrc(src: string | null | undefined): src is string {
-	if (!src?.trim()) return false
-	const value = src.trim()
-	if (
-		value.startsWith("/LOGO") ||
-		value.startsWith("/partners/") ||
-		value.startsWith("/notarioph")
-	) {
-		return false
-	}
-	return true
-}
-
 export const LogoIcon = React.memo(
 	({ size = "default", className, src, alt = LANDING_BRAND.name, ...props }: LogoIconProps) => {
 		const width = sizeMap[size]
-		const imageSrc = src?.trim() || "/LOGO.png"
 		return (
 			<div className={cn("flex items-center justify-center", className)} {...props}>
-				{isAuthenticatedLogoSrc(src) ? (
+				{src ? (
 					<AuthenticatedFileImage
 						src={src}
 						alt={alt}
@@ -52,7 +37,7 @@ export const LogoIcon = React.memo(
 					/>
 				) : (
 					<Image
-						src={imageSrc}
+						src="/notarioph-icon.png?v=primary-21"
 						alt={alt}
 						width={width}
 						height={width}

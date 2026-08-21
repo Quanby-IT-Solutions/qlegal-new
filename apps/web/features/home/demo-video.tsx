@@ -15,7 +15,7 @@ import { env } from "@/env"
  * built-in default). Optional YouTube override: set `YOUTUBE_DEMO_ID`.
  */
 const YOUTUBE_DEMO_ID = ""
-const MUX_ACCENT = "#8b30ec"
+const MUX_ACCENT = "#0346b4"
 /** Public Mux Playback ID for the landing demo (override with NEXT_PUBLIC_HOME_DEMO_MUX_PLAYBACK_ID). */
 const DEFAULT_MUX_PLAYBACK_ID = "3s00E6D52qpBKKjtP02kEGrnKeVRfYTCCVx6qQwDDJwSo"
 
@@ -65,11 +65,8 @@ export function DemoVideo() {
 					transition={{ duration: 0.5 }}
 					className="mx-auto mb-10 max-w-3xl text-center"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
-						Product demo
-					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						See electronic notarization in action
+						Notarization in action.
 					</h2>
 					<p className="text-muted-foreground mt-4 text-lg">
 						A short walkthrough of uploading a document, verifying identity, and completing a
@@ -90,7 +87,7 @@ export function DemoVideo() {
 							<iframe
 								className="absolute inset-0 size-full"
 								src={youtubeSrc}
-								title="Quanby Legal product demo"
+								title="NotarioPH product demo"
 								allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
 								allowFullScreen
 								loading="lazy"
@@ -104,7 +101,7 @@ export function DemoVideo() {
 								playbackId={muxPlaybackId}
 								streamType="on-demand"
 								poster={muxPosterSrc}
-								metadata={{ video_title: "Quanby Legal product demo" }}
+								metadata={{ video_title: "NotarioPH product demo" }}
 								accentColor={MUX_ACCENT}
 								preload="auto"
 								// `desc` starts on the top rendition instead of ramping up from 270p, and the
