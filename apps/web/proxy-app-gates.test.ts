@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { runAppProxyGates, resetMfaStatusCacheForTests } from "./proxy-app-gates"
+import { resetMfaStatusCacheForTests, runAppProxyGates } from "./proxy-app-gates"
 
 vi.mock("@/env", () => ({
 	env: {

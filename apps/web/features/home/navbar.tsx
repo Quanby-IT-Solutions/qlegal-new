@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Menu01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { Logo } from "@/core/components/logo"
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -19,7 +20,6 @@ import {
 import { cn } from "@/core/lib/utils"
 import type { HomeHref } from "@/features/auth/lib/admin-role"
 import { LandingAccountMenu, type LandingAccountUser } from "@/features/home/landing-account-menu"
-import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 
 export type NavbarItem = {
 	label: string
@@ -29,6 +29,7 @@ export type NavbarItem = {
 export const defaultNavItems: NavbarItem[] = [
 	{ label: "How it works", href: "#how-it-works" },
 	{ label: "Solutions", href: "#solutions" },
+	{ label: "Pricing", href: "#get-started" },
 	{ label: "FAQs", href: "#faqs" },
 	{ label: "Contact", href: "#contact" },
 ]
@@ -60,13 +61,13 @@ export function Navbar({
 		>
 			<nav
 				className={cn(
-					"mx-auto flex h-14 items-center gap-3 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4",
+					"mx-auto flex h-14 items-center gap-4 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
 					isScrolled
 						? "border-b-border/40 bg-background/45 max-w-full rounded-none border-x-0 border-t-0 px-4 shadow-none backdrop-blur-xl sm:px-6"
 						: "border-border/60 bg-background/55 max-w-7xl rounded-2xl px-3 shadow-sm backdrop-blur-xl"
 				)}
 			>
-				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
+				<Logo href={"/" as Route} text="Quanby Legal" size="default" />
 				<div className="ml-auto hidden items-center gap-1 lg:flex">
 					{items.map(item =>
 						item.href.startsWith("#") ? (
@@ -101,17 +102,16 @@ export function Navbar({
 									"hidden font-medium sm:inline-flex"
 								)}
 							>
-								Sign in
+								Log in
 							</Link>
 							<Link href={"/register" as Route} className={buttonVariants({ size: "sm" })}>
-								Get Started
+								Notarize now
 							</Link>
 						</>
 					)}
 
 					<Sheet>
 						<SheetTrigger
-							nativeButton
 							render={
 								<Button
 									variant="ghost"

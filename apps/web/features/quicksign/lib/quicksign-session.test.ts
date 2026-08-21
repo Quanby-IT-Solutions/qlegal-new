@@ -6,6 +6,7 @@ import { createInitialQuickSignState, type QuickSignState } from "./fixtures"
 import {
 	buildQuickSignStateFromProject,
 	clearPersistedQuicksignSession,
+	coerceIenReviewUiStep,
 	deriveWizardStepFromProject,
 	isIenQuicksignSessionPending,
 	isQuicksignSessionComplete,
@@ -121,6 +122,19 @@ describe("resolveIenReviewWizardStep", () => {
 	})
 })
 
+describe("coerceIenReviewUiStep", () => {
+	it("maps leftover assign_signer / select_types / upload to plot_fields for live IEN", () => {
+		expect(coerceIenReviewUiStep("assign_signer", "live")).toBe("plot_fields")
+		expect(coerceIenReviewUiStep("select_types", "live")).toBe("plot_fields")
+		expect(coerceIenReviewUiStep("upload", "live")).toBe("plot_fields")
+	})
+
+	it("keeps plot_fields for pre-signed IEN", () => {
+		expect(coerceIenReviewUiStep("create_meeting", "pre_signed")).toBe("plot_fields")
+		expect(coerceIenReviewUiStep("assign_signer", "pre_signed")).toBe("plot_fields")
+	})
+})
+
 describe("session persistence", () => {
 	beforeEach(() => {
 		sessionStorage.clear()
@@ -222,6 +236,18 @@ describe("isIenQuicksignSessionPending", () => {
 			})
 		)
 		expect(isIenQuicksignSessionPending()).toBe(true)
+	})
+
+	it("is false for standalone QuickSign even when sessionMode is in_person", () => {
+		sessionStorage.setItem(
+			STORAGE_KEY,
+			JSON.stringify({
+				projectId: stubProject().id,
+				sessionMode: "in_person",
+				step: "assign_signer",
+			})
+		)
+		expect(isIenQuicksignSessionPending()).toBe(false)
 	})
 })
 
@@ -457,10 +483,32 @@ describe("pickResumableProject", () => {
 	it("falls back to the first resumable project", () => {
 		expect(pickResumableProject([stubProject()], null)?.id).toBe(stubProject().id)
 	})
+
+	it("does not resume an unrelated draft when persisted session is IEN-from-review", () => {
+		const projects = [stubProject({ id: "standalone-draft" })]
+		const persisted: PersistedQuicksignSession = {
+			projectId: "missing-ien-project",
+			ienFromReview: true,
+		}
+		expect(pickResumableProject(projects, persisted)).toBeNull()
+	})
 })
 
 describe("buildQuickSignStateFromProject IEN resume", () => {
-	it("keeps IEN branding when persisted sessionMode is in_person", () => {
+	it("does not treat standalone in_person session as IEN-from-review", () => {
+		const state = buildQuickSignStateFromProject(
+			stubProject(),
+			{
+				projectId: stubProject().id,
+				sessionMode: "in_person",
+				step: "assign_signer",
+			},
+			"none"
+		)
+		expect(state.ienFromReview).toBe(false)
+	})
+
+	it("keeps IEN branding when persisted ienFromReview is set", () => {
 		const state = buildQuickSignStateFromProject(
 			stubProject(),
 			{
@@ -472,5 +520,6 @@ describe("buildQuickSignStateFromProject IEN resume", () => {
 		)
 		expect(state.ienFromReview).toBe(true)
 		expect(state.sessionMode).toBe("in_person")
+		expect(state.step).toBe("plot_fields")
 	})
 })

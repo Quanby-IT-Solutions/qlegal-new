@@ -81,7 +81,12 @@ function startBackend(): void {
 	const child = spawn(pnpmBin, ["run", "dev"], {
 		cwd: backendDir,
 		detached: true,
-		env: process.env,
+		env: {
+			...process.env,
+			NODE_OPTIONS: [process.env.NODE_OPTIONS, "--max-http-header-size=131072"]
+				.filter(Boolean)
+				.join(" "),
+		},
 		stdio: ["ignore", out, out],
 		windowsHide: true,
 		shell: isWindows,

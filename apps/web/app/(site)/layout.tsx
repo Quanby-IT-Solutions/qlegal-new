@@ -34,7 +34,11 @@ export default async function SiteLayout({
 	}
 
 	const needsTermsAcceptance =
-		auth.kind === "authenticated" ? (bootstrap ? Boolean(!bootstrap.termsAcceptedAt) : false) : false
+		auth.kind === "authenticated"
+			? bootstrap
+				? Boolean(!bootstrap.termsAcceptedAt)
+				: false
+			: false
 
 	const shell = (
 		<SiteChrome>

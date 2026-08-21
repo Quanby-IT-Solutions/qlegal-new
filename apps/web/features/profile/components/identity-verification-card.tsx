@@ -79,7 +79,13 @@ export function IdentityVerificationCard({
 	className?: string
 	variant?: "full" | "status" | "government-id"
 }) {
-	const hv = useHyperVergeSdk({ skipExpiryGate: true })
+	const hv = useHyperVergeSdk({
+		skipExpiryGate: true,
+		initialProfile: profile,
+		onComplete: () => {
+			onRefetch()
+		},
+	})
 	const renewalPending =
 		profile.identityStatus === "unverified" &&
 		profile.identityLastExpiredAt !== null &&
@@ -139,7 +145,8 @@ export function IdentityVerificationCard({
 							})
 							return
 						}
-						void hv.launch().then(() => onRefetch())
+						// launch() resolves only after SDK callback sync + profile refresh
+						void hv.launch()
 					}}
 				>
 					{KYC_VERIFICATION_TEMPORARILY_DISABLED

@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, eq } from "drizzle-orm"
 
-import { auditEvents, clientProfiles, enpProfiles, hypervergeTransactions } from "@repo/db/schema"
+import {
+	auditEvents,
+	clientProfiles,
+	enpProfiles,
+	hypervergeTransactions,
+	users,
+} from "@repo/db/schema"
 
 import { HypervergeKycLogsService } from "@/services/hyperverge/hyperverge-kyc-logs.service"
 import {
@@ -91,6 +97,50 @@ export class OnboardingService {
 			{ kycLogs: this.hypervergeKycLogs, files: this.files },
 			{ txnId: txn.id, userId: txn.userId, hvTransactionId }
 		)
+	}
+
+	/**
+	 * HyperVerge needs an ENP or client workspace row. Profile UI can show as Principal
+	 * without one (role defaults to client) — create a client profile on demand.
+	 */
+	private async ensureWorkspaceProfileForKyc(userId: string): Promise<{
+		enp: typeof enpProfiles.$inferSelect | undefined
+		client: typeof clientProfiles.$inferSelect | undefined
+	}> {
+		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
+		const [client] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		if (enp || client) return { enp, client }
+
+		const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1)
+		if (!userRow || userRow.deletedAt) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "No workspace profile found for identity verification.",
+			})
+		}
+
+		const parts = userRow.name.trim().split(/\s+/).filter(Boolean)
+		const firstName = parts[0] || "User"
+		const lastName = parts.length >= 2 ? (parts[parts.length - 1] ?? ".") : "."
+		const middleName = parts.length > 2 ? parts.slice(1, -1).join(" ") : ""
+		const now = new Date()
+		await db.insert(clientProfiles).values({
+			userId,
+			firstName,
+			middleName,
+			lastName,
+			createdAt: now,
+			updatedAt: now,
+		})
+		const [created] = await db
+			.select()
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, userId))
+			.limit(1)
+		return { enp: undefined, client: created }
 	}
 
 	async getProgress(userId: string): Promise<OnboardingProgressDto> {
@@ -204,12 +254,7 @@ export class OnboardingService {
 		userId: string,
 		workflow: HypervergeWorkflowKind = "onboarding"
 	): Promise<StartAttemptDto> {
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db
-			.select()
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
+		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",
@@ -247,12 +292,7 @@ export class OnboardingService {
 		userId: string,
 		input: { transactionId: string; status: string }
 	): Promise<SdkCallbackDto> {
-		const [enp] = await db.select().from(enpProfiles).where(eq(enpProfiles.userId, userId)).limit(1)
-		const [client] = await db
-			.select()
-			.from(clientProfiles)
-			.where(eq(clientProfiles.userId, userId))
-			.limit(1)
+		const { enp, client } = await this.ensureWorkspaceProfileForKyc(userId)
 		if (!enp && !client) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "No workspace profile found for identity verification.",

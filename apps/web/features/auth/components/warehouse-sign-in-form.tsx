@@ -125,11 +125,7 @@ export function WarehouseSignInForm() {
 						}}
 					/>
 
-					<Button
-						type="submit"
-						className="h-11 w-full font-medium"
-						disabled={isPending}
-					>
+					<Button type="submit" className="h-11 w-full font-medium" disabled={isPending}>
 						{isPending ? (
 							<>
 								<Spinner />
