@@ -508,19 +508,7 @@ function clearAuthCookies(
 	for (const target of targets) {
 		const attributes = cookieAttributesByName.get(target.name)
 		if (!attributes) continue
-		const { domain: _ignoredDomain, ...attributesWithoutDomain } = attributes
-		void _ignoredDomain
-		const cookieAttributes: Record<string, unknown> = {
-			...attributesWithoutDomain,
-			path: target.path,
-			maxAge: 0,
-		}
-		if (target.domain) {
-			cookieAttributes.domain = target.domain
-		} else {
-			delete cookieAttributes.domain
-		}
-		ctx.setCookie(target.name, "", cookieAttributes)
+		expireAuthCookieTarget(ctx, target, attributes)
 	}
 }
 
@@ -554,7 +542,7 @@ function authCookieCleanupPlugin() {
 						return context.path === "/sign-out"
 					},
 					handler: createAuthMiddleware(async ctx => {
-						clearAuthCookies(ctx)
+						clearAuthCookies(ctx, "sign-out")
 					}),
 				},
 			],

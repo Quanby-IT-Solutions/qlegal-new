@@ -51,6 +51,10 @@ const Availability = dynamic(
 		loading: () => <SectionFallback className="min-h-[620px]" />,
 	}
 )
+const CTA = dynamic(() => import("@/features/home/cta").then(mod => mod.CTA), {
+	ssr: false,
+	loading: () => <SectionFallback id="get-started" className="min-h-[520px]" />,
+})
 const FinalCTA = dynamic(() => import("@/features/home/final-cta").then(mod => mod.FinalCTA), {
 	ssr: false,
 	loading: () => <SectionFallback className="min-h-[420px]" />,
@@ -78,6 +82,7 @@ export function LandingDeferredSections({
 			<DeferredDemoVideo />
 			<Features />
 			<Availability />
+			<CTA />
 			{faq}
 			<FinalCTA isLoggedIn={isLoggedIn} homeHref={homeHref} />
 			<Footer />

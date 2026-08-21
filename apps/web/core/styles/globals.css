@@ -8,7 +8,7 @@
 	--color-foreground: var(--foreground);
 	--font-sans: var(--font-sans);
 	--font-mono: var(--font-geist-mono);
-	/* Brand typeface: Montserrat. Aliases keep existing font-* utilities working. */
+	/* Brand typeface: Inter. Aliases keep existing font-* utilities working. */
 	--font-poppins: var(--font-sans);
 	--font-montserrat: var(--font-sans);
 	--font-mono-accent: var(--font-mono-accent);
@@ -82,76 +82,76 @@
 	}
 }
 
-/* NotarioPH global theme — also used by portaled dialogs/sheets outside shell scopes */
+/* Quanby Legal global theme — also used by portaled dialogs/sheets outside shell scopes */
 :root,
 .dark {
-	--background: #010d28;
-	--foreground: #ffffff;
-	--primary: #eef1f6;
-	--primary-foreground: #021a4a;
-	--secondary: #0a1a3d;
+	--background: #0b0414;
+	--foreground: #f5f2fa;
+	--primary: #8b30ec;
+	--primary-foreground: #ffffff;
+	--secondary: #e22c9a;
 	--secondary-foreground: #ffffff;
-	--accent: color-mix(in srgb, #ba1318 18%, #061433);
+	--accent: #c300b0;
 	--accent-foreground: #ffffff;
-	--muted: #061433;
-	--muted-foreground: #c8d0dc;
-	--card: #061433;
-	--card-foreground: #ffffff;
-	--popover: #0a1a3d;
-	--popover-foreground: #ffffff;
-	--destructive: #ba1318;
-	--border: color-mix(in srgb, #eef1f6 18%, #061433);
-	--input: color-mix(in srgb, #eef1f6 18%, #061433);
-	--ring: #eef1f6;
-	--chart-1: #eef1f6;
-	--chart-2: #ba1318;
-	--chart-3: #ffffff;
-	--chart-4: #f5f7fb;
-	--chart-5: color-mix(in srgb, #ba1318 70%, #ffffff);
+	--muted: #1d1429;
+	--muted-foreground: #9b8ea9;
+	--card: #140b22;
+	--card-foreground: #f5f2fa;
+	--popover: #140b22;
+	--popover-foreground: #f5f2fa;
+	--destructive: #f87171;
+	--border: #2e1c44;
+	--input: #2e1c44;
+	--ring: #ff5e7e;
+	--chart-1: #8b30ec;
+	--chart-2: #c300b0;
+	--chart-3: #e22c9a;
+	--chart-4: #ff5e7e;
+	--chart-5: #a78bfa;
 	--radius: 0.625rem;
-	--sidebar: #061433;
-	--sidebar-foreground: #ffffff;
-	--sidebar-primary: #eef1f6;
-	--sidebar-primary-foreground: #021a4a;
-	--sidebar-accent: color-mix(in srgb, #eef1f6 14%, #061433);
+	--sidebar: #140b22;
+	--sidebar-foreground: #f5f2fa;
+	--sidebar-primary: #8b30ec;
+	--sidebar-primary-foreground: #ffffff;
+	--sidebar-accent: #1d1429;
 	--sidebar-accent-foreground: #ffffff;
-	--sidebar-border: color-mix(in srgb, #eef1f6 16%, #061433);
-	--sidebar-ring: #eef1f6;
+	--sidebar-border: #2e1c44;
+	--sidebar-ring: #ff5e7e;
 }
 
 .light {
-	--background: #ffffff;
-	--foreground: #021a4a;
-	--primary: #0346b4;
+	--background: #faf9fc;
+	--foreground: #140c20;
+	--primary: #4a0173;
 	--primary-foreground: #ffffff;
-	--secondary: #e8eef8;
-	--secondary-foreground: #021a4a;
-	--accent: #eef1f6;
-	--accent-foreground: #021a4a;
-	--muted: #eef1f6;
-	--muted-foreground: color-mix(in srgb, #2e2e2e 72%, #ffffff);
+	--secondary: #e22c9a;
+	--secondary-foreground: #ffffff;
+	--accent: #c300b0;
+	--accent-foreground: #ffffff;
+	--muted: #f1edf5;
+	--muted-foreground: #5c526b;
 	--card: #ffffff;
-	--card-foreground: #021a4a;
+	--card-foreground: #140c20;
 	--popover: #ffffff;
-	--popover-foreground: #021a4a;
-	--destructive: #ba1318;
-	--border: color-mix(in srgb, #021a4a 12%, #ffffff);
-	--input: color-mix(in srgb, #021a4a 12%, #ffffff);
-	--ring: #0346b4;
-	--chart-1: #0346b4;
-	--chart-2: #ba1318;
-	--chart-3: #021a4a;
-	--chart-4: #eef1f6;
-	--chart-5: color-mix(in srgb, #ba1318 75%, #7a0c10);
+	--popover-foreground: #140c20;
+	--destructive: #ef4444;
+	--border: #e5dff0;
+	--input: #e5dff0;
+	--ring: #c300b0;
+	--chart-1: #4a0173;
+	--chart-2: #c300b0;
+	--chart-3: #e22c9a;
+	--chart-4: #ff5e7e;
+	--chart-5: #7c3aed;
 	--radius: 0.625rem;
 	--sidebar: #ffffff;
-	--sidebar-foreground: #021a4a;
-	--sidebar-primary: #0346b4;
+	--sidebar-foreground: #140c20;
+	--sidebar-primary: #4a0173;
 	--sidebar-primary-foreground: #ffffff;
-	--sidebar-accent: #eef1f6;
-	--sidebar-accent-foreground: #021a4a;
-	--sidebar-border: color-mix(in srgb, #021a4a 12%, #ffffff);
-	--sidebar-ring: #0346b4;
+	--sidebar-accent: #f1edf5;
+	--sidebar-accent-foreground: #4a0173;
+	--sidebar-border: #e5dff0;
+	--sidebar-ring: #c300b0;
 }
 
 @layer base {
