@@ -739,6 +739,14 @@ export const clientProfiles = createTable(
 		identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
 		/** Expiration date of the government-issued ID on file (`YYYY-MM-DD` in profile). */
 		governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+		/** Human-readable ID type from HyperVerge OCR (e.g. Philippine National ID). */
+		governmentIdType: t.text("government_id_type"),
+		/** How expiry applies: dated (has valid_until), none (ID has no expiry), unknown (OCR miss). */
+		governmentIdExpiryKind: t
+			.text("government_id_expiry_kind")
+			.notNull()
+			.default("unknown")
+			.$type<"dated" | "none" | "unknown">(),
 		governmentIdExpiryNoticeDismissals: t
 			.text("government_id_expiry_notice_dismissals")
 			.array()
@@ -821,6 +829,14 @@ export const enpProfiles = createTable("enp_profiles", t => ({
 	/** Post-expiry notice flag (quanby kycLastExpiredAt parity); cleared on dismiss or new verification. */
 	identityLastExpiredAt: t.timestamp("identity_last_expired_at"),
 	governmentIdValidUntil: t.timestamp("government_id_valid_until"),
+	/** Human-readable ID type from HyperVerge OCR (e.g. Philippine National ID). */
+	governmentIdType: t.text("government_id_type"),
+	/** How expiry applies: dated (has valid_until), none (ID has no expiry), unknown (OCR miss). */
+	governmentIdExpiryKind: t
+		.text("government_id_expiry_kind")
+		.notNull()
+		.default("unknown")
+		.$type<"dated" | "none" | "unknown">(),
 	governmentIdExpiryNoticeDismissals: t
 		.text("government_id_expiry_notice_dismissals")
 		.array()
