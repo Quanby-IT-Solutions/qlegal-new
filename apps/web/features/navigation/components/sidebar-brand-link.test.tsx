@@ -58,6 +58,10 @@ describe("SidebarBrandLink", () => {
 			screen.getByRole("link", { name: new RegExp(LANDING_BRAND.name, "i") })
 		).toBeInTheDocument()
 		expect(screen.getByText(LANDING_BRAND.name)).toBeInTheDocument()
+		expect(screen.getByRole("img", { name: `${LANDING_BRAND.logoAlt} logo` })).toHaveAttribute(
+			"src",
+			LANDING_BRAND.logoSrc
+		)
 		expect(screen.queryByText("Armando Law")).not.toBeInTheDocument()
 	})
 
