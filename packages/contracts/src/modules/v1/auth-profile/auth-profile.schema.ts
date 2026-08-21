@@ -157,6 +157,15 @@ export const UserProfileSchema = z.object({
 		.nullable(),
 	/** Government-issued ID expiration (`YYYY-MM-DD`); ENP and client (principal/witness) profiles. */
 	governmentIdExpiry: z.string().nullable(),
+	/** Human-readable ID type from HyperVerge (e.g. Philippine National ID). */
+	governmentIdType: z.string().nullable(),
+	/**
+	 * How expiry applies for the verified ID:
+	 * - dated: OCR produced an expiration date
+	 * - none: ID type does not carry an expiration
+	 * - unknown: OCR did not yield an expiration for an ID that usually has one
+	 */
+	governmentIdExpiryKind: z.enum(["dated", "none", "unknown"]).nullable(),
 	/** Proactive government ID expiry warnings and notarial-act blocking; null when no expiry on file. */
 	governmentIdValidation: z
 		.object({
