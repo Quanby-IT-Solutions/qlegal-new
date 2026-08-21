@@ -2,9 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
 	assertProductionOAuthConfig,
+	authCookieNamesForSignOut,
 	clearAuthLifecycleHandlers,
+	collectPresentAuthCookieNames,
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
+	resolveSignOutCookieDomains,
 	resolveUseSecureCookies,
 	setAuthLifecycleHandlers,
 	shouldClearAuthCookiesBeforePath,
@@ -99,6 +102,60 @@ describe("resolveAuthCookieCleanupTargets", () => {
 			path: "/",
 		})
 		expect(targets.some(target => target.name.startsWith("--Secure-"))).toBe(false)
+	})
+})
+
+describe("collectPresentAuthCookieNames", () => {
+	it("returns Better Auth cookie names from the Cookie header", () => {
+		expect(
+			collectPresentAuthCookieNames(
+				"__Secure-better-auth.session-token.0=abc; theme=dark; better-auth.state=xyz"
+			)
+		).toEqual(["__Secure-better-auth.session-token.0", "better-auth.state"])
+	})
+
+	it("returns an empty list when the header is missing", () => {
+		expect(collectPresentAuthCookieNames(null)).toEqual([])
+		expect(collectPresentAuthCookieNames(undefined)).toEqual([])
+	})
+})
+
+describe("authCookieNamesForSignOut", () => {
+	it("expires both secure and plain spellings without chunk fan-out for state cookies", () => {
+		const names = authCookieNamesForSignOut("__Secure-better-auth.state")
+		expect(names).toEqual(
+			expect.arrayContaining(["__Secure-better-auth.state", "better-auth.state"])
+		)
+		expect(names.some(name => name.includes(".0"))).toBe(false)
+	})
+
+	it("includes chunked session cookie spellings", () => {
+		const names = authCookieNamesForSignOut("__Secure-better-auth.session_token")
+		expect(names).toEqual(
+			expect.arrayContaining([
+				"__Secure-better-auth.session-token.0",
+				"better-auth.session-token.1",
+			])
+		)
+	})
+})
+
+describe("resolveSignOutCookieDomains", () => {
+	it("always includes host-only and legacy parent domains", () => {
+		expect(resolveSignOutCookieDomains()).toEqual([
+			undefined,
+			".quanbyit.com",
+			".quanbyai.com",
+		])
+	})
+
+	it("includes the configured cross-subdomain cookie domain when set", () => {
+		expect(resolveSignOutCookieDomains(".example.com")).toEqual([
+			undefined,
+			".example.com",
+			".quanbyit.com",
+			".quanbyai.com",
+		])
 	})
 })
 
