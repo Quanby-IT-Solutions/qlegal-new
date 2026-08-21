@@ -78,7 +78,10 @@ import {
 } from "@/features/admin/lib/export-admin-users"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { EnpCertificateViewModal } from "@/features/dashboard/components/enp-certificate-view-modal"
-import { adminLmsCertificateDownloadHref } from "@/features/integration/lib/lms-certificate-download"
+import {
+	adminLmsCertificateDownloadHref,
+	isQlearnCertificateId,
+} from "@/features/integration/lib/lms-certificate-download"
 import { env } from "@/env"
 
 const SC_COMMISSION_STATUS_OPTIONS = [
@@ -118,12 +121,21 @@ const STATUS_LABEL: Record<"active" | "deleted", string> = {
 }
 
 type DatePreset = "all" | "today" | "7d" | "30d"
+type CertificateFilter = "all" | "qlearn" | "issued_today" | "issued_7d" | "issued_30d"
 
 const DATE_PRESET_LABELS: Record<DatePreset, string> = {
 	"all": "All time",
 	"today": "Today",
 	"7d": "Last 7 days",
 	"30d": "Last 30 days",
+}
+
+const CERTIFICATE_FILTER_LABELS: Record<CertificateFilter, string> = {
+	all: "All certificates",
+	qlearn: "QLearn certificates",
+	issued_today: "Issued today",
+	issued_7d: "Issued last 7 days",
+	issued_30d: "Issued last 30 days",
 }
 
 function startOfLocalDay(d: Date): Date {
@@ -145,6 +157,62 @@ function matchesDatePreset(createdAt: string, preset: DatePreset): boolean {
 	const from = new Date(todayStart)
 	from.setDate(from.getDate() - (preset === "7d" ? 6 : 29))
 	return created >= from
+}
+
+function hasQlearnCertificate(user: AdminUser): boolean {
+	if (user.role !== "enp") return false
+	return user.hasQlearnCertificate ?? isQlearnCertificateId(user.certificateId)
+}
+
+function getCertificateIssuedAt(user: AdminUser): Date | null {
+	if (!hasQlearnCertificate(user) || !user.courseCompletedAt) return null
+	const issuedAt = new Date(user.courseCompletedAt)
+	return Number.isNaN(issuedAt.getTime()) ? null : issuedAt
+}
+
+function matchesCertificateFilter(user: AdminUser, filter: CertificateFilter): boolean {
+	if (filter === "all") return true
+
+	const issuedAt = getCertificateIssuedAt(user)
+	if (filter === "qlearn") return hasQlearnCertificate(user)
+	if (!issuedAt) return false
+
+	const todayStart = startOfLocalDay(new Date())
+	if (filter === "issued_today") {
+		return issuedAt >= todayStart
+	}
+
+	const from = new Date(todayStart)
+	from.setDate(from.getDate() - (filter === "issued_7d" ? 6 : 29))
+	return issuedAt >= from
+}
+
+function buildCertificateIssuanceDailyCounts(users: AdminUser[], days: number) {
+	const todayStart = startOfLocalDay(new Date())
+	const daily = new Map<string, number>()
+
+	for (let index = days - 1; index >= 0; index -= 1) {
+		const day = new Date(todayStart)
+		day.setDate(day.getDate() - index)
+		daily.set(day.toISOString().slice(0, 10), 0)
+	}
+
+	for (const user of users) {
+		const issuedAt = getCertificateIssuedAt(user)
+		if (!issuedAt) continue
+		const dayKey = startOfLocalDay(issuedAt).toISOString().slice(0, 10)
+		if (!daily.has(dayKey)) continue
+		daily.set(dayKey, (daily.get(dayKey) ?? 0) + 1)
+	}
+
+	return Array.from(daily.entries()).map(([date, count]) => ({
+		date,
+		label: new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+			month: "short",
+			day: "numeric",
+		}),
+		count,
+	}))
 }
 
 function canManagePlatformAccess(user: AdminUser): boolean {
@@ -200,6 +268,7 @@ export function AdminUsersContent() {
 	const [search, setSearch] = React.useState("")
 	const [roleFilter, setRoleFilter] = React.useState<UserRole | "all">("all")
 	const [datePreset, setDatePreset] = React.useState<DatePreset>("all")
+	const [certificateFilter, setCertificateFilter] = React.useState<CertificateFilter>("all")
 	const [showDeleted, setShowDeleted] = React.useState(false)
 	const [page, setPage] = React.useState(0)
 	const [exporting, setExporting] = React.useState<"csv" | "pdf" | null>(null)
@@ -207,8 +276,14 @@ export function AdminUsersContent() {
 		const active = users.filter(u => u.isActive).length
 		const deleted = users.filter(u => !u.isActive).length
 		const enps = users.filter(u => u.role === "enp" && u.isActive).length
-		return { total: users.length, active, deleted, enps }
+		const qlearnCertificates = users.filter(hasQlearnCertificate).length
+		const issuedToday = users.filter(user => matchesCertificateFilter(user, "issued_today")).length
+		return { total: users.length, active, deleted, enps, qlearnCertificates, issuedToday }
 	}, [users])
+	const certificateIssuanceDaily = React.useMemo(
+		() => buildCertificateIssuanceDailyCounts(users, 7),
+		[users]
+	)
 
 	const filtered = React.useMemo(() => {
 		const q = search.trim().toLowerCase()
@@ -216,6 +291,7 @@ export function AdminUsersContent() {
 			if (!showDeleted && !u.isActive) return false
 			if (roleFilter !== "all" && u.role !== roleFilter) return false
 			if (!matchesDatePreset(u.createdAt, datePreset)) return false
+			if (!matchesCertificateFilter(u, certificateFilter)) return false
 			if (
 				q &&
 				!u.name.toLowerCase().includes(q) &&
@@ -227,7 +303,7 @@ export function AdminUsersContent() {
 			}
 			return true
 		})
-	}, [users, showDeleted, roleFilter, datePreset, search])
+	}, [users, showDeleted, roleFilter, datePreset, certificateFilter, search])
 	const pageOffset = page * USERS_PAGE_SIZE
 	const visibleUsers = filtered.slice(pageOffset, pageOffset + USERS_PAGE_SIZE)
 	const rangeStart = filtered.length > 0 ? pageOffset + 1 : 0
@@ -235,7 +311,7 @@ export function AdminUsersContent() {
 
 	React.useEffect(() => {
 		setPage(0)
-	}, [search, roleFilter, datePreset, showDeleted])
+	}, [search, roleFilter, datePreset, certificateFilter, showDeleted])
 
 	React.useEffect(() => {
 		if (filtered.length === 0 || pageOffset < filtered.length) return
@@ -251,9 +327,10 @@ export function AdminUsersContent() {
 			search,
 			roleFilter,
 			datePresetLabel: DATE_PRESET_LABELS[datePreset],
+			certificateFilterLabel: CERTIFICATE_FILTER_LABELS[certificateFilter],
 			showDeactivated: showDeleted,
 		}),
-		[search, roleFilter, datePreset, showDeleted]
+		[search, roleFilter, datePreset, certificateFilter, showDeleted]
 	)
 
 	function handleExportCsv() {
@@ -290,12 +367,30 @@ export function AdminUsersContent() {
 
 	return (
 		<div className="space-y-6">
-			<div className="grid gap-4 sm:grid-cols-4">
+			<div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-6">
 				<KpiTile label="Total" value={kpis.total} />
 				<KpiTile label="Active" value={kpis.active} />
 				<KpiTile label="Deactivated" value={kpis.deleted} />
 				<KpiTile label="ENPs" value={kpis.enps} />
+				<KpiTile label="QLearn Certs" value={kpis.qlearnCertificates} />
+				<KpiTile label="Issued Today" value={kpis.issuedToday} />
 			</div>
+
+			<Card>
+				<CardHeader>
+					<CardTitle>ENP Certificate Issuance</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<div className="grid gap-3 sm:grid-cols-7">
+						{certificateIssuanceDaily.map(day => (
+							<div key={day.date} className="rounded-lg border p-3">
+								<p className="text-muted-foreground text-xs font-medium uppercase">{day.label}</p>
+								<p className="text-2xl font-bold">{day.count}</p>
+							</div>
+						))}
+					</div>
+				</CardContent>
+			</Card>
 
 			<Card>
 				<CardHeader>
@@ -339,6 +434,21 @@ export function AdminUsersContent() {
 								{(Object.keys(DATE_PRESET_LABELS) as DatePreset[]).map(preset => (
 									<SelectItem key={preset} value={preset}>
 										{DATE_PRESET_LABELS[preset]}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+						<Select
+							value={certificateFilter}
+							onValueChange={v => setCertificateFilter(v as CertificateFilter)}
+						>
+							<SelectTrigger className="w-44">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{(Object.keys(CERTIFICATE_FILTER_LABELS) as CertificateFilter[]).map(filter => (
+									<SelectItem key={filter} value={filter}>
+										{CERTIFICATE_FILTER_LABELS[filter]}
 									</SelectItem>
 								))}
 							</SelectContent>
@@ -391,8 +501,24 @@ export function AdminUsersContent() {
 					<p className="text-muted-foreground text-xs">
 						<strong>Deactivate</strong> blocks sign-in and platform use.{" "}
 						<strong>Audit access</strong> only grants the compliance audit pages. For ENPs, use{" "}
-						<strong>SC status</strong> or revoke certificate to block notarial acts.
+						<strong>SC status</strong> or revoke certificate to block notarial acts. QLearn
+						certificate filters and issuance counts are based on ENP course completion records.
 					</p>
+					<div className="flex flex-wrap items-center gap-2 text-sm">
+						<Badge variant="secondary" className="tabular-nums">
+							{filtered.length.toLocaleString()} matching user
+							{filtered.length === 1 ? "" : "s"}
+						</Badge>
+						{certificateFilter !== "all" ? (
+							<Badge variant="outline">{CERTIFICATE_FILTER_LABELS[certificateFilter]}</Badge>
+						) : null}
+						{roleFilter !== "all" ? (
+							<Badge variant="outline">{ROLE_LABELS[roleFilter]}</Badge>
+						) : null}
+						{datePreset !== "all" ? (
+							<Badge variant="outline">{DATE_PRESET_LABELS[datePreset]}</Badge>
+						) : null}
+					</div>
 
 					<div className="overflow-x-auto rounded-lg border">
 						<Table>

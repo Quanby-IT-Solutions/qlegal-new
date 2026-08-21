@@ -87,6 +87,7 @@ import {
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
+import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
@@ -932,7 +933,9 @@ export class AdminService {
 				| "expired"
 				| "revoked"
 			certificateId?: string | null
+			hasQlearnCertificate?: boolean
 			certificateFileObjectId?: string | null
+			courseCompletedAt?: string | null
 			scCommissionStatus?:
 				| "active"
 				| "inactive"
@@ -991,7 +994,9 @@ export class AdminService {
 				...(enp
 					? {
 							certificateId: enp.certificateId,
+							hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
 							certificateFileObjectId: enp.certificateFileObjectId,
+							courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
 							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
 							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
 						}

@@ -44,8 +44,12 @@ export const AdminUserSchema = z.object({
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
 	certificateId: z.string().nullable().optional(),
+	/** True when the stored certificate id is a real QLearn-issued certificate. */
+	hasQlearnCertificate: z.boolean().optional(),
 	/** Stored ENP certification / QLearn certificate PDF file object. */
 	certificateFileObjectId: z.string().nullable().optional(),
+	/** ENP training completion timestamp used for QLearn certificate issuance tracking. */
+	courseCompletedAt: z.string().nullable().optional(),
 	/** ENP only — last known SC commission status (synced or admin override). */
 	scCommissionStatus: ScCommissionStatusEnum.nullable().optional(),
 	/** ENP only — true when `scCommissionStatus` was set manually by admin. */
