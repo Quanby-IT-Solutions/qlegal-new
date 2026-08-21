@@ -1,0 +1,353 @@
+import { Injectable, Logger } from "@nestjs/common"
+
+import { AdobeSignAuthService } from "./adobe-sign-auth.service"
+
+export type AdobeSignAgreementSigner = {
+	email: string
+	name: string
+	role?: "notary" | "principal" | "witness"
+}
+
+type AdobeSignErrorBody = { message?: string; code?: string }
+
+function formatAdobeSignApiError(status: number, body: unknown, fallback: string): string {
+	if (body && typeof body === "object") {
+		const b = body as AdobeSignErrorBody
+		const code = b.code?.trim()
+		const message = b.message?.trim()
+		if (code && message) return `${fallback}: ${status} ${code} — ${message}`
+		if (message) return `${fallback}: ${status} ${message}`
+	}
+	if (typeof body === "string" && body.trim()) {
+		return `${fallback}: ${status} ${body.trim().slice(0, 240)}`
+	}
+	return `${fallback}: HTTP ${status}`
+}
+
+/**
+ * Adobe Acrobat Sign REST v6 wrapper, mirroring DocusignEsignService's public
+ * surface so callers can branch on provider without caring about the vendor
+ * shape (same pattern as DoconchainAdapterService / DocusignEsignService).
+ *
+ * No first-party Node SDK exists for Adobe Sign — plain fetch() calls, same
+ * style as doconchain-adapter.service.ts.
+ *
+ * A few endpoints below are implemented against Adobe's documented v6 shape
+ * but have not yet been exercised against a live sandbox (see proposal doc
+ * section 6/7 — spike step). Flagged inline with VERIFY comments.
+ */
+@Injectable()
+export class AdobeSignService {
+	private readonly log = new Logger(AdobeSignService.name)
+
+	constructor(private readonly auth: AdobeSignAuthService) {}
+
+	isConfigured(): boolean {
+		return this.auth.isConfigured()
+	}
+
+	private async request(
+		path: string,
+		init: { method: string; headers?: Record<string, string>; body?: FormData | string }
+	): Promise<Response> {
+		const url = `${this.auth.baseUrl}/api/rest/v6${path}`
+		const res = await fetch(url, {
+			...init,
+			headers: this.auth.authHeaders(init.headers),
+		})
+		return res
+	}
+
+	private async requestJson<T>(
+		path: string,
+		init: { method: string; body?: unknown }
+	): Promise<T> {
+		const res = await this.request(path, {
+			method: init.method,
+			headers: init.body ? { "Content-Type": "application/json" } : undefined,
+			body: init.body ? JSON.stringify(init.body) : undefined,
+		})
+		if (!res.ok) {
+			const body = await res.json().catch(() => null)
+			throw new Error(formatAdobeSignApiError(res.status, body, `Adobe Sign ${init.method} ${path} failed`))
+		}
+		return (await res.json()) as T
+	}
+
+	private buildParticipantSetsInfo(signers: AdobeSignAgreementSigner[]) {
+		// Flatten to order:1 for every participant set — mirrors the DocuSign
+		// buildDocusignSignersFromQuicksign() decision: QLegal enforces its own
+		// signer sequencing app-side, so vendor routing should not block
+		// embedded views.
+		return signers.map(s => ({
+			memberInfos: [{ email: s.email, name: s.name }],
+			order: 1,
+			role: "SIGNER" as const,
+		}))
+	}
+
+	/** Draft agreement for IEN live, Adobe Sign path. Mirrors createDraftEnvelopeFromPdf. */
+	async createDraftAgreementFromPdf(args: {
+		pdf: Buffer
+		documentName: string
+		signers: AdobeSignAgreementSigner[]
+		emailSubject?: string
+		/**
+		 * Where Adobe redirects a signer's browser after they finish their part.
+		 * Pass adobeSignEmbeddedReturnUrl({kind:"sign", projectId}) — must be set
+		 * here, at creation, not later (see postSignOption below).
+		 */
+		signReturnUrl?: string
+	}): Promise<{ agreementId: string }> {
+		const filename = args.documentName.toLowerCase().endsWith(".pdf")
+			? args.documentName
+			: `${args.documentName}.pdf`
+
+		const form = new FormData()
+		form.append("File-Name", filename)
+		form.append("File", new Blob([new Uint8Array(args.pdf)], { type: "application/pdf" }), filename)
+		form.append("Mime-Type", "application/pdf")
+
+		const uploadRes = await this.request("/transientDocuments", {
+			method: "POST",
+			body: form,
+		})
+		if (!uploadRes.ok) {
+			const body = await uploadRes.json().catch(() => null)
+			throw new Error(
+				formatAdobeSignApiError(uploadRes.status, body, "Adobe Sign transientDocuments upload failed")
+			)
+		}
+		const { transientDocumentId } = (await uploadRes.json()) as { transientDocumentId: string }
+		if (!transientDocumentId) {
+			throw new Error("Adobe Sign transientDocuments did not return a transientDocumentId")
+		}
+
+		const result = await this.requestJson<{ id: string }>("/agreements", {
+			method: "POST",
+			body: {
+				fileInfos: [{ transientDocumentId }],
+				name: args.emailSubject ?? `Please sign: ${filename}`,
+				participantSetsInfo: this.buildParticipantSetsInfo(args.signers),
+				signatureType: "ESIGN",
+				state: "AUTHORING",
+				// Confirmed 2026-08-21 against a real send + completed signature: this
+				// redirect fires. Must be set here at creation — there is no equivalent
+				// per-open param at signing-URL-fetch time the way DocuSign's
+				// createRecipientView takes a fresh returnUrl per call, so one shared
+				// redirect serves every signer on this agreement.
+				postSignOption: args.signReturnUrl
+					? { redirectDelay: 0, redirectUrl: args.signReturnUrl }
+					: undefined,
+			},
+		})
+		const agreementId = result.id?.trim()
+		if (!agreementId) {
+			throw new Error("Adobe Sign createAgreement did not return an id")
+		}
+		this.log.log(`Adobe Sign agreement created …${agreementId.slice(-12)}`)
+		return { agreementId }
+	}
+
+	/**
+	 * Replace draft participants before authoring / send.
+	 *
+	 * SPIKE RESULT (2026-08-21, sandbox api.sg1.adobesign.com): blanket
+	 * `PUT /agreements/{id}/members` returns 404 — the real resource is
+	 * per-participant-set: `PUT /agreements/{id}/members/participantSets/{id}`.
+	 * That path is reachable but every body shape tried (status at top level,
+	 * status inside memberInfos, matching the GET response shape) was rejected
+	 * with `MISSING_REQUIRED_PARAM: Valid ParticipantSet status is missing`,
+	 * even though the exact same body worked in other Adobe Sign API examples.
+	 * Unresolved after 4 attempts — needs Adobe's actual request schema (dev
+	 * support / API reference), not guessable by trial. Until resolved, the
+	 * safe path is to NOT support mid-draft signer edits for Adobe Sign and
+	 * instead recreate the agreement from scratch when the signer roster
+	 * changes before send — same fallback shape as
+	 * recreateDraftDoconchainProjectForQuicksign. This method is left
+	 * unimplemented (throws) rather than shipped silently broken.
+	 */
+	async updateDraftSigners(_args: {
+		agreementId: string
+		signers: AdobeSignAgreementSigner[]
+	}): Promise<never> {
+		throw new Error(
+			"AdobeSignService.updateDraftSigners is not implemented — the participant-set update " +
+				"API request schema is unresolved (see spike notes above). Recreate the agreement " +
+				"instead of editing signers on an existing draft."
+		)
+	}
+
+	/**
+	 * Embedded authoring view — ENP places signature/text/date fields.
+	 * Adobe Sign equivalent of DocuSign's createSenderView.
+	 *
+	 * SPIKE RESULT (2026-08-21): confirmed working with a minimal body
+	 * (`{ name: "AUTHORING" }`) — response is `agreementViewList[0].url`, not
+	 * a top-level `url`. Adding a `returnUrl` field (guessed, matching
+	 * DocuSign's shape) broke the call outright (400 VIEW_NOT_AVAILABLE).
+	 *
+	 * IMPORTANT architecture gap: unlike DocuSign's Sender/Recipient views,
+	 * this endpoint has no return-URL / redirect mechanism at all — the
+	 * popup-open + vendor-redirects-back + postMessage pattern reused across
+	 * DocOnChain/DocuSign does NOT transfer to this call. Design (see proposal
+	 * doc 4.3.1/4.4): the frontend detects the popup tab closing (already
+	 * built as a fallback for the other providers, becomes primary here),
+	 * then markPlotComplete calls sendAgreement() directly on confirm.
+	 *
+	 * CORRECTION (2026-08-21, verified against a real completed agreement):
+	 * hasFormFieldData is NOT a reliable "did the ENP place fields" signal —
+	 * checked a real signed agreement that had zero authored fields and it
+	 * still shows hasFormFieldData: false even after successful completion
+	 * (Adobe auto-supplies a default signature block when none is authored).
+	 * Do not gate sendAgreement() on this flag; there is currently no known
+	 * reliable server-side signal that distinguishes "ENP placed custom
+	 * fields" from "ENP closed the tab without doing anything" — trust the
+	 * manual confirm click instead, same as DocuSign's markPlotComplete does.
+	 *
+
+	 * Note: this is a genuinely different mechanism from the SIGN step below
+	 * — createSigningUrl / postSignOption on createDraftAgreementFromPdf DOES
+	 * support a real redirect (confirmed against a live completed signature),
+	 * so only the AUTHORING view lacks one.
+	 */
+	async createEmbeddedAuthoringView(args: { agreementId: string }): Promise<{ url: string }> {
+		const result = await this.requestJson<{
+			agreementViewList?: Array<{ url?: string; name?: string; embeddedCode?: string }>
+		}>(`/agreements/${encodeURIComponent(args.agreementId)}/views`, {
+			method: "POST",
+			body: { name: "AUTHORING" },
+		})
+		const url = result.agreementViewList?.[0]?.url?.trim()
+		if (!url) throw new Error("Adobe Sign agreement views (AUTHORING) did not return a URL")
+		return { url }
+	}
+
+	/**
+	 * Embedded signing URL for one participant. Adobe Sign equivalent of
+	 * createRecipientView.
+	 *
+	 * SPIKE RESULT (2026-08-21): a just-sent agreement returned 400
+	 * AGREEMENT_NOT_EXPOSED when this call was tried immediately after send.
+	 * The real signing ceremony was still completed successfully — via
+	 * Adobe's own emailed link — and postSignOption's redirect fired on that
+	 * completion, so the redirect mechanism is proven independently of this
+	 * gap.
+	 *
+	 * Per multiple Adobe community reports, this specific error is a known
+	 * propagation race: the agreement hasn't finished propagating to Adobe's
+	 * signing subsystem yet right after send, and the documented fix is
+	 * retry-with-backoff rather than a different config/setup. NOT yet
+	 * re-verified against a live send in this codebase (the second live spike
+	 * needed to confirm it was intentionally skipped) — treat the retry below
+	 * as high-confidence but unverified until exercised for real.
+	 */
+	async createSigningUrl(args: { agreementId: string; signerEmail: string }): Promise<{ url: string }> {
+		type SigningUrlsResponse = {
+			signingUrlSetInfos: Array<{
+				signingUrls: Array<{ email?: string; esignUrl?: string }>
+			}>
+		}
+
+		const delaysMs = [0, 500, 1500, 3000, 5000]
+		let lastError: unknown
+		for (const delay of delaysMs) {
+			if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
+			try {
+				const result = await this.requestJson<SigningUrlsResponse>(
+					`/agreements/${encodeURIComponent(args.agreementId)}/signingUrls`,
+					{ method: "GET" }
+				)
+				const emailNorm = args.signerEmail.trim().toLowerCase()
+				const match = result.signingUrlSetInfos
+					.flatMap(set => set.signingUrls)
+					.find(u => (u.email ?? "").trim().toLowerCase() === emailNorm)
+
+				if (!match?.esignUrl) {
+					throw new Error(
+						`No Adobe Sign signing URL found for ${args.signerEmail}. Re-plot and confirm all parties are on the agreement.`
+					)
+				}
+				return { url: match.esignUrl }
+			} catch (e) {
+				lastError = e
+				const msg = e instanceof Error ? e.message : String(e)
+				if (!msg.includes("AGREEMENT_NOT_EXPOSED")) throw e instanceof Error ? e : new Error(msg)
+				this.log.debug(
+					`Adobe Sign signingUrls not exposed yet, retrying: agreement=…${args.agreementId.slice(-12)}`
+				)
+			}
+		}
+		throw lastError instanceof Error
+			? lastError
+			: new Error(
+					`Adobe Sign signingUrls still not exposed for agreement …${args.agreementId.slice(-12)} after retries`
+				)
+	}
+
+	/** Draft → sent. Mirrors DocuSign's sendEnvelope. */
+	async sendAgreement(agreementId: string): Promise<void> {
+		await this.requestJson(`/agreements/${encodeURIComponent(agreementId)}/state`, {
+			method: "PUT",
+			body: { state: "IN_PROCESS" },
+		})
+	}
+
+	async getAgreementStatus(agreementId: string): Promise<{
+		status: string
+		participants: Array<{ email: string; name: string | null; status: string }>
+		/** From the raw agreement GET — true once at least one field has been placed via Authoring. */
+		hasFormFieldData: boolean
+	}> {
+		type AgreementResponse = { status?: string; hasFormFieldData?: boolean }
+		type MembersResponse = {
+			participantSets: Array<{
+				/**
+				 * The reliable per-signer completion signal (goes "ACTIVE" → "COMPLETED"),
+				 * confirmed live 2026-08-21 on a real completed signature. Do NOT use
+				 * memberInfos[].status instead — that field is a delivery-lifecycle status
+				 * (stays "ACTIVE" even after the signer finishes) and looks similar but is
+				 * a different, misleading field. First tried and wrongly relied on that one.
+				 */
+				status?: string
+				memberInfos: Array<{ email?: string; fullName?: string }>
+			}>
+		}
+
+		const [agreement, members] = await Promise.all([
+			this.requestJson<AgreementResponse>(`/agreements/${encodeURIComponent(agreementId)}`, {
+				method: "GET",
+			}),
+			this.requestJson<MembersResponse>(`/agreements/${encodeURIComponent(agreementId)}/members`, {
+				method: "GET",
+			}),
+		])
+
+		const participants = members.participantSets.flatMap(set =>
+			set.memberInfos.map(m => ({
+				email: (m.email ?? "").trim().toLowerCase(),
+				name: m.fullName?.trim() || null,
+				status: (set.status ?? "").trim().toLowerCase(),
+			}))
+		)
+
+		return {
+			status: (agreement.status ?? "").trim().toLowerCase(),
+			participants,
+			hasFormFieldData: agreement.hasFormFieldData === true,
+		}
+	}
+
+	/** Final combined signed PDF. Mirrors DocuSign's downloadCombinedPdf. */
+	async downloadCombinedDocument(agreementId: string): Promise<Buffer> {
+		const res = await this.request(`/agreements/${encodeURIComponent(agreementId)}/combinedDocument`, {
+			method: "GET",
+		})
+		if (!res.ok) {
+			const body = await res.json().catch(() => null)
+			throw new Error(formatAdobeSignApiError(res.status, body, "Adobe Sign combinedDocument download failed"))
+		}
+		const arrayBuffer = await res.arrayBuffer()
+		return Buffer.from(arrayBuffer)
+	}
+}

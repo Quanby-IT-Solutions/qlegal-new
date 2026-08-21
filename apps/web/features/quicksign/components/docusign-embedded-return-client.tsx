@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation"
 
 import { Spinner } from "@/core/components/ui/spinner"
 
+/** Shared across providers despite the name — DocuSign's return page and AdobeSignEmbeddedReturnClient both post this. */
 export const DOCUSIGN_EMBEDDED_RETURN_MESSAGE = "qlegal-docusign-embedded-return" as const
 
 export type DocusignEmbeddedReturnMessage = {

@@ -12,6 +12,8 @@ export async function createDoconchainProjectWithEnbStamp(
 	args: CreateProjectArgs & {
 		appointmentId?: string | null
 		signingMode?: "live" | "pre_signed" | null
+		/** Already-inserted quicksign_projects row id, if known — passed through for the Adobe Sign post-sign redirect URL. */
+		quicksignProjectId?: string | null
 	}
 ) {
 	const signingMode = args.signingMode ?? (args.stampLayout === "presigned" ? "pre_signed" : "live")

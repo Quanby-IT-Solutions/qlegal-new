@@ -156,6 +156,10 @@ jest.mock("@/config/env.config", () => ({
 		.fn()
 		.mockReturnValue("https://app.test/quicksign/docusign-return"),
 	usesDocusignForLiveSigning: jest.fn().mockReturnValue(false),
+	adobeSignEmbeddedReturnUrl: jest
+		.fn()
+		.mockReturnValue("https://app.test/quicksign/adobe-sign-return"),
+	resolveLiveSigningProvider: jest.fn().mockReturnValue("doconchain"),
 }))
 
 jest.mock("@/services/doconchain/doconchain-adapter.service", () => ({
@@ -346,6 +350,16 @@ function createService() {
 		getEnvelopeStatus: jest.fn(),
 		downloadCombinedPdf: jest.fn(),
 	}
+	const adobeSign = {
+		isConfigured: jest.fn().mockReturnValue(false),
+		createDraftAgreementFromPdf: jest.fn(),
+		updateDraftSigners: jest.fn(),
+		createEmbeddedAuthoringView: jest.fn(),
+		createSigningUrl: jest.fn(),
+		sendAgreement: jest.fn(),
+		getAgreementStatus: jest.fn(),
+		downloadCombinedDocument: jest.fn(),
+	}
 	const ienAttestation = {
 		assertEnpAttestationBeforeFinalize: jest.fn().mockResolvedValue(undefined),
 		linkProjectAttestationsToAppointment: jest.fn().mockResolvedValue(undefined),
@@ -366,6 +380,7 @@ function createService() {
 		dc as never,
 		doconchainProvision as never,
 		docusign as never,
+		adobeSign as never,
 		email as never,
 		events as never,
 		appointments as never,

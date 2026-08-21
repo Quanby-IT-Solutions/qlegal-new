@@ -33,7 +33,11 @@ import { buildEnbSigningInviteEmail } from "@/services/email/enb-signing-invite-
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl, usesDocusignForLiveSigning } from "@/config/env.config"
+import {
+	publicAppUrl,
+	resolveLiveSigningProvider,
+	usesDocusignForLiveSigning,
+} from "@/config/env.config"
 import { AppointmentsService } from "@/modules/v1/appointments/appointments.service"
 import { EventsService } from "@/modules/v1/events/events.service"
 import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
@@ -1752,6 +1756,18 @@ export class MeetingEnbSigningService {
 				`ENB: recorded DocuSign signature for ${args.signerUserId} appointment=${args.apt.id}`
 			)
 			return dataUrl
+		}
+
+		if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
+			// No confirmed Adobe Sign equivalent to DocuSign's getRecipientSignatureImage —
+			// checked formData and auditTrail on a real completed agreement; neither exposes
+			// a raw ink-signature image the way DocuSign's dedicated endpoint does (auditTrail
+			// is a rendered PDF report, not an extractable image). Explicit rather than
+			// silently misrouting to DocOnChain calls with an Adobe agreement id.
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Adobe Sign signature-image capture for the notarial book is not yet supported. Use DocuSign or DocOnChain for live signing that requires ENB signature capture.",
+			})
 		}
 
 		return this.resolveDoconchainPrincipalSignatureDataUrl(args)

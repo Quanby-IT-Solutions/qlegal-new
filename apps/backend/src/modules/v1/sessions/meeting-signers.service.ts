@@ -56,6 +56,7 @@ import {
 	assertDoconchainProjectReadyForSigning,
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
+import { AdobeSignService } from "@/services/adobe-sign/adobe-sign.service"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -64,7 +65,12 @@ import { NotarizedPdfDeliveryService } from "@/services/email/notarized-pdf-deli
 import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-pdf-archive.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { docusignEmbeddedReturnUrl, usesDocusignForLiveSigning } from "@/config/env.config"
+import {
+	adobeSignEmbeddedReturnUrl,
+	docusignEmbeddedReturnUrl,
+	resolveLiveSigningProvider,
+	usesDocusignForLiveSigning,
+} from "@/config/env.config"
 import { assertMeetingNotarizedPdfViewAllowed } from "@/modules/v1/appointments/lib/meeting-payment-gates"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -123,6 +129,7 @@ export class MeetingSignersService {
 		private readonly dc: DoconchainAdapterService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly docusign: DocusignEsignService,
+		private readonly adobeSign: AdobeSignService,
 		private readonly notarizedPdfDelivery: NotarizedPdfDeliveryService,
 		private readonly notarizedArchive: NotarizedPdfArchiveService,
 		private readonly files: FilesService,
@@ -471,8 +478,8 @@ export class MeetingSignersService {
 					message: "E-sign project is required before sending signing links",
 				})
 			}
-			// DocuSign: recipients were already set/sent at plot time — do not call DocOnChain.
-			if (!usesDocusignForLiveSigning(quicksignProject.signingMode)) {
+			// DocuSign/Adobe Sign: recipients were already set/sent at plot time — do not call DocOnChain.
+			if (resolveLiveSigningProvider(quicksignProject.signingMode) === "doconchain") {
 				const signersForDc = orderedSigners.map(s => ({
 					userId: s.userId,
 					role: s.role as MeetingSignerRole,
@@ -802,6 +809,9 @@ export class MeetingSignersService {
 				enpUserId
 			)
 		}
+		if (resolveLiveSigningProvider(qsRow?.signingMode) === "adobe_sign") {
+			return this.syncMeetingSignaturesFromAdobeSign(appointmentId, documentFileId, projectUuid)
+		}
 
 		try {
 			const token = await this.dc.getAccessToken(enpEmail, {
@@ -1130,6 +1140,78 @@ export class MeetingSignersService {
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			this.log.debug(`Meeting DocuSign signer sync skipped: ${msg.slice(0, 160)}`)
+			return false
+		}
+	}
+
+	/**
+	 * Mirrors syncMeetingSignaturesFromDocusign. Matches by email only. Relies
+	 * on getAgreementStatus's participants[].status (participant SET status,
+	 * ACTIVE → COMPLETED per signer) — confirmed live 2026-08-21 on a real
+	 * completed single-signer agreement; not yet exercised multi-signer.
+	 */
+	private async syncMeetingSignaturesFromAdobeSign(
+		appointmentId: string,
+		documentFileId: string,
+		agreementId: string
+	): Promise<boolean> {
+		try {
+			const status = await this.adobeSign.getAgreementStatus(agreementId)
+			const reqRows = await db
+				.select({
+					id: meetingSignatureRequests.id,
+					signerUserId: meetingSignatureRequests.signerUserId,
+					status: meetingSignatureRequests.status,
+				})
+				.from(meetingSignatureRequests)
+				.where(
+					and(
+						eq(meetingSignatureRequests.appointmentId, appointmentId),
+						eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+					)
+				)
+
+			const now = new Date()
+			let anyNewlySigned = false
+			for (const row of reqRows) {
+				if (row.status === "signed") continue
+				const [user] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, row.signerUserId))
+					.limit(1)
+				const emailNorm = user?.email?.trim().toLowerCase()
+				if (!emailNorm) continue
+
+				const participant = status.participants.find(p => p.email === emailNorm)
+				if (participant?.status !== "completed") continue
+
+				await db
+					.update(meetingSignatureRequests)
+					.set({ status: "signed", signedAt: now, updatedAt: now })
+					.where(eq(meetingSignatureRequests.id, row.id))
+				anyNewlySigned = true
+			}
+
+			if (anyNewlySigned) {
+				this.scheduleProgressiveEnbSync(appointmentId, documentFileId)
+				void this.emitMeetingSigningUpdated(appointmentId, documentFileId)
+			}
+
+			const agreementComplete = status.status === "signed"
+			if (anyNewlySigned || agreementComplete) {
+				void this.meetingEnbSigning.finalizeDoconchainIenAfterEnpSeal(appointmentId).catch(e => {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(
+						`IEN finalize after Adobe Sign sync appointment=${appointmentId}: ${msg.slice(0, 200)}`
+					)
+				})
+			}
+
+			return agreementComplete
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e)
+			this.log.debug(`Meeting Adobe Sign signer sync skipped: ${msg.slice(0, 160)}`)
 			return false
 		}
 	}
@@ -1584,7 +1666,7 @@ export class MeetingSignersService {
 			})
 		}
 
-		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
+		if (resolveLiveSigningProvider(qs?.signingMode) === "doconchain") {
 			await this.throwIfDoconchainEnvelopeDeclined({
 				appointmentId: apt.id,
 				documentId,
@@ -1610,6 +1692,16 @@ export class MeetingSignersService {
 						meetingId,
 						documentId,
 					}),
+				})
+				return { projectUuid, link: url, kind: "sign" }
+			}
+
+			if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
+				// No returnUrl param here — the redirect is set once at agreement
+				// creation via postSignOption (see AdobeSignService.createDraftAgreementFromPdf).
+				const { url } = await this.adobeSign.createSigningUrl({
+					agreementId: projectUuid,
+					signerEmail,
 				})
 				return { projectUuid, link: url, kind: "sign" }
 			}
@@ -1699,7 +1791,7 @@ export class MeetingSignersService {
 			})
 		}
 
-		if (!usesDocusignForLiveSigning(qs?.signingMode)) {
+		if (resolveLiveSigningProvider(qs?.signingMode) === "doconchain") {
 			await this.throwIfDoconchainEnvelopeDeclined({
 				appointmentId: apt.id,
 				documentId,
@@ -1725,6 +1817,14 @@ export class MeetingSignersService {
 						meetingId,
 						documentId,
 					}),
+				})
+				return { signLink: url }
+			}
+
+			if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
+				const { url } = await this.adobeSign.createSigningUrl({
+					agreementId: projectUuid,
+					signerEmail: email,
 				})
 				return { signLink: url }
 			}
@@ -1872,6 +1972,19 @@ export class MeetingSignersService {
 					message: `Could not open DocuSign sender view: ${msg.slice(0, 240)}`,
 				})
 			}
+		}
+
+		if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
+			// Meeting-document plotting for Adobe Sign is not yet wired here — it needs
+			// the same recreate-with-full-roster design already implemented in
+			// QuicksignService.generatePlotLink (Adobe can't update participants on an
+			// existing draft; see AdobeSignService.updateDraftSigners), adapted to this
+			// method's meeting-assignment-based signer list. Deliberately explicit
+			// rather than silently misrouting to DocOnChain calls with an Adobe agreement id.
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Adobe Sign meeting-document plotting is not yet implemented. Use QuickSign for Adobe Sign live signing for now.",
+			})
 		}
 
 		const ensurePlotSignersOnProject = async (uuid: string) => {
@@ -2089,6 +2202,16 @@ export class MeetingSignersService {
 			return { ok: true, plotCompletedAt: now.toISOString() }
 		}
 
+		if (resolveLiveSigningProvider(qs.signingMode) === "adobe_sign") {
+			// Same gap as generateMeetingDocumentPlotLink above — needs the
+			// recreate-with-full-roster design from QuicksignService.markPlotComplete
+			// adapted here. Explicit rather than silently misrouting to DocOnChain.
+			throw new ORPCError("BAD_REQUEST", {
+				message:
+					"Adobe Sign meeting-document plot confirmation is not yet implemented. Use QuickSign for Adobe Sign live signing for now.",
+			})
+		}
+
 		try {
 			await this.syncDoconchainPlotSigners({
 				enpUserId: apt.enpUserId,
@@ -2167,7 +2290,7 @@ export class MeetingSignersService {
 		const qs = await this.loadQuicksignProjectForDocument(apt.enpUserId, documentId, apt.id)
 		const projectUuid = qs?.doconchainProjectUuid?.trim()
 
-		if (projectUuid && qs && !usesDocusignForLiveSigning(qs.signingMode)) {
+		if (projectUuid && qs && resolveLiveSigningProvider(qs.signingMode) === "doconchain") {
 			const email = (await this.loadEmails([ctx.userId])).get(ctx.userId)?.trim().toLowerCase()
 			const enp = await this.loadEnpRow(apt.enpUserId)
 			if (!enp?.email) {
@@ -2201,6 +2324,23 @@ export class MeetingSignersService {
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e)
 				this.log.debug(`Post-sign DocuSign sync skipped: ${msg.slice(0, 120)}`)
+			}
+			const [syncedRow] = await db
+				.select({ status: meetingSignatureRequests.status })
+				.from(meetingSignatureRequests)
+				.where(eq(meetingSignatureRequests.id, row.id))
+				.limit(1)
+			if (syncedRow?.status === "signed") {
+				signerStatus = "signed"
+			}
+		}
+
+		if (projectUuid && qs && resolveLiveSigningProvider(qs.signingMode) === "adobe_sign") {
+			try {
+				await this.syncMeetingSignaturesFromAdobeSign(apt.id, documentId, projectUuid)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(`Post-sign Adobe Sign sync skipped: ${msg.slice(0, 120)}`)
 			}
 			const [syncedRow] = await db
 				.select({ status: meetingSignatureRequests.status })

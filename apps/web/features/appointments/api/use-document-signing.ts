@@ -30,11 +30,12 @@ function isDoconchainDeclinedMessage(message: string): boolean {
 	return /declined this document/i.test(message)
 }
 
-function popupReturnedFromDocusign(win: Window): boolean {
+function popupReturnedToQlegal(win: Window): boolean {
 	try {
 		const href = win.location.href
 		return (
 			href.includes("/quicksign/docusign-return") ||
+			href.includes("/quicksign/adobe-sign-return") ||
 			(href.includes("/appointments") && !href.includes("/appointments/"))
 		)
 	} catch {
@@ -214,7 +215,7 @@ export function useDocumentSigning(meetingId: string) {
 			if (elapsed < POPUP_MIN_OPEN_MS) return
 
 			const win = signPopupWindowRef.current
-			if (win && !win.closed && popupReturnedFromDocusign(win)) {
+			if (win && !win.closed && popupReturnedToQlegal(win)) {
 				closeDoconchainTab(win)
 				await finishSignAfterDocuSignReturn(documentId)
 				return

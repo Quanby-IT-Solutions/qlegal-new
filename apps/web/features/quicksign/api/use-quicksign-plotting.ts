@@ -29,16 +29,17 @@ const POPUP_MIN_OPEN_MS = 1500
 const PLOT_POPUP_BLOCKED_MSG =
 	"Could not open plotting. Allow pop-ups for this site, then try Plot Signature Fields again."
 
-function popupReturnedFromDocusign(win: Window): boolean {
+function popupReturnedToQlegal(win: Window): boolean {
 	try {
 		const href = win.location.href
 		return (
 			href.includes("/quicksign/docusign-return") ||
+			href.includes("/quicksign/adobe-sign-return") ||
 			// Legacy default return before dedicated return page existed.
 			(href.includes("/appointments") && !href.includes("/appointments/"))
 		)
 	} catch {
-		// Still on DocuSign (cross-origin) — cannot read location.
+		// Still on the vendor's hosted page (cross-origin) — cannot read location.
 		return false
 	}
 }
@@ -138,7 +139,7 @@ export function useQuicksignPlotting(projectId: string | null) {
 		if (elapsed < POPUP_MIN_OPEN_MS) return
 
 		const win = plotPopupWindowRef.current
-		if (win && !win.closed && popupReturnedFromDocusign(win)) {
+		if (win && !win.closed && popupReturnedToQlegal(win)) {
 			closeDoconchainTab(win)
 			void finishPlotAfterDocuSignReturn()
 			return

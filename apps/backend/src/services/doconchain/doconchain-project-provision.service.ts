@@ -4,12 +4,14 @@ import { eq } from "drizzle-orm"
 
 import { enpProfiles, fileObjects, users } from "@repo/db/schema"
 
+import { AdobeSignService, type AdobeSignAgreementSigner } from "@/services/adobe-sign/adobe-sign.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
 import {
+	adobeSignEmbeddedReturnUrl,
 	doconchainDevMockOnFailure,
 	publicAppUrl,
-	usesDocusignForLiveSigning,
+	resolveLiveSigningProvider,
 } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
@@ -51,6 +53,7 @@ export class DoconchainProjectProvisionService {
 	constructor(
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
+		private readonly adobeSign: AdobeSignService,
 		private readonly files: FilesService
 	) {}
 
@@ -107,6 +110,16 @@ export class DoconchainProjectProvisionService {
 		creatorAsViewer?: boolean
 		/** Password for the completed signed PDF (DocOnChain `document_password`). */
 		documentPassword?: string
+		/** QuickSign project row id, if already known — used to build the Adobe Sign post-sign redirect URL. */
+		quicksignProjectId?: string | null
+		/**
+		 * Full signer roster for Adobe Sign, when known. Adobe can't update
+		 * participants on an existing draft (see AdobeSignService.updateDraftSigners) —
+		 * the roster must be correct at creation time. Callers that don't pass
+		 * this get an ENP-only agreement, matching createDocusignEnvelopeFromPdfFile's
+		 * default.
+		 */
+		adobeSignSigners?: AdobeSignAgreementSigner[]
 	}): Promise<DoconchainProjectCreateResult> {
 		const [fileRow] = await db
 			.select({ mime: fileObjects.mime, sizeBytes: fileObjects.sizeBytes })
@@ -137,8 +150,18 @@ export class DoconchainProjectProvisionService {
 		}
 
 		const signingMode = args.stampLayout === "presigned" ? "pre_signed" : "live"
-		if (usesDocusignForLiveSigning(signingMode)) {
+		const provider = resolveLiveSigningProvider(signingMode)
+		if (provider === "docusign") {
 			return this.createDocusignEnvelopeFromPdfFile({
+				...args,
+				enpEmail: enp.email.trim(),
+				enpName:
+					[enp.prefix, enp.firstName, enp.lastName, enp.suffix].filter(Boolean).join(" ").trim() ||
+					enp.email.trim(),
+			})
+		}
+		if (provider === "adobe_sign") {
+			return this.createAdobeSignAgreementFromPdfFile({
 				...args,
 				enpEmail: enp.email.trim(),
 				enpName:
@@ -258,5 +281,36 @@ export class DoconchainProjectProvisionService {
 			`DocuSign envelope ${args.logContext} uuid=…${envelopeId.slice(-12)} email=${args.enpEmail}`
 		)
 		return { uuid: envelopeId, documentPassword }
+	}
+
+	private async createAdobeSignAgreementFromPdfFile(
+		args: Parameters<DoconchainProjectProvisionService["createProjectUuidFromPdfFile"]>[0] & {
+			enpEmail: string
+			enpName: string
+		}
+	): Promise<DoconchainProjectCreateResult> {
+		const { stream } = await this.files.openDownloadStreamForTenant(
+			args.fileObjectId,
+			args.subOrgIds
+		)
+		const pdf = await readableToBuffer(stream)
+		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
+
+		const { agreementId } = await this.adobeSign.createDraftAgreementFromPdf({
+			pdf,
+			documentName: args.documentName,
+			emailSubject: `QLegal: ${args.documentName}`,
+			signers: args.adobeSignSigners ?? [
+				{ email: args.enpEmail, name: args.enpName, role: "notary" },
+			],
+			signReturnUrl: args.quicksignProjectId
+				? adobeSignEmbeddedReturnUrl({ kind: "sign", projectId: args.quicksignProjectId })
+				: undefined,
+		})
+
+		this.log.log(
+			`Adobe Sign agreement ${args.logContext} uuid=…${agreementId.slice(-12)} email=${args.enpEmail}`
+		)
+		return { uuid: agreementId, documentPassword }
 	}
 }

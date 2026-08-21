@@ -20,6 +20,25 @@ function isDocusignHostedUrl(url: string): boolean {
 }
 
 /**
+ * Adobe Sign hosted views (Authoring + signing). Authoring has no postMessage
+ * return path (see AdobeSignService.createEmbeddedAuthoringView) — keeping
+ * the opener here is still correct/harmless for it, and required for the
+ * sign step, which does postMessage back via /quicksign/adobe-sign-return.
+ */
+function isAdobeSignHostedUrl(url: string): boolean {
+	try {
+		const parsed = new URL(url.trim())
+		const host = parsed.hostname.toLowerCase()
+		if (host.endsWith(".adobesign.com") || host.endsWith(".echosign.com")) {
+			return true
+		}
+		return parsed.pathname.includes("/quicksign/adobe-sign-return")
+	} catch {
+		return false
+	}
+}
+
+/**
  * Open a loading tab synchronously from a click handler (before any `await`).
  * Popup blockers allow this because it is tied to the user gesture; the tab is
  * navigated later via {@link navigateDoconchainTab}.
@@ -39,8 +58,8 @@ export function openDoconchainPendingTab(): Window | null {
 /** Navigate a pending tab opened by {@link openDoconchainPendingTab}. */
 export function navigateDoconchainTab(tab: Window, url: string): void {
 	// DocOnChain: sever opener before cross-origin navigation (avoids blank SPA boot).
-	// DocuSign: keep opener so `/quicksign/docusign-return` can postMessage + close.
-	if (!isDocusignHostedUrl(url)) {
+	// DocuSign / Adobe Sign: keep opener so the return page can postMessage + close.
+	if (!isDocusignHostedUrl(url) && !isAdobeSignHostedUrl(url)) {
 		try {
 			tab.opener = null
 		} catch {

@@ -34,6 +34,20 @@ function isDocusignEmbeddedViewUrl(link: string): boolean {
 	}
 }
 
+/** Adobe Sign embedded Authoring/signing views — do not apply DocOnChain workspace params. */
+function isAdobeSignEmbeddedViewUrl(link: string): boolean {
+	try {
+		const host = new URL(link.trim()).hostname.toLowerCase()
+		if (host.endsWith(".adobesign.com") || host.endsWith(".echosign.com")) {
+			return true
+		}
+		const path = new URL(link.trim()).pathname
+		return path.includes("/quicksign/adobe-sign-return")
+	} catch {
+		return false
+	}
+}
+
 /** Mirrors backend normalize — adds API plot workspace params DocOnChain sometimes omits. */
 function normalizeDoconchainPlotLink(link: string): string {
 	const url = new URL(link.trim())
@@ -79,7 +93,11 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 		throw new Error("Plot link is empty")
 	}
 
-	if (isDocusignEmbeddedViewUrl(trimmed) || isDoconchainShortPlotLink(trimmed)) {
+	if (
+		isDocusignEmbeddedViewUrl(trimmed) ||
+		isAdobeSignEmbeddedViewUrl(trimmed) ||
+		isDoconchainShortPlotLink(trimmed)
+	) {
 		return trimmed
 	}
 

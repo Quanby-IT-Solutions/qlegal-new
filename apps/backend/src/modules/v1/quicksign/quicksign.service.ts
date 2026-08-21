@@ -53,6 +53,10 @@ import {
 	generateDoconchainSignLink,
 } from "@/services/doconchain/generate-sign-link"
 import {
+	AdobeSignService,
+	type AdobeSignAgreementSigner,
+} from "@/services/adobe-sign/adobe-sign.service"
+import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
 } from "@/services/docusign/docusign-esign.service"
@@ -64,9 +68,11 @@ import { NotarizedPdfArchiveService } from "@/services/notarized-pdf/notarized-p
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import {
+	adobeSignEmbeddedReturnUrl,
 	docusignEmbeddedReturnUrl,
 	env,
 	publicAppUrl,
+	resolveLiveSigningProvider,
 	usesDocusignForLiveSigning,
 } from "@/config/env.config"
 import type { AppointmentSessionMode } from "@/utils/build-doconchain-document-stamp"
@@ -152,6 +158,7 @@ export class QuicksignService {
 		private readonly dc: DoconchainAdapterService,
 		private readonly doconchainProvision: DoconchainProjectProvisionService,
 		private readonly docusign: DocusignEsignService,
+		private readonly adobeSign: AdobeSignService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter,
 		private readonly events: EventsService,
 		@Inject(forwardRef(() => AppointmentsService))
@@ -1384,8 +1391,8 @@ export class QuicksignService {
 	}
 
 	private shouldDeferDoconchainSignerSync(row: ProjectRow): boolean {
-		// DocuSign live IEN never registers parties via DocOnChain HTTP.
-		if (usesDocusignForLiveSigning(row.signingMode)) return true
+		// DocuSign/Adobe Sign live IEN never register parties via DocOnChain HTTP.
+		if (resolveLiveSigningProvider(row.signingMode) !== "doconchain") return true
 		return !row.plotCompletedAt && !row.appointmentId
 	}
 
@@ -1525,7 +1532,8 @@ export class QuicksignService {
 
 		const existingUuid = row.doconchainProjectUuid?.trim()
 		const enp = await this.loadEnpRow(ctx.userId)
-		const useDocusign = usesDocusignForLiveSigning(row.signingMode)
+		const liveProvider = resolveLiveSigningProvider(row.signingMode)
+		const usesExternalEsignProvider = liveProvider !== "doconchain"
 
 		if (existingUuid && row.plotCompletedAt) {
 			const [fresh] = await db
@@ -1535,7 +1543,7 @@ export class QuicksignService {
 				.limit(1)
 			return this.shapeProject(fresh ?? row, signers)
 		}
-		if (existingUuid && row.status === "draft" && enp?.email && !useDocusign) {
+		if (existingUuid && row.status === "draft" && enp?.email && !usesExternalEsignProvider) {
 			let apiReady = false
 			try {
 				apiReady = !(await doconchainProjectPlotLinkNeedsRecreate(this.dc, {
@@ -1560,7 +1568,7 @@ export class QuicksignService {
 				`Recreating non-API or legacy DC project on initiate quicksign=${id} uuid=…${existingUuid.slice(-12)}`
 			)
 		}
-		if (existingUuid && useDocusign && row.status === "draft") {
+		if (existingUuid && usesExternalEsignProvider && row.status === "draft") {
 			const [fresh] = await db
 				.select()
 				.from(quicksignProjects)
@@ -1583,7 +1591,7 @@ export class QuicksignService {
 				.where(eq(quicksignProjects.id, row.id))
 				.limit(1)
 			this.log.debug(
-				`Initiated draft ${useDocusign ? "DocuSign" : "DC"} project for quicksign=${row.id} uuid=…${projectUuid.slice(-12)}`
+				`Initiated draft ${liveProvider} project for quicksign=${row.id} uuid=…${projectUuid.slice(-12)}`
 			)
 			return this.shapeProject(updated ?? row, signers)
 		} catch (e) {
@@ -1671,6 +1679,43 @@ export class QuicksignService {
 				throwQuicksign(
 					"DC_PROJECT_CREATE_FAILED",
 					`Could not open DocuSign sender view: ${msg.slice(0, 240)}`
+				)
+			}
+		}
+
+		if (resolveLiveSigningProvider(row.signingMode) === "adobe_sign") {
+			try {
+				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				const alreadySent = agreementStatus.status !== "authoring"
+				if (alreadySent) {
+					const returnUrl = adobeSignEmbeddedReturnUrl({ kind: "plot", projectId: row.id })
+					return { plotLink: returnUrl, projectUuid }
+				}
+
+				// Adobe can't update participants on an existing draft — recreate with the
+				// full current roster instead (see buildAdobeSignSignersFromQuicksign).
+				const adobeSigners = this.buildAdobeSignSignersFromQuicksign(signers, {
+					enpEmail: enp.email,
+					enpName: [enp.firstName, enp.lastName].filter(Boolean).join(" ").trim() || enp.email,
+				})
+				const newUuid = await this.recreateDraftDoconchainProjectForQuicksign(
+					row,
+					ctx.userId,
+					subOrgIds,
+					"quicksign.recreateForPlot",
+					{
+						sessionMode: row.appointmentId ? undefined : "in_person",
+						preSignedEnpOnly: isPreSigned,
+						adobeSignSigners: adobeSigners,
+					}
+				)
+				const { url } = await this.adobeSign.createEmbeddedAuthoringView({ agreementId: newUuid })
+				return { plotLink: url, projectUuid: newUuid }
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throwQuicksign(
+					"DC_PROJECT_CREATE_FAILED",
+					`Could not open Adobe Sign authoring view: ${msg.slice(0, 240)}`
 				)
 			}
 		}
@@ -1798,7 +1843,12 @@ export class QuicksignService {
 		enpUserId: string,
 		subOrgIds: string[],
 		logContext: "quicksign.initiateSigningProject" | "quicksign.recreateForPlot",
-		opts?: { sessionMode?: AppointmentSessionMode; preSignedEnpOnly?: boolean }
+		opts?: {
+			sessionMode?: AppointmentSessionMode
+			preSignedEnpOnly?: boolean
+			/** Full roster for Adobe Sign — required there since it can't update participants post-creation. */
+			adobeSignSigners?: AdobeSignAgreementSigner[]
+		}
 	): Promise<string> {
 		const { uuid, documentPassword } = await createDoconchainProjectWithEnbStamp(
 			this.registry,
@@ -1816,6 +1866,8 @@ export class QuicksignService {
 				// Match REN meeting: ENP is a Signer on the project (not Viewer/creator-only).
 				creatorAsViewer: false,
 				documentPassword: row.documentPassword ?? undefined,
+				quicksignProjectId: row.id,
+				adobeSignSigners: opts?.adobeSignSigners,
 			}
 		)
 
@@ -1884,6 +1936,40 @@ export class QuicksignService {
 				routingOrder: 1,
 				role: "notary",
 			})
+		}
+
+		return out
+	}
+
+	/**
+	 * Build Adobe Sign participants for IEN live: principal → witnesses → ENP (last).
+	 * Unlike buildDocusignSignersFromQuicksign, this must produce the COMPLETE final
+	 * roster — Adobe can't update participants after agreement creation (see
+	 * AdobeSignService.updateDraftSigners), so this is only ever called right before
+	 * recreating the agreement, never to patch an existing draft.
+	 */
+	private buildAdobeSignSignersFromQuicksign(
+		signers: SignerRow[],
+		enp: { enpEmail: string; enpName: string }
+	): AdobeSignAgreementSigner[] {
+		const enpEmailNorm = enp.enpEmail.trim().toLowerCase()
+		const ordered = this.sortSignersForDoconchain(signers, enpEmailNorm)
+		const out: AdobeSignAgreementSigner[] = []
+
+		for (const signer of ordered) {
+			const email = signer.email.trim()
+			const emailNorm = email.toLowerCase()
+			const isEnp = emailNorm === enpEmailNorm || signer.role === "notary"
+			const name = isEnp ? enp.enpName : `${signer.firstName} ${signer.lastName}`.trim() || email
+			out.push({
+				email,
+				name,
+				role: isEnp ? "notary" : signer.role === "witness" ? "witness" : "principal",
+			})
+		}
+
+		if (!out.some(s => s.email.toLowerCase() === enpEmailNorm)) {
+			out.push({ email: enp.enpEmail.trim(), name: enp.enpName, role: "notary" })
 		}
 
 		return out
@@ -1991,6 +2077,35 @@ export class QuicksignService {
 				throwQuicksign(
 					"DC_SIGNER_FAILED",
 					`Could not finalize DocuSign envelope after plotting: ${msg.slice(0, 240)}`
+				)
+			}
+			const now = new Date()
+			await db
+				.update(quicksignProjects)
+				.set({
+					plotCompletedAt: now,
+					status: "pending_signatures",
+					updatedAt: now,
+				})
+				.where(eq(quicksignProjects.id, row.id))
+			return { ok: true as const, plotCompletedAt: now.toISOString() }
+		}
+
+		if (resolveLiveSigningProvider(row.signingMode) === "adobe_sign") {
+			try {
+				const agreementStatus = await this.adobeSign.getAgreementStatus(projectUuid)
+				const alreadySent = agreementStatus.status !== "authoring"
+				if (!alreadySent) {
+					// No reliable "did the ENP place fields" signal exists (see
+					// AdobeSignService.createEmbeddedAuthoringView — hasFormFieldData proved
+					// unreliable even on a real completed signature) — trust the confirm click.
+					await this.adobeSign.sendAgreement(projectUuid)
+				}
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				throwQuicksign(
+					"DC_SIGNER_FAILED",
+					`Could not finalize Adobe Sign agreement after plotting: ${msg.slice(0, 240)}`
 				)
 			}
 			const now = new Date()
@@ -2223,8 +2338,16 @@ export class QuicksignService {
 			appointmentId,
 			documentFileId
 		)
-		if (usesDocusignForLiveSigning(qsRowEarly?.signingMode)) {
+		if (resolveLiveSigningProvider(qsRowEarly?.signingMode) === "docusign") {
 			return this.syncMeetingSignaturesFromDocusign(
+				appointmentId,
+				documentFileId,
+				projectUuid,
+				opts
+			)
+		}
+		if (resolveLiveSigningProvider(qsRowEarly?.signingMode) === "adobe_sign") {
+			return this.syncMeetingSignaturesFromAdobeSign(
 				appointmentId,
 				documentFileId,
 				projectUuid,
@@ -2349,6 +2472,98 @@ export class QuicksignService {
 
 		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const dcCompleted = isDoconchainProjectCompleted(details)
+		const allSigned = opts?.preSignedEnpOnly
+			? meetingSignersSigned
+			: meetingSignersSigned || dcCompleted
+		return { allSigned, dcCompleted, meetingSignersSigned }
+	}
+
+	/**
+	 * Mirrors syncMeetingSignaturesFromDocusign. Matches by email only (Adobe
+	 * participants have no clientUserId equivalent). Relies on
+	 * getAgreementStatus's participants[].status, which reads the participant
+	 * SET's status field (ACTIVE → COMPLETED per signer) — confirmed live
+	 * 2026-08-21 on a real completed single-signer agreement. Each QuickSign
+	 * signer becomes its own participant set (buildAdobeSignSignersFromQuicksign),
+	 * so this is expected to generalize per-signer for multi-signer agreements,
+	 * but that has not been exercised against a real multi-signer send.
+	 */
+	private async syncMeetingSignaturesFromAdobeSign(
+		appointmentId: string,
+		documentFileId: string,
+		agreementId: string,
+		opts?: { preSignedEnpOnly?: boolean }
+	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
+		const status = await this.adobeSign.getAgreementStatus(agreementId)
+		const reqRows = await db
+			.select({
+				id: meetingSignatureRequests.id,
+				signerUserId: meetingSignatureRequests.signerUserId,
+				status: meetingSignatureRequests.status,
+			})
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const now = new Date()
+		let signaturesUpdated = false
+		for (const row of reqRows) {
+			if (row.status === "signed") continue
+			const [user] = await db
+				.select({ email: users.email })
+				.from(users)
+				.where(eq(users.id, row.signerUserId))
+				.limit(1)
+			const emailNorm = user?.email?.trim().toLowerCase()
+			if (!emailNorm) continue
+
+			const participant = status.participants.find(p => p.email === emailNorm)
+			if (participant?.status !== "completed") continue
+
+			signaturesUpdated = true
+			await db
+				.update(meetingSignatureRequests)
+				.set({ status: "signed", signedAt: now, updatedAt: now })
+				.where(eq(meetingSignatureRequests.id, row.id))
+		}
+
+		if (signaturesUpdated) {
+			const [qs] = await db
+				.select({ id: quicksignProjects.id })
+				.from(quicksignProjects)
+				.where(
+					and(
+						eq(quicksignProjects.appointmentId, appointmentId),
+						eq(quicksignProjects.documentFileObjectId, documentFileId)
+					)
+				)
+				.limit(1)
+			if (qs?.id) {
+				try {
+					await this.sendSequentialIenInvitesIfDue(qs.id)
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.warn(`Sequential IEN signing invites after Adobe Sign sync: ${msg.slice(0, 200)}`)
+				}
+			}
+		}
+
+		const refreshed = await db
+			.select({ status: meetingSignatureRequests.status })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, appointmentId),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
+				)
+			)
+
+		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const dcCompleted = status.status === "signed"
 		const allSigned = opts?.preSignedEnpOnly
 			? meetingSignersSigned
 			: meetingSignersSigned || dcCompleted
@@ -2860,7 +3075,7 @@ export class QuicksignService {
 		}
 
 		if (!appointmentId) {
-			if (!usesDocusignForLiveSigning(row.signingMode)) {
+			if (resolveLiveSigningProvider(row.signingMode) === "doconchain") {
 				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
 			}
 		}
@@ -2918,6 +3133,18 @@ export class QuicksignService {
 								r?.status === "completed" || r?.status === "signed" || Boolean(r?.signedDateTime)
 							)
 						})
+				} else if (resolveLiveSigningProvider(row.signingMode) === "adobe_sign") {
+					// getAgreementStatus's participants[].status reflects the participant
+					// SET's own status (ACTIVE → COMPLETED per signer), confirmed live
+					// 2026-08-21 on a real completed signature — reliable per-signer signal,
+					// same role as DocuSign's recipient status below.
+					const status = await this.adobeSign.getAgreementStatus(projectUuid)
+					dcCompleted = status.status === "signed"
+					const signers = await this.loadSigners(row.id)
+					const byEmail = new Map(status.participants.map(p => [p.email, p]))
+					allSigned =
+						signers.length > 0 &&
+						signers.every(s => byEmail.get(s.email.trim().toLowerCase())?.status === "completed")
 				} else {
 					const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
 					const details = await this.dc.getProjectDetails({

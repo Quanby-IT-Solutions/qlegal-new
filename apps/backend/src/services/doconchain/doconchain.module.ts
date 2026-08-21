@@ -1,5 +1,6 @@
 import { Global, Module } from "@nestjs/common"
 
+import { AdobeSignModule } from "@/services/adobe-sign/adobe-sign.module"
 import { DocusignModule } from "@/services/docusign/docusign.module"
 import { FilesModule } from "@/modules/v1/files/files.module"
 
@@ -8,7 +9,7 @@ import { DoconchainProjectProvisionService } from "./doconchain-project-provisio
 
 @Global()
 @Module({
-	imports: [FilesModule, DocusignModule],
+	imports: [FilesModule, DocusignModule, AdobeSignModule],
 	providers: [DoconchainAdapterService, DoconchainProjectProvisionService],
 	exports: [DoconchainAdapterService, DoconchainProjectProvisionService],
 })

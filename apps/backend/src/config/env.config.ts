@@ -259,7 +259,7 @@ export const env = createEnv({
 		 * Document e-sign vendor for IEN **live** (not pre-signed) QuickSign / meeting signing.
 		 * Pre-signed flows always stay on DocOnChain regardless of this flag.
 		 */
-		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain"]).default("doconchain"),
+		DOCUMENT_SIGNING_PROVIDER: z.enum(["docusign", "doconchain", "adobe_sign"]).default("doconchain"),
 
 		/** DocuSign eSignature JWT Grant — required when DOCUMENT_SIGNING_PROVIDER=docusign. */
 		DOCUSIGN_INTEGRATION_KEY: z.string().optional(),
@@ -271,6 +271,18 @@ export const env = createEnv({
 		/** PEM with `\n` newlines when not using DOCUSIGN_PRIVATE_KEY_PATH. */
 		DOCUSIGN_PRIVATE_KEY: z.string().optional(),
 		DOCUSIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
+
+		/**
+		 * Adobe Acrobat Sign — Integration Key auth (static bearer token, Enterprise-tier
+		 * accounts only). Required when DOCUMENT_SIGNING_PROVIDER=adobe_sign.
+		 */
+		ADOBE_SIGN_INTEGRATION_KEY: z.string().optional(),
+		/**
+		 * Account's API shard, e.g. https://api.sg1.adobesign.com — not fixed, discovered per
+		 * account via `GET /api/rest/v6/baseUris` with the integration key as Bearer token.
+		 */
+		ADOBE_SIGN_API_BASE_URL: z.string().url().optional(),
+		ADOBE_SIGN_EMBEDDED_RETURN_URL: z.string().url().optional(),
 
 		/** DOCONCHAIN (E6). Optional: QuickSign uses mock DC UUIDs and skips HTTP when unset. */
 		DOCONCHAIN_API_URL: z.string().url().optional(),
@@ -614,6 +626,55 @@ export function docusignEmbeddedReturnUrl(opts?: {
 export function usesDocusignForLiveSigning(signingMode: string | null | undefined): boolean {
 	if (signingMode === "pre_signed") return false
 	return env.DOCUMENT_SIGNING_PROVIDER === "docusign" && docusignConfigured()
+}
+
+export function adobeSignConfigured(): boolean {
+	const integrationKey = env.ADOBE_SIGN_INTEGRATION_KEY?.trim()
+	const baseUrl = env.ADOBE_SIGN_API_BASE_URL?.trim()
+	return Boolean(integrationKey && baseUrl)
+}
+
+/** Browser return URL after Adobe Sign embedded authoring/signing views. */
+export function adobeSignEmbeddedReturnUrl(opts?: {
+	kind?: "plot" | "sign"
+	projectId?: string
+	meetingId?: string
+	documentId?: string
+}): string {
+	const explicit = env.ADOBE_SIGN_EMBEDDED_RETURN_URL?.trim()
+	if (explicit) return explicit
+
+	const base = publicAppUrl()
+	const params = new URLSearchParams()
+	params.set("kind", opts?.kind ?? "plot")
+	if (opts?.projectId?.trim()) params.set("projectId", opts.projectId.trim())
+	if (opts?.meetingId?.trim()) params.set("meetingId", opts.meetingId.trim())
+	if (opts?.documentId?.trim()) params.set("documentId", opts.documentId.trim())
+	return `${base}/quicksign/adobe-sign-return?${params.toString()}`
+}
+
+/**
+ * Live IEN + REN (not pre-signed) use Adobe Sign when configured.
+ * Pre-signed always stays on DocOnChain.
+ */
+export function usesAdobeSignForLiveSigning(signingMode: string | null | undefined): boolean {
+	if (signingMode === "pre_signed") return false
+	return env.DOCUMENT_SIGNING_PROVIDER === "adobe_sign" && adobeSignConfigured()
+}
+
+/**
+ * Resolve which of the three providers is active for a given signing mode.
+ * Building block for the eventual per-firm provider selection (sub_org_admin
+ * setting) — not yet wired into call sites; those still call
+ * usesDocusignForLiveSigning()/usesAdobeSignForLiveSigning() directly today.
+ */
+export function resolveLiveSigningProvider(
+	signingMode: string | null | undefined
+): "doconchain" | "docusign" | "adobe_sign" {
+	if (signingMode === "pre_signed") return "doconchain"
+	if (usesDocusignForLiveSigning(signingMode)) return "docusign"
+	if (usesAdobeSignForLiveSigning(signingMode)) return "adobe_sign"
+	return "doconchain"
 }
 
 export type Env = typeof env
