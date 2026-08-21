@@ -53,7 +53,8 @@ describe("SidebarBrandLink", () => {
 			href: "/dashboard",
 			portalLabel: "Client Portal",
 		})
-		expect(screen.getByRole("link", { name: /NotarioPH/ })).toBeInTheDocument()
+		expect(screen.getByRole("link", { name: "Quanby Legal" })).toBeInTheDocument()
+		expect(screen.getByRole("img", { name: "Quanby Legal logo" })).toHaveAttribute("src", "/LOGO.png")
 		expect(screen.queryByText("Armando Law")).not.toBeInTheDocument()
 	})
 
