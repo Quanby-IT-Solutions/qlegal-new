@@ -200,12 +200,75 @@ describe("hyperverge-kyc-ocr", () => {
 			})
 		})
 
+		it("keeps multi-word given names in firstName for comma form", () => {
+			expect(parseFullNameToLegalParts("SOLMIRANO, F ALFONTINO ABARQUEZ")).toEqual({
+				firstName: "F ALFONTINO",
+				middleName: "ABARQUEZ",
+				lastName: "SOLMIRANO",
+				displayName: "F ALFONTINO ABARQUEZ SOLMIRANO",
+			})
+		})
+
+		it("keeps multi-word given names with middle initial in comma form", () => {
+			expect(parseFullNameToLegalParts("DOE, JUAN MIGUEL A")).toEqual({
+				firstName: "JUAN MIGUEL",
+				middleName: "A",
+				lastName: "DOE",
+				displayName: "JUAN MIGUEL A DOE",
+			})
+		})
+
 		it("parses western FIRST MIDDLE LAST", () => {
 			expect(parseFullNameToLegalParts("Jane A Doe")).toEqual({
 				firstName: "Jane",
 				middleName: "A",
 				lastName: "Doe",
 				displayName: "Jane A Doe",
+			})
+		})
+
+		it("keeps multi-word given names in firstName for space form", () => {
+			expect(parseFullNameToLegalParts("F Alfontino Abarquez Solmirano")).toEqual({
+				firstName: "F Alfontino",
+				middleName: "Abarquez",
+				lastName: "Solmirano",
+				displayName: "F Alfontino Abarquez Solmirano",
+			})
+		})
+
+		it("keeps compound DE LA middle name with multi-word given names", () => {
+			expect(parseFullNameToLegalParts("KIM IAN DE LA RAMA SABALBERINO")).toEqual({
+				firstName: "KIM IAN",
+				middleName: "DE LA RAMA",
+				lastName: "SABALBERINO",
+				displayName: "KIM IAN DE LA RAMA SABALBERINO",
+			})
+		})
+
+		it("keeps compound DE LA middle name in comma form", () => {
+			expect(parseFullNameToLegalParts("SABALBERINO, KIM IAN DE LA RAMA")).toEqual({
+				firstName: "KIM IAN",
+				middleName: "DE LA RAMA",
+				lastName: "SABALBERINO",
+				displayName: "KIM IAN DE LA RAMA SABALBERINO",
+			})
+		})
+
+		it("keeps DEL compound middle name", () => {
+			expect(parseFullNameToLegalParts("JUAN DEL ROSARIO CRUZ")).toEqual({
+				firstName: "JUAN",
+				middleName: "DEL ROSARIO",
+				lastName: "CRUZ",
+				displayName: "JUAN DEL ROSARIO CRUZ",
+			})
+		})
+
+		it("parses two-token FIRST LAST", () => {
+			expect(parseFullNameToLegalParts("JANE DOE")).toEqual({
+				firstName: "JANE",
+				middleName: "",
+				lastName: "DOE",
+				displayName: "JANE DOE",
 			})
 		})
 
@@ -229,6 +292,38 @@ describe("hyperverge-kyc-ocr", () => {
 				middleName: "A",
 				lastName: "Doe",
 				displayName: "Jane A Doe",
+			})
+		})
+
+		it("overrides truncated structured firstName using PH fullName", () => {
+			expect(
+				extractLegalNameFromOcr({
+					firstName: "F",
+					middleName: "Alfontino Abarquez",
+					lastName: "Solmirano",
+					fullName: "F Alfontino Abarquez Solmirano",
+				})
+			).toEqual({
+				firstName: "F Alfontino",
+				middleName: "Abarquez",
+				lastName: "Solmirano",
+				displayName: "F Alfontino Abarquez Solmirano",
+			})
+		})
+
+		it("overrides truncated structured firstName with compound DE LA middle", () => {
+			expect(
+				extractLegalNameFromOcr({
+					firstName: "KIM",
+					middleName: "IAN DE LA RAMA",
+					lastName: "SABALBERINO",
+					fullName: "KIM IAN DE LA RAMA SABALBERINO",
+				})
+			).toEqual({
+				firstName: "KIM IAN",
+				middleName: "DE LA RAMA",
+				lastName: "SABALBERINO",
+				displayName: "KIM IAN DE LA RAMA SABALBERINO",
 			})
 		})
 
