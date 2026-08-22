@@ -4,9 +4,15 @@ import {
 	enpCommissionBlockedAction,
 	enpCommissionBlockedBody,
 } from "@/features/dashboard/lib/enp-commission-gate"
+import { identityExpiryRenewalBannerMessage } from "@/features/kyc/lib/identity-reverification-copy"
+import {
+	identityRenewalProfileRoles,
+	isIdentityRenewalPending,
+} from "@/features/kyc/lib/identity-renewal-pending"
+import { profilePath } from "@/features/profile/lib/profile-routes"
 
 export type ExpiryHeaderBannerItem = {
-	id: "government-id" | "commission"
+	id: "government-id" | "commission" | "identity-renewal"
 	message: string
 	linkHref: string
 	linkLabel: string
@@ -58,6 +64,15 @@ export function collectExpiryHeaderBannerItems(
 	if (!profile) return []
 
 	const items: ExpiryHeaderBannerItem[] = []
+
+	if (identityRenewalProfileRoles(profile) && isIdentityRenewalPending(profile)) {
+		items.push({
+			id: "identity-renewal",
+			message: identityExpiryRenewalBannerMessage(profile.identityVerificationValidityDays),
+			linkHref: profilePath(profile.role, { focus: "kyc" }),
+			linkLabel: "Identity verification",
+		})
+	}
 
 	if (profile.role === "enp" || profile.role === "client") {
 		const validation = profile.governmentIdValidation
