@@ -165,9 +165,7 @@ export function AdminEnpPartnerApplicationsContent() {
 										</TableCell>
 										<TableCell>{application.lawOffice}</TableCell>
 										<TableCell>{enpStatusLabel(application.electronicNotaryStatus)}</TableCell>
-										<TableCell>
-											{new Date(application.createdAt).toLocaleString()}
-										</TableCell>
+										<TableCell>{new Date(application.createdAt).toLocaleString()}</TableCell>
 										<TableCell>
 											<Badge variant={statusBadgeVariant(application.status)}>
 												{prettyLabel(application.status)}

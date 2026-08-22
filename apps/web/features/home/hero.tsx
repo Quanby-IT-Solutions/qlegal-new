@@ -179,9 +179,10 @@ export function Hero({
 						<span className="text-foreground">— Anywhere in the Philippines</span>
 					</h1>
 
-					<p className="text-muted-foreground mx-auto mt-6 max-w-full text-base leading-relaxed text-pretty text-justify sm:max-w-2xl sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
-						Need a document notarized? Upload your document, verify your identity, and complete your notarization securely with a commissioned Electronic Notary Public anytime from the comfort of your
-						home.
+					<p className="text-muted-foreground mx-auto mt-6 max-w-full text-justify text-base leading-relaxed text-pretty sm:max-w-2xl sm:text-lg lg:mx-0 lg:text-lg xl:text-xl">
+						Need a document notarized? Upload your document, verify your identity, and complete your
+						notarization securely with a commissioned Electronic Notary Public anytime from the
+						comfort of your home.
 					</p>
 
 					<div className="mt-8 flex w-full min-w-0 flex-col items-center gap-3 sm:flex-row sm:flex-wrap lg:justify-start">

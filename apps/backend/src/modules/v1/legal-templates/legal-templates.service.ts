@@ -939,7 +939,10 @@ export class LegalTemplatesService {
 				}
 			)
 
-			if (validation.validationStatus !== "valid" || validation.detectedPlaceholderKeys.length === 0) {
+			if (
+				validation.validationStatus !== "valid" ||
+				validation.detectedPlaceholderKeys.length === 0
+			) {
 				const detail =
 					validation.errors.length > 0
 						? validation.errors.join(" ")

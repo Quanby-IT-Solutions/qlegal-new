@@ -109,7 +109,7 @@ export function Features() {
 							href={"/verify/document" as Route}
 							className={cn(
 								buttonVariants({ size: "lg" }),
-								"h-auto min-h-12 w-full whitespace-normal px-4 py-3 text-center text-sm leading-snug font-semibold sm:text-base"
+								"h-auto min-h-12 w-full px-4 py-3 text-center text-sm leading-snug font-semibold whitespace-normal sm:text-base"
 							)}
 						>
 							Verify a Quanby Legal Notarized Document

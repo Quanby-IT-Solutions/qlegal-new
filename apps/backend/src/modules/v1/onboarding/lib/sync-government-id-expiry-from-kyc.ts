@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm"
 
 import { clientProfiles, enpProfiles } from "@repo/db/schema"
 
-import { db } from "@/common/database/database.client"
 import {
 	deriveGovernmentIdExpiryKind,
 	formatGovernmentIdTypeLabel,
@@ -19,6 +18,7 @@ import {
 	extractIdTypeFromLogs,
 	pickOcrFieldsFromLogs,
 } from "@/services/hyperverge/hyperverge-kyc-ocr"
+import { db } from "@/common/database/database.client"
 
 const log = new Logger("SyncGovernmentIdExpiryFromKyc")
 
@@ -48,8 +48,7 @@ async function resolveGovernmentIdFromLogs(
 			const ocr = pickOcrFieldsFromLogs(logs)
 			if (ocr) lastHadOcr = true
 
-			const typeLabel =
-				formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs)) ?? lastTypeLabel
+			const typeLabel = formatGovernmentIdTypeLabel(extractIdTypeFromLogs(logs)) ?? lastTypeLabel
 			if (typeLabel) lastTypeLabel = typeLabel
 
 			const expiryYmd = extractExpiryDateFromLogs(logs) ?? lastExpiryYmd

@@ -30,10 +30,7 @@ function normalizeErrorCode(raw: string | null): string | null {
 	return raw.trim().toLowerCase().replace(/\s+/g, "_")
 }
 
-function copyForError(
-	code: string | null,
-	cleared: boolean
-): { title: string; body: string } {
+function copyForError(code: string | null, cleared: boolean): { title: string; body: string } {
 	if (code && STATE_RELATED_CODES.has(code)) {
 		return {
 			title: "Sign-in needs a fresh start",

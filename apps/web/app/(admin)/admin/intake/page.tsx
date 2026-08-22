@@ -3,8 +3,8 @@ import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
 import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
-import { AdminIntakeContent } from "@/features/enterprise-intake/components/admin-intake-content"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+import { AdminIntakeContent } from "@/features/enterprise-intake/components/admin-intake-content"
 
 export const metadata: Metadata = {
 	title: "Enterprise intake",

@@ -46,8 +46,7 @@ const plans = [
 	{
 		name: "Business",
 		price: "Custom",
-		priceNote:
-			"For Law Firms, ENPs, IBP Chapters, Private Enterprises & Government Agencies",
+		priceNote: "For Law Firms, ENPs, IBP Chapters, Private Enterprises & Government Agencies",
 		tagline: "Built for organizations that need secure, scalable notarization solutions",
 		features: [
 			"Unlimited user accounts",
@@ -100,8 +99,8 @@ export function CTA() {
 						electric notarization.
 					</p>
 					<p className="text-muted-foreground mx-auto mt-5 max-w-xl text-justify text-sm leading-relaxed">
-						There is no fee to create an account. When you need a document notarized, you simply
-						pay the notarization fee set by the commissioned Electronic Notary Public handling your
+						There is no fee to create an account. When you need a document notarized, you simply pay
+						the notarization fee set by the commissioned Electronic Notary Public handling your
 						transaction. The applicable fee will be shown before you checkout.
 					</p>
 				</MotionEffect>
@@ -177,7 +176,10 @@ export function CTA() {
 
 								<ul className="grid flex-1 grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
 									{plan.features.map(feature => (
-										<li key={feature} className="flex items-start gap-1.5 text-xs sm:text-[0.8125rem]">
+										<li
+											key={feature}
+											className="flex items-start gap-1.5 text-xs sm:text-[0.8125rem]"
+										>
 											<span className="bg-primary/10 text-primary mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full">
 												<HugeiconsIcon
 													icon={CheckmarkCircle02Icon}

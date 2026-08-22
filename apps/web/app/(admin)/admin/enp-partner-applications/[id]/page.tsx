@@ -1,8 +1,8 @@
 import type { Metadata } from "next"
 
 import { PageHeader } from "@/core/components/page-header"
-import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { AdminEnpPartnerApplicationDetailContent } from "@/features/admin/components/admin-enp-partner-application-detail-content"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
 import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {

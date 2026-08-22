@@ -70,8 +70,7 @@ export function EnpTemplateManager() {
 	const selectedTemplate =
 		LEGAL_TEMPLATES.find(template => template.id === selectedTemplateId) ?? FIRST_LEGAL_TEMPLATE
 	const builtInPending = builtInUploading || registerUpload.isPending
-	const customPending =
-		customUploading || createCustomForm.isPending || validateUpload.isPending
+	const customPending = customUploading || createCustomForm.isPending || validateUpload.isPending
 
 	async function handleBuiltInSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
@@ -148,7 +147,9 @@ export function EnpTemplateManager() {
 				}
 				toast.success(`Created and validated ${title} for intake auto-fill.`)
 			} else {
-				toast.success(`Created ${title}. PDF templates cannot be used for enterprise intake auto-fill.`)
+				toast.success(
+					`Created ${title}. PDF templates cannot be used for enterprise intake auto-fill.`
+				)
 			}
 
 			setCustomTitle("")
@@ -236,8 +237,7 @@ export function EnpTemplateManager() {
 							<div>
 								<h3 className="text-sm leading-snug font-semibold">Custom legal form</h3>
 								<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-									DOCX with {"{{placeholders}}"} validates for intake auto-fill. PDF is stored
-									only.
+									DOCX with {"{{placeholders}}"} validates for intake auto-fill. PDF is stored only.
 								</p>
 							</div>
 						</div>

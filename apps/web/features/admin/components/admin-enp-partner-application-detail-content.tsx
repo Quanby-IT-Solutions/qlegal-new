@@ -217,10 +217,7 @@ export function AdminEnpPartnerApplicationDetailContent({
 				</CardHeader>
 				<CardContent className="grid gap-3 sm:grid-cols-2">
 					<DetailItem label="Mobile" value={application.mobileNumber} />
-					<DetailItem
-						label="Submitted"
-						value={new Date(application.createdAt).toLocaleString()}
-					/>
+					<DetailItem label="Submitted" value={new Date(application.createdAt).toLocaleString()} />
 				</CardContent>
 			</Card>
 
@@ -277,10 +274,7 @@ export function AdminEnpPartnerApplicationDetailContent({
 						label="Notarial commission no."
 						value={application.notarialCommissionNo || "—"}
 					/>
-					<DetailItem
-						label="Date issued"
-						value={application.commissionDateIssued || "—"}
-					/>
+					<DetailItem label="Date issued" value={application.commissionDateIssued || "—"} />
 					<DetailItem
 						label="Commission valid until"
 						value={application.commissionValidUntil || "—"}

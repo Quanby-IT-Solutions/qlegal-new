@@ -15,13 +15,13 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import {
-	identityExpiryRenewalDescription,
-	identityExpiryRenewalTitle,
-} from "@/features/kyc/lib/identity-reverification-copy"
-import {
 	identityRenewalProfileRoles,
 	isIdentityRenewalPending,
 } from "@/features/kyc/lib/identity-renewal-pending"
+import {
+	identityExpiryRenewalDescription,
+	identityExpiryRenewalTitle,
+} from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 const DIALOG_DISMISS_PREFIX = "ql-identity-renewal-dialog-dismissed-until:"

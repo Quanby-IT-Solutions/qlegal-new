@@ -182,10 +182,16 @@ export type UpsertEnterpriseIntakeWorkflow = z.infer<typeof UpsertEnterpriseInta
 export type EnterpriseIntakeToken = z.infer<typeof EnterpriseIntakeTokenSchema>
 export type CreateEnterpriseIntakeToken = z.infer<typeof CreateEnterpriseIntakeTokenSchema>
 export type EnterpriseIntakeEnpOption = z.infer<typeof EnterpriseIntakeEnpOptionSchema>
-export type EnterpriseIntakeEnpTemplateOption = z.infer<typeof EnterpriseIntakeEnpTemplateOptionSchema>
+export type EnterpriseIntakeEnpTemplateOption = z.infer<
+	typeof EnterpriseIntakeEnpTemplateOptionSchema
+>
 export type EnterpriseIntakeSubmission = z.infer<typeof EnterpriseIntakeSubmissionSchema>
 export type EnterpriseIntakeResolve = z.infer<typeof EnterpriseIntakeResolveSchema>
 export type EnterpriseIntakeSubmit = z.infer<typeof EnterpriseIntakeSubmitSchema>
 export type EnterpriseIntakeSubmitResult = z.infer<typeof EnterpriseIntakeSubmitResultSchema>
-export type ListEnterpriseIntakeSubmissionsInput = z.infer<typeof ListEnterpriseIntakeSubmissionsInputSchema>
-export type RegisterEnterpriseIntakeTemplate = z.infer<typeof RegisterEnterpriseIntakeTemplateSchema>
+export type ListEnterpriseIntakeSubmissionsInput = z.infer<
+	typeof ListEnterpriseIntakeSubmissionsInputSchema
+>
+export type RegisterEnterpriseIntakeTemplate = z.infer<
+	typeof RegisterEnterpriseIntakeTemplateSchema
+>

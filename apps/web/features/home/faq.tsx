@@ -6,12 +6,7 @@ import Link from "next/link"
 import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import { FaqBlocks } from "@/features/home/components/faq-blocks"
 import { FaqDocumentModal } from "@/features/home/components/faq-document-modal"
@@ -163,7 +158,9 @@ export function FAQ() {
 					className="divide-border/60 mt-2 divide-y"
 				>
 					{visibleFaqs.length === 0 ? (
-						<p className="text-muted-foreground py-8 text-center text-sm">No questions in this category.</p>
+						<p className="text-muted-foreground py-8 text-center text-sm">
+							No questions in this category.
+						</p>
 					) : (
 						visibleFaqs.map(faq => (
 							<button

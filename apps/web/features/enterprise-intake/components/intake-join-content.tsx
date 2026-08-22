@@ -6,8 +6,8 @@ import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
 import { toast } from "sonner"
 
-import { Badge } from "@/core/components/ui/badge"
 import { Logo } from "@/core/components/logo"
+import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
@@ -372,26 +372,26 @@ export function IntakeJoinContent({ token }: { token: string }) {
 							<div className="space-y-3">
 								<WizardProgress step={step} />
 								<div className="space-y-1.5">
-								<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
-									Enterprise intake
-								</p>
-								<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem]">
-									{intake?.orgName ?? "Organization"}
-								</h1>
-								{intake ? (
-									<p className="text-muted-foreground mx-auto max-w-md text-sm leading-relaxed">
-										{intake.documentTitle}
-										{intake.employeeLabel ? (
-											<>
-												{" "}
-												· Invited by{" "}
-												<span className="text-foreground font-medium">
-													{intake.employeeLabel}
-												</span>
-											</>
-										) : null}
+									<p className="text-muted-foreground text-xs font-medium tracking-[0.14em] uppercase">
+										Enterprise intake
 									</p>
-								) : null}
+									<h1 className="font-montserrat text-foreground text-2xl font-semibold tracking-tight sm:text-[1.7rem]">
+										{intake?.orgName ?? "Organization"}
+									</h1>
+									{intake ? (
+										<p className="text-muted-foreground mx-auto max-w-md text-sm leading-relaxed">
+											{intake.documentTitle}
+											{intake.employeeLabel ? (
+												<>
+													{" "}
+													· Invited by{" "}
+													<span className="text-foreground font-medium">
+														{intake.employeeLabel}
+													</span>
+												</>
+											) : null}
+										</p>
+									) : null}
 								</div>
 							</div>
 						</div>
@@ -409,8 +409,8 @@ export function IntakeJoinContent({ token }: { token: string }) {
 								<div className="space-y-4">
 									<p className="text-muted-foreground text-sm leading-relaxed">
 										Complete a short intake form so we can prepare your{" "}
-										<span className="text-foreground font-medium">{intake.documentTitle}</span>{" "}
-										and connect you with a notary from {intake.orgName}.
+										<span className="text-foreground font-medium">{intake.documentTitle}</span> and
+										connect you with a notary from {intake.orgName}.
 									</p>
 									<Button
 										size="lg"

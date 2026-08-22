@@ -349,7 +349,7 @@ export function DocxPlaceholderPrepDialog({
 								) : null}
 							</div>
 							{detectedKeys.length > 0 ? (
-								<div className="flex flex-wrap gap-2 rounded-lg border bg-muted/20 p-3">
+								<div className="bg-muted/20 flex flex-wrap gap-2 rounded-lg border p-3">
 									{detectedKeys.map(key => (
 										<Badge key={key} variant="outline" className="font-mono text-[11px]">
 											{placeholderToken(key)}

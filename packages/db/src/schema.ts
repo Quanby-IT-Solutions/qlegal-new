@@ -303,10 +303,7 @@ export const enpPartnerApplications = createTable("enp_partner_applications", t 
 	lawOffice: t.text("law_office").notNull(),
 	lawOfficeAddress: t.text("law_office_address").notNull(),
 	yearsInPractice: t.text("years_in_practice").notNull(),
-	commissionedNotary: t
-		.text("commissioned_notary")
-		.notNull()
-		.$type<"yes" | "no">(),
+	commissionedNotary: t.text("commissioned_notary").notNull().$type<"yes" | "no">(),
 	electronicNotaryStatus: t
 		.text("electronic_notary_status")
 		.notNull()
@@ -314,16 +311,10 @@ export const enpPartnerApplications = createTable("enp_partner_applications", t 
 	notarialCommissionNo: t.text("notarial_commission_no"),
 	commissionDateIssued: t.text("commission_date_issued"),
 	commissionValidUntil: t.text("commission_valid_until"),
-	affiliatedWithEnf: t
-		.text("affiliated_with_enf")
-		.notNull()
-		.$type<"yes" | "no">(),
+	affiliatedWithEnf: t.text("affiliated_with_enf").notNull().$type<"yes" | "no">(),
 	enfName: t.text("enf_name"),
 	enfAccreditation: t.text("enf_accreditation"),
-	hasElectronicSeal: t
-		.text("has_electronic_seal")
-		.notNull()
-		.$type<"yes" | "no">(),
+	hasElectronicSeal: t.text("has_electronic_seal").notNull().$type<"yes" | "no">(),
 	serviceCoverageJson: t.jsonb("service_coverage_json").notNull().$type<string[]>(),
 	availabilityJson: t.jsonb("availability_json").notNull().$type<string[]>(),
 	interestsJson: t.jsonb("interests_json").notNull().$type<string[]>(),
@@ -654,16 +645,32 @@ export const firmClientInvites = createTable(
 export const enterpriseIntakeWorkflows = createTable(
 	"enterprise_intake_workflows",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
-		subOrgId: t.text("sub_org_id").notNull().references(() => subOrgs.id, { onDelete: "cascade" }),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
 		legalTemplateFormId: t.text("legal_template_form_id"),
-		defaultEnpUserId: t.text("default_enp_user_id").references(() => users.id, { onDelete: "set null" }),
-		enpAssignmentStrategy: t.text("enp_assignment_strategy").notNull().default("designated").$type<"designated" | "round_robin" | "open_pool">(),
+		defaultEnpUserId: t
+			.text("default_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		enpAssignmentStrategy: t
+			.text("enp_assignment_strategy")
+			.notNull()
+			.default("designated")
+			.$type<"designated" | "round_robin" | "open_pool">(),
 		fieldsJson: t.jsonb("fields_json").notNull(),
 		documentTitle: t.text("document_title").notNull(),
 		notarizationType: t.text("notarization_type").notNull().default("acknowledgment"),
 		enpDocumentTypeIdsJson: t.jsonb("enp_document_type_ids_json").notNull().default([]),
-		downstreamKind: t.text("downstream_kind").notNull().default("document_review").$type<"document_review" | "appointment">(),
+		downstreamKind: t
+			.text("downstream_kind")
+			.notNull()
+			.default("document_review")
+			.$type<"document_review" | "appointment">(),
 		isActive: t.boolean("is_active").notNull().default(true),
 		lastRoundRobinEnpUserId: t.text("last_round_robin_enp_user_id"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
@@ -675,13 +682,27 @@ export const enterpriseIntakeWorkflows = createTable(
 export const enterpriseIntakeTokens = createTable(
 	"enterprise_intake_tokens",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
-		subOrgId: t.text("sub_org_id").notNull().references(() => subOrgs.id, { onDelete: "cascade" }),
-		workflowId: t.text("workflow_id").notNull().references(() => enterpriseIntakeWorkflows.id, { onDelete: "cascade" }),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		workflowId: t
+			.text("workflow_id")
+			.notNull()
+			.references(() => enterpriseIntakeWorkflows.id, { onDelete: "cascade" }),
 		token: t.text("token").notNull(),
 		employeeLabel: t.text("employee_label").notNull(),
-		overrideEnpUserId: t.text("override_enp_user_id").references(() => users.id, { onDelete: "set null" }),
-		createdByUserId: t.text("created_by_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+		overrideEnpUserId: t
+			.text("override_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
 		revokedAt: t.timestamp("revoked_at"),
 		lastUsedAt: t.timestamp("last_used_at"),
 		useCount: t.integer("use_count").notNull().default(0),
@@ -698,18 +719,39 @@ export const enterpriseIntakeTokens = createTable(
 export const enterpriseIntakeSubmissions = createTable(
 	"enterprise_intake_submissions",
 	t => ({
-		id: t.text("id").primaryKey().default(sql`gen_random_uuid()::text`),
-		tokenId: t.text("token_id").notNull().references(() => enterpriseIntakeTokens.id, { onDelete: "restrict" }),
-		subOrgId: t.text("sub_org_id").notNull().references(() => subOrgs.id, { onDelete: "restrict" }),
-		workflowId: t.text("workflow_id").notNull().references(() => enterpriseIntakeWorkflows.id, { onDelete: "restrict" }),
-		clientUserId: t.text("client_user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		tokenId: t
+			.text("token_id")
+			.notNull()
+			.references(() => enterpriseIntakeTokens.id, { onDelete: "restrict" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		workflowId: t
+			.text("workflow_id")
+			.notNull()
+			.references(() => enterpriseIntakeWorkflows.id, { onDelete: "restrict" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
 		employeeLabel: t.text("employee_label").notNull(),
 		formValuesJson: t.jsonb("form_values_json").notNull(),
 		renderedFileObjectId: t.text("rendered_file_object_id"),
-		assignedEnpUserId: t.text("assigned_enp_user_id").references(() => users.id, { onDelete: "set null" }),
+		assignedEnpUserId: t
+			.text("assigned_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
 		documentReviewRequestId: t.text("document_review_request_id"),
 		appointmentId: t.text("appointment_id"),
-		status: t.text("status").notNull().default("submitted").$type<"submitted" | "document_ready" | "assigned" | "completed" | "failed">(),
+		status: t
+			.text("status")
+			.notNull()
+			.default("submitted")
+			.$type<"submitted" | "document_ready" | "assigned" | "completed" | "failed">(),
 		errorMessage: t.text("error_message"),
 		createdAt: t.timestamp("created_at").notNull().defaultNow(),
 		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),

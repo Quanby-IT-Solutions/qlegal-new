@@ -4,11 +4,11 @@ import {
 	enpCommissionBlockedAction,
 	enpCommissionBlockedBody,
 } from "@/features/dashboard/lib/enp-commission-gate"
-import { identityExpiryRenewalBannerMessage } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	identityRenewalProfileRoles,
 	isIdentityRenewalPending,
 } from "@/features/kyc/lib/identity-renewal-pending"
+import { identityExpiryRenewalBannerMessage } from "@/features/kyc/lib/identity-reverification-copy"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
 export type ExpiryHeaderBannerItem = {

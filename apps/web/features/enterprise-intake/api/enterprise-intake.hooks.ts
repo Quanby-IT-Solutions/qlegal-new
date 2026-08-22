@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import { env } from "@/env"
 import { orpc, orpcClient } from "@/services/orpc/client"
+import { env } from "@/env"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
@@ -189,17 +189,59 @@ export const DEFAULT_MOTORCYCLE_INTAKE_FIELDS: IntakeFieldDefinition[] = normali
 		section: "Buyer",
 		prefillFrom: "client_name",
 	},
-	{ key: "buyer_address", label: "Buyer address", type: "textarea", required: true, section: "Buyer" },
+	{
+		key: "buyer_address",
+		label: "Buyer address",
+		type: "textarea",
+		required: true,
+		section: "Buyer",
+	},
 	{ key: "buyer_id_type", label: "Buyer ID type", type: "text", required: true, section: "Buyer" },
-	{ key: "buyer_id_number", label: "Buyer ID number", type: "text", required: true, section: "Buyer" },
+	{
+		key: "buyer_id_number",
+		label: "Buyer ID number",
+		type: "text",
+		required: true,
+		section: "Buyer",
+	},
 	{ key: "seller_name", label: "Seller name", type: "text", required: true, section: "Seller" },
 	{ key: "vehicle_make", label: "Vehicle make", type: "text", required: true, section: "Vehicle" },
-	{ key: "vehicle_model", label: "Vehicle model", type: "text", required: true, section: "Vehicle" },
-	{ key: "vehicle_year", label: "Vehicle year", type: "number", required: true, section: "Vehicle" },
-	{ key: "engine_number", label: "Engine number", type: "text", required: true, section: "Vehicle" },
-	{ key: "chassis_number", label: "Chassis number", type: "text", required: true, section: "Vehicle" },
+	{
+		key: "vehicle_model",
+		label: "Vehicle model",
+		type: "text",
+		required: true,
+		section: "Vehicle",
+	},
+	{
+		key: "vehicle_year",
+		label: "Vehicle year",
+		type: "number",
+		required: true,
+		section: "Vehicle",
+	},
+	{
+		key: "engine_number",
+		label: "Engine number",
+		type: "text",
+		required: true,
+		section: "Vehicle",
+	},
+	{
+		key: "chassis_number",
+		label: "Chassis number",
+		type: "text",
+		required: true,
+		section: "Vehicle",
+	},
 	{ key: "plate_number", label: "Plate number", type: "text", section: "Vehicle" },
-	{ key: "purchase_price", label: "Purchase price", type: "number", required: true, section: "Sale" },
+	{
+		key: "purchase_price",
+		label: "Purchase price",
+		type: "number",
+		required: true,
+		section: "Sale",
+	},
 	{ key: "date_of_sale", label: "Date of sale", type: "date", required: true, section: "Sale" },
 ])
 
@@ -231,7 +273,8 @@ export function useEnterpriseIntakeEnpTemplatesQuery(enpUserId: string | null, e
 	})
 }
 
-const INTAKE_TEMPLATE_DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const INTAKE_TEMPLATE_DOCX_MIME =
+	"application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 const INTAKE_TEMPLATE_MAX_BYTES = 50 * 1024 * 1024
 
 function validateIntakeTemplateUploadFile(file: File): string | null {
@@ -332,7 +375,9 @@ export function useUpsertEnterpriseIntakeWorkflowMutation() {
 			(
 				orpcClient as {
 					enterpriseIntake: {
-						upsertWorkflow: (input: UpsertEnterpriseIntakeWorkflowInput) => Promise<EnterpriseIntakeWorkflow>
+						upsertWorkflow: (
+							input: UpsertEnterpriseIntakeWorkflowInput
+						) => Promise<EnterpriseIntakeWorkflow>
 					}
 				}
 			).enterpriseIntake.upsertWorkflow(input),

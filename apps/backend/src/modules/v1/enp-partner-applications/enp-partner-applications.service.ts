@@ -33,12 +33,9 @@ export class EnpPartnerApplicationsService {
 				commissionDateIssued: payload.commissionDateIssued.trim() || null,
 				commissionValidUntil: payload.commissionValidUntil.trim() || null,
 				affiliatedWithEnf: payload.affiliatedWithEnf,
-				enfName:
-					payload.affiliatedWithEnf === "yes" ? payload.enfName.trim() || null : null,
+				enfName: payload.affiliatedWithEnf === "yes" ? payload.enfName.trim() || null : null,
 				enfAccreditation:
-					payload.affiliatedWithEnf === "yes"
-						? payload.enfAccreditation.trim() || null
-						: null,
+					payload.affiliatedWithEnf === "yes" ? payload.enfAccreditation.trim() || null : null,
 				hasElectronicSeal: payload.hasElectronicSeal,
 				serviceCoverageJson: payload.serviceCoverage,
 				availabilityJson: payload.availability,

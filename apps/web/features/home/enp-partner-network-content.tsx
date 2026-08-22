@@ -217,10 +217,7 @@ function CheckboxGroupField({
 							{options.map(option => {
 								const checked = selected.includes(option.value)
 								return (
-									<label
-										key={option.value}
-										className={cn(optionCardClass, "items-start")}
-									>
+									<label key={option.value} className={cn(optionCardClass, "items-start")}>
 										<Checkbox
 											checked={checked}
 											onCheckedChange={next => {
@@ -255,9 +252,7 @@ function StepProgress({ currentStep }: { currentStep: number }) {
 				<p className="text-foreground text-sm font-semibold">
 					Step {currentStep + 1} of {TOTAL_STEPS}
 				</p>
-				<p className="text-primary text-xs font-semibold tracking-wide uppercase">
-					{step.title}
-				</p>
+				<p className="text-primary text-xs font-semibold tracking-wide uppercase">{step.title}</p>
 			</div>
 			<div
 				className="bg-muted h-2.5 overflow-hidden rounded-full"
@@ -325,9 +320,9 @@ export function EnpPartnerNetworkContent() {
 		onSubmit: async ({ value }) => {
 			setSubmitting(true)
 			try {
-				await (orpcClient as unknown as EnpPartnerApplicationApiClient).enpPartnerApplication.submit(
-					value
-				)
+				await (
+					orpcClient as unknown as EnpPartnerApplicationApiClient
+				).enpPartnerApplication.submit(value)
 				toast.success("Application submitted", {
 					description:
 						"Thank you. QLegal will review your application and follow up about document verification.",

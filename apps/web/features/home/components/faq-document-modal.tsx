@@ -2,12 +2,7 @@
 
 import * as React from "react"
 
-import {
-	Dialog,
-	DialogContent,
-	DialogHeader,
-	DialogTitle,
-} from "@/core/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
 import { FaqBlocks } from "@/features/home/components/faq-blocks"
 import type { FaqEntry } from "@/features/home/lib/faq-content"
@@ -22,10 +17,7 @@ export function FaqDocumentModal({ faq, onOpenChange }: FaqDocumentModalProps) {
 	const contentRef = React.useRef<HTMLDivElement>(null)
 	const [activeSectionId, setActiveSectionId] = React.useState<string | null>(null)
 
-	const sections = React.useMemo(
-		() => (faq ? extractFaqSections(faq.blocks) : []),
-		[faq]
-	)
+	const sections = React.useMemo(() => (faq ? extractFaqSections(faq.blocks) : []), [faq])
 
 	React.useEffect(() => {
 		if (!faq) setActiveSectionId(null)

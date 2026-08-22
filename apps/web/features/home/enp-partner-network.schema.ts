@@ -195,7 +195,9 @@ const stepSchemas = [
 export function validateEnpPartnerStep(
 	stepIndex: number,
 	values: EnpPartnerNetworkForm
-): { success: true } | { success: false; fieldErrors: Partial<Record<keyof EnpPartnerNetworkForm, string>> } {
+):
+	| { success: true }
+	| { success: false; fieldErrors: Partial<Record<keyof EnpPartnerNetworkForm, string>> } {
 	const schema = stepSchemas[stepIndex]
 	if (!schema) return { success: true }
 	const result = schema.safeParse(values)

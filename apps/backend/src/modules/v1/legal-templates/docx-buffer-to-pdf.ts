@@ -4,7 +4,7 @@
  * then lay out pages with pdf-lib. Used when LibreOffice is unavailable.
  */
 import mammoth from "mammoth"
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib"
+import { PDFDocument, rgb, StandardFonts } from "pdf-lib"
 
 const PAGE_W = 612
 const PAGE_H = 792

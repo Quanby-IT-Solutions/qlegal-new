@@ -1,8 +1,8 @@
-import type { FaqEntry } from "./faq-content"
 import {
-	businessTokenPolicyBlocks,
 	BUSINESS_TOKEN_POLICY_TITLE,
+	businessTokenPolicyBlocks,
 } from "./business-token-policy-content"
+import type { FaqEntry } from "./faq-content"
 
 export const feeFaqs: FaqEntry[] = [
 	{
@@ -55,7 +55,8 @@ export const feeFaqs: FaqEntry[] = [
 	},
 	{
 		category: "Fees",
-		question: "Does QLegal provide orientation and platform demonstrations for ENPs and businesses?",
+		question:
+			"Does QLegal provide orientation and platform demonstrations for ENPs and businesses?",
 		blocks: [
 			{
 				type: "p",
@@ -67,7 +68,8 @@ export const feeFaqs: FaqEntry[] = [
 	},
 	{
 		category: "Fees",
-		question: "How much does QLegal charge per notarial transaction to the client needing notarization?",
+		question:
+			"How much does QLegal charge per notarial transaction to the client needing notarization?",
 		blocks: [
 			{
 				type: "p",
@@ -85,7 +87,8 @@ export const feeFaqs: FaqEntry[] = [
 	},
 	{
 		category: "Fees",
-		question: "Does QLegal require a minimum subscription period or a minimum number of transactions?",
+		question:
+			"Does QLegal require a minimum subscription period or a minimum number of transactions?",
 		blocks: [
 			{
 				type: "p",
@@ -284,7 +287,10 @@ export const policyFaqs: FaqEntry[] = [
 			},
 			{
 				type: "ul",
-				items: ["Free rescheduling; or", "Refund of the amount paid for the affected notarial service, as applicable."],
+				items: [
+					"Free rescheduling; or",
+					"Refund of the amount paid for the affected notarial service, as applicable.",
+				],
 			},
 			{
 				type: "p",
@@ -373,5 +379,4 @@ export const policyFaqs: FaqEntry[] = [
 		sectionNav: true,
 		blocks: businessTokenPolicyBlocks,
 	},
-
 ]

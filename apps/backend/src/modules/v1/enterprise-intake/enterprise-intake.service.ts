@@ -1,7 +1,3 @@
-import { randomUUID } from "node:crypto"
-import { unlink, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import {
 	BadRequestException,
 	ForbiddenException,
@@ -11,6 +7,10 @@ import {
 	NotFoundException,
 	ServiceUnavailableException,
 } from "@nestjs/common"
+import { randomUUID } from "node:crypto"
+import { unlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 
@@ -32,10 +32,10 @@ import {
 	enterpriseIntakeSubmissions,
 	enterpriseIntakeTokens,
 	enterpriseIntakeWorkflows,
+	fileObjects,
 	legalTemplateFields,
 	legalTemplateForms,
 	legalTemplateUploads,
-	fileObjects,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -46,11 +46,11 @@ import { publicAppUrl } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requests/document-review-requests.service"
 import { EventsService } from "@/modules/v1/events/events.service"
-import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import { safeOriginalFileName } from "@/modules/v1/files/document-storage-key"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { LegalTemplatesService } from "@/modules/v1/legal-templates/legal-templates.service"
+import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import { isDocxFile } from "@/modules/v1/legal-templates/docx-template-utils"
+import { LegalTemplatesService } from "@/modules/v1/legal-templates/legal-templates.service"
 import { loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { newEnterpriseIntakeToken } from "./lib/intake-token"
@@ -157,9 +157,7 @@ export class EnterpriseIntakeService {
 			legalTemplateFormId: row.legalTemplateFormId ?? "",
 			legalTemplateTitle: templateTitle,
 			defaultEnpUserId: row.defaultEnpUserId,
-			defaultEnpName: row.defaultEnpUserId
-				? (enpNames.get(row.defaultEnpUserId) ?? null)
-				: null,
+			defaultEnpName: row.defaultEnpUserId ? (enpNames.get(row.defaultEnpUserId) ?? null) : null,
 			enpAssignmentStrategy: row.enpAssignmentStrategy,
 			fields: parseFieldsJson(row.fieldsJson),
 			documentTitle: row.documentTitle,
@@ -179,9 +177,7 @@ export class EnterpriseIntakeService {
 			employeeLabel: row.employeeLabel,
 			inviteUrl: this.intakeUrl(row.token),
 			overrideEnpUserId: row.overrideEnpUserId,
-			overrideEnpName: row.overrideEnpUserId
-				? (enpNames.get(row.overrideEnpUserId) ?? null)
-				: null,
+			overrideEnpName: row.overrideEnpUserId ? (enpNames.get(row.overrideEnpUserId) ?? null) : null,
 			revokedAt: row.revokedAt?.toISOString() ?? null,
 			lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
 			useCount: row.useCount,
@@ -254,7 +250,9 @@ export class EnterpriseIntakeService {
 		}
 	}
 
-	async getWorkflow(ctx: QlegalSessionContext | null | undefined): Promise<EnterpriseIntakeWorkflow | null> {
+	async getWorkflow(
+		ctx: QlegalSessionContext | null | undefined
+	): Promise<EnterpriseIntakeWorkflow | null> {
 		const subOrgId = this.requireTenantSubOrgId(ctx)
 		await this.requireFirm(subOrgId)
 		const [row] = await db
@@ -328,7 +326,10 @@ export class EnterpriseIntakeService {
 			.where(
 				input.includeRevoked
 					? eq(enterpriseIntakeTokens.subOrgId, subOrgId)
-					: and(eq(enterpriseIntakeTokens.subOrgId, subOrgId), isNull(enterpriseIntakeTokens.revokedAt))
+					: and(
+							eq(enterpriseIntakeTokens.subOrgId, subOrgId),
+							isNull(enterpriseIntakeTokens.revokedAt)
+						)
 			)
 			.orderBy(desc(enterpriseIntakeTokens.createdAt))
 		const enpIds = rows.map(row => row.overrideEnpUserId).filter((id): id is string => Boolean(id))
@@ -347,10 +348,17 @@ export class EnterpriseIntakeService {
 		const [workflow] = await db
 			.select()
 			.from(enterpriseIntakeWorkflows)
-			.where(and(eq(enterpriseIntakeWorkflows.subOrgId, subOrgId), eq(enterpriseIntakeWorkflows.isActive, true)))
+			.where(
+				and(
+					eq(enterpriseIntakeWorkflows.subOrgId, subOrgId),
+					eq(enterpriseIntakeWorkflows.isActive, true)
+				)
+			)
 			.limit(1)
 		if (!workflow) {
-			throw new BadRequestException("Configure an active intake workflow before generating QR codes")
+			throw new BadRequestException(
+				"Configure an active intake workflow before generating QR codes"
+			)
 		}
 
 		const overrideEnpUserId = input.overrideEnpUserId?.trim() || null
@@ -379,7 +387,10 @@ export class EnterpriseIntakeService {
 		return this.shapeToken(row, enpNames)
 	}
 
-	async revokeToken(id: string, ctx: QlegalSessionContext | null | undefined): Promise<{ ok: true }> {
+	async revokeToken(
+		id: string,
+		ctx: QlegalSessionContext | null | undefined
+	): Promise<{ ok: true }> {
 		const subOrgId = this.requireTenantSubOrgId(ctx)
 		const [row] = await db
 			.select()
@@ -421,7 +432,9 @@ export class EnterpriseIntakeService {
 			items: rows.map(row => ({
 				userId: row.userId,
 				name:
-					[row.firstName, row.lastName].filter(Boolean).join(" ").trim() || row.userName || row.email,
+					[row.firstName, row.lastName].filter(Boolean).join(" ").trim() ||
+					row.userName ||
+					row.email,
 				email: row.email,
 			})),
 		}
@@ -547,7 +560,9 @@ export class EnterpriseIntakeService {
 		}
 	}
 
-	private async resolveActiveToken(token: string): Promise<{ tokenRow: TokenRow; workflow: WorkflowRow }> {
+	private async resolveActiveToken(
+		token: string
+	): Promise<{ tokenRow: TokenRow; workflow: WorkflowRow }> {
 		const trimmed = token.trim()
 		const [tokenRow] = await db
 			.select()
@@ -582,7 +597,9 @@ export class EnterpriseIntakeService {
 		}
 	}
 
-	private async loadClientPrefill(userId: string): Promise<{ clientName: string; clientEmail: string }> {
+	private async loadClientPrefill(
+		userId: string
+	): Promise<{ clientName: string; clientEmail: string }> {
 		const [row] = await db
 			.select({
 				email: users.email,

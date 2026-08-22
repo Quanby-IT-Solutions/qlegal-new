@@ -5,6 +5,7 @@ import { Upload04Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { toast } from "sonner"
 
+import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Badge } from "@/core/components/ui/badge"
 import { Button, buttonVariants } from "@/core/components/ui/button"
 import {
@@ -46,31 +47,30 @@ import {
 } from "@/core/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { Textarea } from "@/core/components/ui/textarea"
-import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { cn } from "@/core/lib/utils"
 import { MeetingPaymentQrCanvas } from "@/features/appointments/components/meeting/meeting-payment-qr"
+import { NOTARIZATION_TYPE_OPTIONS } from "@/features/document-review/lib/constants"
 import {
 	DEFAULT_MOTORCYCLE_INTAKE_FIELDS,
 	fieldsFromTemplateKeys,
 	INTAKE_FIELD_PREFILL_OPTIONS,
 	normalizeIntakeFields,
+	uploadIntakeTemplateFile,
 	useCreateEnterpriseIntakeTokenMutation,
-	useEnterpriseIntakeEnpTemplatesQuery,
 	useEnterpriseIntakeEnpsQuery,
+	useEnterpriseIntakeEnpTemplatesQuery,
 	useEnterpriseIntakeSubmissionsQuery,
 	useEnterpriseIntakeTokensQuery,
 	useEnterpriseIntakeWorkflowQuery,
 	useRegisterEnterpriseIntakeTemplateMutation,
 	useRevokeEnterpriseIntakeTokenMutation,
 	useUpsertEnterpriseIntakeWorkflowMutation,
-	uploadIntakeTemplateFile,
 	type EnterpriseIntakeToken,
 	type IntakeFieldDefinition,
 	type IntakeFieldPrefill,
 	type NotarizationType,
 } from "@/features/enterprise-intake/api/enterprise-intake.hooks"
-import { NOTARIZATION_TYPE_OPTIONS } from "@/features/document-review/lib/constants"
 import { DocxPlaceholderPrepDialog } from "@/features/legal-templates/components/docx-placeholder-prep-dialog"
 
 function formatDate(value: string | null | undefined): string {
@@ -347,8 +347,8 @@ function FirmIntakeTemplateUpload({
 				<div className="min-w-0 space-y-1">
 					<p className="text-sm font-semibold">Upload your firm template</p>
 					<p className="text-muted-foreground text-xs leading-relaxed">
-						DOCX only — Word templates with {"{{placeholders}}"} auto-fill when buyers submit.
-						PDF uploads are not supported for intake auto-fill.
+						DOCX only — Word templates with {"{{placeholders}}"} auto-fill when buyers submit. PDF
+						uploads are not supported for intake auto-fill.
 					</p>
 				</div>
 			</div>
@@ -416,7 +416,9 @@ function WorkflowConfigTab() {
 	const [defaultEnpUserId, setDefaultEnpUserId] = React.useState("")
 	const [legalTemplateFormId, setLegalTemplateFormId] = React.useState("")
 	const [notarizationType, setNotarizationType] = React.useState<NotarizationType>("acknowledgment")
-	const [fields, setFields] = React.useState<IntakeFieldDefinition[]>(DEFAULT_MOTORCYCLE_INTAKE_FIELDS)
+	const [fields, setFields] = React.useState<IntakeFieldDefinition[]>(
+		DEFAULT_MOTORCYCLE_INTAKE_FIELDS
+	)
 	const [initialized, setInitialized] = React.useState(false)
 
 	const templatesQ = useEnterpriseIntakeEnpTemplatesQuery(defaultEnpUserId || null)
@@ -556,9 +558,7 @@ function WorkflowConfigTab() {
 						<Label htmlFor="intake-legal-template">Legal template (DOCX)</Label>
 						<Select
 							value={legalTemplateFormId || null}
-							disabled={
-								!defaultEnpUserId || templatesQ.isPending || templates.length === 0
-							}
+							disabled={!defaultEnpUserId || templatesQ.isPending || templates.length === 0}
 							onValueChange={value => {
 								if (typeof value === "string") setLegalTemplateFormId(value)
 							}}
@@ -595,14 +595,13 @@ function WorkflowConfigTab() {
 										<span className="font-mono">{`{{placeholders}}`}</span>.
 									</p>
 									<p>
-										<strong>Fastest path:</strong> use{" "}
-										<strong>Upload your firm template</strong> above — it validates and selects
-										the template for you.
+										<strong>Fastest path:</strong> use <strong>Upload your firm template</strong>{" "}
+										above — it validates and selects the template for you.
 									</p>
 									<p>
 										If you already uploaded in Legal Templates, the file may still be pending
-										validation (no placeholders detected). Re-upload here with placeholders, or
-										add {"{{field_key}}"} tags in Word first.
+										validation (no placeholders detected). Re-upload here with placeholders, or add{" "}
+										{"{{field_key}}"} tags in Word first.
 									</p>
 								</AlertDescription>
 							</Alert>
@@ -620,7 +619,9 @@ function WorkflowConfigTab() {
 				<Card>
 					<CardHeader>
 						<CardTitle>2. Document settings</CardTitle>
-						<CardDescription>Title shown to buyers and notarial act for the generated review.</CardDescription>
+						<CardDescription>
+							Title shown to buyers and notarial act for the generated review.
+						</CardDescription>
 					</CardHeader>
 					<CardContent className="grid gap-4 sm:grid-cols-2">
 						<div className="space-y-2 sm:col-span-2">
@@ -659,8 +660,8 @@ function WorkflowConfigTab() {
 					<CardHeader>
 						<CardTitle>3. Buyer form fields</CardTitle>
 						<CardDescription>
-							Match your DOCX placeholders. Auto-fill fields are skipped on the buyer form and filled
-							from their account at submit.
+							Match your DOCX placeholders. Auto-fill fields are skipped on the buyer form and
+							filled from their account at submit.
 						</CardDescription>
 					</CardHeader>
 					<CardContent>
@@ -750,7 +751,8 @@ function EmployeeQrTab() {
 				<CardHeader>
 					<CardTitle>Generate employee QR</CardTitle>
 					<CardDescription>
-						Each QR links buyers to your intake form and attributes submissions to the employee label.
+						Each QR links buyers to your intake form and attributes submissions to the employee
+						label.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>
@@ -834,8 +836,7 @@ function EmployeeQrTab() {
 															{ id: row.id },
 															{
 																onSuccess: () => toast.success("Token revoked"),
-																onError: err =>
-																	toast.error(getOrpcMutationErrorMessage(err)),
+																onError: err => toast.error(getOrpcMutationErrorMessage(err)),
 															}
 														)
 													}
