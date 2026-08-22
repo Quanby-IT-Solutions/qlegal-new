@@ -7,17 +7,18 @@ import { ArrowRight01Icon, Search01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import {
-	Accordion,
-	AccordionContent,
-	AccordionItem,
-	AccordionTrigger,
-} from "@/core/components/ui/accordion"
+	Dialog,
+	DialogContent,
+	DialogHeader,
+	DialogTitle,
+} from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { FaqBlocks } from "@/features/home/components/faq-blocks"
+import { FaqDocumentModal } from "@/features/home/components/faq-document-modal"
 import {
 	faqBlocksToPlainText,
 	faqCategories,
 	faqs,
-	type FaqBlock,
 	type FaqCategory,
 	type FaqEntry,
 } from "@/features/home/lib/faq-content"
@@ -41,94 +42,10 @@ const faqJsonLd = {
 	})),
 }
 
-function FaqBlocks({ blocks }: { blocks: FaqBlock[] }) {
-	return (
-		<div className="space-y-3">
-			{blocks.map((block, index) => {
-				const key = `${block.type}-${index}`
-				switch (block.type) {
-					case "h":
-						return (
-							<p
-								key={key}
-								className="text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0"
-							>
-								{block.text}
-							</p>
-						)
-					case "p":
-						return (
-							<p key={key} className="text-justify">
-								{block.text}
-							</p>
-						)
-					case "note":
-						return (
-							<p
-								key={key}
-								className="border-border/70 bg-muted/40 text-foreground/90 rounded-lg border px-3 py-2 text-sm leading-relaxed"
-							>
-								{block.text}
-							</p>
-						)
-					case "ul":
-						return (
-							<ul key={key} className="list-disc space-y-1.5 pl-5 text-justify">
-								{block.items.map(item => (
-									<li key={item}>{item}</li>
-								))}
-							</ul>
-						)
-					case "ol":
-						return (
-							<ol key={key} className="list-decimal space-y-1.5 pl-5 text-justify">
-								{block.items.map(item => (
-									<li key={item}>{item}</li>
-								))}
-							</ol>
-						)
-					case "table":
-						return (
-							<div key={key} className="border-border/70 overflow-x-auto rounded-lg border">
-								<table className="w-full min-w-[20rem] text-left text-sm">
-									<thead className="bg-muted/50">
-										<tr>
-											{block.headers.map(header => (
-												<th
-													key={header}
-													className="text-foreground border-border/60 border-b px-3 py-2 font-semibold"
-												>
-													{header}
-												</th>
-											))}
-										</tr>
-									</thead>
-									<tbody>
-										{block.rows.map(row => (
-											<tr key={row.join("|")} className="border-border/50 border-b last:border-0">
-												{row.map((cell, cellIndex) => (
-													<td
-														key={`${row[0]}-${cellIndex}`}
-														className="text-muted-foreground px-3 py-2 align-top"
-													>
-														{cell}
-													</td>
-												))}
-											</tr>
-										))}
-									</tbody>
-								</table>
-							</div>
-						)
-				}
-			})}
-		</div>
-	)
-}
-
 export function FAQ() {
 	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Enrollment")
 	const [query, setQuery] = React.useState("")
+	const [selectedFaq, setSelectedFaq] = React.useState<FaqEntry | null>(null)
 
 	const normalizedQuery = query.trim().toLowerCase()
 	const isSearching = normalizedQuery.length > 0
@@ -148,11 +65,8 @@ export function FAQ() {
 		return faqsWithPlainText.filter(faq => faq.category === activeCategory)
 	}, [activeCategory, isSearching, matchedFaqs])
 
-	const firstQuestion = visibleFaqs[0]?.question ?? ""
-	const visibleQuestions = React.useMemo(
-		() => new Set(visibleFaqs.map(faq => faq.question)),
-		[visibleFaqs]
-	)
+	const selectedDocumentFaq = selectedFaq?.sectionNav ? selectedFaq : null
+	const selectedSimpleFaq = selectedFaq && !selectedFaq.sectionNav ? selectedFaq : null
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
@@ -173,11 +87,11 @@ export function FAQ() {
 				>
 					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">FAQs</p>
 					<h2 className="text-foreground mt-3 text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
-						Applicant-ENP enrollment questions
+						Choose the account that fits your needs
 					</h2>
-					<p className="text-muted-foreground mt-4 text-base leading-relaxed lg:text-lg">
-						Enrollment, fees, account features, commissioning, and QLegal policies for lawyers
-						applying as Electronic Notaries Public.
+					<p className="text-muted-foreground mt-4 text-justify text-base leading-relaxed lg:text-lg">
+						Enrollment, fees, account features, commissioning, and QLegal policies for clients,
+						businesses, and lawyers applying as Electronic Notaries Public.
 					</p>
 				</MotionEffect>
 
@@ -246,38 +160,63 @@ export function FAQ() {
 					id="faq-panel"
 					role="tabpanel"
 					aria-label={isSearching ? "Search results" : `${activeCategory} questions`}
-					className="mt-2"
+					className="divide-border/60 mt-2 divide-y"
 				>
-					<Accordion
-						key={isSearching ? `search:${normalizedQuery}` : activeCategory}
-						defaultValue={firstQuestion ? [firstQuestion] : []}
-						hiddenUntilFound
-						className="divide-border/60 divide-y"
-					>
-						{faqsWithPlainText.map(faq => {
-							const isVisible = visibleQuestions.has(faq.question)
-							return (
-								<AccordionItem
-									key={faq.question}
-									value={faq.question}
-									className={cn("border-0", !isVisible && "hidden")}
-								>
-									<AccordionTrigger className="hover:text-primary gap-4 py-5 text-left text-[0.95rem] font-semibold tracking-tight hover:no-underline sm:text-base">
+					{visibleFaqs.length === 0 ? (
+						<p className="text-muted-foreground py-8 text-center text-sm">No questions in this category.</p>
+					) : (
+						visibleFaqs.map(faq => (
+							<button
+								key={faq.question}
+								type="button"
+								onClick={() => setSelectedFaq(faq)}
+								className="hover:text-primary group flex w-full items-start justify-between gap-4 py-5 text-left transition-colors"
+							>
+								<span className="min-w-0 flex-1">
+									{isSearching ? (
+										<span className="text-primary/80 mb-1.5 block text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
+											{faq.category}
+										</span>
+									) : null}
+									<span className="text-[0.95rem] font-semibold tracking-tight sm:text-base">
 										{faq.question}
-									</AccordionTrigger>
-									<AccordionContent className="text-muted-foreground pb-5 text-sm leading-relaxed sm:pr-10">
-										{isSearching ? (
-											<p className="text-primary/80 mb-2 text-[0.7rem] font-semibold tracking-[0.14em] uppercase">
-												{faq.category}
-											</p>
-										) : null}
-										<FaqBlocks blocks={faq.blocks} />
-									</AccordionContent>
-								</AccordionItem>
-							)
-						})}
-					</Accordion>
+									</span>
+								</span>
+								<HugeiconsIcon
+									icon={ArrowRight01Icon}
+									strokeWidth={2}
+									className="text-muted-foreground group-hover:text-primary mt-0.5 size-4 shrink-0 transition-colors"
+									aria-hidden
+								/>
+							</button>
+						))
+					)}
 				</div>
+
+				<FaqDocumentModal
+					faq={selectedDocumentFaq}
+					onOpenChange={open => {
+						if (!open) setSelectedFaq(null)
+					}}
+				/>
+
+				<Dialog
+					open={selectedSimpleFaq !== null}
+					onOpenChange={open => {
+						if (!open) setSelectedFaq(null)
+					}}
+				>
+					<DialogContent className="max-h-[min(85vh,720px)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
+						<DialogHeader className="border-border/60 border-b px-5 py-4 pr-12 sm:text-left">
+							<DialogTitle className="text-base leading-snug font-semibold tracking-tight sm:text-lg">
+								{selectedSimpleFaq?.question}
+							</DialogTitle>
+						</DialogHeader>
+						<div className="text-muted-foreground max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4 text-sm leading-relaxed">
+							{selectedSimpleFaq ? <FaqBlocks blocks={selectedSimpleFaq.blocks} /> : null}
+						</div>
+					</DialogContent>
+				</Dialog>
 
 				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
 					<div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
@@ -285,7 +224,7 @@ export function FAQ() {
 							<p className="text-foreground text-sm font-semibold tracking-tight">
 								Still have questions?
 							</p>
-							<p className="text-muted-foreground mt-1 text-sm leading-relaxed">
+							<p className="text-muted-foreground mt-1 text-justify text-sm leading-relaxed">
 								Request the enrollment agreement, fee schedule, or talk with our team.
 							</p>
 						</div>
@@ -305,7 +244,7 @@ export function FAQ() {
 							</Link>
 						</div>
 					</div>
-					<p className="text-muted-foreground text-xs leading-relaxed">
+					<p className="text-muted-foreground text-justify text-xs leading-relaxed">
 						Source:{" "}
 						<a
 							href="https://sc.judiciary.gov.ph/enotary-services/faqs/"

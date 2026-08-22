@@ -369,6 +369,29 @@ export class FirmClientInviteService {
 		})
 	}
 
+	async attachAuthenticatedClientToFirm(args: {
+		userId: string
+		subOrgId: string
+		invitedByEnpUserId?: string | null
+	}): Promise<void> {
+		const [user] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, args.userId))
+			.limit(1)
+		if (!user) throw new NotFoundException("User not found")
+
+		const { firstName, lastName } = splitDisplayName(user.name ?? user.email)
+		await this.attachExistingClientToFirm({
+			userId: args.userId,
+			subOrgId: args.subOrgId,
+			firstName,
+			lastName,
+			emailInvite: null,
+			invitedByEnpUserId: args.invitedByEnpUserId ?? null,
+		})
+	}
+
 	async claimPendingInvitesForUser(userId: string, email: string): Promise<void> {
 		const normalized = email.trim().toLowerCase()
 		if (!userId || !normalized) return

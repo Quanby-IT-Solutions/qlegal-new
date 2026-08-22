@@ -17,7 +17,9 @@ import { EmailMfaModule } from "./email-mfa/email-mfa.module"
 import { EmailVerificationModule } from "./email-verification/email-verification.module"
 import { EnbAccessModule } from "./enb-access/enb-access.module"
 import { EnpCommissionApplicationsModule } from "./enp-commission-applications/enp-commission-applications.module"
+import { EnpPartnerApplicationsModule } from "./enp-partner-applications/enp-partner-applications.module"
 import { EnpDocumentTypesModule } from "./enp-document-types/enp-document-types.module"
+import { EnterpriseIntakeModule } from "./enterprise-intake/enterprise-intake.module"
 import { EventsModule } from "./events/events.module"
 import { FilesModule } from "./files/files.module"
 import { FirmClientInviteModule } from "./firm-client-invite/firm-client-invite.module"
@@ -56,6 +58,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		SalesLeadsModule,
 		SecretaryModule,
 		PartnerOrdersModule,
+		EnpPartnerApplicationsModule,
 		AuthProfileModule,
 		EmailMfaModule,
 		EmailVerificationModule,
@@ -80,6 +83,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		DoconchainInviteModule,
 		SubOrgAdminInviteModule,
 		FirmClientInviteModule,
+		EnterpriseIntakeModule,
 		SubOrgTokensModule,
 		WarehouseTokensModule,
 		ContentFilterAdminModule,

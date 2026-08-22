@@ -42,11 +42,13 @@ import {
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
 	type AdminListPartnerOrdersInput,
+	type AdminListEnpPartnerApplicationsInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
 	type AdminListTokenTransactionsInput,
 	type AdminListTokenTransactionsResult,
 	type AdminPartnerOrder,
+	type AdminEnpPartnerApplication,
 	type AdminSalesLead,
 	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
@@ -73,6 +75,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
+	enpPartnerApplications,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
@@ -2093,6 +2096,143 @@ export class AdminService {
 		)
 
 		return this.toAdminPartnerOrder(updated)
+	}
+
+	private toAdminEnpPartnerApplication(
+		row: typeof enpPartnerApplications.$inferSelect
+	): AdminEnpPartnerApplication {
+		return {
+			id: row.id,
+			fullName: row.fullName,
+			commissionName: row.commissionName,
+			dateOfBirth: row.dateOfBirth,
+			mobileNumber: row.mobileNumber,
+			email: row.email,
+			residentialAddress: row.residentialAddress,
+			rollNumber: row.rollNumber,
+			ibpChapter: row.ibpChapter,
+			ibpMembershipNo: row.ibpMembershipNo,
+			ptrNo: row.ptrNo,
+			mcleComplianceNo: row.mcleComplianceNo,
+			lawOffice: row.lawOffice,
+			lawOfficeAddress: row.lawOfficeAddress,
+			yearsInPractice: row.yearsInPractice,
+			commissionedNotary: row.commissionedNotary,
+			electronicNotaryStatus: row.electronicNotaryStatus,
+			notarialCommissionNo: row.notarialCommissionNo,
+			commissionDateIssued: row.commissionDateIssued,
+			commissionValidUntil: row.commissionValidUntil,
+			affiliatedWithEnf: row.affiliatedWithEnf,
+			enfName: row.enfName,
+			enfAccreditation: row.enfAccreditation,
+			hasElectronicSeal: row.hasElectronicSeal,
+			serviceCoverage: row.serviceCoverageJson,
+			availability: row.availabilityJson,
+			interests: row.interestsJson,
+			interestOther: row.interestOther,
+			clientCoverage: row.clientCoverageJson,
+			clientCoverageOther: row.clientCoverageOther,
+			documents: row.documentsJson,
+			documentsOther: row.documentsOther,
+			applicantFullName: row.applicantFullName,
+			signature: row.signature,
+			declarationDate: row.declarationDate,
+			acceptedDeclaration: row.acceptedDeclaration,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listEnpPartnerApplications(input: AdminListEnpPartnerApplicationsInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(enpPartnerApplications.status, input.status))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(enpPartnerApplications.fullName, like),
+					ilike(enpPartnerApplications.commissionName, like),
+					ilike(enpPartnerApplications.email, like),
+					ilike(enpPartnerApplications.mobileNumber, like),
+					ilike(enpPartnerApplications.lawOffice, like),
+					ilike(enpPartnerApplications.rollNumber, like),
+					ilike(enpPartnerApplications.ibpChapter, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(enpPartnerApplications).where(where)
+		const rows = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(where)
+			.orderBy(desc(enpPartnerApplications.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminEnpPartnerApplication(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getEnpPartnerApplication(id: number) {
+		const [row] = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(eq(enpPartnerApplications.id, id))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		return this.toAdminEnpPartnerApplication(row)
+	}
+
+	async updateEnpPartnerApplicationStatus(
+		id: number,
+		status: AdminEnpPartnerApplication["status"],
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(eq(enpPartnerApplications.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(enpPartnerApplications)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(enpPartnerApplications.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_enp_partner_application_status_updated",
+			"enp_partner_applications",
+			String(id),
+			{
+				from: existing.status,
+				to: status,
+			}
+		)
+
+		return this.toAdminEnpPartnerApplication(updated)
 	}
 
 	async listSubOrgs(ctx?: QlegalSessionContext | null) {

@@ -8,6 +8,11 @@ import {
 	PartnerOrderInitialTermSchema,
 	PartnerOrderStatusSchema,
 } from "../partner-orders/partner-orders.schema.js"
+import {
+	EnpPartnerApplicationEnpStatusSchema,
+	EnpPartnerApplicationStatusSchema,
+	EnpPartnerApplicationYesNoSchema,
+} from "../enp-partner-applications/enp-partner-applications.schema.js"
 import { PaymentIntentSchema, PaymentRefundRequestSchema } from "../payments/payments.schema.js"
 import {
 	SalesLeadHelpTopicSchema,
@@ -812,6 +817,80 @@ export type AdminListPartnerOrdersInput = z.infer<typeof AdminListPartnerOrdersI
 export type AdminListPartnerOrdersResult = z.infer<typeof AdminListPartnerOrdersResultSchema>
 export type AdminPartnerOrder = z.infer<typeof AdminPartnerOrderSchema>
 export type AdminUpdatePartnerOrderStatusInput = z.infer<typeof AdminUpdatePartnerOrderStatusSchema>
+
+export const AdminEnpPartnerApplicationSchema = z.object({
+	id: z.number().int().positive(),
+	fullName: z.string(),
+	commissionName: z.string(),
+	dateOfBirth: z.string(),
+	mobileNumber: z.string(),
+	email: z.string(),
+	residentialAddress: z.string(),
+	rollNumber: z.string(),
+	ibpChapter: z.string(),
+	ibpMembershipNo: z.string(),
+	ptrNo: z.string(),
+	mcleComplianceNo: z.string(),
+	lawOffice: z.string(),
+	lawOfficeAddress: z.string(),
+	yearsInPractice: z.string(),
+	commissionedNotary: EnpPartnerApplicationYesNoSchema,
+	electronicNotaryStatus: EnpPartnerApplicationEnpStatusSchema,
+	notarialCommissionNo: z.string().nullable(),
+	commissionDateIssued: z.string().nullable(),
+	commissionValidUntil: z.string().nullable(),
+	affiliatedWithEnf: EnpPartnerApplicationYesNoSchema,
+	enfName: z.string().nullable(),
+	enfAccreditation: z.string().nullable(),
+	hasElectronicSeal: EnpPartnerApplicationYesNoSchema,
+	serviceCoverage: z.array(z.string()),
+	availability: z.array(z.string()),
+	interests: z.array(z.string()),
+	interestOther: z.string().nullable(),
+	clientCoverage: z.array(z.string()),
+	clientCoverageOther: z.string().nullable(),
+	documents: z.array(z.string()),
+	documentsOther: z.string().nullable(),
+	applicantFullName: z.string(),
+	signature: z.string(),
+	declarationDate: z.string(),
+	acceptedDeclaration: z.boolean(),
+	status: EnpPartnerApplicationStatusSchema,
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const AdminListEnpPartnerApplicationsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(20),
+	offset: z.coerce.number().int().min(0).default(0),
+	status: EnpPartnerApplicationStatusSchema.optional(),
+	q: z.string().max(255).optional(),
+})
+
+export const AdminListEnpPartnerApplicationsResultSchema = z.object({
+	items: z.array(AdminEnpPartnerApplicationSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminEnpPartnerApplicationIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminUpdateEnpPartnerApplicationStatusSchema = z.object({
+	id: z.number().int().positive(),
+	status: EnpPartnerApplicationStatusSchema,
+})
+
+export type AdminListEnpPartnerApplicationsInput = z.infer<
+	typeof AdminListEnpPartnerApplicationsInputSchema
+>
+export type AdminListEnpPartnerApplicationsResult = z.infer<
+	typeof AdminListEnpPartnerApplicationsResultSchema
+>
+export type AdminEnpPartnerApplication = z.infer<typeof AdminEnpPartnerApplicationSchema>
+export type AdminUpdateEnpPartnerApplicationStatusInput = z.infer<
+	typeof AdminUpdateEnpPartnerApplicationStatusSchema
+>
 
 export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"purchase",

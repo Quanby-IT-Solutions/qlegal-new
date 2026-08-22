@@ -18,7 +18,13 @@ type PizZipFileWithSize = PizZip.ZipObject & {
 }
 
 export function isDocxMimeType(mimeType: string): boolean {
-	return mimeType === DOCX_MIME_TYPE
+	return mimeType.trim().toLowerCase() === DOCX_MIME_TYPE
+}
+
+export function isDocxFile(mimeType: string, fileName?: string | null): boolean {
+	if (isDocxMimeType(mimeType)) return true
+	const normalizedName = fileName?.trim().toLowerCase() ?? ""
+	return normalizedName.endsWith(".docx")
 }
 
 function collectPlaceholderKeys(text: string, keys: Set<string>): void {
