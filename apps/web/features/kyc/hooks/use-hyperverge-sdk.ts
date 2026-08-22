@@ -14,6 +14,7 @@ import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
 } from "@/features/kyc/lib/kyc-verification-gate"
+import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	useDismissIdentityExpiryNoticeMutation,
 	useStartHypervergeAttemptMutation,
@@ -107,12 +108,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		const renewalPending =
-			workflow === "onboarding" &&
-			profile.identityStatus === "unverified" &&
-			profile.identityLastExpiredAt !== null &&
-			profile.identityLastExpiredAt !== undefined &&
-			String(profile.identityLastExpiredAt).length > 0
+		const renewalPending = workflow === "onboarding" && isIdentityRenewalPending(profile)
 
 		if (renewalPending && !skipExpiryGate) {
 			toast.error(

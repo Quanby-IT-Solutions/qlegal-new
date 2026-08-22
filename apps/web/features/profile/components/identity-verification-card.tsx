@@ -15,6 +15,7 @@ import {
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
@@ -86,11 +87,7 @@ export function IdentityVerificationCard({
 			onRefetch()
 		},
 	})
-	const renewalPending =
-		profile.identityStatus === "unverified" &&
-		profile.identityLastExpiredAt !== null &&
-		profile.identityLastExpiredAt !== undefined &&
-		String(profile.identityLastExpiredAt).length > 0
+	const renewalPending = isIdentityRenewalPending(profile)
 
 	const govIdBlocked = profile.governmentIdValidation?.blocked === true
 	const canStart =
