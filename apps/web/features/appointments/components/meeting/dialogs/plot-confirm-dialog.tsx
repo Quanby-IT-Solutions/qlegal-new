@@ -29,8 +29,15 @@ export function PlotConfirmDialog({
 	const label = documentName?.trim() || "this document"
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="z-[200] max-w-md">
+		<Dialog
+			open={open}
+			disablePointerDismissal
+			onOpenChange={next => {
+				// Outside click / Escape must not dismiss — only Yes or No.
+				if (next) onOpenChange(true)
+			}}
+		>
+			<DialogContent className="z-[200] max-w-md" showCloseButton={false}>
 				<DialogHeader>
 					<DialogTitle className="text-sm">Confirm signature plotting</DialogTitle>
 					<DialogDescription className="text-xs leading-relaxed">
@@ -38,7 +45,7 @@ export function PlotConfirmDialog({
 						<br />
 						<br />
 						Choose <strong>Yes</strong> only if signature and date fields are placed for each
-						signer.
+						signer. Closing without answering can leave the DocOnChain project unusable.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogFooter className="gap-2 sm:justify-end">

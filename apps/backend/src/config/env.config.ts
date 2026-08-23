@@ -501,7 +501,7 @@ export const env = createEnv({
 		/**
 		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.
 		 */
-		/** e.g. `https://qlearn-core.quanbyit.com/api/v1` */
+		/** e.g. `https://core.qlearns.com/api/v1` */
 		LMS_INTEGRATION_BASE_URL: z.string().url().optional(),
 		LMS_INTEGRATION_API_KEY: z.string().optional(),
 		/** Where the learner lands on QLearn after SSO (student course view). */

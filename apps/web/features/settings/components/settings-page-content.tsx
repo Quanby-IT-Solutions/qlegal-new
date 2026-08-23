@@ -854,7 +854,7 @@ export function SettingsPageContent() {
 						<CardContent className="divide-y">
 							<PreferenceRow
 								label="Appointment reminders"
-								description="Upcoming sessions, confirmations, and schedule changes."
+								description="Upcoming sessions, quote payments, confirmations, and schedule changes."
 								checked={notificationPrefs.appointmentReminders}
 								onCheckedChange={checked => updateNotificationPref("appointmentReminders", checked)}
 							/>
@@ -905,8 +905,8 @@ export function SettingsPageContent() {
 									<div className="space-y-0.5">
 										<p className="text-sm font-medium">Upload audio alert</p>
 										<p className="text-muted-foreground text-xs">
-											Play a sound or short voice with the toast when a principal uploads a
-											document.
+											Play a sound or short voice with the toast when a principal uploads a document
+											or pays a quote.
 										</p>
 									</div>
 									<RadioGroup
@@ -930,7 +930,7 @@ export function SettingsPageContent() {
 												{
 													value: "voice",
 													label: "Voice",
-													description: 'Says "New upload."',
+													description: 'Says "New upload." or "Quote paid."',
 												},
 												{
 													value: "off",

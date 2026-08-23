@@ -108,7 +108,7 @@ services:
       - GOOGLE_MAPS_API_KEY=${GOOGLE_MAPS_API_KEY}
       - PROXYCHECK_API_KEY=${PROXYCHECK_API_KEY}
       # QLearn LMS — ENP onboarding certification course handoff
-      # MUST be https://qlearn-core.quanbyit.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
+      # MUST be https://core.qlearns.com/api/v1 (never stg-qlegal.quanbyai.com / backend service)
       - LMS_INTEGRATION_BASE_URL=${LMS_INTEGRATION_BASE_URL}
       - LMS_INTEGRATION_API_KEY=${LMS_INTEGRATION_API_KEY}
       - LMS_INTEGRATION_COURSE_URL=${LMS_INTEGRATION_COURSE_URL}
