@@ -164,10 +164,11 @@ function CertificationCourseScreen() {
 						bottom of the course. When you&apos;re done, return here and sync progress.
 						<br />
 						<br />
-						Open the course on{" "}
-						<span className="text-primary underline-offset-4">qlearns.com</span> — your
-						account is synced and you should be signed in automatically when the course opens. If
-						something doesn&apos;t work, contact support.
+						Open the course on <span className="text-primary underline-offset-4">
+							qlearns.com
+						</span>{" "}
+						— your account is synced and you should be signed in automatically when the course
+						opens. If something doesn&apos;t work, contact support.
 					</CardDescription>
 				</CardHeader>
 				<CardContent className="space-y-5">

@@ -905,8 +905,8 @@ export function SettingsPageContent() {
 									<div className="space-y-0.5">
 										<p className="text-sm font-medium">Upload audio alert</p>
 										<p className="text-muted-foreground text-xs">
-											Play a sound or short voice with the toast when a principal uploads a
-											document or pays a quote.
+											Play a sound or short voice with the toast when a principal uploads a document
+											or pays a quote.
 										</p>
 									</div>
 									<RadioGroup

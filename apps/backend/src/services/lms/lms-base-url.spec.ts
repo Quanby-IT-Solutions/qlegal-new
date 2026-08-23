@@ -7,9 +7,7 @@ import {
 
 describe("validateLmsIntegrationBaseUrl", () => {
 	it("allows QLearn core API", () => {
-		expect(() =>
-			validateLmsIntegrationBaseUrl("https://core.qlearns.com/api/v1")
-		).not.toThrow()
+		expect(() => validateLmsIntegrationBaseUrl("https://core.qlearns.com/api/v1")).not.toThrow()
 	})
 
 	it("rejects QLegal staging host", () => {
