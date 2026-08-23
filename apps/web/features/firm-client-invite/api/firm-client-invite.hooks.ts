@@ -5,6 +5,7 @@ import type {
 	FirmClientInviteAcceptResult,
 	FirmClientInviteResolve,
 	FirmClientJoinLink,
+	FirmClientLeaveOrganizationResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -47,5 +48,21 @@ export function useAcceptFirmClientInviteMutation() {
 				queryKey: api.authProfile.me.queryOptions().queryKey,
 			})
 		},
+	})
+}
+
+export function useLeaveFirmOrganizationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation<FirmClientLeaveOrganizationResult, Error, void>({
+		...api.firmClientInvite.leaveOrganization.mutationOptions({
+			onSuccess: () => {
+				void queryClient.invalidateQueries({
+					queryKey: api.authProfile.me.queryOptions().queryKey,
+				})
+				void queryClient.invalidateQueries({
+					queryKey: api.authProfile.bootstrap.queryOptions().queryKey,
+				})
+			},
+		}),
 	})
 }

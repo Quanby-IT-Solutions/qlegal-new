@@ -1,6 +1,12 @@
-import { and, eq, isNull } from "drizzle-orm"
+import { and, eq, isNull, ne } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, fileObjects, subOrgs } from "@repo/db/schema"
+import {
+	clientProfiles,
+	enpProfiles,
+	enterpriseIntakeSubmissions,
+	fileObjects,
+	subOrgs,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -95,6 +101,31 @@ export async function firmSubOrgIdForDirectoryViewer(userId: string): Promise<st
 	return pickDirectoryViewerFirmId(clientFirmId, enpFirmId, ownedFirmId)
 }
 
+/** True while an enterprise intake case links this client to the assigned firm ENP (no firm membership). */
+export async function hasActiveEnterpriseIntakeEngagement(
+	clientUserId: string,
+	enpUserId: string
+): Promise<boolean> {
+	const clientId = clientUserId.trim()
+	const enpId = enpUserId.trim()
+	if (!clientId || !enpId) return false
+
+	const [row] = await db
+		.select({ id: enterpriseIntakeSubmissions.id })
+		.from(enterpriseIntakeSubmissions)
+		.where(
+			and(
+				eq(enterpriseIntakeSubmissions.clientUserId, clientId),
+				eq(enterpriseIntakeSubmissions.assignedEnpUserId, enpId),
+				ne(enterpriseIntakeSubmissions.status, "failed"),
+				ne(enterpriseIntakeSubmissions.status, "completed")
+			)
+		)
+		.limit(1)
+
+	return Boolean(row)
+}
+
 export async function assertSameFirmOrIndependent(
 	clientUserId: string,
 	enpUserId: string
@@ -103,10 +134,18 @@ export async function assertSameFirmOrIndependent(
 		firmSubOrgIdForClientUser(clientUserId),
 		firmSubOrgIdForEnpUser(enpUserId),
 	])
-	if (evaluateFirmPairing(clientFirmId, enpFirmId) === "mismatch") {
-		const { ORPCError } = await import("@orpc/server")
-		throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
+	if (evaluateFirmPairing(clientFirmId, enpFirmId) === "ok") return
+
+	if (
+		!clientFirmId &&
+		enpFirmId &&
+		(await hasActiveEnterpriseIntakeEngagement(clientUserId, enpUserId))
+	) {
+		return
 	}
+
+	const { ORPCError } = await import("@orpc/server")
+	throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
 }
 
 export async function loadFirmBranding(

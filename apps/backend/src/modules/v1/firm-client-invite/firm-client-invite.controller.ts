@@ -46,4 +46,13 @@ export class FirmClientInviteController {
 			return runOrpcHandler(() => this.service.accept(input))
 		})
 	}
+
+	@Implement(v1.firmClientInvite.leaveOrganization)
+	async leaveOrganization(@Req() req: Request, @Session() session: UserSession) {
+		return implement(v1.firmClientInvite.leaveOrganization).handler(async () => {
+			const userId = session.user?.id
+			if (!userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.leaveOrganization(req.qlegalSessionContext))
+		})
+	}
 }

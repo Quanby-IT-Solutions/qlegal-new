@@ -48,7 +48,6 @@ import { DocumentReviewRequestsService } from "@/modules/v1/document-review-requ
 import { EventsService } from "@/modules/v1/events/events.service"
 import { safeOriginalFileName } from "@/modules/v1/files/document-storage-key"
 import { FilesService } from "@/modules/v1/files/files.service"
-import { FirmClientInviteService } from "@/modules/v1/firm-client-invite/firm-client-invite.service"
 import { isDocxFile } from "@/modules/v1/legal-templates/docx-template-utils"
 import { LegalTemplatesService } from "@/modules/v1/legal-templates/legal-templates.service"
 import { loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
@@ -84,7 +83,6 @@ export class EnterpriseIntakeService {
 	private readonly log = new Logger(EnterpriseIntakeService.name)
 
 	constructor(
-		private readonly firmClientInvite: FirmClientInviteService,
 		private readonly legalTemplates: LegalTemplatesService,
 		private readonly documentReview: DocumentReviewRequestsService,
 		private readonly filesService: FilesService,
@@ -774,12 +772,6 @@ export class EnterpriseIntakeService {
 		})
 		const formValues = this.validateFormValues(fields, mergedValues)
 
-		await this.firmClientInvite.attachAuthenticatedClientToFirm({
-			userId: ctx.userId,
-			subOrgId: tokenRow.subOrgId,
-			invitedByEnpUserId: assignedEnpUserId,
-		})
-
 		const now = new Date()
 		let submissionId = existingSubmission?.id
 		if (!submissionId) {
@@ -843,7 +835,13 @@ export class EnterpriseIntakeService {
 				sessionMode: "remote",
 				appointmentPurpose: "notarization",
 				documentTypeIds: parseDocumentTypeIds(workflow.enpDocumentTypeIdsJson),
-				documents: [{ fileObjectId: renderedFileObjectId, displayName: workflow.documentTitle }],
+				documents: [
+					{
+						fileObjectId: renderedFileObjectId,
+						displayName: workflow.documentTitle,
+						documentType: workflow.documentTitle,
+					},
+				],
 				proposedSlots: [],
 			})
 
