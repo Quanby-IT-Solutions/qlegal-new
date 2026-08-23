@@ -1,3 +1,5 @@
+import { db } from "@/common/database/database.client"
+
 import {
 	assertSameFirmOrIndependent,
 	evaluateFirmPairing,
@@ -5,7 +7,6 @@ import {
 	hasActiveEnterpriseIntakeEngagement,
 	pickDirectoryViewerFirmId,
 } from "./firm-scope"
-import { db } from "@/common/database/database.client"
 
 jest.mock("@/common/database/database.client", () => ({
 	db: { select: jest.fn() },
@@ -85,13 +86,15 @@ describe("assertSameFirmOrIndependent", () => {
 		let call = 0
 		dbMock.select.mockImplementation(() => {
 			call += 1
-			const limit = jest.fn().mockResolvedValue(
-				call === 1
-					? [{ firmSubOrgId: null, kind: "firm", deletedAt: null }]
-					: call === 2
-						? [{ subOrgId: "firm-1", kind: "firm", deletedAt: null }]
-						: [{ id: "intake-sub-1" }]
-			)
+			const limit = jest
+				.fn()
+				.mockResolvedValue(
+					call === 1
+						? [{ firmSubOrgId: null, kind: "firm", deletedAt: null }]
+						: call === 2
+							? [{ subOrgId: "firm-1", kind: "firm", deletedAt: null }]
+							: [{ id: "intake-sub-1" }]
+				)
 			return {
 				from: jest.fn().mockReturnValue({
 					where: jest.fn().mockReturnValue({ limit }),

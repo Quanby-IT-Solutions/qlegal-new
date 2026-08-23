@@ -19,8 +19,8 @@ import { isValidPhoneInput, sanitizePhoneInput } from "@/core/lib/phone-input"
 import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
-import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
+import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	downloadLmsCertificate,
@@ -468,7 +468,8 @@ export function ProfilePageContent({
 										className="text-muted-foreground h-7 px-2 text-xs"
 										disabled={leaveFirmOrg.isPending}
 										onClick={async () => {
-											const orgName = profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
+											const orgName =
+												profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
 											if (
 												!window.confirm(
 													`Leave ${orgName}? You will return to the general QLegal client experience. Your past documents and appointments stay on your account.`

@@ -9,12 +9,7 @@ import { EnterpriseIntakeController } from "./enterprise-intake.controller"
 import { EnterpriseIntakeService } from "./enterprise-intake.service"
 
 @Module({
-	imports: [
-		LegalTemplatesModule,
-		DocumentReviewRequestsModule,
-		FilesModule,
-		EventsModule,
-	],
+	imports: [LegalTemplatesModule, DocumentReviewRequestsModule, FilesModule, EventsModule],
 	controllers: [EnterpriseIntakeController],
 	providers: [EnterpriseIntakeService],
 })
