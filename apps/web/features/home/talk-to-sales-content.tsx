@@ -212,7 +212,7 @@ export function TalkToSalesContent() {
 							"hidden h-8 px-3 text-xs font-semibold sm:inline-flex"
 						)}
 					>
-						Get Quanby Legal
+						Get NotarioPH
 					</Link>
 					<div className="rounded-full border border-transparent p-0.5 dark:border-white/10 dark:bg-white/5">
 						<ThemeSwitcher />
@@ -239,7 +239,7 @@ export function TalkToSalesContent() {
 								variants={shouldReduceMotion ? undefined : fadeUp}
 							>
 								Looking for a tailored solution for your organization? Tell us about your
-								requirements and our team will help you explore Quanby Legal demos, enterprise
+								requirements and our team will help you explore NotarioPH demos, enterprise
 								plans, integrations and customized solutions.
 							</motion.p>
 
@@ -600,7 +600,7 @@ export function TalkToSalesContent() {
 					/>
 					<div className="absolute inset-x-0 bottom-0 p-8 xl:p-10">
 						<p className="max-w-sm text-sm leading-relaxed text-white/90">
-							Talk with Quanby Legal about enterprise notarization, ENP workflows, and secure
+							Talk with NotarioPH about enterprise notarization, ENP workflows, and secure
 							integrations for your organization.
 						</p>
 					</div>

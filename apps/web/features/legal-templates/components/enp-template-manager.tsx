@@ -27,7 +27,9 @@ import {
 	uploadLegalTemplateFile,
 	useCreateCustomLegalTemplateFormMutation,
 	useRegisterLegalTemplateUploadMutation,
+	useValidateLegalTemplateUploadMutation,
 } from "@/features/legal-templates/api/legal-templates.hooks"
+import { DocxPlaceholderPrepDialog } from "@/features/legal-templates/components/docx-placeholder-prep-dialog"
 import { LEGAL_TEMPLATES, type TemplateId } from "@/features/legal-templates/types"
 
 const LEGAL_TEMPLATE_ACCEPT =
@@ -38,6 +40,10 @@ const FIRST_LEGAL_TEMPLATE = LEGAL_TEMPLATES[0]!
 function inferContentType(file: File): string {
 	if (file.type) return file.type
 	return file.name.toLowerCase().endsWith(".docx") ? DOCX_CONTENT_TYPE : "application/pdf"
+}
+
+function isDocxFile(file: File) {
+	return inferContentType(file) === DOCX_CONTENT_TYPE || file.name.toLowerCase().endsWith(".docx")
 }
 
 function selectedFileName(file: File | null) {
@@ -51,17 +57,36 @@ export function EnpTemplateManager() {
 	const [builtInFile, setBuiltInFile] = React.useState<File | null>(null)
 	const [customTitle, setCustomTitle] = React.useState("")
 	const [customDescription, setCustomDescription] = React.useState("")
-	const [customFile, setCustomFile] = React.useState<File | null>(null)
+	const [customSourceFile, setCustomSourceFile] = React.useState<File | null>(null)
+	const [customPreparedFile, setCustomPreparedFile] = React.useState<File | null>(null)
+	const [customPrepOpen, setCustomPrepOpen] = React.useState(false)
 	const [builtInUploading, setBuiltInUploading] = React.useState(false)
 	const [customUploading, setCustomUploading] = React.useState(false)
 	const builtInInputRef = React.useRef<HTMLInputElement | null>(null)
 	const customInputRef = React.useRef<HTMLInputElement | null>(null)
 	const registerUpload = useRegisterLegalTemplateUploadMutation()
-	const createCustomForm = useCreateCustomLegalTemplateFormMutation()
+	const createCustomForm = useCreateCustomLegalTemplateFormMutation() as unknown as {
+		isPending: boolean
+		mutateAsync: (input: {
+			title: string
+			description: string | null
+			fileObjectId: string
+			fileName: string
+			contentType: string
+			sizeBytes: number
+		}) => Promise<{ id: string; upload?: { id: string } }>
+	}
+	const validateUpload = useValidateLegalTemplateUploadMutation() as unknown as {
+		isPending: boolean
+		mutateAsync: (input: { uploadId: string }) => Promise<{
+			validationStatus: "pending" | "valid" | "invalid"
+			detectedPlaceholderKeys: string[]
+		}>
+	}
 	const selectedTemplate =
 		LEGAL_TEMPLATES.find(template => template.id === selectedTemplateId) ?? FIRST_LEGAL_TEMPLATE
 	const builtInPending = builtInUploading || registerUpload.isPending
-	const customPending = customUploading || createCustomForm.isPending
+	const customPending = customUploading || createCustomForm.isPending || validateUpload.isPending
 
 	async function handleBuiltInSubmit(event: React.FormEvent<HTMLFormElement>) {
 		event.preventDefault()
@@ -100,26 +125,53 @@ export function EnpTemplateManager() {
 			toast.error("Enter a legal form name.")
 			return
 		}
-		if (!customFile) {
+		if (!customSourceFile) {
 			toast.error("Choose a PDF or DOCX template file.")
 			return
 		}
+		if (isDocxFile(customSourceFile) && !customPreparedFile) {
+			toast.error("Prepare DOCX placeholders before creating the form.")
+			return
+		}
+
+		const uploadFile = customPreparedFile ?? customSourceFile
 
 		setCustomUploading(true)
 		try {
-			const { fileObjectId } = await uploadLegalTemplateFile(customFile)
-			await createCustomForm.mutateAsync({
+			const { fileObjectId } = await uploadLegalTemplateFile(uploadFile)
+			const form = await createCustomForm.mutateAsync({
 				title,
 				description: description || null,
 				fileObjectId,
-				fileName: customFile.name,
-				contentType: inferContentType(customFile),
-				sizeBytes: customFile.size,
+				fileName: uploadFile.name,
+				contentType: inferContentType(uploadFile),
+				sizeBytes: uploadFile.size,
 			})
-			toast.success(`Created ${title}.`)
+
+			if (isDocxFile(uploadFile)) {
+				const uploadId = form.upload?.id
+				if (!uploadId) throw new Error("Custom form upload was not registered.")
+				const validation = await validateUpload.mutateAsync({ uploadId })
+				if (
+					validation.validationStatus !== "valid" ||
+					validation.detectedPlaceholderKeys.length === 0
+				) {
+					toast.error(
+						"No fillable placeholders found. Add {{placeholder_key}} tags to the DOCX and try again."
+					)
+					return
+				}
+				toast.success(`Created and validated ${title} for intake auto-fill.`)
+			} else {
+				toast.success(
+					`Created ${title}. PDF templates cannot be used for enterprise intake auto-fill.`
+				)
+			}
+
 			setCustomTitle("")
 			setCustomDescription("")
-			setCustomFile(null)
+			setCustomSourceFile(null)
+			setCustomPreparedFile(null)
 			if (customInputRef.current) customInputRef.current.value = ""
 		} catch (error) {
 			toast.error(error instanceof Error ? error.message : "Custom form creation failed.")
@@ -201,7 +253,7 @@ export function EnpTemplateManager() {
 							<div>
 								<h3 className="text-sm leading-snug font-semibold">Custom legal form</h3>
 								<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-									Create a new reusable form backed by an uploaded template.
+									DOCX with {"{{placeholders}}"} validates for intake auto-fill. PDF is stored only.
 								</p>
 							</div>
 						</div>
@@ -237,18 +289,47 @@ export function EnpTemplateManager() {
 								type="file"
 								accept={LEGAL_TEMPLATE_ACCEPT}
 								disabled={customPending}
-								onChange={event => setCustomFile(event.target.files?.[0] ?? null)}
+								onChange={event => {
+									const file = event.target.files?.[0] ?? null
+									setCustomPreparedFile(null)
+									setCustomSourceFile(file)
+									if (file && isDocxFile(file)) setCustomPrepOpen(true)
+								}}
 							/>
-							<p className="text-muted-foreground text-xs">{selectedFileName(customFile)}</p>
+							<p className="text-muted-foreground text-xs">
+								{customPreparedFile?.name ?? customSourceFile?.name ?? "No file selected"}
+							</p>
 						</div>
 
-						<Button type="submit" disabled={customPending || !customTitle.trim() || !customFile}>
+						<Button
+							type="submit"
+							disabled={
+								customPending ||
+								!customTitle.trim() ||
+								!customSourceFile ||
+								(Boolean(customSourceFile && isDocxFile(customSourceFile)) && !customPreparedFile)
+							}
+						>
 							<HugeiconsIcon icon={Add01Icon} className="size-4" />
-							{customPending ? "Creating..." : "Create custom form"}
+							{customPending ? "Creating…" : "Create custom form"}
 						</Button>
 					</form>
 				</div>
 			</CardContent>
+			<DocxPlaceholderPrepDialog
+				open={customPrepOpen}
+				file={customSourceFile}
+				onPrepared={file => {
+					setCustomPreparedFile(file)
+					setCustomPrepOpen(false)
+				}}
+				onCancel={() => {
+					setCustomPrepOpen(false)
+					setCustomSourceFile(null)
+					setCustomPreparedFile(null)
+					if (customInputRef.current) customInputRef.current.value = ""
+				}}
+			/>
 		</Card>
 	)
 }

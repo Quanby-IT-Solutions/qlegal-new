@@ -14,8 +14,6 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
-		/** LibreOffice binary for DOCX→PDF conversion of legal templates. */
-		LIBREOFFICE_BIN: z.string().default("soffice"),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 
@@ -503,7 +501,7 @@ export const env = createEnv({
 		/**
 		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.
 		 */
-		/** e.g. `https://qlearn-core.quanbyit.com/api/v1` */
+		/** e.g. `https://core.qlearns.com/api/v1` */
 		LMS_INTEGRATION_BASE_URL: z.string().url().optional(),
 		LMS_INTEGRATION_API_KEY: z.string().optional(),
 		/** Where the learner lands on QLearn after SSO (student course view). */

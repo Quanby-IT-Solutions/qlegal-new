@@ -8,10 +8,10 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 ## End-to-end flow (QLearn contract — no enrollment step)
 
-| Step | What happens | QLearn API (`qlearn-core.quanbyit.com`) | QLegal |
+| Step | What happens | QLearn API (`core.qlearns.com`) | QLegal |
 |------|----------------|------------------------------------------|--------|
 | 1 | Register / mirror user | `POST /api/v1/integration/users/upsert` | `LmsClient.upsertUser`, background `lms-sync` |
-| 2 | SSO login + open course | `POST /api/v1/integration/sso/create-code` → browser opens `redirectUrl` on **qlearn.quanbyit.com** | `startTraining` |
+| 2 | SSO login + open course | `POST /api/v1/integration/sso/create-code` → browser opens `redirectUrl` on **qlearns.com** | `startTraining` |
 | 3 | Learner takes course | (QLearn UI) | — |
 | 4 | Progress | `POST /api/v1/integration/progress/query` `{ id, classCode }` | `getProgress`, `syncCourseCompletion` |
 | 5 | Certificate | `POST /api/v1/integration/certificates/query` `{ id, classCode }` | `getCertificate` — **must** include `pdfUrl` / `downloadUrl` pointing at S3 (e.g. `https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-….pdf`) when issued |
@@ -22,23 +22,23 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 ### Step 2 — create-code request / response
 
-**Request** (`POST https://qlearn-core.quanbyit.com/api/v1/integration/sso/create-code`):
+**Request** (`POST https://core.qlearns.com/api/v1/integration/sso/create-code`):
 
 ```json
 {
   "id": "qlegal-user-id",
   "email": "user@example.com",
-  "redirectUri": "https://qlearn.quanbyit.com/student/courses/view?id=crs_0bc482f1ea0b0eafb95d",
+  "redirectUri": "https://qlearns.com/student/courses/view?id=crs_0bc482f1ea0b0eafb95d",
   "classCode": "qlegal-12345"
 }
 ```
 
-**Response** → browser opens `redirectUrl` on **qlearn.quanbyit.com**:
+**Response** → browser opens `redirectUrl` on **qlearns.com**:
 
 ```json
 {
   "code": "one-time-code",
-  "redirectUrl": "https://qlearn.quanbyit.com/sso/callback?code=one-time-code&classCode=qlegal-12345&redirect=https%3A%2F%2Fqlearn.quanbyit.com%2Fstudent%2Fcourses%2Fview%3Fid%3Dcrs_0bc482f1ea0b0eafb95d",
+  "redirectUrl": "https://qlearns.com/sso/callback?code=one-time-code&classCode=qlegal-12345&redirect=https%3A%2F%2Fqlearns.com%2Fstudent%2Fcourses%2Fview%3Fid%3Dcrs_0bc482f1ea0b0eafb95d",
   "expiresAt": "2026-05-28T08:05:00.000Z",
   "expiresInSeconds": 90
 }
@@ -48,7 +48,7 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 | Variable | Maps to |
 |----------|---------|
-| `LMS_INTEGRATION_BASE_URL` | `https://qlearn-core.quanbyit.com/api/v1` |
+| `LMS_INTEGRATION_BASE_URL` | `https://core.qlearns.com/api/v1` |
 | `LMS_INTEGRATION_COURSE_URL` / `LMS_INTEGRATION_SSO_REDIRECT_URI` | create-code `redirectUri` |
 | `LMS_INTEGRATION_DEFAULT_CLASS_CODE` | `classCode` (e.g. `qlegal-12345`) |
 | `LMS_INTEGRATION_QLEGAL_RETURN_URI` | optional `returnTo` on QLegal-built redeem URLs |
@@ -69,7 +69,7 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 
 ### Step 5 — certificates/query request / response
 
-**Request** (`POST https://qlearn-core.quanbyit.com/api/v1/integration/certificates/query`):
+**Request** (`POST https://core.qlearns.com/api/v1/integration/certificates/query`):
 
 ```json
 {
@@ -87,8 +87,8 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
   "issuedAt": "2026-05-18T00:00:00.000Z",
   "downloadUrl": "https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-2026-DA6F5265.pdf",
   "pdfUrl": "https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-2026-DA6F5265.pdf",
-  "viewUrl": "https://qlearn.quanbyit.com/student/certificates/<certificateId>",
-  "qrVerificationUrl": "https://qlearn-core.quanbyit.com/api/v1/scorm/certificates/verify?barcode=<barcode>",
+  "viewUrl": "https://qlearns.com/student/certificates/<certificateId>",
+  "qrVerificationUrl": "https://core.qlearns.com/api/v1/scorm/certificates/verify?barcode=<barcode>",
   "courseTitle": "Mastering Quanby Legal",
   "studentName": "Quanby Student"
 }
@@ -126,9 +126,9 @@ QLegal connects **ENP onboarding** to **QLearn** so learners can open the certif
 ## What QLearn must provide for auto-login
 
 1. **Upsert** creates the learner (visible in user management).
-2. **`/sso/callback` on qlearn.quanbyit.com** redeems `code`, sets session cookie, redirects to `redirect` (course). Without this, users land on `/login` even when create-code returns 200.
+2. **`/sso/callback` on qlearns.com** redeems `code`, sets session cookie, redirects to `redirect` (course). Without this, users land on `/login` even when create-code returns 200.
 3. **First-time theme onboarding** must honor the `redirect` query param (and optional `courseId`) from the SSO handoff — after the learner picks a theme, send them to the course URL (e.g. `/student/courses/view?id=crs_…`), **not** the student dashboard. QLegal always sends:
    ```
-   /sso/callback?code=…&classCode=…&redirect=https://qlearn.quanbyit.com/student/courses/view?id=crs_…&courseId=crs_…
+   /sso/callback?code=…&classCode=…&redirect=https://qlearns.com/student/courses/view?id=crs_…&courseId=crs_…
    ```
 4. **Progress / certificates** APIs return accurate data for sync.

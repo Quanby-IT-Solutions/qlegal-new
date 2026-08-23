@@ -331,6 +331,8 @@ export type {
 	AdminListChatbotKnowledgeResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
+	AdminListEnpPartnerApplicationsInput,
+	AdminListEnpPartnerApplicationsResult,
 	AdminListSalesLeadsInput,
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
@@ -338,6 +340,7 @@ export type {
 	AdminListTokenTransactionsInput,
 	AdminListTokenTransactionsResult,
 	AdminPartnerOrder,
+	AdminEnpPartnerApplication,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
 	AdminScSyncStatus,
@@ -350,6 +353,7 @@ export type {
 	AdminTokenTransactionFilter,
 	AdminUpdateChatbotKnowledgeItemInput,
 	AdminUpdatePartnerOrderStatusInput,
+	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
 	AdminUser,
@@ -360,6 +364,18 @@ export type {
 	ChatbotOcrUpload,
 } from "./modules/v1/admin/admin.schema.js"
 export { CHATBOT_FEATURED_QUESTION_LIMIT } from "./modules/v1/admin/admin.schema.js"
+export {
+	CreateEnpPartnerApplicationSchema,
+	EnpPartnerApplicationObjectSchema,
+	EnpPartnerApplicationSchema,
+} from "./modules/v1/enp-partner-applications/enp-partner-applications.schema.js"
+export type {
+	CreateEnpPartnerApplicationInput,
+	EnpPartnerApplication,
+	EnpPartnerApplicationEnpStatus,
+	EnpPartnerApplicationStatus,
+	EnpPartnerApplicationYesNo,
+} from "./modules/v1/enp-partner-applications/enp-partner-applications.schema.js"
 export {
 	APPOINTMENT_CANCEL_REASON_OTHER,
 	CLIENT_CANCEL_REASON_OPTIONS,
@@ -394,6 +410,21 @@ export type {
 	FirmClientInviteResolve,
 	FirmClientJoinLink,
 } from "./modules/v1/firm-client-invite/firm-client-invite.schema.js"
+export type {
+	CreateEnterpriseIntakeToken,
+	EnterpriseIntakeEnpOption,
+	EnterpriseIntakeEnpTemplateOption,
+	EnterpriseIntakeResolve,
+	EnterpriseIntakeSubmission,
+	EnterpriseIntakeSubmit,
+	EnterpriseIntakeSubmitResult,
+	EnterpriseIntakeToken,
+	EnterpriseIntakeWorkflow,
+	IntakeFieldDefinition,
+	ListEnterpriseIntakeSubmissionsInput,
+	RegisterEnterpriseIntakeTemplate,
+	UpsertEnterpriseIntakeWorkflow,
+} from "./modules/v1/enterprise-intake/enterprise-intake.schema.js"
 export type { PaymentIntent, PaymentRefundRequest } from "./modules/v1/payments/payments.schema.js"
 export type { SessionMeetingTimeBlockWsEvent } from "./modules/v1/sessions/sessions.schema.js"
 export type {

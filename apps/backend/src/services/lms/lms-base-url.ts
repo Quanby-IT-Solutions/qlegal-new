@@ -1,4 +1,4 @@
-const QLEARN_CORE_BASE_URL = "https://qlearn-core.quanbyit.com/api/v1"
+const QLEARN_CORE_BASE_URL = "https://core.qlearns.com/api/v1"
 
 function hostnameOf(url: string): string | null {
 	try {

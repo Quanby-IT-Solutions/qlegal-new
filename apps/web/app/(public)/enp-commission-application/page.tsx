@@ -3,9 +3,9 @@ import type { Metadata } from "next"
 import { EnpCommissionGuideContent } from "@/features/home/enp-commission-guide-content"
 
 export const metadata: Metadata = {
-	title: "Become an Electronic Notary Public (ENP)",
+	title: "How to Become a NotarioPH ENP Partner",
 	description:
-		"Apply for an Electronic Notarial Commission with the Supreme Court and enroll with QLegal to provide secure electronic notarization.",
+		"A guided process from NotarioPH registration to Supreme Court ENP commissioning and account activation.",
 	alternates: { canonical: "/enp-commission-application" },
 }
 

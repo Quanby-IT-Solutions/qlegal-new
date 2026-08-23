@@ -156,12 +156,12 @@ function QLearnCertificationCourseStep() {
 					<br />
 					Open the course on{" "}
 					<a
-						href="https://qlearn.quanbyit.com"
+						href="https://qlearns.com"
 						target="_blank"
 						rel="noopener noreferrer"
 						className="text-primary underline-offset-4 hover:underline"
 					>
-						qlearn.quanbyit.com
+						qlearns.com
 					</a>{" "}
 					— your account is synced and you should be signed in automatically when the course opens.
 					If something doesn&apos;t work, contact support.
@@ -187,7 +187,7 @@ function QLearnCertificationCourseStep() {
 							<li>
 								View and download the certificate in{" "}
 								<a
-									href="https://qlearn.quanbyit.com"
+									href="https://qlearns.com"
 									target="_blank"
 									rel="noopener noreferrer"
 									className="text-primary font-medium underline-offset-4 hover:underline"

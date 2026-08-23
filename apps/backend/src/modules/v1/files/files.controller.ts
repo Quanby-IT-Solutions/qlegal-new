@@ -238,6 +238,37 @@ export class FilesController {
 		})
 	}
 
+	@Post("enterprise-intake-template-upload")
+	@UseInterceptors(SessionContextInterceptor, FileInterceptor("file", multerOptions))
+	@UseGuards(RoleGuard)
+	@Roles("sub_org_admin")
+	async uploadEnterpriseIntakeTemplate(
+		@UploadedFile() file: Express.Multer.File | undefined,
+		@Req() req: Request
+	): Promise<{ fileObjectId: string }> {
+		if (!file) {
+			throw new BadRequestException("Multipart field `file` is required")
+		}
+		const q = req.qlegalSessionContext
+		if (!q?.userId) {
+			throw new BadRequestException("Missing session")
+		}
+		const subOrgId = q.subOrgIds[0]
+		if (!subOrgId) {
+			throw new BadRequestException("No sub-organization is assigned to this admin")
+		}
+		await this.rateLimit.check(`file-upload:${q.userId}`, {
+			limit: env.FILE_UPLOAD_RATE_LIMIT_MAX,
+			windowMs: env.FILE_UPLOAD_RATE_LIMIT_WINDOW_MS,
+			message: "File upload rate limit exceeded. Try again later.",
+		})
+		return this.filesService.uploadIntakeTemplateForFirmAdmin({
+			userId: q.userId,
+			subOrgId,
+			file,
+		})
+	}
+
 	@Get(":id")
 	@UseInterceptors(SessionContextInterceptor)
 	@UseGuards(FileObjectTenancyGuard)

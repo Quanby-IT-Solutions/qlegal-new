@@ -85,7 +85,7 @@ function formatLmsCertificateDownloadError(raw: string): string {
 	if (raw.includes("qlearn-cert.png") || (raw.includes("ENOENT") && raw.includes("certificate"))) {
 		return (
 			"QLearn could not generate the certificate PDF (QLearn server is missing its certificate template). " +
-			"View or download your certificate on QLearn at qlearn.quanbyit.com → Student → Certificates."
+			"View or download your certificate on QLearn at qlearns.com → Student → Certificates."
 		)
 	}
 	return raw.length > 320 ? `${raw.slice(0, 320)}…` : raw
@@ -184,7 +184,7 @@ export class IntegrationService {
 			return parsed.toString()
 		} catch {
 			try {
-				const resolved = new URL(raw, "https://qlearn.quanbyit.com")
+				const resolved = new URL(raw, "https://qlearns.com")
 				if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return undefined
 				return resolved.toString()
 			} catch {

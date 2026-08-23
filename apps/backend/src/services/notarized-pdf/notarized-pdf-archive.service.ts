@@ -26,7 +26,7 @@ import {
 	isAcceptableSealedNotarizedPdf,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfHasBlankNotarialTemplateLines,
-	pdfHasDoconchainNotarialSeal,
+	pdfHasDoconchainSealedExportEvidence,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
@@ -204,7 +204,8 @@ export class NotarizedPdfArchiveService {
 		} else if (
 			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
 			looksLikePdfStrictlyMissingDoconchainNotarialSeal(bytes) ||
-			pdfHasQlegalFooterWithoutDoconchainSeal(bytes)
+			pdfHasQlegalFooterWithoutDoconchainSeal(bytes) ||
+			!pdfHasDoconchainSealedExportEvidence(bytes)
 		) {
 			return null
 		}
@@ -843,18 +844,13 @@ export class NotarizedPdfArchiveService {
 	): bytes is Buffer {
 		if (!this.isValidPdfBuffer(bytes)) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(bytes)) return false
-		if (pdfHasDoconchainNotarialSeal(bytes)) return true
 		if (pdfHasBlankNotarialTemplateLines(bytes)) return false
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(bytes)) return false
-		// DocOnChain password-protected exports hide seal text from latin1 scans.
-		if (pdfBufferLooksEncrypted(bytes)) return true
-		if (opts?.requireReadableSeal) {
-			// Do not treat "multi-page" as sealed. Long originals (e.g. slide decks) are
-			// multi-page without password/seal; accepting them archived the wrong PDF for
-			// IEN document 3+ while the UI still showed the initiate-time password.
-			return false
-		}
-		// Background archive: seal text may live in compressed streams (latin1 scan misses it).
+		// Readable seal block, or /Encrypt (DocOnChain document_password). Never page count alone —
+		// multi-page sign-only interim PDFs have signatures but no seal/certificate/password.
+		if (pdfHasDoconchainSealedExportEvidence(bytes)) return true
+		if (opts?.requireReadableSeal) return false
+		// DocuSign / non-strict path: allow trusted completed source without latin1 seal text.
 		return isAcceptableSealedNotarizedPdf(bytes, true)
 	}
 }

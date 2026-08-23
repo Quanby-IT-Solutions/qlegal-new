@@ -68,6 +68,12 @@ export function Navbar({
 			>
 				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
 				<div className="ml-auto hidden items-center gap-1 lg:flex">
+					<Link
+						href={"/enp-commission-application" as Route}
+						className={cn(buttonVariants({ size: "sm" }), "font-medium")}
+					>
+						Apply as ENP
+					</Link>
 					{items.map(item =>
 						item.href.startsWith("#") ? (
 							<a
@@ -128,6 +134,19 @@ export function Navbar({
 								<SheetTitle>Menu</SheetTitle>
 							</SheetHeader>
 							<nav className="flex flex-col gap-1 px-4 pb-4">
+								<SheetClose
+									render={
+										<Link
+											href={"/enp-commission-application" as Route}
+											className={cn(
+												buttonVariants({ size: "lg" }),
+												"h-12 justify-start text-base font-medium"
+											)}
+										/>
+									}
+								>
+									Apply as ENP
+								</SheetClose>
 								{items.map(item =>
 									item.href.startsWith("#") ? (
 										<SheetClose

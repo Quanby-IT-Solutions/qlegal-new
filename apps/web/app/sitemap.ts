@@ -19,6 +19,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
 			changeFrequency: "monthly",
 			priority: 0.8,
 		},
+		{
+			url: `${base}/enp-partner-network`,
+			lastModified,
+			changeFrequency: "monthly",
+			priority: 0.7,
+		},
 		{ url: `${base}/verify`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{ url: `${base}/verify/document`, lastModified, changeFrequency: "monthly", priority: 0.7 },
 		{
