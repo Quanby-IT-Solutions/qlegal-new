@@ -49,3 +49,19 @@ export function useAcceptFirmClientInviteMutation() {
 		},
 	})
 }
+
+export function useLeaveFirmOrganizationMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		...api.firmClientInvite.leaveOrganization.mutationOptions({
+			onSuccess: () => {
+				void queryClient.invalidateQueries({
+					queryKey: api.authProfile.me.queryOptions().queryKey,
+				})
+				void queryClient.invalidateQueries({
+					queryKey: api.authProfile.bootstrap.queryOptions().queryKey,
+				})
+			},
+		}),
+	})
+}

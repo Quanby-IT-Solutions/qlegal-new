@@ -15,13 +15,14 @@ import { useEnpDocumentTypesForEnpQuery } from "@/features/enp-document-types/ap
 import { EnpDocumentTypeMultiSelect } from "@/features/enp-document-types/components/enp-document-type-multi-select"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
-} from "@/features/legal-templates/lib/document-instrument-options"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { formatBytes, formatSlotIso, notarizationLabel, sessionModeLabel } from "../lib/constants"
+import {
+	allUploadedDocumentsHaveTypes,
+	resolveUploadedDocumentType,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
 import { DetailsStep, type DetailsFormValue } from "./details-step"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 import { NotaryPickerStep } from "./notary-picker-step"
@@ -35,15 +36,13 @@ const STEPS: { key: StepKey; label: string; description: string }[] = [
 		description: "Choose a notary to review your upload (or pick any available ENP)",
 	},
 	{ key: "types", label: "Types", description: "Select the document type(s) for pricing" },
-	{ key: "documents", label: "Documents", description: "Upload the PDF(s) you need notarized" },
-	{ key: "details", label: "Details", description: "Document type, notes, and preferred times" },
+	{ key: "documents", label: "Documents", description: "Drop PDFs into a document type box" },
+	{ key: "details", label: "Details", description: "Notes, session mode, and preferred times" },
 	{ key: "review", label: "Review", description: "Confirm and submit your request" },
 ]
 
 function emptyDetails(): DetailsFormValue {
 	return {
-		instrumentSelected: "",
-		instrumentCustomTitle: "",
 		note: "",
 		notarizationType: "",
 		sessionMode: "remote",
@@ -98,12 +97,8 @@ export function UploadDocumentWizard() {
 	const canAdvanceFrom: Record<StepKey, boolean> = {
 		notary: Boolean(notary),
 		types: documentTypeIds.length > 0,
-		documents: documents.length > 0,
-		details:
-			isDocumentInstrumentSelectionValid(
-				details.instrumentSelected,
-				details.instrumentCustomTitle
-			) && details.sessionMode.length > 0,
+		documents: allUploadedDocumentsHaveTypes(documents),
+		details: details.sessionMode.length > 0,
 		review: true,
 	}
 
@@ -122,10 +117,7 @@ export function UploadDocumentWizard() {
 		try {
 			await createMutation.mutateAsync({
 				enpId: notary.id,
-				title: resolveDocumentInstrumentTitle(
-					details.instrumentSelected,
-					details.instrumentCustomTitle
-				),
+				title: resolveUploadRequestTitle(documents),
 				note: details.note.trim() || undefined,
 				notarizationType: details.notarizationType || undefined,
 				sessionMode: details.sessionMode,
@@ -134,6 +126,7 @@ export function UploadDocumentWizard() {
 				documents: documents.map(d => ({
 					fileObjectId: d.fileObjectId,
 					displayName: d.displayName,
+					documentType: resolveUploadedDocumentType(d),
 				})),
 				proposedSlots: slotIsos,
 			})
@@ -298,27 +291,25 @@ function ReviewSummary({
 			</section>
 
 			<section>
-				<p className="text-muted-foreground text-xs tracking-wide uppercase">Documents</p>
-				<ul className="mt-1 space-y-1">
+				<p className="text-muted-foreground text-xs tracking-wide uppercase">Documents by type</p>
+				<ul className="mt-1 space-y-2">
 					{documents.map(d => (
 						<li key={d.fileObjectId} className="flex justify-between gap-3">
-							<span className="truncate">{d.displayName}</span>
-							<span className="text-muted-foreground text-xs">{formatBytes(d.sizeBytes)}</span>
+							<span className="min-w-0 truncate">
+								<span className="text-muted-foreground text-xs">
+									{resolveUploadedDocumentType(d) || "Unassigned"} ·{" "}
+								</span>
+								{d.displayName}
+							</span>
+							<span className="text-muted-foreground shrink-0 text-xs">
+								{formatBytes(d.sizeBytes)}
+							</span>
 						</li>
 					))}
 				</ul>
 			</section>
 
 			<section className="grid gap-3 sm:grid-cols-2">
-				<div>
-					<p className="text-muted-foreground text-xs tracking-wide uppercase">Document type</p>
-					<p className="mt-1 font-medium">
-						{resolveDocumentInstrumentTitle(
-							details.instrumentSelected,
-							details.instrumentCustomTitle
-						) || "—"}
-					</p>
-				</div>
 				<div>
 					<p className="text-muted-foreground text-xs tracking-wide uppercase">Session Mode</p>
 					<p className="mt-1 font-medium">{sessionModeLabel(details.sessionMode)}</p>

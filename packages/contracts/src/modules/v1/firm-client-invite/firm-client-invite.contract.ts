@@ -1,4 +1,5 @@
 import { oc } from "@orpc/contract"
+import { z } from "zod"
 
 import {
 	FirmClientInviteAcceptResultSchema,
@@ -6,6 +7,7 @@ import {
 	FirmClientInviteResolveSchema,
 	FirmClientInviteTokenParamSchema,
 	FirmClientJoinLinkSchema,
+	FirmClientLeaveOrganizationResultSchema,
 } from "./firm-client-invite.schema.js"
 
 export const firmClientInviteContract = {
@@ -39,4 +41,14 @@ export const firmClientInviteContract = {
 		})
 		.input(FirmClientInviteAcceptSchema)
 		.output(FirmClientInviteAcceptResultSchema),
+
+	leaveOrganization: oc
+		.route({
+			method: "POST",
+			path: "/client/firm-membership/leave",
+			summary: "Leave the current law firm organization (client accounts only)",
+			tags: ["Firm Client Invite"],
+		})
+		.input(z.object({}).default({}))
+		.output(FirmClientLeaveOrganizationResultSchema),
 }

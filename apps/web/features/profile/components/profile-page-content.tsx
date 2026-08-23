@@ -20,6 +20,7 @@ import { cn } from "@/core/lib/utils"
 import { orpc } from "@/services/orpc/client"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { FirmClientInviteQrCard } from "@/features/firm-client-invite/components/firm-client-invite-qr-card"
+import { useLeaveFirmOrganizationMutation } from "@/features/firm-client-invite/api/firm-client-invite.hooks"
 import { tourAnchors } from "@/features/guided-tours/lib/tour-ids"
 import {
 	downloadLmsCertificate,
@@ -245,6 +246,7 @@ export function ProfilePageContent({
 	const queryClient = useQueryClient()
 	const { data: profileData, isPending, isError, refetch } = useAuthProfileMeQuery()
 	const updateProfile = useUpdateAuthProfileMutation()
+	const leaveFirmOrg = useLeaveFirmOrganizationMutation()
 	const profile = profileData as UserProfile | undefined
 	const [form, setForm] = React.useState<ProfileFormState>(emptyProfileForm)
 	const [savedFormSnapshot, setSavedFormSnapshot] =
@@ -455,9 +457,45 @@ export function ProfilePageContent({
 						{isClient && (profile.firmBranding?.name || profile.subOrgName) ? (
 							<div className="space-y-2">
 								<p className="text-muted-foreground text-xs font-medium">Organization</p>
-								<Badge variant="outline" className="h-7 px-3 text-sm font-medium">
-									Member of {profile.firmBranding?.name ?? profile.subOrgName}
-								</Badge>
+								<div className="flex flex-wrap items-center gap-2">
+									<Badge variant="outline" className="h-7 px-3 text-sm font-medium">
+										Member of {profile.firmBranding?.name ?? profile.subOrgName}
+									</Badge>
+									<Button
+										type="button"
+										variant="ghost"
+										size="sm"
+										className="text-muted-foreground h-7 px-2 text-xs"
+										disabled={leaveFirmOrg.isPending}
+										onClick={async () => {
+											const orgName = profile.firmBranding?.name ?? profile.subOrgName ?? "this firm"
+											if (
+												!window.confirm(
+													`Leave ${orgName}? You will return to the general QLegal client experience. Your past documents and appointments stay on your account.`
+												)
+											) {
+												return
+											}
+											try {
+												const result = await leaveFirmOrg.mutateAsync(undefined)
+												toast.success(
+													result.orgName
+														? `You left ${result.orgName}.`
+														: "You left the organization."
+												)
+												await refetch()
+											} catch {
+												toast.error("Could not leave the organization. Try again.")
+											}
+										}}
+									>
+										{leaveFirmOrg.isPending ? "Leaving…" : "Leave organization"}
+									</Button>
+								</div>
+								<p className="text-muted-foreground text-xs leading-relaxed">
+									Enterprise intake and one-time dealership flows do not require staying in a firm
+									after your notarization is complete.
+								</p>
 							</div>
 						) : null}
 					</>

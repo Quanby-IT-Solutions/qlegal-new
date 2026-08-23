@@ -6,7 +6,6 @@ import { toast } from "sonner"
 
 import type { UserProfile } from "@repo/contracts"
 
-import { DocumentInstrumentSelect } from "@/core/components/document-instrument-select"
 import { Button } from "@/core/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/core/components/ui/card"
 import { Label } from "@/core/components/ui/label"
@@ -21,14 +20,15 @@ import { Textarea } from "@/core/components/ui/textarea"
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { ProfileKycRequiredCard } from "@/features/kyc/components/profile-kyc-required-card"
 import { isProfileKycVerified } from "@/features/kyc/lib/profile-kyc-gate"
-import {
-	isDocumentInstrumentSelectionValid,
-	resolveDocumentInstrumentTitle,
-} from "@/features/legal-templates/lib/document-instrument-options"
 import type { NotaryProfile } from "@/features/notary-directory/lib/fixtures"
 
 import { useCreateDocumentReviewRequestMutation } from "../api/document-review.hooks"
 import { REVIEW_SESSION_MODES, type WizardSessionMode } from "../lib/constants"
+import {
+	allUploadedDocumentsHaveTypes,
+	resolveUploadedDocumentType,
+	resolveUploadRequestTitle,
+} from "../lib/group-uploaded-documents-by-type"
 import { DocumentsUploadStep, type UploadedDocument } from "./documents-upload-step"
 
 function availableSessionModes(notary: NotaryProfile): typeof REVIEW_SESSION_MODES {
@@ -62,8 +62,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const [sessionMode, setSessionMode] = React.useState<WizardSessionMode>(
 		sessionModeOptions[0]?.value ?? "remote"
 	)
-	const [instrumentSelected, setInstrumentSelected] = React.useState("")
-	const [instrumentCustomTitle, setInstrumentCustomTitle] = React.useState("")
 	const [note, setNote] = React.useState("")
 	const [uploadedDocs, setUploadedDocs] = React.useState<UploadedDocument[]>([])
 	const [docsUploading, setDocsUploading] = React.useState(false)
@@ -82,14 +80,12 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 	const profile = profileQ.data as UserProfile | undefined
 	const kycVerified = isProfileKycVerified(profile?.identityStatus)
 
-	const title = resolveDocumentInstrumentTitle(instrumentSelected, instrumentCustomTitle)
-	const isValid =
-		isDocumentInstrumentSelectionValid(instrumentSelected, instrumentCustomTitle) &&
-		uploadedDocs.length > 0
+	const title = resolveUploadRequestTitle(uploadedDocs)
+	const isValid = allUploadedDocumentsHaveTypes(uploadedDocs)
 
 	async function handleSubmit(e: React.FormEvent) {
 		e.preventDefault()
-		if (!kycVerified || !isValid || createMutation.isPending || docsUploading) return
+		if (!kycVerified || !isValid || !title || createMutation.isPending || docsUploading) return
 
 		try {
 			await createMutation.mutateAsync({
@@ -102,6 +98,7 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 				documents: uploadedDocs.map(doc => ({
 					fileObjectId: doc.fileObjectId,
 					displayName: doc.displayName,
+					documentType: resolveUploadedDocumentType(doc),
 				})),
 				proposedSlots: [],
 			})
@@ -158,14 +155,6 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 						</p>
 					) : null}
 
-					<DocumentInstrumentSelect
-						id="review-instrument"
-						selected={instrumentSelected}
-						customTitle={instrumentCustomTitle}
-						onSelectedChange={setInstrumentSelected}
-						onCustomTitleChange={setInstrumentCustomTitle}
-					/>
-
 					<div className="space-y-1.5">
 						<Label htmlFor="review-note">Notes (optional)</Label>
 						<Textarea
@@ -179,6 +168,10 @@ export function RenReviewRequestForm({ notary, onCancel, onSubmitted }: RenRevie
 
 					<div className="space-y-1.5">
 						<Label>Documents</Label>
+						<p className="text-muted-foreground text-xs">
+							Choose a document type, then drop matching PDFs into that box. Add another box for a
+							different type.
+						</p>
 						<DocumentsUploadStep
 							notaryId={notary.id}
 							uploaded={uploadedDocs}
