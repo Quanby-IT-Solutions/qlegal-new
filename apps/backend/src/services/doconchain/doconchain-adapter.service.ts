@@ -4,11 +4,12 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
-	pdfApproxPageCount,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainNotarialSeal,
+	pdfHasDoconchainSealedExportEvidence,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
@@ -4062,20 +4063,22 @@ export class DoconchainAdapterService {
 		return looksLikePdfStrictlyMissingDoconchainNotarialSeal(buf)
 	}
 
-	/** Vault `GET …/items/{uuid}/download` — trust DC unless bytes are clearly interim. */
+	/** Vault `GET …/items/{uuid}/download` — accept only sealed export evidence (seal or /Encrypt). */
 	private isVaultDownloadAcceptable(buf: Buffer): boolean {
+		if (buf.length < 256) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return false
 		if (pdfHasBlankNotarialTemplateLines(buf)) return false
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return false
-		return buf.length >= 256
+		return pdfHasDoconchainSealedExportEvidence(buf)
 	}
 
-	/** When the source URL is a sign-only file, require seal text or an extra certification page. */
+	/** When the source URL is a sign-only file, require seal text or password encryption — never page count. */
 	private isDownloadedNotarizedPdfAcceptable(buf: Buffer, sourceUrl: string): boolean {
 		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
-		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) return true
-		if (pdfHasDoconchainNotarialSeal(buf)) return true
-		return pdfApproxPageCount(buf) > 1
+		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) {
+			return pdfHasDoconchainSealedExportEvidence(buf)
+		}
+		return pdfHasDoconchainNotarialSeal(buf) || pdfBufferLooksEncrypted(buf)
 	}
 
 	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */

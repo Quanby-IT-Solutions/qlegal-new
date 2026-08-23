@@ -9,8 +9,8 @@ describe("LmsTrainingCertificateSchema", () => {
 			certificateNumber: "QLRN-2026-ABC123",
 			issuedAt: "2026-08-09T00:00:00.000Z",
 			downloadUrl: "https://qlearn-lms.s3.amazonaws.com/certificates/QLRN-2026-ABC123.pdf",
-			verifyUrl: "https://qlearn.quanbyit.com/student/certificates",
-			publicVerifyUrl: "https://qlearn.quanbyit.com/verify/QLRN-2026-ABC123",
+			verifyUrl: "https://qlearns.com/student/certificates",
+			publicVerifyUrl: "https://qlearns.com/verify/QLRN-2026-ABC123",
 		})
 		expect(parsed.issued).toBe(true)
 	})
@@ -24,7 +24,7 @@ describe("LmsTrainingCertificateSchema", () => {
 			issuedAt: "2026-08-09T00:00:00.000Z",
 			downloadUrl:
 				"http://localhost:3001/api/v1/integration/lms/training/certificate/download?download=1",
-			verifyUrl: "https://qlearn.quanbyit.com/student/certificates",
+			verifyUrl: "https://qlearns.com/student/certificates",
 			publicVerifyUrl: "/verify/QLRN-2026-ABC123",
 		})
 		expect(parsed).toMatchObject({

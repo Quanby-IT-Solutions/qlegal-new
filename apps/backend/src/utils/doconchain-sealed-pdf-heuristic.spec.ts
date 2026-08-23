@@ -3,6 +3,7 @@ import {
 	looksLikePdfMissingDoconchainNotarialSeal,
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
 	pdfHasDoconchainNotarialSeal,
+	pdfHasDoconchainSealedExportEvidence,
 } from "./doconchain-sealed-pdf-heuristic"
 
 describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
@@ -25,9 +26,11 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 		expect(looksLikePdfMissingDoconchainNotarialSeal(fakePdf)).toBe(false)
 	})
 
-	it("strict mode only flags blank template PDFs, not compressed sealed copies", () => {
-		const fakePdf = Buffer.from(`%PDF-1.4\n…signed body only…\n`)
-		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(fakePdf)).toBe(false)
+	it("strict mode rejects sign-only copies even without blank underscores", () => {
+		const fakePdf = Buffer.from(
+			`%PDF-1.4\n…signed body only…\n/Type /Page\n/Type /Page\n/Type /Page\n`
+		)
+		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(fakePdf)).toBe(true)
 	})
 
 	it("pdfHasDoconchainNotarialSeal requires readable seal markers", () => {
@@ -35,6 +38,19 @@ describe("looksLikePdfMissingDoconchainNotarialSeal", () => {
 		const interim = Buffer.from(`%PDF-1.4\nDoc. No. 57;\nPage No. 57;\n`)
 		expect(pdfHasDoconchainNotarialSeal(sealed)).toBe(true)
 		expect(pdfHasDoconchainNotarialSeal(interim)).toBe(false)
+	})
+
+	it("pdfHasDoconchainSealedExportEvidence accepts seal text or /Encrypt, not page count", () => {
+		const multiPageSignOnly = Buffer.from(
+			`%PDF-1.4\n/Type /Page\n/Type /Page\n/Type /Page\nByteRange [0]\n`
+		)
+		const encryptedSealed = Buffer.from(`%PDF-1.4\n/Encrypt 9 0 R\n/Type /Page\n`)
+		const withSeal = Buffer.from(`%PDF-1.4\nELECTRONIC NOTARY PUBLIC\n`)
+
+		expect(pdfHasDoconchainSealedExportEvidence(multiPageSignOnly)).toBe(false)
+		expect(looksLikePdfStrictlyMissingDoconchainNotarialSeal(multiPageSignOnly)).toBe(true)
+		expect(pdfHasDoconchainSealedExportEvidence(encryptedSealed)).toBe(true)
+		expect(pdfHasDoconchainSealedExportEvidence(withSeal)).toBe(true)
 	})
 
 	it("isAcceptableSealedNotarizedPdf trusts DocOnChain when streams are compressed", () => {

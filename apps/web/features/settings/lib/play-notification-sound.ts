@@ -4,6 +4,7 @@
  */
 
 const VOICE_PHRASE = "New upload."
+const QUOTE_PAID_VOICE_PHRASE = "Quote paid."
 
 let sharedContext: AudioContext | null = null
 let unlockBound = false
@@ -184,8 +185,7 @@ export function playDocumentUploadNotificationSound(): void {
 	}
 }
 
-/** Short immediate voice alert — no network wait. */
-export function playDocumentUploadNotificationVoice(): void {
+function speakNotificationPhrase(phrase: string): void {
 	try {
 		const synthesis = getSynthesis()
 		if (!synthesis) return
@@ -197,7 +197,7 @@ export function playDocumentUploadNotificationVoice(): void {
 			refreshPreferredVoice()
 		}
 
-		const utterance = buildUtterance(VOICE_PHRASE)
+		const utterance = buildUtterance(phrase)
 
 		// Avoid Chrome's cancel→speak stall unless an utterance is already active.
 		if (synthesis.speaking || synthesis.pending) {
@@ -212,4 +212,19 @@ export function playDocumentUploadNotificationVoice(): void {
 	} catch {
 		// SpeechSynthesis / autoplay failures are non-fatal.
 	}
+}
+
+/** Short immediate voice alert — no network wait. */
+export function playDocumentUploadNotificationVoice(): void {
+	speakNotificationPhrase(VOICE_PHRASE)
+}
+
+/** Same chime as document uploads — used when a client pays a booking quote. */
+export function playQuotePaidNotificationSound(): void {
+	playDocumentUploadNotificationSound()
+}
+
+/** Short voice alert when a client pays a booking quote. */
+export function playQuotePaidNotificationVoice(): void {
+	speakNotificationPhrase(QUOTE_PAID_VOICE_PHRASE)
 }

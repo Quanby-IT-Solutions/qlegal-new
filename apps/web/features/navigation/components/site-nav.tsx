@@ -38,6 +38,7 @@ import { useConversationsQuery, type Conversation } from "@/features/messages/ap
 import { ApplyAsEnpButton } from "@/features/navigation/components/apply-as-enp-button"
 import { ClientSidebarShell } from "@/features/navigation/components/client-sidebar-shell"
 import { EnpDocumentUploadNotifier } from "@/features/navigation/components/enp-document-upload-notifier"
+import { EnpQuotePaidNotifier } from "@/features/navigation/components/enp-quote-paid-notifier"
 import { EnpSidebarShell } from "@/features/navigation/components/enp-sidebar-shell"
 import { HeaderExpiryWarningIndicator } from "@/features/navigation/components/header-expiry-warnings"
 import { PrincipalDocumentApprovedNotifier } from "@/features/navigation/components/principal-document-approved-notifier"
@@ -331,7 +332,12 @@ export function SiteNav({
 
 		return (
 			<GuidedToursProvider>
-				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
+				{isEnpRole ? (
+					<>
+						<EnpDocumentUploadNotifier />
+						<EnpQuotePaidNotifier />
+					</>
+				) : null}
 				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				{node}
 				<GuidedTourLaunchers role={activeRole} />
@@ -347,7 +353,12 @@ export function SiteNav({
 		return (
 			<div className="bg-background text-foreground relative flex min-h-dvh flex-col">
 				<SiteRealtimeClient />
-				{isEnpRole ? <EnpDocumentUploadNotifier /> : null}
+				{isEnpRole ? (
+					<>
+						<EnpDocumentUploadNotifier />
+						<EnpQuotePaidNotifier />
+					</>
+				) : null}
 				{isClientRole ? <PrincipalDocumentApprovedNotifier /> : null}
 				<main className="flex flex-1 flex-col">{children}</main>
 			</div>
