@@ -65,8 +65,24 @@ export function EnpTemplateManager() {
 	const builtInInputRef = React.useRef<HTMLInputElement | null>(null)
 	const customInputRef = React.useRef<HTMLInputElement | null>(null)
 	const registerUpload = useRegisterLegalTemplateUploadMutation()
-	const createCustomForm = useCreateCustomLegalTemplateFormMutation()
-	const validateUpload = useValidateLegalTemplateUploadMutation()
+	const createCustomForm = useCreateCustomLegalTemplateFormMutation() as unknown as {
+		isPending: boolean
+		mutateAsync: (input: {
+			title: string
+			description: string | null
+			fileObjectId: string
+			fileName: string
+			contentType: string
+			sizeBytes: number
+		}) => Promise<{ id: string; upload?: { id: string } }>
+	}
+	const validateUpload = useValidateLegalTemplateUploadMutation() as unknown as {
+		isPending: boolean
+		mutateAsync: (input: { uploadId: string }) => Promise<{
+			validationStatus: "pending" | "valid" | "invalid"
+			detectedPlaceholderKeys: string[]
+		}>
+	}
 	const selectedTemplate =
 		LEGAL_TEMPLATES.find(template => template.id === selectedTemplateId) ?? FIRST_LEGAL_TEMPLATE
 	const builtInPending = builtInUploading || registerUpload.isPending

@@ -84,7 +84,11 @@ const defaultValues: EnpPartnerNetworkForm = {
 	acceptedDeclaration: false,
 }
 
-type PartnerForm = ReturnType<typeof useForm>
+/** Shared form instance type for field helpers (TanStack Form generics are invariant). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PartnerForm = any
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type PartnerFieldApi = any
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
 	return (
@@ -109,7 +113,7 @@ function TextField({
 	return (
 		<form.Field
 			name={name}
-			children={field => {
+			children={(field: PartnerFieldApi) => {
 				const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 				return (
 					<Field className="gap-1.5">
@@ -160,7 +164,7 @@ function RadioGroupField({
 	return (
 		<form.Field
 			name={name}
-			children={field => {
+			children={(field: PartnerFieldApi) => {
 				const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 				return (
 					<Field className="gap-2">
@@ -207,7 +211,7 @@ function CheckboxGroupField({
 		<form.Field
 			name={name}
 			mode="array"
-			children={field => {
+			children={(field: PartnerFieldApi) => {
 				const selected = (field.state.value as string[]) ?? []
 				const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 				return (
@@ -667,7 +671,7 @@ export function EnpPartnerNetworkContent() {
 								</div>
 								<form.Field
 									name="acceptedDeclaration"
-									children={field => {
+									children={(field: PartnerFieldApi) => {
 										const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
 										return (
 											<Field className="gap-3" orientation="horizontal">

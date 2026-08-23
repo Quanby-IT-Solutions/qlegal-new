@@ -564,7 +564,7 @@ function WorkflowConfigTab() {
 							}}
 						>
 							<SelectTrigger id="intake-legal-template" className="w-full">
-								<SelectValue placeholder="Select template">
+								<SelectValue>
 									{templatesQ.isPending
 										? "Loading templates…"
 										: templates.length === 0

@@ -191,7 +191,7 @@ export const ENP_COMMISSION_GUIDE = {
 				],
 			],
 		},
-	] satisfies EnpGuideStep[],
+	] as EnpGuideStep[],
 	journey: {
 		title: "Your Journey to Becoming a QLegal ENP",
 		steps: [
