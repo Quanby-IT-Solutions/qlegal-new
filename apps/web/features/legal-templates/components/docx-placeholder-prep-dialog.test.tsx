@@ -20,6 +20,10 @@ vi.mock("@/features/legal-templates/lib/docx-placeholder-editor", () => ({
 
 const DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
+function customInsertButton() {
+	return screen.getByRole("button", { name: /^insert$/i })
+}
+
 describe("DocxPlaceholderPrepDialog", () => {
 	const sourceFile = new File(["source"], "agreement.docx", { type: DOCX_CONTENT_TYPE })
 
@@ -51,10 +55,10 @@ describe("DocxPlaceholderPrepDialog", () => {
 		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
 
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+		await user.click(customInsertButton())
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
-		expect(screen.getByText("{{client_name}}", { selector: "li" })).toBeInTheDocument()
+		expect(screen.getByText("{{client_name}}", { selector: "[data-slot='badge']" })).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /use prepared docx/i }))
 
@@ -77,17 +81,16 @@ describe("DocxPlaceholderPrepDialog", () => {
 		})) as HTMLTextAreaElement
 		const keyInput = screen.getByRole("textbox", { name: /placeholder key/i })
 
-		expect(screen.getByRole("heading", { name: /live preview/i })).toBeInTheDocument()
-		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
+		expect(screen.getByText("Document preview")).toBeInTheDocument()
+		expect(screen.getByText("Placeholders appear highlighted before export.")).toBeInTheDocument()
 
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+		await user.click(customInsertButton())
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
 		expect(
 			screen.getByText("{{client_name}}", { selector: "[data-placeholder-token]" })
 		).toBeInTheDocument()
-		expect(screen.getByLabelText(/document preview/i)).toHaveTextContent("Client:")
 	}, 15_000)
 
 	it("inserts at the last textarea selection after focus moves to the key input", async () => {
@@ -106,16 +109,13 @@ describe("DocxPlaceholderPrepDialog", () => {
 		textarea.setSelectionRange(0, 3)
 		fireEvent.select(textarea)
 		await user.type(keyInput, "client_name")
-		await user.click(screen.getByRole("button", { name: /insert placeholder/i }))
+		await user.click(customInsertButton())
 
 		expect(textarea).toHaveValue("{{client_name}}ent:")
 	})
 
-	it("alerts and does not prepare when no placeholder has been detected", async () => {
-		const user = userEvent.setup()
+	it("disables export and shows guidance when no placeholder has been detected", async () => {
 		const onPrepared = vi.fn()
-		const alertMock = vi.fn()
-		vi.stubGlobal("alert", alertMock)
 
 		render(
 			<DocxPlaceholderPrepDialog
@@ -127,12 +127,10 @@ describe("DocxPlaceholderPrepDialog", () => {
 		)
 
 		await screen.findByRole("textbox", { name: /document text/i })
-		await user.click(screen.getByRole("button", { name: /use prepared docx/i }))
 
-		expect(alertMock).toHaveBeenCalledWith(expect.stringContaining("placeholder"))
+		expect(screen.getByRole("button", { name: /use prepared docx/i })).toBeDisabled()
+		expect(screen.getByText(/no placeholders yet/i)).toBeInTheDocument()
 		expect(onPrepared).not.toHaveBeenCalled()
 		expect(createPreparedDocxFileMock).not.toHaveBeenCalled()
-
-		vi.unstubAllGlobals()
 	})
 })
