@@ -409,6 +409,7 @@ export type {
 	FirmClientInviteKind,
 	FirmClientInviteResolve,
 	FirmClientJoinLink,
+	FirmClientLeaveOrganizationResult,
 } from "./modules/v1/firm-client-invite/firm-client-invite.schema.js"
 export type {
 	CreateEnterpriseIntakeToken,

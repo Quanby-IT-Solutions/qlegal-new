@@ -5,6 +5,7 @@ import type {
 	FirmClientInviteAcceptResult,
 	FirmClientInviteResolve,
 	FirmClientJoinLink,
+	FirmClientLeaveOrganizationResult,
 } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
@@ -52,7 +53,7 @@ export function useAcceptFirmClientInviteMutation() {
 
 export function useLeaveFirmOrganizationMutation() {
 	const queryClient = useQueryClient()
-	return useMutation({
+	return useMutation<FirmClientLeaveOrganizationResult, Error, void>({
 		...api.firmClientInvite.leaveOrganization.mutationOptions({
 			onSuccess: () => {
 				void queryClient.invalidateQueries({
