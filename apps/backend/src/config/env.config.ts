@@ -14,8 +14,6 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
-		/** LibreOffice binary for DOCX→PDF conversion of legal templates. */
-		LIBREOFFICE_BIN: z.string().default("soffice"),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 

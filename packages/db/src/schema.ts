@@ -284,6 +284,59 @@ export const partnerOrders = createTable("partner_orders", t => ({
 }))
 
 // ============================================================================
+// ENP PARTNER NETWORK APPLICATIONS
+// ============================================================================
+
+export const enpPartnerApplications = createTable("enp_partner_applications", t => ({
+	id: t.serial("id").primaryKey(),
+	fullName: t.text("full_name").notNull(),
+	commissionName: t.text("commission_name").notNull(),
+	dateOfBirth: t.text("date_of_birth").notNull(),
+	mobileNumber: t.text("mobile_number").notNull(),
+	email: t.text("email").notNull(),
+	residentialAddress: t.text("residential_address").notNull(),
+	rollNumber: t.text("roll_number").notNull(),
+	ibpChapter: t.text("ibp_chapter").notNull(),
+	ibpMembershipNo: t.text("ibp_membership_no").notNull(),
+	ptrNo: t.text("ptr_no").notNull(),
+	mcleComplianceNo: t.text("mcle_compliance_no").notNull(),
+	lawOffice: t.text("law_office").notNull(),
+	lawOfficeAddress: t.text("law_office_address").notNull(),
+	yearsInPractice: t.text("years_in_practice").notNull(),
+	commissionedNotary: t.text("commissioned_notary").notNull().$type<"yes" | "no">(),
+	electronicNotaryStatus: t
+		.text("electronic_notary_status")
+		.notNull()
+		.$type<"yes" | "no" | "pending">(),
+	notarialCommissionNo: t.text("notarial_commission_no"),
+	commissionDateIssued: t.text("commission_date_issued"),
+	commissionValidUntil: t.text("commission_valid_until"),
+	affiliatedWithEnf: t.text("affiliated_with_enf").notNull().$type<"yes" | "no">(),
+	enfName: t.text("enf_name"),
+	enfAccreditation: t.text("enf_accreditation"),
+	hasElectronicSeal: t.text("has_electronic_seal").notNull().$type<"yes" | "no">(),
+	serviceCoverageJson: t.jsonb("service_coverage_json").notNull().$type<string[]>(),
+	availabilityJson: t.jsonb("availability_json").notNull().$type<string[]>(),
+	interestsJson: t.jsonb("interests_json").notNull().$type<string[]>(),
+	interestOther: t.text("interest_other"),
+	clientCoverageJson: t.jsonb("client_coverage_json").notNull().$type<string[]>(),
+	clientCoverageOther: t.text("client_coverage_other"),
+	documentsJson: t.jsonb("documents_json").notNull().$type<string[]>(),
+	documentsOther: t.text("documents_other"),
+	applicantFullName: t.text("applicant_full_name").notNull(),
+	signature: t.text("signature").notNull(),
+	declarationDate: t.text("declaration_date").notNull(),
+	acceptedDeclaration: t.boolean("accepted_declaration").notNull().default(true),
+	status: t
+		.text("status")
+		.notNull()
+		.default("new")
+		.$type<"new" | "under_review" | "approved" | "rejected">(),
+	createdAt: t.timestamp("created_at").notNull().defaultNow(),
+	updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+}))
+
+// ============================================================================
 // CHATBOT (site assistant: knowledge base, conversation logs, OCR intake)
 // ============================================================================
 
@@ -586,6 +639,127 @@ export const firmClientInvites = createTable(
 		index("firm_client_invites_email_idx").on(t.email),
 		index("firm_client_invites_invited_by_enp_user_id_idx").on(t.invitedByEnpUserId),
 		uniqueIndex("firm_client_invites_token_hash_unique").on(t.tokenHash),
+	]
+)
+
+export const enterpriseIntakeWorkflows = createTable(
+	"enterprise_intake_workflows",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		legalTemplateFormId: t.text("legal_template_form_id"),
+		defaultEnpUserId: t
+			.text("default_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		enpAssignmentStrategy: t
+			.text("enp_assignment_strategy")
+			.notNull()
+			.default("designated")
+			.$type<"designated" | "round_robin" | "open_pool">(),
+		fieldsJson: t.jsonb("fields_json").notNull(),
+		documentTitle: t.text("document_title").notNull(),
+		notarizationType: t.text("notarization_type").notNull().default("acknowledgment"),
+		enpDocumentTypeIdsJson: t.jsonb("enp_document_type_ids_json").notNull().default([]),
+		downstreamKind: t
+			.text("downstream_kind")
+			.notNull()
+			.default("document_review")
+			.$type<"document_review" | "appointment">(),
+		isActive: t.boolean("is_active").notNull().default(true),
+		lastRoundRobinEnpUserId: t.text("last_round_robin_enp_user_id"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [uniqueIndex("enterprise_intake_workflows_sub_org_id_unique").on(t.subOrgId)]
+)
+
+export const enterpriseIntakeTokens = createTable(
+	"enterprise_intake_tokens",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "cascade" }),
+		workflowId: t
+			.text("workflow_id")
+			.notNull()
+			.references(() => enterpriseIntakeWorkflows.id, { onDelete: "cascade" }),
+		token: t.text("token").notNull(),
+		employeeLabel: t.text("employee_label").notNull(),
+		overrideEnpUserId: t
+			.text("override_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		createdByUserId: t
+			.text("created_by_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		revokedAt: t.timestamp("revoked_at"),
+		lastUsedAt: t.timestamp("last_used_at"),
+		useCount: t.integer("use_count").notNull().default(0),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		uniqueIndex("enterprise_intake_tokens_token_unique").on(t.token),
+		index("enterprise_intake_tokens_sub_org_id_idx").on(t.subOrgId),
+		index("enterprise_intake_tokens_workflow_id_idx").on(t.workflowId),
+	]
+)
+
+export const enterpriseIntakeSubmissions = createTable(
+	"enterprise_intake_submissions",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		tokenId: t
+			.text("token_id")
+			.notNull()
+			.references(() => enterpriseIntakeTokens.id, { onDelete: "restrict" }),
+		subOrgId: t
+			.text("sub_org_id")
+			.notNull()
+			.references(() => subOrgs.id, { onDelete: "restrict" }),
+		workflowId: t
+			.text("workflow_id")
+			.notNull()
+			.references(() => enterpriseIntakeWorkflows.id, { onDelete: "restrict" }),
+		clientUserId: t
+			.text("client_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "restrict" }),
+		employeeLabel: t.text("employee_label").notNull(),
+		formValuesJson: t.jsonb("form_values_json").notNull(),
+		renderedFileObjectId: t.text("rendered_file_object_id"),
+		assignedEnpUserId: t
+			.text("assigned_enp_user_id")
+			.references(() => users.id, { onDelete: "set null" }),
+		documentReviewRequestId: t.text("document_review_request_id"),
+		appointmentId: t.text("appointment_id"),
+		status: t
+			.text("status")
+			.notNull()
+			.default("submitted")
+			.$type<"submitted" | "document_ready" | "assigned" | "completed" | "failed">(),
+		errorMessage: t.text("error_message"),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enterprise_intake_submissions_sub_org_id_idx").on(t.subOrgId),
+		index("enterprise_intake_submissions_client_user_id_idx").on(t.clientUserId),
+		uniqueIndex("enterprise_intake_submissions_client_token_unique").on(t.clientUserId, t.tokenId),
 	]
 )
 
@@ -2631,6 +2805,8 @@ export const documentReviewRequestFiles = createTable(
 			.notNull()
 			.references(() => fileObjects.id, { onDelete: "restrict" }),
 		displayName: t.text("display_name"),
+		/** Principal-selected instrument name (e.g. Affidavit of Loss). Same values group together. */
+		documentType: t.text("document_type"),
 		/** Per-document notarial act and fee set when the ENP sends a quote (REN). */
 		notarizationType: t
 			.text("notarization_type")
@@ -3585,6 +3761,7 @@ export const relations = defineRelations(
 		tickets,
 		salesLeads,
 		partnerOrders,
+		enpPartnerApplications,
 		chatbotKnowledgeItems,
 		chatbotConversations,
 		chatbotMessages,
@@ -3596,6 +3773,9 @@ export const relations = defineRelations(
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
 		firmClientInvites,
+		enterpriseIntakeWorkflows,
+		enterpriseIntakeTokens,
+		enterpriseIntakeSubmissions,
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,
@@ -3863,6 +4043,56 @@ export const relations = defineRelations(
 			}),
 			invitedByEnp: r.one.users({
 				from: r.firmClientInvites.invitedByEnpUserId,
+				to: r.users.id,
+			}),
+		},
+		enterpriseIntakeWorkflows: {
+			subOrg: r.one.subOrgs({
+				from: r.enterpriseIntakeWorkflows.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			defaultEnp: r.one.users({
+				from: r.enterpriseIntakeWorkflows.defaultEnpUserId,
+				to: r.users.id,
+			}),
+		},
+		enterpriseIntakeTokens: {
+			subOrg: r.one.subOrgs({
+				from: r.enterpriseIntakeTokens.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			workflow: r.one.enterpriseIntakeWorkflows({
+				from: r.enterpriseIntakeTokens.workflowId,
+				to: r.enterpriseIntakeWorkflows.id,
+			}),
+			createdBy: r.one.users({
+				from: r.enterpriseIntakeTokens.createdByUserId,
+				to: r.users.id,
+			}),
+			overrideEnp: r.one.users({
+				from: r.enterpriseIntakeTokens.overrideEnpUserId,
+				to: r.users.id,
+			}),
+		},
+		enterpriseIntakeSubmissions: {
+			token: r.one.enterpriseIntakeTokens({
+				from: r.enterpriseIntakeSubmissions.tokenId,
+				to: r.enterpriseIntakeTokens.id,
+			}),
+			subOrg: r.one.subOrgs({
+				from: r.enterpriseIntakeSubmissions.subOrgId,
+				to: r.subOrgs.id,
+			}),
+			workflow: r.one.enterpriseIntakeWorkflows({
+				from: r.enterpriseIntakeSubmissions.workflowId,
+				to: r.enterpriseIntakeWorkflows.id,
+			}),
+			client: r.one.users({
+				from: r.enterpriseIntakeSubmissions.clientUserId,
+				to: r.users.id,
+			}),
+			assignedEnp: r.one.users({
+				from: r.enterpriseIntakeSubmissions.assignedEnpUserId,
 				to: r.users.id,
 			}),
 		},
@@ -4641,6 +4871,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		tickets,
 		salesLeads,
 		partnerOrders,
+		enpPartnerApplications,
 		chatbotKnowledgeItems,
 		chatbotConversations,
 		chatbotMessages,
@@ -4652,6 +4883,9 @@ export const schema: Record<string, unknown> = Object.assign(
 		doconchainSubOrgInviteClaims,
 		subOrgAdminInvites,
 		firmClientInvites,
+		enterpriseIntakeWorkflows,
+		enterpriseIntakeTokens,
+		enterpriseIntakeSubmissions,
 		fileObjects,
 		fileScanJobs,
 		hypervergeTransactions,

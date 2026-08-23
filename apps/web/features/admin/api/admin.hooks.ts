@@ -18,12 +18,15 @@ import type {
 	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
+	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
 	AdminIdentityAudit,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListEnpPartnerApplicationsInput,
+	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
@@ -42,6 +45,7 @@ import type {
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
+	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
@@ -207,6 +211,45 @@ export function useUpdateAdminPartnerOrderStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPartnerOrders.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getPartnerOrder.key() })
+		},
+	})
+}
+
+export function useAdminEnpPartnerApplicationsQuery(input: AdminListEnpPartnerApplicationsInput) {
+	return useQuery<AdminListEnpPartnerApplicationsResult>({
+		...api.admin.listEnpPartnerApplications.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminEnpPartnerApplicationQuery(id: number) {
+	return useQuery<AdminEnpPartnerApplication>({
+		...api.admin.getEnpPartnerApplication.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminEnpPartnerApplicationStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateEnpPartnerApplicationStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateEnpPartnerApplicationStatus: (
+							input: AdminUpdateEnpPartnerApplicationStatusInput
+						) => Promise<AdminEnpPartnerApplication>
+					}
+				}
+			).admin.updateEnpPartnerApplicationStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listEnpPartnerApplications.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getEnpPartnerApplication.key() })
 		},
 	})
 }

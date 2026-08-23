@@ -142,11 +142,7 @@ describe("authCookieNamesForSignOut", () => {
 
 describe("resolveSignOutCookieDomains", () => {
 	it("always includes host-only and legacy parent domains", () => {
-		expect(resolveSignOutCookieDomains()).toEqual([
-			undefined,
-			".quanbyit.com",
-			".quanbyai.com",
-		])
+		expect(resolveSignOutCookieDomains()).toEqual([undefined, ".quanbyit.com", ".quanbyai.com"])
 	})
 
 	it("includes the configured cross-subdomain cookie domain when set", () => {

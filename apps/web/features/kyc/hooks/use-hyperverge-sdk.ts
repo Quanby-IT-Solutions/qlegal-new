@@ -10,6 +10,7 @@ import type {
 } from "@repo/contracts"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -107,12 +108,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		const renewalPending =
-			workflow === "onboarding" &&
-			profile.identityStatus === "unverified" &&
-			profile.identityLastExpiredAt !== null &&
-			profile.identityLastExpiredAt !== undefined &&
-			String(profile.identityLastExpiredAt).length > 0
+		const renewalPending = workflow === "onboarding" && isIdentityRenewalPending(profile)
 
 		if (renewalPending && !skipExpiryGate) {
 			toast.error(
@@ -255,9 +251,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 									}
 								}
 							} else if (s === "auto_declined" || s === "declined") {
-								toast.error(
-									"Verification was declined. You can try again with clearer documents."
-								)
+								toast.error("Verification was declined. You can try again with clearer documents.")
 							} else if (s === "needs_review" || s === "manual_review") {
 								toast.message("Verification is under review.")
 							} else if (s === "user_cancelled" || s === "user_canceled") {

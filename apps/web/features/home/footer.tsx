@@ -239,7 +239,7 @@ export function Footer() {
 				<div className="grid gap-10 md:grid-cols-[1.2fr_2fr]">
 					<div className="space-y-4">
 						<Logo href={"/" as Route} text="Quanby Legal" size="default" />
-						<p className="text-muted-foreground max-w-sm text-sm leading-relaxed">
+						<p className="text-muted-foreground max-w-sm text-justify text-sm leading-relaxed">
 							Electronic Notarization Facility for the Philippines — verified identity, secured
 							documents, and Supreme Court–aligned workflows.
 						</p>
@@ -332,7 +332,7 @@ export function Footer() {
 									href={googleMapsHref(office.coordinates)}
 									target="_blank"
 									rel="noopener noreferrer"
-									className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 flex rounded-sm text-xs leading-relaxed transition-colors focus-visible:ring-2 focus-visible:outline-none"
+									className="text-muted-foreground hover:text-foreground focus-visible:ring-ring mt-1 flex rounded-sm text-justify text-xs leading-relaxed transition-colors focus-visible:ring-2 focus-visible:outline-none"
 								>
 									<HugeiconsIcon
 										icon={Location01Icon}
@@ -372,7 +372,7 @@ export function Footer() {
 							<p className="text-foreground text-sm font-medium">
 								Registered with the National Privacy Commission
 							</p>
-							<p className="text-muted-foreground text-xs leading-relaxed">
+							<p className="text-muted-foreground text-justify text-xs leading-relaxed">
 								DPO/DPS registration under the Data Privacy Act of 2012 (RA 10173). Valid through
 								January 14, 2027.
 							</p>

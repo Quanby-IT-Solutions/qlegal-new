@@ -3,6 +3,8 @@ import PizZip from "pizzip"
 import {
 	extractDocxPlaceholderKeys,
 	extractDocxPreviewText,
+	isDocxFile,
+	isDocxMimeType,
 	renderDocxTemplate,
 } from "./docx-template-utils"
 
@@ -79,5 +81,13 @@ describe("docx-template-utils", () => {
 		expect(() => extractDocxPlaceholderKeys(Buffer.from("not a docx"))).toThrow(
 			"Invalid DOCX template"
 		)
+	})
+
+	it("detects docx files by mime type or extension", () => {
+		expect(
+			isDocxMimeType("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+		).toBe(true)
+		expect(isDocxFile("application/octet-stream", "Letter.docx")).toBe(true)
+		expect(isDocxFile("application/pdf", "Letter.pdf")).toBe(false)
 	})
 })

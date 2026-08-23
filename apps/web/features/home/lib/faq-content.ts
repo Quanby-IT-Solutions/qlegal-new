@@ -1,9 +1,11 @@
+import { feeFaqs, policyFaqs } from "@/features/home/lib/faq-fees-policies-content"
+
 export const faqCategories = ["Enrollment", "Fees", "Account", "Commission", "Policies"] as const
 
 export type FaqCategory = (typeof faqCategories)[number]
 
 export type FaqBlock =
-	| { type: "p"; text: string }
+	| { type: "p"; text: string; linkLabel?: string; href?: string }
 	| { type: "h"; text: string }
 	| { type: "ul"; items: string[] }
 	| { type: "ol"; items: string[] }
@@ -14,6 +16,8 @@ export type FaqEntry = {
 	category: FaqCategory
 	question: string
 	blocks: FaqBlock[]
+	/** When true, show a side section nav and scroll targets in the modal. */
+	sectionNav?: boolean
 }
 
 export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
@@ -35,93 +39,44 @@ export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
 		.join("\n\n")
 }
 
-export const faqs: FaqEntry[] = [
+const faqCoreEntries: FaqEntry[] = [
 	{
 		category: "Enrollment",
-		question: "How do I enroll with QLegal as an applicant-ENP?",
+		question: "Choose the QLegal Account That Fits Your Needs",
 		blocks: [
 			{
-				type: "h",
-				text: "Who may enroll?",
-			},
-			{
 				type: "p",
-				text: "A lawyer who intends to apply for an Electronic Notarial Commission may enroll with QLegal as an applicant-ENP, subject to QLegal's verification and onboarding requirements.",
-			},
-			{
-				type: "p",
-				text: "The Supreme Court's current requirements for an ENP include:",
-			},
-			{
-				type: "ul",
-				items: [
-					"Membership in the Philippine Bar in good standing;",
-					"Compliance with MCLE requirements;",
-					"Compliance with Unified Legal Aid Service (ULAS);",
-					"Philippine residency of at least one year;",
-					"A regular place of work or business anywhere in the Philippines; and",
-					"No final conviction for a crime involving moral turpitude.",
-				],
+				text: "Whether you need a document notarized, manage notarization services for your organization, or are a lawyer planning to become a Commissioned Electronic Notary Public (ENP), QLegal provides an account designed for you.",
 			},
 			{
 				type: "h",
-				text: "What is the QLegal enrollment process?",
-			},
-			{
-				type: "h",
-				text: "Step 1 — Create a QLegal account",
+				text: "Individual Account",
 			},
 			{
 				type: "p",
-				text: "Complete the QLegal ENP registration form and provide the required professional information.",
+				text: "Create a Free Account to access QLegal's notarization services, manage your documents, book appointments, and connect with an Electronic Notary Public.",
+				linkLabel: "Free Account",
+				href: "/register",
 			},
 			{
 				type: "h",
-				text: "Step 2 — Complete identity and professional verification",
+				text: "Business Account",
 			},
 			{
 				type: "p",
-				text: "QLegal will verify the information submitted and may request supporting documents.",
+				text: "Designed for law firms, ENPs, IBP Chapters, private enterprises, and government agencies that need team-based, scalable, and enterprise notarization solutions. Join QLegal for Business.",
+				linkLabel: "Join QLegal for Business",
+				href: "/register/business",
 			},
 			{
 				type: "h",
-				text: "Step 3 — Complete ENP orientation/onboarding",
+				text: "Applicant-ENP Account",
 			},
 			{
 				type: "p",
-				text: "The applicant receives an orientation on the QLegal platform, its electronic notarization workflow, security features, compliance requirements, and applicable policies.",
-			},
-			{
-				type: "h",
-				text: "Step 4 — Obtain the QLegal Electronic Facility Provider Certification",
-			},
-			{
-				type: "p",
-				text: "Upon satisfying the applicable QLegal requirements, QLegal issues the Electronic Facility Provider Certification required for the applicant's ENP application, subject to QLegal's current procedures.",
-			},
-			{
-				type: "h",
-				text: "Step 5 — Apply for an Electronic Notarial Commission",
-			},
-			{
-				type: "p",
-				text: "The lawyer submits the required application through the Philippine Judiciary Platform/eNotary Portal and completes the Supreme Court's commissioning process. The Supreme Court currently lists the Electronic Facility Provider Certification among the documentary requirements for an ENP application.",
-			},
-			{
-				type: "h",
-				text: "Step 6 — Submit proof of commission to QLegal",
-			},
-			{
-				type: "p",
-				text: "Once the Electronic Notarial Commission has been issued, the lawyer submits the applicable commission information to QLegal for verification.",
-			},
-			{
-				type: "h",
-				text: "Step 7 — Activate the ENP account",
-			},
-			{
-				type: "p",
-				text: "Upon successful verification, the applicant's QLegal account may be upgraded to an Active ENP Account, allowing the lawyer to use the applicable QLegal electronic notarization functions.",
+				text: "Apply as an ENP subject to QLegal's verification and onboarding requirements.",
+				linkLabel: "Apply as an ENP",
+				href: "/enp-commission-application",
 			},
 		],
 	},
@@ -167,209 +122,6 @@ export const faqs: FaqEntry[] = [
 			{
 				type: "p",
 				text: "The Supreme Court's published ENP process includes account registration, submission of the eNotary application and documents, processing, posting of notice, virtual summary hearing/opposition, action on the application, and issuance of the commission if approved.",
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question:
-			"What are the QLegal enrollment, onboarding, subscription, certification, and other fees?",
-		blocks: [
-			{
-				type: "p",
-				text: "QLegal's fees depend on the applicable ENP subscription and service package.",
-			},
-			{
-				type: "h",
-				text: "Current QLegal ENP Fees",
-			},
-			{
-				type: "table",
-				headers: ["Fee", "Current Charge"],
-				rows: [
-					["QLegal ENP Enrollment", "[₱____]"],
-					["ENP Onboarding/Orientation", "[₱____]"],
-					["Electronic Facility Provider Certification", "[₱____]"],
-					["Monthly Subscription", "[₱____]"],
-					["Annual Subscription", "[₱____]"],
-					["ENP Account Activation", "[₱____]"],
-					["Training/Certification", "[₱____]"],
-					["Other applicable fees", "See current Schedule of Fees"],
-				],
-			},
-			{
-				type: "note",
-				text: "QLegal should publish one authoritative Schedule of Fees and indicate whether each amount is VAT-inclusive or VAT-exclusive.",
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question: "Is QLegal's advertised FREE onboarding offer still available?",
-		blocks: [
-			{
-				type: "p",
-				text: "Yes, subject to the current promotional terms.",
-			},
-			{
-				type: "p",
-				text: "QLegal currently offers FREE ENP onboarding for qualified applicant-ENPs during the applicable promotional period.",
-			},
-			{
-				type: "p",
-				text: "The free onboarding offer covers:",
-			},
-			{
-				type: "ul",
-				items: [
-					"QLegal account registration;",
-					"Initial ENP profile setup;",
-					"Platform orientation;",
-					"Basic system demonstration;",
-					"Initial onboarding assistance; and",
-					"Electronic Facility Provider Certification, subject to completion of QLegal's applicable requirements.",
-				],
-			},
-			{
-				type: "p",
-				text: "The free offer does not automatically include third-party services, Supreme Court fees, digital certificates, transaction fees, payment-processing charges, or other services specifically identified as chargeable under QLegal's Schedule of Fees.",
-			},
-			{
-				type: "ul",
-				items: ["Promotion period: [INSERT DATE]", "Eligibility: [INSERT ELIGIBILITY CONDITIONS]"],
-			},
-			{
-				type: "note",
-				text: 'QLegal should not leave "FREE onboarding" on the website unless the offer is actually still valid. If the free offer has expired, use: The previously advertised free onboarding offer has concluded. Current enrollment and onboarding fees are provided in QLegal\'s current Schedule of Fees.',
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question: "How much does QLegal charge per electronic notarial transaction?",
-		blocks: [
-			{
-				type: "p",
-				text: "QLegal may apply a transaction fee depending on the ENP's subscription package and the services used.",
-			},
-			{
-				type: "h",
-				text: "Current Transaction Fee Schedule",
-			},
-			{
-				type: "table",
-				headers: ["Service", "QLegal Fee"],
-				rows: [
-					["Electronic notarization transaction", "[₱____]"],
-					["Electronic identity verification / e-KYC", "[₱____]"],
-					["Digital signature", "[₱____]"],
-					["Electronic notarial seal", "[₱____]"],
-					["Videoconferencing", "[₱____]"],
-					["Audiovisual recording", "[₱____]"],
-					["Payment processing", "[₱____ / %]"],
-					["Document storage", "[₱____]"],
-					["Additional storage", "[₱____]"],
-					["Additional participants/witnesses", "[₱____]"],
-					["Document retrieval/export", "[₱____]"],
-					["Other platform services", "See Schedule of Fees"],
-				],
-			},
-			{
-				type: "h",
-				text: "Recommended QLegal pricing principle",
-			},
-			{
-				type: "p",
-				text: "For transparency, the user should see the complete transaction cost before proceeding with notarization.",
-			},
-			{
-				type: "p",
-				text: "For example:",
-			},
-			{
-				type: "note",
-				text: "Estimated Total: ₱XXX.XX — Includes electronic identity verification, secure videoconference, electronic notarization, electronic signature/seal and applicable platform services.",
-			},
-			{
-				type: "p",
-				text: "This will significantly reduce disputes between ENPs, principals and QLegal.",
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question: "Who pays the QLegal fees—the ENP or the client?",
-		blocks: [
-			{
-				type: "p",
-				text: "QLegal can support either an ENP-paid or client-paid model, depending on the applicable subscription and transaction configuration.",
-			},
-			{
-				type: "h",
-				text: "ENP-paid model",
-			},
-			{
-				type: "p",
-				text: "The ENP maintains a QLegal subscription or account balance and the applicable platform fees are charged to the ENP.",
-			},
-			{
-				type: "h",
-				text: "Client-paid model",
-			},
-			{
-				type: "p",
-				text: "The principal/client pays the applicable QLegal platform and transaction charges directly through QLegal.",
-			},
-			{
-				type: "h",
-				text: "Recommended QLegal approach",
-			},
-			{
-				type: "p",
-				text: "QLegal should clearly distinguish:",
-			},
-			{
-				type: "ol",
-				items: [
-					"QLegal Platform Fees — Fees charged for use of the electronic notarization platform and related technology services.",
-					"ENP Professional/Notarial Fees — Fees determined by the ENP for the professional notarial service.",
-					"Third-Party Fees — Any fees associated with external payment gateways, identity verification services, digital certificates, or other third-party services.",
-				],
-			},
-			{
-				type: "p",
-				text: "The checkout page should clearly identify which party receives each fee.",
-			},
-		],
-	},
-	{
-		category: "Fees",
-		question:
-			"Does QLegal require a minimum subscription period or minimum number of transactions?",
-		blocks: [
-			{
-				type: "h",
-				text: "Recommended QLegal policy",
-			},
-			{
-				type: "p",
-				text: "No minimum transaction commitment.",
-			},
-			{
-				type: "p",
-				text: "Applicant-ENPs and commissioned ENPs may use QLegal based on the subscription plan they select, subject to the applicable terms and conditions.",
-			},
-			{
-				type: "ul",
-				items: [
-					"Minimum subscription period: [None / INSERT PERIOD]",
-					"Minimum transactions: [None / INSERT NUMBER]",
-					"Early cancellation fee: [None / INSERT AMOUNT]",
-				],
-			},
-			{
-				type: "p",
-				text: "If QLegal offers monthly and annual plans, the terms should clearly state whether annual subscriptions are refundable or cancellable.",
 			},
 		],
 	},
@@ -892,4 +644,11 @@ export const faqs: FaqEntry[] = [
 			},
 		],
 	},
+]
+
+export const faqs: FaqEntry[] = [
+	...faqCoreEntries.slice(0, 2),
+	...feeFaqs,
+	...faqCoreEntries.slice(2),
+	...policyFaqs,
 ]

@@ -341,6 +341,32 @@ export class FilesService {
 		})
 	}
 
+	async uploadIntakeTemplateForFirmAdmin(args: {
+		userId: string
+		subOrgId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const mime = args.file.mimetype.toLowerCase()
+		const name = args.file.originalname.toLowerCase()
+		const isDocx =
+			mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+			name.endsWith(".docx")
+		if (!isDocx) {
+			throw new BadRequestException(
+				"Enterprise intake templates must be DOCX files with {{placeholders}} for auto-fill. PDF is not supported on this upload."
+			)
+		}
+
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
+		})
+	}
+
 	private async resolveUploaderSubOrgId(userId: string): Promise<string> {
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
