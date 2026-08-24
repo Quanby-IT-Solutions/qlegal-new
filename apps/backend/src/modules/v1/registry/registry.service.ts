@@ -463,7 +463,7 @@ export function buildLastSixMonthsActCounts(
 @Injectable()
 export class RegistryService {
 	private readonly log = new Logger(RegistryService.name)
-	/** Avoid vault/project GET storms when QuickSign polls call ensureNotarizedDocumentUrlForDocument. */
+	/** Avoid vault GET storms when QuickSign polls call ensureNotarizedDocumentUrlForDocument. */
 	private readonly notarizedUrlBackfillAt = new Map<string, number>()
 	private readonly notarizedUrlBackfillThrottleMs = 60_000
 

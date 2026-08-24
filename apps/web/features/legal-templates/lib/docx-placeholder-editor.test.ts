@@ -99,7 +99,7 @@ describe("docx-placeholder-editor", () => {
 		)
 	})
 
-	it("leaves the source document XML unchanged when there are no new placeholders", async () => {
+	it("rewrites the source document body from edited placeholder text", async () => {
 		const sourceDocument =
 			'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Original {{client_name}}</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
 		const sourceZip = new PizZip()
@@ -113,12 +113,14 @@ describe("docx-placeholder-editor", () => {
 			text: "{{client_name}}",
 		})
 
-		expect(new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText()).toBe(
-			sourceDocument
-		)
+		const preparedDocument =
+			new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText() ?? ""
+		expect(preparedDocument).toContain('<w:t xml:space="preserve">{{client_name}}</w:t>')
+		expect(preparedDocument).toContain("<w:sectPr/>")
+		expect(preparedDocument).not.toContain("Original {{client_name}}")
 	})
 
-	it("deduplicates placeholders split across Word text runs", async () => {
+	it("normalizes placeholders split across Word text runs when preparing edited text", async () => {
 		const sourceDocument =
 			'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{{client</w:t></w:r><w:r><w:t>_name}}</w:t></w:r></w:p><w:sectPr/></w:body></w:document>'
 		const sourceZip = new PizZip()
@@ -132,9 +134,11 @@ describe("docx-placeholder-editor", () => {
 			text: "{{client_name}}",
 		})
 
-		expect(new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText()).toBe(
-			sourceDocument
-		)
+		const preparedDocument =
+			new PizZip(await prepared.arrayBuffer()).file("word/document.xml")?.asText() ?? ""
+		expect(preparedDocument).toContain('<w:t xml:space="preserve">{{client_name}}</w:t>')
+		expect(preparedDocument).toContain("<w:sectPr/>")
+		expect(preparedDocument).not.toContain("{{client</w:t>")
 	})
 
 	it("throws when the source DOCX has no document part", async () => {

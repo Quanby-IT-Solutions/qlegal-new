@@ -55,7 +55,7 @@ export function useQuicksignProjectQuery(
 	return useQuery({
 		...api.quicksign.get.queryOptions({ input: { id: projectId ?? "" } }),
 		enabled: Boolean(projectId) && (options?.enabled ?? true),
-		staleTime: 10 * 1000,
+		staleTime: 15 * 1000,
 		refetchInterval: query => {
 			if (!projectId) return false
 			if (typeof document !== "undefined" && document.visibilityState === "hidden") return false
@@ -63,8 +63,9 @@ export function useQuicksignProjectQuery(
 				| { signingComplete?: boolean; notarizedPdfReady?: boolean }
 				| undefined
 			if (data?.signingComplete && data.notarizedPdfReady) return false
-			if (data?.signingComplete && !data.notarizedPdfReady) return 15_000
-			return 5_000
+			// Waiting for sealed PDF — slow poll; backend archives in background.
+			if (data?.signingComplete && !data.notarizedPdfReady) return 30_000
+			return 15_000
 		},
 		refetchIntervalInBackground: false,
 	})

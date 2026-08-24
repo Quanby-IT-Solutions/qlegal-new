@@ -139,8 +139,8 @@ type InPersonAppointmentSnapshot = {
 	status: string | null
 }
 
-/** Match meeting-signers.service — cap DocOnChain GET /my/projects during QuickSign polls. */
-const QUICKSIGN_DC_POLL_SYNC_THROTTLE_MS = 8_000
+/** Cap DocOnChain GET /my/projects during QuickSign UI polls (explicit actions use freshSync). */
+const QUICKSIGN_DC_POLL_SYNC_THROTTLE_MS = 15_000
 
 @Injectable()
 export class QuicksignService {
@@ -149,9 +149,8 @@ export class QuicksignService {
 		string,
 		Promise<{ plotLink: string; projectUuid: string }>
 	>()
-	/** Per appointment+document; skipped when {@link syncMeetingSignaturesFromDoconchain} freshSync. */
+	/** Per appointment+document; skipped when sync uses freshSync. */
 	private readonly lastDcPollSyncAt = new Map<string, number>()
-	/** Standalone QuickSign (no appointment) signer sync throttle. */
 	private readonly lastStandaloneDcSignerSyncAt = new Map<string, number>()
 
 	constructor(
@@ -530,7 +529,9 @@ export class QuicksignService {
 		if (row.doconchainProjectUuid?.trim() && row.appointmentId) {
 			const enp = await this.loadEnpRow(ctx.userId)
 			if (enp?.email) {
-				const progress = await this.syncSigningProgressForProject(row, enp.email.trim())
+				const progress = await this.syncSigningProgressForProject(row, enp.email.trim(), {
+					pollSync: true,
+				})
 				signingComplete = progress.signingComplete
 				registrySynced = progress.registrySynced
 				if (registrySynced && row.documentFileObjectId && row.signingMode === "live") {
@@ -544,7 +545,9 @@ export class QuicksignService {
 		} else if (row.doconchainProjectUuid?.trim()) {
 			const enp = await this.loadEnpRow(ctx.userId)
 			if (enp?.email) {
-				await this.syncSignatoriesFromDoconchain(id, row.doconchainProjectUuid, enp.email)
+				await this.syncSignatoriesFromDoconchain(id, row.doconchainProjectUuid, enp.email, {
+					pollSync: true,
+				})
 			}
 		}
 
@@ -557,19 +560,14 @@ export class QuicksignService {
 		const effectiveRow = freshRow ?? row
 		let notarizedPdfReady = false
 		if (signingComplete) {
-			if (effectiveRow.notarizedFileObjectId?.trim()) {
-				notarizedPdfReady = true
-			} else {
-				this.notarizedArchive.scheduleArchiveToS3(id)
-				try {
-					notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(id)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.debug(
-						`QuickSign notarized PDF readiness probe skipped project=${id}: ${msg.slice(0, 120)}`
-					)
-				}
-			}
+			// Match meeting signer list: ready when sealed locally OR signing is complete.
+			// Do not vault-probe on poll (that looped /vault/items/.../download). View/Download
+			// still resolve from DocOnChain via streamNotarizedPdf with freshSync.
+			this.notarizedArchive.scheduleArchiveToS3(id)
+			notarizedPdfReady =
+				Boolean(effectiveRow.notarizedFileObjectId?.trim()) ||
+				effectiveRow.status === "completed" ||
+				signingComplete
 		}
 		return this.shapeProject(effectiveRow, signers, {
 			signingComplete,
@@ -657,7 +655,8 @@ export class QuicksignService {
 								row.documentFileObjectId,
 								projectUuid,
 								enpEmail,
-								ctx.userId
+								ctx.userId,
+								{ freshSync: true }
 							)
 						}
 					}
@@ -743,7 +742,8 @@ export class QuicksignService {
 								row.documentFileObjectId,
 								projectUuid,
 								enpEmail,
-								ctx.userId
+								ctx.userId,
+								{ freshSync: true }
 							)
 						}
 					}
@@ -2875,7 +2875,7 @@ export class QuicksignService {
 	private async syncSigningProgressForProject(
 		row: ProjectRow,
 		enpEmail: string,
-		opts?: { freshSync?: boolean }
+		opts?: { freshSync?: boolean; pollSync?: boolean }
 	): Promise<{ signingComplete: boolean; registrySynced: boolean }> {
 		const freshSync = opts?.freshSync === true
 		const projectUuid = row.doconchainProjectUuid?.trim()
@@ -2925,11 +2925,13 @@ export class QuicksignService {
 							)
 						}
 					}
-					void this.registry.ensureNotarizedDocumentUrlForDocument(
-						row.enpUserId,
-						row.documentFileObjectId,
-						appointmentId
-					)
+					if (!opts?.pollSync) {
+						void this.registry.ensureNotarizedDocumentUrlForDocument(
+							row.enpUserId,
+							row.documentFileObjectId,
+							appointmentId
+						)
+					}
 				}
 				return { signingComplete, registrySynced }
 			}
@@ -2940,7 +2942,10 @@ export class QuicksignService {
 
 		if (!appointmentId) {
 			if (!usesDocusignForLiveSigning(row.signingMode)) {
-				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail, { freshSync })
+				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail, {
+					freshSync,
+					pollSync: opts?.pollSync,
+				})
 			}
 		}
 
@@ -3048,11 +3053,13 @@ export class QuicksignService {
 					this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 				}
 				this.notarizedArchive.scheduleArchiveToS3(row.id)
-				void this.registry.ensureNotarizedDocumentUrlForDocument(
-					row.enpUserId,
-					row.documentFileObjectId,
-					null
-				)
+				if (!opts?.pollSync) {
+					void this.registry.ensureNotarizedDocumentUrlForDocument(
+						row.enpUserId,
+						row.documentFileObjectId,
+						null
+					)
+				}
 			}
 			return {
 				signingComplete,
@@ -3099,11 +3106,13 @@ export class QuicksignService {
 				this.notarizedPdfDelivery.scheduleDeliveryForQuicksignProject(row.id)
 			}
 			this.notarizedArchive.scheduleArchiveToS3(row.id)
-			void this.registry.ensureNotarizedDocumentUrlForDocument(
-				row.enpUserId,
-				row.documentFileObjectId,
-				appointmentId
-			)
+			if (!opts?.pollSync) {
+				void this.registry.ensureNotarizedDocumentUrlForDocument(
+					row.enpUserId,
+					row.documentFileObjectId,
+					appointmentId
+				)
+			}
 		}
 
 		return {
@@ -3116,9 +3125,9 @@ export class QuicksignService {
 		projectId: string,
 		projectUuid: string,
 		enpEmail: string,
-		opts?: { freshSync?: boolean }
+		opts?: { freshSync?: boolean; pollSync?: boolean }
 	): Promise<void> {
-		if (!opts?.freshSync && this.isStandaloneDcSignerSyncThrottled(projectId)) {
+		if (opts?.pollSync && !opts?.freshSync && this.isStandaloneDcSignerSyncThrottled(projectId)) {
 			return
 		}
 

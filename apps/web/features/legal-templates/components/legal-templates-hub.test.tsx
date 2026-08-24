@@ -10,6 +10,7 @@ const useLegalTemplateFormsQueryMock = vi.fn()
 const getUploadAccessMutateAsyncMock = vi.fn()
 const registerUploadMutateAsyncMock = vi.fn()
 const createCustomFormMutateAsyncMock = vi.fn()
+const validateUploadMutateAsyncMock = vi.fn()
 
 vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useAuthProfileMeQuery: () => useAuthProfileMeQueryMock(),
@@ -30,6 +31,10 @@ vi.mock("@/features/legal-templates/api/legal-templates.hooks", () => ({
 		isPending: false,
 		mutateAsync: registerUploadMutateAsyncMock,
 	}),
+	useValidateLegalTemplateUploadMutation: () => ({
+		isPending: false,
+		mutateAsync: validateUploadMutateAsyncMock,
+	}),
 }))
 
 describe("LegalTemplatesHub ENP template manager", () => {
@@ -39,6 +44,7 @@ describe("LegalTemplatesHub ENP template manager", () => {
 		getUploadAccessMutateAsyncMock.mockReset()
 		registerUploadMutateAsyncMock.mockReset()
 		createCustomFormMutateAsyncMock.mockReset()
+		validateUploadMutateAsyncMock.mockReset()
 		useLegalTemplateFormsQueryMock.mockReturnValue({
 			data: undefined,
 			isPending: false,
