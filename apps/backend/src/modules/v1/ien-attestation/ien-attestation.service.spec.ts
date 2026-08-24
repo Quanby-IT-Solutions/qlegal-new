@@ -1,0 +1,242 @@
+import { ORPCError } from "@orpc/server"
+
+import { db } from "@/common/database/database.client"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
+
+import { IenAttestationService } from "./ien-attestation.service"
+
+jest.mock("@orpc/server", () => ({
+	ORPCError: class ORPCError extends Error {
+		readonly code: string
+
+		constructor(code: string, options?: { message?: string }) {
+			super(options?.message ?? code)
+			this.code = code
+		}
+	},
+}))
+
+jest.mock("@repo/contracts", () => ({
+	meetingAttestationRoleForUser: jest.fn(),
+	notarialActAttestationHeading: ({
+		notarizationType,
+		role,
+	}: {
+		notarizationType: string
+		role: string
+	}) => {
+		const actLabels: Record<string, string> = {
+			acknowledgment: "Acknowledgment",
+			jurat: "Jurat",
+			oath_affirmation: "Oath / affirmation",
+			copy_certification: "Copy certification",
+			signature_witnessing: "Signature witnessing",
+		}
+		const roleLabels: Record<string, string> = {
+			enp: "Electronic Notary Public (ENP)",
+			principal: "Principal",
+			witness: "Witness",
+		}
+		return `${actLabels[notarizationType]} (${roleLabels[role]})`
+	},
+	notarialAttestationTextFor: jest.fn(
+		(args: { notarizationType: string; signingMode?: string; role: string }) => {
+			if (
+				args.signingMode === "pre_signed" &&
+				(args.notarizationType === "jurat" ||
+					args.notarizationType === "signature_witnessing" ||
+					args.notarizationType === "copy_certification")
+			) {
+				return null
+			}
+			return `System ${args.notarizationType} ${args.role} text`
+		}
+	),
+	requiresNotarialAttestation: jest.fn(() => true),
+	witnessAttestationApplies: jest.fn(() => true),
+}))
+
+jest.mock("@/common/database/database.client", () => ({
+	db: {
+		select: jest.fn(),
+		insert: jest.fn(),
+		delete: jest.fn(),
+	},
+}))
+
+jest.mock("@/config/env.config", () => ({
+	publicAppUrl: () => "https://app.example.test",
+}))
+
+jest.mock("@/modules/v1/quicksign/lib/pre-signed-meeting-document", () => ({
+	ensurePreSignedMeetingQuicksignRow: jest.fn(),
+}))
+
+jest.mock("@/modules/v1/sessions/session-presence.service", () => ({
+	hasCapturedInPersonPresence: jest.fn(),
+	isPresenceGateOpenForUser: jest.fn(),
+}))
+
+const mockDb = db as unknown as {
+	select: jest.Mock
+	insert: jest.Mock
+	delete: jest.Mock
+}
+
+const ctx: QlegalSessionContext = {
+	userId: "enp-1",
+	sessionId: "session-1",
+	role: "enp",
+	subOrgIds: [],
+	complianceAuditAccess: false,
+}
+
+function createService() {
+	return new IenAttestationService({
+		initiateMeetingSigning: jest.fn(),
+	} as never)
+}
+
+function selectRows(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const whereResult = Object.assign([...rows], { limit, orderBy })
+	const where = jest.fn().mockReturnValue(whereResult)
+	const from = jest.fn().mockReturnValue({ where, orderBy })
+	mockDb.select.mockReturnValueOnce({ from })
+	return { from, where, limit, orderBy }
+}
+
+describe("IenAttestationService attestation templates", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+	})
+
+	it("upserts ENP template content scoped by the attestation key", async () => {
+		const now = new Date("2026-08-24T00:00:00.000Z")
+		const returning = jest.fn().mockResolvedValue([
+			{
+				id: "template-1",
+				enpUserId: "enp-1",
+				notarizationType: "jurat",
+				sessionMode: "remote",
+				signingMode: "live",
+				role: "principal",
+				content: "Custom jurat text",
+				createdAt: now,
+				updatedAt: now,
+			},
+		])
+		const onConflictDoUpdate = jest.fn().mockReturnValue({ returning })
+		const values = jest.fn().mockReturnValue({ onConflictDoUpdate })
+		mockDb.insert.mockReturnValueOnce({ values })
+
+		const result = await createService().upsertTemplate(ctx, {
+			notarizationType: "jurat",
+			sessionMode: "remote",
+			signingMode: "live",
+			role: "principal",
+			content: "  Custom jurat text  ",
+		})
+
+		expect(values).toHaveBeenCalledWith(
+			expect.objectContaining({
+				enpUserId: "enp-1",
+				notarizationType: "jurat",
+				sessionMode: "remote",
+				signingMode: "live",
+				role: "principal",
+				content: "Custom jurat text",
+			})
+		)
+		expect(result).toMatchObject({
+			id: "template-1",
+			content: "Custom jurat text",
+			customized: true,
+		})
+	})
+
+	it("resolves readiness as ready when an ENP custom template covers a missing system default", async () => {
+		selectRows([
+			{
+				id: "template-1",
+				enpUserId: "enp-1",
+				notarizationType: "jurat",
+				sessionMode: "in_person",
+				signingMode: "pre_signed",
+				role: "principal",
+				content: "Custom pre-signed jurat text",
+				createdAt: new Date("2026-08-24T00:00:00.000Z"),
+				updatedAt: new Date("2026-08-24T00:00:00.000Z"),
+			},
+		])
+
+		const result = await createService().resolveTemplateReadiness(ctx, {
+			selected: [
+				{
+					notarizationType: "jurat",
+					sessionMode: "in_person",
+					signingMode: "pre_signed",
+					role: "principal",
+				},
+			],
+		})
+
+		expect(result).toEqual({ ready: true, missing: [] })
+	})
+
+	it("reports missing readiness when neither custom nor system text exists", async () => {
+		selectRows([])
+
+		const result = await createService().resolveTemplateReadiness(ctx, {
+			selected: [
+				{
+					notarizationType: "signature_witnessing",
+					sessionMode: "remote",
+					signingMode: "pre_signed",
+					role: "principal",
+				},
+			],
+		})
+
+		expect(result).toEqual({
+			ready: false,
+			missing: [
+				{
+					notarizationType: "signature_witnessing",
+					sessionMode: "remote",
+					signingMode: "pre_signed",
+					role: "principal",
+					label: "Signature witnessing (Principal)",
+				},
+			],
+		})
+	})
+
+	it("throws a hard error when recording would snapshot an unresolved template", async () => {
+		selectRows([
+			{
+				id: "apt-1",
+				clientUserId: "client-1",
+				enpUserId: "enp-1",
+				kind: "standard",
+				notarizationType: "jurat",
+				sessionMode: "in_person",
+			},
+		])
+		selectRows([
+			{
+				id: "project-1",
+				enpUserId: "enp-1",
+				documentFileObjectId: "file-1",
+				signingMode: "pre_signed",
+			},
+		])
+		selectRows([])
+		selectRows([])
+
+		await expect(
+			createService().assertTemplatesReadyForAppointmentDocument(ctx, "apt-1", "file-1")
+		).rejects.toThrow(ORPCError)
+	})
+})

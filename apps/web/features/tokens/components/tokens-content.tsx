@@ -106,8 +106,17 @@ function purchasePresetOptions(selectedPhp: number | null): number[] {
 	return base
 }
 
+type TokensContentVariant = "full" | "summary"
+
 /** Profile tokens: balance + Buy Tokens button; payment happens in a dialog. ENP-only. */
-export function TokensContent(_props: { role: "enp" }) {
+export function TokensContent({
+	className,
+	variant = "full",
+}: {
+	role: "enp"
+	variant?: TokensContentVariant
+	className?: string
+}) {
 	const queryClient = useQueryClient()
 	const profileQ = useAuthProfileMeQuery()
 	const tokenPurchaseDisabled = profileQ.data?.tokenPurchaseModuleEnabled !== true
@@ -418,13 +427,22 @@ export function TokensContent(_props: { role: "enp" }) {
 	const balanceErrorMessage = balanceQ.isError
 		? getOrpcMutationErrorMessage(balanceQ.error, "Could not load token balance.")
 		: null
+	const isSummary = variant === "summary"
 
 	return (
-		<div id="profile-tokens" className="scroll-mt-24 space-y-6">
-			<section className="space-y-4">
+		<div
+			id="profile-tokens"
+			className={cn("scroll-mt-24", isSummary ? "space-y-3" : "space-y-6", className)}
+		>
+			<section
+				className={cn(
+					"space-y-4",
+					isSummary && "border-border/80 bg-card rounded-lg border p-4 shadow-sm"
+				)}
+			>
 				<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-					<div className="flex min-w-0 items-center gap-4 sm:gap-5">
-						<TokenCoinMark />
+					<div className={cn("flex min-w-0 items-center gap-4 sm:gap-5", isSummary && "sm:gap-4")}>
+						<TokenCoinMark className={isSummary ? "size-10" : undefined} />
 						<div className="min-w-0">
 							<div className="flex items-center gap-1.5">
 								<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -501,7 +519,12 @@ export function TokensContent(_props: { role: "enp" }) {
 								</p>
 							) : (
 								<>
-									<p className="font-poppins text-foreground mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+									<p
+										className={cn(
+											"font-poppins text-foreground mt-1 font-bold tracking-tight tabular-nums",
+											isSummary ? "text-2xl" : "text-3xl sm:text-4xl"
+										)}
+									>
 										{formatTokens(availableTokens)}
 									</p>
 									{fromCancellationTokens > 0 ? (
@@ -521,7 +544,10 @@ export function TokensContent(_props: { role: "enp" }) {
 										<Button
 											type="button"
 											disabled
-											className="shrink-0 cursor-not-allowed self-start opacity-60 sm:self-center"
+											className={cn(
+												"shrink-0 cursor-not-allowed self-start opacity-60",
+												isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
+											)}
 										>
 											Buy Tokens
 										</Button>
@@ -543,14 +569,17 @@ export function TokensContent(_props: { role: "enp" }) {
 						<Button
 							type="button"
 							onClick={openBuyDialog}
-							className="shrink-0 self-start sm:self-center"
+							className={cn(
+								"shrink-0 self-start",
+								isSummary ? "w-full sm:w-auto sm:self-center" : "sm:self-center"
+							)}
 						>
 							Buy Tokens
 						</Button>
 					)}
 				</div>
 
-				{tokenDebt > 0 ? (
+				{tokenDebt > 0 && !isSummary ? (
 					<div className="space-y-2 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900 dark:bg-amber-950/30">
 						<p className="text-sm font-medium text-amber-900 dark:text-amber-100">
 							Outstanding debt: {formatTokens(tokenDebt)} token
@@ -592,7 +621,7 @@ export function TokensContent(_props: { role: "enp" }) {
 				) : null}
 			</section>
 
-			{grantFromSubOrg ? (
+			{grantFromSubOrg && !isSummary ? (
 				<section className="space-y-3 rounded-lg border p-4">
 					<div>
 						<h2 className="text-sm font-semibold">Request tokens from your admin</h2>
@@ -632,68 +661,70 @@ export function TokensContent(_props: { role: "enp" }) {
 				</section>
 			) : null}
 
-			<Dialog
-				open={grantOpen}
-				onOpenChange={open => {
-					setGrantOpen(open)
-					if (!open) setGrantTokens("10")
-				}}
-			>
-				<DialogContent className="sm:max-w-md">
-					<form
-						className="grid gap-4"
-						onSubmit={e => {
-							e.preventDefault()
-							const requestedTokens = Math.floor(Number(grantTokens))
-							if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
-								toast.error("Enter a positive token amount")
-								return
-							}
-							createGrantM.mutate(
-								{ requestedTokens },
-								{
-									onSuccess: () => {
-										toast.success("Request sent to your sub-organization admin")
-										setGrantTokens("10")
-										setGrantOpen(false)
-									},
-									onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+			{!isSummary ? (
+				<Dialog
+					open={grantOpen}
+					onOpenChange={open => {
+						setGrantOpen(open)
+						if (!open) setGrantTokens("10")
+					}}
+				>
+					<DialogContent className="sm:max-w-md">
+						<form
+							className="grid gap-4"
+							onSubmit={e => {
+								e.preventDefault()
+								const requestedTokens = Math.floor(Number(grantTokens))
+								if (!Number.isFinite(requestedTokens) || requestedTokens <= 0) {
+									toast.error("Enter a positive token amount")
+									return
 								}
-							)
-						}}
-					>
-						<DialogHeader>
-							<DialogTitle>Request tokens</DialogTitle>
-							<DialogDescription>
-								Enter how many tokens you need. Your sub-organization admin will review this
-								request.
-							</DialogDescription>
-						</DialogHeader>
-						<div className="space-y-2">
-							<Label htmlFor="enp-grant-tokens">Tokens</Label>
-							<Input
-								id="enp-grant-tokens"
-								inputMode="numeric"
-								value={grantTokens}
-								onChange={e => setGrantTokens(e.target.value)}
-							/>
-						</div>
-						<DialogFooter>
-							<Button
-								type="button"
-								variant="outline"
-								onClick={() => setGrantOpen(false)}
-								disabled={createGrantM.isPending}
-							>
-								Cancel
-							</Button>
-							<Button type="submit" disabled={createGrantM.isPending}>
-								{createGrantM.isPending ? "Sending…" : "Send request"}
-							</Button>
-						</DialogFooter>
-					</form>
-				</DialogContent>
-			</Dialog>
+								createGrantM.mutate(
+									{ requestedTokens },
+									{
+										onSuccess: () => {
+											toast.success("Request sent to your sub-organization admin")
+											setGrantTokens("10")
+											setGrantOpen(false)
+										},
+										onError: err => toast.error(getOrpcMutationErrorMessage(err)),
+									}
+								)
+							}}
+						>
+							<DialogHeader>
+								<DialogTitle>Request tokens</DialogTitle>
+								<DialogDescription>
+									Enter how many tokens you need. Your sub-organization admin will review this
+									request.
+								</DialogDescription>
+							</DialogHeader>
+							<div className="space-y-2">
+								<Label htmlFor="enp-grant-tokens">Tokens</Label>
+								<Input
+									id="enp-grant-tokens"
+									inputMode="numeric"
+									value={grantTokens}
+									onChange={e => setGrantTokens(e.target.value)}
+								/>
+							</div>
+							<DialogFooter>
+								<Button
+									type="button"
+									variant="outline"
+									onClick={() => setGrantOpen(false)}
+									disabled={createGrantM.isPending}
+								>
+									Cancel
+								</Button>
+								<Button type="submit" disabled={createGrantM.isPending}>
+									{createGrantM.isPending ? "Sending…" : "Send request"}
+								</Button>
+							</DialogFooter>
+						</form>
+					</DialogContent>
+				</Dialog>
+			) : null}
 
 			<Dialog open={buyOpen} onOpenChange={handleBuyOpenChange}>
 				<DialogContent className="max-h-[min(90vh,40rem)] overflow-y-auto sm:max-w-md">

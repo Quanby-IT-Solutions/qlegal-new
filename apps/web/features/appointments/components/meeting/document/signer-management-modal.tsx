@@ -361,7 +361,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 										Invite Witness
 									</span>
 									<span className="text-muted-foreground text-xs font-normal">
-										Opens the invite form with role set to Witness
+										Opens invite form with role set to Witness
 									</span>
 								</Button>
 								<Button
@@ -375,7 +375,7 @@ export const SignerManagementModal = React.memo(function SignerManagementModal({
 										Invite Principal
 									</span>
 									<span className="text-muted-foreground text-xs font-normal">
-										Opens the invite form with role set to Principal
+										Opens invite form with role set to Principal
 									</span>
 								</Button>
 							</div>

@@ -469,13 +469,24 @@ export type {
 	SetEmailMfaPreferenceInput,
 } from "./modules/v1/email-mfa/email-mfa.schema.js"
 export type {
+	AttestationTemplate,
+	AttestationTemplateKey,
 	IenAttestationEntry,
 	IenAttestationRole,
+	ListAttestationTemplatesResponse,
 	ListIenAttestationsResponse,
 	ResolveIenSignUrlResponse,
 	SigningMode,
+	TemplateReadinessInput,
+	TemplateReadinessResponse,
+	UpsertAttestationTemplate,
 } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
-export { SigningModeEnum } from "./modules/v1/ien-attestation/ien-attestation.schema.js"
+export {
+	IenAttestationRoleEnum,
+	NotarialAttestationActTypeEnum,
+	NotarialAttestationSessionModeEnum,
+	SigningModeEnum,
+} from "./modules/v1/ien-attestation/ien-attestation.schema.js"
 export {
 	ENB_SIGNATURE_ACK_TEXT,
 	IEN_ATTESTATION_CHECKBOX_LABEL,

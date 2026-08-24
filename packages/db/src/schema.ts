@@ -2325,6 +2325,46 @@ export const ienNotarialAttestations = createTable(
 	]
 )
 
+export const enpNotarialAttestationTemplates = createTable(
+	"enp_notarial_attestation_templates",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		enpUserId: t
+			.text("enp_user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		notarizationType: t
+			.text("notarization_type")
+			.notNull()
+			.$type<
+				| "acknowledgment"
+				| "jurat"
+				| "oath_affirmation"
+				| "copy_certification"
+				| "signature_witnessing"
+			>(),
+		sessionMode: t.text("session_mode").notNull().$type<"remote" | "in_person" | "hybrid">(),
+		signingMode: t.text("signing_mode").notNull().$type<"live" | "pre_signed">(),
+		role: t.text("role").notNull().$type<"enp" | "principal" | "witness">(),
+		content: t.text("content").notNull(),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("enp_notarial_attestation_templates_enp_user_id_idx").on(t.enpUserId),
+		uniqueIndex("enp_notarial_attestation_templates_key_uidx").on(
+			t.enpUserId,
+			t.notarizationType,
+			t.sessionMode,
+			t.signingMode,
+			t.role
+		),
+	]
+)
+
 /** In-session signing state: one row per (appointment, document file, signer user). Status pending | signed. */
 export const meetingSignatureRequests = createTable(
 	"meeting_signature_requests",
@@ -3832,6 +3872,7 @@ export const relations = defineRelations(
 		quicksignSigners,
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
+		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,
@@ -4942,6 +4983,7 @@ export const schema: Record<string, unknown> = Object.assign(
 		quicksignSigners,
 		quicksignProjectDocumentTypes,
 		ienNotarialAttestations,
+		enpNotarialAttestationTemplates,
 		meetingSignatureRequests,
 		meetingSigningScreenShareAcknowledgments,
 		meetingEnbSignatureRequests,

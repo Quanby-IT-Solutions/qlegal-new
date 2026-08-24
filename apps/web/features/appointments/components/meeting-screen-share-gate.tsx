@@ -26,25 +26,33 @@ function isUserCancel(error: unknown) {
 	)
 }
 
-export const SCREEN_SHARE_REQUIRED_TOAST =
-	"Share a tab first so plotting and signing can be recorded."
-
-/**
- * LiveKit screen-share requirement for remote notarization meetings.
- * Signing/plotting should call `ensureScreenShareForSigning` first.
- */
-export function useMeetingScreenShareGate(requireScreenShare: boolean) {
+/** LiveKit screen-share requirement for remote notarization meetings. */
+function useMeetingScreenShareGate() {
 	const { isScreenShareEnabled, localParticipant } = useLocalParticipant()
 	const [isStarting, setIsStarting] = React.useState(false)
+	const [screenShareStarted, setScreenShareStarted] = React.useState(false)
 	const startingRef = React.useRef(false)
+	const screenShareActive = isScreenShareEnabled || screenShareStarted
+
+	React.useEffect(() => {
+		if (isScreenShareEnabled) {
+			setScreenShareStarted(true)
+			return
+		}
+
+		if (!screenShareStarted) return
+		const timeout = window.setTimeout(() => setScreenShareStarted(false), 2_000)
+		return () => window.clearTimeout(timeout)
+	}, [isScreenShareEnabled, screenShareStarted])
 
 	const startScreenShare = React.useCallback(async (): Promise<boolean> => {
-		if (isScreenShareEnabled) return true
+		if (screenShareActive) return true
 		if (startingRef.current) return false
 		startingRef.current = true
 		setIsStarting(true)
 		try {
 			await localParticipant.setScreenShareEnabled(true)
+			setScreenShareStarted(true)
 			return true
 		} catch (e) {
 			if (!isUserCancel(e)) {
@@ -55,27 +63,16 @@ export function useMeetingScreenShareGate(requireScreenShare: boolean) {
 			startingRef.current = false
 			setIsStarting(false)
 		}
-	}, [isScreenShareEnabled, localParticipant])
-
-	const ensureScreenShareForSigning = React.useCallback(async (): Promise<boolean> => {
-		if (!requireScreenShare) return true
-		if (isScreenShareEnabled) return true
-		toast.error(SCREEN_SHARE_REQUIRED_TOAST)
-		return startScreenShare()
-	}, [requireScreenShare, isScreenShareEnabled, startScreenShare])
+	}, [localParticipant, screenShareActive])
 
 	return {
-		requireScreenShare,
-		isScreenShareEnabled,
+		isScreenShareEnabled: screenShareActive,
 		isStarting,
 		startScreenShare,
-		ensureScreenShareForSigning,
 	}
 }
 
-/**
- * Opens the browser share picker immediately and blocks until screen share is on.
- */
+/** Blocks the meeting controls until the user starts screen sharing. */
 export function MeetingScreenShareRequiredGuard({
 	children,
 	requireScreenShare = false,
@@ -83,31 +80,10 @@ export function MeetingScreenShareRequiredGuard({
 	children: React.ReactNode
 	requireScreenShare?: boolean
 }) {
-	const { isScreenShareEnabled, isStarting, startScreenShare } =
-		useMeetingScreenShareGate(requireScreenShare)
+	const { isScreenShareEnabled, isStarting, startScreenShare } = useMeetingScreenShareGate()
 	const [stopWarningOpen, setStopWarningOpen] = React.useState(false)
-	const autoPromptedRef = React.useRef(false)
 
 	const needsShare = requireScreenShare && !isScreenShareEnabled
-
-	React.useEffect(() => {
-		if (!needsShare || autoPromptedRef.current || isStarting) return
-		autoPromptedRef.current = true
-		void startScreenShare()
-	}, [needsShare, isStarting, startScreenShare])
-
-	React.useEffect(() => {
-		if (!requireScreenShare) return
-		if (isScreenShareEnabled) {
-			autoPromptedRef.current = false
-			setStopWarningOpen(false)
-			return
-		}
-		if (!autoPromptedRef.current && !isStarting) {
-			autoPromptedRef.current = true
-			void startScreenShare()
-		}
-	}, [requireScreenShare, isScreenShareEnabled, isStarting, startScreenShare])
 
 	function requestScreenShareOff(event: React.SyntheticEvent<HTMLElement>) {
 		if (!requireScreenShare) return
@@ -139,7 +115,6 @@ export function MeetingScreenShareRequiredGuard({
 							disabled={isStarting}
 							onClick={event => {
 								event.preventDefault()
-								autoPromptedRef.current = true
 								void startScreenShare()
 							}}
 							className="gap-2"
