@@ -10,8 +10,8 @@ export function faqSectionId(text: string) {
 export function extractFaqSections(blocks: FaqBlock[]) {
 	return blocks
 		.filter((block): block is Extract<FaqBlock, { type: "h" }> => block.type === "h")
-		.map(block => ({
-			id: faqSectionId(block.text),
+		.map((block, index) => ({
+			id: `${faqSectionId(block.text) || "section"}-${index + 1}`,
 			title: block.text,
 		}))
 }

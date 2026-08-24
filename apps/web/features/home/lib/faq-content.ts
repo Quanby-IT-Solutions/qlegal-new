@@ -11,6 +11,7 @@ export type FaqBlock =
 	| { type: "ol"; items: string[] }
 	| { type: "table"; headers: string[]; rows: string[][] }
 	| { type: "note"; text: string }
+	| { type: "nestedFaq"; question: string }
 
 export type FaqEntry = {
 	category: FaqCategory
@@ -18,6 +19,8 @@ export type FaqEntry = {
 	blocks: FaqBlock[]
 	/** When true, show a side section nav and scroll targets in the modal. */
 	sectionNav?: boolean
+	/** Hide from the category list; still searchable. Opened from a parent FAQ link. */
+	nestedUnder?: string
 }
 
 export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
@@ -34,6 +37,8 @@ export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
 					return block.items.map((item, index) => `${index + 1}. ${item}`).join("\n")
 				case "table":
 					return [block.headers.join(" | "), ...block.rows.map(row => row.join(" | "))].join("\n")
+				case "nestedFaq":
+					return block.question
 			}
 		})
 		.join("\n\n")
@@ -296,7 +301,7 @@ const faqCoreEntries: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Policies",
+		category: "Enrollment",
 		question: "What are QLegal's Terms and Conditions and Privacy Policy?",
 		blocks: [
 			{
@@ -506,7 +511,7 @@ const faqCoreEntries: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Policies",
+		category: "Enrollment",
 		question: "Can I use another ENF while I am enrolled with QLegal?",
 		blocks: [
 			{
@@ -616,7 +621,7 @@ const faqCoreEntries: FaqEntry[] = [
 		],
 	},
 	{
-		category: "Policies",
+		category: "Enrollment",
 		question: "Where can I get the current QLegal enrollment agreement and fee schedule?",
 		blocks: [
 			{

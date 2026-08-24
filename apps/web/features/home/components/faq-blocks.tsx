@@ -3,25 +3,31 @@ import Link from "next/link"
 
 import { cn } from "@/core/lib/utils"
 import type { FaqBlock } from "@/features/home/lib/faq-content"
-import { faqSectionId } from "@/features/home/lib/faq-section-utils"
+import { extractFaqSections } from "@/features/home/lib/faq-section-utils"
 
 export function FaqBlocks({
 	blocks,
 	withSectionIds = false,
+	onNestedFaqClick,
 }: {
 	blocks: FaqBlock[]
 	withSectionIds?: boolean
+	onNestedFaqClick?: (question: string) => void
 }) {
+	const headingIds = withSectionIds ? extractFaqSections(blocks).map(section => section.id) : []
+	let headingIndex = 0
+
 	return (
 		<div className="space-y-3">
 			{blocks.map((block, index) => {
 				const key = `${block.type}-${index}`
 				switch (block.type) {
-					case "h":
+					case "h": {
+						const headingId = withSectionIds ? headingIds[headingIndex++] : undefined
 						return (
 							<p
 								key={key}
-								id={withSectionIds ? faqSectionId(block.text) : undefined}
+								id={headingId}
 								className={cn(
 									"text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0",
 									withSectionIds && "scroll-mt-3"
@@ -30,6 +36,7 @@ export function FaqBlocks({
 								{block.text}
 							</p>
 						)
+					}
 					case "p":
 						return (
 							<p key={key} className="text-justify">
@@ -86,6 +93,19 @@ export function FaqBlocks({
 									<li key={item}>{item}</li>
 								))}
 							</ol>
+						)
+					case "nestedFaq":
+						return (
+							<p key={key}>
+								<button
+									type="button"
+									onClick={() => onNestedFaqClick?.(block.question)}
+									className="text-primary text-left font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
+									style={{ textDecorationLine: "underline" }}
+								>
+									{block.question}
+								</button>
+							</p>
 						)
 					case "table":
 						return (

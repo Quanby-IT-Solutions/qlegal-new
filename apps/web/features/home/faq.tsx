@@ -41,6 +41,37 @@ export function FAQ() {
 	const [activeCategory, setActiveCategory] = React.useState<FaqCategory>("Enrollment")
 	const [query, setQuery] = React.useState("")
 	const [selectedFaq, setSelectedFaq] = React.useState<FaqEntry | null>(null)
+	const [faqHistory, setFaqHistory] = React.useState<FaqEntry[]>([])
+
+	function openFaq(faq: FaqEntry) {
+		setFaqHistory([])
+		setSelectedFaq(faq)
+	}
+
+	function openNestedFaq(question: string) {
+		const nestedFaq = faqs.find(faq => faq.question === question)
+		if (!nestedFaq || !selectedFaq) return
+		setFaqHistory(history => [...history, selectedFaq])
+		setSelectedFaq(nestedFaq)
+	}
+
+	function closeFaqDialog(open: boolean) {
+		if (open) return
+		const previous = faqHistory.at(-1)
+		if (previous) {
+			goBackInFaq()
+			return
+		}
+		setSelectedFaq(null)
+		setFaqHistory([])
+	}
+
+	function goBackInFaq() {
+		const previous = faqHistory.at(-1)
+		if (!previous) return
+		setFaqHistory(history => history.slice(0, -1))
+		setSelectedFaq(previous)
+	}
 
 	const normalizedQuery = query.trim().toLowerCase()
 	const isSearching = normalizedQuery.length > 0
@@ -57,11 +88,16 @@ export function FAQ() {
 
 	const visibleFaqs = React.useMemo(() => {
 		if (isSearching) return matchedFaqs
-		return faqsWithPlainText.filter(faq => faq.category === activeCategory)
+		return faqsWithPlainText.filter(
+			faq => faq.category === activeCategory && !faq.nestedUnder
+		)
 	}, [activeCategory, isSearching, matchedFaqs])
 
-	const selectedDocumentFaq = selectedFaq?.sectionNav ? selectedFaq : null
-	const selectedSimpleFaq = selectedFaq && !selectedFaq.sectionNav ? selectedFaq : null
+	const lastSelectedFaqRef = React.useRef<FaqEntry | null>(null)
+	if (selectedFaq) lastSelectedFaqRef.current = selectedFaq
+	const displayedFaq = selectedFaq ?? lastSelectedFaqRef.current
+	const displayedDocumentFaq = displayedFaq?.sectionNav ? displayedFaq : null
+	const displayedSimpleFaq = displayedFaq && !displayedFaq.sectionNav ? displayedFaq : null
 
 	return (
 		<section id="faqs" className="relative overflow-hidden py-16 lg:py-20">
@@ -166,7 +202,7 @@ export function FAQ() {
 							<button
 								key={faq.question}
 								type="button"
-								onClick={() => setSelectedFaq(faq)}
+								onClick={() => openFaq(faq)}
 								className="hover:text-primary group flex w-full items-start justify-between gap-4 py-5 text-left transition-colors"
 							>
 								<span className="min-w-0 flex-1">
@@ -190,29 +226,36 @@ export function FAQ() {
 					)}
 				</div>
 
-				<FaqDocumentModal
-					faq={selectedDocumentFaq}
-					onOpenChange={open => {
-						if (!open) setSelectedFaq(null)
-					}}
-				/>
-
-				<Dialog
-					open={selectedSimpleFaq !== null}
-					onOpenChange={open => {
-						if (!open) setSelectedFaq(null)
-					}}
-				>
-					<DialogContent className="max-h-[min(85vh,720px)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
-						<DialogHeader className="border-border/60 border-b px-5 py-4 pr-12 sm:text-left">
-							<DialogTitle className="text-base leading-snug font-semibold tracking-tight sm:text-lg">
-								{selectedSimpleFaq?.question}
-							</DialogTitle>
-						</DialogHeader>
-						<div className="text-muted-foreground max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4 text-sm leading-relaxed">
-							{selectedSimpleFaq ? <FaqBlocks blocks={selectedSimpleFaq.blocks} /> : null}
-						</div>
-					</DialogContent>
+				<Dialog open={selectedFaq !== null} onOpenChange={closeFaqDialog}>
+					{displayedDocumentFaq ? (
+						<FaqDocumentModal
+							faq={displayedDocumentFaq}
+							onBack={selectedFaq && faqHistory.length > 0 ? goBackInFaq : undefined}
+						/>
+					) : displayedSimpleFaq ? (
+						<DialogContent className="max-h-[min(85vh,720px)] gap-0 overflow-hidden p-0 sm:max-w-2xl">
+							<DialogHeader className="border-border/60 border-b px-5 py-4 pr-12 sm:text-left">
+								{selectedFaq && faqHistory.length > 0 ? (
+									<button
+										type="button"
+										onClick={goBackInFaq}
+										className="text-muted-foreground hover:text-foreground mb-2 text-xs font-medium"
+									>
+										Back
+									</button>
+								) : null}
+								<DialogTitle className="text-base leading-snug font-semibold tracking-tight sm:text-lg">
+									{displayedSimpleFaq.question}
+								</DialogTitle>
+							</DialogHeader>
+							<div className="text-muted-foreground max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4 text-sm leading-relaxed">
+								<FaqBlocks
+									blocks={displayedSimpleFaq.blocks}
+									onNestedFaqClick={openNestedFaq}
+								/>
+							</div>
+						</DialogContent>
+					) : null}
 				</Dialog>
 
 				<div className="border-border/60 mt-12 space-y-6 border-t pt-8">
