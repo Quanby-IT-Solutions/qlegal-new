@@ -85,6 +85,7 @@ import {
 	useLinkMeetingDocumentMutation,
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
+	useMeetingSigningUpdatedSync,
 	useMeetingSignerParticipantsQuery,
 	usePrincipalMeetingDocumentUploadMutation,
 	useUpdateMeetingDocumentFeeMutation,
@@ -495,6 +496,10 @@ function DocumentInstrumentCard({
 		{
 			pollWhileSigning: sessionPollsDoconchain && !isConsultationViewOnly,
 		}
+	)
+	useMeetingSigningUpdatedSync(
+		isConsultationViewOnly ? undefined : meetingId,
+		isConsultationViewOnly ? undefined : attachment.fileObjectId
 	)
 	const assignmentsQ = useListMeetingDocumentSignerAssignmentsQuery(
 		isConsultationViewOnly ? undefined : meetingId,

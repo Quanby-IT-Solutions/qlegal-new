@@ -102,6 +102,22 @@ describe("generateDoconchainSignLink", () => {
 		})
 	})
 
+	it("rejects a plot workspace URL from getSignLink", async () => {
+		const dc = readyDc({
+			getSignLink: jest.fn().mockResolvedValue(
+				"https://stg-app.doconchain.com/abc?token=tok&api=true&user_type=ENTERPRISE_API&rm=true&email=p%40ex.com"
+			),
+		})
+
+		await expect(
+			generateDoconchainSignLink(dc as never, {
+				projectUuid,
+				signerEmail,
+				projectOwnerEmail: ownerEmail,
+			})
+		).rejects.toThrow(/plot workspace URL instead of a signer link/i)
+	})
+
 	it("falls back to the organization email on 401", async () => {
 		const getAccessToken = jest
 			.fn()
