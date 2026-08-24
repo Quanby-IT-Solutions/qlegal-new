@@ -58,7 +58,6 @@ import { orpc } from "@/services/orpc/client"
 import { useQlegalSocketConnected } from "@/services/ws/ws-client"
 import { useAppointmentQuery } from "@/features/appointments/api/appointments.hooks"
 import { DocumentPasswordCopy } from "@/features/appointments/components/document-password-copy"
-import { useMeetingScreenShareGate } from "@/features/appointments/components/meeting-screen-share-gate"
 import {
 	canDownloadSessionChargesReceipt,
 	lineItemsFromAttachments,
@@ -1131,7 +1130,6 @@ export function SessionDocumentsPanel({
 	paymentStatus,
 	documentSigning,
 	documentPlotting,
-	requireScreenShare = false,
 }: {
 	appointmentId: string
 	isEnp: boolean
@@ -1142,8 +1140,6 @@ export function SessionDocumentsPanel({
 		handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => void
 	}
 	documentPlotting: ReturnType<typeof useMeetingPlotting>
-	/** Remote REN: block plot/sign until LiveKit screen share is active. */
-	requireScreenShare?: boolean
 }) {
 	const [uploadOpen, setUploadOpen] = React.useState(false)
 	const [uploadTarget, setUploadTarget] = React.useState<AppointmentBookedDocumentType | undefined>(
@@ -1166,31 +1162,6 @@ export function SessionDocumentsPanel({
 		(appointment?.appointmentPurpose ?? "notarization") === "consultation"
 	const isInPersonQuickSign =
 		appointment?.sessionMode === "in_person" && appointment?.kind === "quicksign"
-	const screenShareRequiredForSigning = requireScreenShare && !isInPersonQuickSign
-	const { ensureScreenShareForSigning } = useMeetingScreenShareGate(screenShareRequiredForSigning)
-
-	const gatedDocumentSigning = React.useMemo(
-		() => ({
-			...documentSigning,
-			handleSignClick: (email: string, documentId: string, role?: IenAttestationRole) => {
-				void (async () => {
-					if (!(await ensureScreenShareForSigning())) return
-					documentSigning.handleSignClick(email, documentId, role)
-				})()
-			},
-		}),
-		[documentSigning, ensureScreenShareForSigning]
-	)
-
-	const gatedDocumentPlotting = React.useMemo((): ReturnType<typeof useMeetingPlotting> => {
-		return {
-			...documentPlotting,
-			handlePlotClick: async (documentId: string): Promise<void> => {
-				if (!(await ensureScreenShareForSigning())) return
-				await documentPlotting.handlePlotClick(documentId)
-			},
-		}
-	}, [documentPlotting, ensureScreenShareForSigning])
 
 	const sessionPollsDoconchain =
 		!isConsultationViewOnly &&
@@ -1419,8 +1390,8 @@ export function SessionDocumentsPanel({
 				enpUserId={enpUserId}
 				currentUserId={currentUserId}
 				currentUserEmail={currentUserEmail}
-				documentSigning={gatedDocumentSigning}
-				documentPlotting={gatedDocumentPlotting}
+				documentSigning={documentSigning}
+				documentPlotting={documentPlotting}
 				createProject={createProject}
 				notarizedPdfLocked={notarizedPdfLocked}
 				isClientViewer={isClient}

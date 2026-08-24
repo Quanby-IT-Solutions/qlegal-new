@@ -1791,12 +1791,6 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
-											requireScreenShare={
-												apt !== undefined &&
-												apt.kind !== "commission_hearing" &&
-												apt.sessionMode !== "in_person" &&
-												(apt.appointmentPurpose ?? "notarization") !== "consultation"
-											}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (
