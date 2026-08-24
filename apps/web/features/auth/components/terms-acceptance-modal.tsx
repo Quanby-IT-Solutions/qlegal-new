@@ -161,15 +161,15 @@ function Section({
 	icon: (typeof SECTION_ICONS)[number]
 }) {
 	return (
-		<div className="flex gap-3 rounded-xl border border-[#ded9eb] bg-white p-3.5 shadow-[0_12px_28px_rgba(28,19,57,0.04)] sm:p-4">
-			<div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#f1e7ff] text-[#6d18d8] sm:size-14">
+		<div className="flex gap-3 rounded-xl border border-white/10 bg-[#1b142b] p-3.5 shadow-[0_12px_28px_rgba(0,0,0,0.16)] sm:p-4">
+			<div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#8b5cf6]/15 text-[#d8b4fe] sm:size-14">
 				<HugeiconsIcon icon={icon} className="size-6 sm:size-7" strokeWidth={1.9} />
 			</div>
 			<div className="min-w-0 flex-1">
-				<p className="font-poppins mb-1 text-sm leading-tight font-bold text-[#09081a] sm:text-base">
+				<p className="font-poppins mb-1 text-sm leading-tight font-bold text-white sm:text-base">
 					{heading}
 				</p>
-				<p className="font-montserrat text-xs leading-relaxed text-[#57536d] sm:text-[13px]">
+				<p className="font-montserrat text-xs leading-relaxed text-[#c9bfdc] sm:text-[13px]">
 					{body}
 				</p>
 			</div>
@@ -194,7 +194,7 @@ function WizardStepper({ activeIndex }: { activeIndex: number }) {
 										"font-poppins flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors sm:size-8 sm:text-sm",
 										isActive || isComplete
 											? "border-[#6d18d8] bg-[#6d18d8] text-white shadow-[0_10px_24px_rgba(109,24,216,0.18)]"
-											: "border-[#ded9eb] bg-white text-[#57536d]"
+											: "border-white/15 bg-white/[0.06] text-[#b9aecf]"
 									)}
 								>
 									{isComplete ? (
@@ -210,7 +210,7 @@ function WizardStepper({ activeIndex }: { activeIndex: number }) {
 								<span
 									className={cn(
 										"font-montserrat truncate text-[10px] leading-tight font-medium sm:text-xs",
-										isActive || isComplete ? "text-[#6d18d8]" : "text-[#57536d]"
+										isActive || isComplete ? "text-[#d8b4fe]" : "text-[#b9aecf]"
 									)}
 								>
 									<span className="sm:hidden">{t.shortLabel}</span>
@@ -218,7 +218,7 @@ function WizardStepper({ activeIndex }: { activeIndex: number }) {
 								</span>
 							</div>
 						</li>
-						{i < TABS.length - 1 ? <li className="h-px min-w-6 flex-1 bg-[#d8d2e6]" /> : null}
+						{i < TABS.length - 1 ? <li className="h-px min-w-6 flex-1 bg-white/10" /> : null}
 					</React.Fragment>
 				)
 			})}
@@ -278,7 +278,7 @@ export function TermsAcceptanceModal() {
 				showCloseButton={false}
 				className={cn(
 					// Base: full-screen on mobile, modal on desktop
-					"flex flex-col gap-0 overflow-hidden border-0 bg-[#fbfafc] p-0 text-[#09081a] shadow-[0_28px_90px_rgba(32,24,48,0.18)] transition-[filter,transform,opacity] duration-150",
+					"flex flex-col gap-0 overflow-hidden border border-white/10 bg-[#120d1f] p-0 text-white shadow-[0_28px_90px_rgba(0,0,0,0.42)] transition-[filter,transform,opacity] duration-150",
 					"h-[100dvh] w-full rounded-none",
 					"sm:h-auto sm:max-h-[92dvh] sm:w-full sm:max-w-2xl sm:rounded-2xl",
 					isCancelConfirmOpen && "scale-[0.995] blur-sm"
@@ -300,12 +300,12 @@ export function TermsAcceptanceModal() {
 							/>
 						</div>
 						<div className="min-w-0 flex-1">
-							<DialogTitle className="font-poppins text-sm leading-tight font-bold tracking-normal text-[#09081a] sm:text-base">
+							<DialogTitle className="font-poppins text-sm leading-tight font-bold tracking-normal text-white sm:text-base">
 								Before you enter the platform
 							</DialogTitle>
-							<p className="font-montserrat mt-1 text-[11px] leading-snug text-[#57536d] sm:text-xs">
+							<p className="font-montserrat mt-1 text-[11px] leading-snug text-[#c9bfdc] sm:text-xs">
 								Read all 3 documents to continue. Check each box, then tap{" "}
-								<strong className="font-bold text-[#6d18d8]">Accept</strong>.
+								<strong className="font-bold text-[#c084fc]">Accept</strong>.
 							</p>
 						</div>
 					</div>
@@ -317,7 +317,7 @@ export function TermsAcceptanceModal() {
 									variant="ghost"
 									size="icon-sm"
 									disabled={acceptMutation.isPending || signOutMutation.isPending}
-									className="absolute top-3 right-3 rounded-full text-[#09081a] hover:bg-[#f1e7ff]"
+									className="absolute top-3 right-3 rounded-full text-[#d8cdef] hover:bg-white/10 hover:text-white"
 									aria-label="Cancel and sign out"
 								>
 									<HugeiconsIcon icon={Cancel01Icon} className="size-4" strokeWidth={2} />
@@ -350,25 +350,25 @@ export function TermsAcceptanceModal() {
 				</DialogHeader>
 
 				{/* ── Wizard stepper ── */}
-				<div className="shrink-0 border-b border-[#ded9eb] px-4 pb-4 sm:px-6">
+				<div className="shrink-0 border-b border-white/10 px-4 pb-4 sm:px-6">
 					<WizardStepper activeIndex={activeStep} />
 				</div>
 
 				{/* ── Document content ── */}
 				<div ref={scrollRef} onScroll={handleScroll} className="relative flex-1 overflow-y-auto">
 					<div className="px-4 py-4 sm:px-6 sm:py-5">
-						<div className="rounded-2xl border border-[#ded9eb] bg-white/70 p-4 shadow-[0_16px_42px_rgba(28,19,57,0.04)] sm:p-5">
+						<div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 shadow-[0_16px_42px_rgba(0,0,0,0.18)] sm:p-5">
 							<div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 								<div className="min-w-0 flex-1">
 									<div className="flex flex-wrap items-center gap-3">
-										<span className="font-montserrat rounded-xl border border-[#caa8f6] bg-[#f3eaff] px-2.5 py-1 text-xs font-bold text-[#6d18d8]">
+										<span className="font-montserrat rounded-xl border border-[#8b5cf6]/45 bg-[#8b5cf6]/15 px-2.5 py-1 text-xs font-bold text-[#d8b4fe]">
 											{tab.badge}
 										</span>
 										<div className="min-w-0">
-											<p className="font-poppins text-sm leading-tight font-bold text-[#09081a] sm:text-base">
+											<p className="font-poppins text-sm leading-tight font-bold text-white sm:text-base">
 												{tab.title}
 											</p>
-											<p className="font-montserrat mt-0.5 text-[11px] text-[#57536d] sm:text-xs">
+											<p className="font-montserrat mt-0.5 text-[11px] text-[#b9aecf] sm:text-xs">
 												{tab.subtitle}
 											</p>
 										</div>
@@ -379,7 +379,7 @@ export function TermsAcceptanceModal() {
 										<Button
 											variant="ghost"
 											size="sm"
-											className="font-montserrat h-8 gap-1.5 px-2 text-xs font-bold text-[#6d18d8] hover:bg-[#f1e7ff] hover:text-[#6d18d8]"
+											className="font-montserrat h-8 gap-1.5 px-2 text-xs font-bold text-[#d8b4fe] hover:bg-white/10 hover:text-white"
 										>
 											<HugeiconsIcon icon={LinkSquare01Icon} className="size-3.5" strokeWidth={2} />
 											Official source
@@ -404,7 +404,7 @@ export function TermsAcceptanceModal() {
 					{/* Scroll hint */}
 					{showScrollHint && (
 						<div className="pointer-events-none sticky bottom-0 flex justify-center pb-2">
-							<span className="font-montserrat flex items-center gap-1 rounded-full border border-[#ded9eb] bg-white/90 px-3 py-1 text-[10px] text-[#57536d] shadow-sm backdrop-blur-sm">
+							<span className="font-montserrat flex items-center gap-1 rounded-full border border-white/10 bg-[#1b142b]/90 px-3 py-1 text-[10px] text-[#c9bfdc] shadow-sm backdrop-blur-sm">
 								Scroll to read more
 							</span>
 						</div>
@@ -412,22 +412,22 @@ export function TermsAcceptanceModal() {
 				</div>
 
 				{/* ── Footer ── */}
-				<div className="pb-safe-area-inset-bottom shrink-0 bg-[#fbfafc] px-4 pt-2 pb-4 sm:px-6">
+				<div className="pb-safe-area-inset-bottom shrink-0 border-t border-white/10 bg-[#120d1f] px-4 pt-2 pb-4 sm:px-6">
 					{/* Consent checkbox */}
 					{isFinalStep ? (
-						<label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl border border-[#6d18d8] bg-[#f7efff] p-3 transition-colors hover:border-[#5200c8] sm:p-3.5">
+						<label className="mb-3 flex cursor-pointer items-start gap-3 rounded-xl border border-[#6d18d8] bg-[#8b5cf6]/12 p-3 transition-colors hover:border-[#c084fc] hover:bg-[#8b5cf6]/18 sm:p-3.5">
 							<Checkbox
 								checked={checked}
 								onCheckedChange={v => setChecked(v === true)}
-								className="mt-0.5 size-5 shrink-0 rounded-md border-[#6d18d8] bg-white data-checked:border-[#6d18d8] data-checked:bg-[#6d18d8]"
+								className="mt-0.5 size-5 shrink-0 rounded-md border-[#6d18d8] bg-[#221735] data-checked:border-[#6d18d8] data-checked:bg-[#6d18d8]"
 								aria-label="I have read and accept the terms"
 							/>
-							<span className="font-montserrat text-[11px] leading-relaxed text-[#201c3b] select-none sm:text-xs">
+							<span className="font-montserrat text-[11px] leading-relaxed text-[#d8cdef] select-none sm:text-xs">
 								I have read and understood all three documents. I consent to the collection and
 								processing of my personal information under{" "}
-								<strong className="font-bold text-[#09081a]">RA 10173</strong> and agree to
+								<strong className="font-bold text-white">RA 10173</strong> and agree to
 								transmission of notarial records to the Supreme Court per the{" "}
-								<strong className="font-bold text-[#6d18d8]">
+								<strong className="font-bold text-[#d8b4fe]">
 									Electronic Notarization Data Sharing Guidelines
 								</strong>
 								.
@@ -444,7 +444,7 @@ export function TermsAcceptanceModal() {
 									variant="outline"
 									disabled={acceptMutation.isPending || signOutMutation.isPending}
 									onClick={() => goToStep(activeStep - 1)}
-									className="font-montserrat h-10 flex-1 rounded-xl border-[#d8d2e6] bg-white text-sm font-semibold text-[#201c3b] hover:bg-[#f7f3fb] sm:h-11 sm:max-w-28"
+									className="font-montserrat h-10 flex-1 rounded-xl border-white/15 bg-white/[0.06] text-sm font-semibold text-[#f3ecff] hover:bg-white/10 hover:text-white sm:h-11 sm:max-w-28"
 								>
 									<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
 									Back
@@ -457,7 +457,7 @@ export function TermsAcceptanceModal() {
 												type="button"
 												variant="outline"
 												disabled={acceptMutation.isPending || signOutMutation.isPending}
-												className="font-montserrat h-10 flex-1 rounded-xl border-[#d8d2e6] bg-white text-sm font-semibold text-[#201c3b] hover:bg-[#f7f3fb] sm:h-11"
+												className="font-montserrat h-10 flex-1 rounded-xl border-white/15 bg-white/[0.06] text-sm font-semibold text-[#f3ecff] hover:bg-white/10 hover:text-white sm:h-11"
 											>
 												<HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" strokeWidth={2} />
 												Cancel & Sign out
