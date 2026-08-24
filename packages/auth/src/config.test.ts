@@ -8,6 +8,7 @@ import {
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveSignOutCookieDomains,
+	resolveSignOutCookiePaths,
 	resolveUseSecureCookies,
 	setAuthLifecycleHandlers,
 	shouldClearAuthCookiesBeforePath,
@@ -152,6 +153,12 @@ describe("resolveSignOutCookieDomains", () => {
 			".quanbyit.com",
 			".quanbyai.com",
 		])
+	})
+})
+
+describe("resolveSignOutCookiePaths", () => {
+	it("covers every path where stale auth cookies may have been created", () => {
+		expect(resolveSignOutCookiePaths()).toEqual(["/", "/api", "/api/v1", "/api/v1/auth"])
 	})
 })
 

@@ -191,8 +191,6 @@ const AUTH_COOKIE_KEYS = [
 	"dont_remember",
 ] as const
 const AUTH_COOKIE_PATHS = ["/", "/api", "/api/v1", "/api/v1/auth"] as const
-/** Sign-out only needs host-only clears on paths Better Auth actually uses. */
-const SIGN_OUT_COOKIE_PATHS = ["/", "/api/v1/auth"] as const
 /** Better Auth splits large cookies into `.0`, `.1`, … (seen as `session-token.0`). */
 const AUTH_COOKIE_CHUNK_INDEXES = [0, 1, 2, 3, 4] as const
 /**
@@ -383,6 +381,10 @@ export function resolveSignOutCookieDomains(cookieDomain?: string): Array<string
 	return [...domains]
 }
 
+export function resolveSignOutCookiePaths(): string[] {
+	return [...AUTH_COOKIE_PATHS]
+}
+
 /** Names present on the request that look like Better Auth cookies. */
 export function collectPresentAuthCookieNames(cookieHeader: string | null | undefined): string[] {
 	if (!cookieHeader) return []
@@ -480,7 +482,7 @@ function clearAuthCookies(
 			const domains =
 				name.includes("state") || name.includes("session") ? crossDomainTargets : [undefined]
 			for (const domain of domains) {
-				for (const path of SIGN_OUT_COOKIE_PATHS) {
+				for (const path of resolveSignOutCookiePaths()) {
 					expireAuthCookieTarget(ctx, { name, domain, path }, attributes)
 				}
 			}
