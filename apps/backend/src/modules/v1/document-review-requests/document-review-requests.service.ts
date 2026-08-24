@@ -56,6 +56,7 @@ import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
@@ -135,6 +136,7 @@ export class DocumentReviewRequestsService {
 		private readonly events: EventsService,
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly files: FilesService,
+		private readonly ienAttestation: IenAttestationService,
 		private readonly quicksign: QuicksignService
 	) {}
 
@@ -1433,6 +1435,15 @@ export class DocumentReviewRequestsService {
 		}
 
 		const notarizationType = input.notarizationType
+		await this.ienAttestation.assertSelectedTemplatesReady(
+			requireAssignedEnpUserId(row),
+			(["enp", "principal", "witness"] as const).map(role => ({
+				notarizationType,
+				sessionMode: row.sessionMode,
+				signingMode: row.signingMode,
+				role,
+			}))
+		)
 		const firstFile = fileLinks[0]!
 		const bootstrap = await this.bootstrapQuicksignForReviewFile(ctx, {
 			review: row,
