@@ -2258,8 +2258,7 @@ export class QuicksignService {
 					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
 				)
 			)
-		const meetingSignersSigned =
-			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const qsRow = await this.loadQuicksignRowForMeetingSignatureSync(
 			enpUserId,
 			appointmentId,
