@@ -463,6 +463,9 @@ export function buildLastSixMonthsActCounts(
 @Injectable()
 export class RegistryService {
 	private readonly log = new Logger(RegistryService.name)
+	/** Avoid vault/project GET storms when QuickSign polls call ensureNotarizedDocumentUrlForDocument. */
+	private readonly notarizedUrlBackfillAt = new Map<string, number>()
+	private readonly notarizedUrlBackfillThrottleMs = 60_000
 
 	constructor(
 		private readonly scRegistry: ScRegistryAdapterService,
@@ -1370,12 +1373,18 @@ export class RegistryService {
 	): Promise<void> {
 		const fileObjectId = documentFileObjectId.trim()
 		if (!fileObjectId) return
+		const throttleKey = `${enpUserId}:${fileObjectId}:${appointmentId ?? ""}`
+		const lastAttempt = this.notarizedUrlBackfillAt.get(throttleKey) ?? 0
+		if (Date.now() - lastAttempt < this.notarizedUrlBackfillThrottleMs) return
+
 		const act = await this.findRegistryActForDocument({
 			enpUserId,
 			fileObjectId,
 			appointmentId: appointmentId ?? null,
 		})
 		if (!act || act.documentUrl?.trim()) return
+
+		this.notarizedUrlBackfillAt.set(throttleKey, Date.now())
 		await this.tryPersistNotarizedPdfUrl(enpUserId, act.id, fileObjectId, appointmentId ?? null)
 	}
 
