@@ -54,7 +54,14 @@ describe("useIenAttestationTemplateReadinessQuery", () => {
 	it("requests readiness for selected notarial acts", () => {
 		useIenAttestationTemplateReadinessQuery({
 			appointmentId: "apt_123",
-			notarizationTypes: ["jurat"],
+			selected: [
+				{
+					notarizationType: "jurat",
+					sessionMode: "remote",
+					signingMode: "live",
+					role: "enp",
+				},
+			],
 		})
 
 		expect(mocks.useQuery).toHaveBeenCalledWith(
@@ -65,7 +72,14 @@ describe("useIenAttestationTemplateReadinessQuery", () => {
 					"templateReadiness",
 					{
 						appointmentId: "apt_123",
-						notarizationTypes: ["jurat"],
+						selected: [
+							{
+								notarizationType: "jurat",
+								sessionMode: "remote",
+								signingMode: "live",
+								role: "enp",
+							},
+						],
 					},
 				],
 			})

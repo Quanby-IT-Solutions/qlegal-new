@@ -99,17 +99,24 @@ export function SendBookingQuoteDialog({
 		[profileQ.data?.directorySpecializations]
 	)
 	const defaultAct = actOptions[0] ?? "acknowledgment"
-	const selectedActs = React.useMemo(
-		() => [...new Set(lines.map(line => line.notarizationType))],
-		[lines]
-	)
+	const selectedTemplateKeys = React.useMemo(() => {
+		if (!appointment) return []
+		const roles = ["enp", "principal", "witness"] as const
+		return lines.flatMap(line =>
+			roles.map(role => ({
+				notarizationType: line.notarizationType,
+				sessionMode: appointment.sessionMode,
+				signingMode: "live" as const,
+				role,
+			}))
+		)
+	}, [appointment, lines])
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
 			appointmentId: appointment?.id,
-			notarizationTypes: selectedActs,
-			sessionMode: appointment?.sessionMode,
+			selected: selectedTemplateKeys,
 		},
-		{ enabled: open && Boolean(appointment?.id) && selectedActs.length > 0 }
+		{ enabled: open && Boolean(appointment?.id) && selectedTemplateKeys.length > 0 }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 

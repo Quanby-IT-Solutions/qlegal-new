@@ -28,7 +28,9 @@ export type AttestationTemplateKey = {
 
 export type AttestationTemplateRow = AttestationTemplateKey & {
 	content: string
+	systemDefaultContent?: string | null
 	defaultContent?: string
+	customized?: boolean
 	isCustom?: boolean
 }
 
@@ -44,6 +46,16 @@ export type AttestationTemplateReadiness = {
 
 export type ListAttestationTemplatesResponse = {
 	templates: AttestationTemplateRow[]
+}
+
+export type AttestationTemplateReadinessQueryInput = {
+	appointmentId?: string | null
+	documentFileId?: string | null
+	selected?: AttestationTemplateKey[]
+}
+
+export function attestationTemplateDefaultContent(row: AttestationTemplateRow | undefined): string {
+	return row?.systemDefaultContent?.trim() || row?.defaultContent?.trim() || ""
 }
 
 export function attestationTemplateMatches(

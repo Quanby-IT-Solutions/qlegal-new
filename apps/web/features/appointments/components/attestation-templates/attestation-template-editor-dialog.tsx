@@ -35,6 +35,7 @@ import { IenAttestationPrompt } from "@/features/appointments/components/ien-att
 import {
 	ATTESTATION_ACT_SETUP_LABELS,
 	ATTESTATION_ROLE_SETUP_LABELS,
+	attestationTemplateDefaultContent,
 	findAttestationTemplate,
 	type AttestationTemplateKey,
 } from "@/features/appointments/lib/attestation-template-readiness"
@@ -66,7 +67,7 @@ function seedForKey(
 		}) ?? ""
 	return {
 		content: row?.content ?? systemDefault,
-		defaultContent: row?.defaultContent ?? systemDefault,
+		defaultContent: attestationTemplateDefaultContent(row) || systemDefault,
 	}
 }
 

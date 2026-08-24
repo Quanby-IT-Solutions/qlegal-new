@@ -17,8 +17,10 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
+	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
 	useIenAttestationTemplateReadinessQuery,
+	useIenAttestationTemplatesQuery,
 	useListAppointmentIenAttestationsQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
@@ -33,7 +35,7 @@ import { NotarialAttestationDialog } from "@/features/appointments/components/me
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
 import { AttestationTemplateReadinessCard } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
-import { findResolvedAttestationText } from "@/features/appointments/lib/attestation-template-readiness"
+import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 
 import type { NotarizationType } from "../lib/fixtures"
 
@@ -109,14 +111,14 @@ export function QuicksignEnbSigningSection({
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
 			appointmentId,
-			notarizationTypes: [notarizationType],
-			sessionMode: "in_person",
-			signingMode: "live",
+			documentFileId,
 		},
 		{ enabled: documentSigningComplete }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
 	const enpTemplateMissing = templateReadiness?.ready === false
+	const templatesQ = useIenAttestationTemplatesQuery({ enabled: documentSigningComplete })
+	const templates = asAttestationTemplateList(templatesQ.data).templates
 
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbRequests = (enbRequestsQ.data as MeetingEnbSignatureRequest[] | undefined) ?? []
@@ -165,13 +167,13 @@ export function QuicksignEnbSigningSection({
 
 	const enpAttestationText = React.useMemo(() => {
 		if (recordedEnpText?.trim()) return recordedEnpText
-		const resolved = findResolvedAttestationText(templateReadiness, {
+		const fromTemplate = findAttestationTemplate(templates, {
 			notarizationType,
 			role: "enp",
 			sessionMode: "in_person",
 			signingMode: attestations?.signingMode ?? "live",
-		})
-		if (resolved) return resolved
+		})?.content
+		if (fromTemplate?.trim()) return fromTemplate
 		const text = notarialAttestationTextFor({
 			notarizationType,
 			sessionMode: "in_person",
@@ -179,7 +181,7 @@ export function QuicksignEnbSigningSection({
 			signingMode: attestations?.signingMode ?? "live",
 		})
 		return text ?? "Please confirm the notarial certification before completing notarization."
-	}, [attestations?.signingMode, notarizationType, recordedEnpText, templateReadiness])
+	}, [attestations?.signingMode, notarizationType, recordedEnpText, templates])
 
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined

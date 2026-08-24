@@ -42,8 +42,10 @@ import {
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
 import {
+	asAttestationTemplateList,
 	asAttestationTemplateReadiness,
 	useIenAttestationTemplateReadinessQuery,
+	useIenAttestationTemplatesQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
@@ -51,7 +53,7 @@ import {
 	lobbyCheckErrorMessage,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
-import { findResolvedAttestationText } from "@/features/appointments/lib/attestation-template-readiness"
+import { findAttestationTemplate } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import {
 	renSessionAttestationRequired,
@@ -252,19 +254,22 @@ export function AppointmentLobbyContent({
 	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
 		{
 			appointmentId,
-			sessionMode: aptHint?.sessionMode,
-			signingMode: documentSigningMode,
-			notarizationTypes: aptHint?.notarizationType ? [aptHint.notarizationType] : undefined,
 		},
 		{ enabled: isEnpLobbyHint }
 	)
 	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
-	const resolvedLobbyAttestationText = findResolvedAttestationText(templateReadiness, {
-		notarizationType: aptHint?.notarizationType ?? "acknowledgment",
-		role: lobbyAttestationRole,
-		sessionMode: aptHint?.sessionMode,
-		signingMode: documentSigningMode,
-	})
+	const templatesQ = useIenAttestationTemplatesQuery({ enabled: isEnpLobbyHint })
+	const templates = asAttestationTemplateList(templatesQ.data).templates
+	const resolvedLobbyAttestationText = React.useMemo(() => {
+		if (!aptHint) return undefined
+		const match = findAttestationTemplate(templates, {
+			notarizationType: aptHint.notarizationType,
+			role: lobbyAttestationRole,
+			sessionMode: aptHint.sessionMode,
+			signingMode: documentSigningMode,
+		})
+		return match?.content.trim() || undefined
+	}, [aptHint, documentSigningMode, lobbyAttestationRole, templates])
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null

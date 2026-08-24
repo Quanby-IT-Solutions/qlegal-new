@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
-import type { IenAttestationRole, NotarialAttestationActType } from "@repo/contracts"
+import type { IenAttestationRole } from "@repo/contracts"
 
 import { orpc, orpcClient } from "@/services/orpc/client"
 import type {
 	AttestationTemplateKey,
 	AttestationTemplateReadiness,
+	AttestationTemplateReadinessQueryInput,
 	ListAttestationTemplatesResponse,
 } from "@/features/appointments/lib/attestation-template-readiness"
 
@@ -104,22 +105,17 @@ export function useIenAttestationTemplatesQuery(options?: { enabled?: boolean })
 }
 
 export function useIenAttestationTemplateReadinessQuery(
-	input: {
-		appointmentId?: string | null
-		notarizationTypes?: NotarialAttestationActType[]
-		sessionMode?: AttestationTemplateKey["sessionMode"]
-		signingMode?: AttestationTemplateKey["signingMode"]
-	},
+	input: AttestationTemplateReadinessQueryInput,
 	options?: { enabled?: boolean }
 ) {
 	const routes = ienAttestationTemplateApi()
 	const appointmentId = input.appointmentId?.trim() || undefined
-	const notarizationTypes = input.notarizationTypes?.length ? input.notarizationTypes : undefined
+	const documentFileId = input.documentFileId?.trim() || undefined
+	const selected = input.selected?.length ? input.selected : undefined
 	const queryInput = {
 		...(appointmentId ? { appointmentId } : {}),
-		...(notarizationTypes ? { notarizationTypes } : {}),
-		...(input.sessionMode ? { sessionMode: input.sessionMode } : {}),
-		...(input.signingMode ? { signingMode: input.signingMode } : {}),
+		...(documentFileId ? { documentFileId } : {}),
+		...(selected ? { selected } : {}),
 	}
 	const hasRoute = Boolean(routes?.templateReadiness)
 	return useQuery({
@@ -129,7 +125,9 @@ export function useIenAttestationTemplateReadinessQuery(
 			return client.templateReadiness(queryInput) as Promise<AttestationTemplateReadiness>
 		},
 		enabled:
-			(options?.enabled ?? true) && hasRoute && Boolean(appointmentId || notarizationTypes),
+			(options?.enabled ?? true) &&
+			hasRoute &&
+			Boolean(appointmentId || documentFileId || selected),
 		staleTime: 10 * 1000,
 	})
 }
