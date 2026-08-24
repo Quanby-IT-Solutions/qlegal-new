@@ -460,26 +460,36 @@ export function useDeactivateAdminSecretaryMutation() {
 export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	return useQuery<AdminDoconchainParentOrg>({
 		...api.admin.doconchainParentOrg.queryOptions({
-			staleTime: 30 * 1000,
+			staleTime: 5 * 60 * 1000,
 		}),
 		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
-export function useAdminDoconchainSubOrgsQuery() {
+export function useAdminDoconchainSubOrgsQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrg[]>({
 		...api.admin.listDoconchainSubOrgs.queryOptions({
-			staleTime: 30 * 1000,
+			staleTime: 5 * 60 * 1000,
 		}),
+		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
 export function useAdminDoconchainSubOrgTypesQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrgType[]>({
 		...api.admin.listDoconchainSubOrgTypes.queryOptions({
-			staleTime: 5 * 60 * 1000,
+			staleTime: 30 * 60 * 1000,
 		}),
 		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
