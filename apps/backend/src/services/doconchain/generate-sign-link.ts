@@ -9,6 +9,22 @@ import {
 } from "./doconchain-project-details"
 
 /**
+ * Plot workspace URLs (`user_type=ENTERPRISE_API` + `rm=true`) must never be
+ * opened as a principal/witness signing link.
+ */
+export function isDoconchainPlotWorkspaceLink(link: string): boolean {
+	try {
+		const url = new URL(link.trim())
+		return (
+			url.searchParams.get("user_type") === "ENTERPRISE_API" &&
+			url.searchParams.get("rm") === "true"
+		)
+	} catch {
+		return false
+	}
+}
+
+/**
  * Guest signing URLs need `api=true` so DocOnChain opens the signer workspace
  * instead of the login/editor shell.
  *
@@ -192,6 +208,11 @@ export async function generateDoconchainSignLink(
 				projectUuid: args.projectUuid,
 				email: signerEmail,
 			})
+			if (isDoconchainPlotWorkspaceLink(link)) {
+				throw new Error(
+					"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
+				)
+			}
 			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e
@@ -216,6 +237,11 @@ export async function generateDoconchainSignLink(
 				projectUuid: args.projectUuid,
 				email: signerEmail,
 			})
+			if (isDoconchainPlotWorkspaceLink(link)) {
+				throw new Error(
+					"DocOnChain returned a plot workspace URL instead of a signer link. Confirm plotting with Send, then try Sign Document again."
+				)
+			}
 			return normalizeDoconchainSignLink(link)
 		} catch (e) {
 			lastError = e

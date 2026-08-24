@@ -52,10 +52,7 @@ import {
 	isDoconchainPlotWorkspaceUrlReady,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
-import {
-	assertDoconchainProjectReadyForSigning,
-	generateDoconchainSignLink,
-} from "@/services/doconchain/generate-sign-link"
+import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
 import {
 	DocusignEsignService,
 	type DocusignEnvelopeSigner,
@@ -2013,6 +2010,7 @@ export class MeetingSignersService {
 			throw new ORPCError("BAD_REQUEST", { message: "QuickSign project is required" })
 		}
 		if (qs.plotCompletedAt) {
+			await this.emitMeetingSigningUpdated(apt.id, documentId)
 			return { ok: true, plotCompletedAt: qs.plotCompletedAt.toISOString() }
 		}
 		this.requireMeetingDoconchainProjectUuid(qs)
@@ -2077,16 +2075,12 @@ export class MeetingSignersService {
 					message: `Could not finalize DocuSign envelope after plotting: ${msg.slice(0, 240)}`,
 				})
 			}
-			const now = new Date()
-			await db
-				.update(quicksignProjects)
-				.set({
-					plotCompletedAt: now,
-					status: "pending_signatures",
-					updatedAt: now,
-				})
-				.where(eq(quicksignProjects.id, qs.id))
-			return { ok: true, plotCompletedAt: now.toISOString() }
+			const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+				quicksignProjectId: qs.id,
+				appointmentId: apt.id,
+				documentId,
+			})
+			return { ok: true, plotCompletedAt }
 		}
 
 		try {
@@ -2104,22 +2098,19 @@ export class MeetingSignersService {
 			})
 		}
 
-		const enp = await this.loadEnpRow(apt.enpUserId)
-		if (!enp?.email?.trim()) {
-			throw new ORPCError("BAD_REQUEST", {
-				message: "ENP profile email is required for DocOnChain signing",
-			})
-		}
-		try {
-			await assertDoconchainProjectReadyForSigning(this.dc, {
-				ownerEmail: enp.email,
-				projectUuid,
-			})
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			throw new ORPCError("BAD_REQUEST", { message: msg.slice(0, 280) })
-		}
+		const plotCompletedAt = await this.persistPlotCompleteAndNotify({
+			quicksignProjectId: qs.id,
+			appointmentId: apt.id,
+			documentId,
+		})
+		return { ok: true, plotCompletedAt }
+	}
 
+	private async persistPlotCompleteAndNotify(args: {
+		quicksignProjectId: string
+		appointmentId: string
+		documentId: string
+	}): Promise<string> {
 		const now = new Date()
 		await db
 			.update(quicksignProjects)
@@ -2128,9 +2119,9 @@ export class MeetingSignersService {
 				status: "pending_signatures",
 				updatedAt: now,
 			})
-			.where(eq(quicksignProjects.id, qs.id))
-
-		return { ok: true, plotCompletedAt: now.toISOString() }
+			.where(eq(quicksignProjects.id, args.quicksignProjectId))
+		await this.emitMeetingSigningUpdated(args.appointmentId, args.documentId)
+		return now.toISOString()
 	}
 
 	async markSignedForCurrentUser(
@@ -2432,6 +2423,7 @@ export class MeetingSignersService {
 			projectUuid: args.projectUuid,
 			signerEmail: args.signerEmail,
 			projectOwnerEmail: args.enpEmail,
+			assertReady: true,
 		})
 	}
 

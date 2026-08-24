@@ -8,7 +8,10 @@ import type { IenAttestationRole } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
+import {
+	extractMeetingSignLink,
+	isDoconchainPlotWorkspaceLink,
+} from "@/features/appointments/lib/extract-doconchain-link"
 import {
 	closeDoconchainTab,
 	openDoconchainTab,
@@ -291,7 +294,7 @@ export function useDocumentSigning(meetingId: string) {
 					email,
 				})) as unknown
 
-				let link = extractDoconchainLink(data)
+				let link = extractMeetingSignLink(data)
 				if (!link) {
 					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
 						meetingId,
@@ -299,6 +302,13 @@ export function useDocumentSigning(meetingId: string) {
 						signerEmail: email,
 					})) as { signLink: string }
 					link = fallback.signLink
+				}
+
+				if (!link?.startsWith("http") || isDoconchainPlotWorkspaceLink(link)) {
+					toast.error(
+						"Could not open a signer link. Confirm plotting with Send, then try Sign Document again."
+					)
+					return
 				}
 
 				const signTab = openDoconchainTab(link)
