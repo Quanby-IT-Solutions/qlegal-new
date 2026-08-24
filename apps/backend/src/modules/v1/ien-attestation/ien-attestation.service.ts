@@ -210,11 +210,17 @@ export class IenAttestationService {
 	}
 
 	async assertTemplatesReadyForAppointmentDocument(
-		ctx: QlegalSessionContext | null,
+		_ctx: QlegalSessionContext | null,
 		appointmentId: string,
 		documentFileId: string
 	): Promise<void> {
-		const readiness = await this.resolveTemplateReadiness(ctx, { appointmentId, documentFileId })
+		// Readiness is always against the assigned ENP's templates — principals/witnesses
+		// open sign URLs with their own session and must not be treated as the notary.
+		const apt = await this.loadAppointment(appointmentId)
+		const readiness = await this.resolveTemplateReadiness(
+			{ userId: apt.enpUserId } as QlegalSessionContext,
+			{ appointmentId, documentFileId }
+		)
 		if (readiness.ready) return
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Configure required notarial attestation template text before continuing",
