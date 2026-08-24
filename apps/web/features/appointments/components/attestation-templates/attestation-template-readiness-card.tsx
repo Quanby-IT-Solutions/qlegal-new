@@ -80,7 +80,9 @@ export function AttestationTemplateReadinessCard({
 				<ul className="text-muted-foreground list-disc space-y-1 ps-4 text-xs leading-relaxed">
 					{missing.length > 0 ? (
 						missing.map(item => (
-							<li key={`${item.notarizationType}-${item.role}-${item.sessionMode}-${item.signingMode}`}>
+							<li
+								key={`${item.notarizationType}-${item.role}-${item.sessionMode}-${item.signingMode}`}
+							>
 								{item.label ||
 									`${ATTESTATION_ACT_SETUP_LABELS[item.notarizationType]} (${item.role})`}
 							</li>

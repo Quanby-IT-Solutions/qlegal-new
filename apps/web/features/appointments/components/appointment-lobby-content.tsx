@@ -555,18 +555,18 @@ export function AppointmentLobbyContent({
 				: enpTemplateMissing
 					? "Set attestation text before starting this session."
 					: hearingOutsideStartWindow
-					? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
-					: isGuestInvite && !guestPrejoinReady
-						? "Complete the guest pre-join checks before entering this session."
-						: isEnpForAppointment && commissionBlocked && !isCommissionHearing
-							? "Your notarial commission must be active to start this session."
-							: !canEnterMeeting && meetingNotStartedYet
-								? isCommissionHearing
-									? "The ENA has not started this hearing yet."
-									: "The notary has not started this meeting yet."
-								: !canEnterMeeting
-									? "You cannot enter this session from the lobby yet."
-									: null
+						? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
+						: isGuestInvite && !guestPrejoinReady
+							? "Complete the guest pre-join checks before entering this session."
+							: isEnpForAppointment && commissionBlocked && !isCommissionHearing
+								? "Your notarial commission must be active to start this session."
+								: !canEnterMeeting && meetingNotStartedYet
+									? isCommissionHearing
+										? "The ENA has not started this hearing yet."
+										: "The notary has not started this meeting yet."
+									: !canEnterMeeting
+										? "You cannot enter this session from the lobby yet."
+										: null
 	const enterButtonBlocked = Boolean(enterBlockedReason)
 
 	async function persistLobbyAttestations(): Promise<boolean> {
