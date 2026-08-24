@@ -17,4 +17,11 @@ describe("EnpCommissionApplicationsService source contract", () => {
 	it("rejects mutators when Commission Applications module is disabled", () => {
 		expect(source).toContain("assertCommissionApplicationsModuleEnabled")
 	})
+
+	it("requires attestation templates before granting a notary commission", () => {
+		expect(source).toContain("assertCommissionApprovalTemplatesReady")
+		expect(source.indexOf("assertCommissionApprovalTemplatesReady")).toBeLessThan(
+			source.indexOf("tx.insert(enpCommissions)")
+		)
+	})
 })

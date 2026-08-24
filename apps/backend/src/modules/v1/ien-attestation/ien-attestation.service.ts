@@ -193,6 +193,13 @@ export class IenAttestationService {
 		input: TemplateReadinessInput
 	): Promise<TemplateReadinessResponse> {
 		const enpUserId = this.requireUserId(ctx)
+		return this.templateReadinessForEnp(enpUserId, input)
+	}
+
+	private async templateReadinessForEnp(
+		enpUserId: string,
+		input: TemplateReadinessInput
+	): Promise<TemplateReadinessResponse> {
 		const keys = await this.templateReadinessKeys(enpUserId, input)
 		const customRows = await this.loadCustomTemplateRows(enpUserId)
 		const custom = this.indexTemplateRows(customRows)
@@ -218,6 +225,38 @@ export class IenAttestationService {
 		if (readiness.ready) return
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Configure required notarial attestation template text before continuing",
+		})
+	}
+
+	async assertCommissionApprovalTemplatesReady(enpUserId: string): Promise<void> {
+		const selected: AttestationTemplateKey[] = []
+		for (const notarizationType of NOTARIAL_ATTESTATION_ACT_TYPES) {
+			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
+				for (const signingMode of SIGNING_MODES) {
+					for (const role of IEN_ATTESTATION_ROLES) {
+						selected.push({ notarizationType, sessionMode, signingMode, role })
+					}
+				}
+			}
+		}
+
+		const readiness = await this.templateReadinessForEnp(enpUserId, { selected })
+		if (readiness.ready) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Set all required notarial attestation template text before approving this notary.",
+		})
+	}
+
+	async assertSelectedTemplatesReady(
+		enpUserId: string,
+		selected: AttestationTemplateKey[]
+	): Promise<void> {
+		const readiness = await this.templateReadinessForEnp(enpUserId, { selected })
+		if (readiness.ready) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Set required notarial attestation template text before approving this request.",
 		})
 	}
 
