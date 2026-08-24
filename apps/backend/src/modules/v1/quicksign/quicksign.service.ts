@@ -2258,8 +2258,7 @@ export class QuicksignService {
 					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
 				)
 			)
-		const meetingSignersSigned =
-			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
+		const meetingSignersSigned = refreshed.length > 0 && refreshed.every(r => r.status === "signed")
 		const qsRow = await this.loadQuicksignRowForMeetingSignatureSync(
 			enpUserId,
 			appointmentId,
@@ -3618,7 +3617,9 @@ export class QuicksignService {
 		const enpEmail = enpRow.email.trim()
 
 		const linkedRow = { ...row, appointmentId: sharedAppointmentId }
-		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail, {
+			freshSync: true,
+		})
 		const signersAfterSync = await this.loadSigners(row.id)
 
 		const appBase = publicAppUrl()
