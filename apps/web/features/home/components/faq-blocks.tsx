@@ -18,7 +18,7 @@ export function FaqBlocks({
 	let headingIndex = 0
 
 	return (
-		<div className="space-y-3">
+		<div className="text-muted-foreground space-y-0 font-sans text-[11px] leading-[1.25]">
 			{blocks.map((block, index) => {
 				const key = `${block.type}-${index}`
 				switch (block.type) {
@@ -29,7 +29,7 @@ export function FaqBlocks({
 								key={key}
 								id={headingId}
 								className={cn(
-									"text-foreground pt-1 text-sm font-semibold tracking-tight first:pt-0",
+									"text-foreground mt-2 font-sans text-[11px] font-semibold first:mt-0",
 									withSectionIds && "scroll-mt-3"
 								)}
 							>
@@ -39,7 +39,7 @@ export function FaqBlocks({
 					}
 					case "p":
 						return (
-							<p key={key} className="text-justify">
+							<p key={key} className="text-left">
 								{block.linkLabel && block.href && block.text.includes(block.linkLabel) ? (
 									<>
 										{block.text.split(block.linkLabel)[0]}
@@ -73,14 +73,14 @@ export function FaqBlocks({
 						return (
 							<p
 								key={key}
-								className="border-border/70 bg-muted/40 text-foreground/90 rounded-lg border px-3 py-2 text-justify text-sm leading-relaxed"
+								className="border-border/70 bg-muted/40 mt-2 rounded-lg border px-2.5 py-1.5 text-left text-[11px] leading-[1.25]"
 							>
 								{block.text}
 							</p>
 						)
 					case "ul":
 						return (
-							<ul key={key} className="list-disc space-y-1.5 pl-5 text-justify">
+							<ul key={key} className="list-disc space-y-0 pl-5 text-left">
 								{block.items.map(item => (
 									<li key={item}>{item}</li>
 								))}
@@ -88,7 +88,7 @@ export function FaqBlocks({
 						)
 					case "ol":
 						return (
-							<ol key={key} className="list-decimal space-y-1.5 pl-5 text-justify">
+							<ol key={key} className="list-decimal space-y-0 pl-5 text-left">
 								{block.items.map(item => (
 									<li key={item}>{item}</li>
 								))}
@@ -109,14 +109,14 @@ export function FaqBlocks({
 						)
 					case "table":
 						return (
-							<div key={key} className="border-border/70 overflow-x-auto rounded-lg border">
-								<table className="w-full min-w-[20rem] text-left text-sm">
+							<div key={key} className="border-border/70 mt-2 overflow-x-auto rounded-lg border">
+								<table className="w-full min-w-[20rem] text-left text-[11px] leading-[1.25]">
 									<thead className="bg-muted/50">
 										<tr>
 											{block.headers.map(header => (
 												<th
 													key={header}
-													className="text-foreground border-border/60 border-b px-3 py-2 font-semibold"
+													className="text-foreground border-border/60 border-b px-2 py-1 font-semibold"
 												>
 													{header}
 												</th>
@@ -129,7 +129,7 @@ export function FaqBlocks({
 												{row.map((cell, cellIndex) => (
 													<td
 														key={`${row[0]}-${cellIndex}`}
-														className="text-muted-foreground px-3 py-2 align-top"
+														className="text-muted-foreground px-2 py-1 align-top"
 													>
 														{cell}
 													</td>

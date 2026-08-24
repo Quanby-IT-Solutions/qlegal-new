@@ -248,7 +248,7 @@ export function FAQ() {
 									{displayedSimpleFaq.question}
 								</DialogTitle>
 							</DialogHeader>
-							<div className="text-muted-foreground max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4 text-sm leading-relaxed">
+							<div className="max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4">
 								<FaqBlocks
 									blocks={displayedSimpleFaq.blocks}
 									onNestedFaqClick={openNestedFaq}

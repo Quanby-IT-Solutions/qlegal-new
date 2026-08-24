@@ -104,7 +104,7 @@ export function FaqDocumentModal({ faq, onBack }: FaqDocumentModalProps) {
 
 				<div
 					ref={contentRef}
-					className="text-muted-foreground min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm leading-relaxed"
+					className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
 				>
 					<FaqBlocks blocks={faq.blocks} withSectionIds />
 				</div>
