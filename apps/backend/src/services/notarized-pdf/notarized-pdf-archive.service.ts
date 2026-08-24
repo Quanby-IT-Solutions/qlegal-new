@@ -11,10 +11,15 @@ import {
 	users,
 } from "@repo/db/schema"
 
+import { AdobeSignService } from "@/services/adobe-sign/adobe-sign.service"
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { DocusignEsignService } from "@/services/docusign/docusign-esign.service"
 import { db } from "@/common/database/database.client"
-import { doconchainOrgEmailFallback, usesDocusignForLiveSigning } from "@/config/env.config"
+import {
+	doconchainOrgEmailFallback,
+	usesAdobeSignForLiveSigning,
+	usesDocusignForLiveSigning,
+} from "@/config/env.config"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link"
 import {
@@ -64,8 +69,14 @@ export class NotarizedPdfArchiveService {
 		private readonly files: FilesService,
 		private readonly dc: DoconchainAdapterService,
 		private readonly docusign: DocusignEsignService,
+		private readonly adobeSign: AdobeSignService,
 		private readonly integratedBundle: IntegratedNotarizedBundleService
 	) {}
+
+	/** DocuSign/Adobe Sign combined-document downloads carry no DocOnChain notarial seal to scan for. */
+	private usesVendorEsignForLiveSigning(signingMode?: string | null): boolean {
+		return usesDocusignForLiveSigning(signingMode) || usesAdobeSignForLiveSigning(signingMode)
+	}
 
 	/** Background job: fetch from DocOnChain vault and copy into our object storage (idempotent). */
 	scheduleArchiveToS3(projectId: string, opts?: { force?: boolean }): void {
@@ -149,7 +160,7 @@ export class NotarizedPdfArchiveService {
 			if (
 				this.isValidPdfBuffer(stored) &&
 				this.isCompletedNotarizedPdfBytes(stored, {
-					requireReadableSeal: !usesDocusignForLiveSigning(row.signingMode),
+					requireReadableSeal: !this.usesVendorEsignForLiveSigning(row.signingMode),
 				})
 			) {
 				return row.notarizedFileObjectId
@@ -181,6 +192,16 @@ export class NotarizedPdfArchiveService {
 					)
 					return null
 				}
+			} else if (usesAdobeSignForLiveSigning(row.signingMode)) {
+				try {
+					bytes = await this.adobeSign.downloadCombinedDocument(row.doconchainProjectUuid.trim())
+				} catch (e) {
+					const msg = e instanceof Error ? e.message : String(e)
+					this.log.debug(
+						`Notarized PDF archive Adobe Sign fetch skipped project=${projectId}: ${msg.slice(0, 160)}`
+					)
+					return null
+				}
 			} else {
 				try {
 					const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
@@ -200,7 +221,7 @@ export class NotarizedPdfArchiveService {
 			}
 		}
 		if (!bytes?.length) return null
-		if (usesDocusignForLiveSigning(row.signingMode)) {
+		if (this.usesVendorEsignForLiveSigning(row.signingMode)) {
 			if (!this.isValidPdfBuffer(bytes)) return null
 		} else if (
 			pdfLooksLikeDoconchainCertificateOfCompletion(bytes) ||
@@ -345,7 +366,7 @@ export class NotarizedPdfArchiveService {
 			if (!projectUuid) continue
 
 			const requireReadableSeal =
-				!this.servesPreSignedOriginalPdf(row) && !usesDocusignForLiveSigning(row.signingMode)
+				!this.servesPreSignedOriginalPdf(row) && !this.usesVendorEsignForLiveSigning(row.signingMode)
 
 			if (row.notarizedFileObjectId) {
 				try {
@@ -406,7 +427,7 @@ export class NotarizedPdfArchiveService {
 			if (!projectUuid) continue
 
 			const requireReadableSeal =
-				!this.servesPreSignedOriginalPdf(row) && !usesDocusignForLiveSigning(row.signingMode)
+				!this.servesPreSignedOriginalPdf(row) && !this.usesVendorEsignForLiveSigning(row.signingMode)
 
 			const fromDc = await this.resolveNotarizedPdfBytes(row, projectUuid, {
 				skipStoredCopy: true,
@@ -676,7 +697,7 @@ export class NotarizedPdfArchiveService {
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		if (!projectUuid) return false
 
-		const requireReadableSeal = !usesDocusignForLiveSigning(row.signingMode)
+		const requireReadableSeal = !this.usesVendorEsignForLiveSigning(row.signingMode)
 
 		if (row.notarizedFileObjectId) {
 			const stored = await this.files.readStoredFileBuffer(row.notarizedFileObjectId)
@@ -699,6 +720,23 @@ export class NotarizedPdfArchiveService {
 				}
 			} catch {
 				/* DocuSign probe failed */
+			}
+			this.notarizedProbeCache.set(projectId, {
+				until: Date.now() + NOTARIZED_PROBE_COOLDOWN_MS,
+				ready: false,
+			})
+			return false
+		}
+
+		if (usesAdobeSignForLiveSigning(row.signingMode)) {
+			try {
+				const status = await this.adobeSign.getAgreementStatus(projectUuid)
+				if (status.status === "signed" || status.status === "completed") {
+					this.notarizedProbeCache.delete(projectId)
+					return true
+				}
+			} catch {
+				/* Adobe Sign probe failed */
 			}
 			this.notarizedProbeCache.set(projectId, {
 				until: Date.now() + NOTARIZED_PROBE_COOLDOWN_MS,
@@ -798,6 +836,19 @@ export class NotarizedPdfArchiveService {
 				const msg = error instanceof Error ? error.message : String(error)
 				this.log.warn(
 					`Notarized PDF resolve skipped DocuSign envelope=${projectUuid}: ${msg.slice(0, 180)}`
+				)
+			}
+			return null
+		}
+
+		if (usesAdobeSignForLiveSigning(row.signingMode)) {
+			try {
+				const fromAdobe = await this.adobeSign.downloadCombinedDocument(projectUuid)
+				if (this.isValidPdfBuffer(fromAdobe)) return fromAdobe
+			} catch (error) {
+				const msg = error instanceof Error ? error.message : String(error)
+				this.log.warn(
+					`Notarized PDF resolve skipped Adobe Sign agreement=${projectUuid}: ${msg.slice(0, 180)}`
 				)
 			}
 			return null
