@@ -59,7 +59,7 @@ export function HowItWorks() {
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						Get a legally secured document in minutes
 					</h2>
-					<p className="text-muted-foreground mt-4 text-lg">
+					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						No office visits No printing. No couriers. Complete the entire notarization process in
 						your browser, anytime 24/7.
 					</p>

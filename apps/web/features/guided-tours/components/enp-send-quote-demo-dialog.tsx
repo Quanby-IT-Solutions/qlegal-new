@@ -6,11 +6,19 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { useNextStep } from "nextstepjs"
 import { createPortal } from "react-dom"
 
+import {
+	adjustQuotedFeePhpForEdstCount,
+	EDST_COUNT_DEFAULT,
+	parseQuotedFeePhp,
+	seedQuotedFeePhp,
+} from "@repo/contracts"
+
 import { Button } from "@/core/components/ui/button"
 import { Input } from "@/core/components/ui/input"
 import { Label } from "@/core/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
 import { Textarea } from "@/core/components/ui/textarea"
+import { EdstQuoteAttach } from "@/features/edst/components/edst-quote-attach"
 import {
 	getIenLiveDemoSnapshot,
 	isEnpDemoActive,
@@ -29,6 +37,10 @@ export function EnpSendQuoteDemoDialog() {
 	const { currentTour, currentStep, isNextStepVisible } = useNextStep()
 	const open = shouldShowEnpSendQuoteDialog(currentTour, currentStep, isNextStepVisible)
 	const [mounted, setMounted] = React.useState(false)
+	const [edstCount, setEdstCount] = React.useState(EDST_COUNT_DEFAULT)
+	const [feePhp, setFeePhp] = React.useState(() =>
+		seedQuotedFeePhp(ienLiveDemo.quote.feePhp, EDST_COUNT_DEFAULT)
+	)
 
 	React.useEffect(() => {
 		setMounted(true)
@@ -98,12 +110,7 @@ export function EnpSendQuoteDemoDialog() {
 									</div>
 									<div className="space-y-2">
 										<Label htmlFor="ien-demo-rq-fee">Fee (PHP)</Label>
-										<Input
-											id="ien-demo-rq-fee"
-											readOnly
-											tabIndex={-1}
-											value={String(ienLiveDemo.quote.feePhp)}
-										/>
+										<Input id="ien-demo-rq-fee" readOnly tabIndex={-1} value={String(feePhp)} />
 									</div>
 									<div className="space-y-2 sm:col-span-2">
 										<Label>Notarial service (optional)</Label>
@@ -119,6 +126,21 @@ export function EnpSendQuoteDemoDialog() {
 										</Select>
 									</div>
 								</div>
+								<EdstQuoteAttach
+									editable
+									count={edstCount}
+									documentType={ienLiveDemo.upload.fileName}
+									onCountChange={nextCount => {
+										setFeePhp(current =>
+											adjustQuotedFeePhpForEdstCount(
+												parseQuotedFeePhp(current),
+												edstCount,
+												nextCount
+											)
+										)
+										setEdstCount(nextCount)
+									}}
+								/>
 							</article>
 						</section>
 
@@ -141,7 +163,7 @@ export function EnpSendQuoteDemoDialog() {
 						Total quoted{" "}
 						<span className="text-foreground inline-flex items-baseline gap-1 text-base font-semibold tabular-nums">
 							<span>₱</span>
-							<span>{ienLiveDemo.quote.feePhp.toLocaleString("en-PH")}</span>
+							<span>{feePhp.toLocaleString("en-PH")}</span>
 						</span>
 					</p>
 					<div

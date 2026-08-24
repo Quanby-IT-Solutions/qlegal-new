@@ -1,9 +1,14 @@
 "use client"
 
+import type { Route } from "next"
+import Link from "next/link"
 import { Calendar03Icon, Clock01Icon, GlobeIcon, Video01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+
+const linkClassName =
+	"text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 
 /**
  * Credibility strip — Proof-style stats, but only claims the platform actually supports.
@@ -11,25 +16,32 @@ import { MotionEffect } from "@/features/home/ui/motion-effect"
 const points = [
 	{
 		icon: Clock01Icon,
-		title: "Available 24/7",
+		title: "ENPs",
 		description: "Start a notarization anytime, day or night, including weekends and holidays.",
+		cta: null,
 	},
 	{
 		icon: Calendar03Icon,
 		title: "No Appointment Needed",
 		description: "Begin your session when your ready. No queues or limited office hours.",
+		cta: null,
 	},
 	{
 		icon: Video01Icon,
 		title: "Remote or In Person",
 		description:
 			"Complete your notarization through Remote Electronic Notary Public (REN) or In Person Electronic Notary Public (IEN) sessions depending on your requirements.",
+		cta: null,
 	},
 	{
 		icon: GlobeIcon,
 		title: "Accessible Nationwide",
 		description:
 			"Connect with a commissioned Electronic Notary Public from anywhere in the Philippines without the need to travel.",
+		cta: {
+			label: "Join Quanby Legal ENP Partner Network",
+			href: "/enp-partner-network" as Route,
+		},
 	},
 ]
 
@@ -53,9 +65,9 @@ export function Availability() {
 					>
 						Built for time-sensitive notarizations, 24 hours a day
 					</h2>
-					<p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">
+					<p className="text-muted-foreground mt-3 text-justify text-base leading-relaxed sm:text-lg">
 						Whether you&apos;re closing a transaction, filing a legal document, or meeting a
-						critical deadline — Quanby Legal gives you secure access to electronic notarization
+						critical deadline Quanby Legal gives you secure access to electronic notarization
 						whenever you need it.
 					</p>
 				</MotionEffect>
@@ -79,8 +91,20 @@ export function Availability() {
 								/>
 								{point.title}
 							</dt>
-							<dd className="text-muted-foreground mt-2 text-sm leading-relaxed">
+							<dd className="text-muted-foreground mt-2 text-justify text-sm leading-relaxed">
 								{point.description}
+								{point.cta ? (
+									<>
+										{" "}
+										<Link
+											href={point.cta.href}
+											className={linkClassName}
+											style={{ textDecorationLine: "underline" }}
+										>
+											{point.cta.label}
+										</Link>
+									</>
+								) : null}
 							</dd>
 						</MotionEffect>
 					))}

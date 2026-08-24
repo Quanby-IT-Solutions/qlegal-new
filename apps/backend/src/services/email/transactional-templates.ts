@@ -428,22 +428,38 @@ function renderSubOrgAdminInviteEmail(vars: Vars, subjectFallback?: string): Ren
 	return { subject, text, html }
 }
 
-function renderSubOrgTokenAllocationQuotedEmail(
+function renderFirmClientInviteEmail(vars: Vars, subjectFallback?: string): RenderedEmail {
+	const name = vars.name?.trim() || "there"
+	const orgName = vars.orgName?.trim() || "your law firm"
+	const inviteUrl = vars.inviteUrl?.trim() || publicAppUrl()
+	const subject = subjectFallback ?? "Join your law firm on Quanby Legal"
+	const text = [
+		`Hello ${name},`,
+		"",
+		`You have been invited to join ${orgName} on Quanby Legal.`,
+		"Accept the invite using this link (expires in 7 days):",
+		inviteUrl,
+		"",
+		"After you join, sign in to book notarization with the firm's notaries.",
+	].join("\n")
+	return { subject, text }
+}
+
+function renderSubOrgTokenAllocationApprovedEmail(
 	vars: Vars,
 	subjectFallback?: string
 ): RenderedEmail {
 	const name = vars.name?.trim() || "there"
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const requestedTokens = vars.requestedTokens?.trim() || "0"
-	const amountPhp = vars.amountPhp?.trim() || "0"
-	const payUrl = vars.payUrl?.trim() || `${publicAppUrl()}/admin/tokens`
-	const subject = subjectFallback ?? "Your sub-organization token request has a price"
+	const inventoryUrl = vars.inventoryUrl?.trim() || `${publicAppUrl()}/admin/tokens`
+	const subject = subjectFallback ?? "Your sub-organization token request was approved"
 	const text = [
 		`Hello ${name},`,
 		"",
-		`Your request for ${requestedTokens} tokens for ${orgName} has been priced at ₱${amountPhp}.`,
-		"Sign in and pay here:",
-		payUrl,
+		`Your request for ${requestedTokens} tokens for ${orgName} was approved.`,
+		"They have been added to your organization inventory.",
+		inventoryUrl,
 	].join("\n")
 	return { subject, text }
 }
@@ -560,8 +576,12 @@ export function renderTransactionalEmail(
 		return renderSubOrgAdminInviteEmail(vars, opts?.subjectFallback)
 	}
 
-	if (template === "sub_org_token_allocation_quoted") {
-		return renderSubOrgTokenAllocationQuotedEmail(vars, opts?.subjectFallback)
+	if (template === "firm_client_invite") {
+		return renderFirmClientInviteEmail(vars, opts?.subjectFallback)
+	}
+
+	if (template === "sub_org_token_allocation_approved") {
+		return renderSubOrgTokenAllocationApprovedEmail(vars, opts?.subjectFallback)
 	}
 
 	if (template === "enp_token_grant_approved" || template === "enp_token_grant_rejected") {

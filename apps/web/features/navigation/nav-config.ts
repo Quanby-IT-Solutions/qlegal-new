@@ -6,6 +6,8 @@ export type SiteRole =
 	| "admin"
 	| "super_admin"
 	| "sub_org_admin"
+	| "secretary"
+	| "warehouse"
 	| "witness"
 	| "attorney_enp"
 
@@ -76,6 +78,29 @@ export const adminNavItems: NavItem[] = [
 		shortLabel: "Sub-orgs",
 		href: "/admin/sub-orgs" as Route,
 		roles: ["admin", "super_admin", "sub_org_admin"],
+	},
+	{
+		label: "Secretaries",
+		href: "/admin/secretaries" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm branding",
+		shortLabel: "Branding",
+		href: "/admin/branding" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Firm clients",
+		shortLabel: "Clients",
+		href: "/admin/clients" as Route,
+		roles: ["sub_org_admin"],
+	},
+	{
+		label: "Enterprise intake",
+		shortLabel: "Intake",
+		href: "/admin/intake" as Route,
+		roles: ["sub_org_admin"],
 	},
 	{
 		label: "Message Filters",
@@ -160,6 +185,12 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 	{
+		label: "ENP Partner Applications",
+		shortLabel: "ENP Partners",
+		href: "/admin/enp-partner-applications" as Route,
+		roles: ["super_admin"],
+	},
+	{
 		label: "Cancellation Analysis",
 		shortLabel: "Cancellations",
 		href: "/admin/cancellation-analytics" as Route,
@@ -172,6 +203,17 @@ export const adminNavItems: NavItem[] = [
 		roles: ["super_admin"],
 	},
 ]
+
+export const secretaryNavItems: NavItem[] = [
+	{ label: "Overview", href: "/secretary" as Route },
+	{ label: "Requests", href: "/secretary/requests" as Route },
+	{ label: "ENB Access", shortLabel: "ENB", href: "/secretary/enb-access" as Route },
+	{ label: "Registry", href: "/secretary/registry" as Route },
+	{ label: "Reports", href: "/secretary/reports" as Route },
+	{ label: "Messages", href: "/secretary/messages" as Route },
+]
+
+export const warehouseNavItems: NavItem[] = [{ label: "Token supply", href: "/warehouse" as Route }]
 
 export const witnessNavItems: NavItem[] = [
 	{ label: "Dashboard", href: "/dashboard" as Route },
@@ -193,6 +235,10 @@ export function getNavItemsByRole(role: SiteRole | null): NavItem[] {
 		case "super_admin":
 		case "sub_org_admin":
 			return adminNavItems.filter(item => !item.roles || item.roles.includes(normalizedRole))
+		case "secretary":
+			return secretaryNavItems
+		case "warehouse":
+			return warehouseNavItems
 		case "witness":
 			return witnessNavItems
 		default:

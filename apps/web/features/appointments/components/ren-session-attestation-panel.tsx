@@ -39,6 +39,9 @@ interface RenSessionAttestationPanelProps {
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
 	disabled?: boolean
+	/** Backend-resolved template text. When omitted, falls back to the shared system default. */
+	attestationText?: string
+	recordedAcknowledgmentText?: string
 }
 
 /** Loads checkbox state from sessionStorage so HyperVerge redirects keep the ack. */
@@ -84,17 +87,21 @@ export function RenSessionAttestationPanel({
 	acknowledged,
 	onAcknowledgedChange,
 	disabled = false,
+	attestationText,
+	recordedAcknowledgmentText,
 }: RenSessionAttestationPanelProps) {
 	if (!roleNeedsRenAttestation({ role, notarizationType })) return null
 
-	const attestationText = resolveRenAttestationText({
-		notarizationType,
-		sessionMode,
-		role,
-		signingMode,
-		appearanceMode,
-	})
-	if (!attestationText.trim()) return null
+	const resolvedText =
+		attestationText?.trim() ||
+		resolveRenAttestationText({
+			notarizationType,
+			sessionMode,
+			role,
+			signingMode,
+			appearanceMode,
+		})
+	if (!resolvedText.trim()) return null
 
 	const sessionLabel =
 		sessionMode === "hybrid" ? "hybrid" : sessionMode === "in_person" ? "in-person" : "remote"
@@ -114,12 +121,15 @@ export function RenSessionAttestationPanel({
 				<IenAttestationPrompt
 					role={role}
 					notarizationType={notarizationType}
-					attestationText={attestationText}
+					attestationText={resolvedText}
+					recordedAcknowledgmentText={recordedAcknowledgmentText}
 					acknowledged={acknowledged}
 					onAcknowledgedChange={onAcknowledgedChange}
 					disabled={disabled}
 					layout="stack"
 					compact={compact}
+					hideHeading
+					unframed
 				/>
 			</CardContent>
 		</Card>

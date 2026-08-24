@@ -10,6 +10,7 @@ import type {
 } from "@repo/contracts"
 
 import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
+import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
 	KYC_VERIFICATION_TEMPORARILY_DISABLED,
@@ -107,12 +108,7 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 			return
 		}
 
-		const renewalPending =
-			workflow === "onboarding" &&
-			profile.identityStatus === "unverified" &&
-			profile.identityLastExpiredAt !== null &&
-			profile.identityLastExpiredAt !== undefined &&
-			String(profile.identityLastExpiredAt).length > 0
+		const renewalPending = workflow === "onboarding" && isIdentityRenewalPending(profile)
 
 		if (renewalPending && !skipExpiryGate) {
 			toast.error(
@@ -197,38 +193,43 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 		}
 
 		try {
-			await HyperKYCModule.launch(config, (result: { status: string }) => {
-				const raw = (result?.status ?? "").trim()
-				const previousDisplayName =
-					[
-						profile.firstName?.trim() ?? "",
-						profile.middleName?.trim() ?? "",
-						profile.lastName?.trim() ?? "",
-					]
-						.filter(Boolean)
-						.join(" ") ||
-					profile.name?.trim() ||
-					""
+			const previousDisplayName =
+				[
+					profile.firstName?.trim() ?? "",
+					profile.middleName?.trim() ?? "",
+					profile.lastName?.trim() ?? "",
+				]
+					.filter(Boolean)
+					.join(" ") ||
+				profile.name?.trim() ||
+				""
 
-				void (
-					syncMut.mutateAsync as unknown as (input: {
-						transactionId: string
-						status: string
-					}) => Promise<unknown>
-				)({
-					transactionId: attempt.transactionId,
-					status: raw || "unknown",
-				})
-					.then(async () => {
-						const s = raw.toLowerCase().replace(/\s+/g, "_")
-						if (s === "auto_approved" || s === "approved" || s === "success") {
-							toast.success(
-								"Verification recorded — your status will update when processing completes."
-							)
-							if (workflow === "onboarding") {
-								try {
-									const refreshed = await profileQ.refetch()
-									const next = refreshed.data as UserProfile | undefined
+			const finishedStatus = await new Promise<string>((resolve, reject) => {
+				void HyperKYCModule.launch(config, (result: { status: string }) => {
+					const raw = (result?.status ?? "").trim()
+					void (
+						syncMut.mutateAsync as unknown as (input: {
+							transactionId: string
+							status: string
+						}) => Promise<unknown>
+					)({
+						transactionId: attempt.transactionId,
+						status: raw || "unknown",
+					})
+						.then(async () => {
+							const s = raw.toLowerCase().replace(/\s+/g, "_")
+							if (s === "auto_approved" || s === "approved" || s === "success") {
+								toast.success("Identity verification completed.")
+								if (workflow === "onboarding") {
+									// Sync already invalidates authProfile.me; refetch until verified
+									// (or give up) so the Profile badge updates immediately.
+									let next: UserProfile | undefined
+									for (let i = 0; i < 5; i++) {
+										const refreshed = await profileQ.refetch()
+										next = refreshed.data as UserProfile | undefined
+										if (next?.identityStatus === "verified") break
+										await new Promise(r => setTimeout(r, 400))
+									}
 									const nextDisplayName = next
 										? [
 												next.firstName?.trim() ?? "",
@@ -248,30 +249,32 @@ export function useHyperVergeSdk(options: UseHyperVergeSdkOptions = {}) {
 									) {
 										toast.success("Your name was updated from your verified ID.")
 									}
-								} catch {
-									// Profile refetch is best-effort; verification already succeeded.
 								}
+							} else if (s === "auto_declined" || s === "declined") {
+								toast.error("Verification was declined. You can try again with clearer documents.")
+							} else if (s === "needs_review" || s === "manual_review") {
+								toast.message("Verification is under review.")
+							} else if (s === "user_cancelled" || s === "user_canceled") {
+								toast.message("Verification cancelled.")
+							} else if (s === "error") {
+								toast.error("Something went wrong during verification.")
 							}
-						} else if (s === "auto_declined" || s === "declined") {
-							toast.error("Verification was declined. You can try again with clearer documents.")
-						} else if (s === "needs_review" || s === "manual_review") {
-							toast.message("Verification is under review.")
-						} else if (s === "user_cancelled" || s === "user_canceled") {
-							toast.message("Verification cancelled.")
-						} else if (s === "error") {
-							toast.error("Something went wrong during verification.")
-						}
-						onCompleteRef.current?.(s)
-					})
-					.catch(() => {
-						toast.error("Could not save verification result. Check your connection and try again.")
-						onCompleteRef.current?.("error")
-					})
-					.finally(() => {
-						busyRef.current = false
-						setStatus("done")
-					})
+							resolve(s)
+						})
+						.catch(err => {
+							toast.error(
+								"Could not save verification result. Check your connection and try again."
+							)
+							reject(err instanceof Error ? err : new Error("Could not save verification result"))
+						})
+				}).catch((err: unknown) => {
+					reject(err instanceof Error ? err : new Error("Verification failed to open"))
+				})
 			})
+
+			onCompleteRef.current?.(finishedStatus)
+			busyRef.current = false
+			setStatus("done")
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : "Verification failed to open"
 			setError(msg)

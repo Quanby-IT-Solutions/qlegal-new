@@ -1,4 +1,7 @@
-import { isDoconchainProjectStillDraft } from "./doconchain-project-details"
+import {
+	DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE,
+	isDoconchainProjectStillDraft,
+} from "./doconchain-project-details"
 import {
 	DOCONCHAIN_SIGN_LINK_NOT_READY_MESSAGE,
 	generateDoconchainSignLink,
@@ -99,6 +102,24 @@ describe("generateDoconchainSignLink", () => {
 		})
 	})
 
+	it("rejects a plot workspace URL from getSignLink", async () => {
+		const dc = readyDc({
+			getSignLink: jest
+				.fn()
+				.mockResolvedValue(
+					"https://stg-app.doconchain.com/abc?token=tok&api=true&user_type=ENTERPRISE_API&rm=true&email=p%40ex.com"
+				),
+		})
+
+		await expect(
+			generateDoconchainSignLink(dc as never, {
+				projectUuid,
+				signerEmail,
+				projectOwnerEmail: ownerEmail,
+			})
+		).rejects.toThrow(/plot workspace URL instead of a signer link/i)
+	})
+
 	it("falls back to the organization email on 401", async () => {
 		const getAccessToken = jest
 			.fn()
@@ -190,5 +211,30 @@ describe("generateDoconchainSignLink", () => {
 		await expectation
 		expect(dc.getSignLink).not.toHaveBeenCalled()
 		jest.useRealTimers()
+	})
+
+	it("blocks minting when the envelope was declined", async () => {
+		const dc = readyDc({
+			getProjectDetails: jest.fn().mockResolvedValue({
+				projectStatus: "DECLINED",
+				completedAt: null,
+				signers: [
+					{
+						email: "principal@example.com",
+						status: "DECLINED",
+						signedAt: new Date("2026-08-18T10:00:00.000Z"),
+					},
+				],
+			}),
+		})
+
+		await expect(
+			generateDoconchainSignLink(dc as never, {
+				projectUuid,
+				signerEmail,
+				projectOwnerEmail: ownerEmail,
+			})
+		).rejects.toThrow(DOCONCHAIN_DOCUMENT_DECLINED_MESSAGE)
+		expect(dc.getSignLink).not.toHaveBeenCalled()
 	})
 })

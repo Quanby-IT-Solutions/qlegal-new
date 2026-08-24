@@ -1,0 +1,24 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
+
+describe("AppointmentsController source contract", () => {
+	const source = readFileSync(path.join(__dirname, "appointments.controller.ts"), "utf8").replace(
+		/\r\n/g,
+		"\n"
+	)
+
+	it("scopes firm directory search from request session when oRPC qlegal is null", () => {
+		expect(source).toContain("@AllowAnonymous()\n\t@Implement(v1.appointment.searchDirectory)")
+		expect(source).toContain("async searchDirectory(@Req() req: Request)")
+		expect(source).toContain(
+			"this.service.searchDirectory(input, readOptionalQlegal(context, req))"
+		)
+		expect(source).toContain("return readQlegal(context) ?? req.qlegalSessionContext ?? null")
+	})
+
+	it("resolves firm booking invites with the same optional session fallback", () => {
+		expect(source).toContain(
+			"this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))"
+		)
+	})
+})

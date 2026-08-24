@@ -12,6 +12,7 @@ import {
 	PaginationInputSchema,
 	TimestampFields,
 } from "../shared/schemas.js"
+import { EdstCountSchema } from "./edst.schema.js"
 
 export const AppointmentNotarizationTypeEnum = z.enum([
 	"acknowledgment",
@@ -160,7 +161,7 @@ export const ClientSavedPaymentCreditSchema = AppointmentReleasedPaymentCreditSc
 	amountTokens: z.number().int().nonnegative(),
 	/** Same as amountTokens (total cancel-origin segment). */
 	totalAmountTokens: z.number().int().nonnegative(),
-	/** PHP value of cancel-origin tokens at ₱30/token. */
+	/** PHP value of cancel-origin tokens at ₱50/token. */
 	amountPhp: z.number().int().nonnegative(),
 	/** Same as amountPhp. */
 	totalAmountPhp: z.number().int().nonnegative(),
@@ -235,6 +236,8 @@ export const AppointmentAttachmentSchema = z.object({
 	uploadedByPrincipal: z.boolean().optional(),
 	/** Notarial fee in PHP when set by the ENP. */
 	feePhp: z.number().int().positive().optional(),
+	/** How many BIR eDST stamps the ENP attached for this instrument. */
+	edstCount: EdstCountSchema.optional(),
 	/** Live vs pre-signed when a QuickSign project or review link applies. */
 	signingMode: SigningModeEnum.optional(),
 })
@@ -365,7 +368,7 @@ export const MeetingPaymentStatusSchema = z.object({
 	/** Remaining online amount due after token credit apply (equals totalFeePhp when no credit applied). */
 	amountDuePhp: z.number().int().nonnegative().optional(),
 	/**
-	 * Tokens required to fully cover `amountDuePhp` at ₱30/token (ceil).
+	 * Tokens required to fully cover `amountDuePhp` at ₱50/token (ceil).
 	 * Present on booking-quote status for the tokens-only checkout path.
 	 */
 	tokensRequired: z.number().int().nonnegative().optional(),
@@ -436,6 +439,8 @@ export const BookingQuoteLineItemSchema = z.object({
 	notarizationType: AppointmentNotarizationTypeEnum,
 	feePhp: z.number().int().positive(),
 	enpDocumentTypeId: z.string().min(1).optional(),
+	/** Number of eDST stamps to affix on this document. ENP chooses how many are needed. */
+	edstCount: EdstCountSchema.optional().default(0),
 })
 
 export const SendBookingQuoteSchema = AppointmentIdSchema.extend({

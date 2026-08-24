@@ -15,6 +15,7 @@ import {
 } from "@/core/components/ui/card"
 import { cn } from "@/core/lib/utils"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
+import { isIdentityRenewalPending } from "@/features/kyc/lib/identity-renewal-pending"
 import { identityExpiryRenewalDescription } from "@/features/kyc/lib/identity-reverification-copy"
 import {
 	KYC_VERIFICATION_COMING_SOON_MESSAGE,
@@ -79,12 +80,14 @@ export function IdentityVerificationCard({
 	className?: string
 	variant?: "full" | "status" | "government-id"
 }) {
-	const hv = useHyperVergeSdk({ skipExpiryGate: true })
-	const renewalPending =
-		profile.identityStatus === "unverified" &&
-		profile.identityLastExpiredAt !== null &&
-		profile.identityLastExpiredAt !== undefined &&
-		String(profile.identityLastExpiredAt).length > 0
+	const hv = useHyperVergeSdk({
+		skipExpiryGate: true,
+		initialProfile: profile,
+		onComplete: () => {
+			onRefetch()
+		},
+	})
+	const renewalPending = isIdentityRenewalPending(profile)
 
 	const govIdBlocked = profile.governmentIdValidation?.blocked === true
 	const canStart =
@@ -117,6 +120,8 @@ export function IdentityVerificationCard({
 	const managesGovernmentIdExpiry = profile.role === "enp" || profile.role === "client"
 	const identityVerified = profile.identityStatus === "verified"
 	const govIdReminder = identityVerified ? governmentIdExpiryReminderBadge(profile) : null
+	const idTypeLabel = profile.governmentIdType?.trim() || "Government ID"
+	const expiryKind = profile.governmentIdExpiryKind
 
 	const statusSection = (
 		<>
@@ -139,7 +144,8 @@ export function IdentityVerificationCard({
 							})
 							return
 						}
-						void hv.launch().then(() => onRefetch())
+						// launch() resolves only after SDK callback sync + profile refresh
+						void hv.launch()
 					}}
 				>
 					{KYC_VERIFICATION_TEMPORARILY_DISABLED
@@ -157,33 +163,56 @@ export function IdentityVerificationCard({
 
 	const governmentIdSection =
 		managesGovernmentIdExpiry && identityVerified ? (
-			profile.governmentIdExpiry ? (
-				<div className="bg-muted/40 rounded-md border px-3 py-2.5">
-					<p className="text-muted-foreground text-xs font-medium">Captured from verified ID</p>
-					<div className="mt-1 flex flex-wrap items-center gap-2">
-						<p className="text-sm font-medium">
-							{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
-						</p>
-						{govIdReminder ? (
-							<Badge variant={govIdReminder.variant} className="w-fit">
-								{govIdReminder.label}
-							</Badge>
-						) : null}
-					</div>
-					<p className="text-muted-foreground mt-2 text-xs leading-relaxed">
-						This date is set from your HyperVerge verification and cannot be edited here. Complete
-						verification again if it does not match your physical ID.
-					</p>
+			<div className="bg-muted/40 space-y-3 rounded-md border px-3 py-2.5">
+				<div className="space-y-1">
+					<p className="text-muted-foreground text-xs font-medium">ID used for verification</p>
+					<p className="text-sm font-medium">{idTypeLabel}</p>
 				</div>
-			) : (
-				<p className="text-muted-foreground text-sm leading-relaxed">
-					We could not read an expiration date from your ID during verification. Run identity
-					verification again with a clear photo of your government-issued ID.
-				</p>
-			)
+				{expiryKind === "dated" && profile.governmentIdExpiry ? (
+					<div className="space-y-1">
+						<p className="text-muted-foreground text-xs font-medium">Expiration</p>
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="text-sm font-medium">
+								{formatGovernmentIdExpiry(profile.governmentIdExpiry)}
+							</p>
+							{govIdReminder ? (
+								<Badge variant={govIdReminder.variant} className="w-fit">
+									{govIdReminder.label}
+								</Badge>
+							) : null}
+						</div>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							This date is set from your HyperVerge verification and cannot be edited here. Complete
+							verification again if it does not match your physical ID.
+						</p>
+					</div>
+				) : expiryKind === "none" ? (
+					<div className="space-y-1">
+						<p className="text-muted-foreground text-xs font-medium">Expiration</p>
+						<div className="flex flex-wrap items-center gap-2">
+							<p className="text-sm font-medium">No expiration date</p>
+							<Badge variant="secondary" className="w-fit">
+								No expiration
+							</Badge>
+						</div>
+						<p className="text-muted-foreground text-xs leading-relaxed">
+							This ID does not have an expiration date. Captured from your verification.
+						</p>
+					</div>
+				) : (
+					<div className="space-y-1">
+						<p className="text-muted-foreground text-xs font-medium">Expiration</p>
+						<p className="text-muted-foreground text-sm leading-relaxed">
+							We could not read an expiration date from your ID during verification. Run identity
+							verification again with a clear photo of your government-issued ID if your card shows
+							an expiry date.
+						</p>
+					</div>
+				)}
+			</div>
 		) : (
 			<p className="text-muted-foreground text-sm leading-relaxed">
-				Complete identity verification to capture your government ID expiration date.
+				Complete identity verification to capture your government ID type and expiration details.
 			</p>
 		)
 
@@ -203,9 +232,9 @@ export function IdentityVerificationCard({
 		return (
 			<Card className={cn("border-border/80 shadow-sm", className)}>
 				<CardHeader>
-					<CardTitle className="text-base">Government ID expiration</CardTitle>
+					<CardTitle className="text-base">Government ID</CardTitle>
 					<CardDescription className="leading-relaxed">
-						Expiration date captured from your verified government ID.
+						ID type and expiration captured from your verification.
 					</CardDescription>
 				</CardHeader>
 				<CardContent>{governmentIdSection}</CardContent>
@@ -223,7 +252,7 @@ export function IdentityVerificationCard({
 				{statusSection}
 				{managesGovernmentIdExpiry && identityVerified ? (
 					<div className="space-y-3 border-t pt-4">
-						<p className="text-sm font-medium">Government ID expiration</p>
+						<p className="text-sm font-medium">Government ID</p>
 						{governmentIdSection}
 					</div>
 				) : null}

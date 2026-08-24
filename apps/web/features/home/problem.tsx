@@ -52,7 +52,7 @@ export function Problem() {
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						Every notarization is securely linked to a verified identity
 					</h2>
-					<p className="text-muted-foreground mt-4 text-lg">
+					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						From document upload to the notarized file, every step is authenticated, timestamped,
 						and securely associated with the signers verified identity and corresponding notarial
 						act.
@@ -96,11 +96,11 @@ export function Problem() {
 										</a>{" "}
 										or{" "}
 										<a
-											href="#get-started"
+											href="/register/business"
 											className="text-primary font-medium decoration-solid decoration-from-font underline-offset-2 hover:opacity-90"
 											style={{ textDecorationLine: "underline" }}
 										>
-											Explore Quanby Legal for Enterprise
+											Explore Quanby Legal for Business
 										</a>
 									</>
 								) : null}

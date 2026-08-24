@@ -69,9 +69,9 @@ export function DemoVideo() {
 						Product demo
 					</p>
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
-						See electronic notarization in action
+						See Electronic Notarization in Action
 					</h2>
-					<p className="text-muted-foreground mt-4 text-lg">
+					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						A short walkthrough of uploading a document, verifying identity, and completing a
 						session with a commissioned Electronic Notary Public.
 					</p>

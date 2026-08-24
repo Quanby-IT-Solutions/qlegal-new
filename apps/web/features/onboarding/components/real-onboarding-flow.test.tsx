@@ -38,6 +38,8 @@ vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 }))
 
 function profile(overrides: Partial<UserProfile> = {}): UserProfile {
+	const { firmBranding = null, ...profileOverrides } = overrides
+
 	return {
 		avatarUrl: null,
 		certificateId: null,
@@ -52,6 +54,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: true,
 		ibpDate: null,
@@ -88,7 +92,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		subOrgId: null,
 		termsAcceptedAt: null,
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		...overrides,
+		...profileOverrides,
+		firmBranding,
 	}
 }
 

@@ -4,11 +4,11 @@ import { MeetingPaymentBrandsSchema } from "../appointments/appointments.schema.
 import { PaymentIntentStatusEnum } from "../shared/enums.js"
 import { BoundedJsonRecordSchema } from "../shared/schemas.js"
 
-/** ₱30 = 1 token. Purchase amount must be a multiple of this value. */
-export const TOKEN_PHP_PER_TOKEN = 30 as const
+/** ₱50 = 1 token. Purchase amount must be a multiple of this value. */
+export const TOKEN_PHP_PER_TOKEN = 50 as const
 export const TOKEN_PURCHASE_MIN_PHP = TOKEN_PHP_PER_TOKEN
 /** Floor to a multiple of TOKEN_PHP_PER_TOKEN so max is always a valid purchase amount. */
-export const TOKEN_PURCHASE_MAX_PHP = 49_980 as const
+export const TOKEN_PURCHASE_MAX_PHP = 50_000 as const
 /** Free tokens credited once when a new user's wallet is created. */
 export const TOKEN_SIGNUP_BONUS = 3 as const
 

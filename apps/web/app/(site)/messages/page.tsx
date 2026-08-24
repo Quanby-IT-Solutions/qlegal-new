@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 
 import { isAdminRole } from "@/features/auth/lib/admin-role"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { MessagesView } from "@/features/messages/components/messages-view"
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 }
 
 export default async function MessagesPage() {
-	const profile = await loadDashboardProfile()
+	const profile = await loadSessionBootstrap()
 	if (isAdminRole(profile?.role)) {
 		redirect("/admin/messages")
 	}

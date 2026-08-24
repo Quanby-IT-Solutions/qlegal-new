@@ -7,7 +7,7 @@ import { MessagesSidebar } from "@/features/messages/components/messages-sidebar
 import { MessagesProvider, useMessagesContext } from "@/features/messages/context/messages-context"
 
 function MessagesContent() {
-	const { loadingConversations, selectedConversation } = useMessagesContext()
+	const { loadingConversations, selectedId } = useMessagesContext()
 
 	if (loadingConversations) {
 		return (
@@ -43,7 +43,7 @@ function MessagesContent() {
 				<div
 					className={cn(
 						"bg-muted/20 flex min-h-0 w-full flex-col border-r md:w-72 lg:w-80",
-						selectedConversation ? "hidden md:flex" : "flex"
+						selectedId ? "hidden md:flex" : "flex"
 					)}
 				>
 					<MessagesSidebar />
@@ -51,7 +51,7 @@ function MessagesContent() {
 				<div
 					className={cn(
 						"flex min-h-0 min-w-0 flex-1 flex-col",
-						selectedConversation ? "flex" : "hidden md:flex"
+						selectedId ? "flex" : "hidden md:flex"
 					)}
 				>
 					<MessagesChatArea />

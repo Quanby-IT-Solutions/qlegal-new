@@ -16,6 +16,8 @@ import {
 	AdminChatbotOcrExtractSchema,
 	AdminChatbotOcrUploadIdSchema,
 	AdminCreateChatbotKnowledgeItemSchema,
+	AdminCreateSecretaryInputSchema,
+	AdminCreateSecretaryResultSchema,
 	AdminDashboardStatsSchema,
 	AdminDoconchainDeleteSubOrgMemberSchema,
 	AdminDoconchainDeleteSubOrgSchema,
@@ -36,6 +38,9 @@ import {
 	AdminDoconchainSubOrgTypeSchema,
 	AdminDoconchainTransferCreditsResultSchema,
 	AdminDoconchainTransferCreditsSchema,
+	AdminEnpPartnerApplicationIdSchema,
+	AdminEnpPartnerApplicationSchema,
+	AdminFirmClientInviteSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
 	AdminIdentityAuditSchema,
@@ -43,6 +48,9 @@ import {
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListEnpPartnerApplicationsInputSchema,
+	AdminListEnpPartnerApplicationsResultSchema,
+	AdminListFirmClientInvitesSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
 	AdminListRefundRequestsSchema,
@@ -65,6 +73,7 @@ import {
 	AdminSalesLeadIdSchema,
 	AdminSalesLeadSchema,
 	AdminScSyncStatusSchema,
+	AdminSecretarySchema,
 	AdminSetChatbotKnowledgeItemFeaturedSchema,
 	AdminSetComplianceAccessSchema,
 	AdminSetEnpScCommissionStatusSchema,
@@ -74,6 +83,7 @@ import {
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
+	AdminUpdateEnpPartnerApplicationStatusSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
@@ -104,6 +114,35 @@ export const adminContract = {
 			tags: ["Admin"],
 		})
 		.output(z.array(AdminUserSchema)),
+
+	listSecretaries: oc
+		.route({
+			method: "GET",
+			path: "/admin/secretaries",
+			summary: "List secretary accounts (admin)",
+			tags: ["Admin"],
+		})
+		.output(z.array(AdminSecretarySchema)),
+
+	createSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries",
+			summary: "Create a secretary account with temporary credentials (admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminCreateSecretaryInputSchema)
+		.output(AdminCreateSecretaryResultSchema),
+
+	deactivateSecretary: oc
+		.route({
+			method: "POST",
+			path: "/admin/secretaries/deactivate",
+			summary: "Deactivate a secretary in the current sub-organization (sub-org admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUserIdParamSchema)
+		.output(z.object({ ok: z.literal(true) })),
 
 	listTickets: oc
 		.route({
@@ -194,6 +233,36 @@ export const adminContract = {
 		})
 		.input(AdminUpdatePartnerOrderStatusSchema)
 		.output(AdminPartnerOrderSchema),
+
+	listEnpPartnerApplications: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-partner-applications",
+			summary: "List ENP partner network applications (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListEnpPartnerApplicationsInputSchema)
+		.output(AdminListEnpPartnerApplicationsResultSchema),
+
+	getEnpPartnerApplication: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-partner-applications/{id}",
+			summary: "Get ENP partner network application detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminEnpPartnerApplicationIdSchema)
+		.output(AdminEnpPartnerApplicationSchema),
+
+	updateEnpPartnerApplicationStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-partner-applications/status",
+			summary: "Update ENP partner network application status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateEnpPartnerApplicationStatusSchema)
+		.output(AdminEnpPartnerApplicationSchema),
 
 	updateUserRole: oc
 		.route({
@@ -547,6 +616,16 @@ export const adminContract = {
 		})
 		.input(AdminSubOrgUpdateSchema)
 		.output(SubOrgSchema),
+
+	listFirmClientInvites: oc
+		.route({
+			method: "GET",
+			path: "/admin/firm-clients/invites",
+			summary: "List firm client invites for a sub-organization",
+			tags: ["Admin"],
+		})
+		.input(AdminListFirmClientInvitesSchema)
+		.output(z.array(AdminFirmClientInviteSchema)),
 
 	softDeleteSubOrg: oc
 		.route({

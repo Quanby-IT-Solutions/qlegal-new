@@ -2,6 +2,11 @@ import { z } from "zod"
 
 import { ChatbotSectionSchema } from "../chatbot/chatbot.schema.js"
 import {
+	EnpPartnerApplicationEnpStatusSchema,
+	EnpPartnerApplicationStatusSchema,
+	EnpPartnerApplicationYesNoSchema,
+} from "../enp-partner-applications/enp-partner-applications.schema.js"
+import {
 	PartnerOrderBusinessTypeSchema,
 	PartnerOrderDomainManagementSchema,
 	PartnerOrderHostingSchema,
@@ -21,7 +26,7 @@ import {
 	ScStatusEnum,
 	UserRoleEnum,
 } from "../shared/enums.js"
-import { BoundedJsonRecordSchema } from "../shared/schemas.js"
+import { BoundedJsonRecordSchema, HexColorSchema } from "../shared/schemas.js"
 import { TicketPrioritySchema, TicketStatusSchema } from "../tickets/tickets.schema.js"
 
 const AdminAssignableUserRoleEnum = z.enum([
@@ -44,8 +49,12 @@ export const AdminUserSchema = z.object({
 	certificateStatus: CertificateStatusEnum,
 	/** ENP certification / QLearn certificate serial number. */
 	certificateId: z.string().nullable().optional(),
+	/** True when the stored certificate id is a real QLearn-issued certificate. */
+	hasQlearnCertificate: z.boolean().optional(),
 	/** Stored ENP certification / QLearn certificate PDF file object. */
 	certificateFileObjectId: z.string().nullable().optional(),
+	/** ENP training completion timestamp used for QLearn certificate issuance tracking. */
+	courseCompletedAt: z.string().nullable().optional(),
 	/** ENP only — last known SC commission status (synced or admin override). */
 	scCommissionStatus: ScCommissionStatusEnum.nullable().optional(),
 	/** ENP only — true when `scCommissionStatus` was set manually by admin. */
@@ -54,6 +63,27 @@ export const AdminUserSchema = z.object({
 	createdAt: z.string(),
 	/** Firm sub-organization name when this user is an ENP in a firm. */
 	subOrgName: z.string().nullable().optional(),
+})
+
+export const AdminSecretarySchema = z.object({
+	id: z.string(),
+	email: z.string().email(),
+	name: z.string(),
+	role: z.literal("secretary"),
+	isActive: z.boolean(),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	coveredEnpCount: z.number().int().nonnegative(),
+	createdAt: z.string(),
+})
+
+export const AdminCreateSecretaryInputSchema = z.object({
+	name: z.string().trim().min(1).max(255),
+	email: z.string().trim().email().max(255),
+})
+
+export const AdminCreateSecretaryResultSchema = AdminSecretarySchema.extend({
+	temporaryPassword: z.string().min(16),
 })
 
 export const AdminSetEnpScCommissionStatusSchema = z.object({
@@ -192,6 +222,9 @@ export const AdminSubOrgCreateSchema = z.object({
 export const AdminSubOrgUpdateSchema = z.object({
 	id: z.string().min(1),
 	name: z.string().min(1).max(255).optional(),
+	primaryColor: HexColorSchema.nullable().optional(),
+	accentColor: HexColorSchema.nullable().optional(),
+	logoFileObjectId: z.string().min(1).nullable().optional(),
 })
 
 export const AdminDoconchainParentOrgSchema = z.object({
@@ -234,6 +267,12 @@ export const AdminDoconchainSubOrgSchema = z.object({
 	hasClientSecret: z.boolean().default(false),
 	/** Back-compat alias for admin UI controls that need to know credentials exist. */
 	hasCredentials: z.boolean().default(false),
+	/** Provisioned QLegal `sub_org_admin` for this firm, when linked. */
+	adminUserId: z.string().nullable().optional(),
+	adminName: z.string().nullable().optional(),
+	adminEmail: z.string().nullable().optional(),
+	/** True when a sub-org admin invite exists and has not been accepted. */
+	adminInvitePending: z.boolean().optional(),
 })
 
 export const AdminDoconchainSubOrgTypeSchema = z.object({
@@ -304,6 +343,37 @@ export const AdminResendSubOrgAdminInviteSchema = z.object({
 })
 
 export const AdminResendSubOrgAdminInviteResultSchema = z.object({
+	ok: z.literal(true),
+	inviteEmail: z.string().email(),
+})
+
+export const AdminInviteFirmClientSchema = z.object({
+	subOrgId: z.string().min(1),
+	email: z.string().email(),
+	name: z.string().min(1).max(255).optional(),
+})
+
+export const AdminFirmClientInviteSchema = z.object({
+	id: z.string(),
+	subOrgId: z.string(),
+	email: z.string().email(),
+	name: z.string().nullable(),
+	invitedByEnpName: z.string().nullable(),
+	expiresAt: z.string().nullable(),
+	acceptedAt: z.string().nullable(),
+	userId: z.string().nullable(),
+	createdAt: z.string(),
+})
+
+export const AdminListFirmClientInvitesSchema = z.object({
+	subOrgId: z.string().min(1),
+})
+
+export const AdminResendFirmClientInviteSchema = z.object({
+	id: z.string().min(1),
+})
+
+export const AdminResendFirmClientInviteResultSchema = z.object({
 	ok: z.literal(true),
 	inviteEmail: z.string().email(),
 })
@@ -748,6 +818,80 @@ export type AdminListPartnerOrdersResult = z.infer<typeof AdminListPartnerOrders
 export type AdminPartnerOrder = z.infer<typeof AdminPartnerOrderSchema>
 export type AdminUpdatePartnerOrderStatusInput = z.infer<typeof AdminUpdatePartnerOrderStatusSchema>
 
+export const AdminEnpPartnerApplicationSchema = z.object({
+	id: z.number().int().positive(),
+	fullName: z.string(),
+	commissionName: z.string(),
+	dateOfBirth: z.string(),
+	mobileNumber: z.string(),
+	email: z.string(),
+	residentialAddress: z.string(),
+	rollNumber: z.string(),
+	ibpChapter: z.string(),
+	ibpMembershipNo: z.string(),
+	ptrNo: z.string(),
+	mcleComplianceNo: z.string(),
+	lawOffice: z.string(),
+	lawOfficeAddress: z.string(),
+	yearsInPractice: z.string(),
+	commissionedNotary: EnpPartnerApplicationYesNoSchema,
+	electronicNotaryStatus: EnpPartnerApplicationEnpStatusSchema,
+	notarialCommissionNo: z.string().nullable(),
+	commissionDateIssued: z.string().nullable(),
+	commissionValidUntil: z.string().nullable(),
+	affiliatedWithEnf: EnpPartnerApplicationYesNoSchema,
+	enfName: z.string().nullable(),
+	enfAccreditation: z.string().nullable(),
+	hasElectronicSeal: EnpPartnerApplicationYesNoSchema,
+	serviceCoverage: z.array(z.string()),
+	availability: z.array(z.string()),
+	interests: z.array(z.string()),
+	interestOther: z.string().nullable(),
+	clientCoverage: z.array(z.string()),
+	clientCoverageOther: z.string().nullable(),
+	documents: z.array(z.string()),
+	documentsOther: z.string().nullable(),
+	applicantFullName: z.string(),
+	signature: z.string(),
+	declarationDate: z.string(),
+	acceptedDeclaration: z.boolean(),
+	status: EnpPartnerApplicationStatusSchema,
+	createdAt: z.string(),
+	updatedAt: z.string(),
+})
+
+export const AdminListEnpPartnerApplicationsInputSchema = z.object({
+	limit: z.coerce.number().int().min(1).max(100).default(20),
+	offset: z.coerce.number().int().min(0).default(0),
+	status: EnpPartnerApplicationStatusSchema.optional(),
+	q: z.string().max(255).optional(),
+})
+
+export const AdminListEnpPartnerApplicationsResultSchema = z.object({
+	items: z.array(AdminEnpPartnerApplicationSchema),
+	total: z.number().int().nonnegative(),
+})
+
+export const AdminEnpPartnerApplicationIdSchema = z.object({
+	id: z.coerce.number().int().positive(),
+})
+
+export const AdminUpdateEnpPartnerApplicationStatusSchema = z.object({
+	id: z.number().int().positive(),
+	status: EnpPartnerApplicationStatusSchema,
+})
+
+export type AdminListEnpPartnerApplicationsInput = z.infer<
+	typeof AdminListEnpPartnerApplicationsInputSchema
+>
+export type AdminListEnpPartnerApplicationsResult = z.infer<
+	typeof AdminListEnpPartnerApplicationsResultSchema
+>
+export type AdminEnpPartnerApplication = z.infer<typeof AdminEnpPartnerApplicationSchema>
+export type AdminUpdateEnpPartnerApplicationStatusInput = z.infer<
+	typeof AdminUpdateEnpPartnerApplicationStatusSchema
+>
+
 export const AdminTokenTransactionEntryTypeEnum = z.enum([
 	"purchase",
 	"signup_bonus",
@@ -827,6 +971,9 @@ export type AdminListTokenTransactionsResult = z.infer<
 export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFilterEnum>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
+export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
+export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
+export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>
 export type AdminDashboardStats = z.infer<typeof AdminDashboardStatsSchema>
 export type AdminIdentityAudit = z.infer<typeof AdminIdentityAuditSchema>
 export type AdminScSyncStatus = z.infer<typeof AdminScSyncStatusSchema>
@@ -851,6 +998,14 @@ export type AdminDoconchainSubOrgInvite = z.infer<typeof AdminDoconchainSubOrgIn
 export type AdminResendSubOrgAdminInvite = z.infer<typeof AdminResendSubOrgAdminInviteSchema>
 export type AdminResendSubOrgAdminInviteResult = z.infer<
 	typeof AdminResendSubOrgAdminInviteResultSchema
+>
+export type AdminSubOrgUpdate = z.infer<typeof AdminSubOrgUpdateSchema>
+export type AdminInviteFirmClient = z.infer<typeof AdminInviteFirmClientSchema>
+export type AdminFirmClientInvite = z.infer<typeof AdminFirmClientInviteSchema>
+export type AdminListFirmClientInvites = z.infer<typeof AdminListFirmClientInvitesSchema>
+export type AdminResendFirmClientInvite = z.infer<typeof AdminResendFirmClientInviteSchema>
+export type AdminResendFirmClientInviteResult = z.infer<
+	typeof AdminResendFirmClientInviteResultSchema
 >
 export type AdminDoconchainSubOrgType = z.infer<typeof AdminDoconchainSubOrgTypeSchema>
 export type AdminDoconchainMovedMember = z.infer<typeof AdminDoconchainMovedMemberSchema>

@@ -1,7 +1,9 @@
 import {
 	BadRequestException,
+	ConflictException,
 	ForbiddenException,
 	Injectable,
+	Logger,
 	NotFoundException,
 } from "@nestjs/common"
 import { and, asc, eq, inArray, isNull, ne, or } from "drizzle-orm"
@@ -26,6 +28,7 @@ import { DocumentConversionService } from "./document-conversion.service"
 import {
 	extractDocxPlaceholderKeys,
 	extractDocxPreviewText,
+	isDocxFile,
 	isDocxMimeType,
 	renderDocxTemplate,
 } from "./docx-template-utils"
@@ -232,6 +235,8 @@ function filterForms(forms: LegalTemplateForm[], input?: ListFormsInput): LegalT
 
 @Injectable()
 export class LegalTemplatesService {
+	private readonly log = new Logger(LegalTemplatesService.name)
+
 	constructor(
 		private readonly filesService: FilesService,
 		private readonly documentConversionService: DocumentConversionService
@@ -344,7 +349,7 @@ export class LegalTemplatesService {
 					updatedAt: now,
 				})
 				.returning()
-			if (!createdForm) throw new Error("Failed to create legal template form")
+			if (!createdForm) throw new BadRequestException("Failed to create legal template form")
 
 			const [createdUpload] = await tx
 				.insert(legalTemplateUploads)
@@ -357,7 +362,7 @@ export class LegalTemplatesService {
 					updatedAt: now,
 				})
 				.returning()
-			if (!createdUpload) throw new Error("Failed to register legal template upload")
+			if (!createdUpload) throw new BadRequestException("Failed to register legal template upload")
 
 			return { form: createdForm, upload: createdUpload }
 		})
@@ -454,7 +459,7 @@ export class LegalTemplatesService {
 					updatedAt: now,
 				})
 				.returning()
-			if (!createdUpload) throw new Error("Failed to register legal template upload")
+			if (!createdUpload) throw new BadRequestException("Failed to register legal template upload")
 
 			return { form: resolvedForm, upload: createdUpload }
 		})
@@ -682,7 +687,7 @@ export class LegalTemplatesService {
 		const now = new Date()
 		const shouldActivateReplacement =
 			!row.upload.isActive && row.upload.validationStatus === "pending"
-		if (!isDocxMimeType(row.mime)) {
+		if (!isDocxFile(row.mime, row.upload.originalFileName)) {
 			await db
 				.update(legalTemplateUploads)
 				.set({
@@ -858,6 +863,130 @@ export class LegalTemplatesService {
 				detectedPlaceholderKeys.length > 0
 					? []
 					: ["No placeholders were found in the DOCX template"],
+		}
+	}
+
+	async provisionIntakeTemplateForFirmAdmin(args: {
+		adminUserId: string
+		subOrgId: string
+		enpUserId: string
+		title: string
+		description?: string | null
+		fileObjectId: string
+		originalFileName: string
+	}): Promise<{ id: string; title: string; fieldKeys: string[] }> {
+		const [file] = await db
+			.select()
+			.from(fileObjects)
+			.where(
+				and(
+					eq(fileObjects.id, args.fileObjectId),
+					eq(fileObjects.ownerUserId, args.adminUserId),
+					eq(fileObjects.subOrgId, args.subOrgId),
+					eq(fileObjects.purpose, "legal_template_upload"),
+					isNull(fileObjects.deletedAt)
+				)
+			)
+			.limit(1)
+		if (!file) {
+			throw new NotFoundException("Uploaded template file not found")
+		}
+		if (!isDocxFile(file.mime, args.originalFileName)) {
+			throw new BadRequestException(
+				"Enterprise intake requires a DOCX template with {{placeholders}}. PDF files cannot be auto-filled."
+			)
+		}
+
+		const templateName = args.title.trim()
+		let ownershipTransferred = false
+		let createdFormId: string | null = null
+
+		try {
+			const now = new Date()
+			await db
+				.update(fileObjects)
+				.set({ ownerUserId: args.enpUserId, updatedAt: now })
+				.where(eq(fileObjects.id, args.fileObjectId))
+			ownershipTransferred = true
+
+			await this.replaceIncompleteCustomFormWithSameName({
+				enpUserId: args.enpUserId,
+				name: templateName,
+			})
+
+			const form = await this.createCustomForm({
+				userId: args.enpUserId,
+				name: templateName,
+				description: args.description ?? null,
+				fileObjectId: args.fileObjectId,
+				originalFileName: args.originalFileName,
+			})
+			createdFormId = form.id
+
+			const uploadId = form.upload?.id
+			if (!uploadId) {
+				throw new BadRequestException("Failed to register the uploaded template")
+			}
+
+			const validation = await this.validateUpload(
+				{ uploadId },
+				{
+					userId: args.enpUserId,
+					sessionId: "firm-admin-intake",
+					role: "enp",
+					subOrgIds: [args.subOrgId],
+					complianceAuditAccess: false,
+				}
+			)
+
+			if (
+				validation.validationStatus !== "valid" ||
+				validation.detectedPlaceholderKeys.length === 0
+			) {
+				const detail =
+					validation.errors.length > 0
+						? validation.errors.join(" ")
+						: "No fillable placeholders found. Add {{field_key}} tags to the DOCX template."
+				throw new BadRequestException(detail)
+			}
+
+			return {
+				id: form.id,
+				title: form.title,
+				fieldKeys: validation.detectedPlaceholderKeys,
+			}
+		} catch (error) {
+			if (createdFormId) {
+				await this.archiveCustomFormQuietly({ enpUserId: args.enpUserId, formId: createdFormId })
+			}
+			if (ownershipTransferred) {
+				await db
+					.update(fileObjects)
+					.set({ ownerUserId: args.adminUserId, updatedAt: new Date() })
+					.where(eq(fileObjects.id, args.fileObjectId))
+			}
+
+			if (error instanceof BadRequestException || error instanceof ConflictException) {
+				throw error
+			}
+			if (error instanceof NotFoundException || error instanceof ForbiddenException) {
+				throw error
+			}
+			if (this.isUniqueConstraintError(error)) {
+				throw new ConflictException(
+					`A template named "${templateName}" already exists for this notary. Choose a different name or remove the existing template in Legal Templates.`
+				)
+			}
+
+			this.log.error(
+				`provisionIntakeTemplateForFirmAdmin failed for file ${args.fileObjectId}`,
+				error instanceof Error ? error.stack : String(error)
+			)
+			throw new BadRequestException(
+				error instanceof Error && error.message.trim()
+					? error.message
+					: "Unable to register the intake template. Please try again."
+			)
 		}
 	}
 
@@ -1084,6 +1213,90 @@ export class LegalTemplatesService {
 	private async assertEnp(userId: string): Promise<void> {
 		if (await this.isEnp(userId)) return
 		throw new ForbiddenException("Legal template uploads require an ENP profile")
+	}
+
+	private isUniqueConstraintError(error: unknown): boolean {
+		return (
+			typeof error === "object" &&
+			error !== null &&
+			"code" in error &&
+			(error as { code: string }).code === "23505"
+		)
+	}
+
+	private async replaceIncompleteCustomFormWithSameName(args: {
+		enpUserId: string
+		name: string
+	}): Promise<void> {
+		const [existing] = await db
+			.select({
+				formId: legalTemplateForms.id,
+				validationStatus: legalTemplateUploads.validationStatus,
+			})
+			.from(legalTemplateForms)
+			.innerJoin(
+				legalTemplateUploads,
+				and(
+					eq(legalTemplateUploads.formId, legalTemplateForms.id),
+					eq(legalTemplateUploads.isActive, true),
+					isNull(legalTemplateUploads.deletedAt)
+				)
+			)
+			.where(
+				and(
+					eq(legalTemplateForms.enpUserId, args.enpUserId),
+					eq(legalTemplateForms.name, args.name),
+					isNull(legalTemplateForms.builtInTemplateId),
+					isNull(legalTemplateForms.deletedAt)
+				)
+			)
+			.limit(1)
+
+		if (!existing) return
+
+		if (existing.validationStatus === "valid") {
+			throw new ConflictException(
+				`A template named "${args.name}" already exists for this notary. Choose a different name or remove the existing template in Legal Templates.`
+			)
+		}
+
+		await this.archiveCustomFormQuietly({ enpUserId: args.enpUserId, formId: existing.formId })
+	}
+
+	private async archiveCustomFormQuietly(args: {
+		enpUserId: string
+		formId: string
+	}): Promise<void> {
+		const now = new Date()
+		try {
+			await db.transaction(async tx => {
+				await tx
+					.update(legalTemplateUploads)
+					.set({ isActive: false, deletedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(legalTemplateUploads.formId, args.formId),
+							eq(legalTemplateUploads.enpUserId, args.enpUserId),
+							isNull(legalTemplateUploads.deletedAt)
+						)
+					)
+				await tx
+					.update(legalTemplateForms)
+					.set({ status: "archived", deletedAt: now, updatedAt: now })
+					.where(
+						and(
+							eq(legalTemplateForms.id, args.formId),
+							eq(legalTemplateForms.enpUserId, args.enpUserId),
+							isNull(legalTemplateForms.deletedAt)
+						)
+					)
+			})
+		} catch (error) {
+			this.log.warn(
+				`Failed to archive custom form ${args.formId} during intake template cleanup`,
+				error instanceof Error ? error.message : String(error)
+			)
+		}
 	}
 
 	private async assertOwnedLegalTemplateFile({

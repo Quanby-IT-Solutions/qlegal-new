@@ -128,12 +128,20 @@ export function useMeetingPlotting(meetingId: string) {
 		async (documentId: string): Promise<boolean> => {
 			setIsConfirmingPlot(true)
 			try {
-				await (orpcClient as any).session.markMeetingDocumentPlotComplete({
+				const result = (await (orpcClient as any).session.markMeetingDocumentPlotComplete({
 					meetingId,
 					documentId,
-				})
-				await refetchDocumentSigners(documentId)
-				await queryClient.invalidateQueries({
+				})) as { plotCompletedAt?: string | null }
+				const plotCompletedAt = result.plotCompletedAt ?? new Date().toISOString()
+				queryClient.setQueryData(
+					api.session.listMeetingDocumentSigners.key({
+						input: { meetingId, documentId },
+					}),
+					(current: { plotCompletedAt?: string | null } | undefined) =>
+						current ? { ...current, plotCompletedAt } : current
+				)
+				void refetchDocumentSigners(documentId)
+				void queryClient.invalidateQueries({
 					queryKey: api.appointment.listAttachments.key({ input: { id: meetingId } }),
 				})
 				toast.success("Signature fields saved. Signers can now sign in order.")

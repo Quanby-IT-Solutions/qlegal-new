@@ -14,7 +14,9 @@ export function isMessagesPath(pathname: string): boolean {
 		pathname === "/messages" ||
 		pathname.startsWith("/messages/") ||
 		pathname === "/admin/messages" ||
-		pathname.startsWith("/admin/messages/")
+		pathname.startsWith("/admin/messages/") ||
+		pathname === "/secretary/messages" ||
+		pathname.startsWith("/secretary/messages/")
 	)
 }
 

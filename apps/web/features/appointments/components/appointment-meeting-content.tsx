@@ -461,8 +461,6 @@ export function AppointmentMeetingContent({
 		isClient && !apt?.bookingPaymentMethod && Boolean(paymentStatus?.required)
 	const enbSigningQ = useMeetingEnbSigningStatusQuery(appointmentId, {
 		enabled: Boolean(payload?.sessionRoomId),
-		refetchInterval:
-			isEnp && (apt?.enbSigningStatus ?? "not_started") !== "completed" ? 15_000 : false,
 	})
 	const startEnbSigning = useStartMeetingEnbSigningMutation(appointmentId)
 	const signEnbEntry = useSignMeetingEnbEntryMutation(appointmentId)
@@ -541,8 +539,8 @@ export function AppointmentMeetingContent({
 			if (env.NODE_ENV === "development") {
 				// eslint-disable-next-line no-console
 				console.error("[qlegal-ws] Failed to join session room", { roomId, error })
-				toast.warning("Could not join the realtime session room. Check the browser console.")
 			}
+			toast.warning("Live updates may be delayed. Reconnecting…")
 		})
 		return () => {
 			leaveSessionRoom(roomId)
@@ -1652,7 +1650,13 @@ export function AppointmentMeetingContent({
 						token={payload.token}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
-						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
+						onError={e => {
+							clearJoinPayload(appointmentId)
+							setPayload(null)
+							preparedRef.current = false
+							guestPreparedRef.current = false
+							setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))
+						}}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
@@ -1691,6 +1695,10 @@ export function AppointmentMeetingContent({
 								) : null}
 								<MeetingVideoStage
 									requireCamera={
+										!(
+											env.NODE_ENV === "development" &&
+											env.NEXT_PUBLIC_SESSION_DEV_RELAX_CAMERA === "true"
+										) &&
 										apt !== undefined &&
 										apt.kind !== "commission_hearing" &&
 										apt.sessionMode !== "in_person"
@@ -1789,12 +1797,6 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
-											requireScreenShare={
-												apt !== undefined &&
-												apt.kind !== "commission_hearing" &&
-												apt.sessionMode !== "in_person" &&
-												(apt.appointmentPurpose ?? "notarization") !== "consultation"
-											}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (

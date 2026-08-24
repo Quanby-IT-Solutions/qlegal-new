@@ -14,14 +14,14 @@ import {
 import { Skeleton } from "@/core/components/ui/skeleton"
 import { AppointmentsUploadsRedirect } from "@/features/appointments/components/appointments-uploads-redirect"
 import { NotarizationHubContent } from "@/features/appointments/components/notarization-hub-content"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 
 export const metadata: Metadata = {
 	title: "Appointments",
 }
 
 export default async function AppointmentsPage() {
-	const initialProfile = await loadDashboardProfile()
+	const initialProfile = await loadSessionBootstrap()
 	const moduleEnabled = initialProfile?.appointmentsModuleEnabled === true
 
 	return (

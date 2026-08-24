@@ -4,7 +4,7 @@ import { resolveProtectedSession } from "@/services/better-auth/auth-server"
 import { SessionRecoveryShell } from "@/features/auth/components/session-recovery-shell"
 import { TermsAcceptanceModal } from "@/features/auth/components/terms-acceptance-modal"
 import { loadEmailMfaStatus } from "@/features/auth/server/load-email-mfa-status"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { SiteChrome } from "@/features/navigation/components/site-chrome"
 import { SiteNavServer } from "@/features/navigation/components/site-nav-server"
 
@@ -20,21 +20,25 @@ export default async function SiteLayout({
 	}
 
 	/**
-	 * Run MFA + profile gates in parallel. Terms derive from the same
-	 * cached `/profile/me` so we do not waterfall identical Nest calls
+	 * Run MFA + slim bootstrap in parallel. Terms derive from the same
+	 * cached `/profile/bootstrap` so we do not waterfall `/profile/me`
 	 * on every protected navigation.
 	 */
-	const [mfa, profile] = await Promise.all([
+	const [mfa, bootstrap] = await Promise.all([
 		auth.kind === "authenticated" ? loadEmailMfaStatus() : Promise.resolve(null),
-		auth.kind === "authenticated" ? loadDashboardProfile() : Promise.resolve(null),
+		auth.kind === "authenticated" ? loadSessionBootstrap() : Promise.resolve(null),
 	])
 
-	if (auth.kind === "authenticated" && mfa && mfa.mfaVerified === false) {
+	if (auth.kind === "authenticated" && mfa?.mfaVerified === false) {
 		redirect("/mfa")
 	}
 
 	const needsTermsAcceptance =
-		auth.kind === "authenticated" ? (profile ? Boolean(!profile.termsAcceptedAt) : false) : false
+		auth.kind === "authenticated"
+			? bootstrap
+				? Boolean(!bootstrap.termsAcceptedAt)
+				: false
+			: false
 
 	const shell = (
 		<SiteChrome>

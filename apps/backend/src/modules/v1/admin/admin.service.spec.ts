@@ -1,15 +1,23 @@
 import { BadRequestException, ForbiddenException } from "@nestjs/common"
 
-import { auditEvents, doconchainSubOrgCredentials } from "@repo/db/schema"
+import {
+	accounts,
+	auditEvents,
+	doconchainSubOrgCredentials,
+	secretarySubOrgMemberships,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 import { encryptEnvelopeString, isEnvelopeEncrypted } from "@/common/security/envelope-encryption"
+import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { env } from "@/config/env.config"
 import { AdminService } from "@/modules/v1/admin/admin.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
 		DATA_ENCRYPTION_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+		DOCONCHAIN_ORGANIZATION_ID: "parent-org-1",
 	},
 	publicAppUrl: () => "https://app.test",
 	doconchainOrgEmailFallback: () => null,
@@ -29,11 +37,16 @@ jest.mock("@repo/contracts", () => ({
 	resolveCancelReasonCodeFromStored: jest.fn(),
 }))
 
+jest.mock("better-auth/crypto", () => ({
+	hashPassword: jest.fn().mockResolvedValue("hashed-secretary-password"),
+}))
+
 jest.mock("@/common/database/database.client", () => ({
 	db: {
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		delete: jest.fn(),
 		transaction: jest.fn(),
 	},
 }))
@@ -44,20 +57,30 @@ const dbMock = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	delete: jest.Mock
 	transaction: jest.Mock
+}
+
+const { hashPassword } = jest.requireMock("better-auth/crypto") as {
+	hashPassword: jest.Mock
 }
 
 const emailMock = {
 	sendTransactional: jest.fn().mockResolvedValue(undefined),
 }
 
-function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
+function createService(
+	dc: Partial<DoconchainAdapterMock> = {},
+	invites: Partial<DoconchainInviteMock> = {}
+): AdminService {
 	const adapter = {
-		fetchSubOrganizations: jest.fn(),
+		fetchSubOrganizations: jest.fn().mockResolvedValue([]),
 		fetchSubOrganizationTypes: jest.fn(),
 		fetchParentOrganizationOverview: jest.fn(),
 		createSubOrganization: jest.fn(),
+		deleteSubOrganization: jest.fn().mockResolvedValue({ message: "ok" }),
 		fetchSubOrganizationMembers: jest.fn(),
+		moveOrganizationMember: jest.fn(),
 		...dc,
 	}
 	return new AdminService(
@@ -69,8 +92,19 @@ function createService(dc: Partial<DoconchainAdapterMock> = {}): AdminService {
 		{} as never,
 		{} as never,
 		emailMock as never,
-		{ attachExistingEnpByEmail: jest.fn() } as never
+		{
+			assertEmailEligibleForEnpOrgInvite: jest.fn().mockResolvedValue(undefined),
+			attachExistingEnpByEmail: jest.fn(),
+			detachExistingEnpByEmail: jest.fn(),
+			...invites,
+		} as never
 	)
+}
+
+type DoconchainInviteMock = {
+	assertEmailEligibleForEnpOrgInvite: jest.Mock
+	attachExistingEnpByEmail: jest.Mock
+	detachExistingEnpByEmail: jest.Mock
 }
 
 type DoconchainAdapterMock = {
@@ -78,7 +112,9 @@ type DoconchainAdapterMock = {
 	fetchSubOrganizationTypes: jest.Mock
 	fetchParentOrganizationOverview: jest.Mock
 	createSubOrganization: jest.Mock
+	deleteSubOrganization: jest.Mock
 	fetchSubOrganizationMembers: jest.Mock
+	moveOrganizationMember: jest.Mock
 }
 
 type DoconchainSubOrganization = {
@@ -153,9 +189,25 @@ function mockAuditInsert() {
 	return { auditValues }
 }
 
+function mockSelectChain(rows: unknown[]) {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockImplementation(() => ({
+		limit,
+		then: (resolve: (value: unknown) => void, reject: (reason?: unknown) => void) =>
+			Promise.resolve(rows).then(resolve, reject),
+	}))
+	const chain: { where: jest.Mock; innerJoin: jest.Mock; limit: jest.Mock } = {
+		where,
+		innerJoin: jest.fn(),
+		limit,
+	}
+	chain.innerJoin.mockReturnValue(chain)
+	const from = jest.fn().mockReturnValue(chain)
+	return { from, where, chain, limit }
+}
+
 function mockSelectWhereRows(rows: unknown[]) {
-	const where = jest.fn().mockResolvedValue(rows)
-	const from = jest.fn().mockReturnValue({ where })
+	const { from, where } = mockSelectChain(rows)
 	dbMock.select.mockReturnValue({ from })
 	return { from, where }
 }
@@ -166,6 +218,51 @@ function mockSelectWhereLimitRows(rows: unknown[]) {
 	const from = jest.fn().mockReturnValue({ where })
 	dbMock.select.mockReturnValue({ from })
 	return { from, limit, where }
+}
+
+function mockSelectWhereOrderRows(rows: unknown[]) {
+	const orderBy = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockReturnValue({ orderBy })
+	const from = jest.fn().mockReturnValue({ where })
+	dbMock.select.mockReturnValue({ from })
+	return { from, orderBy, where }
+}
+
+type SecretaryService = AdminService & {
+	listSecretaries: (ctx?: typeof tenantCtx | null) => Promise<Array<Record<string, unknown>>>
+	createSecretary: (
+		input: { name: string; email: string },
+		actorUserId: string,
+		ctx?: typeof tenantCtx | null
+	) => Promise<Record<string, unknown>>
+	deactivateSecretary: (
+		secretaryUserId: string,
+		actorUserId: string,
+		ctx?: typeof tenantCtx | null
+	) => Promise<{ ok: true }>
+}
+
+function secretaryService(service: AdminService): SecretaryService {
+	return service as SecretaryService
+}
+
+function userRow(overrides: Partial<typeof users.$inferSelect> = {}): typeof users.$inferSelect {
+	const now = new Date("2026-08-17T00:00:00.000Z")
+	return {
+		id: "user-1",
+		name: "User One",
+		email: "user@example.com",
+		emailVerified: true,
+		image: null,
+		platformRole: "none",
+		complianceAuditAccess: false,
+		termsAcceptedAt: null,
+		emailMfaEnabled: false,
+		deletedAt: null,
+		createdAt: now,
+		updatedAt: now,
+		...overrides,
+	}
 }
 
 function mockProvisionTransaction(firmId = "firm-org-1") {
@@ -203,6 +300,14 @@ const tenantCtx = {
 	subOrgIds: ["firm-org-1"],
 	complianceAuditAccess: false,
 }
+
+const subOrgAdminCtx = {
+	userId: "sub-org-admin-1",
+	sessionId: "session-1",
+	role: "sub_org_admin",
+	subOrgIds: ["firm-sub-org-1"],
+	complianceAuditAccess: false,
+} satisfies QlegalSessionContext
 
 describe("AdminService DocOnChain sub-org secrets", () => {
 	beforeEach(() => {
@@ -249,6 +354,9 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		expect(result).toMatchObject({
 			inviteEmail: "maria@firm.ph",
 			qlegalSubOrgId: "firm-org-1",
+			adminName: "Maria Santos",
+			adminEmail: "maria@firm.ph",
+			adminInvitePending: true,
 		})
 		expect(inserted).toEqual(
 			expect.arrayContaining([
@@ -276,6 +384,126 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 		)
 	})
 
+	it("persists credentials using the numeric org id when DocOnChain omits uuid", async () => {
+		const rawSecret = "secret-value-1234"
+		const service = createService({
+			createSubOrganization: jest.fn().mockResolvedValue(
+				doconchainOrg({
+					uuid: "",
+					id: "dc-sub-1",
+					clientSecret: rawSecret,
+				})
+			),
+		})
+		const { credentialValues } = mockCredentialInsert(
+			storedCredential({ subOrganizationUuid: "dc-sub-1" })
+		)
+		mockSelectWhereLimitRows([])
+		mockProvisionTransaction()
+
+		const result = await service.createDoconchainSubOrg(
+			{
+				name: "DocOnChain Sub Org",
+				address: "Makati",
+				subOrganizationTypeName: "Firm",
+				adminName: "Maria Santos",
+				adminEmail: "maria@firm.ph",
+			},
+			"admin-user-1"
+		)
+
+		expect(credentialValues.mock.calls[0]?.[0]).toEqual(
+			expect.objectContaining({
+				subOrganizationUuid: "dc-sub-1",
+				doconchainOrganizationId: "dc-sub-1",
+				clientKey: "client-key-1",
+			})
+		)
+		expect(result).toMatchObject({
+			hasClientSecret: true,
+			hasCredentials: true,
+		})
+	})
+
+	it("cancels create when DocOnChain does not return a client secret", async () => {
+		const deleteSubOrganization = jest.fn().mockResolvedValue({ message: "ok" })
+		const service = createService({
+			createSubOrganization: jest.fn().mockResolvedValue(doconchainOrg({ clientSecret: null })),
+			deleteSubOrganization,
+		})
+		mockSelectWhereLimitRows([])
+
+		await expect(
+			service.createDoconchainSubOrg(
+				{
+					name: "DocOnChain Sub Org",
+					address: "Makati",
+					subOrganizationTypeName: "Firm",
+					adminName: "Maria Santos",
+					adminEmail: "maria@firm.ph",
+				},
+				"admin-user-1"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(deleteSubOrganization).toHaveBeenCalledWith("dc-sub-uuid-1")
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("surfaces a DocOnChain credentials error as a bad request", async () => {
+		const createSubOrganization = jest
+			.fn()
+			.mockRejectedValue(
+				new Error(
+					"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+				)
+			)
+		const service = createService({ createSubOrganization })
+		mockSelectWhereLimitRows([])
+
+		await expect(
+			service.createDoconchainSubOrg(
+				{
+					name: "DocOnChain Sub Org",
+					address: "Makati",
+					subOrganizationTypeName: "Firm",
+					adminName: "Maria Santos",
+					adminEmail: "maria@firm.ph",
+				},
+				"admin-user-1"
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+		expect(emailMock.sendTransactional).not.toHaveBeenCalled()
+	})
+
+	it("rejects DocOnChain sub-org creation before remote side effects when encryption key is missing", async () => {
+		const mutableEnv = env as { DATA_ENCRYPTION_KEY?: string }
+		const originalKey = mutableEnv.DATA_ENCRYPTION_KEY
+		mutableEnv.DATA_ENCRYPTION_KEY = undefined
+		const createSubOrganization = jest.fn()
+		const service = createService({ createSubOrganization })
+		mockSelectWhereLimitRows([])
+
+		try {
+			await expect(
+				service.createDoconchainSubOrg(
+					{
+						name: "DocOnChain Sub Org",
+						address: "Makati",
+						subOrganizationTypeName: "Firm",
+						adminName: "Maria Santos",
+						adminEmail: "maria@firm.ph",
+					},
+					"admin-user-1"
+				)
+			).rejects.toThrow(BadRequestException)
+			expect(createSubOrganization).not.toHaveBeenCalled()
+		} finally {
+			mutableEnv.DATA_ENCRYPTION_KEY = originalKey
+		}
+	})
+
 	it("returns masked stored secrets when listing DocOnChain sub-orgs", async () => {
 		const service = createService({
 			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
@@ -290,9 +518,145 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 				clientId: "client-key-1",
 				clientSecretMasked: "...1234",
 				hasClientSecret: true,
+				hasCredentials: true,
 			}),
 		])
 		expect(result[0]).not.toHaveProperty("clientSecret")
+	})
+
+	it("enables stored credentials when DocOnChain lists the numeric org id as uuid", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([
+				doconchainOrg({
+					id: "dc-sub-1",
+					uuid: "dc-sub-1",
+				}),
+			]),
+		})
+		const repaired = storedCredential({
+			subOrganizationUuid: "dc-sub-1",
+			doconchainOrganizationId: "dc-sub-1",
+		})
+		mockSelectWhereRows([storedCredential()])
+		const updateWhere = jest.fn().mockResolvedValue(undefined)
+		dbMock.update.mockReturnValue({ set: jest.fn().mockReturnValue({ where: updateWhere }) })
+		const returning = jest.fn().mockResolvedValue([repaired])
+		dbMock.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				onConflictDoUpdate: jest.fn().mockReturnValue({ returning }),
+			}),
+		})
+		dbMock.delete.mockReturnValue({
+			where: jest.fn().mockResolvedValue(undefined),
+		})
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			id: "dc-sub-1",
+			uuid: "dc-sub-1",
+			clientId: "client-key-1",
+			clientSecretMasked: "...1234",
+			hasClientSecret: true,
+			hasCredentials: true,
+		})
+	})
+
+	it("re-attaches credentials when live uuid drifts from create-time numeric key", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([
+				doconchainOrg({
+					id: "26",
+					uuid: "f1dbf695-7c66-4839-9297-66ba8026cfeb",
+					name: "Salmon",
+				}),
+			]),
+		})
+		const stale = storedCredential({
+			subOrganizationUuid: "26",
+			doconchainOrganizationId: "26",
+			name: "Salmon",
+		})
+		const repaired = storedCredential({
+			subOrganizationUuid: "f1dbf695-7c66-4839-9297-66ba8026cfeb",
+			doconchainOrganizationId: "26",
+			name: "Salmon",
+		})
+		mockSelectWhereRows([stale])
+		dbMock.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+		dbMock.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				onConflictDoUpdate: jest.fn().mockReturnValue({
+					returning: jest.fn().mockResolvedValue([repaired]),
+				}),
+			}),
+		})
+		dbMock.delete.mockReturnValue({
+			where: jest.fn().mockResolvedValue(undefined),
+		})
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			uuid: "f1dbf695-7c66-4839-9297-66ba8026cfeb",
+			hasCredentials: true,
+			clientId: "client-key-1",
+			clientSecretMasked: "...1234",
+		})
+		expect(dbMock.insert).toHaveBeenCalled()
+		expect(dbMock.delete).toHaveBeenCalled()
+	})
+
+	it("includes admin when invite was stored under numeric id but list returns uuid", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([
+				doconchainOrg({
+					id: "26",
+					uuid: "f1db-uuid",
+					name: "Salmon",
+				}),
+			]),
+		})
+		const credentials = mockSelectChain([
+			storedCredential({
+				subOrganizationUuid: "f1db-uuid",
+				doconchainOrganizationId: "26",
+				name: "Salmon",
+			}),
+		])
+		const links = mockSelectChain([{ uuid: "26", orgId: "26", qlegalSubOrgId: "firm-org-1" }])
+		const invites = mockSelectChain([
+			{
+				subOrgId: "firm-org-1",
+				userId: "admin-user-1",
+				name: "Maria Santos",
+				email: "maria@firm.ph",
+				acceptedAt: null,
+				platformRole: "sub_org_admin",
+			},
+		])
+		const owners = mockSelectChain([])
+		dbMock.select
+			.mockReturnValueOnce({ from: credentials.from })
+			.mockReturnValueOnce({ from: links.from })
+			.mockReturnValueOnce({ from: invites.from })
+			.mockReturnValueOnce({ from: owners.from })
+			.mockReturnValueOnce({ from: mockSelectChain([]).from })
+		dbMock.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			uuid: "f1db-uuid",
+			adminUserId: "admin-user-1",
+			adminName: "Maria Santos",
+			adminEmail: "maria@firm.ph",
+			hasCredentials: true,
+		})
 	})
 
 	it("migrates legacy plaintext stored secrets during masked list reads", async () => {
@@ -370,6 +734,74 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 			}),
 		])
 		expect(result[0]).not.toHaveProperty("clientSecret")
+	})
+
+	it("includes the linked sub-org admin when listing DocOnChain orgs", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
+		})
+		const credentials = mockSelectChain([storedCredential()])
+		const links = mockSelectChain([{ uuid: "dc-sub-uuid-1", qlegalSubOrgId: "firm-org-1" }])
+		const invites = mockSelectChain([
+			{
+				subOrgId: "firm-org-1",
+				userId: "admin-user-1",
+				name: "Maria Santos",
+				email: "maria@firm.ph",
+				acceptedAt: null,
+				platformRole: "sub_org_admin",
+			},
+		])
+		const owners = mockSelectChain([])
+		dbMock.select
+			.mockReturnValueOnce({ from: credentials.from })
+			.mockReturnValueOnce({ from: links.from })
+			.mockReturnValueOnce({ from: invites.from })
+			.mockReturnValueOnce({ from: owners.from })
+			.mockReturnValueOnce({ from: mockSelectChain([]).from })
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			uuid: "dc-sub-uuid-1",
+			adminUserId: "admin-user-1",
+			adminName: "Maria Santos",
+			adminEmail: "maria@firm.ph",
+			adminInvitePending: true,
+		})
+	})
+
+	it("does not mark invite pending when the sub-org admin already has a login account", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([doconchainOrg()]),
+		})
+		const credentials = mockSelectChain([storedCredential()])
+		const links = mockSelectChain([{ uuid: "dc-sub-uuid-1", qlegalSubOrgId: "firm-org-1" }])
+		const invites = mockSelectChain([
+			{
+				subOrgId: "firm-org-1",
+				userId: "admin-user-1",
+				name: "Clarence",
+				email: "vegaclarence77@gmail.com",
+				acceptedAt: null,
+				platformRole: "sub_org_admin",
+			},
+		])
+		const owners = mockSelectChain([])
+		const logins = mockSelectChain([{ userId: "admin-user-1" }])
+		dbMock.select
+			.mockReturnValueOnce({ from: credentials.from })
+			.mockReturnValueOnce({ from: links.from })
+			.mockReturnValueOnce({ from: invites.from })
+			.mockReturnValueOnce({ from: owners.from })
+			.mockReturnValueOnce({ from: logins.from })
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			adminEmail: "vegaclarence77@gmail.com",
+			adminInvitePending: false,
+		})
 	})
 
 	it("reveals a stored secret server-side and audits the real target id", async () => {
@@ -463,6 +895,7 @@ describe("AdminService sub-org admin provisioning", () => {
 		const service = createService({
 			fetchSubOrganizations: jest.fn().mockResolvedValue([mine, other]),
 		})
+		const rest = mockSelectChain([])
 		dbMock.select
 			.mockReturnValueOnce({
 				from: jest.fn().mockReturnValue({
@@ -474,6 +907,7 @@ describe("AdminService sub-org admin provisioning", () => {
 					where: jest.fn().mockResolvedValue([storedCredential()]),
 				}),
 			})
+			.mockReturnValue({ from: rest.from })
 
 		const result = await service.listDoconchainSubOrgs(tenantCtx)
 
@@ -512,5 +946,478 @@ describe("AdminService sub-org admin provisioning", () => {
 		const result = await service.listUsers({ ...tenantCtx, subOrgIds: [] })
 		expect(result).toEqual([])
 		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("detaches the QLegal ENP from the firm after returning them to the parent org", async () => {
+		const moveOrganizationMember = jest.fn().mockResolvedValue({})
+		const detachExistingEnpByEmail = jest.fn().mockResolvedValue(true)
+		const service = createService(
+			{
+				fetchSubOrganizationMembers: jest
+					.fn()
+					.mockResolvedValue([
+						{ id: "m-enp", email: "vega.clarence.09@gmail.com", role: "Member" },
+					]),
+				moveOrganizationMember,
+			},
+			{ detachExistingEnpByEmail }
+		)
+		mockSelectWhereLimitRows([{ qlegalSubOrgId: "firm-org-1" }])
+		mockAuditInsert()
+
+		await service.deleteDoconchainSubOrgMember(
+			{ subOrganizationUuid: "dc-sub-uuid-1", subOrgMemberId: "m-enp" },
+			"admin-user-1"
+		)
+
+		expect(moveOrganizationMember).toHaveBeenCalledWith({
+			memberId: "m-enp",
+			organizationId: "parent-org-1",
+			role: "Member",
+		})
+		expect(detachExistingEnpByEmail).toHaveBeenCalledWith(
+			"vega.clarence.09@gmail.com",
+			"firm-org-1"
+		)
+	})
+
+	it("detaches a leftover QLegal ENP who is no longer in the DocOnChain roster", async () => {
+		const moveOrganizationMember = jest.fn()
+		const detachExistingEnpByEmail = jest.fn().mockResolvedValue(true)
+		const service = createService(
+			{
+				fetchSubOrganizationMembers: jest.fn().mockResolvedValue([]),
+				moveOrganizationMember,
+			},
+			{ detachExistingEnpByEmail }
+		)
+		mockSelectWhereLimitRows([{ qlegalSubOrgId: "firm-org-1" }])
+		mockAuditInsert()
+
+		await service.deleteDoconchainSubOrgMember(
+			{
+				subOrganizationUuid: "dc-sub-uuid-1",
+				subOrgMemberId: "qlegal:vega.clarence.09@gmail.com",
+			},
+			"admin-user-1"
+		)
+
+		expect(moveOrganizationMember).not.toHaveBeenCalled()
+		expect(detachExistingEnpByEmail).toHaveBeenCalledWith(
+			"vega.clarence.09@gmail.com",
+			"firm-org-1"
+		)
+	})
+})
+
+describe("AdminService secretary management", () => {
+	beforeEach(() => {
+		jest.clearAllMocks()
+		dbMock.select.mockReset()
+		dbMock.insert.mockReset()
+		dbMock.update.mockReset()
+		dbMock.transaction.mockReset()
+		hashPassword.mockResolvedValue("hashed-secretary-password")
+	})
+
+	it("lets a sub-org admin create a secretary in their single sub-org", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
+		const insertedValues: unknown[] = []
+		const tx = {
+			insert: jest.fn((table: unknown) => ({
+				values: jest.fn((values: unknown) => {
+					insertedValues.push(values)
+					return {
+						returning: jest.fn().mockResolvedValue(
+							table === users
+								? [
+										userRow({
+											id: "secretary-1",
+											name: "Case Secretary",
+											email: "secretary@firm.ph",
+											platformRole: "secretary",
+										}),
+									]
+								: []
+						),
+					}
+				}),
+			})),
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		const created = await service.createSecretary(
+			{ name: "Case Secretary", email: "Secretary@Firm.PH" },
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
+		)
+
+		expect(created).toMatchObject({
+			id: "secretary-1",
+			email: "secretary@firm.ph",
+			subOrgId: "firm-sub-org-1",
+			subOrgName: "Firm One",
+			coveredEnpCount: 3,
+		})
+		expect(insertedValues).toContainEqual(
+			expect.objectContaining({
+				secretaryUserId: "secretary-1",
+				subOrgId: "firm-sub-org-1",
+				createdByUserId: "sub-org-admin-1",
+			})
+		)
+		expect(insertedValues).toContainEqual(
+			expect.objectContaining({
+				subOrgId: "firm-sub-org-1",
+				eventType: "sub_org_secretary_created",
+			})
+		)
+	})
+
+	it("rejects secretary creation when actor is not tenant-scoped", async () => {
+		const service = secretaryService(createService())
+
+		await expect(
+			service.createSecretary(
+				{ name: "Case Secretary", email: "secretary@firm.ph" },
+				"super-admin-1",
+				{ ...subOrgAdminCtx, role: "super_admin" }
+			)
+		).rejects.toThrow("Only sub-organization admins can manage secretaries")
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("rejects secretary creation when sub-org admin has zero or multiple sub-org ids", async () => {
+		const service = secretaryService(createService())
+
+		for (const subOrgIds of [[], ["firm-sub-org-1", "firm-sub-org-2"]]) {
+			await expect(
+				service.createSecretary(
+					{ name: "Case Secretary", email: "secretary@firm.ph" },
+					subOrgAdminCtx.userId,
+					{ ...subOrgAdminCtx, subOrgIds }
+				)
+			).rejects.toThrow("Secretary management requires exactly one sub-organization")
+		}
+		expect(dbMock.select).not.toHaveBeenCalled()
+	})
+
+	it("lists only secretaries in the sub-org admin's sub-org", async () => {
+		const service = secretaryService(createService())
+		const orderBy = jest.fn().mockResolvedValue([
+			{
+				user: userRow({
+					id: "secretary-1",
+					name: "Case Secretary",
+					email: "secretary@firm.ph",
+					platformRole: "secretary",
+				}),
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+			},
+		])
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({ orderBy }),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 2 }]),
+					}),
+				}),
+			})
+
+		await expect(service.listSecretaries(subOrgAdminCtx)).resolves.toEqual([
+			expect.objectContaining({
+				id: "secretary-1",
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+				coveredEnpCount: 2,
+			}),
+		])
+	})
+
+	it("reports coveredEnpCount from current enp_profiles rows", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({ orderBy: jest.fn().mockResolvedValue([]) }),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 4 }]),
+					}),
+				}),
+			})
+
+		await expect(service.listSecretaries(subOrgAdminCtx)).resolves.toEqual([])
+	})
+
+	it("deactivates a secretary only when they belong to the sub-org admin's sub-org", async () => {
+		const service = secretaryService(createService())
+		mockSelectWhereLimitRows([{ id: "membership-1" }])
+		mockSelectWhereLimitRows([
+			userRow({ id: "secretary-1", platformRole: "secretary", deletedAt: null }),
+		])
+		const tx = {
+			update: jest.fn().mockReturnValue({
+				set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+			}),
+			insert: jest.fn().mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) }),
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		await expect(
+			service.deactivateSecretary("secretary-1", subOrgAdminCtx.userId, subOrgAdminCtx)
+		).resolves.toEqual({ ok: true })
+		expect(tx.update).toHaveBeenCalledWith(users)
+		expect(tx.insert).toHaveBeenCalledWith(auditEvents)
+	})
+
+	it("rejects secretary creation when a non-deleted user already has the email", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest
+							.fn()
+							.mockResolvedValue([userRow({ id: "existing-user", email: "secretary@firm.ph" })]),
+					}),
+				}),
+			})
+
+		await expect(
+			service.createSecretary(
+				{ name: "Case Secretary", email: "Secretary@Firm.PH" },
+				subOrgAdminCtx.userId,
+				subOrgAdminCtx
+			)
+		).rejects.toBeInstanceOf(BadRequestException)
+
+		expect(hashPassword).not.toHaveBeenCalled()
+		expect(dbMock.transaction).not.toHaveBeenCalled()
+	})
+
+	it("returns a temporary password only from create, never from list", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
+		const tx = {
+			insert: jest.fn((table: unknown) => {
+				const returning = jest.fn().mockResolvedValue(
+					table === users
+						? [
+								userRow({
+									id: "secretary-1",
+									name: "Case Secretary",
+									email: "secretary@firm.ph",
+									platformRole: "secretary",
+								}),
+							]
+						: []
+				)
+				return { values: jest.fn().mockReturnValue({ returning }) }
+			}),
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+		dbMock.insert.mockReturnValue({ values: jest.fn().mockResolvedValue(undefined) })
+
+		const created = await service.createSecretary(
+			{ name: "Case Secretary", email: "Secretary@Firm.PH" },
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
+		)
+
+		expect(created).toMatchObject({
+			id: "secretary-1",
+			email: "secretary@firm.ph",
+			name: "Case Secretary",
+			role: "secretary",
+			isActive: true,
+		})
+		expect(typeof created.temporaryPassword).toBe("string")
+		expect((created.temporaryPassword as string).length).toBeGreaterThanOrEqual(16)
+		expect(hashPassword).toHaveBeenCalledWith(created.temporaryPassword)
+		expect(tx.insert).toHaveBeenCalledWith(accounts)
+
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						innerJoin: jest.fn().mockReturnValue({
+							where: jest.fn().mockReturnValue({
+								orderBy: jest.fn().mockResolvedValue([
+									{
+										user: userRow({
+											id: "secretary-1",
+											name: "Case Secretary",
+											email: "secretary@firm.ph",
+											platformRole: "secretary",
+										}),
+										subOrgId: "firm-sub-org-1",
+										subOrgName: "Firm One",
+									},
+								]),
+							}),
+						}),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+
+		const listed = await service.listSecretaries(subOrgAdminCtx)
+
+		expect(listed).toEqual([
+			expect.objectContaining({
+				id: "secretary-1",
+				email: "secretary@firm.ph",
+				name: "Case Secretary",
+				role: "secretary",
+				subOrgId: "firm-sub-org-1",
+				subOrgName: "Firm One",
+				coveredEnpCount: 3,
+			}),
+		])
+		expect(listed[0]).not.toHaveProperty("temporaryPassword")
+	})
+
+	it("links secretary creation to the tenant sub-organization", async () => {
+		const service = secretaryService(createService())
+		dbMock.select
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({
+						limit: jest.fn().mockResolvedValue([{ id: "firm-sub-org-1", name: "Firm One" }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					innerJoin: jest.fn().mockReturnValue({
+						where: jest.fn().mockResolvedValue([{ value: 3 }]),
+					}),
+				}),
+			})
+			.mockReturnValueOnce({
+				from: jest.fn().mockReturnValue({
+					where: jest.fn().mockReturnValue({ limit: jest.fn().mockResolvedValue([]) }),
+				}),
+			})
+		const insertedTables: unknown[] = []
+		const insertedValues: unknown[] = []
+		const tx = {
+			insert: jest.fn((table: unknown) => {
+				insertedTables.push(table)
+				return {
+					values: jest.fn((values: unknown) => {
+						insertedValues.push(values)
+						return {
+							returning: jest.fn().mockResolvedValue(
+								table === users
+									? [
+											userRow({
+												id: "secretary-tenant-1",
+												name: "Tenant Secretary",
+												email: "secretary@firm.ph",
+												platformRole: "secretary",
+											}),
+										]
+									: []
+							),
+						}
+					}),
+				}
+			}),
+		}
+		dbMock.transaction.mockImplementationOnce(async (cb: (t: typeof tx) => unknown) => cb(tx))
+
+		const created = await service.createSecretary(
+			{ name: "Tenant Secretary", email: "secretary@firm.ph" },
+			subOrgAdminCtx.userId,
+			subOrgAdminCtx
+		)
+
+		expect(created).toMatchObject({ id: "secretary-tenant-1", role: "secretary" })
+		expect(insertedTables).toContain(secretarySubOrgMemberships)
+		expect(insertedValues).toContainEqual(
+			expect.objectContaining({
+				secretaryUserId: "secretary-tenant-1",
+				subOrgId: "firm-sub-org-1",
+				createdByUserId: subOrgAdminCtx.userId,
+			})
+		)
 	})
 })

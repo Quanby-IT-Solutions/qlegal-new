@@ -1,53 +1,50 @@
 "use client"
 
+import type { Route } from "next"
+import Link from "next/link"
 import {
+	ComputerPhoneSyncIcon,
 	File02Icon,
 	Notebook01Icon,
 	SignatureIcon,
 	UserCheck01Icon,
-	UserGroupIcon,
-	Video01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
+import { buttonVariants } from "@/core/components/ui/button"
+import { cn } from "@/core/lib/utils"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /** Platform solutions — Proof-style grid of what the product covers. */
 const solutions = [
 	{
-		icon: Video01Icon,
-		title: "Remote notarization",
+		icon: ComputerPhoneSyncIcon,
+		title: "Service Adaptive",
 		description:
-			"Complete a REN session online — no travel and no office queue, anywhere in the Philippines.",
-	},
-	{
-		icon: UserGroupIcon,
-		title: "In-person notarization",
-		description: "Run an IEN session when the document or parties require a face-to-face act.",
+			"Access Quanby Legal seamlessly on your desktop, laptop, tablet or smartphone with a secure and consistent experience wherever you are.",
 	},
 	{
 		icon: UserCheck01Icon,
-		title: "Identity verification",
+		title: "Identity Verification",
 		description:
 			"Liveness checks, 13+ government IDs, and PSA validation — aligned with BSP Circulars 1213–1215.",
 	},
 	{
 		icon: SignatureIcon,
-		title: "Digital seal & audit trail",
+		title: "Digital Seal & Audit Trail",
 		description:
 			"Each file carries an accredited notarial seal and a tamper-evident trail of the session.",
 	},
 	{
 		icon: Notebook01Icon,
-		title: "Notarial register",
+		title: "Electronic Notarial Book",
 		description:
 			"Acts, audit details, and registry entries update as you work — no separate logbook to reconcile.",
 	},
 	{
 		icon: File02Icon,
-		title: "Document review",
-		description:
-			"Clients upload first so the notary can approve the file before anything is scheduled.",
+		title: "24/7 Document Access",
+		description: "View, Print or download your notarized documents securely anytime, anywhere.",
 	},
 ]
 
@@ -69,7 +66,7 @@ export function Features() {
 					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
 						Solutions for every notarization
 					</h2>
-					<p className="text-muted-foreground mt-4 text-lg">
+					<p className="text-muted-foreground mt-4 text-justify text-lg">
 						One workflow from intake to sealed document — for clients, notaries, and compliance
 						review.
 					</p>
@@ -95,11 +92,29 @@ export function Features() {
 								/>
 							</div>
 							<h3 className="text-lg font-semibold tracking-tight">{solution.title}</h3>
-							<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
+							<p className="text-muted-foreground mt-2 text-justify text-sm leading-relaxed">
 								{solution.description}
 							</p>
 						</MotionEffect>
 					))}
+					<MotionEffect
+						inView
+						fade
+						slide={{ direction: "up", offset: 20 }}
+						delay={solutions.length * 0.04}
+						transition={{ duration: 0.45 }}
+						className="border-border/60 flex flex-col justify-center border-t pt-6"
+					>
+						<Link
+							href={"/verify/document" as Route}
+							className={cn(
+								buttonVariants({ size: "lg" }),
+								"h-auto min-h-12 w-full px-4 py-3 text-center text-sm leading-snug font-semibold whitespace-normal sm:text-base"
+							)}
+						>
+							Verify a Quanby Legal Notarized Document
+						</Link>
+					</MotionEffect>
 				</div>
 			</div>
 		</section>

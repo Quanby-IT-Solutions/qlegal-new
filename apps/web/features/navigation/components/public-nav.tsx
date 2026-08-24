@@ -3,8 +3,8 @@
 import type { Route } from "next"
 import Link from "next/link"
 
-import { Logo } from "@/core/components/logo"
 import { buttonVariants } from "@/core/components/ui/button"
+import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { LandingAdminLoginDialog } from "@/features/landing/components/landing-admin-login-dialog"
 import { LandingSuperAdminLoginDialog } from "@/features/landing/components/landing-super-admin-login-dialog"
 
@@ -17,7 +17,7 @@ export function PublicNav({ user }: { user: PublicNavUser | null }) {
 	return (
 		<header className="bg-background/95 supports-backdrop-filter:bg-background/60 sticky top-0 z-40 border-b backdrop-blur">
 			<div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-				<Logo href="/" size="default" text="Quanby Legal" />
+				<NotarioPhLogo href={"/" as Route} size="default" variant="header" priority />
 				<div className="ml-auto flex items-center gap-2 sm:gap-3">
 					{user ? (
 						<>

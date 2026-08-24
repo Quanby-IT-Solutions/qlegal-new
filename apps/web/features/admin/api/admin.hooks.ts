@@ -6,6 +6,8 @@ import type {
 	AdminChatbotDocumentExtractInput,
 	AdminChatbotOcrExtractInput,
 	AdminCreateChatbotKnowledgeItemInput,
+	AdminCreateSecretaryInput,
+	AdminCreateSecretaryResult,
 	AdminDashboardStats,
 	AdminDoconchainParentOrg,
 	AdminDoconchainSubOrg,
@@ -16,11 +18,15 @@ import type {
 	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
+	AdminEnpPartnerApplication,
+	AdminFirmClientInvite,
 	AdminIdentityAudit,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListEnpPartnerApplicationsInput,
+	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
@@ -33,10 +39,13 @@ import type {
 	AdminResendSubOrgAdminInviteResult,
 	AdminSalesLead,
 	AdminScSyncStatus,
+	AdminSecretary,
 	AdminSetChatbotKnowledgeItemFeaturedInput,
+	AdminSubOrgUpdate,
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
+	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
@@ -206,6 +215,45 @@ export function useUpdateAdminPartnerOrderStatusMutation() {
 	})
 }
 
+export function useAdminEnpPartnerApplicationsQuery(input: AdminListEnpPartnerApplicationsInput) {
+	return useQuery<AdminListEnpPartnerApplicationsResult>({
+		...api.admin.listEnpPartnerApplications.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminEnpPartnerApplicationQuery(id: number) {
+	return useQuery<AdminEnpPartnerApplication>({
+		...api.admin.getEnpPartnerApplication.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminEnpPartnerApplicationStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateEnpPartnerApplicationStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateEnpPartnerApplicationStatus: (
+							input: AdminUpdateEnpPartnerApplicationStatusInput
+						) => Promise<AdminEnpPartnerApplication>
+					}
+				}
+			).admin.updateEnpPartnerApplicationStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listEnpPartnerApplications.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getEnpPartnerApplication.key() })
+		},
+	})
+}
+
 export function useRevokeCertificateMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
@@ -367,29 +415,81 @@ export function useAdminSubOrgsQuery() {
 	})
 }
 
-export function useAdminDoconchainParentOrgQuery(enabled = true) {
-	return useQuery<AdminDoconchainParentOrg>({
-		...api.admin.doconchainParentOrg.queryOptions({
+export function useAdminSecretariesQuery() {
+	return useQuery<AdminSecretary[]>({
+		...api.admin.listSecretaries.queryOptions({
 			staleTime: 30 * 1000,
 		}),
-		enabled,
 	})
 }
 
-export function useAdminDoconchainSubOrgsQuery() {
+export function useCreateAdminSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminCreateSecretaryInput) =>
+			(
+				orpcClient as {
+					admin: {
+						createSecretary: (
+							input: AdminCreateSecretaryInput
+						) => Promise<AdminCreateSecretaryResult>
+					}
+				}
+			).admin.createSecretary(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+		},
+	})
+}
+
+export function useDeactivateAdminSecretaryMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (userId: string) =>
+			(
+				orpcClient as {
+					admin: { deactivateSecretary: (input: { userId: string }) => Promise<{ ok: true }> }
+				}
+			).admin.deactivateSecretary({ userId }),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listSecretaries.key() })
+		},
+	})
+}
+
+export function useAdminDoconchainParentOrgQuery(enabled = true) {
+	return useQuery<AdminDoconchainParentOrg>({
+		...api.admin.doconchainParentOrg.queryOptions({
+			staleTime: 5 * 60 * 1000,
+		}),
+		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
+	})
+}
+
+export function useAdminDoconchainSubOrgsQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrg[]>({
 		...api.admin.listDoconchainSubOrgs.queryOptions({
-			staleTime: 30 * 1000,
+			staleTime: 5 * 60 * 1000,
 		}),
+		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
 export function useAdminDoconchainSubOrgTypesQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrgType[]>({
 		...api.admin.listDoconchainSubOrgTypes.queryOptions({
-			staleTime: 5 * 60 * 1000,
+			staleTime: 30 * 60 * 1000,
 		}),
 		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
@@ -614,10 +714,7 @@ type AdminSubOrgCreateInput = {
 	kind: "personal" | "firm"
 }
 
-type AdminSubOrgUpdateInput = {
-	id: string
-	name?: string
-}
+type AdminSubOrgUpdateInput = AdminSubOrgUpdate
 
 export function useCreateAdminSubOrgMutation() {
 	const queryClient = useQueryClient()
@@ -645,6 +742,7 @@ export function useUpdateAdminSubOrgMutation() {
 			).admin.updateSubOrg(input),
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listSubOrgs.key() })
+			await queryClient.invalidateQueries({ queryKey: api.authProfile.me.key() })
 		},
 	})
 }
@@ -1073,5 +1171,15 @@ export function useDiscardChatbotDocumentUploadMutation() {
 				queryKey: api.admin.listPendingChatbotDocumentUploads.key(),
 			})
 		},
+	})
+}
+
+export function useAdminFirmClientInvitesQuery(subOrgId: string | null) {
+	return useQuery<AdminFirmClientInvite[]>({
+		...api.admin.listFirmClientInvites.queryOptions({
+			input: { subOrgId: subOrgId ?? "" },
+			staleTime: 15 * 1000,
+			enabled: Boolean(subOrgId?.trim()),
+		}),
 	})
 }

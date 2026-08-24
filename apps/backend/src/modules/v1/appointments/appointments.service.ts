@@ -22,6 +22,8 @@ import {
 	CLIENT_CANCEL_REASON_OPTIONS,
 	ENP_CANCEL_REASON_OPTIONS,
 	normalizeAppointmentCancelReasonCode,
+	normalizeEdstCount,
+	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
 	TOKEN_PHP_PER_TOKEN,
 	type AcceptBookingQuote,
@@ -69,6 +71,7 @@ import {
 	quicksignSigners,
 	registryActs,
 	sessionRooms,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -103,6 +106,12 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import type { V1Inputs } from "@/config/contract-types"
 import { env } from "@/config/env.config"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_PAIRING_MESSAGE,
+	firmSubOrgIdForDirectoryViewer,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
 
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
@@ -138,7 +147,11 @@ import { canClientCancelAppointment } from "./lib/can-client-cancel-appointment"
 import { canEnpCancelAppointment, enpCancelBlockedReason } from "./lib/can-enp-cancel-appointment"
 import { completedAppointmentForOverviewWhere } from "./lib/completed-appointment-for-overview"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "./lib/confirm-booking-quote-payment"
-import { buildDirectorySearchWhereClause } from "./lib/directory-search-filters"
+import {
+	buildDirectoryFirmScopeClause,
+	buildDirectorySearchWhereClause,
+	resolveDirectoryFirmAudience,
+} from "./lib/directory-search-filters"
 import { isNotarizationActInstrumentLabel } from "./lib/known-document-instruments"
 import { assertMeetingParticipantAccess } from "./lib/meeting-participation"
 import {
@@ -590,7 +603,13 @@ export class AppointmentsService {
 		}
 	}
 
-	async searchDirectory(input: DirectorySearchInput): Promise<NotaryDirectoryEntry[]> {
+	async searchDirectory(
+		input: DirectorySearchInput,
+		ctx?: QlegalSessionContext | null
+	): Promise<NotaryDirectoryEntry[]> {
+		const viewerFirmId = ctx?.userId ? await firmSubOrgIdForDirectoryViewer(ctx.userId) : null
+		const firmScope = buildDirectoryFirmScopeClause(resolveDirectoryFirmAudience(viewerFirmId))
+
 		const rows = await db
 			.select({
 				userId: enpProfiles.userId,
@@ -604,7 +623,8 @@ export class AppointmentsService {
 			})
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(buildDirectorySearchWhereClause(input))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(and(buildDirectorySearchWhereClause(input), firmScope))
 
 		return rows.map(r => {
 			const [city, province = ""] = splitCityProvince(r.cityProvince)
@@ -624,7 +644,10 @@ export class AppointmentsService {
 		})
 	}
 
-	async resolveBookingInvite(token: string): Promise<ResolvedBookingInvite> {
+	async resolveBookingInvite(
+		token: string,
+		ctx?: QlegalSessionContext | null
+	): Promise<ResolvedBookingInvite> {
 		const hash = sha256Hex(token)
 		const [row] = await db
 			.select({
@@ -648,6 +671,14 @@ export class AppointmentsService {
 
 		if (!row?.expiresAt || row.expiresAt.getTime() < Date.now()) {
 			throw new ORPCError("NOT_FOUND", { message: "Invalid or expired invite" })
+		}
+
+		const enpFirmId = await firmSubOrgIdForEnpUser(row.userId)
+		if (enpFirmId) {
+			if (!ctx?.userId) {
+				throw new ORPCError("FORBIDDEN", { message: FIRM_PAIRING_MESSAGE })
+			}
+			await assertSameFirmOrIndependent(ctx.userId, row.userId)
 		}
 
 		const [city, province = ""] = splitCityProvince(row.cityProvince)
@@ -1287,6 +1318,7 @@ export class AppointmentsService {
 					notarizationType: appointmentDocuments.notarizationType,
 					enpDocumentTypeId: appointmentDocuments.enpDocumentTypeId,
 					feePhp: appointmentDocuments.feePhp,
+					edstCount: appointmentDocuments.edstCount,
 				})
 				.from(appointmentDocuments)
 				.innerJoin(fileObjects, eq(fileObjects.id, appointmentDocuments.fileObjectId))
@@ -1382,6 +1414,8 @@ export class AppointmentsService {
 					out.enpDocumentTypeId = r.enpDocumentTypeId.trim()
 				}
 				if (typeof r.feePhp === "number" && r.feePhp > 0) out.feePhp = r.feePhp
+				const edstCount = normalizeEdstCount(r.edstCount)
+				if (edstCount > 0) out.edstCount = edstCount
 				if (sizeBytes !== undefined) out.sizeBytes = sizeBytes
 				if (qs) {
 					out.quicksignProjectId = qs.id
@@ -2536,6 +2570,8 @@ export class AppointmentsService {
 			throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 		}
 
+		await assertSameFirmOrIndependent(ctx.userId, input.enpId)
+
 		const selectedDocTypes = await this.enpDocTypes.resolveAndValidateSelection({
 			enpId: input.enpId,
 			documentTypeIds: input.documentTypeIds,
@@ -2685,8 +2721,9 @@ export class AppointmentsService {
 				.update(appointmentDocuments)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: Math.floor(item.feePhp),
+					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
 					enpDocumentTypeId: enpDocTypeId ?? null,
+					edstCount: normalizeEdstCount(item.edstCount),
 				})
 				.where(
 					and(
@@ -2972,7 +3009,7 @@ export class AppointmentsService {
 		const reusableCredit = await this.tokens.getReusableQuoteCredit(userId)
 		if (reusableCredit.availableTokens <= 0) return null
 		const fromCancel = reusableCredit.fromCancellationTokens
-		const fromCancelPhp = fromCancel * 30
+		const fromCancelPhp = fromCancel * TOKEN_PHP_PER_TOKEN
 		return {
 			amountTokens: fromCancel,
 			totalAmountTokens: fromCancel,
@@ -3697,15 +3734,7 @@ export class AppointmentsService {
 			if (succeeded) {
 				// Intent may have been captured while confirm/finalize was skipped (webhook race).
 				await this.healOnlineBookingPaymentSideEffects(row.id, row.clientUserId, row.enpUserId)
-				continue
 			}
-			const active = await this.findActiveMeetingPaymentIntent(row.id)
-			if (!active) continue
-			await this.trySyncMeetingPaymentFromRemote(
-				active,
-				{ clientUserId: row.clientUserId, enpUserId: row.enpUserId },
-				{ force: true }
-			)
 		}
 	}
 
@@ -5176,6 +5205,7 @@ export class AppointmentsService {
 					})
 				}
 			} else {
+				await assertSameFirmOrIndependent(row.clientUserId, row.enpUserId)
 				// Only the assigned ENP may transition confirmed → in_session.
 				// Clients can join only once the notary has opened the session.
 				if (!isAssignedEnp) {
@@ -5586,6 +5616,7 @@ export class AppointmentsService {
 				displayName: documentReviewRequestFiles.displayName,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				sha256: fileObjects.sha256,
 				s3Key: fileObjects.s3Key,
@@ -5640,6 +5671,7 @@ export class AppointmentsService {
 				documentType: review.title,
 				notarizationType: file.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof file.feePhp === "number" ? Math.floor(file.feePhp) : null,
+				edstCount: normalizeEdstCount(file.edstCount),
 				enpDocumentTypeId: file.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})

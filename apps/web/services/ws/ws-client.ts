@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { io, type Socket } from "socket.io-client"
 
 import type {
@@ -133,6 +134,8 @@ export type QlegalServerToClientEvents = {
 }
 
 let socket: Socket | null = null
+let socketConnected = false
+const socketConnectedListeners = new Set<(connected: boolean) => void>()
 const qlegalEventHandlers = new Map<
 	keyof QlegalServerToClientEvents,
 	Set<(payload: unknown) => void>
@@ -181,16 +184,26 @@ export function getQlegalSocket(): Socket {
 
 	const instance = io(`${backendOrigin()}/events`, {
 		path: "/socket.io",
-		addTrailingSlash: true,
+		addTrailingSlash: false,
 		autoConnect: false,
 		withCredentials: true,
 		reconnection: true,
 		reconnectionAttempts: Number.POSITIVE_INFINITY,
 		reconnectionDelay: 1000,
 		reconnectionDelayMax: 30_000,
-		transports: ["polling", "websocket"],
+		transports: ["websocket", "polling"],
 	})
 
+	const setConnected = (connected: boolean) => {
+		if (socketConnected === connected) return
+		socketConnected = connected
+		for (const listener of socketConnectedListeners) {
+			listener(connected)
+		}
+	}
+
+	instance.on("connect", () => setConnected(true))
+	instance.on("disconnect", () => setConnected(false))
 	instance.io.on("reconnect", attempt => {
 		logWsLifecycle("reconnect", { attempt })
 		// Socket.IO room memberships are per-connection — re-join after reconnect.
@@ -365,14 +378,37 @@ export function destroyQlegalSocket(): void {
 		destroyTimer = null
 	}
 	if (!socket) {
+		socketConnected = false
 		return
 	}
 	socket.removeAllListeners()
 	socket.disconnect()
 	socket = null
+	socketConnected = false
 	qlegalEventHandlers.clear()
 	bufferedRecordingNotice = null
 	joinedSessionRooms.clear()
+}
+
+/** Subscribe to Socket.IO connect/disconnect for poll gating (PERF-9). */
+export function subscribeQlegalSocketConnected(listener: (connected: boolean) => void): () => void {
+	socketConnectedListeners.add(listener)
+	listener(socketConnected)
+	return () => {
+		socketConnectedListeners.delete(listener)
+	}
+}
+
+export function isQlegalSocketConnected(): boolean {
+	return socketConnected
+}
+
+export function useQlegalSocketConnected(): boolean {
+	const [connected, setConnected] = useState(socketConnected)
+
+	useEffect(() => subscribeQlegalSocketConnected(setConnected), [])
+
+	return connected
 }
 
 export function subscribeQlegalEvent<K extends keyof QlegalServerToClientEvents>(

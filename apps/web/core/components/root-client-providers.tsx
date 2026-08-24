@@ -1,6 +1,7 @@
 "use client"
 
 import { BreakpointIndicator } from "@/core/components/breakpoint-indicator"
+import { FirmThemeApplier } from "@/core/components/firm-theme-applier"
 import { LegacyBrowserBanner } from "@/core/components/legacy-browser-banner"
 import { Toaster } from "@/core/components/ui/sonner"
 import { ThemeProvider } from "@/core/context/theme-provider"
@@ -13,7 +14,8 @@ export function RootClientProviders({ children }: Readonly<{ children: React.Rea
 		<AuthProvider>
 			<QueryProvider>
 				<NavigationLayoutProvider>
-					<ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+					<ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
+						<FirmThemeApplier />
 						<BreakpointIndicator />
 						<LegacyBrowserBanner />
 						{children}

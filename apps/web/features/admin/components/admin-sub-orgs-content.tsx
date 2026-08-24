@@ -191,8 +191,10 @@ export function AdminSubOrgsContent() {
 	const viewerRole = profileQ.data?.role
 	const isSubOrgAdmin = viewerRole === "sub_org_admin"
 	const canManagePlatformOrgs = viewerRole === "admin" || viewerRole === "super_admin"
+	const [createOpen, setCreateOpen] = React.useState(false)
 	const { data: orgs = [], isPending, isError, error, refetch } = useAdminDoconchainSubOrgsQuery()
-	const typesQ = useAdminDoconchainSubOrgTypesQuery(canManagePlatformOrgs)
+	/** Types are only needed for the create dialog — list already embeds type names. */
+	const typesQ = useAdminDoconchainSubOrgTypesQuery(canManagePlatformOrgs && createOpen)
 	const createSubOrg = useCreateAdminDoconchainSubOrgMutation()
 	const revealSubOrgSecret = useRevealAdminDoconchainSubOrgSecretMutation()
 	const moveMember = useMoveAdminDoconchainOrgMemberMutation()
@@ -210,14 +212,22 @@ export function AdminSubOrgsContent() {
 	const filteredOrgs = !searchQuery
 		? orgs
 		: orgs.filter((org: AdminDoconchainSubOrg) => {
-				const haystack = [org.name, org.uuid, org.id, org.type, org.address, org.status]
+				const haystack = [
+					org.name,
+					org.uuid,
+					org.id,
+					org.type,
+					org.address,
+					org.status,
+					org.adminName,
+					org.adminEmail,
+				]
 					.filter(Boolean)
 					.join(" ")
 					.toLowerCase()
 				return haystack.includes(searchQuery)
 			})
 
-	const [createOpen, setCreateOpen] = React.useState(false)
 	const [createName, setCreateName] = React.useState("")
 	const [createAddress, setCreateAddress] = React.useState("")
 	const [createType, setCreateType] = React.useState("Department")
@@ -251,7 +261,7 @@ export function AdminSubOrgsContent() {
 	const [showClientSecret, setShowClientSecret] = React.useState(false)
 
 	const credentialsQ = useAdminDoconchainSubOrgCredentialsQuery(
-		credentialsOverride ? null : (credentialsTarget?.uuid ?? null)
+		credentialsOverride ? null : (credentialsTarget?.uuid ?? credentialsTarget?.id ?? null)
 	)
 	const credentials =
 		credentialsOverride ??
@@ -374,15 +384,13 @@ export function AdminSubOrgsContent() {
 			setShowClientKey(false)
 			setShowClientSecret(false)
 			setRevealedClientSecret(null)
-			setCredentialsOverride(
-				created.clientId
-					? {
-							clientKey: created.clientId,
-							clientSecretMasked: created.clientSecretMasked,
-							hasClientSecret: created.hasClientSecret,
-						}
-					: null
-			)
+			if (created.clientId) {
+				setCredentialsOverride({
+					clientKey: created.clientId,
+					clientSecretMasked: created.clientSecretMasked,
+					hasClientSecret: created.hasClientSecret,
+				})
+			}
 			setCredentialsTarget(created)
 		} catch (err) {
 			toast.error(getOrpcMutationErrorMessage(err, "Failed to create DocOnChain sub-organization"))
@@ -496,7 +504,7 @@ export function AdminSubOrgsContent() {
 		const label = member.email || member.name
 		if (
 			!window.confirm(
-				`Delete member ${label} from ${membersTarget.name}? They will be moved back to the parent organization.`
+				`Delete member ${label} from ${membersTarget.name}? They will lose this firm's access in QLegal and be moved back to the parent organization.`
 			)
 		) {
 			return
@@ -581,6 +589,7 @@ export function AdminSubOrgsContent() {
 						<TableHeader>
 							<TableRow>
 								<TableHead>Name</TableHead>
+								<TableHead>Sub-org admin</TableHead>
 								<TableHead>Type</TableHead>
 								<TableHead>Address</TableHead>
 								<TableHead>Credits</TableHead>
@@ -592,7 +601,7 @@ export function AdminSubOrgsContent() {
 						<TableBody>
 							{isPending && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										Loading DocOnChain sub-organizations…
 									</TableCell>
 								</TableRow>
@@ -603,6 +612,23 @@ export function AdminSubOrgsContent() {
 										<TableCell>
 											<div className="font-medium">{org.name}</div>
 											<div className="text-muted-foreground font-mono text-xs">{org.uuid}</div>
+										</TableCell>
+										<TableCell className="text-sm">
+											{org.adminName || org.adminEmail ? (
+												<div className="min-w-40">
+													<div className="font-medium">{org.adminName ?? "—"}</div>
+													{org.adminEmail ? (
+														<div className="text-muted-foreground text-xs">{org.adminEmail}</div>
+													) : null}
+													{org.adminInvitePending ? (
+														<Badge variant="secondary" className="mt-1">
+															Invite pending
+														</Badge>
+													) : null}
+												</div>
+											) : (
+												<span className="text-muted-foreground">—</span>
+											)}
 										</TableCell>
 										<TableCell className="text-muted-foreground text-sm">
 											{org.type ?? "—"}
@@ -654,7 +680,7 @@ export function AdminSubOrgsContent() {
 														Transfer member
 													</DropdownMenuItem>
 													<DropdownMenuItem
-														disabled={!org.uuid || !org.hasCredentials}
+														disabled={!(org.uuid || org.id) || !org.hasCredentials}
 														onClick={() => openCredentials(org)}
 													>
 														View credentials
@@ -698,14 +724,14 @@ export function AdminSubOrgsContent() {
 								))}
 							{!isPending && !isError && orgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No DocOnChain sub-organizations yet. Create one to get started.
 									</TableCell>
 								</TableRow>
 							)}
 							{!isPending && !isError && orgs.length > 0 && filteredOrgs.length === 0 && (
 								<TableRow>
-									<TableCell colSpan={7} className="text-muted-foreground text-center">
+									<TableCell colSpan={8} className="text-muted-foreground text-center">
 										No sub-organizations match “{search.trim()}”.
 									</TableCell>
 								</TableRow>
@@ -724,7 +750,7 @@ export function AdminSubOrgsContent() {
 			>
 				<DialogContent>
 					<DialogHeader>
-						<DialogTitle>Create DocOnChain sub-organization</DialogTitle>
+						<DialogTitle>Create sub-organization</DialogTitle>
 					</DialogHeader>
 					<div className="space-y-4 py-2">
 						<div className="space-y-2">
@@ -865,8 +891,8 @@ export function AdminSubOrgsContent() {
 							placeholder="user@gmail.com"
 						/>
 						<p className="text-muted-foreground text-xs">
-							If they are not already in this sub-org, they will be joined from the parent
-							DocOnChain organization.
+							The email must already belong to a Quanby Legal Electronic Notary. New emails and
+							client accounts are not allowed — only a firm notary can invite a client.
 						</p>
 					</div>
 					<DialogFooter>
@@ -904,8 +930,8 @@ export function AdminSubOrgsContent() {
 					</DialogHeader>
 					<div className="space-y-4 py-1">
 						<p className="text-muted-foreground text-sm">
-							Reusable invite. ENPs can scan this QR (or open the link) to fill the join form for
-							this DocOnChain sub-organization.
+							Reusable invite for existing Electronic Notaries only. New emails and client accounts
+							cannot join with this link — a firm notary must invite clients separately.
 						</p>
 						{ensureInvite.isPending || !inviteData ? (
 							<p className="text-muted-foreground text-sm">Generating invite…</p>

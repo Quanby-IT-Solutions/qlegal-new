@@ -13,8 +13,10 @@ import { Input } from "@/core/components/ui/input"
 import { Separator } from "@/core/components/ui/separator"
 import { cn, getInitials } from "@/core/lib/utils"
 import { authClient } from "@/services/better-auth/auth-client"
+import { orpc } from "@/services/orpc/client"
 import { emitQlegalClientEvent, subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
+	flattenMessagePages,
 	getPeerName,
 	getPeerSupportTag,
 	useConversationMessagesQuery,
@@ -30,6 +32,9 @@ import {
 	QUANBY_LEGAL_SENDER_INITIALS,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
+const api = orpc as any
 
 function formatThreadTime(iso: string | Date | null): string {
 	if (!iso) return ""
@@ -53,7 +58,7 @@ export function MessagesContent() {
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 
 	const messagesQuery = useConversationMessagesQuery(selectedId || null)
-	const thread: Message[] = (messagesQuery.data as Message[] | undefined) ?? []
+	const thread = React.useMemo(() => flattenMessagePages(messagesQuery.data), [messagesQuery.data])
 	const send = useSendMessageMutation()
 	const markRead = useMarkConversationReadMutation()
 
@@ -63,13 +68,15 @@ export function MessagesContent() {
 
 	React.useEffect(() => {
 		const off1 = subscribeQlegalEvent("dm:message", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
 		const off2 = subscribeQlegalEvent("dm:conversation-updated", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
 		const off3 = subscribeQlegalEvent("dm:read", () => {
-			void queryClient.invalidateQueries()
+			void queryClient.invalidateQueries({ queryKey: api.message.getMessages.key() })
+			void queryClient.invalidateQueries({ queryKey: api.message.listConversations.key() })
 		})
 		return () => {
 			off1()

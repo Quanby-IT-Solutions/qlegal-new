@@ -23,6 +23,7 @@ import {
 	enpProfiles,
 	fileObjects,
 	fileScanJobs,
+	quicksignProjects,
 	subOrgs,
 	users,
 } from "@repo/db/schema"
@@ -30,11 +31,18 @@ import {
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { isCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
+import { secretaryCanActForEnp } from "@/modules/v1/secretary/lib/secretary-can-act-for-enp"
 import { isSessionRoomGuestForAppointment } from "@/modules/v1/sessions/lib/is-session-room-guest"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
+	firmSubOrgIdForClientUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import { buildDocumentStorageKey, safeOriginalFileName } from "./document-storage-key"
 import {
 	assertFileSizeForBucket,
+	assertFileSizeForPurpose,
 	assertMimeAllowedForBucket,
 	assertMimeAllowedForPurpose,
 	assertPurposeForBucket,
@@ -81,6 +89,7 @@ const PURPOSES = [
 	"compliance_export",
 	"dm_attachment",
 	"legal_template_upload",
+	"org_logo",
 ] as const
 const PURPOSE_SET = new Set<string>(PURPOSES)
 
@@ -151,6 +160,7 @@ export class FilesService {
 		assertMimeAllowedForBucket(bucket, args.file.mimetype)
 		assertMimeAllowedForPurpose(purpose, args.file.mimetype)
 		assertFileSizeForBucket(bucket, args.file.size)
+		assertFileSizeForPurpose(purpose, args.file.size)
 
 		const sha256 = await sha256File(args.file.path)
 		const objectId = randomUUID()
@@ -234,6 +244,8 @@ export class FilesService {
 			throw new BadRequestException("Selected notary is not certified")
 		}
 
+		await assertSameFirmOrIndependent(args.userId, args.notaryUserId)
+
 		return this.uploadMultipart({
 			subOrgId: notary.subOrgId,
 			userId: args.userId,
@@ -252,6 +264,9 @@ export class FilesService {
 		userId: string
 		file: Express.Multer.File
 	}): Promise<{ fileObjectId: string }> {
+		if (await firmSubOrgIdForClientUser(args.userId)) {
+			throw new BadRequestException(FIRM_OPEN_POOL_MESSAGE)
+		}
 		const subOrgId = await this.ensureClientPersonalSubOrgId(args.userId)
 		return this.uploadMultipart({
 			subOrgId,
@@ -326,6 +341,32 @@ export class FilesService {
 		})
 	}
 
+	async uploadIntakeTemplateForFirmAdmin(args: {
+		userId: string
+		subOrgId: string
+		file: Express.Multer.File
+	}): Promise<{ fileObjectId: string }> {
+		const mime = args.file.mimetype.toLowerCase()
+		const name = args.file.originalname.toLowerCase()
+		const isDocx =
+			mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+			name.endsWith(".docx")
+		if (!isDocx) {
+			throw new BadRequestException(
+				"Enterprise intake templates must be DOCX files with {{placeholders}} for auto-fill. PDF is not supported on this upload."
+			)
+		}
+
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.userId,
+			file: args.file,
+			rawBucket: "qlegal-documents",
+			rawPurpose: "legal_template_upload",
+			allowLegalTemplateUpload: true,
+		})
+	}
+
 	private async resolveUploaderSubOrgId(userId: string): Promise<string> {
 		const [enp] = await db
 			.select({ subOrgId: enpProfiles.subOrgId })
@@ -334,6 +375,11 @@ export class FilesService {
 			.limit(1)
 		if (enp?.subOrgId) return enp.subOrgId
 		return this.ensureClientPersonalSubOrgId(userId)
+	}
+
+	/** Personal workspace for KYC artifacts. Creates a client workspace when none exists yet. */
+	async ensureKycOwnerSubOrgId(userId: string): Promise<string> {
+		return this.resolveUploaderSubOrgId(userId)
 	}
 
 	private async ensureClientPersonalSubOrgId(clientUserId: string): Promise<string> {
@@ -517,6 +563,9 @@ export class FilesService {
 			if (isParty || isGuest) {
 				return row
 			}
+			if (await secretaryCanActForEnp(ctx.userId, appointment.enpUserId)) {
+				return row
+			}
 		}
 
 		const [commissionDoc] = await db
@@ -569,6 +618,9 @@ export class FilesService {
 			if (reviewLink.enpUserId === ctx.userId) {
 				return row
 			}
+			if (reviewLink.enpUserId && (await secretaryCanActForEnp(ctx.userId, reviewLink.enpUserId))) {
+				return row
+			}
 			if (reviewLink.status === "open" && !reviewLink.enpUserId) {
 				const [enp] = await db
 					.select({ certificateStatus: enpProfiles.certificateStatus })
@@ -581,24 +633,38 @@ export class FilesService {
 			}
 		}
 
-		if (row.purpose === "dm_attachment") {
-			const [dmHit] = await db
-				.select({ id: dmMessages.id })
-				.from(dmMessages)
-				.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
-				.where(
-					and(
-						like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
-						or(
-							eq(dmConversations.lowUserId, ctx.userId),
-							eq(dmConversations.highUserId, ctx.userId)
-						)
-					)
+		const [quicksign] = await db
+			.select({ enpUserId: quicksignProjects.enpUserId })
+			.from(quicksignProjects)
+			.where(
+				or(
+					eq(quicksignProjects.documentFileObjectId, fileId),
+					eq(quicksignProjects.notarizedFileObjectId, fileId)
 				)
-				.limit(1)
-			if (dmHit) {
+			)
+			.limit(1)
+		if (quicksign) {
+			if (quicksign.enpUserId === ctx.userId) {
 				return row
 			}
+			if (await secretaryCanActForEnp(ctx.userId, quicksign.enpUserId)) {
+				return row
+			}
+		}
+
+		const [dmHit] = await db
+			.select({ id: dmMessages.id })
+			.from(dmMessages)
+			.innerJoin(dmConversations, eq(dmConversations.id, dmMessages.conversationId))
+			.where(
+				and(
+					like(dmMessages.fileUrl, `%/v1/files/${fileId}%`),
+					or(eq(dmConversations.lowUserId, ctx.userId), eq(dmConversations.highUserId, ctx.userId))
+				)
+			)
+			.limit(1)
+		if (dmHit) {
+			return row
 		}
 
 		return null
@@ -795,6 +861,34 @@ export class FilesService {
 			file,
 			rawBucket: "qlegal-documents",
 			rawPurpose: "qs_signed",
+		})
+	}
+
+	async uploadKycImageBuffer(args: {
+		subOrgId: string
+		ownerUserId: string
+		buffer: Buffer
+		mime: string
+		originalName: string
+		purpose: "kyc_id" | "kyc_liveness"
+	}): Promise<{ fileObjectId: string }> {
+		const ext = args.originalName.includes(".")
+			? args.originalName.slice(args.originalName.lastIndexOf("."))
+			: ".jpg"
+		const tmpPath = join(os.tmpdir(), `kyc-${randomUUID()}${ext}`)
+		const file = {
+			path: tmpPath,
+			mimetype: args.mime,
+			size: args.buffer.length,
+			originalname: safeOriginalFileName(args.originalName),
+		} as Express.Multer.File
+		await writeFile(tmpPath, args.buffer)
+		return this.uploadMultipart({
+			subOrgId: args.subOrgId,
+			userId: args.ownerUserId,
+			file,
+			rawBucket: "qlegal-kyc",
+			rawPurpose: args.purpose,
 		})
 	}
 

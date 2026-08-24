@@ -5,7 +5,7 @@
  * this cannot clear those. Prefer {@link prepareFreshOAuthSignIn} (server `signOut`
  * + this helper) before starting Google OAuth, or `authClient.signOut()` on logout.
  *
- * Still useful for host-only vs `.quanbyai.com` duplicates that are not HttpOnly.
+ * Still useful for host-only vs `.quanbyit.com` duplicates that are not HttpOnly.
  */
 const BETTER_AUTH_COOKIE_MARKERS = ["better-auth.", "__Secure-better-auth."] as const
 
@@ -13,12 +13,18 @@ const KNOWN_AUTH_COOKIE_NAMES = [
 	"better-auth.state",
 	"better-auth.oauth_state",
 	"better-auth.session_token",
+	"better-auth.session-token",
+	"better-auth.session-token.0",
+	"better-auth.session-token.1",
 	"better-auth.session_data",
 	"better-auth.account_data",
 	"better-auth.dont_remember",
 	"__Secure-better-auth.state",
 	"__Secure-better-auth.oauth_state",
 	"__Secure-better-auth.session_token",
+	"__Secure-better-auth.session-token",
+	"__Secure-better-auth.session-token.0",
+	"__Secure-better-auth.session-token.1",
 	"__Secure-better-auth.session_data",
 	"__Secure-better-auth.account_data",
 	"__Secure-better-auth.dont_remember",

@@ -1,0 +1,31 @@
+import { Suspense } from "react"
+import type { Metadata } from "next"
+
+import { PageHeader } from "@/core/components/page-header"
+import { AdminFirmBrandingContent } from "@/features/admin/components/admin-firm-branding-content"
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden"
+import { canAccessFirmAdminPages } from "@/features/admin/lib/firm-admin-access"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
+
+export const metadata: Metadata = {
+	title: "Firm branding",
+}
+
+export default async function AdminFirmBrandingPage() {
+	const profile = await loadSessionBootstrap()
+	if (!canAccessFirmAdminPages(profile?.role)) {
+		return <AdminForbidden />
+	}
+
+	return (
+		<div className="space-y-6">
+			<PageHeader
+				title="Firm branding"
+				description="Set the colors and logo your firm’s admins, notaries, and invited clients see after they sign in."
+			/>
+			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
+				<AdminFirmBrandingContent />
+			</Suspense>
+		</div>
+	)
+}

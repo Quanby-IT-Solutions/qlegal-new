@@ -9,6 +9,14 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Checkbox } from "@/core/components/ui/checkbox"
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+	SheetTrigger,
+} from "@/core/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
 import { cn } from "@/core/lib/utils"
 import { PRIVACY_POLICY } from "@/features/legal/lib/privacy-policy-content"
@@ -26,6 +34,11 @@ export interface SignupLegalConsentProps {
 	/** Verb used in the main consent copy, e.g. "Continue" or "Create account". */
 	actionLabel?: string
 	className?: string
+	/**
+	 * `documents` keeps the tall in-card readers (Google consent dialog).
+	 * `inline` is the landscape signup card: one checkbox, policies open in a sheet.
+	 */
+	variant?: "documents" | "inline"
 }
 
 function PolicyBullets({ items }: { items: string[] }) {
@@ -135,6 +148,57 @@ function DocumentTabPanel({
 	)
 }
 
+function LegalPolicyBody({ document }: { document: LegalPolicyDocument }) {
+	return (
+		<div className="space-y-4 px-4 pb-6">
+			<p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+				Effective {document.effectiveDate}
+			</p>
+			{document.intro.map(paragraph => (
+				<p key={paragraph.slice(0, 64)} className="text-muted-foreground text-sm leading-relaxed">
+					{paragraph}
+				</p>
+			))}
+			{document.sections.map(section => (
+				<div key={section.title} className="space-y-2">
+					<h4 className="text-foreground text-sm font-semibold tracking-tight">{section.title}</h4>
+					<SectionBody section={section} />
+				</div>
+			))}
+		</div>
+	)
+}
+
+function PolicyLink({
+	title,
+	document,
+	icon,
+}: {
+	title: string
+	document: LegalPolicyDocument
+	icon: typeof BookOpen01Icon
+}) {
+	return (
+		<Sheet>
+			<SheetTrigger
+				type="button"
+				nativeButton
+				className="text-primary inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline dark:text-[#5b8dff]"
+			>
+				<HugeiconsIcon icon={icon} className="size-3.5" strokeWidth={1.75} />
+				{title}
+			</SheetTrigger>
+			<SheetContent side="right" className="w-full overflow-y-auto sm:max-w-lg">
+				<SheetHeader>
+					<SheetTitle>{document.title}</SheetTitle>
+					<SheetDescription>Effective {document.effectiveDate}</SheetDescription>
+				</SheetHeader>
+				<LegalPolicyBody document={document} />
+			</SheetContent>
+		</Sheet>
+	)
+}
+
 export function SignupLegalConsent({
 	idPrefix = "signup-legal",
 	consented,
@@ -142,6 +206,7 @@ export function SignupLegalConsent({
 	disabled = false,
 	actionLabel = "Continue",
 	className,
+	variant = "documents",
 }: SignupLegalConsentProps) {
 	const termsId = `${idPrefix}-terms`
 	const privacyId = `${idPrefix}-privacy`
@@ -165,6 +230,42 @@ export function SignupLegalConsent({
 		},
 		[onConsentChange]
 	)
+
+	if (variant === "inline") {
+		return (
+			<div className={cn("space-y-2", className)}>
+				<div
+					className={cn(
+						"flex items-start gap-2.5 rounded-lg border px-3 py-2.5",
+						disabled && "opacity-60",
+						consented
+							? "border-primary/40 bg-primary/8 dark:border-[#5b8dff]/50 dark:bg-[#5b8dff]/10"
+							: "border-border bg-muted/40 dark:border-white/12 dark:bg-white/5"
+					)}
+				>
+					<Checkbox
+						id={consentId}
+						checked={consented}
+						disabled={disabled}
+						onCheckedChange={checked => onConsentChange(checked === true)}
+						aria-label="Agree to General Terms and Privacy Policy"
+						className="mt-0.5 shrink-0 after:content-none"
+					/>
+					<p className="text-muted-foreground min-w-0 text-xs leading-snug dark:text-white/70">
+						By clicking &ldquo;{actionLabel}&rdquo; or &ldquo;Continue with Google&rdquo; you agree
+						to the{" "}
+						<PolicyLink title="General Terms" document={TERMS_OF_USE} icon={BookOpen01Icon} /> and{" "}
+						<PolicyLink
+							title="Privacy Policy"
+							document={PRIVACY_POLICY}
+							icon={LegalDocument01Icon}
+						/>
+						.
+					</p>
+				</div>
+			</div>
+		)
+	}
 
 	return (
 		<div className={cn("space-y-2", className)}>

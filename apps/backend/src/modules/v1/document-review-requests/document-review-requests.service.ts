@@ -3,6 +3,8 @@ import { ORPCError } from "@orpc/server"
 import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm"
 
 import {
+	normalizeEdstCount,
+	quotedFeePhpWithEdstFloor,
 	sessionUsesVideoMeeting,
 	type AcceptDocumentReviewQuote,
 	type AcceptDocumentReviewQuoteResponse,
@@ -28,6 +30,7 @@ import {
 	fileObjects,
 	paymentIntents,
 	quicksignProjects,
+	subOrgs,
 	users,
 } from "@repo/db/schema"
 
@@ -36,22 +39,33 @@ import { buildQuicksignSessionInviteEmail } from "@/services/email/quicksign-ses
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
+import {
+	assertSameFirmOrIndependent,
+	FIRM_OPEN_POOL_MESSAGE,
+	firmSubOrgIdForClientUser,
+	firmSubOrgIdForEnpUser,
+} from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { dateToIsoOrEpoch, dateToIsoOrNull } from "@/utils/safe-timestamp"
 
 import { bookingQuoteCashAllowed } from "../appointments/lib/booking-quote-payment"
 import { tryConfirmAppointmentAfterOnlineBookingPayment } from "../appointments/lib/confirm-booking-quote-payment"
+import { resolveInstrumentDocumentType } from "../appointments/lib/resolve-instrument-document-type"
 import { assertEnpCommissionAllowsNotarialActs } from "../auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "../auth-profile/lib/assert-government-id-allows-notarial-acts"
 import { assertProfileKycVerified } from "../auth-profile/lib/assert-profile-kyc-verified"
 import { EnpDocumentTypesService } from "../enp-document-types/enp-document-types.service"
 import { EventsService } from "../events/events.service"
 import { FilesService } from "../files/files.service"
+import { IenAttestationService } from "../ien-attestation/ien-attestation.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { pruneOrphanAppointmentDocumentLinks } from "../quicksign/lib/prune-orphan-appointment-document-links"
 import { resolveQuicksignSigningModeFromReview } from "../quicksign/lib/resolve-quicksign-signing-mode"
 import { QuicksignService } from "../quicksign/quicksign.service"
+import { secretaryCanActForEnp } from "../secretary/lib/secretary-can-act-for-enp"
 import {
+	normalizeQuoteProposedSlots,
 	parseQuoteProposedSlotsForSend,
+	requireFirmNotarizationQuoteSlots,
 	resolveAcceptedQuoteSlot,
 	resolveQuoteAppointmentPlaceholderSlot,
 } from "./lib/quote-proposed-slots.js"
@@ -122,13 +136,15 @@ export class DocumentReviewRequestsService {
 		private readonly events: EventsService,
 		private readonly enpDocTypes: EnpDocumentTypesService,
 		private readonly files: FilesService,
+		private readonly ienAttestation: IenAttestationService,
 		private readonly quicksign: QuicksignService
 	) {}
 
 	async list(ctx: QlegalSessionContext | null): Promise<DocumentReviewRequest[]> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
-		const canBrowseOpenPool = await this.userIsCertifiedEnp(ctx.userId)
+		const canBrowseOpenPool =
+			(await this.userIsCertifiedEnp(ctx.userId)) && !(await firmSubOrgIdForEnpUser(ctx.userId))
 		const visibility = canBrowseOpenPool
 			? or(
 					eq(documentReviewRequests.clientUserId, ctx.userId),
@@ -211,6 +227,11 @@ export class DocumentReviewRequestsService {
 		}
 
 		const targetEnpId = input.enpId?.trim() || null
+		const clientFirmId = await firmSubOrgIdForClientUser(ctx.userId)
+		if (clientFirmId && !targetEnpId) {
+			throw new ORPCError("BAD_REQUEST", { message: FIRM_OPEN_POOL_MESSAGE })
+		}
+
 		let selectedDocTypes: Awaited<
 			ReturnType<EnpDocumentTypesService["resolveAndValidateSelection"]>
 		> = []
@@ -224,6 +245,8 @@ export class DocumentReviewRequestsService {
 			if (!enp || enp.certificateStatus !== "certified") {
 				throw new ORPCError("NOT_FOUND", { message: "ENP not found or not certified" })
 			}
+
+			await assertSameFirmOrIndependent(ctx.userId, targetEnpId)
 
 			const documentTypeIds = input.documentTypeIds ?? []
 			selectedDocTypes = documentTypeIds.length
@@ -286,6 +309,7 @@ export class DocumentReviewRequestsService {
 			reviewRequestId: inserted.id,
 			fileObjectId: doc.fileObjectId,
 			displayName: doc.displayName?.trim() || null,
+			documentType: doc.documentType.trim(),
 			sortOrder: index,
 			createdAt: now,
 		}))
@@ -327,6 +351,23 @@ export class DocumentReviewRequestsService {
 		const commission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
 		if (!commission.ok) {
 			throw new ORPCError("FORBIDDEN", { message: commission.detail })
+		}
+
+		if (await firmSubOrgIdForEnpUser(ctx.userId)) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Firm notaries cannot claim marketplace uploads",
+			})
+		}
+
+		const [openRow] = await db
+			.select({ clientUserId: documentReviewRequests.clientUserId })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, id))
+			.limit(1)
+		if (openRow && (await firmSubOrgIdForClientUser(openRow.clientUserId))) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "This upload is limited to the client's law firm",
+			})
 		}
 
 		const now = new Date()
@@ -391,7 +432,12 @@ export class DocumentReviewRequestsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const row = await this.assertEnpCanRespondToReview(ctx, input.id)
 
-		const quoteProposedSlots = parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
+		const firmId = row.enpUserId ? await firmSubOrgIdForEnpUser(row.enpUserId) : null
+		const isFirmNotarization =
+			Boolean(firmId) && (row.appointmentPurpose ?? "notarization") === "notarization"
+		const quoteProposedSlots = isFirmNotarization
+			? requireFirmNotarizationQuoteSlots(input.quoteProposedSlots)
+			: parseQuoteProposedSlotsForSend(input.quoteProposedSlots)
 
 		const fileLinks = await this.loadOrderedReviewFiles(row.id)
 		if (!fileLinks.length) {
@@ -411,7 +457,6 @@ export class DocumentReviewRequestsService {
 			.from(documentReviewRequestDocumentTypes)
 			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
 		const bookedTypeIds = new Set(bookedTypes.map(t => t.enpDocumentTypeId))
-		const enpCatalogTypeIds = new Set<string>()
 		const quoteEnpTypeIds = [
 			...new Set(
 				input.lineItems
@@ -419,13 +464,13 @@ export class DocumentReviewRequestsService {
 					.filter((id): id is string => Boolean(id))
 			),
 		]
-		if (quoteEnpTypeIds.length) {
-			const catalogRows = await this.enpDocTypes.resolveAndValidateSelection({
-				enpId: requireAssignedEnpUserId(row),
-				documentTypeIds: quoteEnpTypeIds,
-			})
-			for (const catalogRow of catalogRows) enpCatalogTypeIds.add(catalogRow.id)
-		}
+		const catalogRows = quoteEnpTypeIds.length
+			? await this.enpDocTypes.resolveAndValidateSelection({
+					enpId: requireAssignedEnpUserId(row),
+					documentTypeIds: quoteEnpTypeIds,
+				})
+			: []
+		const enpCatalogTypeIds = new Set(catalogRows.map(t => t.id))
 
 		const now = new Date()
 		for (const item of input.lineItems) {
@@ -446,8 +491,9 @@ export class DocumentReviewRequestsService {
 				.update(documentReviewRequestFiles)
 				.set({
 					notarizationType: item.notarizationType,
-					feePhp: Math.floor(item.feePhp),
+					feePhp: quotedFeePhpWithEdstFloor(item.feePhp, item.edstCount),
 					enpDocumentTypeId: enpDocTypeId ?? null,
+					edstCount: normalizeEdstCount(item.edstCount),
 				})
 				.where(
 					and(
@@ -455,6 +501,21 @@ export class DocumentReviewRequestsService {
 						eq(documentReviewRequestFiles.fileObjectId, item.fileObjectId)
 					)
 				)
+		}
+
+		// Persist unique ENP catalog types from the quote so same-type files share one Document Type section.
+		if (catalogRows.length) {
+			await db
+				.delete(documentReviewRequestDocumentTypes)
+				.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
+			await db.insert(documentReviewRequestDocumentTypes).values(
+				catalogRows.map(t => ({
+					reviewRequestId: row.id,
+					enpDocumentTypeId: t.id,
+					pricePhpSnapshot: Math.floor(t.pricePhp),
+					createdAt: now,
+				}))
+			)
 		}
 
 		const primaryNotarizationType =
@@ -1234,9 +1295,10 @@ export class DocumentReviewRequestsService {
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
-					documentType: row.title,
+					documentType: this.resolveReviewFileDocumentType(f, row.title),
 					notarizationType: f.notarizationType ?? input.notarizationType,
 					feePhp: f.feePhp ?? null,
+					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					createdAt: now,
 				}))
@@ -1373,6 +1435,15 @@ export class DocumentReviewRequestsService {
 		}
 
 		const notarizationType = input.notarizationType
+		await this.ienAttestation.assertSelectedTemplatesReady(
+			requireAssignedEnpUserId(row),
+			(["enp", "principal", "witness"] as const).map(role => ({
+				notarizationType,
+				sessionMode: row.sessionMode,
+				signingMode: row.signingMode,
+				role,
+			}))
+		)
 		const firstFile = fileLinks[0]!
 		const bootstrap = await this.bootstrapQuicksignForReviewFile(ctx, {
 			review: row,
@@ -1533,7 +1604,16 @@ export class DocumentReviewRequestsService {
 			.where(eq(documentReviewRequests.id, reviewId))
 			.limit(1)
 		if (!row) throw new ORPCError("NOT_FOUND", { message: `Review request ${reviewId} not found` })
-		if (!row.enpUserId || row.enpUserId !== ctx.userId) {
+		if (!row.enpUserId) {
+			throw new ORPCError("FORBIDDEN", {
+				message: "Only the assigned ENP can approve this request",
+			})
+		}
+		const isAssignedEnp = row.enpUserId === ctx.userId
+		const isSecretaryForEnp = isAssignedEnp
+			? false
+			: await secretaryCanActForEnp(ctx.userId, row.enpUserId)
+		if (!isAssignedEnp && !isSecretaryForEnp) {
 			throw new ORPCError("FORBIDDEN", {
 				message: "Only the assigned ENP can approve this request",
 			})
@@ -1542,11 +1622,12 @@ export class DocumentReviewRequestsService {
 			throw new ORPCError("BAD_REQUEST", { message: "Only pending requests can be approved" })
 		}
 
-		const enpKyc = await assertProfileKycVerified(ctx.userId, "enp")
+		const enpUserId = row.enpUserId
+		const enpKyc = await assertProfileKycVerified(enpUserId, "enp")
 		if (!enpKyc.ok) throw new ORPCError("FORBIDDEN", { message: enpKyc.detail })
-		const enpGovId = await assertGovernmentIdAllowsNotarialActs(ctx.userId)
+		const enpGovId = await assertGovernmentIdAllowsNotarialActs(enpUserId)
 		if (!enpGovId.ok) throw new ORPCError("FORBIDDEN", { message: enpGovId.detail })
-		const enpCommission = await assertEnpCommissionAllowsNotarialActs(ctx.userId)
+		const enpCommission = await assertEnpCommissionAllowsNotarialActs(enpUserId)
 		if (!enpCommission.ok) throw new ORPCError("FORBIDDEN", { message: enpCommission.detail })
 
 		return row
@@ -1557,15 +1638,29 @@ export class DocumentReviewRequestsService {
 			.select({
 				fileObjectId: documentReviewRequestFiles.fileObjectId,
 				displayName: documentReviewRequestFiles.displayName,
+				documentType: documentReviewRequestFiles.documentType,
 				sortOrder: documentReviewRequestFiles.sortOrder,
 				notarizationType: documentReviewRequestFiles.notarizationType,
 				feePhp: documentReviewRequestFiles.feePhp,
+				edstCount: documentReviewRequestFiles.edstCount,
 				enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 				quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 			})
 			.from(documentReviewRequestFiles)
 			.where(eq(documentReviewRequestFiles.reviewRequestId, reviewId))
 			.orderBy(asc(documentReviewRequestFiles.sortOrder), asc(documentReviewRequestFiles.createdAt))
+	}
+
+	/** Prefer per-file instrument title; fall back to the review request title. */
+	private resolveReviewFileDocumentType(
+		file: { documentType?: string | null; displayName?: string | null },
+		reviewTitle: string
+	): string {
+		return resolveInstrumentDocumentType({
+			documentType: file.documentType,
+			reviewRequestTitle: reviewTitle,
+			fallbackTitle: file.displayName,
+		})
 	}
 
 	private async loadClientSignerInfo(clientUserId: string) {
@@ -1955,12 +2050,20 @@ export class DocumentReviewRequestsService {
 		clientId: string
 	): Promise<void> {
 		const enpRows = await db
-			.select({ userId: enpProfiles.userId })
+			.select({ userId: enpProfiles.userId, kind: subOrgs.kind })
 			.from(enpProfiles)
 			.innerJoin(users, eq(users.id, enpProfiles.userId))
-			.where(and(eq(enpProfiles.certificateStatus, "certified"), isNull(users.deletedAt)))
+			.innerJoin(subOrgs, eq(subOrgs.id, enpProfiles.subOrgId))
+			.where(
+				and(
+					eq(enpProfiles.certificateStatus, "certified"),
+					isNull(users.deletedAt),
+					isNull(subOrgs.deletedAt)
+				)
+			)
 
 		for (const enp of enpRows) {
+			if (enp.kind === "firm") continue
 			this.events.emitToUser(enp.userId, "document-review:open", {
 				reviewRequestId,
 				clientId,
@@ -1983,7 +2086,14 @@ export class DocumentReviewRequestsService {
 	): Promise<void> {
 		if (ctx.userId === row.clientUserId) return
 		if (row.enpUserId && ctx.userId === row.enpUserId) return
+		if (row.enpUserId && (await secretaryCanActForEnp(ctx.userId, row.enpUserId))) return
 		if (row.status === "open" && !row.enpUserId && (await this.userIsCertifiedEnp(ctx.userId))) {
+			if (await firmSubOrgIdForEnpUser(ctx.userId)) {
+				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+			}
+			if (await firmSubOrgIdForClientUser(row.clientUserId)) {
+				throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
+			}
 			return
 		}
 		throw new ORPCError("FORBIDDEN", { message: "You cannot access this review request" })
@@ -2217,9 +2327,10 @@ export class DocumentReviewRequestsService {
 					appointmentId: createdAppt.id,
 					fileObjectId: f.fileObjectId,
 					displayName: f.displayName,
-					documentType: row.title,
+					documentType: this.resolveReviewFileDocumentType(f, row.title),
 					notarizationType: f.notarizationType ?? primaryNotarizationType,
 					feePhp: f.feePhp ?? null,
+					edstCount: normalizeEdstCount(f.edstCount),
 					enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 					createdAt: now,
 				}))
@@ -2236,6 +2347,25 @@ export class DocumentReviewRequestsService {
 				updatedAt: now,
 			})
 			.where(eq(documentReviewRequests.id, row.id))
+
+		const reviewDocTypes = await db
+			.select({
+				enpDocumentTypeId: documentReviewRequestDocumentTypes.enpDocumentTypeId,
+				pricePhpSnapshot: documentReviewRequestDocumentTypes.pricePhpSnapshot,
+			})
+			.from(documentReviewRequestDocumentTypes)
+			.where(eq(documentReviewRequestDocumentTypes.reviewRequestId, row.id))
+
+		if (reviewDocTypes.length) {
+			await db.insert(appointmentDocumentTypes).values(
+				reviewDocTypes.map(t => ({
+					appointmentId: createdAppt.id,
+					enpDocumentTypeId: t.enpDocumentTypeId,
+					pricePhpSnapshot: t.pricePhpSnapshot,
+					createdAt: now,
+				}))
+			)
+		}
 
 		return createdAppt.id
 	}
@@ -2310,9 +2440,10 @@ export class DocumentReviewRequestsService {
 				appointmentId,
 				fileObjectId,
 				displayName,
-				documentType: row.title,
+				documentType: this.resolveReviewFileDocumentType(f, row.title),
 				notarizationType: f.notarizationType ?? primaryNotarizationType,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				createdAt: now,
 			})
@@ -2330,11 +2461,18 @@ export class DocumentReviewRequestsService {
 		const appointmentId = row.approvedAppointmentId ?? row.quoteAppointmentId
 		if (!appointmentId) return
 
-		const scheduledAt = resolveAcceptedQuoteSlot(row)
+		const offered = normalizeQuoteProposedSlots(row.quoteProposedSlots)
+		const scheduledAt = row.quoteScheduledAt ?? (offered.length === 0 ? new Date() : null)
+		if (!scheduledAt) return
+
 		const now = new Date()
 		await db
 			.update(appointments)
-			.set({ scheduledAt, canStart: true, updatedAt: now })
+			.set({
+				scheduledAt,
+				canStart: offered.length === 0 || scheduledAt.getTime() <= now.getTime(),
+				updatedAt: now,
+			})
 			.where(eq(appointments.id, appointmentId))
 		await db
 			.update(documentReviewRequests)
@@ -2539,6 +2677,15 @@ export class DocumentReviewRequestsService {
 		]
 		const names = await this.loadDisplayNames(userIds)
 		const clientEmails = await this.loadClientEmails(rows.map(r => r.clientUserId))
+		const firmEnpIds = new Set<string>()
+		const uniqueEnpIds = [
+			...new Set(rows.map(row => row.enpUserId).filter((id): id is string => Boolean(id))),
+		]
+		await Promise.all(
+			uniqueEnpIds.map(async enpId => {
+				if (await firmSubOrgIdForEnpUser(enpId)) firmEnpIds.add(enpId)
+			})
+		)
 
 		const requestIds = rows.map(r => r.id)
 		const fileRows = requestIds.length
@@ -2547,9 +2694,11 @@ export class DocumentReviewRequestsService {
 						reviewRequestId: documentReviewRequestFiles.reviewRequestId,
 						fileObjectId: documentReviewRequestFiles.fileObjectId,
 						displayName: documentReviewRequestFiles.displayName,
+						documentType: documentReviewRequestFiles.documentType,
 						sortOrder: documentReviewRequestFiles.sortOrder,
 						notarizationType: documentReviewRequestFiles.notarizationType,
 						feePhp: documentReviewRequestFiles.feePhp,
+						edstCount: documentReviewRequestFiles.edstCount,
 						enpDocumentTypeId: documentReviewRequestFiles.enpDocumentTypeId,
 						quicksignProjectId: documentReviewRequestFiles.quicksignProjectId,
 						mime: fileObjects.mime,
@@ -2579,11 +2728,13 @@ export class DocumentReviewRequestsService {
 			arr.push({
 				fileObjectId: f.fileObjectId,
 				displayName: f.displayName ?? null,
+				documentType: f.documentType?.trim() || null,
 				mimeType: f.mime ?? "application/octet-stream",
 				sizeBytes: sizeBytesNum,
 				sortOrder: f.sortOrder ?? 0,
 				notarizationType: f.notarizationType ?? null,
 				feePhp: typeof f.feePhp === "number" ? Math.floor(f.feePhp) : null,
+				edstCount: normalizeEdstCount(f.edstCount),
 				enpDocumentTypeId: f.enpDocumentTypeId ?? null,
 				quicksignProjectId: f.quicksignProjectId ?? null,
 				createdAt: dateToIsoOrEpoch(f.createdAt),
@@ -2628,6 +2779,9 @@ export class DocumentReviewRequestsService {
 				quoteSentAt: dateToIsoOrNull(row.quoteSentAt),
 				quoteNotes: row.quoteNotes,
 				quoteProposedSlots: Array.isArray(row.quoteProposedSlots) ? row.quoteProposedSlots : [],
+				requiresQuoteAvailabilitySlots:
+					Boolean(row.enpUserId && firmEnpIds.has(row.enpUserId)) &&
+					(row.appointmentPurpose ?? "notarization") === "notarization",
 				quoteScheduledAt: dateToIsoOrNull(row.quoteScheduledAt),
 				quoteDurationMinutes: row.quoteDurationMinutes,
 				quoteTotalPhp: quoteTotalPhp > 0 ? quoteTotalPhp : null,

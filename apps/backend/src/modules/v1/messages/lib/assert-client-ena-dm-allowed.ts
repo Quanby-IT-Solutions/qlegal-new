@@ -1,7 +1,17 @@
 import { ORPCError } from "@orpc/server"
 import { and, eq, isNull } from "drizzle-orm"
 
-import { clientProfiles, enpProfiles, users } from "@repo/db/schema"
+import {
+	appointments,
+	clientProfiles,
+	documentReviewRequests,
+	enbAccessRequests,
+	enpProfiles,
+	ienNotarialAttestations,
+	quicksignProjects,
+	secretarySubOrgMemberships,
+	users,
+} from "@repo/db/schema"
 
 import { db } from "@/common/database/database.client"
 
@@ -13,6 +23,9 @@ import {
 
 export type { DmParticipantKind }
 export { CLIENT_ENA_DM_FORBIDDEN_MESSAGE, isClientEnaDmPair }
+
+const SECRETARY_DM_FORBIDDEN_MESSAGE =
+	"Secretary direct messaging is limited to clients connected to an ENP in the secretary's sub-organization."
 
 function isEnaPlatformRole(
 	platformRole: (typeof users.$inferSelect)["platformRole"] | null | undefined
@@ -36,11 +49,105 @@ export async function resolveDmParticipantKind(userId: string): Promise<DmPartic
 
 	if (!user) return "other"
 	if (user.platformRole === "super_admin") return "tech"
+	if (user.platformRole === "secretary") return "secretary"
 	if (isEnaPlatformRole(user.platformRole)) return "ena"
 	// Any ENP profile (including mid-certification) may message ENA; pure clients may not.
 	if (user.hasEnpProfile) return "enp"
 	if (user.hasClientProfile) return "client"
 	return "other"
+}
+
+async function hasAssignedAppointmentClient(
+	secretaryUserId: string,
+	clientUserId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({ id: appointments.id })
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(appointments, eq(appointments.enpUserId, enpProfiles.userId))
+		.where(
+			and(
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(appointments.clientUserId, clientUserId)
+			)
+		)
+		.limit(1)
+	return Boolean(row)
+}
+
+async function hasAssignedDocumentReviewClient(
+	secretaryUserId: string,
+	clientUserId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({ id: documentReviewRequests.id })
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(documentReviewRequests, eq(documentReviewRequests.enpUserId, enpProfiles.userId))
+		.where(
+			and(
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(documentReviewRequests.clientUserId, clientUserId)
+			)
+		)
+		.limit(1)
+	return Boolean(row)
+}
+
+async function hasAssignedEnbAccessClient(
+	secretaryUserId: string,
+	clientUserId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({ id: enbAccessRequests.id })
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(enbAccessRequests, eq(enbAccessRequests.enpUserId, enpProfiles.userId))
+		.where(
+			and(
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(enbAccessRequests.requesterUserId, clientUserId)
+			)
+		)
+		.limit(1)
+	return Boolean(row)
+}
+
+async function hasAssignedQuicksignPrincipalClient(
+	secretaryUserId: string,
+	clientUserId: string
+): Promise<boolean> {
+	const [row] = await db
+		.select({ id: quicksignProjects.id })
+		.from(secretarySubOrgMemberships)
+		.innerJoin(enpProfiles, eq(enpProfiles.subOrgId, secretarySubOrgMemberships.subOrgId))
+		.innerJoin(quicksignProjects, eq(quicksignProjects.enpUserId, enpProfiles.userId))
+		.innerJoin(
+			ienNotarialAttestations,
+			eq(ienNotarialAttestations.quicksignProjectId, quicksignProjects.id)
+		)
+		.where(
+			and(
+				eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+				eq(ienNotarialAttestations.role, "principal"),
+				eq(ienNotarialAttestations.userId, clientUserId)
+			)
+		)
+		.limit(1)
+	return Boolean(row)
+}
+
+async function hasActiveSecretaryClientConnection(
+	secretaryUserId: string,
+	clientUserId: string
+): Promise<boolean> {
+	return (
+		(await hasAssignedAppointmentClient(secretaryUserId, clientUserId)) ||
+		(await hasAssignedDocumentReviewClient(secretaryUserId, clientUserId)) ||
+		(await hasAssignedEnbAccessClient(secretaryUserId, clientUserId)) ||
+		(await hasAssignedQuicksignPrincipalClient(secretaryUserId, clientUserId))
+	)
 }
 
 /** Throws when a client and ENA would message each other. */
@@ -49,6 +156,17 @@ export async function assertClientEnaDmAllowed(userIdA: string, userIdB: string)
 		resolveDmParticipantKind(userIdA),
 		resolveDmParticipantKind(userIdB),
 	])
+	if (kindA === "secretary" || kindB === "secretary") {
+		const secretaryUserId = kindA === "secretary" ? userIdA : userIdB
+		const clientUserId = kindA === "client" ? userIdA : kindB === "client" ? userIdB : null
+		if (!clientUserId) {
+			throw new ORPCError("FORBIDDEN", { message: SECRETARY_DM_FORBIDDEN_MESSAGE })
+		}
+		if (!(await hasActiveSecretaryClientConnection(secretaryUserId, clientUserId))) {
+			throw new ORPCError("FORBIDDEN", { message: SECRETARY_DM_FORBIDDEN_MESSAGE })
+		}
+		return
+	}
 	if (isClientEnaDmPair(kindA, kindB)) {
 		throw new ORPCError("FORBIDDEN", { message: CLIENT_ENA_DM_FORBIDDEN_MESSAGE })
 	}

@@ -38,6 +38,9 @@ const EXPIRY_FIELD_KEYS = [
 	"license_expiry",
 	"dlExpiry",
 	"dl_expiry",
+	"doe",
+	"expDate",
+	"exp_date",
 ] as const
 
 const FULL_NAME_FIELD_KEYS = [
@@ -237,7 +240,9 @@ export function normalizeExpiryToYmd(raw: string): string | null {
 }
 
 function isExpiryFieldKey(key: string): boolean {
-	return NORMALIZED_EXPIRY_KEYS.has(normalizeFieldName(key))
+	const normalized = normalizeFieldName(key)
+	if (normalized.startsWith("invalid")) return false
+	return NORMALIZED_EXPIRY_KEYS.has(normalized)
 }
 
 function isIdTypeFieldKey(key: string): boolean {
@@ -442,9 +447,77 @@ function composeLegalDisplayName(parts: {
 		.join(" ")
 }
 
+/** Multi-token surname particles that precede the maternal/core surname (e.g. DE LA RAMA). */
+const COMPOUND_SURNAME_PREFIXES: ReadonlyArray<readonly string[]> = [
+	["de", "la"],
+	["de", "los"],
+	["de", "las"],
+	["van", "der"],
+	["van", "den"],
+	["van", "de"],
+]
+
+/** Single-token particles glued onto the following surname token. */
+const SURNAME_PARTICLES = new Set([
+	"de",
+	"del",
+	"dela",
+	"des",
+	"di",
+	"du",
+	"van",
+	"von",
+	"san",
+	"santa",
+	"sta",
+	"sto",
+	"st.",
+])
+
+/**
+ * Split tokens before the paternal last name into given name(s) + maternal middle.
+ * Keeps multi-word given names in firstName and compound middles like DE LA RAMA together.
+ */
+function splitGivenAndMiddle(head: string[]): { firstName: string; middleName: string } {
+	if (head.length === 0) return { firstName: "", middleName: "" }
+	if (head.length === 1) return { firstName: head[0]!, middleName: "" }
+
+	const coreIdx = head.length - 1
+	let middleStart = coreIdx
+
+	for (const prefix of COMPOUND_SURNAME_PREFIXES) {
+		const start = coreIdx - prefix.length
+		if (start < 0) continue
+		const matches = prefix.every((token, i) => head[start + i]!.toLowerCase() === token)
+		if (matches) {
+			middleStart = start
+			break
+		}
+	}
+
+	if (middleStart === coreIdx && coreIdx >= 1) {
+		const prev = head[coreIdx - 1]!.toLowerCase()
+		if (SURNAME_PARTICLES.has(prev)) {
+			middleStart = coreIdx - 1
+		}
+	}
+
+	const firstName = head.slice(0, middleStart).join(" ")
+	const middleName = head.slice(middleStart).join(" ")
+	if (!firstName.trim()) {
+		return {
+			firstName: head.slice(0, -1).join(" "),
+			middleName: head[coreIdx]!,
+		}
+	}
+	return { firstName, middleName }
+}
+
 /**
  * Parse a free-form OCR full name into first/middle/last.
- * Supports PH `LAST, FIRST MIDDLE` and western `FIRST MIDDLE LAST`.
+ * PH convention: multi-word given names stay in firstName; middleName is the
+ * maternal surname (may include particles like DE LA); lastName is the paternal surname.
+ * Supports `LAST, GIVEN… MIDDLE` and space-separated `GIVEN… MIDDLE LAST`.
  */
 export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | null {
 	const cleaned = sanitizeNamePart(fullName)
@@ -456,8 +529,7 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 		const rest = sanitizeNamePart(restRaw)
 		if (!lastName || !rest) return null
 		const restParts = rest.split(/\s+/).filter(Boolean)
-		const firstName = restParts[0]!
-		const middleName = restParts.slice(1).join(" ")
+		const { firstName, middleName } = splitGivenAndMiddle(restParts)
 		return {
 			firstName,
 			middleName,
@@ -483,9 +555,8 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 			displayName: composeLegalDisplayName({ firstName: parts[0]!, lastName: parts[1]! }),
 		}
 	}
-	const firstName = parts[0]!
 	const lastName = parts[parts.length - 1]!
-	const middleName = parts.slice(1, -1).join(" ")
+	const { firstName, middleName } = splitGivenAndMiddle(parts.slice(0, -1))
 	return {
 		firstName,
 		middleName,
@@ -494,12 +565,27 @@ export function parseFullNameToLegalParts(fullName: string): LegalNameFromOcr | 
 	}
 }
 
+/** True when structured firstName is only the first token of a multi-word PH given name. */
+function isTruncatedGivenName(
+	structuredFirstName: string,
+	fromFullName: LegalNameFromOcr
+): boolean {
+	const givenParts = fromFullName.firstName.split(/\s+/).filter(Boolean)
+	if (givenParts.length < 2) return false
+	return structuredFirstName.toLowerCase() === givenParts[0]!.toLowerCase()
+}
+
 export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalNameFromOcr | null {
 	const firstName = sanitizeNamePart(extractFieldFromOcr(ocr, FIRST_NAME_FIELD_KEYS))
 	const middleName = sanitizeNamePart(extractFieldFromOcr(ocr, MIDDLE_NAME_FIELD_KEYS)) ?? ""
 	const lastName = sanitizeNamePart(extractFieldFromOcr(ocr, LAST_NAME_FIELD_KEYS))
+	const fullName = sanitizeNamePart(extractFieldFromOcr(ocr, FULL_NAME_FIELD_KEYS))
+	const fromFullName = fullName ? parseFullNameToLegalParts(fullName) : null
 
 	if (firstName && lastName) {
+		if (fromFullName && isTruncatedGivenName(firstName, fromFullName)) {
+			return fromFullName
+		}
 		return {
 			firstName,
 			middleName,
@@ -508,8 +594,7 @@ export function extractLegalNameFromOcr(ocr: Record<string, unknown>): LegalName
 		}
 	}
 
-	const fullName = sanitizeNamePart(extractFieldFromOcr(ocr, FULL_NAME_FIELD_KEYS))
-	if (fullName) return parseFullNameToLegalParts(fullName)
+	if (fromFullName) return fromFullName
 
 	// Structured first-only is not enough for platform lastName NOT NULL constraints.
 	if (firstName && !lastName) {

@@ -8,6 +8,7 @@ import {
 } from "@nestjs/common"
 import { randomBytes, randomUUID } from "node:crypto"
 import { ORPCError } from "@orpc/server"
+import { hashPassword } from "better-auth/crypto"
 import {
 	and,
 	count,
@@ -35,9 +36,13 @@ import {
 	type AdminChatbotDocumentExtractInput,
 	type AdminChatbotOcrExtractInput,
 	type AdminCreateChatbotKnowledgeItemInput,
+	type AdminCreateSecretaryInput,
+	type AdminCreateSecretaryResult,
 	type AdminDoconchainSubOrg,
+	type AdminEnpPartnerApplication,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
+	type AdminListEnpPartnerApplicationsInput,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
@@ -45,6 +50,7 @@ import {
 	type AdminListTokenTransactionsResult,
 	type AdminPartnerOrder,
 	type AdminSalesLead,
+	type AdminSecretary,
 	type AdminSetChatbotKnowledgeItemFeaturedInput,
 	type AdminTicket,
 	type AdminUpdateChatbotKnowledgeItemInput,
@@ -54,6 +60,7 @@ import {
 	type ChatbotOcrUpload,
 } from "@repo/contracts"
 import {
+	accounts,
 	appointments,
 	auditEvents,
 	chatbotConversations,
@@ -65,12 +72,15 @@ import {
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
+	enpPartnerApplications,
 	enpProfiles,
+	fileObjects,
 	hypervergeTransactions,
 	partnerOrders,
 	paymentIntents,
 	registryActs,
 	salesLeads,
+	secretarySubOrgMemberships,
 	subOrgAdminInvites,
 	subOrgs,
 	tickets,
@@ -78,8 +88,10 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
+import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
 import { db } from "@/common/database/database.client"
 import {
 	decryptEnvelopeString,
@@ -89,6 +101,13 @@ import {
 } from "@/common/security/envelope-encryption"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import {
+	canonicalizeCreatedDoconchainOrg,
+	credentialNeedsIdentityRepair,
+	doconchainOrgLookupKeys,
+	findCredentialForLiveOrg,
+	findLiveOrgForCreated,
+} from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -102,6 +121,7 @@ import {
 import { ChatbotKnowledgeIndexService } from "@/modules/v1/chatbot/knowledge-index.service"
 import { ChatbotOpenAiClient } from "@/modules/v1/chatbot/openai.client"
 import { DoconchainInviteService } from "@/modules/v1/doconchain-invite/doconchain-invite.service"
+import { firmLogoUrl } from "@/modules/v1/sub-orgs/lib/firm-scope"
 import { restoreUserById, softDeleteUserById } from "@/utils/user-soft-delete"
 
 import { mapHypervergeTxnToAdminStatus } from "../onboarding/lib/map-hyperverge-admin-status"
@@ -115,6 +135,7 @@ import {
 	SUB_ORG_ADMIN_INVITE_TTL_MS,
 } from "../sub-org-admin-invite/lib/invite-token"
 import { WalletService } from "../wallet/wallet.service"
+import { emailFromQlegalOnlyMemberId, qlegalOnlyMemberId } from "./lib/qlegal-only-member"
 import { tenantSubOrgIds } from "./lib/tenant-admin-scope"
 
 function readTxnMeta(raw: unknown): { documentType?: string; reason?: string | null } {
@@ -171,6 +192,10 @@ function namesFromEmail(email: string): { firstName: string; lastName: string } 
 	return { firstName, lastName }
 }
 
+function newSecretaryTemporaryPassword(): string {
+	return `sec_${randomBytes(18).toString("base64url")}`
+}
+
 @Injectable()
 export class AdminService {
 	private readonly log = new Logger(AdminService.name)
@@ -204,6 +229,48 @@ export class AdminService {
 		})
 	}
 
+	private toAdminSecretary(input: {
+		user: Pick<typeof users.$inferSelect, "id" | "name" | "email" | "deletedAt" | "createdAt">
+		subOrgId: string
+		subOrgName: string
+		coveredEnpCount: number
+	}): AdminSecretary {
+		return {
+			id: input.user.id,
+			email: input.user.email,
+			name: input.user.name,
+			role: "secretary",
+			isActive: input.user.deletedAt === null,
+			subOrgId: input.subOrgId,
+			subOrgName: input.subOrgName,
+			coveredEnpCount: input.coveredEnpCount,
+			createdAt: input.user.createdAt.toISOString(),
+		}
+	}
+
+	private requireSingleSubOrgAdminScope(ctx: QlegalSessionContext | null | undefined): string {
+		if (ctx?.role !== "sub_org_admin") {
+			throw new ForbiddenException("Only sub-organization admins can manage secretaries")
+		}
+		if (ctx.subOrgIds.length !== 1) {
+			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
+		}
+		const subOrgId = ctx.subOrgIds[0]
+		if (!subOrgId) {
+			throw new ForbiddenException("Secretary management requires exactly one sub-organization")
+		}
+		return subOrgId
+	}
+
+	private async secretaryCoverageForSubOrg(subOrgId: string) {
+		const [{ value: coveredEnpCount } = { value: 0 }] = await db
+			.select({ value: count() })
+			.from(enpProfiles)
+			.innerJoin(users, eq(users.id, enpProfiles.userId))
+			.where(and(eq(enpProfiles.subOrgId, subOrgId), isNull(users.deletedAt)))
+		return Number(coveredEnpCount)
+	}
+
 	private async userIdsInTenant(subOrgIds: string[]): Promise<string[]> {
 		if (subOrgIds.length === 0) return []
 		const [enpRows, clientRows, ownerRows] = await Promise.all([
@@ -214,7 +281,7 @@ export class AdminService {
 			db
 				.select({ userId: clientProfiles.userId })
 				.from(clientProfiles)
-				.where(inArray(clientProfiles.subOrgId, subOrgIds)),
+				.where(inArray(clientProfiles.firmSubOrgId, subOrgIds)),
 			db.select({ ownerId: subOrgs.ownerId }).from(subOrgs).where(inArray(subOrgs.id, subOrgIds)),
 		])
 		return [
@@ -235,12 +302,16 @@ export class AdminService {
 		if (scope.length === 0) {
 			throw new ForbiddenException("Not allowed for this sub-organization")
 		}
+		const target = subOrganizationUuid.trim()
 		const [row] = await db
 			.select({ id: doconchainSubOrgInvites.id })
 			.from(doconchainSubOrgInvites)
 			.where(
 				and(
-					eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid),
+					or(
+						eq(doconchainSubOrgInvites.subOrganizationUuid, target),
+						eq(doconchainSubOrgInvites.doconchainOrganizationId, target)
+					),
 					inArray(doconchainSubOrgInvites.qlegalSubOrgId, scope)
 				)
 			)
@@ -306,15 +377,22 @@ export class AdminService {
 
 	private toAdminDoconchainSubOrg(
 		org: DoconchainSubOrgFromAdapter,
-		credential?: StoredDoconchainSubOrgCredential | null
+		credential?: StoredDoconchainSubOrgCredential | null,
+		admin?: {
+			adminUserId: string | null
+			adminName: string | null
+			adminEmail: string | null
+			adminInvitePending: boolean
+		} | null
 	): AdminDoconchainSubOrg {
 		const clientId =
 			credential?.clientKey?.trim() || org.clientId?.trim() || org.clientKey?.trim() || null
 		const clientSecretMasked =
 			this.storedDoconchainSecretMask(credential?.clientSecretLast4) ??
 			maskSecretLast4(org.clientSecret)
-		const hasClientSecret = Boolean(
-			credential?.clientSecretEncrypted?.trim() || org.clientSecret?.trim()
+		const hasClientSecret = Boolean(credential?.clientSecretEncrypted?.trim())
+		const hasCredentials = Boolean(
+			credential?.clientKey?.trim() || credential?.clientSecretEncrypted?.trim()
 		)
 		return {
 			id: org.id,
@@ -331,7 +409,11 @@ export class AdminService {
 			clientId,
 			clientSecretMasked,
 			hasClientSecret,
-			hasCredentials: hasClientSecret,
+			hasCredentials,
+			adminUserId: admin?.adminUserId ?? null,
+			adminName: admin?.adminName ?? null,
+			adminEmail: admin?.adminEmail ?? null,
+			adminInvitePending: admin?.adminInvitePending ?? false,
 		}
 	}
 
@@ -387,37 +469,391 @@ export class AdminService {
 		}
 	}
 
+	private async loadAllDoconchainCredentials(): Promise<StoredDoconchainSubOrgCredential[]> {
+		const load = () =>
+			db
+				.select()
+				.from(doconchainSubOrgCredentials)
+				.where(sql`true`)
+		try {
+			return await load()
+		} catch (err) {
+			this.log.warn(
+				`DocOnChain credential full load failed; retrying once: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return await load()
+		}
+	}
+
+	/**
+	 * Re-attach stored credentials when DocOnChain list uuid/id drifts from create-time keys.
+	 * Migrates the credential PK and invite link when the live UUID changes.
+	 */
+	private async alignCredentialIdentity(
+		credential: StoredDoconchainSubOrgCredential,
+		org: DoconchainSubOrgFromAdapter
+	): Promise<StoredDoconchainSubOrgCredential> {
+		const liveUuid = org.uuid?.trim() || org.id?.trim()
+		const liveId =
+			pickNumericDoconchainId(org.id, org.uuid) ||
+			org.id?.trim() ||
+			credential.doconchainOrganizationId
+		const liveName = org.name?.trim() || credential.name
+		if (!liveUuid) return credential
+		if (
+			!credentialNeedsIdentityRepair(credential, { id: org.id, uuid: org.uuid, name: org.name })
+		) {
+			return credential
+		}
+
+		const now = new Date()
+		const storedUuid = credential.subOrganizationUuid.trim()
+
+		if (storedUuid === liveUuid) {
+			const [updated] = await db
+				.update(doconchainSubOrgCredentials)
+				.set({
+					doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+					name: liveName,
+					updatedAt: now,
+				})
+				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, storedUuid))
+				.returning()
+			return (
+				updated ?? {
+					...credential,
+					doconchainOrganizationId: liveId,
+					name: liveName,
+					updatedAt: now,
+				}
+			)
+		}
+
+		const [existingLive] = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, liveUuid))
+			.limit(1)
+
+		if (existingLive?.subOrganizationUuid?.trim() === liveUuid) {
+			await db
+				.update(doconchainSubOrgInvites)
+				.set({
+					subOrganizationUuid: liveUuid,
+					doconchainOrganizationId: liveId || existingLive.doconchainOrganizationId || storedUuid,
+					updatedAt: now,
+				})
+				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, storedUuid))
+			return existingLive
+		}
+
+		const [inserted] = await db
+			.insert(doconchainSubOrgCredentials)
+			.values({
+				subOrganizationUuid: liveUuid,
+				doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+				name: liveName,
+				clientKey: credential.clientKey,
+				clientSecretEncrypted: credential.clientSecretEncrypted,
+				clientSecretLast4: credential.clientSecretLast4,
+				createdAt: credential.createdAt,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: doconchainSubOrgCredentials.subOrganizationUuid,
+				set: {
+					doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+					name: liveName,
+					clientKey: credential.clientKey,
+					clientSecretEncrypted: credential.clientSecretEncrypted,
+					clientSecretLast4: credential.clientSecretLast4,
+					updatedAt: now,
+				},
+			})
+			.returning()
+
+		await db
+			.update(doconchainSubOrgInvites)
+			.set({
+				subOrganizationUuid: liveUuid,
+				doconchainOrganizationId: liveId || credential.doconchainOrganizationId || storedUuid,
+				updatedAt: now,
+			})
+			.where(
+				or(
+					eq(doconchainSubOrgInvites.subOrganizationUuid, storedUuid),
+					eq(doconchainSubOrgInvites.doconchainOrganizationId, storedUuid)
+				)
+			)
+
+		if (storedUuid !== liveUuid) {
+			await db
+				.delete(doconchainSubOrgCredentials)
+				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, storedUuid))
+		}
+
+		this.log.log(
+			`Repaired DocOnChain credential identity ${storedUuid.slice(0, 8)}… → ${liveUuid.slice(0, 8)}…`
+		)
+		return (
+			inserted ?? {
+				...credential,
+				subOrganizationUuid: liveUuid,
+				doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+				name: liveName,
+				updatedAt: now,
+			}
+		)
+	}
+
 	private async doconchainCredentialMap(
 		orgs: DoconchainSubOrgFromAdapter[]
 	): Promise<Map<string, StoredDoconchainSubOrgCredential>> {
-		const uuids = Array.from(
-			new Set(orgs.map(o => o.uuid?.trim()).filter((uuid): uuid is string => Boolean(uuid)))
-		)
-		if (uuids.length === 0) return new Map()
-		const rows = await db
-			.select()
-			.from(doconchainSubOrgCredentials)
-			.where(inArray(doconchainSubOrgCredentials.subOrganizationUuid, uuids))
+		const rows = await this.loadAllDoconchainCredentials()
 		const normalized = await Promise.all(rows.map(row => this.normalizeDoconchainCredential(row)))
-		return new Map(normalized.map(row => [row.subOrganizationUuid, row]))
+		const byOrgKey = new Map<string, StoredDoconchainSubOrgCredential>()
+		const claimed = new Set<string>()
+
+		for (const org of orgs) {
+			const match = findCredentialForLiveOrg(
+				{ id: org.id, uuid: org.uuid, name: org.name },
+				normalized,
+				claimed
+			)
+			if (!match) continue
+			claimed.add(match.subOrganizationUuid)
+			let credential = match
+			try {
+				credential = await this.alignCredentialIdentity(match, org)
+			} catch (err) {
+				this.log.warn(
+					`Failed to repair DocOnChain credential identity for ${org.uuid || org.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+			for (const key of doconchainOrgLookupKeys(org)) {
+				byOrgKey.set(key, credential)
+			}
+			byOrgKey.set(credential.subOrganizationUuid, credential)
+			const organizationId = credential.doconchainOrganizationId?.trim()
+			if (organizationId) byOrgKey.set(organizationId, credential)
+		}
+		return byOrgKey
+	}
+
+	private async doconchainAdminMap(orgs: DoconchainSubOrgFromAdapter[]): Promise<
+		Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>
+	> {
+		const keys = Array.from(
+			new Set(orgs.flatMap(org => doconchainOrgLookupKeys(org)).filter(Boolean))
+		)
+		if (keys.length === 0) return new Map()
+
+		let links: Array<{
+			uuid: string
+			orgId: string | null
+			qlegalSubOrgId: string | null
+		}>
+		try {
+			links = await db
+				.select({
+					uuid: doconchainSubOrgInvites.subOrganizationUuid,
+					orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+					qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+				})
+				.from(doconchainSubOrgInvites)
+				.where(
+					or(
+						inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+						inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+					)
+				)
+		} catch (err) {
+			this.log.warn(
+				`DocOnChain admin invite lookup failed; retrying once: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			links = await db
+				.select({
+					uuid: doconchainSubOrgInvites.subOrganizationUuid,
+					orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+					qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+				})
+				.from(doconchainSubOrgInvites)
+				.where(
+					or(
+						inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+						inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+					)
+				)
+		}
+
+		const subOrgIds = Array.from(
+			new Set(links.map(link => link.qlegalSubOrgId).filter((id): id is string => Boolean(id)))
+		)
+		if (subOrgIds.length === 0) return new Map()
+
+		const inviteRows = await db
+			.select({
+				subOrgId: subOrgAdminInvites.subOrgId,
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+				acceptedAt: subOrgAdminInvites.acceptedAt,
+				platformRole: users.platformRole,
+			})
+			.from(subOrgAdminInvites)
+			.innerJoin(users, eq(subOrgAdminInvites.userId, users.id))
+			.where(inArray(subOrgAdminInvites.subOrgId, subOrgIds))
+
+		const ownerRows = await db
+			.select({
+				subOrgId: subOrgs.id,
+				userId: users.id,
+				name: users.name,
+				email: users.email,
+				platformRole: users.platformRole,
+			})
+			.from(subOrgs)
+			.innerJoin(users, eq(subOrgs.ownerId, users.id))
+			.where(inArray(subOrgs.id, subOrgIds))
+
+		const inviteBySubOrg = new Map(inviteRows.map(row => [row.subOrgId, row]))
+		const ownerBySubOrg = new Map(ownerRows.map(row => [row.subOrgId, row]))
+		const adminUserIds = Array.from(
+			new Set(
+				[...inviteRows, ...ownerRows]
+					.map(row => row.userId)
+					.filter((id): id is string => Boolean(id))
+			)
+		)
+		const signedInUserIds = new Set<string>()
+		if (adminUserIds.length > 0) {
+			const accountRows = await db
+				.select({ userId: accounts.userId })
+				.from(accounts)
+				.where(inArray(accounts.userId, adminUserIds))
+			for (const row of accountRows) {
+				if (row.userId) signedInUserIds.add(row.userId)
+			}
+		}
+		const admins = new Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>()
+
+		const orgByKey = new Map<string, DoconchainSubOrgFromAdapter>()
+		for (const org of orgs) {
+			for (const key of doconchainOrgLookupKeys(org)) {
+				orgByKey.set(key, org)
+			}
+		}
+
+		for (const link of links) {
+			const linkUuid = link.uuid?.trim()
+			const linkOrgId = link.orgId?.trim()
+			const subOrgId = link.qlegalSubOrgId
+			if (!subOrgId) continue
+			const live =
+				(linkUuid ? orgByKey.get(linkUuid) : undefined) ??
+				(linkOrgId ? orgByKey.get(linkOrgId) : undefined)
+			const invite = inviteBySubOrg.get(subOrgId)
+			const owner = ownerBySubOrg.get(subOrgId)
+			const admin =
+				invite?.userId && invite.email
+					? invite
+					: owner?.platformRole === "sub_org_admin" && owner.userId && owner.email
+						? owner
+						: null
+			if (!admin) continue
+
+			const entry = {
+				adminUserId: admin.userId,
+				adminName: admin.name?.trim() || null,
+				adminEmail: admin.email.trim().toLowerCase(),
+				adminInvitePending:
+					Boolean(invite) && invite.acceptedAt == null && !signedInUserIds.has(admin.userId),
+			}
+
+			const indexKeys = new Set<string>()
+			if (linkUuid) indexKeys.add(linkUuid)
+			if (linkOrgId) indexKeys.add(linkOrgId)
+			for (const key of live ? doconchainOrgLookupKeys(live) : []) {
+				indexKeys.add(key)
+			}
+			for (const key of indexKeys) {
+				admins.set(key, entry)
+			}
+
+			const liveUuid = live?.uuid?.trim()
+			if (liveUuid && linkUuid && liveUuid !== linkUuid) {
+				try {
+					await db
+						.update(doconchainSubOrgInvites)
+						.set({
+							subOrganizationUuid: liveUuid,
+							doconchainOrganizationId:
+								pickNumericDoconchainId(live?.id, linkOrgId) || linkOrgId || liveUuid,
+							updatedAt: new Date(),
+						})
+						.where(eq(doconchainSubOrgInvites.subOrganizationUuid, linkUuid))
+				} catch (err) {
+					this.log.warn(
+						`Failed to repair DocOnChain invite uuid ${linkUuid.slice(0, 8)}…: ${
+							err instanceof Error ? err.message : String(err)
+						}`
+					)
+				}
+			}
+		}
+		return admins
 	}
 
 	private async upsertDoconchainCredential(
 		org: DoconchainSubOrgFromAdapter
 	): Promise<StoredDoconchainSubOrgCredential | null> {
-		const subOrganizationUuid = org.uuid?.trim()
+		const subOrganizationUuid = org.uuid?.trim() || org.id?.trim()
 		const clientKey = org.clientKey?.trim() || org.clientId?.trim()
 		const clientSecret = org.clientSecret?.trim()
-		if (!subOrganizationUuid || !clientKey || !clientSecret) return null
+		if (!subOrganizationUuid || !clientKey || !clientSecret) {
+			this.log.warn(
+				`Skipping DocOnChain credential save for ${org.name || "sub-org"}: missing ${[
+					!subOrganizationUuid ? "id/uuid" : null,
+					!clientKey ? "client key" : null,
+					!clientSecret ? "client secret" : null,
+				]
+					.filter(Boolean)
+					.join(", ")}`
+			)
+			return null
+		}
 
 		const now = new Date()
 		const clientSecretEncrypted = encryptEnvelopeString(clientSecret, env.DATA_ENCRYPTION_KEY)
 		const clientSecretLast4 = clientSecret.slice(-4)
+		const organizationId = pickNumericDoconchainId(org.id, org.uuid) || org.id?.trim() || null
 		const [row] = await db
 			.insert(doconchainSubOrgCredentials)
 			.values({
 				subOrganizationUuid,
-				doconchainOrganizationId: org.id || null,
+				doconchainOrganizationId: organizationId,
 				name: org.name,
 				clientKey,
 				clientSecretEncrypted,
@@ -428,7 +864,7 @@ export class AdminService {
 			.onConflictDoUpdate({
 				target: doconchainSubOrgCredentials.subOrganizationUuid,
 				set: {
-					doconchainOrganizationId: org.id || null,
+					doconchainOrganizationId: organizationId,
 					name: org.name,
 					clientKey,
 					clientSecretEncrypted,
@@ -438,6 +874,20 @@ export class AdminService {
 			})
 			.returning()
 		return row ?? null
+	}
+
+	private async rollbackDoconchainSubOrg(org: DoconchainSubOrgFromAdapter): Promise<void> {
+		const remoteId = org.uuid?.trim() || org.id?.trim()
+		if (!remoteId) return
+		try {
+			await this.dc.deleteSubOrganization(remoteId)
+		} catch (err) {
+			this.log.warn(
+				`Failed to roll back DocOnChain sub-org ${remoteId.slice(0, 8)}… after missing credentials: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 	}
 
 	private async findDoconchainCredential(id: string): Promise<StoredDoconchainSubOrgCredential> {
@@ -453,12 +903,35 @@ export class AdminService {
 				)
 			)
 			.limit(1)
-		if (!row) {
-			throw new NotFoundException(
-				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+		if (row) return this.normalizeDoconchainCredential(row)
+
+		// Last resort: DocOnChain may have rotated uuid vs numeric id — match via live list + name.
+		try {
+			const liveOrgs = await this.dc.fetchSubOrganizations()
+			const live = liveOrgs.find(org => doconchainOrgLookupKeys(org).includes(target)) ?? null
+			if (live) {
+				const all = await this.loadAllDoconchainCredentials()
+				const match = findCredentialForLiveOrg(
+					{ id: live.id, uuid: live.uuid, name: live.name },
+					all,
+					new Set()
+				)
+				if (match) {
+					const repaired = await this.alignCredentialIdentity(match, live)
+					return this.normalizeDoconchainCredential(repaired)
+				}
+			}
+		} catch (err) {
+			this.log.warn(
+				`DocOnChain credential fallback lookup failed for ${target.slice(0, 12)}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
 			)
 		}
-		return this.normalizeDoconchainCredential(row)
+
+		throw new NotFoundException(
+			"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+		)
 	}
 
 	private async subOrgMemberCount(org: typeof subOrgs.$inferSelect): Promise<number> {
@@ -469,7 +942,7 @@ export class AdminService {
 		const clientIds = await db
 			.select({ userId: clientProfiles.userId })
 			.from(clientProfiles)
-			.where(eq(clientProfiles.subOrgId, org.id))
+			.where(eq(clientProfiles.firmSubOrgId, org.id))
 		const ids = new Set([...enpIds.map(r => r.userId), ...clientIds.map(r => r.userId)])
 		ids.add(org.ownerId)
 		return ids.size
@@ -492,7 +965,9 @@ export class AdminService {
 			name: row.name,
 			slug: slugify(row.name, row.id),
 			description: null as string | null,
-			logoUrl: null as string | null,
+			logoUrl: firmLogoUrl(row.logoFileObjectId),
+			primaryColor: row.primaryColor,
+			accentColor: row.accentColor,
 			kind: row.kind,
 			ownerName,
 			memberCount,
@@ -503,13 +978,15 @@ export class AdminService {
 	}
 
 	private deriveAppRole(
-		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin",
+		platformRole: "none" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse",
 		hasEnp: boolean,
 		hasClient: boolean
-	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" {
+	): "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse" {
 		if (platformRole === "super_admin") return "super_admin"
 		if (platformRole === "admin") return "admin"
 		if (platformRole === "sub_org_admin") return "sub_org_admin"
+		if (platformRole === "secretary") return "secretary"
+		if (platformRole === "warehouse") return "warehouse"
 		if (hasEnp) return "enp"
 		if (hasClient) return "client"
 		return "client"
@@ -624,7 +1101,7 @@ export class AdminService {
 		const [clientTotal] = await db
 			.select({ n: count() })
 			.from(clientProfiles)
-			.where(inArray(clientProfiles.subOrgId, subOrgIds))
+			.where(inArray(clientProfiles.firmSubOrgId, subOrgIds))
 		const [hvPending] =
 			tenantUserIds.length === 0
 				? [{ n: 0 }]
@@ -702,7 +1179,7 @@ export class AdminService {
 			email: string
 			name: string
 			phone: string | null
-			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin"
+			role: "enp" | "client" | "admin" | "super_admin" | "sub_org_admin" | "secretary" | "warehouse"
 			complianceAuditAccess: boolean
 			identityStatus: "unverified" | "pending" | "verified" | "rejected" | "expired"
 			certificateStatus:
@@ -715,7 +1192,9 @@ export class AdminService {
 				| "expired"
 				| "revoked"
 			certificateId?: string | null
+			hasQlearnCertificate?: boolean
 			certificateFileObjectId?: string | null
+			courseCompletedAt?: string | null
 			scCommissionStatus?:
 				| "active"
 				| "inactive"
@@ -774,7 +1253,9 @@ export class AdminService {
 				...(enp
 					? {
 							certificateId: enp.certificateId,
+							hasQlearnCertificate: isQlearnCertificateNumber(enp.certificateId),
 							certificateFileObjectId: enp.certificateFileObjectId,
+							courseCompletedAt: enp.courseCompletedAt?.toISOString() ?? null,
 							scCommissionStatus: mapAdminScCommissionStatus(enp.scCommissionStatus),
 							scCommissionStatusAdminOverride: enp.scCommissionStatusAdminOverride ?? false,
 						}
@@ -785,6 +1266,163 @@ export class AdminService {
 			})
 		}
 		return out
+	}
+
+	async listSecretaries(ctx?: QlegalSessionContext | null): Promise<AdminSecretary[]> {
+		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const rows = await db
+			.select({
+				user: users,
+				subOrgId: secretarySubOrgMemberships.subOrgId,
+				subOrgName: subOrgs.name,
+			})
+			.from(secretarySubOrgMemberships)
+			.innerJoin(users, eq(users.id, secretarySubOrgMemberships.secretaryUserId))
+			.innerJoin(subOrgs, eq(subOrgs.id, secretarySubOrgMemberships.subOrgId))
+			.where(
+				and(eq(secretarySubOrgMemberships.subOrgId, subOrgId), eq(users.platformRole, "secretary"))
+			)
+			.orderBy(desc(users.createdAt))
+		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
+		return rows.map(row => this.toAdminSecretary({ ...row, coveredEnpCount }))
+	}
+
+	async createSecretary(
+		input: AdminCreateSecretaryInput,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	): Promise<AdminCreateSecretaryResult> {
+		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const name = input.name.trim()
+		const email = input.email.trim().toLowerCase()
+		if (!name) throw new BadRequestException("Secretary name is required")
+		const [subOrg] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, subOrgId))
+			.limit(1)
+		if (!subOrg) throw new NotFoundException(`Sub-organization ${subOrgId} not found`)
+		const coveredEnpCount = await this.secretaryCoverageForSubOrg(subOrgId)
+
+		const [existingUser] = await db
+			.select({ id: users.id, deletedAt: users.deletedAt })
+			.from(users)
+			.where(sql`lower(${users.email}) = ${email}`)
+			.limit(1)
+		if (existingUser && !existingUser.deletedAt) {
+			throw new BadRequestException("A non-deleted user with this email already exists")
+		}
+		if (existingUser?.deletedAt) {
+			throw new BadRequestException(
+				"A deleted user with this email already exists. Restore or permanently resolve it before creating a secretary."
+			)
+		}
+
+		const temporaryPassword = newSecretaryTemporaryPassword()
+		const passwordHash = await hashPassword(temporaryPassword)
+		const now = new Date()
+		const secretaryUserId = randomUUID()
+
+		const secretary = await db.transaction(async tx => {
+			const [created] = await tx
+				.insert(users)
+				.values({
+					id: secretaryUserId,
+					name,
+					email,
+					emailVerified: true,
+					platformRole: "secretary",
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+			if (!created) throw new Error("Failed to create secretary user")
+			const createdSecretaryUserId = created.id
+
+			await tx.insert(accounts).values({
+				id: randomUUID(),
+				accountId: createdSecretaryUserId,
+				providerId: "credential",
+				userId: createdSecretaryUserId,
+				password: passwordHash,
+				createdAt: now,
+				updatedAt: now,
+			})
+
+			await tx.insert(secretarySubOrgMemberships).values({
+				secretaryUserId: createdSecretaryUserId,
+				subOrgId,
+				createdByUserId: actorUserId,
+				createdAt: now,
+				updatedAt: now,
+			})
+
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId,
+				eventType: "sub_org_secretary_created",
+				targetTable: "users",
+				targetId: createdSecretaryUserId,
+				payload: { email },
+			})
+
+			return created
+		})
+
+		return {
+			...this.toAdminSecretary({
+				user: secretary,
+				subOrgId,
+				subOrgName: subOrg.name,
+				coveredEnpCount,
+			}),
+			temporaryPassword,
+		}
+	}
+
+	async deactivateSecretary(
+		secretaryUserId: string,
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	): Promise<{ ok: true }> {
+		const subOrgId = this.requireSingleSubOrgAdminScope(ctx)
+		const [membership] = await db
+			.select({ id: secretarySubOrgMemberships.id })
+			.from(secretarySubOrgMemberships)
+			.where(
+				and(
+					eq(secretarySubOrgMemberships.secretaryUserId, secretaryUserId),
+					eq(secretarySubOrgMemberships.subOrgId, subOrgId)
+				)
+			)
+			.limit(1)
+		if (!membership)
+			throw new ForbiddenException("Secretary is not assigned to this sub-organization")
+		const [secretary] = await db.select().from(users).where(eq(users.id, secretaryUserId)).limit(1)
+		if (!secretary) throw new NotFoundException(`Secretary ${secretaryUserId} not found`)
+		if (secretary.platformRole !== "secretary") {
+			throw new BadRequestException("User is not a secretary account")
+		}
+		if (secretary.deletedAt) return { ok: true as const }
+
+		const now = new Date()
+		await db.transaction(async tx => {
+			await tx
+				.update(users)
+				.set({ deletedAt: now, updatedAt: now })
+				.where(eq(users.id, secretaryUserId))
+
+			await tx.insert(auditEvents).values({
+				actorUserId,
+				subOrgId,
+				eventType: "sub_org_secretary_deactivated",
+				targetTable: "users",
+				targetId: secretaryUserId,
+				payload: { subOrgId },
+			})
+		})
+
+		return { ok: true as const }
 	}
 
 	async updateUserRole(
@@ -1716,6 +2354,143 @@ export class AdminService {
 		return this.toAdminPartnerOrder(updated)
 	}
 
+	private toAdminEnpPartnerApplication(
+		row: typeof enpPartnerApplications.$inferSelect
+	): AdminEnpPartnerApplication {
+		return {
+			id: row.id,
+			fullName: row.fullName,
+			commissionName: row.commissionName,
+			dateOfBirth: row.dateOfBirth,
+			mobileNumber: row.mobileNumber,
+			email: row.email,
+			residentialAddress: row.residentialAddress,
+			rollNumber: row.rollNumber,
+			ibpChapter: row.ibpChapter,
+			ibpMembershipNo: row.ibpMembershipNo,
+			ptrNo: row.ptrNo,
+			mcleComplianceNo: row.mcleComplianceNo,
+			lawOffice: row.lawOffice,
+			lawOfficeAddress: row.lawOfficeAddress,
+			yearsInPractice: row.yearsInPractice,
+			commissionedNotary: row.commissionedNotary,
+			electronicNotaryStatus: row.electronicNotaryStatus,
+			notarialCommissionNo: row.notarialCommissionNo,
+			commissionDateIssued: row.commissionDateIssued,
+			commissionValidUntil: row.commissionValidUntil,
+			affiliatedWithEnf: row.affiliatedWithEnf,
+			enfName: row.enfName,
+			enfAccreditation: row.enfAccreditation,
+			hasElectronicSeal: row.hasElectronicSeal,
+			serviceCoverage: row.serviceCoverageJson,
+			availability: row.availabilityJson,
+			interests: row.interestsJson,
+			interestOther: row.interestOther,
+			clientCoverage: row.clientCoverageJson,
+			clientCoverageOther: row.clientCoverageOther,
+			documents: row.documentsJson,
+			documentsOther: row.documentsOther,
+			applicantFullName: row.applicantFullName,
+			signature: row.signature,
+			declarationDate: row.declarationDate,
+			acceptedDeclaration: row.acceptedDeclaration,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listEnpPartnerApplications(input: AdminListEnpPartnerApplicationsInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(enpPartnerApplications.status, input.status))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(enpPartnerApplications.fullName, like),
+					ilike(enpPartnerApplications.commissionName, like),
+					ilike(enpPartnerApplications.email, like),
+					ilike(enpPartnerApplications.mobileNumber, like),
+					ilike(enpPartnerApplications.lawOffice, like),
+					ilike(enpPartnerApplications.rollNumber, like),
+					ilike(enpPartnerApplications.ibpChapter, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(enpPartnerApplications).where(where)
+		const rows = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(where)
+			.orderBy(desc(enpPartnerApplications.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminEnpPartnerApplication(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getEnpPartnerApplication(id: number) {
+		const [row] = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(eq(enpPartnerApplications.id, id))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		return this.toAdminEnpPartnerApplication(row)
+	}
+
+	async updateEnpPartnerApplicationStatus(
+		id: number,
+		status: AdminEnpPartnerApplication["status"],
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(eq(enpPartnerApplications.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(enpPartnerApplications)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(enpPartnerApplications.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_enp_partner_application_status_updated",
+			"enp_partner_applications",
+			String(id),
+			{
+				from: existing.status,
+				to: status,
+			}
+		)
+
+		return this.toAdminEnpPartnerApplication(updated)
+	}
+
 	async listSubOrgs(ctx?: QlegalSessionContext | null) {
 		const scope = tenantSubOrgIds(ctx)
 		if (scope && scope.length === 0) return []
@@ -1739,9 +2514,9 @@ export class AdminService {
 		const orgs = await this.dc.fetchSubOrganizations()
 		const scope = tenantSubOrgIds(ctx)
 		const scopedOrgs = await this.filterDoconchainOrgsForTenant(orgs, scope)
-		let credentialsByUuid = new Map<string, StoredDoconchainSubOrgCredential>()
+		let credentialsByOrgKey = new Map<string, StoredDoconchainSubOrgCredential>()
 		try {
-			credentialsByUuid = await this.doconchainCredentialMap(scopedOrgs)
+			credentialsByOrgKey = await this.doconchainCredentialMap(scopedOrgs)
 		} catch (err) {
 			this.log.warn(
 				`Failed to load stored DocOnChain credentials while listing sub-orgs: ${
@@ -1749,8 +2524,30 @@ export class AdminService {
 				}`
 			)
 		}
+		let adminsByUuid = new Map<
+			string,
+			{
+				adminUserId: string | null
+				adminName: string | null
+				adminEmail: string | null
+				adminInvitePending: boolean
+			}
+		>()
+		try {
+			adminsByUuid = await this.doconchainAdminMap(scopedOrgs)
+		} catch (err) {
+			this.log.warn(
+				`Failed to load sub-org admins while listing DocOnChain orgs: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
 		return scopedOrgs.map(org =>
-			this.toAdminDoconchainSubOrg(org, credentialsByUuid.get(org.uuid) ?? null)
+			this.toAdminDoconchainSubOrg(
+				org,
+				credentialsByOrgKey.get(org.uuid) ?? credentialsByOrgKey.get(org.id) ?? null,
+				adminsByUuid.get(org.uuid) ?? adminsByUuid.get(org.id) ?? null
+			)
 		)
 	}
 
@@ -1799,15 +2596,55 @@ export class AdminService {
 				"A user with this email already exists. Choose a unique work email for the sub-org admin."
 			)
 		}
+		if (!env.DATA_ENCRYPTION_KEY?.trim()) {
+			throw new BadRequestException(
+				"DATA_ENCRYPTION_KEY is required before creating DocOnChain sub-organizations."
+			)
+		}
 
-		const created = await this.dc.createSubOrganization(input)
+		let created: Awaited<ReturnType<DoconchainAdapterService["createSubOrganization"]>>
+		try {
+			created = await this.dc.createSubOrganization(input)
+		} catch (err) {
+			const message = err instanceof Error ? err.message : String(err)
+			if (/client key|client secret|credentials/i.test(message)) {
+				throw new BadRequestException(message)
+			}
+			throw err
+		}
+
+		// DocOnChain sometimes returns only a numeric id on create; list has the stable UUID.
+		try {
+			const liveOrgs = await this.dc.fetchSubOrganizations()
+			const live = findLiveOrgForCreated(
+				{ id: created.id, uuid: created.uuid, name: created.name },
+				liveOrgs
+			)
+			created = canonicalizeCreatedDoconchainOrg(created, live)
+		} catch (err) {
+			this.log.warn(
+				`Could not canonicalize DocOnChain sub-org identity after create: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
+
 		const credential = await this.upsertDoconchainCredential(created)
-		const hasClientCredentials = Boolean(credential)
+		if (!credential) {
+			await this.rollbackDoconchainSubOrg(created)
+			throw new BadRequestException(
+				"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
+			)
+		}
+
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		const expiresAt = new Date(now.getTime() + SUB_ORG_ADMIN_INVITE_TTL_MS)
 		const adminUserId = randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
+		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
+		const doconchainOrganizationId =
+			pickNumericDoconchainId(created.id, created.uuid) || created.id?.trim() || subOrganizationUuid
 
 		const provisioned = await db.transaction(async tx => {
 			await tx.insert(users).values({
@@ -1835,14 +2672,20 @@ export class AdminService {
 			const [existingInvite] = await tx
 				.select()
 				.from(doconchainSubOrgInvites)
-				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, created.uuid))
+				.where(
+					or(
+						eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid),
+						eq(doconchainSubOrgInvites.doconchainOrganizationId, doconchainOrganizationId)
+					)
+				)
 				.limit(1)
 
 			if (existingInvite) {
 				await tx
 					.update(doconchainSubOrgInvites)
 					.set({
-						doconchainOrganizationId: created.id,
+						subOrganizationUuid,
+						doconchainOrganizationId,
 						qlegalSubOrgId: firm.id,
 						name: created.name,
 						token: existingInvite.revokedAt ? dcInviteToken : existingInvite.token,
@@ -1853,8 +2696,8 @@ export class AdminService {
 					.where(eq(doconchainSubOrgInvites.id, existingInvite.id))
 			} else {
 				await tx.insert(doconchainSubOrgInvites).values({
-					subOrganizationUuid: created.uuid,
-					doconchainOrganizationId: created.id,
+					subOrganizationUuid,
+					doconchainOrganizationId,
 					qlegalSubOrgId: firm.id,
 					name: created.name,
 					token: dcInviteToken,
@@ -1893,14 +2736,19 @@ export class AdminService {
 				uuid: created.uuid,
 				name: created.name,
 				type: created.type,
-				hasClientCredentials,
+				hasClientCredentials: true,
 				adminUserId,
 				qlegalSubOrgId: provisioned.qlegalSubOrgId,
 				inviteEmail: adminEmail,
 			}
 		)
 		return {
-			...this.toAdminDoconchainSubOrg(created, credential),
+			...this.toAdminDoconchainSubOrg(created, credential, {
+				adminUserId,
+				adminName,
+				adminEmail,
+				adminInvitePending: true,
+			}),
 			inviteEmail: adminEmail,
 			qlegalSubOrgId: provisioned.qlegalSubOrgId,
 			adminUserId,
@@ -2116,6 +2964,15 @@ export class AdminService {
 		const [adminUser] = await db.select().from(users).where(eq(users.id, invite.userId)).limit(1)
 		if (!adminUser) throw new NotFoundException("Sub-org admin user not found")
 
+		const [existingAccount] = await db
+			.select({ userId: accounts.userId })
+			.from(accounts)
+			.where(eq(accounts.userId, invite.userId))
+			.limit(1)
+		if (existingAccount) {
+			throw new BadRequestException("This invite has already been accepted")
+		}
+
 		const { token, tokenHash } = newSubOrgAdminInviteToken()
 		const now = new Date()
 		await db
@@ -2150,7 +3007,7 @@ export class AdminService {
 	): Promise<string> {
 		if (existingQlegalSubOrgId) {
 			const [existing] = await db
-				.select()
+				.select({ id: subOrgs.id, deletedAt: subOrgs.deletedAt })
 				.from(subOrgs)
 				.where(eq(subOrgs.id, existingQlegalSubOrgId))
 				.limit(1)
@@ -2167,7 +3024,7 @@ export class AdminService {
 				createdAt: now,
 				updatedAt: now,
 			})
-			.returning()
+			.returning({ id: subOrgs.id })
 		if (!row) throw new Error("Failed to create Quanby firm sub-organization for invite")
 		return row.id
 	}
@@ -2198,9 +3055,9 @@ export class AdminService {
 		await this.assertDoconchainUuidInTenant(subOrganizationUuid, ctx)
 		const members = await this.dc.fetchSubOrganizationMembers(subOrganizationUuid)
 		const parentOrgEmail = doconchainOrgEmailFallback()?.trim().toLowerCase() ?? ""
-		const qlegalEmails = await this.qlegalMemberEmailsForDoconchainUuid(subOrganizationUuid)
+		const qlegal = await this.qlegalFirmMembersForDoconchainUuid(subOrganizationUuid)
 		// Hide Owner + parent-org service account (they appear when DC nests the creator under the sub-org).
-		return members
+		const listed = members
 			.filter(m => {
 				const role = (m.role ?? "").trim().toLowerCase()
 				if (role === "owner") return false
@@ -2210,28 +3067,84 @@ export class AdminService {
 			})
 			.map(m => ({
 				...m,
-				qlegalMember: qlegalEmails.has((m.email ?? "").trim().toLowerCase()),
+				qlegalMember: qlegal.emails.has((m.email ?? "").trim().toLowerCase()),
 			}))
+		const listedEmails = new Set(
+			listed.map(m => (m.email ?? "").trim().toLowerCase()).filter(Boolean)
+		)
+		const leftovers = qlegal.members
+			.filter(row => {
+				if (listedEmails.has(row.email)) return false
+				if (parentOrgEmail && row.email === parentOrgEmail) return false
+				if (qlegal.ownerEmail && row.email === qlegal.ownerEmail) return false
+				return true
+			})
+			.map(row => ({
+				id: qlegalOnlyMemberId(row.email),
+				name: row.name,
+				email: row.email,
+				role: "Member",
+				status: "qlegal-only",
+				qlegalMember: true,
+			}))
+		return [...listed, ...leftovers]
 	}
 
-	private async qlegalMemberEmailsForDoconchainUuid(
-		subOrganizationUuid: string
-	): Promise<Set<string>> {
+	private async qlegalFirmMembersForDoconchainUuid(subOrganizationUuid: string): Promise<{
+		emails: Set<string>
+		members: Array<{ email: string; name: string }>
+		ownerEmail: string | null
+	}> {
+		const empty: {
+			emails: Set<string>
+			members: Array<{ email: string; name: string }>
+			ownerEmail: string | null
+		} = { emails: new Set(), members: [], ownerEmail: null }
 		try {
 			const [invite] = await db
 				.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
 				.from(doconchainSubOrgInvites)
 				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid.trim()))
 				.limit(1)
-			if (!invite?.qlegalSubOrgId) return new Set()
+			if (!invite?.qlegalSubOrgId) return empty
+			const [firm] = await db
+				.select({ ownerId: subOrgs.ownerId })
+				.from(subOrgs)
+				.where(eq(subOrgs.id, invite.qlegalSubOrgId))
+				.limit(1)
+			let ownerEmail: string | null = null
+			if (firm?.ownerId) {
+				const [owner] = await db
+					.select({ email: users.email })
+					.from(users)
+					.where(eq(users.id, firm.ownerId))
+					.limit(1)
+				ownerEmail = owner?.email.trim().toLowerCase() || null
+			}
 			const rows = await db
-				.select({ email: users.email })
+				.select({
+					email: users.email,
+					firstName: enpProfiles.firstName,
+					lastName: enpProfiles.lastName,
+					userName: users.name,
+				})
 				.from(enpProfiles)
 				.innerJoin(users, eq(enpProfiles.userId, users.id))
-				.where(eq(enpProfiles.subOrgId, invite.qlegalSubOrgId))
-			return new Set(rows.map(row => row.email.trim().toLowerCase()).filter(Boolean))
+				.where(and(eq(enpProfiles.subOrgId, invite.qlegalSubOrgId), isNull(users.deletedAt)))
+			const members = rows
+				.map(row => {
+					const email = row.email.trim().toLowerCase()
+					const name = `${row.firstName} ${row.lastName}`.trim() || row.userName.trim()
+					return { email, name: name || email }
+				})
+				.filter(row => row.email)
+			return {
+				emails: new Set(members.map(row => row.email)),
+				members,
+				ownerEmail,
+			}
 		} catch {
-			return new Set()
+			return empty
 		}
 	}
 
@@ -2245,17 +3158,39 @@ export class AdminService {
 		if (!parentOrganizationId) {
 			throw new Error("DOCONCHAIN_ORGANIZATION_ID is required to return members to the parent org")
 		}
+		const leftoverEmail = emailFromQlegalOnlyMemberId(input.subOrgMemberId)
 		const members = await this.dc.fetchSubOrganizationMembers(input.subOrganizationUuid)
-		const target = members.find(m => m.id === input.subOrgMemberId)
+		const target = leftoverEmail
+			? members.find(m => (m.email ?? "").trim().toLowerCase() === leftoverEmail)
+			: members.find(m => m.id === input.subOrgMemberId)
 		if (target && (target.role ?? "").trim().toLowerCase() === "owner") {
 			throw new Error("Cannot remove the Owner of a DocOnChain sub-organization")
 		}
-		// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
-		await this.dc.moveOrganizationMember({
-			memberId: input.subOrgMemberId,
-			organizationId: parentOrganizationId,
-			role: "Member",
-		})
+		if (target?.id) {
+			// Prefer move-to-parent over hard delete so membership returns to Quanby parent org.
+			await this.dc.moveOrganizationMember({
+				memberId: target.id,
+				organizationId: parentOrganizationId,
+				role: "Member",
+			})
+		} else if (!leftoverEmail) {
+			await this.dc.moveOrganizationMember({
+				memberId: input.subOrgMemberId,
+				organizationId: parentOrganizationId,
+				role: "Member",
+			})
+		}
+		const email = target?.email?.trim().toLowerCase() || leftoverEmail || ""
+		if (email) {
+			const [invite] = await db
+				.select({ qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId })
+				.from(doconchainSubOrgInvites)
+				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, input.subOrganizationUuid.trim()))
+				.limit(1)
+			if (invite?.qlegalSubOrgId) {
+				await this.doconchainInvites.detachExistingEnpByEmail(email, invite.qlegalSubOrgId)
+			}
+		}
 		await this.insertAudit(
 			actorUserId,
 			"admin_doconchain_sub_org_member_returned_to_parent",
@@ -2279,6 +3214,7 @@ export class AdminService {
 			await this.assertDoconchainOrgIdInTenant(input.organizationId, ctx)
 			const email = input.email.trim().toLowerCase()
 			const role = input.role?.trim() || "Member"
+			await this.doconchainInvites.assertEmailEligibleForEnpOrgInvite(email)
 			const target = await this.resolveDoconchainSubOrgTarget(input.organizationId)
 			if (!target) {
 				throw new ORPCError("NOT_FOUND", {
@@ -2422,16 +3358,60 @@ export class AdminService {
 		return this.toSubOrgDto(row)
 	}
 
-	async updateSubOrg(input: { id: string; name?: string }, actorUserId: string) {
+	async updateSubOrg(
+		input: {
+			id: string
+			name?: string
+			primaryColor?: string | null
+			accentColor?: string | null
+			logoFileObjectId?: string | null
+		},
+		actorUserId: string,
+		ctx?: QlegalSessionContext | null
+	) {
+		const scope = tenantSubOrgIds(ctx)
+		if (scope && !scope.includes(input.id)) {
+			throw new ForbiddenException("You can only update your own sub-organization")
+		}
 		const [existing] = await db.select().from(subOrgs).where(eq(subOrgs.id, input.id)).limit(1)
 		if (!existing || existing.deletedAt) throw new NotFoundException("Sub-organization not found")
+		const brandingPatch =
+			input.primaryColor !== undefined ||
+			input.accentColor !== undefined ||
+			input.logoFileObjectId !== undefined
+		if (brandingPatch && existing.kind !== "firm") {
+			throw new ORPCError("BAD_REQUEST", { message: "Branding can only be set on a law firm" })
+		}
+		if (input.logoFileObjectId) {
+			const [logo] = await db
+				.select({
+					id: fileObjects.id,
+					purpose: fileObjects.purpose,
+					subOrgId: fileObjects.subOrgId,
+					deletedAt: fileObjects.deletedAt,
+				})
+				.from(fileObjects)
+				.where(eq(fileObjects.id, input.logoFileObjectId))
+				.limit(1)
+			if (!logo || logo.deletedAt || logo.purpose !== "org_logo" || logo.subOrgId !== input.id) {
+				throw new ORPCError("BAD_REQUEST", {
+					message: "Logo must be an org_logo file uploaded to this firm",
+				})
+			}
+		}
 		const now = new Date()
 		const patch: Partial<typeof subOrgs.$inferInsert> = { updatedAt: now }
 		if (input.name !== undefined) patch.name = input.name
+		if (input.primaryColor !== undefined) patch.primaryColor = input.primaryColor
+		if (input.accentColor !== undefined) patch.accentColor = input.accentColor
+		if (input.logoFileObjectId !== undefined) patch.logoFileObjectId = input.logoFileObjectId
 		const [row] = await db.update(subOrgs).set(patch).where(eq(subOrgs.id, input.id)).returning()
 		if (!row) throw new NotFoundException("Sub-organization not found")
 		await this.insertAudit(actorUserId, "admin_sub_org_updated", "sub_orgs", row.id, {
 			name: input.name,
+			primaryColor: input.primaryColor,
+			accentColor: input.accentColor,
+			logoFileObjectId: input.logoFileObjectId,
 		})
 		return this.toSubOrgDto(row)
 	}

@@ -126,7 +126,7 @@ export const ClientCancelPreviewSchema = z.object({
 	/** Cancel-origin tokens still in the unified wallet. */
 	reusableTokenCreditTokens: z.number().int().nonnegative(),
 	reusableTokenCreditPhp: z.number().int().nonnegative(),
-	/** Meeting payment that would be converted into tokens at ₱30/token (0 if unpaid/cash). */
+	/** Meeting payment that would be converted into tokens at ₱50/token (0 if unpaid/cash). */
 	creditToTokenPhp: z.number().int().nonnegative(),
 	creditToTokenTokens: z.number().int().nonnegative(),
 	/**

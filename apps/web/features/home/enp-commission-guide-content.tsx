@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import type { Route } from "next"
 import Link from "next/link"
-import { ArrowLeft01Icon, ExternalLink } from "@hugeicons/core-free-icons"
+import { ArrowLeft01Icon, ArrowRight01Icon, ExternalLink } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Logo } from "@/core/components/logo"
@@ -10,14 +10,13 @@ import { buttonVariants } from "@/core/components/ui/button"
 import { cn } from "@/core/lib/utils"
 import {
 	ENP_COMMISSION_GUIDE,
+	type EnpGuideBullet,
 	type EnpGuideCta,
+	type EnpGuideRichPart,
 } from "@/features/home/lib/enp-commission-guide-content"
 
-function sectionId(title: string) {
-	return title
-		.toLowerCase()
-		.replace(/[^a-z0-9]+/g, "-")
-		.replace(/(^-|-$)/g, "")
+function isExternalHref(href: string) {
+	return href.startsWith("http://") || href.startsWith("https://")
 }
 
 function ExternalHref({ href, children }: { href: string; children: ReactNode }) {
@@ -34,28 +33,132 @@ function ExternalHref({ href, children }: { href: string; children: ReactNode })
 	)
 }
 
-function GuideCtaButton({ action }: { action: EnpGuideCta }) {
+function InternalHref({ href, children }: { href: string; children: ReactNode }) {
+	if (href.startsWith("#")) {
+		return (
+			<a href={href} className="text-primary font-medium underline-offset-2 hover:underline">
+				{children}
+			</a>
+		)
+	}
 	return (
-		<div className="space-y-2">
-			<p className="text-muted-foreground text-sm">{action.description}</p>
-			<Link
-				href={action.href as Route}
-				className={cn(buttonVariants({ variant: action.variant, size: "lg" }), "w-full sm:w-auto")}
-			>
-				{action.label}
-			</Link>
+		<Link
+			href={href as Route}
+			className="text-primary font-medium underline-offset-2 hover:underline"
+		>
+			{children}
+		</Link>
+	)
+}
+
+function RichText({ parts }: { parts: EnpGuideRichPart[] }) {
+	return (
+		<>
+			{parts.map((part, index) => {
+				const key = `${part.text.slice(0, 24)}-${index}`
+				const content = part.bold ? (
+					<strong className="text-foreground font-semibold">{part.text}</strong>
+				) : (
+					part.text
+				)
+
+				if (part.route) {
+					return (
+						<InternalHref key={key} href={part.route}>
+							{content}
+						</InternalHref>
+					)
+				}
+				if (part.href) {
+					return (
+						<ExternalHref key={key} href={part.href}>
+							{content}
+						</ExternalHref>
+					)
+				}
+				return <span key={key}>{content}</span>
+			})}
+		</>
+	)
+}
+
+function BulletItem({ bullet }: { bullet: EnpGuideBullet }) {
+	if (bullet.linkLabel && bullet.href && bullet.text.includes(bullet.linkLabel)) {
+		const [before, after] = bullet.text.split(bullet.linkLabel)
+		return (
+			<li>
+				{before}
+				{isExternalHref(bullet.href) ? (
+					<ExternalHref href={bullet.href}>{bullet.linkLabel}</ExternalHref>
+				) : (
+					<InternalHref href={bullet.href}>{bullet.linkLabel}</InternalHref>
+				)}
+				{after}
+			</li>
+		)
+	}
+	return <li>{bullet.text}</li>
+}
+
+function GuideCtaButton({ action }: { action: EnpGuideCta }) {
+	const external = isExternalHref(action.href)
+	const className = cn(
+		buttonVariants({ variant: action.variant, size: "lg" }),
+		"w-full gap-2 sm:w-auto"
+	)
+
+	return (
+		<div className="flex h-full flex-col gap-2">
+			<p className="text-muted-foreground flex-1 text-justify text-sm leading-relaxed">
+				{action.description}
+			</p>
+			{external ? (
+				<a href={action.href} target="_blank" rel="noopener noreferrer" className={className}>
+					{action.label}
+					<HugeiconsIcon icon={ExternalLink} className="size-4" strokeWidth={2} />
+				</a>
+			) : (
+				<Link href={action.href as Route} className={className}>
+					{action.label}
+				</Link>
+			)}
 		</div>
 	)
 }
 
-const toc = [
-	ENP_COMMISSION_GUIDE.whoCanApply.title,
-	ENP_COMMISSION_GUIDE.whatYouWillNeed.title,
-	ENP_COMMISSION_GUIDE.processTitle,
-	...ENP_COMMISSION_GUIDE.steps.map(step => step.title),
-	ENP_COMMISSION_GUIDE.whatQLegalProvides.title,
-	ENP_COMMISSION_GUIDE.cta.title,
-]
+function JourneyLink({
+	label,
+	href,
+	external,
+}: {
+	label: string
+	href: string
+	external?: boolean
+}) {
+	const className =
+		"text-primary hover:bg-primary/10 inline-flex items-center rounded-lg border border-transparent px-2.5 py-1.5 text-sm font-semibold underline-offset-2 transition-colors hover:underline"
+
+	if (external || isExternalHref(href)) {
+		return (
+			<a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+				{label}
+				<HugeiconsIcon icon={ExternalLink} className="ml-1 size-3.5" strokeWidth={2} />
+			</a>
+		)
+	}
+	if (href.startsWith("#")) {
+		return (
+			<a href={href} className={className}>
+				{label}
+			</a>
+		)
+	}
+	return (
+		<Link href={href as Route} className={className}>
+			{label}
+		</Link>
+	)
+}
 
 export function EnpCommissionGuideContent() {
 	const guide = ENP_COMMISSION_GUIDE
@@ -97,189 +200,133 @@ export function EnpCommissionGuideContent() {
 						On this page
 					</p>
 					<nav className="border-border/70 max-h-[70vh] space-y-0.5 overflow-y-auto rounded-xl border p-2 text-sm">
-						{toc.map(title => (
+						{guide.steps.map(step => (
 							<a
-								key={title}
-								href={`#${sectionId(title)}`}
+								key={step.id}
+								href={`#${step.id}`}
 								className="text-foreground hover:bg-muted hover:text-primary block rounded-md px-2.5 py-1.5 text-sm leading-snug font-medium transition-colors"
 							>
-								{title.replace(/^Step \d+:\s*/, "")}
+								{step.title.replace(/^Step \d+ —\s*/, "").replace(/^After you submit —\s*/, "")}
 							</a>
 						))}
+						<a
+							href="#journey"
+							className="text-foreground hover:bg-muted hover:text-primary block rounded-md px-2.5 py-1.5 text-sm leading-snug font-medium transition-colors"
+						>
+							{guide.journey.title}
+						</a>
 					</nav>
 				</aside>
 
 				<article className="min-w-0 space-y-10">
 					<header className="space-y-4">
 						<p className="text-primary border-primary/20 bg-primary/10 inline-flex rounded-full border px-3 py-1 text-xs font-semibold tracking-wide uppercase">
-							ENP commission guide
+							{guide.badge}
 						</p>
 						<h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl">
 							{guide.title}
 						</h1>
-						<p className="text-muted-foreground text-base leading-relaxed sm:text-lg">
+						<p className="text-muted-foreground text-justify text-base leading-relaxed sm:text-lg">
 							{guide.subtitle}
 						</p>
-						<div className="text-muted-foreground space-y-3 text-sm leading-relaxed sm:text-[0.95rem]">
-							{guide.intro.map(paragraph => (
-								<p key={paragraph.slice(0, 48)}>{paragraph}</p>
-							))}
-						</div>
 					</header>
 
-					<section id={sectionId(guide.whoCanApply.title)} className="scroll-mt-24 space-y-4">
-						<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-							{guide.whoCanApply.title}
-						</h2>
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							{guide.whoCanApply.intro}{" "}
-							<ExternalHref href={guide.whoCanApply.journeyHref}>
-								Supreme Court ENP journey
-							</ExternalHref>
-						</p>
-						<p className="text-sm font-medium">{guide.whoCanApply.qualificationsIntro}</p>
-						<ul className="text-muted-foreground list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
-							{guide.whoCanApply.qualifications.map(item => (
-								<li key={item}>{item}</li>
-							))}
-						</ul>
-						<p className="border-primary/20 bg-primary/5 text-foreground rounded-xl border px-4 py-3 text-sm leading-relaxed">
-							<strong className="font-semibold">Important: </strong>
-							{guide.whoCanApply.important}
-						</p>
-					</section>
-
-					<section id={sectionId(guide.whatYouWillNeed.title)} className="scroll-mt-24 space-y-4">
-						<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-							{guide.whatYouWillNeed.title}
-						</h2>
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							{guide.whatYouWillNeed.intro}
-						</p>
-						<ul className="text-muted-foreground list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
-							{guide.whatYouWillNeed.requirements.map(item => (
-								<li key={item}>
-									{item.includes("QLegal onboarding") ? (
-										<>
-											Electronic Facility Provider Certification through{" "}
-											<Link
-												href={"/register" as Route}
-												className="text-primary font-medium underline-offset-2 hover:underline"
-											>
-												QLegal enrollment
-											</Link>
-											.
-										</>
-									) : (
-										item
-									)}
-								</li>
-							))}
-						</ul>
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							{guide.whatYouWillNeed.assistance}
-						</p>
-					</section>
-
-					<section id={sectionId(guide.processTitle)} className="scroll-mt-24 space-y-8">
-						<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-							{guide.processTitle}
-						</h2>
-
+					<section className="space-y-8">
 						{guide.steps.map((step, index) => (
 							<div
-								key={step.title}
-								id={sectionId(step.title)}
+								key={step.id}
+								id={step.id}
 								className="border-border/70 scroll-mt-24 space-y-3 border-l-2 pl-4 sm:pl-5"
 							>
 								<div className="flex items-baseline gap-3">
 									<span className="text-primary text-sm font-semibold tabular-nums">
 										{String(index + 1).padStart(2, "0")}
 									</span>
-									<h3 className="text-lg font-semibold tracking-tight">{step.title}</h3>
+									<h2 className="text-lg font-semibold tracking-tight sm:text-xl">{step.title}</h2>
 								</div>
-								{step.paragraphs.map(paragraph => (
+								{step.paragraphs.map((parts, paragraphIndex) => (
 									<p
-										key={paragraph.slice(0, 48)}
-										className="text-muted-foreground text-sm leading-relaxed"
+										key={`${step.id}-p-${paragraphIndex}`}
+										className="text-muted-foreground text-justify text-sm leading-relaxed"
 									>
-										{paragraph}
+										<RichText parts={parts} />
 									</p>
 								))}
+								{step.bulletsTitle ? (
+									<p className="text-foreground text-sm font-medium">{step.bulletsTitle}</p>
+								) : null}
 								{step.bullets ? (
-									<ul className="text-muted-foreground list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
-										{step.bullets.map(item => (
-											<li key={item}>{item}</li>
+									<ul className="text-muted-foreground list-disc space-y-1.5 pl-5 text-justify text-sm leading-relaxed">
+										{step.bullets.map(bullet => (
+											<BulletItem key={bullet.text} bullet={bullet} />
 										))}
 									</ul>
 								) : null}
 								{step.links && step.links.length > 0 ? (
 									<div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-										{step.links.map(link => (
-											<ExternalHref key={link.href} href={link.href}>
-												{link.label}
-											</ExternalHref>
-										))}
+										{step.links.map(link =>
+											isExternalHref(link.href) ? (
+												<ExternalHref key={link.href} href={link.href}>
+													{link.label}
+												</ExternalHref>
+											) : (
+												<InternalHref key={link.href} href={link.href}>
+													{link.label}
+												</InternalHref>
+											)
+										)}
 									</div>
 								) : null}
 								{step.note ? (
-									<p className="bg-muted/50 text-muted-foreground rounded-lg px-3 py-2 text-sm leading-relaxed">
+									<p className="bg-muted/50 text-muted-foreground rounded-lg px-3 py-2 text-justify text-sm leading-relaxed">
 										{step.note}
 									</p>
 								) : null}
 							</div>
 						))}
-
-						<div className="border-border/70 space-y-3 rounded-xl border p-4 sm:p-5">
-							<h3 className="text-base font-semibold">{guide.ienRen.title}</h3>
-							<p className="text-muted-foreground text-sm leading-relaxed">
-								{guide.ienRen.support}
-							</p>
-							<ul className="space-y-2 text-sm leading-relaxed">
-								{guide.ienRen.items.map(item => (
-									<li key={item.label}>
-										<strong className="text-foreground font-semibold">{item.label}</strong>
-										<span className="text-muted-foreground"> — {item.text}</span>
-									</li>
-								))}
-							</ul>
-						</div>
 					</section>
 
 					<section
-						id={sectionId(guide.whatQLegalProvides.title)}
-						className="scroll-mt-24 space-y-4"
+						id="journey"
+						className="border-border/70 scroll-mt-24 space-y-5 rounded-2xl border p-5 sm:p-6"
 					>
 						<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
-							{guide.whatQLegalProvides.title}
+							{guide.journey.title}
 						</h2>
-						<p className="text-muted-foreground text-sm leading-relaxed">
-							{guide.whatQLegalProvides.intro}
-						</p>
-						<p className="text-sm font-medium">{guide.whatQLegalProvides.capabilitiesIntro}</p>
-						<ul className="text-muted-foreground list-disc space-y-1.5 pl-5 text-sm leading-relaxed">
-							{guide.whatQLegalProvides.capabilities.map(item => (
-								<li key={item}>{item}</li>
+						<ol className="flex flex-wrap items-center gap-x-1 gap-y-2">
+							{guide.journey.steps.map((step, index) => (
+								<li key={step.label} className="flex items-center gap-1">
+									{index > 0 ? (
+										<HugeiconsIcon
+											icon={ArrowRight01Icon}
+											className="text-muted-foreground size-4 shrink-0"
+											strokeWidth={2}
+											aria-hidden
+										/>
+									) : null}
+									<JourneyLink
+										label={step.label}
+										href={step.href}
+										external={"external" in step ? step.external : undefined}
+									/>
+								</li>
 							))}
-						</ul>
-						<p className="bg-muted/50 text-muted-foreground rounded-lg px-3 py-2 text-sm leading-relaxed">
-							{guide.whatQLegalProvides.note}
-						</p>
+						</ol>
 					</section>
 
 					<section
-						id={sectionId(guide.cta.title)}
+						id="get-started"
 						className="border-primary/20 from-primary/8 to-background scroll-mt-24 space-y-6 rounded-2xl border bg-linear-to-br px-5 py-6 sm:px-8 sm:py-8"
 					>
 						<div className="space-y-2">
 							<h2 className="text-xl font-semibold tracking-tight sm:text-2xl">
 								{guide.cta.title}
 							</h2>
-							<p className="text-muted-foreground text-sm leading-relaxed sm:text-base">
+							<p className="text-muted-foreground text-justify text-sm leading-relaxed sm:text-base">
 								{guide.cta.subtitle}
 							</p>
 						</div>
-						<div className="grid gap-6 sm:grid-cols-3">
+						<div className="grid items-stretch gap-6 sm:grid-cols-3">
 							{guide.cta.actions.map(action => (
 								<GuideCtaButton key={action.label} action={action} />
 							))}

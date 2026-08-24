@@ -44,7 +44,7 @@ export function useCreateDocumentReviewRequestMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.create(input) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -56,7 +56,7 @@ export function useApproveDocumentReviewRequestMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.approve(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -68,7 +68,7 @@ export function useAdvanceDocumentReviewQuicksignMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.advanceQuicksign({ id: reviewRequestId }),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -93,7 +93,7 @@ export function usePrepareReviewQuicksignSigningMutation() {
 				allReady: boolean
 			}>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -105,7 +105,7 @@ export function useRejectDocumentReviewRequestMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.reject(input) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -117,7 +117,7 @@ export function useCancelDocumentReviewRequestMutation() {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).documentReviewRequest.cancel({ id }) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -128,7 +128,7 @@ export function useSendDocumentReviewQuoteMutation() {
 		mutationFn: async (input: SendDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.sendQuote(input) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -139,7 +139,7 @@ export function useAcceptDocumentReviewQuoteMutation() {
 		mutationFn: async (input: AcceptDocumentReviewQuote) =>
 			(orpcClient as any).documentReviewRequest.acceptQuote(input),
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -153,7 +153,7 @@ export function useEnsureDocumentReviewQuoteAppointmentMutation() {
 				reviewRequest: DocumentReviewRequest
 			}>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -166,7 +166,7 @@ export function useDeclineDocumentReviewQuoteMutation() {
 				input
 			) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }
@@ -177,7 +177,7 @@ export function useClaimDocumentReviewRequestMutation() {
 		mutationFn: async (id: string) =>
 			(orpcClient as any).documentReviewRequest.claim({ id }) as Promise<DocumentReviewRequest>,
 		onSuccess: async () => {
-			await queryClient.invalidateQueries()
+			await queryClient.invalidateQueries({ queryKey: api.documentReviewRequest.key() })
 		},
 	})
 }

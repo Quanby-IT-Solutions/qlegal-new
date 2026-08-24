@@ -1,7 +1,31 @@
 import { and, eq, ilike, isNull, lte, sql, type SQL } from "drizzle-orm"
 
 import type { DirectorySearchInput } from "@repo/contracts"
-import { enpProfiles, users } from "@repo/db/schema"
+import { enpProfiles, subOrgs, users } from "@repo/db/schema"
+
+export type DirectoryFirmAudience = { mode: "firm"; subOrgId: string } | { mode: "marketplace" }
+
+/** Public/independent search hides firm ENPs; joined clients only see their firm's ENPs. */
+export function resolveDirectoryFirmAudience(
+	viewerClientFirmId: string | null | undefined
+): DirectoryFirmAudience {
+	const id = viewerClientFirmId?.trim()
+	if (id) return { mode: "firm", subOrgId: id }
+	return { mode: "marketplace" }
+}
+
+export function buildDirectoryFirmScopeClause(audience: DirectoryFirmAudience): SQL {
+	if (audience.mode === "firm") {
+		return (
+			and(
+				eq(enpProfiles.subOrgId, audience.subOrgId),
+				eq(subOrgs.kind, "firm"),
+				isNull(subOrgs.deletedAt)
+			) ?? sql`true`
+		)
+	}
+	return and(eq(subOrgs.kind, "personal"), isNull(subOrgs.deletedAt)) ?? sql`true`
+}
 
 export function buildDirectorySearchSpecializationFilter(notarizationType: string): SQL {
 	return sql`(cardinality(${enpProfiles.directorySpecializations}) = 0 OR ${enpProfiles.directorySpecializations} @> ARRAY[${notarizationType}]::text[])`

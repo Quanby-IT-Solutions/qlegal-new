@@ -17,6 +17,10 @@ describe("hyperverge-kyc-ocr", () => {
 			expect(normalizeExpiryToYmd("2030-05-15T00:00:00Z")).toBe("2030-05-15")
 		})
 
+		it("parses DD-MM-YYYY when day > 12", () => {
+			expect(normalizeExpiryToYmd("13-08-2035")).toBe("2035-08-13")
+		})
+
 		it("parses DD/MM/YYYY when day > 12", () => {
 			expect(normalizeExpiryToYmd("25/12/2030")).toBe("2030-12-25")
 		})
@@ -36,6 +40,7 @@ describe("hyperverge-kyc-ocr", () => {
 		it("reads common expiry field aliases", () => {
 			expect(extractExpiryDateFromOcr({ expiryDate: "2031-01-20" })).toBe("2031-01-20")
 			expect(extractExpiryDateFromOcr({ date_of_expiry: "15/06/2029" })).toBe("2029-06-15")
+			expect(extractExpiryDateFromOcr({ doe: "13-08-2035" })).toBe("2035-08-13")
 			expect(extractExpiryDateFromOcr({ validUntil: { value: "2030-12-31" } })).toBe("2030-12-31")
 		})
 
@@ -56,14 +61,27 @@ describe("hyperverge-kyc-ocr", () => {
 	})
 
 	describe("extractExpiryDateFromLogs", () => {
-		it("deep-scans logs when fields are outside fieldsExtracted", () => {
+		it("reads HyperVerge userDetails.doe when fieldsExtracted has no expiry", () => {
 			const logs = {
 				status: "success",
 				result: {
-					userDetails: { valid_until: "2031-11-20" },
+					applicationStatus: "auto_approved",
+					userDetails: { doe: "13-08-2035", fullName: "JANE DOE" },
+					results: [
+						{
+							module: "ID Card Validation front",
+							fieldsExtracted: { fullName: "JANE DOE" },
+						},
+					],
 				},
 			}
-			expect(extractExpiryDateFromLogs(logs)).toBe("2031-11-20")
+			expect(extractExpiryDateFromLogs(logs)).toBe("2035-08-13")
+		})
+
+		it("ignores invalidDateOfExpiry flags", () => {
+			expect(findExpiryDateInNode({ invalidDateOfExpiry: "no", doe: "13-08-2035" })).toBe(
+				"2035-08-13"
+			)
 		})
 	})
 
@@ -182,12 +200,75 @@ describe("hyperverge-kyc-ocr", () => {
 			})
 		})
 
+		it("keeps multi-word given names in firstName for comma form", () => {
+			expect(parseFullNameToLegalParts("SOLMIRANO, F ALFONTINO ABARQUEZ")).toEqual({
+				firstName: "F ALFONTINO",
+				middleName: "ABARQUEZ",
+				lastName: "SOLMIRANO",
+				displayName: "F ALFONTINO ABARQUEZ SOLMIRANO",
+			})
+		})
+
+		it("keeps multi-word given names with middle initial in comma form", () => {
+			expect(parseFullNameToLegalParts("DOE, JUAN MIGUEL A")).toEqual({
+				firstName: "JUAN MIGUEL",
+				middleName: "A",
+				lastName: "DOE",
+				displayName: "JUAN MIGUEL A DOE",
+			})
+		})
+
 		it("parses western FIRST MIDDLE LAST", () => {
 			expect(parseFullNameToLegalParts("Jane A Doe")).toEqual({
 				firstName: "Jane",
 				middleName: "A",
 				lastName: "Doe",
 				displayName: "Jane A Doe",
+			})
+		})
+
+		it("keeps multi-word given names in firstName for space form", () => {
+			expect(parseFullNameToLegalParts("F Alfontino Abarquez Solmirano")).toEqual({
+				firstName: "F Alfontino",
+				middleName: "Abarquez",
+				lastName: "Solmirano",
+				displayName: "F Alfontino Abarquez Solmirano",
+			})
+		})
+
+		it("keeps compound DE LA middle name with multi-word given names", () => {
+			expect(parseFullNameToLegalParts("KIM IAN DE LA RAMA SABALBERINO")).toEqual({
+				firstName: "KIM IAN",
+				middleName: "DE LA RAMA",
+				lastName: "SABALBERINO",
+				displayName: "KIM IAN DE LA RAMA SABALBERINO",
+			})
+		})
+
+		it("keeps compound DE LA middle name in comma form", () => {
+			expect(parseFullNameToLegalParts("SABALBERINO, KIM IAN DE LA RAMA")).toEqual({
+				firstName: "KIM IAN",
+				middleName: "DE LA RAMA",
+				lastName: "SABALBERINO",
+				displayName: "KIM IAN DE LA RAMA SABALBERINO",
+			})
+		})
+
+		it("keeps DEL compound middle name", () => {
+			expect(parseFullNameToLegalParts("JUAN DEL ROSARIO CRUZ")).toEqual({
+				firstName: "JUAN",
+				middleName: "DEL ROSARIO",
+				lastName: "CRUZ",
+				displayName: "JUAN DEL ROSARIO CRUZ",
+			})
+		})
+
+		it("parses two-token FIRST LAST", () => {
+			expect(parseFullNameToLegalParts("JANE DOE")).toEqual({
+				firstName: "JANE",
+				middleName: "",
+				lastName: "DOE",
+				displayName: "JANE DOE",
 			})
 		})
 
@@ -211,6 +292,38 @@ describe("hyperverge-kyc-ocr", () => {
 				middleName: "A",
 				lastName: "Doe",
 				displayName: "Jane A Doe",
+			})
+		})
+
+		it("overrides truncated structured firstName using PH fullName", () => {
+			expect(
+				extractLegalNameFromOcr({
+					firstName: "F",
+					middleName: "Alfontino Abarquez",
+					lastName: "Solmirano",
+					fullName: "F Alfontino Abarquez Solmirano",
+				})
+			).toEqual({
+				firstName: "F Alfontino",
+				middleName: "Abarquez",
+				lastName: "Solmirano",
+				displayName: "F Alfontino Abarquez Solmirano",
+			})
+		})
+
+		it("overrides truncated structured firstName with compound DE LA middle", () => {
+			expect(
+				extractLegalNameFromOcr({
+					firstName: "KIM",
+					middleName: "IAN DE LA RAMA",
+					lastName: "SABALBERINO",
+					fullName: "KIM IAN DE LA RAMA SABALBERINO",
+				})
+			).toEqual({
+				firstName: "KIM IAN",
+				middleName: "DE LA RAMA",
+				lastName: "SABALBERINO",
+				displayName: "KIM IAN DE LA RAMA SABALBERINO",
 			})
 		})
 

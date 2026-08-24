@@ -11,7 +11,7 @@ import {
 	CardHeader,
 	CardTitle,
 } from "@/core/components/ui/card"
-import { loadDashboardProfile } from "@/features/dashboard/server/load-dashboard-profile"
+import { loadSessionBootstrap } from "@/features/dashboard/server/load-session-bootstrap"
 import { BookNotarizationContent } from "@/features/notary-directory/components/book-notarization-content"
 import { BookNotarizationSkeleton } from "@/features/notary-directory/components/book-notarization-skeleton"
 
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 }
 
 export default async function BookAppointmentsPage() {
-	const initialProfile = await loadDashboardProfile()
+	const initialProfile = await loadSessionBootstrap()
 	const moduleEnabled = initialProfile?.notarizeModuleEnabled === true
 
 	return (

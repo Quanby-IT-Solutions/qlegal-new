@@ -5,6 +5,7 @@ import {
 	BOUNDED_JSON_STRING_MAX_LENGTH,
 	BoundedJsonRecordSchema,
 	compareCalendarYmd,
+	HexColorSchema,
 	isCalendarYmd,
 	normalizePhilippineMobile,
 	OptionalPhoneSchema,
@@ -127,5 +128,18 @@ describe("BoundedJsonRecordSchema", () => {
 				notes: "x".repeat(BOUNDED_JSON_STRING_MAX_LENGTH + 1),
 			}).success
 		).toBe(false)
+	})
+})
+
+describe("HexColorSchema", () => {
+	it("accepts #RRGGBB", () => {
+		expect(HexColorSchema.safeParse("#8B30EC").success).toBe(true)
+		expect(HexColorSchema.safeParse("#000000").success).toBe(true)
+	})
+
+	it("rejects invalid colors", () => {
+		expect(HexColorSchema.safeParse("8B30EC").success).toBe(false)
+		expect(HexColorSchema.safeParse("#fff").success).toBe(false)
+		expect(HexColorSchema.safeParse("purple").success).toBe(false)
 	})
 })

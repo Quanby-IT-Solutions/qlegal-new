@@ -14,20 +14,11 @@ export const env = createEnv({
 		NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 		PORT: z.coerce.number().int().positive().default(3000),
 		CORS_ORIGINS: z.string(),
-		/** LibreOffice binary for DOCX→PDF conversion of legal templates. */
-		LIBREOFFICE_BIN: z.string().default("soffice"),
 		/** Enables fail-closed safeguards for the disposable local load-test profile. */
 		LOAD_TEST_MODE: z.enum(["true", "false"]).default("false"),
 
 		/** Bearer token required on GET /metrics (EDG-2). Unset fails closed (401 on every scrape). */
 		METRICS_SCRAPE_TOKEN: z.string().optional(),
-
-		/**
-		 * Dev-only operator bootstrap accounts (DevAdminBootstrapService). Setting one creates/syncs
-		 * that operator account on boot; never registered in production (BootstrapModule module gate).
-		 */
-		DEV_ADMIN_PASSWORD: z.string().optional(),
-		DEV_SUPER_ADMIN_PASSWORD: z.string().optional(),
 
 		/** Public web app origin for links in emails (defaults to BETTER_AUTH_URL). */
 		PUBLIC_APP_URL: z.string().url().optional(),
@@ -59,6 +50,22 @@ export const env = createEnv({
 		// Authentication
 		BETTER_AUTH_SECRET: z.string(),
 		BETTER_AUTH_TRUSTED_ORIGINS: z.string(),
+		/**
+		 * Operator bootstrap (ATH-1). Staging may set these; leave unset in true production.
+		 * Empty string is treated as unset.
+		 */
+		DEV_ADMIN_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_SUPER_ADMIN_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
+		DEV_WAREHOUSE_PASSWORD: z.preprocess(
+			value => (typeof value === "string" && value.trim() === "" ? undefined : value),
+			z.string().min(8).optional()
+		),
 
 		// OAuth (optional)
 		GOOGLE_CLIENT_ID: z.string().optional(),
@@ -294,7 +301,8 @@ export const env = createEnv({
 		DOCONCHAIN_VERBOSE_LOGS: z.enum(["true", "false"]).optional(),
 		/**
 		 * When `true`, DocOnChain adapter `getAccessToken` ignores `DOCONCHAIN_API_TOKEN` and always uses
-		 * `POST …/api/v2/generate/token` with **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
+		 * `POST …/api/v2/generate/token` with the ENP's sub-org client key/secret when they belong to a
+		 * DocOnChain-linked firm, otherwise **main org** `DOCONCHAIN_CLIENT_KEY` / `DOCONCHAIN_CLIENT_SECRET` + email
 		 * (ENP / org fallback). Use when a static token is present in `.env` but vault/detail returns 401 for the wrong DC user.
 		 */
 		DOCONCHAIN_FORCE_GENERATED_TOKEN: z.enum(["true", "false"]).optional(),
@@ -493,7 +501,7 @@ export const env = createEnv({
 		/**
 		 * QLearn LMS ENP integration. QLegal calls QLearn's `/integration/*` APIs.
 		 */
-		/** e.g. `https://qlearn-core.quanbyit.com/api/v1` */
+		/** e.g. `https://core.qlearns.com/api/v1` */
 		LMS_INTEGRATION_BASE_URL: z.string().url().optional(),
 		LMS_INTEGRATION_API_KEY: z.string().optional(),
 		/** Where the learner lands on QLearn after SSO (student course view). */

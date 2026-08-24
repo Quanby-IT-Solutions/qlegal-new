@@ -28,6 +28,7 @@ import {
 	formatEnbEntryNumber,
 	formatEnbEntryRequested,
 	ienAttestationTextForRole,
+	notarialBookFeePhp,
 	resolveNotarialBookFooterFields,
 	type BulkScSyncResult,
 	type CreateEnbAccessRequest,
@@ -86,6 +87,7 @@ import { EnbBackupService } from "@/common/enb-backup/enb-backup.service"
 import { env, usesDocusignForLiveSigning } from "@/config/env.config"
 import { assertEnpCommissionAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-enp-commission-active"
 import { assertGovernmentIdAllowsNotarialActs } from "@/modules/v1/auth-profile/lib/assert-government-id-allows-notarial-acts"
+import { expireIdentityIfNeeded } from "@/modules/v1/auth-profile/lib/expire-enp-identity-if-needed"
 import { FilesService } from "@/modules/v1/files/files.service"
 import { ensureReviewFileQuicksignLink } from "@/modules/v1/quicksign/lib/ensure-review-quicksign-link.js"
 import { resolveQuicksignSigningModeFromReview } from "@/modules/v1/quicksign/lib/resolve-quicksign-signing-mode.js"
@@ -245,14 +247,15 @@ function positiveFeePhp(value: number | null | undefined): number | null {
 
 function resolveRegistryFeePhp(args: {
 	appointmentDocumentFeePhp?: number | null
+	appointmentDocumentEdstCount?: number | null
 	projectDescription?: string | null
 	defaultFeePhp: number
 }): number {
-	return (
+	const base =
 		positiveFeePhp(args.appointmentDocumentFeePhp) ??
 		positiveFeePhp(parseFeesFromDescription(args.projectDescription ?? null)) ??
 		args.defaultFeePhp
-	)
+	return notarialBookFeePhp(base, args.appointmentDocumentEdstCount ?? 0)
 }
 
 /** Reserved DocOnChain stamp row that was never filled in by meeting populate. */
@@ -460,6 +463,9 @@ export function buildLastSixMonthsActCounts(
 @Injectable()
 export class RegistryService {
 	private readonly log = new Logger(RegistryService.name)
+	/** Avoid vault GET storms when QuickSign polls call ensureNotarizedDocumentUrlForDocument. */
+	private readonly notarizedUrlBackfillAt = new Map<string, number>()
+	private readonly notarizedUrlBackfillThrottleMs = 60_000
 
 	constructor(
 		private readonly scRegistry: ScRegistryAdapterService,
@@ -1115,6 +1121,7 @@ export class RegistryService {
 				)
 				const feePhp = resolveRegistryFeePhp({
 					appointmentDocumentFeePhp: link.feePhp,
+					appointmentDocumentEdstCount: link.edstCount,
 					projectDescription: project.description,
 					defaultFeePhp,
 				})
@@ -1366,12 +1373,18 @@ export class RegistryService {
 	): Promise<void> {
 		const fileObjectId = documentFileObjectId.trim()
 		if (!fileObjectId) return
+		const throttleKey = `${enpUserId}:${fileObjectId}:${appointmentId ?? ""}`
+		const lastAttempt = this.notarizedUrlBackfillAt.get(throttleKey) ?? 0
+		if (Date.now() - lastAttempt < this.notarizedUrlBackfillThrottleMs) return
+
 		const act = await this.findRegistryActForDocument({
 			enpUserId,
 			fileObjectId,
 			appointmentId: appointmentId ?? null,
 		})
 		if (!act || act.documentUrl?.trim()) return
+
+		this.notarizedUrlBackfillAt.set(throttleKey, Date.now())
 		await this.tryPersistNotarizedPdfUrl(enpUserId, act.id, fileObjectId, appointmentId ?? null)
 	}
 
@@ -3005,7 +3018,10 @@ export class RegistryService {
 		let reservedFeePhp: number | null = null
 		if (appointmentId) {
 			const [docLink] = await db
-				.select({ feePhp: appointmentDocuments.feePhp })
+				.select({
+					feePhp: appointmentDocuments.feePhp,
+					edstCount: appointmentDocuments.edstCount,
+				})
 				.from(appointmentDocuments)
 				.where(
 					and(
@@ -3014,7 +3030,9 @@ export class RegistryService {
 					)
 				)
 				.limit(1)
-			reservedFeePhp = positiveFeePhp(docLink?.feePhp)
+			if (positiveFeePhp(docLink?.feePhp) !== null && docLink?.feePhp != null) {
+				reservedFeePhp = notarialBookFeePhp(docLink.feePhp, docLink.edstCount ?? 0)
+			}
 		}
 
 		const [row] = await db
@@ -3346,7 +3364,7 @@ export class RegistryService {
 		return removed
 	}
 
-	/** Repair acts that stored fee as null/0 (UI showed ₱0). */
+	/** Repair acts that stored fee as null/0, or omitted attached eDST. */
 	private async backfillMissingRegistryFees(enpUserId: string): Promise<number> {
 		const [enpProf] = await db
 			.select({ directoryBaseFeePhp: enpProfiles.directoryBaseFeePhp })
@@ -3364,14 +3382,17 @@ export class RegistryService {
 
 		let updated = 0
 		for (const row of rows) {
-			if (positiveFeePhp(row.feePhp) !== null) continue
 			if (isUnresolvedDoconchainStampAct(row)) continue
 
 			let appointmentFee: number | null = null
+			let appointmentEdstCount = 0
 			const parsed = parseRegistryActDescription(row.description)
 			if (row.appointmentId && parsed.documentFileObjectId) {
 				const [docLink] = await db
-					.select({ feePhp: appointmentDocuments.feePhp })
+					.select({
+						feePhp: appointmentDocuments.feePhp,
+						edstCount: appointmentDocuments.edstCount,
+					})
 					.from(appointmentDocuments)
 					.where(
 						and(
@@ -3381,13 +3402,19 @@ export class RegistryService {
 					)
 					.limit(1)
 				appointmentFee = positiveFeePhp(docLink?.feePhp)
+				appointmentEdstCount = docLink?.edstCount ?? 0
 			}
+
+			if (positiveFeePhp(row.feePhp) !== null && appointmentEdstCount <= 0) continue
 
 			const feePhp = resolveRegistryFeePhp({
 				appointmentDocumentFeePhp: appointmentFee,
+				appointmentDocumentEdstCount: appointmentEdstCount,
 				projectDescription: row.description,
 				defaultFeePhp,
 			})
+			if (feePhp === row.feePhp) continue
+
 			await db
 				.update(registryActs)
 				.set({ feePhp, updatedAt: new Date() })
@@ -3862,6 +3889,7 @@ export class RegistryService {
 			)
 		}
 
+		await expireIdentityIfNeeded(clientUserId)
 		const [client] = await db
 			.select({
 				firstName: clientProfiles.firstName,
@@ -4592,6 +4620,7 @@ export class RegistryService {
 	}
 
 	private async assertRequesterIdentityForVirtualEnbAccess(requesterUserId: string): Promise<void> {
+		await expireIdentityIfNeeded(requesterUserId)
 		const [client] = await db
 			.select({ identityStatus: clientProfiles.identityStatus })
 			.from(clientProfiles)

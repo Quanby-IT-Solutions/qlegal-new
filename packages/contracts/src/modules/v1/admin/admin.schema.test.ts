@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { AdminUserSchema } from "./admin.schema.js"
+import { AdminSubOrgUpdateSchema, AdminUserSchema } from "./admin.schema.js"
 
 describe("AdminUserSchema", () => {
 	it("accepts ENP certificate identifiers and linked certificate files", () => {
@@ -39,5 +39,38 @@ describe("AdminUserSchema", () => {
 		})
 
 		expect(parsed.phone).toBeNull()
+	})
+})
+
+describe("AdminSubOrgUpdateSchema", () => {
+	it("accepts hex branding colors and a logo file id", () => {
+		const parsed = AdminSubOrgUpdateSchema.parse({
+			id: "firm-1",
+			primaryColor: "#8B30EC",
+			accentColor: "#E22C9A",
+			logoFileObjectId: "file-logo-1",
+		})
+		expect(parsed.primaryColor).toBe("#8B30EC")
+		expect(parsed.logoFileObjectId).toBe("file-logo-1")
+	})
+
+	it("rejects invalid hex colors", () => {
+		expect(
+			AdminSubOrgUpdateSchema.safeParse({ id: "firm-1", primaryColor: "purple" }).success
+		).toBe(false)
+		expect(AdminSubOrgUpdateSchema.safeParse({ id: "firm-1", accentColor: "#fff" }).success).toBe(
+			false
+		)
+	})
+
+	it("allows clearing branding with nulls", () => {
+		const parsed = AdminSubOrgUpdateSchema.parse({
+			id: "firm-1",
+			primaryColor: null,
+			accentColor: null,
+			logoFileObjectId: null,
+		})
+		expect(parsed.primaryColor).toBeNull()
+		expect(parsed.logoFileObjectId).toBeNull()
 	})
 })

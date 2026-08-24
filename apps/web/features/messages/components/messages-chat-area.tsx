@@ -32,6 +32,7 @@ import {
 	type Message,
 } from "@/features/messages/api/messages.hooks"
 import { DmMessageAttachment } from "@/features/messages/components/dm-message-attachment"
+import { SecretaryDocumentShareCard } from "@/features/messages/components/secretary-document-share-card"
 import { SupportPeerTag } from "@/features/messages/components/support-peer-tag"
 import { useMessagesContext } from "@/features/messages/context/messages-context"
 import {
@@ -42,6 +43,7 @@ import {
 	QUANBY_LEGAL_SENDER_NAME,
 	systemSenderDisplayName,
 } from "@/features/messages/lib/quanby-legal-messages"
+import { parseSecretaryDocumentShare } from "@/features/messages/lib/secretary-document-share"
 import { validateDmAttachmentFile } from "@/features/messages/lib/upload-dm-attachment"
 
 function formatAbsoluteTime(iso: string | Date | null): string {
@@ -95,6 +97,7 @@ function hasGroupBreak(previous: Message | undefined, current: Message): boolean
 export function MessagesChatArea() {
 	const {
 		selectedConversation,
+		selectedId,
 		thread,
 		loadingMessages,
 		loadingOlderMessages,
@@ -112,6 +115,9 @@ export function MessagesChatArea() {
 		typingParticipantName,
 		setTyping,
 		loadOlderMessages,
+		pendingSharedFiles,
+		composeSourceLabel,
+		clearPendingSharedFile,
 	} = useMessagesContext()
 	const scrollRef = React.useRef<HTMLDivElement>(null)
 	const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -191,7 +197,7 @@ export function MessagesChatArea() {
 		if (fileInputRef.current) fileInputRef.current.value = ""
 	}
 
-	if (!selectedConversation || !userId) {
+	if (!selectedId || !userId) {
 		return (
 			<Chat.EmptyState
 				title={!userId ? "Sign in to view messages" : "Select a conversation"}
@@ -209,12 +215,19 @@ export function MessagesChatArea() {
 	}
 
 	const peerName = systemSenderDisplayName(
-		peerProfile?.name ?? getPeerName(selectedConversation, userId)
+		peerProfile?.name ??
+			(selectedConversation ? getPeerName(selectedConversation, userId) : "Client")
 	)
-	const peerVerified = peerProfile?.isVerified ?? getPeerVerified(selectedConversation, userId)
-	const peerSupportTag = peerProfile?.supportTag ?? getPeerSupportTag(selectedConversation, userId)
+	const peerVerified =
+		peerProfile?.isVerified ??
+		(selectedConversation ? getPeerVerified(selectedConversation, userId) : false)
+	const peerSupportTag =
+		peerProfile?.supportTag ??
+		(selectedConversation ? getPeerSupportTag(selectedConversation, userId) : null)
 	const peerImage = peerProfile?.image ?? null
-	const isQuanbyLegalChat = isQuanbyLegalConversation(selectedConversation, userId)
+	const isQuanbyLegalChat = selectedConversation
+		? isQuanbyLegalConversation(selectedConversation, userId)
+		: false
 
 	return (
 		<div className="bg-background flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -359,6 +372,23 @@ export function MessagesChatArea() {
 						handleSubmit()
 					}}
 				>
+					{pendingSharedFiles.length > 0 ? (
+						<div className="mb-2 space-y-2">
+							{composeSourceLabel ? (
+								<p className="text-muted-foreground px-1 text-[11px]">
+									Sharing from {composeSourceLabel}
+								</p>
+							) : null}
+							{pendingSharedFiles.map(file => (
+								<SecretaryDocumentShareCard
+									key={file.fileObjectId}
+									share={file}
+									variant="compose"
+									onRemove={() => clearPendingSharedFile(file.fileObjectId)}
+								/>
+							))}
+						</div>
+					) : null}
 					{pendingFile ? (
 						<div className="mb-2 flex items-center gap-2 rounded-xl border px-3 py-2">
 							<p className="min-w-0 flex-1 truncate text-xs font-medium">{pendingFile.name}</p>
@@ -420,7 +450,7 @@ export function MessagesChatArea() {
 							size="icon"
 							className="size-9 shrink-0 rounded-full"
 							disabled={
-								(!draft.trim() && !pendingFile) ||
+								(!draft.trim() && !pendingFile && pendingSharedFiles.length === 0) ||
 								isSending ||
 								draftHasBlock ||
 								draft.length > DM_MESSAGE_MAX_LENGTH
@@ -559,9 +589,11 @@ function MessageBubble({
 			? QUANBY_LEGAL_SENDER_INITIALS
 			: getInitials(displaySenderName)
 	const content = message.content?.trim() ?? ""
+	const documentShare = parseSecretaryDocumentShare(content)
 	const looksLikeFilenameOnly =
 		Boolean(message.fileUrl) && /^[\w.\- ()[\]]+\.\w{2,8}$/i.test(content)
-	const showCaption = Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly
+	const showCaption =
+		Boolean(content) && content !== "Shared a file" && !looksLikeFilenameOnly && !documentShare
 	const attachmentName = content && content !== "Shared a file" ? content : "Attachment"
 
 	return (
@@ -578,25 +610,35 @@ function MessageBubble({
 				fallback={avatarFallback}
 			/>
 			<div className="space-y-0.5">
-				<Chat.BubbleMessage>
-					{showCaption ? (
+				{showCaption ? (
+					<Chat.BubbleMessage>
 						<LinkifiedText
 							text={content}
 							className="wrap-break-word whitespace-pre-wrap"
 							linkClassName={isMe ? "decoration-primary-foreground/70" : "text-primary"}
 						/>
-					) : null}
-					{message.fileUrl ? (
+					</Chat.BubbleMessage>
+				) : null}
+				{documentShare ? (
+					<SecretaryDocumentShareCard
+						share={documentShare}
+						fileUrl={message.fileUrl}
+						variant={variant}
+					/>
+				) : message.fileUrl ? (
+					<Chat.BubbleMessage>
 						<DmMessageAttachment
 							fileUrl={message.fileUrl}
 							fileName={attachmentName}
 							variant={variant}
 						/>
-					) : null}
-					{!message.fileUrl && !showCaption ? (
+					</Chat.BubbleMessage>
+				) : null}
+				{!message.fileUrl && !showCaption && !documentShare ? (
+					<Chat.BubbleMessage>
 						<span className="text-muted-foreground text-xs italic">Empty message</span>
-					) : null}
-				</Chat.BubbleMessage>
+					</Chat.BubbleMessage>
+				) : null}
 				{isLast ? (
 					<Chat.BubbleTimestamp>
 						<span>{formatShortTime(message.createdAt)}</span>

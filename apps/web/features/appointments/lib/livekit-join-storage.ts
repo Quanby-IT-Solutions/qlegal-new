@@ -1,7 +1,7 @@
 import type { JoinTokenPayload } from "@repo/contracts"
 
 /** Bump when LiveKit grants change so cached join tokens are refreshed. */
-const JOIN_PAYLOAD_CACHE_VERSION = 5
+const JOIN_PAYLOAD_CACHE_VERSION = 6
 
 type StoredJoinPayload = JoinTokenPayload & { _cacheVersion?: number }
 

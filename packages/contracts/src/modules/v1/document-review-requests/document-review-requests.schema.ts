@@ -7,6 +7,7 @@ import {
 	AppointmentSessionModeEnum,
 	BookingQuoteLineItemSchema,
 } from "../appointments/appointments.schema.js"
+import { EdstCountSchema } from "../appointments/edst.schema.js"
 import { SigningModeEnum } from "../ien-attestation/ien-attestation.schema.js"
 
 export const DocumentReviewRequestStatusEnum = z.enum([
@@ -26,11 +27,15 @@ export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPa
 export const DocumentReviewRequestFileSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
+	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
+	documentType: z.string().nullable(),
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),
 	sortOrder: z.number().int().nonnegative(),
 	notarizationType: AppointmentNotarizationTypeEnum.nullable(),
 	feePhp: z.number().int().nonnegative().nullable(),
+	/** How many BIR eDST stamps the ENP attached for this instrument. */
+	edstCount: EdstCountSchema.default(0),
 	enpDocumentTypeId: z.string().nullable(),
 	quicksignProjectId: z.string().nullable(),
 	createdAt: z.string(),
@@ -66,8 +71,10 @@ export const DocumentReviewRequestSchema = z.object({
 	declineReason: z.string().nullable(),
 	quoteSentAt: z.string().nullable(),
 	quoteNotes: z.string().nullable(),
-	/** Legacy field — timeslot offers were removed; always empty for new quotes. */
+	/** ENP availability times offered with the quote (empty for marketplace instant booking). */
 	quoteProposedSlots: z.array(z.string()).default([]),
+	/** Firm / sub-org notarization quotes require five ENP availability times. */
+	requiresQuoteAvailabilitySlots: z.boolean().default(false),
 	quoteScheduledAt: z.string().nullable(),
 	quoteDurationMinutes: z.number().int().positive().nullable(),
 	quoteTotalPhp: z.number().int().nonnegative().nullable(),
@@ -105,6 +112,8 @@ export const CreateDocumentReviewRequestSchema = z.object({
 			z.object({
 				fileObjectId: z.string().min(1),
 				displayName: z.string().min(1).max(255).optional(),
+				/** Instrument / document type for this file (same label → same Document Type group). */
+				documentType: z.string().min(1).max(255),
 			})
 		)
 		.min(1)
@@ -149,10 +158,9 @@ export const RejectDocumentReviewRequestSchema = z.object({
 
 export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
 	/**
-	 * Legacy optional field — timeslot selection was removed. Meeting is created on payment.
-	 * Accepted for backward compatibility but ignored by the server.
+	 * Firm / sub-org quotes: up to 5 ENP availability times. Empty keeps marketplace instant booking.
 	 */
-	quoteProposedSlots: z.array(z.string()).max(10).optional().default([]),
+	quoteProposedSlots: z.array(z.string()).max(5).optional().default([]),
 	durationMinutes: z.number().int().positive().optional(),
 	notarizationType: AppointmentNotarizationTypeEnum.optional(),
 	notes: z.string().max(2000).optional(),
@@ -160,7 +168,7 @@ export const SendDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.exten
 })
 
 export const AcceptDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.extend({
-	/** Legacy optional field — ignored; meeting starts immediately on accept/pay. */
+	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 	paymentMethod: z.enum(["cash", "online"]).optional(),
 })
@@ -170,7 +178,7 @@ export const DeclineDocumentReviewQuoteSchema = DocumentReviewRequestIdSchema.ex
 })
 
 export const EnsureDocumentReviewQuoteAppointmentSchema = DocumentReviewRequestIdSchema.extend({
-	/** Legacy optional field — ignored; checkout no longer locks a timeslot. */
+	/** Required when the quote offered ENP availability times. */
 	selectedSlot: z.string().optional(),
 })
 
