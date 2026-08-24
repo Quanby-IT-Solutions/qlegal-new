@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import {
 	notarialActAttestationHeading,
 	type IenAttestationRole,
@@ -9,6 +11,7 @@ import {
 import { Checkbox } from "@/core/components/ui/checkbox"
 import { Label } from "@/core/components/ui/label"
 import { cn } from "@/core/lib/utils"
+import { resolveIenAttestationPromptText } from "@/features/appointments/lib/attestation-template-readiness"
 import {
 	IEN_ATTESTATION_CHECKBOX_LABEL,
 	IEN_ATTESTATION_ROLE_LABELS,
@@ -19,6 +22,7 @@ export function IenAttestationPrompt({
 	role,
 	notarizationType = "acknowledgment",
 	attestationText,
+	recordedAcknowledgmentText,
 	documentTitle,
 	acknowledged,
 	onAcknowledgedChange,
@@ -35,6 +39,8 @@ export function IenAttestationPrompt({
 	notarizationType?: NotarialAttestationActType
 	/** When omitted, falls back to generic IEN acknowledgment text for the role. */
 	attestationText?: string
+	/** Snapshot captured when the signer already confirmed. Always wins over live template text. */
+	recordedAcknowledgmentText?: string
 	documentTitle?: string
 	acknowledged: boolean
 	onAcknowledgedChange: (checked: boolean) => void
@@ -56,7 +62,22 @@ export function IenAttestationPrompt({
 }) {
 	const roleLabel = IEN_ATTESTATION_ROLE_LABELS[role]
 	const heading = notarialActAttestationHeading({ notarizationType, role })
-	const bodyText = attestationText?.trim() || IEN_ATTESTATION_TEXTS[role]
+	const liveText = resolveIenAttestationPromptText({
+		recordedAcknowledgmentText,
+		resolvedAttestationText: attestationText,
+		fallbackText: IEN_ATTESTATION_TEXTS[role],
+	})
+	const [frozenText, setFrozenText] = React.useState<string | null>(null)
+
+	React.useEffect(() => {
+		if (acknowledged) {
+			setFrozenText(current => current ?? liveText)
+			return
+		}
+		setFrozenText(null)
+	}, [acknowledged, liveText])
+
+	const bodyText = frozenText ?? liveText
 	const isBanner = layout === "banner"
 	const hint =
 		notarizationType === "jurat"

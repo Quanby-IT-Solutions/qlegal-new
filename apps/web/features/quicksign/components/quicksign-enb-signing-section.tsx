@@ -17,6 +17,8 @@ import { Button } from "@/core/components/ui/button"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { subscribeQlegalEvent } from "@/services/ws/ws-client"
 import {
+	asAttestationTemplateReadiness,
+	useIenAttestationTemplateReadinessQuery,
 	useListAppointmentIenAttestationsQuery,
 	useRecordAppointmentIenAttestationMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
@@ -29,7 +31,9 @@ import {
 import { EnbSigningModal } from "@/features/appointments/components/meeting/dialogs/enb-signing-modal"
 import { NotarialAttestationDialog } from "@/features/appointments/components/meeting/dialogs/notarial-attestation-dialog"
 import { EnbPrincipalHandoffPanel } from "@/features/appointments/components/meeting/enb-principal-handoff-panel"
+import { AttestationTemplateReadinessCard } from "@/features/appointments/components/attestation-templates/attestation-template-readiness-card"
 import { buildEnbSignPageUrl } from "@/features/appointments/lib/enb-sign-page-url"
+import { findResolvedAttestationText } from "@/features/appointments/lib/attestation-template-readiness"
 
 import type { NotarizationType } from "../lib/fixtures"
 
@@ -102,6 +106,17 @@ export function QuicksignEnbSigningSection({
 	const attestationsQ = useListAppointmentIenAttestationsQuery(appointmentId, documentFileId, {
 		enabled: documentSigningComplete,
 	})
+	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
+		{
+			appointmentId,
+			notarizationTypes: [notarizationType],
+			sessionMode: "in_person",
+			signingMode: "live",
+		},
+		{ enabled: documentSigningComplete }
+	)
+	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
+	const enpTemplateMissing = templateReadiness?.ready === false
 
 	const enbSigningData = enbSigningQ.data as MeetingEnbSigningStatus | undefined
 	const enbRequests = (enbRequestsQ.data as MeetingEnbSignatureRequest[] | undefined) ?? []
@@ -116,7 +131,9 @@ export function QuicksignEnbSigningSection({
 	const canStartEnbSigning = enbSigningData?.canStartEnbSigning ?? false
 	const enbProgressTotal = Math.max(assignedPrincipalCount, 1)
 	const completeNotarizationDisabled =
-		startEnbSigning.isPending || (enbSigningStatus === "not_started" && !canStartEnbSigning)
+		startEnbSigning.isPending ||
+		(enbSigningStatus === "not_started" && !canStartEnbSigning) ||
+		(enbSigningStatus === "not_started" && enpTemplateMissing)
 	const enbSignUrl = React.useMemo(() => buildEnbSignPageUrl(appointmentId), [appointmentId])
 	const participants = React.useMemo(() => groupEnbParticipants(enbRequests), [enbRequests])
 	const hasWitnesses = participants.some(p => p.role === "witness")
@@ -141,8 +158,20 @@ export function QuicksignEnbSigningSection({
 		const rows = attestations?.attestations ?? []
 		return rows.some(a => a.role === "enp")
 	}, [attestations])
+	const recordedEnpText = React.useMemo(() => {
+		const rows = attestations?.attestations ?? []
+		return rows.find(a => a.role === "enp")?.acknowledgmentText
+	}, [attestations])
 
 	const enpAttestationText = React.useMemo(() => {
+		if (recordedEnpText?.trim()) return recordedEnpText
+		const resolved = findResolvedAttestationText(templateReadiness, {
+			notarizationType,
+			role: "enp",
+			sessionMode: "in_person",
+			signingMode: attestations?.signingMode ?? "live",
+		})
+		if (resolved) return resolved
 		const text = notarialAttestationTextFor({
 			notarizationType,
 			sessionMode: "in_person",
@@ -150,7 +179,7 @@ export function QuicksignEnbSigningSection({
 			signingMode: attestations?.signingMode ?? "live",
 		})
 		return text ?? "Please confirm the notarial certification before completing notarization."
-	}, [attestations?.signingMode, notarizationType])
+	}, [attestations?.signingMode, notarizationType, recordedEnpText, templateReadiness])
 
 	React.useEffect(() => {
 		if (!documentSigningComplete) return undefined
@@ -195,6 +224,7 @@ export function QuicksignEnbSigningSection({
 	}
 
 	async function onCompleteNotarization() {
+		if (enpTemplateMissing) return
 		if (attestationRequired && enbSigningStatus === "not_started" && !enpAlreadyAttested) {
 			setEnpAttestationAcknowledged(false)
 			setEnpAttestationOpen(true)
@@ -315,18 +345,32 @@ export function QuicksignEnbSigningSection({
 
 						{/* Start ENB — only before signing is open */}
 						{!enbSigningComplete && enbSigningStatus === "not_started" ? (
-							<Button
-								className="h-10 w-full"
-								disabled={completeNotarizationDisabled}
-								onClick={() => void onCompleteNotarization()}
-								title={
-									canStartEnbSigning
-										? undefined
-										: "Waiting for at least one principal to finish signing the document"
-								}
-							>
-								{startEnbSigning.isPending ? "Starting…" : "Complete notarization"}
-							</Button>
+							<div className="space-y-2">
+								{enpTemplateMissing ? (
+									<AttestationTemplateReadinessCard
+										compact
+										readiness={templateReadiness}
+										initialNotarizationType={notarizationType}
+										initialRole="enp"
+										initialSessionMode="in_person"
+										initialSigningMode="live"
+									/>
+								) : null}
+								<Button
+									className="h-10 w-full"
+									disabled={completeNotarizationDisabled}
+									onClick={() => void onCompleteNotarization()}
+									title={
+										enpTemplateMissing
+											? "Set attestation text before completing notarization"
+											: canStartEnbSigning
+												? undefined
+												: "Waiting for at least one principal to finish signing the document"
+									}
+								>
+									{startEnbSigning.isPending ? "Starting…" : "Complete notarization"}
+								</Button>
+							</div>
 						) : null}
 
 						{/* DocOnChain IEN: auto-record ENB when ENP seals — no party checkbox handoff */}

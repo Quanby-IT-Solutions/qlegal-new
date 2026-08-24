@@ -41,12 +41,17 @@ import {
 	useAppointmentStatusMutation,
 	useIssueJoinTokenMutation,
 } from "@/features/appointments/api/appointments.hooks"
-import { useRecordAppointmentIenAttestationMutation } from "@/features/appointments/api/ien-attestation.hooks"
+import {
+	asAttestationTemplateReadiness,
+	useIenAttestationTemplateReadinessQuery,
+	useRecordAppointmentIenAttestationMutation,
+} from "@/features/appointments/api/ien-attestation.hooks"
 import { useAppointmentAttachmentsQuery } from "@/features/appointments/api/meeting.hooks"
 import {
 	lobbyCheckErrorMessage,
 	useIssueGuestJoinTokenMutation,
 } from "@/features/appointments/api/session-guest.hooks"
+import { findResolvedAttestationText } from "@/features/appointments/lib/attestation-template-readiness"
 import { buildGuestMeetingPath } from "@/features/appointments/lib/guest-session-url"
 import {
 	renSessionAttestationRequired,
@@ -68,6 +73,7 @@ import {
 	MEETING_ENDED_BY_NOTARY_STORAGE_KEY,
 	shouldRedirectEndedPrincipalLobby,
 } from "../lib/meeting-access"
+import { AttestationTemplateReadinessCard } from "./attestation-templates/attestation-template-readiness-card"
 import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { LobbyHypervergeLivenessCheck } from "./lobby-hyperverge-liveness-check"
 import {
@@ -239,6 +245,26 @@ export function AppointmentLobbyContent({
 		if (rows.some(r => r.signingMode === "pre_signed")) return "pre_signed" as const
 		return "live" as const
 	}, [attachmentsQ.data])
+
+	const isEnpLobbyHint = Boolean(
+		!isGuestInvite && aptHint && currentUserIdHint && aptHint.enpId === currentUserIdHint
+	)
+	const templateReadinessQ = useIenAttestationTemplateReadinessQuery(
+		{
+			appointmentId,
+			sessionMode: aptHint?.sessionMode,
+			signingMode: documentSigningMode,
+			notarizationTypes: aptHint?.notarizationType ? [aptHint.notarizationType] : undefined,
+		},
+		{ enabled: isEnpLobbyHint }
+	)
+	const templateReadiness = asAttestationTemplateReadiness(templateReadinessQ.data)
+	const resolvedLobbyAttestationText = findResolvedAttestationText(templateReadiness, {
+		notarizationType: aptHint?.notarizationType ?? "acknowledgment",
+		role: lobbyAttestationRole,
+		sessionMode: aptHint?.sessionMode,
+		signingMode: documentSigningMode,
+	})
 
 	const apt = q.data as Appointment | undefined
 	const lobbyOk = lobbyCheck?.kind === "ok" ? lobbyCheck : null
@@ -512,6 +538,8 @@ export function AppointmentLobbyContent({
 			notarizationType: meetingApt!.notarizationType,
 		})
 	const attestationOk = !attestationGateActive || attestationAcknowledged
+	const enpTemplateMissing =
+		isEnpForAppointment && !isCommissionHearing && templateReadiness?.ready === false
 
 	const enterBlockedReason = !identityOk
 		? "Complete the liveness check before entering this session."
@@ -519,7 +547,9 @@ export function AppointmentLobbyContent({
 			? "Complete the location verification before entering this session."
 			: !attestationOk
 				? "Confirm the notarial acknowledgment before entering this session."
-				: hearingOutsideStartWindow
+				: enpTemplateMissing
+					? "Set attestation text before starting this session."
+					: hearingOutsideStartWindow
 					? "This hearing is not open yet. The Start hearing button activates shortly before the scheduled start time."
 					: isGuestInvite && !guestPrejoinReady
 						? "Complete the guest pre-join checks before entering this session."
@@ -563,6 +593,10 @@ export function AppointmentLobbyContent({
 	async function enterMeeting() {
 		if (!isGuestInvite && isEnpForAppointment && commissionBlocked && !isCommissionHearing) {
 			setCommissionGateOpen(true)
+			return
+		}
+		if (enpTemplateMissing) {
+			setMeetErr("Set attestation text before starting this session.")
 			return
 		}
 		try {
@@ -701,6 +735,18 @@ export function AppointmentLobbyContent({
 						acknowledged={attestationAcknowledged}
 						onAcknowledgedChange={onAttestationChange}
 						disabled={busy}
+						attestationText={resolvedLobbyAttestationText}
+					/>
+				) : null}
+
+				{enpTemplateMissing ? (
+					<AttestationTemplateReadinessCard
+						className="lg:col-span-12"
+						readiness={templateReadiness}
+						initialNotarizationType={meetingApt?.notarizationType}
+						initialRole="enp"
+						initialSessionMode={meetingApt?.sessionMode}
+						initialSigningMode={documentSigningMode}
 					/>
 				) : null}
 
