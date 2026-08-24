@@ -28,6 +28,7 @@ import type {
 } from "@repo/contracts"
 import {
 	clientProfiles,
+	documentReviewRequests,
 	enpProfiles,
 	enterpriseIntakeSubmissions,
 	enterpriseIntakeTokens,
@@ -718,6 +719,70 @@ export class EnterpriseIntakeService {
 		)
 	}
 
+	/**
+	 * Reuse only while the linked document review is still open.
+	 * After approve / reject / cancel / notarization, reset the row so the same QR
+	 * can onboard again (unique on client+token keeps one row per QR).
+	 */
+	private async findReusableInProgressSubmission(args: {
+		clientUserId: string
+		tokenId: string
+	}): Promise<typeof enterpriseIntakeSubmissions.$inferSelect | null> {
+		const [latest] = await db
+			.select()
+			.from(enterpriseIntakeSubmissions)
+			.where(
+				and(
+					eq(enterpriseIntakeSubmissions.clientUserId, args.clientUserId),
+					eq(enterpriseIntakeSubmissions.tokenId, args.tokenId)
+				)
+			)
+			.orderBy(desc(enterpriseIntakeSubmissions.createdAt))
+			.limit(1)
+
+		if (!latest) return null
+		if (latest.status === "failed" || latest.status === "completed") {
+			await this.resetSubmissionForFreshCycle(latest.id)
+			return null
+		}
+		if (!latest.documentReviewRequestId) {
+			// Incomplete pipeline (submitted / document_ready) — resume same row.
+			return latest
+		}
+		if (latest.status !== "assigned") return null
+
+		const [review] = await db
+			.select({ status: documentReviewRequests.status })
+			.from(documentReviewRequests)
+			.where(eq(documentReviewRequests.id, latest.documentReviewRequestId))
+			.limit(1)
+
+		const openStatuses = new Set(["open", "pending", "quote_sent"])
+		if (review && openStatuses.has(review.status)) {
+			return latest
+		}
+
+		// Prior case finished (approved / rejected / declined / cancelled / missing).
+		await this.resetSubmissionForFreshCycle(latest.id)
+		return null
+	}
+
+	private async resetSubmissionForFreshCycle(submissionId: string): Promise<void> {
+		await db
+			.update(enterpriseIntakeSubmissions)
+			.set({
+				formValuesJson: {},
+				renderedFileObjectId: null,
+				documentReviewRequestId: null,
+				appointmentId: null,
+				assignedEnpUserId: null,
+				status: "submitted",
+				errorMessage: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(enterpriseIntakeSubmissions.id, submissionId))
+	}
+
 	async submit(
 		input: EnterpriseIntakeSubmit,
 		ctx: QlegalSessionContext | null | undefined
@@ -729,17 +794,15 @@ export class EnterpriseIntakeService {
 		const { tokenRow, workflow } = await this.resolveActiveToken(input.token)
 		const fields = parseFieldsJson(workflow.fieldsJson)
 
-		const [existingSubmission] = await db
-			.select()
-			.from(enterpriseIntakeSubmissions)
-			.where(
-				and(
-					eq(enterpriseIntakeSubmissions.clientUserId, ctx.userId),
-					eq(enterpriseIntakeSubmissions.tokenId, tokenRow.id)
-				)
-			)
-			.limit(1)
-		if (existingSubmission?.documentReviewRequestId && existingSubmission.status === "assigned") {
+		const existingSubmission = await this.findReusableInProgressSubmission({
+			clientUserId: ctx.userId,
+			tokenId: tokenRow.id,
+		})
+
+		if (
+			existingSubmission?.documentReviewRequestId &&
+			existingSubmission.status === "assigned"
+		) {
 			const org = await loadFirmBranding(tokenRow.subOrgId)
 			const enpNames = await this.enpDisplayNames(
 				existingSubmission.assignedEnpUserId ? [existingSubmission.assignedEnpUserId] : []
@@ -773,8 +836,38 @@ export class EnterpriseIntakeService {
 		const formValues = this.validateFormValues(fields, mergedValues)
 
 		const now = new Date()
-		let submissionId = existingSubmission?.id
-		if (!submissionId) {
+
+		/** After a closed case we reset the row; re-load so we update instead of insert. */
+		const [rowAfterReset] = await db
+			.select()
+			.from(enterpriseIntakeSubmissions)
+			.where(
+				and(
+					eq(enterpriseIntakeSubmissions.clientUserId, ctx.userId),
+					eq(enterpriseIntakeSubmissions.tokenId, tokenRow.id)
+				)
+			)
+			.orderBy(desc(enterpriseIntakeSubmissions.createdAt))
+			.limit(1)
+
+		const resumeRow = existingSubmission ?? rowAfterReset ?? null
+		let submissionId = resumeRow?.id
+
+		if (submissionId) {
+			await db
+				.update(enterpriseIntakeSubmissions)
+				.set({
+					formValuesJson: formValues,
+					assignedEnpUserId,
+					renderedFileObjectId: null,
+					documentReviewRequestId: null,
+					appointmentId: null,
+					status: "submitted",
+					errorMessage: null,
+					updatedAt: now,
+				})
+				.where(eq(enterpriseIntakeSubmissions.id, submissionId))
+		} else {
 			const [inserted] = await db
 				.insert(enterpriseIntakeSubmissions)
 				.values({
@@ -803,9 +896,10 @@ export class EnterpriseIntakeService {
 			})
 			.where(eq(enterpriseIntakeTokens.id, tokenRow.id))
 
-		let renderedFileObjectId = existingSubmission?.renderedFileObjectId ?? null
+		/** Always re-render for a fresh cycle (cleared renderedFileObjectId above). */
+		let renderedFileObjectId: string | null = null
 		try {
-			if (!renderedFileObjectId && workflow.legalTemplateFormId) {
+			if (workflow.legalTemplateFormId) {
 				const rendered = await this.renderIntakeDocument({
 					formId: workflow.legalTemplateFormId,
 					values: formValues,
