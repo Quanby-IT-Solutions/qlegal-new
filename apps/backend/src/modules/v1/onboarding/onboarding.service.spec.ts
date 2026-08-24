@@ -11,7 +11,12 @@ jest.mock("@/services/hyperverge/hyperverge-kyc-logs.service", () => ({
 }))
 
 jest.mock("./lib/sync-government-id-expiry-from-kyc", () => ({
-	syncGovernmentIdExpiryFromKyc: jest.fn(async () => ({ saved: false, expiryYmd: null })),
+	syncGovernmentIdExpiryFromKyc: jest.fn(async () => ({
+		saved: false,
+		expiryYmd: null,
+		typeLabel: null,
+		expiryKind: "unknown" as const,
+	})),
 }))
 
 jest.mock("./lib/sync-platform-name-from-kyc", () => ({

@@ -67,6 +67,10 @@ vi.mock("@/features/navigation/components/enp-document-upload-notifier", () => (
 	EnpDocumentUploadNotifier: () => null,
 }))
 
+vi.mock("@/features/navigation/components/enp-quote-paid-notifier", () => ({
+	EnpQuotePaidNotifier: () => null,
+}))
+
 vi.mock("@/features/navigation/components/principal-document-approved-notifier", () => ({
 	PrincipalDocumentApprovedNotifier: () => null,
 }))
@@ -160,6 +164,8 @@ function profile(overrides: Partial<UserProfile> = {}): UserProfile {
 		email: "maya@example.com",
 		emailVerified: true,
 		governmentIdExpiry: null,
+		governmentIdType: null,
+		governmentIdExpiryKind: null,
 		governmentIdValidation: null,
 		hasEnpProfile: false,
 		ibpDate: null,

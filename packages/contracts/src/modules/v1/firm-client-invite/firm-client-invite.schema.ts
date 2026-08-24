@@ -32,8 +32,16 @@ export const FirmClientJoinLinkSchema = z.object({
 	orgName: z.string(),
 })
 
+export const FirmClientLeaveOrganizationResultSchema = z.object({
+	ok: z.literal(true),
+	orgName: z.string().nullable(),
+})
+
 export type FirmClientInviteKind = z.infer<typeof FirmClientInviteKindSchema>
 export type FirmClientInviteResolve = z.infer<typeof FirmClientInviteResolveSchema>
 export type FirmClientInviteAccept = z.infer<typeof FirmClientInviteAcceptSchema>
 export type FirmClientInviteAcceptResult = z.infer<typeof FirmClientInviteAcceptResultSchema>
 export type FirmClientJoinLink = z.infer<typeof FirmClientJoinLinkSchema>
+export type FirmClientLeaveOrganizationResult = z.infer<
+	typeof FirmClientLeaveOrganizationResultSchema
+>

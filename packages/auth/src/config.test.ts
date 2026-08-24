@@ -8,6 +8,7 @@ import {
 	notifyPasswordResetEmail,
 	resolveAuthCookieCleanupTargets,
 	resolveSignOutCookieDomains,
+	resolveSignOutCookiePaths,
 	resolveUseSecureCookies,
 	setAuthLifecycleHandlers,
 	shouldClearAuthCookiesBeforePath,
@@ -142,11 +143,7 @@ describe("authCookieNamesForSignOut", () => {
 
 describe("resolveSignOutCookieDomains", () => {
 	it("always includes host-only and legacy parent domains", () => {
-		expect(resolveSignOutCookieDomains()).toEqual([
-			undefined,
-			".quanbyit.com",
-			".quanbyai.com",
-		])
+		expect(resolveSignOutCookieDomains()).toEqual([undefined, ".quanbyit.com", ".quanbyai.com"])
 	})
 
 	it("includes the configured cross-subdomain cookie domain when set", () => {
@@ -156,6 +153,12 @@ describe("resolveSignOutCookieDomains", () => {
 			".quanbyit.com",
 			".quanbyai.com",
 		])
+	})
+})
+
+describe("resolveSignOutCookiePaths", () => {
+	it("covers every path where stale auth cookies may have been created", () => {
+		expect(resolveSignOutCookiePaths()).toEqual(["/", "/api", "/api/v1", "/api/v1/auth"])
 	})
 })
 

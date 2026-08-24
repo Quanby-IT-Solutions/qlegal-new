@@ -39,8 +39,10 @@ import {
 	type AdminCreateSecretaryInput,
 	type AdminCreateSecretaryResult,
 	type AdminDoconchainSubOrg,
+	type AdminEnpPartnerApplication,
 	type AdminListChatbotConversationsInput,
 	type AdminListChatbotKnowledgeInput,
+	type AdminListEnpPartnerApplicationsInput,
 	type AdminListPartnerOrdersInput,
 	type AdminListSalesLeadsInput,
 	type AdminListTicketsInput,
@@ -70,6 +72,7 @@ import {
 	clientTokenLedger,
 	doconchainSubOrgCredentials,
 	doconchainSubOrgInvites,
+	enpPartnerApplications,
 	enpProfiles,
 	fileObjects,
 	hypervergeTransactions,
@@ -85,6 +88,7 @@ import {
 } from "@repo/db/schema"
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
+import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
@@ -97,6 +101,13 @@ import {
 } from "@/common/security/envelope-encryption"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import {
+	canonicalizeCreatedDoconchainOrg,
+	credentialNeedsIdentityRepair,
+	doconchainOrgLookupKeys,
+	findCredentialForLiveOrg,
+	findLiveOrgForCreated,
+} from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -291,12 +302,16 @@ export class AdminService {
 		if (scope.length === 0) {
 			throw new ForbiddenException("Not allowed for this sub-organization")
 		}
+		const target = subOrganizationUuid.trim()
 		const [row] = await db
 			.select({ id: doconchainSubOrgInvites.id })
 			.from(doconchainSubOrgInvites)
 			.where(
 				and(
-					eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid),
+					or(
+						eq(doconchainSubOrgInvites.subOrganizationUuid, target),
+						eq(doconchainSubOrgInvites.doconchainOrganizationId, target)
+					),
 					inArray(doconchainSubOrgInvites.qlegalSubOrgId, scope)
 				)
 			)
@@ -454,32 +469,177 @@ export class AdminService {
 		}
 	}
 
+	private async loadAllDoconchainCredentials(): Promise<StoredDoconchainSubOrgCredential[]> {
+		const load = () =>
+			db
+				.select()
+				.from(doconchainSubOrgCredentials)
+				.where(sql`true`)
+		try {
+			return await load()
+		} catch (err) {
+			this.log.warn(
+				`DocOnChain credential full load failed; retrying once: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			return await load()
+		}
+	}
+
+	/**
+	 * Re-attach stored credentials when DocOnChain list uuid/id drifts from create-time keys.
+	 * Migrates the credential PK and invite link when the live UUID changes.
+	 */
+	private async alignCredentialIdentity(
+		credential: StoredDoconchainSubOrgCredential,
+		org: DoconchainSubOrgFromAdapter
+	): Promise<StoredDoconchainSubOrgCredential> {
+		const liveUuid = org.uuid?.trim() || org.id?.trim()
+		const liveId =
+			pickNumericDoconchainId(org.id, org.uuid) ||
+			org.id?.trim() ||
+			credential.doconchainOrganizationId
+		const liveName = org.name?.trim() || credential.name
+		if (!liveUuid) return credential
+		if (
+			!credentialNeedsIdentityRepair(credential, { id: org.id, uuid: org.uuid, name: org.name })
+		) {
+			return credential
+		}
+
+		const now = new Date()
+		const storedUuid = credential.subOrganizationUuid.trim()
+
+		if (storedUuid === liveUuid) {
+			const [updated] = await db
+				.update(doconchainSubOrgCredentials)
+				.set({
+					doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+					name: liveName,
+					updatedAt: now,
+				})
+				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, storedUuid))
+				.returning()
+			return (
+				updated ?? {
+					...credential,
+					doconchainOrganizationId: liveId,
+					name: liveName,
+					updatedAt: now,
+				}
+			)
+		}
+
+		const [existingLive] = await db
+			.select()
+			.from(doconchainSubOrgCredentials)
+			.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, liveUuid))
+			.limit(1)
+
+		if (existingLive?.subOrganizationUuid?.trim() === liveUuid) {
+			await db
+				.update(doconchainSubOrgInvites)
+				.set({
+					subOrganizationUuid: liveUuid,
+					doconchainOrganizationId: liveId || existingLive.doconchainOrganizationId || storedUuid,
+					updatedAt: now,
+				})
+				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, storedUuid))
+			return existingLive
+		}
+
+		const [inserted] = await db
+			.insert(doconchainSubOrgCredentials)
+			.values({
+				subOrganizationUuid: liveUuid,
+				doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+				name: liveName,
+				clientKey: credential.clientKey,
+				clientSecretEncrypted: credential.clientSecretEncrypted,
+				clientSecretLast4: credential.clientSecretLast4,
+				createdAt: credential.createdAt,
+				updatedAt: now,
+			})
+			.onConflictDoUpdate({
+				target: doconchainSubOrgCredentials.subOrganizationUuid,
+				set: {
+					doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+					name: liveName,
+					clientKey: credential.clientKey,
+					clientSecretEncrypted: credential.clientSecretEncrypted,
+					clientSecretLast4: credential.clientSecretLast4,
+					updatedAt: now,
+				},
+			})
+			.returning()
+
+		await db
+			.update(doconchainSubOrgInvites)
+			.set({
+				subOrganizationUuid: liveUuid,
+				doconchainOrganizationId: liveId || credential.doconchainOrganizationId || storedUuid,
+				updatedAt: now,
+			})
+			.where(
+				or(
+					eq(doconchainSubOrgInvites.subOrganizationUuid, storedUuid),
+					eq(doconchainSubOrgInvites.doconchainOrganizationId, storedUuid)
+				)
+			)
+
+		if (storedUuid !== liveUuid) {
+			await db
+				.delete(doconchainSubOrgCredentials)
+				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, storedUuid))
+		}
+
+		this.log.log(
+			`Repaired DocOnChain credential identity ${storedUuid.slice(0, 8)}… → ${liveUuid.slice(0, 8)}…`
+		)
+		return (
+			inserted ?? {
+				...credential,
+				subOrganizationUuid: liveUuid,
+				doconchainOrganizationId: liveId || credential.doconchainOrganizationId,
+				name: liveName,
+				updatedAt: now,
+			}
+		)
+	}
+
 	private async doconchainCredentialMap(
 		orgs: DoconchainSubOrgFromAdapter[]
 	): Promise<Map<string, StoredDoconchainSubOrgCredential>> {
-		const keys = Array.from(
-			new Set(
-				orgs
-					.flatMap(org => [org.uuid?.trim(), org.id?.trim()])
-					.filter((key): key is string => Boolean(key))
-			)
-		)
-		if (keys.length === 0) return new Map()
-		const rows = await db
-			.select()
-			.from(doconchainSubOrgCredentials)
-			.where(
-				or(
-					inArray(doconchainSubOrgCredentials.subOrganizationUuid, keys),
-					inArray(doconchainSubOrgCredentials.doconchainOrganizationId, keys)
-				)
-			)
+		const rows = await this.loadAllDoconchainCredentials()
 		const normalized = await Promise.all(rows.map(row => this.normalizeDoconchainCredential(row)))
 		const byOrgKey = new Map<string, StoredDoconchainSubOrgCredential>()
-		for (const row of normalized) {
-			byOrgKey.set(row.subOrganizationUuid, row)
-			const organizationId = row.doconchainOrganizationId?.trim()
-			if (organizationId) byOrgKey.set(organizationId, row)
+		const claimed = new Set<string>()
+
+		for (const org of orgs) {
+			const match = findCredentialForLiveOrg(
+				{ id: org.id, uuid: org.uuid, name: org.name },
+				normalized,
+				claimed
+			)
+			if (!match) continue
+			claimed.add(match.subOrganizationUuid)
+			let credential = match
+			try {
+				credential = await this.alignCredentialIdentity(match, org)
+			} catch (err) {
+				this.log.warn(
+					`Failed to repair DocOnChain credential identity for ${org.uuid || org.id}: ${
+						err instanceof Error ? err.message : String(err)
+					}`
+				)
+			}
+			for (const key of doconchainOrgLookupKeys(org)) {
+				byOrgKey.set(key, credential)
+			}
+			byOrgKey.set(credential.subOrganizationUuid, credential)
+			const organizationId = credential.doconchainOrganizationId?.trim()
+			if (organizationId) byOrgKey.set(organizationId, credential)
 		}
 		return byOrgKey
 	}
@@ -495,18 +655,50 @@ export class AdminService {
 			}
 		>
 	> {
-		const uuids = Array.from(
-			new Set(orgs.map(o => o.uuid?.trim()).filter((uuid): uuid is string => Boolean(uuid)))
+		const keys = Array.from(
+			new Set(orgs.flatMap(org => doconchainOrgLookupKeys(org)).filter(Boolean))
 		)
-		if (uuids.length === 0) return new Map()
+		if (keys.length === 0) return new Map()
 
-		const links = await db
-			.select({
-				uuid: doconchainSubOrgInvites.subOrganizationUuid,
-				qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
-			})
-			.from(doconchainSubOrgInvites)
-			.where(inArray(doconchainSubOrgInvites.subOrganizationUuid, uuids))
+		let links: Array<{
+			uuid: string
+			orgId: string | null
+			qlegalSubOrgId: string | null
+		}>
+		try {
+			links = await db
+				.select({
+					uuid: doconchainSubOrgInvites.subOrganizationUuid,
+					orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+					qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+				})
+				.from(doconchainSubOrgInvites)
+				.where(
+					or(
+						inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+						inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+					)
+				)
+		} catch (err) {
+			this.log.warn(
+				`DocOnChain admin invite lookup failed; retrying once: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+			links = await db
+				.select({
+					uuid: doconchainSubOrgInvites.subOrganizationUuid,
+					orgId: doconchainSubOrgInvites.doconchainOrganizationId,
+					qlegalSubOrgId: doconchainSubOrgInvites.qlegalSubOrgId,
+				})
+				.from(doconchainSubOrgInvites)
+				.where(
+					or(
+						inArray(doconchainSubOrgInvites.subOrganizationUuid, keys),
+						inArray(doconchainSubOrgInvites.doconchainOrganizationId, keys)
+					)
+				)
+		}
 
 		const subOrgIds = Array.from(
 			new Set(links.map(link => link.qlegalSubOrgId).filter((id): id is string => Boolean(id)))
@@ -567,10 +759,21 @@ export class AdminService {
 			}
 		>()
 
+		const orgByKey = new Map<string, DoconchainSubOrgFromAdapter>()
+		for (const org of orgs) {
+			for (const key of doconchainOrgLookupKeys(org)) {
+				orgByKey.set(key, org)
+			}
+		}
+
 		for (const link of links) {
-			const uuid = link.uuid?.trim()
+			const linkUuid = link.uuid?.trim()
+			const linkOrgId = link.orgId?.trim()
 			const subOrgId = link.qlegalSubOrgId
-			if (!uuid || !subOrgId) continue
+			if (!subOrgId) continue
+			const live =
+				(linkUuid ? orgByKey.get(linkUuid) : undefined) ??
+				(linkOrgId ? orgByKey.get(linkOrgId) : undefined)
 			const invite = inviteBySubOrg.get(subOrgId)
 			const owner = ownerBySubOrg.get(subOrgId)
 			const admin =
@@ -580,13 +783,45 @@ export class AdminService {
 						? owner
 						: null
 			if (!admin) continue
-			admins.set(uuid, {
+
+			const entry = {
 				adminUserId: admin.userId,
 				adminName: admin.name?.trim() || null,
 				adminEmail: admin.email.trim().toLowerCase(),
 				adminInvitePending:
 					Boolean(invite) && invite.acceptedAt == null && !signedInUserIds.has(admin.userId),
-			})
+			}
+
+			const indexKeys = new Set<string>()
+			if (linkUuid) indexKeys.add(linkUuid)
+			if (linkOrgId) indexKeys.add(linkOrgId)
+			for (const key of live ? doconchainOrgLookupKeys(live) : []) {
+				indexKeys.add(key)
+			}
+			for (const key of indexKeys) {
+				admins.set(key, entry)
+			}
+
+			const liveUuid = live?.uuid?.trim()
+			if (liveUuid && linkUuid && liveUuid !== linkUuid) {
+				try {
+					await db
+						.update(doconchainSubOrgInvites)
+						.set({
+							subOrganizationUuid: liveUuid,
+							doconchainOrganizationId:
+								pickNumericDoconchainId(live?.id, linkOrgId) || linkOrgId || liveUuid,
+							updatedAt: new Date(),
+						})
+						.where(eq(doconchainSubOrgInvites.subOrganizationUuid, linkUuid))
+				} catch (err) {
+					this.log.warn(
+						`Failed to repair DocOnChain invite uuid ${linkUuid.slice(0, 8)}…: ${
+							err instanceof Error ? err.message : String(err)
+						}`
+					)
+				}
+			}
 		}
 		return admins
 	}
@@ -613,11 +848,12 @@ export class AdminService {
 		const now = new Date()
 		const clientSecretEncrypted = encryptEnvelopeString(clientSecret, env.DATA_ENCRYPTION_KEY)
 		const clientSecretLast4 = clientSecret.slice(-4)
+		const organizationId = pickNumericDoconchainId(org.id, org.uuid) || org.id?.trim() || null
 		const [row] = await db
 			.insert(doconchainSubOrgCredentials)
 			.values({
 				subOrganizationUuid,
-				doconchainOrganizationId: org.id || null,
+				doconchainOrganizationId: organizationId,
 				name: org.name,
 				clientKey,
 				clientSecretEncrypted,
@@ -628,7 +864,7 @@ export class AdminService {
 			.onConflictDoUpdate({
 				target: doconchainSubOrgCredentials.subOrganizationUuid,
 				set: {
-					doconchainOrganizationId: org.id || null,
+					doconchainOrganizationId: organizationId,
 					name: org.name,
 					clientKey,
 					clientSecretEncrypted,
@@ -667,12 +903,35 @@ export class AdminService {
 				)
 			)
 			.limit(1)
-		if (!row) {
-			throw new NotFoundException(
-				"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+		if (row) return this.normalizeDoconchainCredential(row)
+
+		// Last resort: DocOnChain may have rotated uuid vs numeric id — match via live list + name.
+		try {
+			const liveOrgs = await this.dc.fetchSubOrganizations()
+			const live = liveOrgs.find(org => doconchainOrgLookupKeys(org).includes(target)) ?? null
+			if (live) {
+				const all = await this.loadAllDoconchainCredentials()
+				const match = findCredentialForLiveOrg(
+					{ id: live.id, uuid: live.uuid, name: live.name },
+					all,
+					new Set()
+				)
+				if (match) {
+					const repaired = await this.alignCredentialIdentity(match, live)
+					return this.normalizeDoconchainCredential(repaired)
+				}
+			}
+		} catch (err) {
+			this.log.warn(
+				`DocOnChain credential fallback lookup failed for ${target.slice(0, 12)}: ${
+					err instanceof Error ? err.message : String(err)
+				}`
 			)
 		}
-		return this.normalizeDoconchainCredential(row)
+
+		throw new NotFoundException(
+			"No stored client credentials for this sub-organization. Credentials are saved when DocOnChain returns them at create time."
+		)
 	}
 
 	private async subOrgMemberCount(org: typeof subOrgs.$inferSelect): Promise<number> {
@@ -2095,6 +2354,143 @@ export class AdminService {
 		return this.toAdminPartnerOrder(updated)
 	}
 
+	private toAdminEnpPartnerApplication(
+		row: typeof enpPartnerApplications.$inferSelect
+	): AdminEnpPartnerApplication {
+		return {
+			id: row.id,
+			fullName: row.fullName,
+			commissionName: row.commissionName,
+			dateOfBirth: row.dateOfBirth,
+			mobileNumber: row.mobileNumber,
+			email: row.email,
+			residentialAddress: row.residentialAddress,
+			rollNumber: row.rollNumber,
+			ibpChapter: row.ibpChapter,
+			ibpMembershipNo: row.ibpMembershipNo,
+			ptrNo: row.ptrNo,
+			mcleComplianceNo: row.mcleComplianceNo,
+			lawOffice: row.lawOffice,
+			lawOfficeAddress: row.lawOfficeAddress,
+			yearsInPractice: row.yearsInPractice,
+			commissionedNotary: row.commissionedNotary,
+			electronicNotaryStatus: row.electronicNotaryStatus,
+			notarialCommissionNo: row.notarialCommissionNo,
+			commissionDateIssued: row.commissionDateIssued,
+			commissionValidUntil: row.commissionValidUntil,
+			affiliatedWithEnf: row.affiliatedWithEnf,
+			enfName: row.enfName,
+			enfAccreditation: row.enfAccreditation,
+			hasElectronicSeal: row.hasElectronicSeal,
+			serviceCoverage: row.serviceCoverageJson,
+			availability: row.availabilityJson,
+			interests: row.interestsJson,
+			interestOther: row.interestOther,
+			clientCoverage: row.clientCoverageJson,
+			clientCoverageOther: row.clientCoverageOther,
+			documents: row.documentsJson,
+			documentsOther: row.documentsOther,
+			applicantFullName: row.applicantFullName,
+			signature: row.signature,
+			declarationDate: row.declarationDate,
+			acceptedDeclaration: row.acceptedDeclaration,
+			status: row.status,
+			createdAt: row.createdAt.toISOString(),
+			updatedAt: row.updatedAt.toISOString(),
+		}
+	}
+
+	async listEnpPartnerApplications(input: AdminListEnpPartnerApplicationsInput) {
+		const filters: SQL[] = []
+
+		if (input.status) {
+			filters.push(eq(enpPartnerApplications.status, input.status))
+		}
+
+		const q = input.q?.trim()
+		if (q) {
+			const like = `%${q}%`
+			filters.push(
+				or(
+					ilike(enpPartnerApplications.fullName, like),
+					ilike(enpPartnerApplications.commissionName, like),
+					ilike(enpPartnerApplications.email, like),
+					ilike(enpPartnerApplications.mobileNumber, like),
+					ilike(enpPartnerApplications.lawOffice, like),
+					ilike(enpPartnerApplications.rollNumber, like),
+					ilike(enpPartnerApplications.ibpChapter, like)
+				)!
+			)
+		}
+
+		const where = filters.length > 0 ? and(...filters) : undefined
+
+		const [countRow] = await db.select({ n: count() }).from(enpPartnerApplications).where(where)
+		const rows = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(where)
+			.orderBy(desc(enpPartnerApplications.createdAt))
+			.limit(input.limit)
+			.offset(input.offset)
+
+		return {
+			items: rows.map(row => this.toAdminEnpPartnerApplication(row)),
+			total: Number(countRow?.n ?? 0),
+		}
+	}
+
+	async getEnpPartnerApplication(id: number) {
+		const [row] = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(eq(enpPartnerApplications.id, id))
+			.limit(1)
+		if (!row) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		return this.toAdminEnpPartnerApplication(row)
+	}
+
+	async updateEnpPartnerApplicationStatus(
+		id: number,
+		status: AdminEnpPartnerApplication["status"],
+		actorUserId: string
+	) {
+		const [existing] = await db
+			.select()
+			.from(enpPartnerApplications)
+			.where(eq(enpPartnerApplications.id, id))
+			.limit(1)
+		if (!existing) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		const [updated] = await db
+			.update(enpPartnerApplications)
+			.set({ status, updatedAt: new Date() })
+			.where(eq(enpPartnerApplications.id, id))
+			.returning()
+
+		if (!updated) {
+			throw new NotFoundException(`ENP partner application ${id} not found`)
+		}
+
+		await this.insertAudit(
+			actorUserId,
+			"admin_enp_partner_application_status_updated",
+			"enp_partner_applications",
+			String(id),
+			{
+				from: existing.status,
+				to: status,
+			}
+		)
+
+		return this.toAdminEnpPartnerApplication(updated)
+	}
+
 	async listSubOrgs(ctx?: QlegalSessionContext | null) {
 		const scope = tenantSubOrgIds(ctx)
 		if (scope && scope.length === 0) return []
@@ -2217,6 +2613,22 @@ export class AdminService {
 			throw err
 		}
 
+		// DocOnChain sometimes returns only a numeric id on create; list has the stable UUID.
+		try {
+			const liveOrgs = await this.dc.fetchSubOrganizations()
+			const live = findLiveOrgForCreated(
+				{ id: created.id, uuid: created.uuid, name: created.name },
+				liveOrgs
+			)
+			created = canonicalizeCreatedDoconchainOrg(created, live)
+		} catch (err) {
+			this.log.warn(
+				`Could not canonicalize DocOnChain sub-org identity after create: ${
+					err instanceof Error ? err.message : String(err)
+				}`
+			)
+		}
+
 		const credential = await this.upsertDoconchainCredential(created)
 		if (!credential) {
 			await this.rollbackDoconchainSubOrg(created)
@@ -2231,6 +2643,8 @@ export class AdminService {
 		const adminUserId = randomUUID()
 		const dcInviteToken = randomBytes(24).toString("base64url")
 		const subOrganizationUuid = created.uuid?.trim() || created.id?.trim()
+		const doconchainOrganizationId =
+			pickNumericDoconchainId(created.id, created.uuid) || created.id?.trim() || subOrganizationUuid
 
 		const provisioned = await db.transaction(async tx => {
 			await tx.insert(users).values({
@@ -2258,14 +2672,20 @@ export class AdminService {
 			const [existingInvite] = await tx
 				.select()
 				.from(doconchainSubOrgInvites)
-				.where(eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid))
+				.where(
+					or(
+						eq(doconchainSubOrgInvites.subOrganizationUuid, subOrganizationUuid),
+						eq(doconchainSubOrgInvites.doconchainOrganizationId, doconchainOrganizationId)
+					)
+				)
 				.limit(1)
 
 			if (existingInvite) {
 				await tx
 					.update(doconchainSubOrgInvites)
 					.set({
-						doconchainOrganizationId: created.id,
+						subOrganizationUuid,
+						doconchainOrganizationId,
 						qlegalSubOrgId: firm.id,
 						name: created.name,
 						token: existingInvite.revokedAt ? dcInviteToken : existingInvite.token,
@@ -2277,7 +2697,7 @@ export class AdminService {
 			} else {
 				await tx.insert(doconchainSubOrgInvites).values({
 					subOrganizationUuid,
-					doconchainOrganizationId: created.id,
+					doconchainOrganizationId,
 					qlegalSubOrgId: firm.id,
 					name: created.name,
 					token: dcInviteToken,

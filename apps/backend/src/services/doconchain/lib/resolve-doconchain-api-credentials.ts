@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common"
-import { and, desc, eq, isNull, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm"
 
 import {
 	doconchainSubOrgCredentials,
@@ -79,9 +79,23 @@ export async function resolveDoconchainApiCredentialsForEmail(
 			)
 			.innerJoin(
 				doconchainSubOrgCredentials,
-				eq(
-					doconchainSubOrgCredentials.subOrganizationUuid,
-					doconchainSubOrgInvites.subOrganizationUuid
+				or(
+					eq(
+						doconchainSubOrgCredentials.subOrganizationUuid,
+						doconchainSubOrgInvites.subOrganizationUuid
+					),
+					eq(
+						doconchainSubOrgCredentials.doconchainOrganizationId,
+						doconchainSubOrgInvites.doconchainOrganizationId
+					),
+					eq(
+						doconchainSubOrgCredentials.subOrganizationUuid,
+						doconchainSubOrgInvites.doconchainOrganizationId
+					),
+					eq(
+						doconchainSubOrgCredentials.doconchainOrganizationId,
+						doconchainSubOrgInvites.subOrganizationUuid
+					)
 				)
 			)
 			.where(and(sql`lower(${users.email}) = ${normalized}`, isNull(users.deletedAt)))

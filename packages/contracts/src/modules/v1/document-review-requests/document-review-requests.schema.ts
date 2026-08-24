@@ -27,6 +27,8 @@ export type DocumentReviewApprovalPath = z.infer<typeof DocumentReviewApprovalPa
 export const DocumentReviewRequestFileSchema = z.object({
 	fileObjectId: z.string(),
 	displayName: z.string().nullable(),
+	/** Principal-selected instrument name; files sharing this value form one Document Type group. */
+	documentType: z.string().nullable(),
 	mimeType: z.string(),
 	sizeBytes: z.number().int().nonnegative(),
 	sortOrder: z.number().int().nonnegative(),
@@ -110,6 +112,8 @@ export const CreateDocumentReviewRequestSchema = z.object({
 			z.object({
 				fileObjectId: z.string().min(1),
 				displayName: z.string().min(1).max(255).optional(),
+				/** Instrument / document type for this file (same label → same Document Type group). */
+				documentType: z.string().min(1).max(255),
 			})
 		)
 		.min(1)

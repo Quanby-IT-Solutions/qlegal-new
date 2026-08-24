@@ -38,6 +38,8 @@ import {
 	AdminDoconchainSubOrgTypeSchema,
 	AdminDoconchainTransferCreditsResultSchema,
 	AdminDoconchainTransferCreditsSchema,
+	AdminEnpPartnerApplicationIdSchema,
+	AdminEnpPartnerApplicationSchema,
 	AdminFirmClientInviteSchema,
 	AdminGrantExamRetakeResultSchema,
 	AdminGrantExamRetakeSchema,
@@ -46,6 +48,8 @@ import {
 	AdminListChatbotConversationsResultSchema,
 	AdminListChatbotKnowledgeInputSchema,
 	AdminListChatbotKnowledgeResultSchema,
+	AdminListEnpPartnerApplicationsInputSchema,
+	AdminListEnpPartnerApplicationsResultSchema,
 	AdminListFirmClientInvitesSchema,
 	AdminListPartnerOrdersInputSchema,
 	AdminListPartnerOrdersResultSchema,
@@ -79,6 +83,7 @@ import {
 	AdminTicketIdSchema,
 	AdminTicketSchema,
 	AdminUpdateChatbotKnowledgeItemSchema,
+	AdminUpdateEnpPartnerApplicationStatusSchema,
 	AdminUpdatePartnerOrderStatusSchema,
 	AdminUpdateSalesLeadStatusSchema,
 	AdminUpdateTicketStatusSchema,
@@ -228,6 +233,36 @@ export const adminContract = {
 		})
 		.input(AdminUpdatePartnerOrderStatusSchema)
 		.output(AdminPartnerOrderSchema),
+
+	listEnpPartnerApplications: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-partner-applications",
+			summary: "List ENP partner network applications (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminListEnpPartnerApplicationsInputSchema)
+		.output(AdminListEnpPartnerApplicationsResultSchema),
+
+	getEnpPartnerApplication: oc
+		.route({
+			method: "GET",
+			path: "/admin/enp-partner-applications/{id}",
+			summary: "Get ENP partner network application detail (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminEnpPartnerApplicationIdSchema)
+		.output(AdminEnpPartnerApplicationSchema),
+
+	updateEnpPartnerApplicationStatus: oc
+		.route({
+			method: "POST",
+			path: "/admin/enp-partner-applications/status",
+			summary: "Update ENP partner network application status (super admin)",
+			tags: ["Admin"],
+		})
+		.input(AdminUpdateEnpPartnerApplicationStatusSchema)
+		.output(AdminEnpPartnerApplicationSchema),
 
 	updateUserRole: oc
 		.route({

@@ -67,7 +67,7 @@ instead** — same security properties, fewer moving parts, ~40 lines of code on
 2. **Calls `POST /integration/course-enrollments`** (draft §2) — enrolls user in the class.
 3. **Generates the redirect URL with HMAC token** (local, no network):
    ```
-   https://qlearn.quanbyit.com/<configured-course-url>?email=<user>&exp=<unix-s>&sig=<hex>&class=<classCode>
+   https://qlearns.com/<configured-course-url>?email=<user>&exp=<unix-s>&sig=<hex>&class=<classCode>
    ```
 4. **Browser redirects to that URL.**
 
@@ -139,7 +139,7 @@ export async function ssoAutoLogin(req, res, next) {
   await loginAs(req, res, user)
 
   // 6. 302 to the same URL with SSO params stripped (cleanup)
-  const cleanUrl = new URL(req.url, "https://qlearn.quanbyit.com")
+  const cleanUrl = new URL(req.url, "https://qlearns.com")
   for (const p of ["email", "exp", "sig", "class"]) cleanUrl.searchParams.delete(p)
   return res.redirect(cleanUrl.toString())
 }
@@ -197,7 +197,7 @@ sent to the **student dashboard** instead of the course URL QLegal passed in `re
 
 ```bash
 LMS_INTEGRATION_SHARED_SECRET=<32-byte-hex>     # generate: openssl rand -hex 32
-LMS_INTEGRATION_COURSE_URL=https://qlearn.quanbyit.com/...  # where to drop the learner
+LMS_INTEGRATION_COURSE_URL=https://qlearns.com/...  # where to drop the learner
 ```
 
 ### On QLearn (please add)
@@ -247,7 +247,7 @@ Same security model (short-lived, single-use-in-practice, signed). 80% less work
 ## Companion requirement: skip `/first-login` for QLegal-verified users
 
 **Problem we just hit:** even after a successful login (manual or SSO), the learner lands on
-`https://qlearn.quanbyit.com/first-login` and is asked to upload a government ID front+back
+`https://qlearns.com/first-login` and is asked to upload a government ID front+back
 before the course will render. This is a per-account gate that fires on first login.
 
 For QLegal-originated learners this is duplicate work: **QLegal already runs Hyperverge KYC

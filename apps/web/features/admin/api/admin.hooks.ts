@@ -18,12 +18,15 @@ import type {
 	AdminDoconchainSubOrgSecretReveal,
 	AdminDoconchainSubOrgType,
 	AdminDoconchainTransferCreditsResult,
+	AdminEnpPartnerApplication,
 	AdminFirmClientInvite,
 	AdminIdentityAudit,
 	AdminListChatbotConversationsInput,
 	AdminListChatbotConversationsResult,
 	AdminListChatbotKnowledgeInput,
 	AdminListChatbotKnowledgeResult,
+	AdminListEnpPartnerApplicationsInput,
+	AdminListEnpPartnerApplicationsResult,
 	AdminListPartnerOrdersInput,
 	AdminListPartnerOrdersResult,
 	AdminListSalesLeadsInput,
@@ -42,6 +45,7 @@ import type {
 	AdminSyncQlearnEnpProfilesResult,
 	AdminTicket,
 	AdminUpdateChatbotKnowledgeItemInput,
+	AdminUpdateEnpPartnerApplicationStatusInput,
 	AdminUpdatePartnerOrderStatusInput,
 	AdminUpdateSalesLeadStatusInput,
 	AdminUpdateTicketStatusInput,
@@ -207,6 +211,45 @@ export function useUpdateAdminPartnerOrderStatusMutation() {
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({ queryKey: api.admin.listPartnerOrders.key() })
 			await queryClient.invalidateQueries({ queryKey: api.admin.getPartnerOrder.key() })
+		},
+	})
+}
+
+export function useAdminEnpPartnerApplicationsQuery(input: AdminListEnpPartnerApplicationsInput) {
+	return useQuery<AdminListEnpPartnerApplicationsResult>({
+		...api.admin.listEnpPartnerApplications.queryOptions({
+			input,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useAdminEnpPartnerApplicationQuery(id: number) {
+	return useQuery<AdminEnpPartnerApplication>({
+		...api.admin.getEnpPartnerApplication.queryOptions({
+			input: { id },
+			enabled: Number.isInteger(id) && id > 0,
+			staleTime: 15 * 1000,
+		}),
+	})
+}
+
+export function useUpdateAdminEnpPartnerApplicationStatusMutation() {
+	const queryClient = useQueryClient()
+	return useMutation({
+		mutationFn: async (input: AdminUpdateEnpPartnerApplicationStatusInput) =>
+			(
+				orpcClient as {
+					admin: {
+						updateEnpPartnerApplicationStatus: (
+							input: AdminUpdateEnpPartnerApplicationStatusInput
+						) => Promise<AdminEnpPartnerApplication>
+					}
+				}
+			).admin.updateEnpPartnerApplicationStatus(input),
+		onSuccess: async () => {
+			await queryClient.invalidateQueries({ queryKey: api.admin.listEnpPartnerApplications.key() })
+			await queryClient.invalidateQueries({ queryKey: api.admin.getEnpPartnerApplication.key() })
 		},
 	})
 }
@@ -417,26 +460,36 @@ export function useDeactivateAdminSecretaryMutation() {
 export function useAdminDoconchainParentOrgQuery(enabled = true) {
 	return useQuery<AdminDoconchainParentOrg>({
 		...api.admin.doconchainParentOrg.queryOptions({
-			staleTime: 30 * 1000,
+			staleTime: 5 * 60 * 1000,
 		}),
 		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
-export function useAdminDoconchainSubOrgsQuery() {
+export function useAdminDoconchainSubOrgsQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrg[]>({
 		...api.admin.listDoconchainSubOrgs.queryOptions({
-			staleTime: 30 * 1000,
+			staleTime: 5 * 60 * 1000,
 		}),
+		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 
 export function useAdminDoconchainSubOrgTypesQuery(enabled = true) {
 	return useQuery<AdminDoconchainSubOrgType[]>({
 		...api.admin.listDoconchainSubOrgTypes.queryOptions({
-			staleTime: 5 * 60 * 1000,
+			staleTime: 30 * 60 * 1000,
 		}),
 		enabled,
+		refetchOnWindowFocus: false,
+		refetchOnReconnect: false,
+		refetchOnMount: false,
 	})
 }
 

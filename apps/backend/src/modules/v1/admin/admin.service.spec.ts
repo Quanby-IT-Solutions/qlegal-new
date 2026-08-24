@@ -46,6 +46,7 @@ jest.mock("@/common/database/database.client", () => ({
 		select: jest.fn(),
 		insert: jest.fn(),
 		update: jest.fn(),
+		delete: jest.fn(),
 		transaction: jest.fn(),
 	},
 }))
@@ -56,6 +57,7 @@ const dbMock = db as unknown as {
 	select: jest.Mock
 	insert: jest.Mock
 	update: jest.Mock
+	delete: jest.Mock
 	transaction: jest.Mock
 }
 
@@ -72,7 +74,7 @@ function createService(
 	invites: Partial<DoconchainInviteMock> = {}
 ): AdminService {
 	const adapter = {
-		fetchSubOrganizations: jest.fn(),
+		fetchSubOrganizations: jest.fn().mockResolvedValue([]),
 		fetchSubOrganizationTypes: jest.fn(),
 		fetchParentOrganizationOverview: jest.fn(),
 		createSubOrganization: jest.fn(),
@@ -188,14 +190,20 @@ function mockAuditInsert() {
 }
 
 function mockSelectChain(rows: unknown[]) {
-	const where = jest.fn().mockResolvedValue(rows)
-	const chain: { where: jest.Mock; innerJoin: jest.Mock } = {
+	const limit = jest.fn().mockResolvedValue(rows)
+	const where = jest.fn().mockImplementation(() => ({
+		limit,
+		then: (resolve: (value: unknown) => void, reject: (reason?: unknown) => void) =>
+			Promise.resolve(rows).then(resolve, reject),
+	}))
+	const chain: { where: jest.Mock; innerJoin: jest.Mock; limit: jest.Mock } = {
 		where,
 		innerJoin: jest.fn(),
+		limit,
 	}
 	chain.innerJoin.mockReturnValue(chain)
 	const from = jest.fn().mockReturnValue(chain)
-	return { from, where, chain }
+	return { from, where, chain, limit }
 }
 
 function mockSelectWhereRows(rows: unknown[]) {
@@ -525,7 +533,22 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 				}),
 			]),
 		})
+		const repaired = storedCredential({
+			subOrganizationUuid: "dc-sub-1",
+			doconchainOrganizationId: "dc-sub-1",
+		})
 		mockSelectWhereRows([storedCredential()])
+		const updateWhere = jest.fn().mockResolvedValue(undefined)
+		dbMock.update.mockReturnValue({ set: jest.fn().mockReturnValue({ where: updateWhere }) })
+		const returning = jest.fn().mockResolvedValue([repaired])
+		dbMock.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				onConflictDoUpdate: jest.fn().mockReturnValue({ returning }),
+			}),
+		})
+		dbMock.delete.mockReturnValue({
+			where: jest.fn().mockResolvedValue(undefined),
+		})
 
 		const result = await service.listDoconchainSubOrgs()
 
@@ -535,6 +558,103 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 			clientId: "client-key-1",
 			clientSecretMasked: "...1234",
 			hasClientSecret: true,
+			hasCredentials: true,
+		})
+	})
+
+	it("re-attaches credentials when live uuid drifts from create-time numeric key", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([
+				doconchainOrg({
+					id: "26",
+					uuid: "f1dbf695-7c66-4839-9297-66ba8026cfeb",
+					name: "Salmon",
+				}),
+			]),
+		})
+		const stale = storedCredential({
+			subOrganizationUuid: "26",
+			doconchainOrganizationId: "26",
+			name: "Salmon",
+		})
+		const repaired = storedCredential({
+			subOrganizationUuid: "f1dbf695-7c66-4839-9297-66ba8026cfeb",
+			doconchainOrganizationId: "26",
+			name: "Salmon",
+		})
+		mockSelectWhereRows([stale])
+		dbMock.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+		dbMock.insert.mockReturnValue({
+			values: jest.fn().mockReturnValue({
+				onConflictDoUpdate: jest.fn().mockReturnValue({
+					returning: jest.fn().mockResolvedValue([repaired]),
+				}),
+			}),
+		})
+		dbMock.delete.mockReturnValue({
+			where: jest.fn().mockResolvedValue(undefined),
+		})
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			uuid: "f1dbf695-7c66-4839-9297-66ba8026cfeb",
+			hasCredentials: true,
+			clientId: "client-key-1",
+			clientSecretMasked: "...1234",
+		})
+		expect(dbMock.insert).toHaveBeenCalled()
+		expect(dbMock.delete).toHaveBeenCalled()
+	})
+
+	it("includes admin when invite was stored under numeric id but list returns uuid", async () => {
+		const service = createService({
+			fetchSubOrganizations: jest.fn().mockResolvedValue([
+				doconchainOrg({
+					id: "26",
+					uuid: "f1db-uuid",
+					name: "Salmon",
+				}),
+			]),
+		})
+		const credentials = mockSelectChain([
+			storedCredential({
+				subOrganizationUuid: "f1db-uuid",
+				doconchainOrganizationId: "26",
+				name: "Salmon",
+			}),
+		])
+		const links = mockSelectChain([{ uuid: "26", orgId: "26", qlegalSubOrgId: "firm-org-1" }])
+		const invites = mockSelectChain([
+			{
+				subOrgId: "firm-org-1",
+				userId: "admin-user-1",
+				name: "Maria Santos",
+				email: "maria@firm.ph",
+				acceptedAt: null,
+				platformRole: "sub_org_admin",
+			},
+		])
+		const owners = mockSelectChain([])
+		dbMock.select
+			.mockReturnValueOnce({ from: credentials.from })
+			.mockReturnValueOnce({ from: links.from })
+			.mockReturnValueOnce({ from: invites.from })
+			.mockReturnValueOnce({ from: owners.from })
+			.mockReturnValueOnce({ from: mockSelectChain([]).from })
+		dbMock.update.mockReturnValue({
+			set: jest.fn().mockReturnValue({ where: jest.fn().mockResolvedValue(undefined) }),
+		})
+
+		const result = await service.listDoconchainSubOrgs()
+
+		expect(result[0]).toMatchObject({
+			uuid: "f1db-uuid",
+			adminUserId: "admin-user-1",
+			adminName: "Maria Santos",
+			adminEmail: "maria@firm.ph",
 			hasCredentials: true,
 		})
 	})

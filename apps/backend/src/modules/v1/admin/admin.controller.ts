@@ -159,6 +159,32 @@ export class AdminController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.admin.listEnpPartnerApplications)
+	async listEnpPartnerApplications() {
+		return implement(v1.admin.listEnpPartnerApplications).handler(async ({ input }) => {
+			return this.service.listEnpPartnerApplications(input)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.getEnpPartnerApplication)
+	async getEnpPartnerApplication() {
+		return implement(v1.admin.getEnpPartnerApplication).handler(async ({ input }) => {
+			return this.service.getEnpPartnerApplication(input.id)
+		})
+	}
+
+	@Roles("super_admin")
+	@Implement(v1.admin.updateEnpPartnerApplicationStatus)
+	async updateEnpPartnerApplicationStatus(@Session() session: UserSession) {
+		return implement(v1.admin.updateEnpPartnerApplicationStatus).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return this.service.updateEnpPartnerApplicationStatus(input.id, input.status, actorId)
+		})
+	}
+
 	@Implement(v1.admin.updateUserRole)
 	async updateUserRole(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.admin.updateUserRole).handler(async ({ input }) => {

@@ -60,7 +60,7 @@ async function blobLooksLikePdf(blob: Blob): Promise<boolean> {
 
 /** QLearn per-cert detail URLs (`/student/certificates/crt_…`) 404 — use the list page. */
 export function resolveQlearnStudentCertificateViewUrl(url?: string | null): string {
-	const listUrl = "https://qlearn.quanbyit.com/student/certificates"
+	const listUrl = "https://qlearns.com/student/certificates"
 	const raw = url?.trim()
 	if (!raw) return listUrl
 	try {

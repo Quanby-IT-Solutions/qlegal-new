@@ -4,11 +4,12 @@ import type { Response as ExpressResponse } from "express"
 
 import { doconchainDevMockOnFailure, doconchainOrgEmailFallback, env } from "@/config/env.config"
 import { assertDoconchainUploadablePdf } from "@/utils/assert-doconchain-uploadable-pdf"
+import { pdfBufferLooksEncrypted } from "@/utils/decrypt-doconchain-pdf"
 import {
 	looksLikePdfStrictlyMissingDoconchainNotarialSeal,
-	pdfApproxPageCount,
 	pdfHasBlankNotarialTemplateLines,
 	pdfHasDoconchainNotarialSeal,
+	pdfHasDoconchainSealedExportEvidence,
 	pdfHasQlegalFooterWithoutDoconchainSeal,
 	pdfLooksLikeDoconchainCertificateOfCompletion,
 } from "@/utils/doconchain-sealed-pdf-heuristic"
@@ -142,6 +143,11 @@ const MEETING_VAULT_RETRY_COOLDOWN_MS = 60_000
 const PROJECT_DETAILS_CACHE_MS = 10_000
 /** When vault metadata probe is negative, do not re-page vault list for this long. */
 const VAULT_PUBLISH_PROBE_COOLDOWN_MS = 45_000
+/**
+ * Admin sub-org UI hits parent org + list + types together. Cache + in-flight coalesce so
+ * remounts / focus / concurrent queries cannot stampede DocOnChain organizations/credits/types.
+ */
+const ADMIN_ORG_OVERVIEW_CACHE_MS = 5 * 60_000
 
 type MeetingNotarizedPdfCacheEntry = {
 	url: string | null
@@ -184,7 +190,36 @@ export class DoconchainAdapterService {
 		{ expiresAt: number; details: DoconchainProjectDetailsSnapshot | null }
 	>()
 	private readonly vaultPublishProbeCache = new Map<string, { until: number; published: boolean }>()
+	private parentOrganizationOverviewCache: {
+		expiresAt: number
+		value: Awaited<ReturnType<DoconchainAdapterService["fetchParentOrganizationOverview"]>>
+	} | null = null
+	private subOrganizationsCache: {
+		expiresAt: number
+		value: DoconchainSubOrganization[]
+	} | null = null
+	private subOrganizationTypesCache: {
+		expiresAt: number
+		value: Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationTypes"]>>
+	} | null = null
+	private parentOrganizationOverviewInflight: Promise<
+		Awaited<ReturnType<DoconchainAdapterService["fetchParentOrganizationOverview"]>>
+	> | null = null
+	private subOrganizationsInflight: Promise<DoconchainSubOrganization[]> | null = null
+	private subOrganizationTypesInflight: Promise<
+		Awaited<ReturnType<DoconchainAdapterService["fetchSubOrganizationTypes"]>>
+	> | null = null
 	private sensitiveLoggingWarned = false
+
+	/** Drop admin org/credits/sub-org list caches after create, transfer, delete, or invite. */
+	invalidateAdminOrganizationCaches(): void {
+		this.parentOrganizationOverviewCache = null
+		this.subOrganizationsCache = null
+		this.subOrganizationTypesCache = null
+		this.parentOrganizationOverviewInflight = null
+		this.subOrganizationsInflight = null
+		this.subOrganizationTypesInflight = null
+	}
 
 	isSensitiveLoggingEnabled(): boolean {
 		if (env.DOCONCHAIN_LOG_SENSITIVE !== "true") return false
@@ -4062,20 +4097,22 @@ export class DoconchainAdapterService {
 		return looksLikePdfStrictlyMissingDoconchainNotarialSeal(buf)
 	}
 
-	/** Vault `GET …/items/{uuid}/download` — trust DC unless bytes are clearly interim. */
+	/** Vault `GET …/items/{uuid}/download` — accept only sealed export evidence (seal or /Encrypt). */
 	private isVaultDownloadAcceptable(buf: Buffer): boolean {
+		if (buf.length < 256) return false
 		if (pdfLooksLikeDoconchainCertificateOfCompletion(buf)) return false
 		if (pdfHasBlankNotarialTemplateLines(buf)) return false
 		if (pdfHasQlegalFooterWithoutDoconchainSeal(buf)) return false
-		return buf.length >= 256
+		return pdfHasDoconchainSealedExportEvidence(buf)
 	}
 
-	/** When the source URL is a sign-only file, require seal text or an extra certification page. */
+	/** When the source URL is a sign-only file, require seal text or password encryption — never page count. */
 	private isDownloadedNotarizedPdfAcceptable(buf: Buffer, sourceUrl: string): boolean {
 		if (this.isInterimSignOnlyNotarizedPdf(buf)) return false
-		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) return true
-		if (pdfHasDoconchainNotarialSeal(buf)) return true
-		return pdfApproxPageCount(buf) > 1
+		if (!this.isLikelyInterimSignedWithoutNotarialSeal(sourceUrl)) {
+			return pdfHasDoconchainSealedExportEvidence(buf)
+		}
+		return pdfHasDoconchainNotarialSeal(buf) || pdfBufferLooksEncrypted(buf)
 	}
 
 	/** Download sealed notarized PDF bytes (cache → project fast URL → optional vault in fast path). */
@@ -5138,6 +5175,39 @@ export class DoconchainAdapterService {
 		credits: { total: number; used: number; remaining: number } | null
 		error: string | null
 	}> {
+		const cached = this.parentOrganizationOverviewCache
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.value
+		}
+		if (this.parentOrganizationOverviewInflight) {
+			return this.parentOrganizationOverviewInflight
+		}
+
+		this.parentOrganizationOverviewInflight = this.fetchParentOrganizationOverviewUncached()
+			.then(value => {
+				this.parentOrganizationOverviewCache = {
+					expiresAt: Date.now() + ADMIN_ORG_OVERVIEW_CACHE_MS,
+					value,
+				}
+				return value
+			})
+			.finally(() => {
+				this.parentOrganizationOverviewInflight = null
+			})
+		return this.parentOrganizationOverviewInflight
+	}
+
+	private async fetchParentOrganizationOverviewUncached(): Promise<{
+		organization: {
+			id: string
+			name: string
+			type: string | null
+			createdAt: string | null
+			updatedAt: string | null
+		} | null
+		credits: { total: number; used: number; remaining: number } | null
+		error: string | null
+	}> {
 		const orgEmail = doconchainOrgEmailFallback()?.trim()
 		if (!env.DOCONCHAIN_API_URL?.trim()) {
 			return {
@@ -5442,6 +5512,7 @@ export class DoconchainAdapterService {
 				"DocOnChain did not return a client key and client secret for this sub-organization. Creation was cancelled."
 			)
 		}
+		this.invalidateAdminOrganizationCaches()
 		return {
 			...mapped,
 			name: mapped.name || input.name.trim(),
@@ -5569,6 +5640,7 @@ export class DoconchainAdapterService {
 		} catch {
 			// non-JSON success body is fine
 		}
+		this.invalidateAdminOrganizationCaches()
 		return { message }
 	}
 
@@ -5632,6 +5704,7 @@ export class DoconchainAdapterService {
 			throw new Error(message)
 		}
 		const data = this.asRecord(root?.data) ?? root
+		this.invalidateAdminOrganizationCaches()
 		return {
 			success: root?.success !== false,
 			message: this.readStringField(root ?? {}, "message"),
@@ -5726,6 +5799,31 @@ export class DoconchainAdapterService {
 	async fetchSubOrganizationTypes(): Promise<
 		Array<{ id: string; name: string; description: string | null }>
 	> {
+		const cached = this.subOrganizationTypesCache
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.value
+		}
+		if (this.subOrganizationTypesInflight) {
+			return this.subOrganizationTypesInflight
+		}
+
+		this.subOrganizationTypesInflight = this.fetchSubOrganizationTypesUncached()
+			.then(value => {
+				this.subOrganizationTypesCache = {
+					expiresAt: Date.now() + ADMIN_ORG_OVERVIEW_CACHE_MS,
+					value,
+				}
+				return value
+			})
+			.finally(() => {
+				this.subOrganizationTypesInflight = null
+			})
+		return this.subOrganizationTypesInflight
+	}
+
+	private async fetchSubOrganizationTypesUncached(): Promise<
+		Array<{ id: string; name: string; description: string | null }>
+	> {
 		const token = await this.getParentOrgAccessToken()
 		const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 		const url = `${apiV2}/sub-organization/types?user_type=ENTERPRISE_API`
@@ -5743,21 +5841,43 @@ export class DoconchainAdapterService {
 	 * Enriched with credit balances from `GET /api/v2/organizations/credits`.
 	 */
 	async fetchSubOrganizations(): Promise<DoconchainSubOrganization[]> {
+		const cached = this.subOrganizationsCache
+		if (cached && Date.now() < cached.expiresAt) {
+			return cached.value
+		}
+		if (this.subOrganizationsInflight) {
+			return this.subOrganizationsInflight
+		}
+
+		this.subOrganizationsInflight = this.fetchSubOrganizationsUncached()
+			.then(value => {
+				this.subOrganizationsCache = {
+					expiresAt: Date.now() + ADMIN_ORG_OVERVIEW_CACHE_MS,
+					value,
+				}
+				return value
+			})
+			.finally(() => {
+				this.subOrganizationsInflight = null
+			})
+		return this.subOrganizationsInflight
+	}
+
+	private async fetchSubOrganizationsUncached(): Promise<DoconchainSubOrganization[]> {
 		return this.withParentOrgAuthRetry(async token => {
 			const apiV2 = this.doconchainApiV2Prefix(env.DOCONCHAIN_API_URL!)
 			const configuredId = env.DOCONCHAIN_ORGANIZATION_ID?.trim() ?? null
 			const configuredUuid = env.DOCONCHAIN_ORGANIZATION_UUID?.trim() ?? null
 
-			const [listRes, typesRes, creditsRes] = await Promise.all([
+			const [listRes, types, creditsPayload] = await Promise.all([
 				fetch(`${apiV2}/organizations/sub?user_type=ENTERPRISE_API`, {
 					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
 				}),
-				fetch(`${apiV2}/sub-organization/types?user_type=ENTERPRISE_API`, {
-					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-				}),
-				fetch(`${apiV2}/organizations/credits?user_type=ENTERPRISE_API`, {
-					headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-				}),
+				this.fetchSubOrganizationTypes().catch(() => []),
+				this.fetchOrganizationCredits(token, {
+					organizationId: configuredId,
+					organizationUuid: configuredUuid,
+				}).catch(() => null),
 			])
 
 			const listRaw = await listRes.text()
@@ -5773,38 +5893,28 @@ export class DoconchainAdapterService {
 					: []
 
 			const typeById = new Map<string, string>()
-			if (typesRes.ok) {
-				const typesJson: unknown = JSON.parse(await typesRes.text())
-				for (const t of this.parseSubOrganizationTypes(typesJson)) {
-					typeById.set(t.id, t.name)
-				}
+			for (const t of types) {
+				typeById.set(t.id, t.name)
 			}
 
 			const creditsById = new Map<string, { total: number; remaining: number }>()
-			if (creditsRes.ok) {
-				const creditsJson: unknown = JSON.parse(await creditsRes.text())
-				const parsed = this.parseOrganizationCredits(creditsJson, {
-					organizationId: configuredId,
-					organizationUuid: configuredUuid,
-				})
-				const parent = parsed?.organization
-				const nested = parent ? parent.sub_organizations : null
-				if (Array.isArray(nested)) {
-					for (const item of nested) {
-						if (!item || typeof item !== "object") continue
-						const sub = item as Record<string, unknown>
-						const id = this.readStringField(sub, "id")
-						const uuid = this.readStringField(sub, "uuid")
-						const total = this.readNumberField(sub, "total_credits", "totalCredits")
-						const remaining = this.readNumberField(sub, "remaining_credits", "remainingCredits")
-						if (total === null && remaining === null) continue
-						const payload = {
-							total: total ?? remaining ?? 0,
-							remaining: remaining ?? total ?? 0,
-						}
-						if (id) creditsById.set(id, payload)
-						if (uuid) creditsById.set(uuid, payload)
+			const parent = creditsPayload?.organization
+			const nested = parent ? parent.sub_organizations : null
+			if (Array.isArray(nested)) {
+				for (const item of nested) {
+					if (!item || typeof item !== "object") continue
+					const sub = item as Record<string, unknown>
+					const id = this.readStringField(sub, "id")
+					const uuid = this.readStringField(sub, "uuid")
+					const total = this.readNumberField(sub, "total_credits", "totalCredits")
+					const remaining = this.readNumberField(sub, "remaining_credits", "remainingCredits")
+					if (total === null && remaining === null) continue
+					const payload = {
+						total: total ?? remaining ?? 0,
+						remaining: remaining ?? total ?? 0,
 					}
+					if (id) creditsById.set(id, payload)
+					if (uuid) creditsById.set(uuid, payload)
 				}
 			}
 

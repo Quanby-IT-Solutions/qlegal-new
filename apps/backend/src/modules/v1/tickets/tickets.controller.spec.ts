@@ -43,9 +43,14 @@ describe("TicketsController read authorization", () => {
 	)
 
 	it("rejects an unauthenticated request before role authorization", () => {
-		const guard = new QlegalSessionGuard()
+		const reflector = {
+			getAllAndOverride: jest.fn(() => false),
+		} as unknown as import("@nestjs/core").Reflector
+		const guard = new QlegalSessionGuard(reflector)
 		const context = {
 			switchToHttp: () => ({ getRequest: () => ({}) }),
+			getHandler: () => Function.prototype,
+			getClass: () => Function,
 		} as Parameters<QlegalSessionGuard["canActivate"]>[0]
 
 		expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)

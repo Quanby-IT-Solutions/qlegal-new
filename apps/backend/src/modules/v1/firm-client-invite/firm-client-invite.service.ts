@@ -15,7 +15,7 @@ import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { publicAppUrl } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
-import { firmSubOrgIdForEnpUser } from "@/modules/v1/sub-orgs/lib/firm-scope"
+import { firmSubOrgIdForEnpUser, loadFirmBranding } from "@/modules/v1/sub-orgs/lib/firm-scope"
 
 import {
 	FIRM_CLIENT_INVITE_TTL_MS,
@@ -367,6 +367,67 @@ export class FirmClientInviteService {
 			emailInvite: source.kind === "email" ? source.invite : null,
 			invitedByEnpUserId,
 		})
+	}
+
+	async attachAuthenticatedClientToFirm(args: {
+		userId: string
+		subOrgId: string
+		invitedByEnpUserId?: string | null
+	}): Promise<void> {
+		const [user] = await db
+			.select({ name: users.name, email: users.email })
+			.from(users)
+			.where(eq(users.id, args.userId))
+			.limit(1)
+		if (!user) throw new NotFoundException("User not found")
+
+		const { firstName, lastName } = splitDisplayName(user.name ?? user.email)
+		await this.attachExistingClientToFirm({
+			userId: args.userId,
+			subOrgId: args.subOrgId,
+			firstName,
+			lastName,
+			emailInvite: null,
+			invitedByEnpUserId: args.invitedByEnpUserId ?? null,
+		})
+	}
+
+	async leaveOrganization(
+		ctx: QlegalSessionContext | null | undefined
+	): Promise<{ ok: true; orgName: string | null }> {
+		if (!ctx?.userId) {
+			throw new ForbiddenException("Authentication required")
+		}
+
+		const [enp] = await db
+			.select({ userId: enpProfiles.userId })
+			.from(enpProfiles)
+			.where(eq(enpProfiles.userId, ctx.userId))
+			.limit(1)
+		if (enp) {
+			throw new BadRequestException("Electronic Notaries cannot leave a firm as a client")
+		}
+
+		const [client] = await db
+			.select({ firmSubOrgId: clientProfiles.firmSubOrgId })
+			.from(clientProfiles)
+			.where(eq(clientProfiles.userId, ctx.userId))
+			.limit(1)
+		if (!client?.firmSubOrgId) {
+			throw new BadRequestException("You are not linked to a law firm organization")
+		}
+
+		const branding = await loadFirmBranding(client.firmSubOrgId)
+		await db
+			.update(clientProfiles)
+			.set({
+				firmSubOrgId: null,
+				invitedByEnpUserId: null,
+				updatedAt: new Date(),
+			})
+			.where(eq(clientProfiles.userId, ctx.userId))
+
+		return { ok: true as const, orgName: branding?.name ?? null }
 	}
 
 	async claimPendingInvitesForUser(userId: string, email: string): Promise<void> {
