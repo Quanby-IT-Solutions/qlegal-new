@@ -8,7 +8,10 @@ import type { IenAttestationRole } from "@repo/contracts"
 
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { orpc, orpcClient } from "@/services/orpc/client"
-import { extractDoconchainLink } from "@/features/appointments/lib/extract-doconchain-link"
+import {
+	extractDoconchainLink,
+	extractLiveSigningProvider,
+} from "@/features/appointments/lib/extract-doconchain-link"
 import {
 	closeDoconchainTab,
 	openDoconchainTab,
@@ -50,6 +53,10 @@ export function useDocumentSigning(meetingId: string) {
 	const [signConfirmDocumentId, setSignConfirmDocumentId] = React.useState<string | null>(null)
 	const [isConfirmingSign, setIsConfirmingSign] = React.useState(false)
 	const [signingDocumentId, setSigningDocumentId] = React.useState<string | null>(null)
+	const [adobeSignLink, setAdobeSignLink] = React.useState<{
+		documentId: string
+		link: string
+	} | null>(null)
 	const [localSignedDocumentIds, setLocalSignedDocumentIds] = React.useState(
 		() => new Set<string>()
 	)
@@ -293,13 +300,15 @@ export function useDocumentSigning(meetingId: string) {
 				})) as unknown
 
 				let link = extractDoconchainLink(data)
+				let provider = extractLiveSigningProvider(data)
 				if (!link) {
 					const fallback = (await (orpcClient as any).session.generateMeetingDocumentSignLink({
 						meetingId,
 						documentId,
 						signerEmail: email,
-					})) as { signLink: string }
+					})) as { signLink: string; provider: string }
 					link = fallback.signLink
+					provider = fallback.provider
 				}
 
 				const signTab = openDoconchainTab(link)
@@ -310,11 +319,29 @@ export function useDocumentSigning(meetingId: string) {
 					return
 				}
 
-				toast.message("Signing opened in a new tab", {
-					description:
-						"If DocOnChain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
-					duration: 10_000,
-				})
+				// Adobe Sign only: if another signer already used Adobe Sign in this same
+				// browser, the tab we just opened will show Adobe's identity-cookie
+				// collision page ("log in as authorized signer") instead of the signing
+				// view. Keep the link on hand so the toast below can offer a copy-link
+				// fallback the user can open in a private window — but don't force that
+				// flow by default, since most sessions have each signer on their own
+				// device and never hit the collision.
+				if (provider === "adobe_sign") {
+					toast.message("Signing opened in a new tab", {
+						description: "Adobe asking you to log in there? Use \"Copy link\" to sign elsewhere.",
+						duration: 15_000,
+						action: {
+							label: "Copy link",
+							onClick: () => setAdobeSignLink({ documentId, link }),
+						},
+					})
+				} else {
+					toast.message("Signing opened in a new tab", {
+						description:
+							"If DocOnChain asks you to log in, close that tab and click Sign document again — or open the link on your phone.",
+						duration: 10_000,
+					})
+				}
 
 				signPopupWindowRef.current = signTab
 				signPopupDocumentIdRef.current = documentId
@@ -364,43 +391,53 @@ export function useDocumentSigning(meetingId: string) {
 		[openDoconchainSigning]
 	)
 
+	const markSignedAndRefresh = React.useCallback(
+		async (documentId: string) => {
+			setIsConfirmingSign(true)
+			try {
+				await (orpcClient as any).session.markSignedForCurrentUser({
+					meetingId,
+					documentId,
+				})
+				recordLocalSigned(documentId)
+				await refetchDocumentSigners(documentId)
+				toast.success("Your signature was recorded. The next signer can proceed.")
+			} catch (e) {
+				const msg = getOrpcMutationErrorMessage(e, "")
+				if (isDoconchainDeclinedMessage(msg)) {
+					clearLocalSigned(documentId)
+					await refetchDocumentSigners(documentId)
+					toast.error(msg)
+				} else if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
+					toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
+				}
+				signMarkTriggeredRef.current = false
+			} finally {
+				setIsConfirmingSign(false)
+			}
+		},
+		[clearLocalSigned, meetingId, recordLocalSigned, refetchDocumentSigners]
+	)
+
 	const handleConfirmSignDone = React.useCallback(async () => {
 		const documentId = signConfirmDocumentId
 		if (!documentId || !meetingId) {
 			setSignConfirmDocumentId(null)
 			return
 		}
+		await markSignedAndRefresh(documentId)
+		setSignConfirmDocumentId(null)
+	}, [markSignedAndRefresh, meetingId, signConfirmDocumentId])
 
-		setIsConfirmingSign(true)
-		try {
-			await (orpcClient as any).session.markSignedForCurrentUser({
-				meetingId,
-				documentId,
-			})
-			recordLocalSigned(documentId)
-			await refetchDocumentSigners(documentId)
-			toast.success("Your signature was recorded. The next signer can proceed.")
-		} catch (e) {
-			const msg = getOrpcMutationErrorMessage(e, "")
-			if (isDoconchainDeclinedMessage(msg)) {
-				clearLocalSigned(documentId)
-				await refetchDocumentSigners(documentId)
-				toast.error(msg)
-			} else if (!/not found|forbidden/i.test(msg) && msg.length > 0) {
-				toast.error(getOrpcMutationErrorMessage(e, "Could not update your signature status."))
-			}
-			signMarkTriggeredRef.current = false
-		} finally {
-			setIsConfirmingSign(false)
-			setSignConfirmDocumentId(null)
+	const handleConfirmAdobeSignDone = React.useCallback(async () => {
+		const documentId = adobeSignLink?.documentId
+		if (!documentId || !meetingId) {
+			setAdobeSignLink(null)
+			return
 		}
-	}, [
-		clearLocalSigned,
-		meetingId,
-		recordLocalSigned,
-		refetchDocumentSigners,
-		signConfirmDocumentId,
-	])
+		await markSignedAndRefresh(documentId)
+		setAdobeSignLink(null)
+	}, [adobeSignLink, markSignedAndRefresh, meetingId])
 
 	const isSigningPending = Boolean(signingDocumentId)
 
@@ -419,5 +456,8 @@ export function useDocumentSigning(meetingId: string) {
 		handleSignClick,
 		handleConfirmSignDone,
 		isLocallySigned,
+		adobeSignLink,
+		setAdobeSignLink,
+		handleConfirmAdobeSignDone,
 	}
 }

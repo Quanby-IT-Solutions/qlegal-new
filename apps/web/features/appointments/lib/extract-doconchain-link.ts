@@ -30,3 +30,16 @@ export function extractDoconchainLink(data: unknown): string | null {
 	}
 	return null
 }
+
+/** Extract the live e-sign vendor ("doconchain" | "docusign" | "adobe_sign") from initiateSigning payloads. */
+export function extractLiveSigningProvider(data: unknown): string | null {
+	if (!data || typeof data !== "object") return null
+	const root = data as Record<string, unknown>
+	if (typeof root.provider === "string") return root.provider
+	const nested = root.data
+	if (nested && typeof nested === "object") {
+		const d = nested as Record<string, unknown>
+		if (typeof d.provider === "string") return d.provider
+	}
+	return null
+}

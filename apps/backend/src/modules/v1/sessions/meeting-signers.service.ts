@@ -1725,7 +1725,7 @@ export class MeetingSignersService {
 						documentId,
 					}),
 				})
-				return { projectUuid, link: url, kind: "sign" }
+				return { projectUuid, link: url, kind: "sign", provider: "docusign" }
 			}
 
 			if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
@@ -1735,7 +1735,7 @@ export class MeetingSignersService {
 					agreementId: projectUuid,
 					signerEmail,
 				})
-				return { projectUuid, link: url, kind: "sign" }
+				return { projectUuid, link: url, kind: "sign", provider: "adobe_sign" }
 			}
 
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
@@ -1750,7 +1750,7 @@ export class MeetingSignersService {
 					enpEmail: enp.email,
 					afterPlotComplete: true,
 				})
-				return { projectUuid, link, kind: "sign" }
+				return { projectUuid, link, kind: "sign", provider: "doconchain" }
 			}
 
 			await this.ensureMeetingDoconchainSignersBeforeSignLink({
@@ -1766,7 +1766,7 @@ export class MeetingSignersService {
 				signerEmail,
 				enpEmail: enp.email,
 			})
-			return { projectUuid, link, kind: "sign" }
+			return { projectUuid, link, kind: "sign", provider: "doconchain" }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {
@@ -1850,7 +1850,7 @@ export class MeetingSignersService {
 						documentId,
 					}),
 				})
-				return { signLink: url }
+				return { signLink: url, provider: "docusign" }
 			}
 
 			if (resolveLiveSigningProvider(qs?.signingMode) === "adobe_sign") {
@@ -1858,7 +1858,7 @@ export class MeetingSignersService {
 					agreementId: projectUuid,
 					signerEmail: email,
 				})
-				return { signLink: url }
+				return { signLink: url, provider: "adobe_sign" }
 			}
 
 			if (qs && presignedRequiresEnpDoconchainSigning(qs) && ctx.userId === apt.enpUserId) {
@@ -1873,7 +1873,7 @@ export class MeetingSignersService {
 					enpEmail: enp.email,
 					afterPlotComplete: true,
 				})
-				return { signLink }
+				return { signLink, provider: "doconchain" }
 			}
 
 			await this.ensureMeetingDoconchainSignersBeforeSignLink({
@@ -1889,7 +1889,7 @@ export class MeetingSignersService {
 				signerEmail: email,
 				enpEmail: enp.email,
 			})
-			return { signLink }
+			return { signLink, provider: "doconchain" }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
 			throw new ORPCError("BAD_REQUEST", {

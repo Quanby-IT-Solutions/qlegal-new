@@ -41,3 +41,8 @@ export const DynamicSignConfirmDialog = dynamic(
 	() => import("./dialogs/sign-confirm-dialog").then(mod => mod.SignConfirmDialog),
 	{ ssr: false }
 )
+
+export const DynamicAdobeSignLinkDialog = dynamic(
+	() => import("./dialogs/adobe-sign-link-dialog").then(mod => mod.AdobeSignLinkDialog),
+	{ ssr: false }
+)

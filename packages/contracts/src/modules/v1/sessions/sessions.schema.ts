@@ -6,6 +6,9 @@ import { TimestampFields } from "../shared/schemas.js"
 
 export const SessionParticipantRoleSchema = z.enum(["enp", "client", "guest_signer"])
 
+/** Live e-sign vendor behind a signing link — lets the client decide how to present it. */
+export const LiveSigningProviderSchema = z.enum(["doconchain", "docusign", "adobe_sign"])
+
 export const NotarialSessionSchema = z.object({
 	id: z.string(),
 	appointmentId: z.string(),
@@ -346,6 +349,7 @@ export const MarkSignedForCurrentUserInputSchema = z.object({
 
 export const DocoChainSignLinkResultSchema = z.object({
 	signLink: z.string().url(),
+	provider: LiveSigningProviderSchema,
 })
 
 export const MeetingDocumentPlotLinkInputSchema = z.object({
@@ -421,6 +425,7 @@ export const InitiateMeetingSigningResultSchema = z.object({
 	projectUuid: z.string().min(1),
 	link: z.string().min(1),
 	kind: z.literal("sign"),
+	provider: LiveSigningProviderSchema,
 })
 
 export const MeetingSignerAssignmentSchema = z.object({
@@ -503,6 +508,7 @@ export type ListMeetingDocumentSignerAssignmentsResult = z.infer<
 export type ListMeetingDocumentSignersResult = z.infer<
 	typeof ListMeetingDocumentSignersResultSchema
 >
+export type LiveSigningProvider = z.infer<typeof LiveSigningProviderSchema>
 export type DocoChainSignLinkResult = z.infer<typeof DocoChainSignLinkResultSchema>
 export type MeetingDocumentPlotLinkResult = z.infer<typeof MeetingDocumentPlotLinkResultSchema>
 export type MarkMeetingDocumentPlotCompleteResult = z.infer<

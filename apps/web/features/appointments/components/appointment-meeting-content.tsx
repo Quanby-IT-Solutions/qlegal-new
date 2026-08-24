@@ -117,6 +117,7 @@ import { GuestMeetingPrejoinChecks } from "./guest-meeting-prejoin-checks"
 import { ClientJoinPresenceWatcher } from "./meeting/client-join-presence-watcher"
 import { EnbPrincipalHandoffPanel } from "./meeting/enb-principal-handoff-panel"
 import {
+	DynamicAdobeSignLinkDialog,
 	DynamicEnbSigningModal,
 	DynamicInviteGuestDialog,
 	DynamicMeetingPaymentPanel,
@@ -1851,6 +1852,18 @@ export function AppointmentMeetingContent({
 				documentName={documentSigning.signConfirmDocumentName}
 				isConfirming={documentSigning.isConfirmingSign}
 				onConfirm={() => void documentSigning.handleConfirmSignDone()}
+			/>
+
+			<DynamicAdobeSignLinkDialog
+				open={Boolean(documentSigning.adobeSignLink)}
+				onOpenChange={open => {
+					if (!open && !documentSigning.isConfirmingSign) {
+						documentSigning.setAdobeSignLink(null)
+					}
+				}}
+				link={documentSigning.adobeSignLink?.link ?? null}
+				isConfirming={documentSigning.isConfirmingSign}
+				onConfirmSigned={() => void documentSigning.handleConfirmAdobeSignDone()}
 			/>
 
 			<DynamicPlotConfirmDialog
