@@ -85,8 +85,8 @@ import {
 	useLinkMeetingDocumentMutation,
 	useListMeetingDocumentSignerAssignmentsQuery,
 	useListMeetingDocumentSignersQuery,
-	useMeetingSigningUpdatedSync,
 	useMeetingSignerParticipantsQuery,
+	useMeetingSigningUpdatedSync,
 	usePrincipalMeetingDocumentUploadMutation,
 	useUpdateMeetingDocumentFeeMutation,
 } from "../../api/meeting.hooks"

@@ -102,10 +102,7 @@ export function FaqDocumentModal({ faq, onBack }: FaqDocumentModalProps) {
 					</nav>
 				</aside>
 
-				<div
-					ref={contentRef}
-					className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
-				>
+				<div ref={contentRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
 					<FaqBlocks blocks={faq.blocks} withSectionIds />
 				</div>
 			</div>

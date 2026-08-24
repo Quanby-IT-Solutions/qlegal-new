@@ -88,9 +88,7 @@ export function FAQ() {
 
 	const visibleFaqs = React.useMemo(() => {
 		if (isSearching) return matchedFaqs
-		return faqsWithPlainText.filter(
-			faq => faq.category === activeCategory && !faq.nestedUnder
-		)
+		return faqsWithPlainText.filter(faq => faq.category === activeCategory && !faq.nestedUnder)
 	}, [activeCategory, isSearching, matchedFaqs])
 
 	const lastSelectedFaqRef = React.useRef<FaqEntry | null>(null)
@@ -249,10 +247,7 @@ export function FAQ() {
 								</DialogTitle>
 							</DialogHeader>
 							<div className="max-h-[min(calc(85vh-5rem),640px)] overflow-y-auto px-5 py-4">
-								<FaqBlocks
-									blocks={displayedSimpleFaq.blocks}
-									onNestedFaqClick={openNestedFaq}
-								/>
+								<FaqBlocks blocks={displayedSimpleFaq.blocks} onNestedFaqClick={openNestedFaq} />
 							</div>
 						</DialogContent>
 					) : null}
