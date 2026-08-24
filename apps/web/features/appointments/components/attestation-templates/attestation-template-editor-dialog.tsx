@@ -4,6 +4,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import {
+	notarialActAttestationHeading,
 	notarialAttestationTextFor,
 	type IenAttestationRole,
 	type NotarialAttestationActType,
@@ -11,6 +12,7 @@ import {
 	type NotarialAttestationSigningMode,
 } from "@repo/contracts"
 
+import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"
 import {
 	Dialog,
@@ -21,17 +23,16 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { Label } from "@/core/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger } from "@/core/components/ui/select"
-import { Tabs, TabsList, TabsTrigger } from "@/core/components/ui/tabs"
+import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { Textarea } from "@/core/components/ui/textarea"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
+import { cn } from "@/core/lib/utils"
 import {
 	asAttestationTemplateList,
 	useIenAttestationTemplatesQuery,
 	useResetIenAttestationTemplateMutation,
 	useUpsertIenAttestationTemplateMutation,
 } from "@/features/appointments/api/ien-attestation.hooks"
-import { IenAttestationPrompt } from "@/features/appointments/components/ien-attestation-prompt"
 import {
 	ATTESTATION_ACT_SETUP_LABELS,
 	ATTESTATION_ROLE_SETUP_LABELS,
@@ -39,19 +40,27 @@ import {
 	findAttestationTemplate,
 	type AttestationTemplateKey,
 } from "@/features/appointments/lib/attestation-template-readiness"
+import { IEN_ATTESTATION_CHECKBOX_LABEL } from "@/features/appointments/lib/ien-attestation-texts"
 import { SESSION_MODE_LABELS } from "@/features/appointments/lib/labels"
 
-const ACT_OPTIONS: NotarialAttestationActType[] = [
-	"acknowledgment",
-	"jurat",
-	"oath_affirmation",
-	"signature_witnessing",
-	"copy_certification",
-]
-
 const ROLE_OPTIONS: IenAttestationRole[] = ["enp", "principal", "witness"]
-const SESSION_OPTIONS: NotarialAttestationSessionMode[] = ["remote", "in_person", "hybrid"]
 const SIGNING_OPTIONS: NotarialAttestationSigningMode[] = ["live", "pre_signed"]
+
+const SIGNING_MODE_LABELS: Record<NotarialAttestationSigningMode, string> = {
+	live: "Live signing",
+	pre_signed: "Pre-signed document",
+}
+
+const SIGNING_MODE_DESCRIPTIONS: Record<NotarialAttestationSigningMode, string> = {
+	live: "The signer applies their signature during the notarial session.",
+	pre_signed: "The signer confirms a signature already applied before the session.",
+}
+
+const ROLE_DESCRIPTIONS: Record<IenAttestationRole, string> = {
+	enp: "Statement shown to the Electronic Notary Public.",
+	principal: "Statement shown to the principal signer.",
+	witness: "Statement shown to a witness when the act requires one.",
+}
 
 function seedForKey(
 	templates: ReturnType<typeof asAttestationTemplateList>["templates"],
@@ -122,6 +131,9 @@ export function AttestationTemplateEditorDialog({
 	}, [key, open, templates])
 
 	const busy = upsert.isPending || reset.isPending
+	const sessionLabel = SESSION_MODE_LABELS[sessionMode]
+	const actLabel = ATTESTATION_ACT_SETUP_LABELS[notarizationType]
+	const previewHeading = notarialActAttestationHeading({ notarizationType, role })
 
 	async function onSave() {
 		const next = content.trim()
@@ -152,92 +164,80 @@ export function AttestationTemplateEditorDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="flex max-h-[min(90vh,44rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+			<DialogContent className="flex max-h-[min(90vh,46rem)] w-full max-w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
 				<div className="min-w-0 flex-1 overflow-y-auto px-4 pt-4">
 					<DialogHeader>
-						<DialogTitle>Set attestation text</DialogTitle>
+						<div className="space-y-2">
+							<div className="flex flex-wrap items-center gap-2">
+								<Badge variant="secondary">{sessionLabel}</Badge>
+								<Badge variant="outline">{SIGNING_MODE_LABELS[signingMode]}</Badge>
+								<Badge variant="outline">{ATTESTATION_ROLE_SETUP_LABELS[role]}</Badge>
+							</div>
+							<DialogTitle>{actLabel} attestation text</DialogTitle>
+						</div>
 						<DialogDescription>
-							Set the checkbox statement for each notarial act before the session. This is setup,
-							not a legal review during the meeting.
+							Editing the checkbox statement for {actLabel.toLowerCase()} in a{" "}
+							{sessionLabel.toLowerCase()} notarization.
 						</DialogDescription>
 					</DialogHeader>
 
 					<div className="space-y-4 py-4">
-						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-							<div className="space-y-1">
-								<Label className="text-xs">Notarial act</Label>
-								<Select
-									value={notarizationType}
-									onValueChange={v => setNotarizationType(v as NotarialAttestationActType)}
-								>
-									<SelectTrigger className="w-full min-w-0">
-										<span className="truncate text-left">
-											{ATTESTATION_ACT_SETUP_LABELS[notarizationType]}
+						<div className="space-y-2">
+							<Label className="text-xs">Who sees this statement</Label>
+							<RadioGroup
+								value={role}
+								onValueChange={v => setRole(v as IenAttestationRole)}
+								className="grid gap-2 sm:grid-cols-3"
+							>
+								{ROLE_OPTIONS.map(opt => (
+									<Label
+										key={opt}
+										className={cn(
+											"border-border bg-card hover:bg-muted/40 flex min-h-24 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+											role === opt && "border-primary bg-primary/5"
+										)}
+									>
+										<RadioGroupItem value={opt} className="mt-0.5" />
+										<span className="min-w-0 space-y-1">
+											<span className="block text-sm font-semibold">
+												{ATTESTATION_ROLE_SETUP_LABELS[opt]}
+											</span>
+											<span className="text-muted-foreground block text-xs leading-relaxed">
+												{ROLE_DESCRIPTIONS[opt]}
+											</span>
 										</span>
-									</SelectTrigger>
-									<SelectContent>
-										{ACT_OPTIONS.map(opt => (
-											<SelectItem key={opt} value={opt}>
-												{ATTESTATION_ACT_SETUP_LABELS[opt]}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-							<div className="space-y-1">
-								<Label className="text-xs">Session</Label>
-								<Select
-									value={sessionMode}
-									onValueChange={v => setSessionMode(v as NotarialAttestationSessionMode)}
-								>
-									<SelectTrigger className="w-full min-w-0">
-										<span className="truncate text-left">{SESSION_MODE_LABELS[sessionMode]}</span>
-									</SelectTrigger>
-									<SelectContent>
-										{SESSION_OPTIONS.map(opt => (
-											<SelectItem key={opt} value={opt}>
-												{SESSION_MODE_LABELS[opt]}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
+									</Label>
+								))}
+							</RadioGroup>
 						</div>
 
 						<div className="space-y-2">
-							<Label className="text-xs">Role</Label>
-							<Tabs value={role} onValueChange={v => setRole(v as IenAttestationRole)}>
-								<TabsList className="w-full">
-									{ROLE_OPTIONS.map(opt => (
-										<TabsTrigger key={opt} value={opt} className="flex-1 text-xs">
-											{ATTESTATION_ROLE_SETUP_LABELS[opt]}
-										</TabsTrigger>
-									))}
-								</TabsList>
-							</Tabs>
-						</div>
-
-						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-							<div className="space-y-1">
-								<Label className="text-xs">Signing mode</Label>
-								<Select
-									value={signingMode}
-									onValueChange={v => setSigningMode(v as NotarialAttestationSigningMode)}
-								>
-									<SelectTrigger className="w-full min-w-0">
-										<span className="truncate text-left">
-											{signingMode === "pre_signed" ? "Pre-signed" : "Live"}
+							<Label className="text-xs">Signing mode</Label>
+							<RadioGroup
+								value={signingMode}
+								onValueChange={v => setSigningMode(v as NotarialAttestationSigningMode)}
+								className="grid gap-2 sm:grid-cols-2"
+							>
+								{SIGNING_OPTIONS.map(opt => (
+									<Label
+										key={opt}
+										className={cn(
+											"border-border bg-card hover:bg-muted/40 flex min-h-24 cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+											signingMode === opt && "border-primary bg-primary/5"
+										)}
+									>
+										<RadioGroupItem value={opt} className="mt-0.5" />
+										<span className="min-w-0 space-y-1">
+											<span className="block text-sm font-semibold">
+												{SIGNING_MODE_LABELS[opt]}
+											</span>
+											<span className="text-muted-foreground block text-xs leading-relaxed">
+												{SIGNING_MODE_DESCRIPTIONS[opt]}
+											</span>
 										</span>
-									</SelectTrigger>
-									<SelectContent>
-										{SIGNING_OPTIONS.map(opt => (
-											<SelectItem key={opt} value={opt}>
-												{opt === "pre_signed" ? "Pre-signed" : "Live"}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
+									</Label>
+								))}
+							</RadioGroup>
 						</div>
 
 						<div className="space-y-1.5">
@@ -253,21 +253,43 @@ export function AttestationTemplateEditorDialog({
 						</div>
 
 						<div className="space-y-1.5">
-							<p className="text-xs font-medium">Checkbox preview</p>
-							<IenAttestationPrompt
-								role={role}
-								notarizationType={notarizationType}
-								attestationText={content}
-								acknowledged={false}
-								onAcknowledgedChange={() => undefined}
-								disabled
-								compact
-							/>
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<p className="text-xs font-medium">Preview</p>
+								<Badge variant="outline">Preview only</Badge>
+							</div>
+							<div className="border-border bg-muted/20 space-y-3 rounded-lg border p-3">
+								<div className="space-y-1">
+									<p className="text-sm font-medium">{previewHeading}</p>
+									<p className="text-muted-foreground text-xs">
+										{ATTESTATION_ROLE_SETUP_LABELS[role]} · {sessionLabel} ·{" "}
+										{SIGNING_MODE_LABELS[signingMode]}
+									</p>
+								</div>
+								<div className="bg-background max-h-32 overflow-y-auto rounded-md border px-3 py-2">
+									<p className="text-muted-foreground text-xs leading-relaxed whitespace-pre-wrap">
+										{content || "The attestation statement preview will appear here."}
+									</p>
+								</div>
+								<div className="border-border bg-muted/30 flex items-start gap-2.5 rounded-lg border p-2.5">
+									<span
+										aria-hidden
+										className="border-muted-foreground/30 bg-background mt-0.5 size-5 shrink-0 rounded-sm border"
+									/>
+									<div className="min-w-0">
+										<p className="text-sm leading-snug font-medium">
+											{IEN_ATTESTATION_CHECKBOX_LABEL}
+										</p>
+										<p className="text-muted-foreground mt-0.5 text-xs">
+											This is a static preview. The live checkbox appears during signing.
+										</p>
+									</div>
+								</div>
+							</div>
 						</div>
 					</div>
 				</div>
 
-				<DialogFooter className="shrink-0 flex-wrap gap-2 sm:flex-row sm:justify-end">
+				<DialogFooter className="mx-0 mb-0 min-h-16 shrink-0 items-center px-4 py-3 sm:flex-row sm:items-center sm:justify-end">
 					<Button type="button" variant="outline" disabled={busy} onClick={() => void onReset()}>
 						{reset.isPending ? "Resetting…" : "Reset to default"}
 					</Button>
