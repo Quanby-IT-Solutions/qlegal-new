@@ -89,13 +89,6 @@ import {
 
 import { DoconchainAdapterService } from "@/services/doconchain/doconchain-adapter.service"
 import { pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
-import {
-	canonicalizeCreatedDoconchainOrg,
-	credentialNeedsIdentityRepair,
-	doconchainOrgLookupKeys,
-	findCredentialForLiveOrg,
-	findLiveOrgForCreated,
-} from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { LmsSyncService } from "@/services/lms/lms-sync.service"
 import { isQlearnCertificateNumber } from "@/services/lms/lms.client"
@@ -108,6 +101,13 @@ import {
 } from "@/common/security/envelope-encryption"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { doconchainOrgEmailFallback, env, publicAppUrl } from "@/config/env.config"
+import {
+	canonicalizeCreatedDoconchainOrg,
+	credentialNeedsIdentityRepair,
+	doconchainOrgLookupKeys,
+	findCredentialForLiveOrg,
+	findLiveOrgForCreated,
+} from "@/modules/v1/admin/lib/doconchain-sub-org-identity"
 import { deriveEnpCommissionRecordStatus } from "@/modules/v1/auth-profile/lib/derive-enp-commission-record-status"
 import { normalizeScCommissionStatus } from "@/modules/v1/auth-profile/lib/enp-commission-validation"
 import {
@@ -497,10 +497,14 @@ export class AdminService {
 	): Promise<StoredDoconchainSubOrgCredential> {
 		const liveUuid = org.uuid?.trim() || org.id?.trim()
 		const liveId =
-			pickNumericDoconchainId(org.id, org.uuid) || org.id?.trim() || credential.doconchainOrganizationId
+			pickNumericDoconchainId(org.id, org.uuid) ||
+			org.id?.trim() ||
+			credential.doconchainOrganizationId
 		const liveName = org.name?.trim() || credential.name
 		if (!liveUuid) return credential
-		if (!credentialNeedsIdentityRepair(credential, { id: org.id, uuid: org.uuid, name: org.name })) {
+		if (
+			!credentialNeedsIdentityRepair(credential, { id: org.id, uuid: org.uuid, name: org.name })
+		) {
 			return credential
 		}
 
@@ -517,7 +521,14 @@ export class AdminService {
 				})
 				.where(eq(doconchainSubOrgCredentials.subOrganizationUuid, storedUuid))
 				.returning()
-			return updated ?? { ...credential, doconchainOrganizationId: liveId, name: liveName, updatedAt: now }
+			return (
+				updated ?? {
+					...credential,
+					doconchainOrganizationId: liveId,
+					name: liveName,
+					updatedAt: now,
+				}
+			)
 		}
 
 		const [existingLive] = await db
@@ -837,8 +848,7 @@ export class AdminService {
 		const now = new Date()
 		const clientSecretEncrypted = encryptEnvelopeString(clientSecret, env.DATA_ENCRYPTION_KEY)
 		const clientSecretLast4 = clientSecret.slice(-4)
-		const organizationId =
-			pickNumericDoconchainId(org.id, org.uuid) || org.id?.trim() || null
+		const organizationId = pickNumericDoconchainId(org.id, org.uuid) || org.id?.trim() || null
 		const [row] = await db
 			.insert(doconchainSubOrgCredentials)
 			.values({
@@ -898,9 +908,7 @@ export class AdminService {
 		// Last resort: DocOnChain may have rotated uuid vs numeric id — match via live list + name.
 		try {
 			const liveOrgs = await this.dc.fetchSubOrganizations()
-			const live =
-				liveOrgs.find(org => doconchainOrgLookupKeys(org).includes(target)) ??
-				null
+			const live = liveOrgs.find(org => doconchainOrgLookupKeys(org).includes(target)) ?? null
 			if (live) {
 				const all = await this.loadAllDoconchainCredentials()
 				const match = findCredentialForLiveOrg(

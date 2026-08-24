@@ -626,9 +626,7 @@ describe("AdminService DocOnChain sub-org secrets", () => {
 				name: "Salmon",
 			}),
 		])
-		const links = mockSelectChain([
-			{ uuid: "26", orgId: "26", qlegalSubOrgId: "firm-org-1" },
-		])
+		const links = mockSelectChain([{ uuid: "26", orgId: "26", qlegalSubOrgId: "firm-org-1" }])
 		const invites = mockSelectChain([
 			{
 				subOrgId: "firm-org-1",

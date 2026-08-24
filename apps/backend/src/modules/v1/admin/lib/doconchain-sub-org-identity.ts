@@ -1,4 +1,7 @@
-import { isNumericDoconchainId, pickNumericDoconchainId } from "@/services/doconchain/lib/numeric-org-id"
+import {
+	isNumericDoconchainId,
+	pickNumericDoconchainId,
+} from "@/services/doconchain/lib/numeric-org-id"
 
 export type DoconchainOrgIdentity = {
 	id: string
@@ -55,9 +58,7 @@ export function findCredentialForLiveOrg<T extends StoredDoconchainCredentialIde
 		return pk && !claimedCredentialKeys.has(pk)
 	})
 
-	const byKey =
-		available.find(row => credentialMatchesOrgKeys(row, keys)) ??
-		null
+	const byKey = available.find(row => credentialMatchesOrgKeys(row, keys)) ?? null
 	if (byKey) return byKey
 
 	const name = org.name.trim().toLowerCase()
@@ -102,11 +103,7 @@ export function canonicalizeCreatedDoconchainOrg<T extends DoconchainOrgIdentity
 			(liveUuid !== createdUuid && isNumericDoconchainId(createdId)))
 
 	const uuid = preferLiveUuid ? liveUuid : createdUuid || liveUuid || createdId
-	const id =
-		pickNumericDoconchainId(live.id, created.id) ||
-		live.id.trim() ||
-		createdId ||
-		uuid
+	const id = pickNumericDoconchainId(live.id, created.id) || live.id.trim() || createdId || uuid
 
 	return {
 		...created,

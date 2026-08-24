@@ -799,10 +799,7 @@ export class EnterpriseIntakeService {
 			tokenId: tokenRow.id,
 		})
 
-		if (
-			existingSubmission?.documentReviewRequestId &&
-			existingSubmission.status === "assigned"
-		) {
+		if (existingSubmission?.documentReviewRequestId && existingSubmission.status === "assigned") {
 			const org = await loadFirmBranding(tokenRow.subOrgId)
 			const enpNames = await this.enpDisplayNames(
 				existingSubmission.assignedEnpUserId ? [existingSubmission.assignedEnpUserId] : []
