@@ -139,9 +139,6 @@ type InPersonAppointmentSnapshot = {
 	status: string | null
 }
 
-/** Match meeting-signers.service — cap DocOnChain GET /my/projects during QuickSign polls. */
-const QUICKSIGN_DC_POLL_SYNC_THROTTLE_MS = 8_000
-
 @Injectable()
 export class QuicksignService {
 	private readonly log = new Logger(QuicksignService.name)
@@ -149,10 +146,6 @@ export class QuicksignService {
 		string,
 		Promise<{ plotLink: string; projectUuid: string }>
 	>()
-	/** Per appointment+document; skipped when {@link syncMeetingSignaturesFromDoconchain} freshSync. */
-	private readonly lastDcPollSyncAt = new Map<string, number>()
-	/** Standalone QuickSign (no appointment) signer sync throttle. */
-	private readonly lastStandaloneDcSignerSyncAt = new Map<string, number>()
 
 	constructor(
 		private readonly files: FilesService,
@@ -557,18 +550,14 @@ export class QuicksignService {
 		const effectiveRow = freshRow ?? row
 		let notarizedPdfReady = false
 		if (signingComplete) {
-			if (effectiveRow.notarizedFileObjectId?.trim()) {
-				notarizedPdfReady = true
-			} else {
-				this.notarizedArchive.scheduleArchiveToS3(id)
-				try {
-					notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(id)
-				} catch (e) {
-					const msg = e instanceof Error ? e.message : String(e)
-					this.log.debug(
-						`QuickSign notarized PDF readiness probe skipped project=${id}: ${msg.slice(0, 120)}`
-					)
-				}
+			this.notarizedArchive.scheduleArchiveToS3(id)
+			try {
+				notarizedPdfReady = await this.notarizedArchive.probeQuicksignNotarizedPdfReady(id)
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e)
+				this.log.debug(
+					`QuickSign notarized PDF readiness probe skipped project=${id}: ${msg.slice(0, 120)}`
+				)
 			}
 		}
 		return this.shapeProject(effectiveRow, signers, {
@@ -596,7 +585,7 @@ export class QuicksignService {
 		}
 		const enpEmail = enpRow.email.trim()
 
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForProject(row, enpEmail)
 		const enpDcPresigned = presignedRequiresEnpDoconchainSigning(row)
 		if (!enpDcPresigned && !progress.signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -682,7 +671,7 @@ export class QuicksignService {
 		}
 		const enpEmail = enpRow.email.trim()
 
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForProject(row, enpEmail)
 		const enpDcPresigned = presignedRequiresEnpDoconchainSigning(row)
 		if (!enpDcPresigned && !progress.signingComplete) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -2221,75 +2210,14 @@ export class QuicksignService {
 		return row?.id ?? null
 	}
 
-	private dcPollSyncKey(appointmentId: string, documentFileId: string): string {
-		return `${appointmentId}:${documentFileId}`
-	}
-
-	private isDcPollSyncThrottled(appointmentId: string, documentFileId: string): boolean {
-		const last = this.lastDcPollSyncAt.get(this.dcPollSyncKey(appointmentId, documentFileId)) ?? 0
-		return Date.now() - last < QUICKSIGN_DC_POLL_SYNC_THROTTLE_MS
-	}
-
-	private markDcPollSyncRan(appointmentId: string, documentFileId: string): void {
-		this.lastDcPollSyncAt.set(this.dcPollSyncKey(appointmentId, documentFileId), Date.now())
-	}
-
-	private isStandaloneDcSignerSyncThrottled(projectId: string): boolean {
-		const last = this.lastStandaloneDcSignerSyncAt.get(projectId) ?? 0
-		return Date.now() - last < QUICKSIGN_DC_POLL_SYNC_THROTTLE_MS
-	}
-
-	private markStandaloneDcSignerSyncRan(projectId: string): void {
-		this.lastStandaloneDcSignerSyncAt.set(projectId, Date.now())
-	}
-
-	private async meetingSignaturePollSnapshot(
-		appointmentId: string,
-		documentFileId: string,
-		enpUserId: string,
-		opts?: { preSignedEnpOnly?: boolean }
-	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
-		const refreshed = await db
-			.select({ status: meetingSignatureRequests.status })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, appointmentId),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId)
-				)
-			)
-		const meetingSignersSigned =
-			refreshed.length > 0 && refreshed.every(r => r.status === "signed")
-		const qsRow = await this.loadQuicksignRowForMeetingSignatureSync(
-			enpUserId,
-			appointmentId,
-			documentFileId
-		)
-		const dcCompleted = qsRow?.status === "completed"
-		const allSigned = opts?.preSignedEnpOnly
-			? meetingSignersSigned
-			: meetingSignersSigned || dcCompleted
-		return { allSigned, dcCompleted, meetingSignersSigned }
-	}
-
 	private async syncMeetingSignaturesFromDoconchain(
 		appointmentId: string,
 		documentFileId: string,
 		projectUuid: string,
 		enpEmail: string,
 		enpUserId: string,
-		opts?: { preSignedEnpOnly?: boolean; freshSync?: boolean }
+		opts?: { preSignedEnpOnly?: boolean }
 	): Promise<{ allSigned: boolean; dcCompleted: boolean; meetingSignersSigned: boolean }> {
-		const preSignedOpts = { preSignedEnpOnly: opts?.preSignedEnpOnly }
-		if (!opts?.freshSync && this.isDcPollSyncThrottled(appointmentId, documentFileId)) {
-			return this.meetingSignaturePollSnapshot(
-				appointmentId,
-				documentFileId,
-				enpUserId,
-				preSignedOpts
-			)
-		}
-
 		const qsRowEarly = await this.loadQuicksignRowForMeetingSignatureSync(
 			enpUserId,
 			appointmentId,
@@ -2308,14 +2236,8 @@ export class QuicksignService {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
-		const details = await this.dc.getProjectDetails({
-			token,
-			projectUuid,
-			bypassCache: opts?.freshSync === true,
-		})
+		const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
 		if (!details) return { allSigned: false, dcCompleted: false, meetingSignersSigned: false }
-
-		this.markDcPollSyncRan(appointmentId, documentFileId)
 
 		if (isDoconchainEnvelopeDeclined(details)) {
 			await this.meetingSigners.revertMeetingSignaturesAfterDoconchainDecline({
@@ -2875,10 +2797,8 @@ export class QuicksignService {
 
 	private async syncSigningProgressForProject(
 		row: ProjectRow,
-		enpEmail: string,
-		opts?: { freshSync?: boolean }
+		enpEmail: string
 	): Promise<{ signingComplete: boolean; registrySynced: boolean }> {
-		const freshSync = opts?.freshSync === true
 		const projectUuid = row.doconchainProjectUuid?.trim()
 		const appointmentId = row.appointmentId
 		const isPreSigned = row.signingMode === "pre_signed"
@@ -2941,7 +2861,7 @@ export class QuicksignService {
 
 		if (!appointmentId) {
 			if (!usesDocusignForLiveSigning(row.signingMode)) {
-				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail, { freshSync })
+				await this.syncSignatoriesFromDoconchain(row.id, projectUuid, enpEmail)
 			}
 		}
 
@@ -2955,10 +2875,7 @@ export class QuicksignService {
 				projectUuid,
 				enpEmail,
 				row.enpUserId,
-				{
-					preSignedEnpOnly: isPreSigned || effectiveSigningMode === "pre_signed",
-					freshSync,
-				}
+				{ preSignedEnpOnly: isPreSigned || effectiveSigningMode === "pre_signed" }
 			)
 			allSigned = meeting.allSigned
 			dcCompleted = meeting.dcCompleted
@@ -3006,7 +2923,7 @@ export class QuicksignService {
 					const details = await this.dc.getProjectDetails({
 						token,
 						projectUuid,
-						bypassCache: freshSync,
+						bypassCache: true,
 					})
 					if (details && isDoconchainEnvelopeDeclined(details)) {
 						dcCompleted = false
@@ -3116,24 +3033,13 @@ export class QuicksignService {
 	private async syncSignatoriesFromDoconchain(
 		projectId: string,
 		projectUuid: string,
-		enpEmail: string,
-		opts?: { freshSync?: boolean }
+		enpEmail: string
 	): Promise<void> {
-		if (!opts?.freshSync && this.isStandaloneDcSignerSyncThrottled(projectId)) {
-			return
-		}
-
 		try {
 			const token = await this.dc.getAccessToken(enpEmail, { allowOrgFallback: false })
-			const details = await this.dc.getProjectDetails({
-				token,
-				projectUuid,
-				bypassCache: opts?.freshSync === true,
-			})
+			const details = await this.dc.getProjectDetails({ token, projectUuid, bypassCache: true })
 			if (!details?.signers.length) return
 			if (isDoconchainEnvelopeDeclined(details)) return
-
-			this.markStandaloneDcSignerSyncRan(projectId)
 
 			const localSigners = await this.loadSigners(projectId)
 			const now = new Date()
@@ -3618,7 +3524,7 @@ export class QuicksignService {
 		const enpEmail = enpRow.email.trim()
 
 		const linkedRow = { ...row, appointmentId: sharedAppointmentId }
-		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForProject(linkedRow, enpEmail)
 		const signersAfterSync = await this.loadSigners(row.id)
 
 		const appBase = publicAppUrl()
@@ -3727,7 +3633,7 @@ export class QuicksignService {
 			throw new ORPCError("BAD_REQUEST", { message: "ENP profile email is required" })
 		}
 		const enpEmail = enpRow.email.trim()
-		const progress = await this.syncSigningProgressForProject(row, enpEmail, { freshSync: true })
+		const progress = await this.syncSigningProgressForProject(row, enpEmail)
 		const signersAfterSync = await this.loadSigners(row.id)
 		const appBase = publicAppUrl()
 		const lobbyPath = `/appointments/${appointmentId}/lobby`
@@ -4021,8 +3927,7 @@ export class QuicksignService {
 
 			const progress = await this.syncSigningProgressForProject(
 				{ ...row, appointmentId: apt.id },
-				enpEmail,
-				{ freshSync: true }
+				enpEmail
 			)
 			const signersAfterSync = await this.loadSigners(row.id)
 
