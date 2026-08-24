@@ -23,6 +23,7 @@ import { v1Example } from "./examples/v1.example.js"
 import { firmClientInviteContract } from "./firm-client-invite/firm-client-invite.contract.js"
 import { healthContract } from "./health/health.contract.js"
 import { homeContract } from "./home/home.contract.js"
+import { ienAttestationContract } from "./ien-attestation/ien-attestation.contract.js"
 import { integrationContract } from "./integration/integration.contract.js"
 import { legalTemplatesContract } from "./legal-templates/legal-templates.contract.js"
 import { livekitUsageContract } from "./livekit-usage/livekit-usage.contract.js"
@@ -71,6 +72,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		payment: paymentsContract,
 		subOrg: subOrgsContract,
 		appointment: appointmentsContract,
+		ienAttestation: ienAttestationContract,
 		session: sessionsContract,
 		quicksign: quicksignContract,
 		registry: registryContract,
