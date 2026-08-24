@@ -214,16 +214,17 @@ describe("IenAttestationService attestation templates", () => {
 	})
 
 	it("throws a hard error when recording would snapshot an unresolved template", async () => {
-		selectRows([
-			{
-				id: "apt-1",
-				clientUserId: "client-1",
-				enpUserId: "enp-1",
-				kind: "standard",
-				notarizationType: "jurat",
-				sessionMode: "in_person",
-			},
-		])
+		const appointment = {
+			id: "apt-1",
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			kind: "standard",
+			notarizationType: "jurat",
+			sessionMode: "in_person",
+		}
+		// assertTemplatesReady loads appointment, then resolveTemplateReadiness loads it again.
+		selectRows([appointment])
+		selectRows([appointment])
 		selectRows([
 			{
 				id: "project-1",
@@ -238,5 +239,39 @@ describe("IenAttestationService attestation templates", () => {
 		await expect(
 			createService().assertTemplatesReadyForAppointmentDocument(ctx, "apt-1", "file-1")
 		).rejects.toThrow(ORPCError)
+	})
+
+	it("checks ENP templates when the caller is the principal (IEN sign URL)", async () => {
+		const principalCtx: QlegalSessionContext = {
+			userId: "client-1",
+			sessionId: "session-client",
+			role: "client",
+			subOrgIds: [],
+			complianceAuditAccess: false,
+		}
+		const appointment = {
+			id: "apt-1",
+			clientUserId: "client-1",
+			enpUserId: "enp-1",
+			kind: "quicksign",
+			notarizationType: "acknowledgment",
+			sessionMode: "in_person",
+		}
+		selectRows([appointment])
+		selectRows([appointment])
+		selectRows([
+			{
+				id: "project-1",
+				enpUserId: "enp-1",
+				documentFileObjectId: "file-1",
+				signingMode: "live",
+			},
+		])
+		selectRows([]) // quicksignSigners
+		selectRows([]) // ENP custom templates (system defaults cover acknowledgment)
+
+		await expect(
+			createService().assertTemplatesReadyForAppointmentDocument(principalCtx, "apt-1", "file-1")
+		).resolves.toBeUndefined()
 	})
 })
