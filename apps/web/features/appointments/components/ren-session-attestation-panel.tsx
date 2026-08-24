@@ -120,6 +120,8 @@ export function RenSessionAttestationPanel({
 					disabled={disabled}
 					layout="stack"
 					compact={compact}
+					hideHeading
+					unframed
 				/>
 			</CardContent>
 		</Card>

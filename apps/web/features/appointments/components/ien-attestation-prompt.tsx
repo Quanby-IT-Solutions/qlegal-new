@@ -25,6 +25,8 @@ export function IenAttestationPrompt({
 	disabled = false,
 	compact = false,
 	hideDocumentTitle = false,
+	hideHeading = false,
+	unframed = false,
 	layout = "stack",
 	className,
 }: {
@@ -41,6 +43,10 @@ export function IenAttestationPrompt({
 	compact?: boolean
 	/** Hide document title when it is already shown elsewhere on the page. */
 	hideDocumentTitle?: boolean
+	/** Hide the act heading and instructional hint when the surrounding card already labels the step. */
+	hideHeading?: boolean
+	/** Remove the outer prompt frame when this is already inside a card. */
+	unframed?: boolean
 	/**
 	 * `banner` — short horizontal tile for the signing gate (text + checkbox in one band).
 	 * `stack` — classic vertical prompt.
@@ -66,28 +72,34 @@ export function IenAttestationPrompt({
 	return (
 		<div
 			className={cn(
-				"rounded-xl border",
-				isBanner
-					? "bg-card border-border space-y-2.5 p-3 shadow-xs"
-					: compact
-						? "bg-muted/30 border-border space-y-2 p-2.5"
-						: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4",
+				unframed
+					? "flex h-full flex-col space-y-3"
+					: [
+							"rounded-xl border",
+							isBanner
+								? "bg-card border-border space-y-2.5 p-3 shadow-xs"
+								: compact
+									? "bg-muted/30 border-border space-y-2 p-2.5"
+									: "bg-muted/40 border-primary/25 flex h-full flex-col space-y-3 p-4",
+						],
 				className
 			)}
 		>
-			<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
-				<p className={cn("font-medium", isBanner ? "text-sm" : compact ? "text-xs" : "text-sm")}>
-					{heading}
-				</p>
-				{documentTitle && !hideDocumentTitle ? (
-					<p className="text-muted-foreground text-xs">
-						Document: <span className="text-foreground font-medium">{documentTitle}</span>
+			{!hideHeading ? (
+				<div className={cn(isBanner || compact ? "space-y-0.5" : "space-y-1")}>
+					<p className={cn("font-medium", isBanner ? "text-sm" : compact ? "text-xs" : "text-sm")}>
+						{heading}
 					</p>
-				) : null}
-				{!compact && !isBanner ? (
-					<p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>
-				) : null}
-			</div>
+					{documentTitle && !hideDocumentTitle ? (
+						<p className="text-muted-foreground text-xs">
+							Document: <span className="text-foreground font-medium">{documentTitle}</span>
+						</p>
+					) : null}
+					{!compact && !isBanner ? (
+						<p className="text-muted-foreground text-xs leading-relaxed">{hint}</p>
+					) : null}
+				</div>
+			) : null}
 
 			<div
 				className={cn(
