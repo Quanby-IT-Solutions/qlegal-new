@@ -191,8 +191,10 @@ export function AdminSubOrgsContent() {
 	const viewerRole = profileQ.data?.role
 	const isSubOrgAdmin = viewerRole === "sub_org_admin"
 	const canManagePlatformOrgs = viewerRole === "admin" || viewerRole === "super_admin"
+	const [createOpen, setCreateOpen] = React.useState(false)
 	const { data: orgs = [], isPending, isError, error, refetch } = useAdminDoconchainSubOrgsQuery()
-	const typesQ = useAdminDoconchainSubOrgTypesQuery(canManagePlatformOrgs)
+	/** Types are only needed for the create dialog — list already embeds type names. */
+	const typesQ = useAdminDoconchainSubOrgTypesQuery(canManagePlatformOrgs && createOpen)
 	const createSubOrg = useCreateAdminDoconchainSubOrgMutation()
 	const revealSubOrgSecret = useRevealAdminDoconchainSubOrgSecretMutation()
 	const moveMember = useMoveAdminDoconchainOrgMemberMutation()
@@ -226,7 +228,6 @@ export function AdminSubOrgsContent() {
 				return haystack.includes(searchQuery)
 			})
 
-	const [createOpen, setCreateOpen] = React.useState(false)
 	const [createName, setCreateName] = React.useState("")
 	const [createAddress, setCreateAddress] = React.useState("")
 	const [createType, setCreateType] = React.useState("Department")
