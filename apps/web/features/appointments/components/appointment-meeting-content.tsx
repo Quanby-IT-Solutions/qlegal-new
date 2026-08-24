@@ -1650,7 +1650,13 @@ export function AppointmentMeetingContent({
 						token={payload.token}
 						onConnected={startRecordingAfterConnect}
 						onDisconnected={onDisconnected}
-						onError={e => setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))}
+						onError={e => {
+							clearJoinPayload(appointmentId)
+							setPayload(null)
+							preparedRef.current = false
+							guestPreparedRef.current = false
+							setError(getOrpcMutationErrorMessage(e, "Meeting connection error."))
+						}}
 						className="flex h-full min-h-0 min-w-0 flex-col [&_.lk-connection-state]:z-50"
 					>
 						<SigningScreenShareGate ref={signingScreenShareGateRef} appointmentId={appointmentId} />
@@ -1791,12 +1797,6 @@ export function AppointmentMeetingContent({
 											paymentStatus={paymentStatus}
 											documentSigning={gatedDocumentSigning}
 											documentPlotting={documentPlotting}
-											requireScreenShare={
-												apt !== undefined &&
-												apt.kind !== "commission_hearing" &&
-												apt.sessionMode !== "in_person" &&
-												(apt.appointmentPurpose ?? "notarization") !== "consultation"
-											}
 										/>
 									</TabsContent>
 									{showClientPaymentTab ? (

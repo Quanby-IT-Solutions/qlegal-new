@@ -1,5 +1,5 @@
 import * as React from "react"
-import { act, render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
@@ -8,13 +8,12 @@ import {
 	type SigningScreenShareGateHandle,
 } from "./signing-screen-share-gate"
 
-let screenShareEnabled = false
 const setScreenShareEnabled = vi.fn()
 const acknowledge = vi.fn()
 
 vi.mock("@livekit/components-react", () => ({
 	useLocalParticipant: () => ({
-		isScreenShareEnabled: screenShareEnabled,
+		isScreenShareEnabled: false,
 		localParticipant: {
 			setScreenShareEnabled,
 		},
@@ -60,33 +59,23 @@ function GateHarness({ appointmentId = "apt_123" }: { appointmentId?: string }) 
 }
 
 describe("SigningScreenShareGate", () => {
-	it("requires screen sharing and acknowledgment before running the signing action", async () => {
-		screenShareEnabled = false
+	it("records acknowledgment and continues without asking for another screen share", async () => {
 		setScreenShareEnabled.mockResolvedValue(undefined)
 		acknowledge.mockResolvedValue(undefined)
 
-		const { rerender } = render(<GateHarness />)
+		render(<GateHarness />)
 
 		await userEvent.click(screen.getByRole("button", { name: "Request signing" }))
 
-		expect(screen.getByRole("dialog", { name: "Share your screen before signing" })).toBeVisible()
-		expect(acknowledge).not.toHaveBeenCalled()
-
-		await userEvent.click(screen.getByRole("button", { name: "Start screen sharing" }))
-		expect(setScreenShareEnabled).toHaveBeenCalledWith(true)
-
-		act(() => {
-			screenShareEnabled = true
+		expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+		expect(setScreenShareEnabled).not.toHaveBeenCalled()
+		await waitFor(() => {
+			expect(acknowledge).toHaveBeenNthCalledWith(1, {
+				targetKind: "document",
+				targetId: "doc_123",
+				signerRole: "principal",
+			})
+			expect(acknowledge).toHaveBeenNthCalledWith(2, "after-ready")
 		})
-		rerender(<GateHarness />)
-
-		await userEvent.click(screen.getByRole("button", { name: "Continue to signing" }))
-
-		expect(acknowledge).toHaveBeenNthCalledWith(1, {
-			targetKind: "document",
-			targetId: "doc_123",
-			signerRole: "principal",
-		})
-		expect(acknowledge).toHaveBeenNthCalledWith(2, "after-ready")
 	})
 })
