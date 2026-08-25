@@ -21,6 +21,12 @@ jest.mock("@orpc/server", () => ({
 jest.mock("@/config/env.config", () => ({
 	env: {},
 	publicAppUrl: () => "https://app.test",
+	quanbyTokenBankTransferInstructions: () => ({
+		bankName: "BDO",
+		accountName: "Quanby Solutions Inc.",
+		accountNumber: "1234567890",
+		notes: "Use firm name as reference",
+	}),
 }))
 
 jest.mock("@/common/database/database.client", () => ({
@@ -165,44 +171,77 @@ describe("SubOrgTokensService", () => {
 		})
 	})
 
-	describe("allocation credit idempotency", () => {
-		it("credits the pool once, then ignores a second webhook for the same intent", async () => {
-			let existingLedger: { id: string }[] = []
-			creditPool.mockResolvedValue({ availableTokens: 100 })
+	describe("createAllocation", () => {
+		it("rejects in-app allocation requests", async () => {
+			await expect(
+				service.createAllocation(adminCtx("org-a"), { requestedTokens: 100 })
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: expect.stringContaining("bank account"),
+			})
+		})
+	})
+
+	describe("creditFromSucceededAllocation", () => {
+		it("does not credit from TLPE allocation intents", async () => {
+			const result = await service.creditFromSucceededAllocation(
+				succeededAllocationIntent() as never
+			)
+			expect(result).toEqual({ credited: false, availableTokens: 0 })
+			expect(creditPool).not.toHaveBeenCalled()
+			expect(debitPlatform).not.toHaveBeenCalled()
+		})
+	})
+
+	describe("creditSubOrgTokens", () => {
+		it("credits the firm from the NotarioPH pool after bank transfer", async () => {
 			debitPlatform.mockResolvedValue({ availableTokens: 900 })
+			creditPool.mockResolvedValue({ availableTokens: 150 })
+			mockSelectLimit([{ id: "org-a", name: "Acme Firm", ownerId: "owner-1" }])
+			mockSelectLimit([{ email: "owner@acme.test", name: "Owner" }])
 			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
 				const tx = {
-					select: jest.fn().mockReturnValue({
-						from: jest.fn().mockReturnValue({
-							where: jest.fn().mockReturnValue({
-								limit: jest.fn().mockResolvedValue(existingLedger),
-							}),
-						}),
-					}),
 					insert: jest.fn(() => thenableInsert()),
-					update: jest.fn().mockReturnValue({
-						set: jest.fn().mockReturnValue({
-							where: jest.fn().mockResolvedValue(undefined),
-						}),
-					}),
 				}
-				const result = await cb(tx)
-				if ((result as { credited?: boolean }).credited) {
-					existingLedger = [{ id: "ledger-1" }]
-				}
-				return result
+				return cb(tx)
 			})
 
-			const first = await service.creditFromSucceededAllocation(
-				succeededAllocationIntent() as never
-			)
-			const second = await service.creditFromSucceededAllocation(
-				succeededAllocationIntent() as never
-			)
+			await expect(
+				service.creditSubOrgTokens({ subOrgId: "org-a", tokens: 50 }, "sa-1")
+			).resolves.toEqual({
+				ok: true,
+				subOrgId: "org-a",
+				subOrgName: "Acme Firm",
+				tokensCredited: 50,
+				availableTokens: 150,
+				expectedAmountPhp: 2500,
+			})
+			expect(debitPlatform).toHaveBeenCalledWith(expect.anything(), {
+				tokens: 50,
+				now: expect.any(Date),
+			})
+			expect(creditPool).toHaveBeenCalledWith(expect.anything(), {
+				subOrgId: "org-a",
+				tokens: 50,
+				now: expect.any(Date),
+			})
+		})
 
-			expect(first).toEqual({ credited: true, availableTokens: 100 })
-			expect(second.credited).toBe(false)
-			expect(creditPool).toHaveBeenCalledTimes(1)
+		it("does not credit when NotarioPH inventory is short", async () => {
+			debitPlatform.mockResolvedValue(null)
+			mockSelectLimit([{ id: "org-a", name: "Acme Firm", ownerId: "owner-1" }])
+			dbMock.transaction.mockImplementation(async (cb: (tx: unknown) => unknown) => {
+				const tx = { insert: jest.fn(() => thenableInsert()) }
+				return cb(tx)
+			})
+
+			await expect(
+				service.creditSubOrgTokens({ subOrgId: "org-a", tokens: 50 }, "sa-1")
+			).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: expect.stringContaining("NotarioPH does not have enough"),
+			})
+			expect(creditPool).not.toHaveBeenCalled()
 		})
 	})
 

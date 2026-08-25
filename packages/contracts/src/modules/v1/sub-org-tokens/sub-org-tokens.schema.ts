@@ -32,10 +32,20 @@ export const SubOrgTokenLedgerEntrySchema = z.object({
 	createdAt: z.string(),
 })
 
+export const QuanbyTokenBankTransferInstructionsSchema = z.object({
+	bankName: z.string().nullable(),
+	accountName: z.string().nullable(),
+	accountNumber: z.string().nullable(),
+	notes: z.string().nullable(),
+	/** Reference price used for offline restock (₱ per token). */
+	phpPerToken: z.number().int().positive(),
+})
+
 export const SubOrgTokenPoolSchema = z.object({
 	subOrgId: z.string(),
 	subOrgName: z.string(),
 	availableTokens: z.number().int().nonnegative(),
+	/** @deprecated Firm admins no longer create allocation requests; always null for new clients. */
 	openAllocation: z
 		.object({
 			id: z.string(),
@@ -45,8 +55,23 @@ export const SubOrgTokenPoolSchema = z.object({
 			createdAt: z.string(),
 		})
 		.nullable(),
+	bankTransfer: QuanbyTokenBankTransferInstructionsSchema,
 	recentLedger: z.array(SubOrgTokenLedgerEntrySchema),
 	updatedAt: z.string(),
+})
+
+export const CreditSubOrgTokensInputSchema = z.object({
+	subOrgId: z.string().min(1),
+	tokens: z.number().int().min(SUB_ORG_TOKEN_REQUEST_MIN).max(SUB_ORG_TOKEN_REQUEST_MAX),
+})
+
+export const CreditSubOrgTokensResultSchema = z.object({
+	ok: z.literal(true),
+	subOrgId: z.string(),
+	subOrgName: z.string(),
+	tokensCredited: z.number().int().positive(),
+	availableTokens: z.number().int().nonnegative(),
+	expectedAmountPhp: z.number().int().nonnegative(),
 })
 
 export const SubOrgTokenAllocationRequestSchema = z.object({
@@ -136,6 +161,9 @@ export const ListSubOrgTokenMembersResultSchema = z.object({
 })
 
 export type SubOrgTokenPool = z.infer<typeof SubOrgTokenPoolSchema>
+export type QuanbyTokenBankTransferInstructions = z.infer<
+	typeof QuanbyTokenBankTransferInstructionsSchema
+>
 export type SubOrgTokenAllocationRequest = z.infer<typeof SubOrgTokenAllocationRequestSchema>
 export type ListSubOrgTokenAllocationsResult = z.infer<
 	typeof ListSubOrgTokenAllocationsResultSchema
@@ -144,3 +172,4 @@ export type EnpTokenGrantRequest = z.infer<typeof EnpTokenGrantRequestSchema>
 export type ListEnpTokenGrantRequestsResult = z.infer<typeof ListEnpTokenGrantRequestsResultSchema>
 export type SubOrgTokenGrantResult = z.infer<typeof SubOrgTokenGrantResultSchema>
 export type ListSubOrgTokenMembersResult = z.infer<typeof ListSubOrgTokenMembersResultSchema>
+export type CreditSubOrgTokensResult = z.infer<typeof CreditSubOrgTokensResultSchema>

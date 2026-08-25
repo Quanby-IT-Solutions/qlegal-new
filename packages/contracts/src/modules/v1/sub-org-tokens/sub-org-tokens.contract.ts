@@ -4,6 +4,8 @@ import {
 	ApproveSubOrgTokenAllocationInputSchema,
 	CreateEnpTokenGrantRequestInputSchema,
 	CreateSubOrgTokenAllocationInputSchema,
+	CreditSubOrgTokensInputSchema,
+	CreditSubOrgTokensResultSchema,
 	DecideEnpTokenGrantInputSchema,
 	DirectEnpTokenGrantInputSchema,
 	EnpTokenGrantRequestSchema,
@@ -48,6 +50,17 @@ export const subOrgTokensContract = {
 		.input(RejectSubOrgTokenAllocationInputSchema)
 		.output(SubOrgTokenAllocationRequestSchema),
 
+	creditSubOrgTokens: oc
+		.route({
+			method: "POST",
+			path: "/sub-org-tokens/credit",
+			summary:
+				"Credit a sub-org inventory from the NotarioPH pool after offline bank transfer (superadmin)",
+			tags: ["Sub-org Tokens"],
+		})
+		.input(CreditSubOrgTokensInputSchema)
+		.output(CreditSubOrgTokensResultSchema),
+
 	getPool: oc
 		.route({
 			method: "GET",
@@ -61,7 +74,8 @@ export const subOrgTokensContract = {
 		.route({
 			method: "POST",
 			path: "/sub-org-tokens/allocations",
-			summary: "Request tokens from superadmin (sub-org admin)",
+			summary:
+				"Deprecated: firm admins no longer request tokens in-app (use bank transfer + superadmin credit)",
 			tags: ["Sub-org Tokens"],
 		})
 		.input(CreateSubOrgTokenAllocationInputSchema)
