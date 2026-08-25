@@ -267,6 +267,13 @@ export class AdobeSignService {
 	 * re-verified against a live send in this codebase (the second live spike
 	 * needed to confirm it was intentionally skipped) — treat the retry below
 	 * as high-confidence but unverified until exercised for real.
+	 *
+	 * CONFIRMED LIVE (2026-08-24, real meeting-document flow): calling this
+	 * for the next signer immediately after the prior participant completes
+	 * their signature can return 404 AGREEMENT_NOT_SIGNABLE — same
+	 * propagation-race family as AGREEMENT_NOT_EXPOSED, just a different
+	 * Adobe error code for "the next recipient's turn hasn't propagated yet."
+	 * Retries with the same backoff.
 	 */
 	async createSigningUrl(args: { agreementId: string; signerEmail: string }): Promise<{ url: string }> {
 		type SigningUrlsResponse = {
@@ -275,7 +282,7 @@ export class AdobeSignService {
 			}>
 		}
 
-		const delaysMs = [0, 500, 1500, 3000, 5000]
+		const delaysMs = [0, 500, 1500, 3000, 5000, 8000]
 		let lastError: unknown
 		for (const delay of delaysMs) {
 			if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
@@ -298,9 +305,16 @@ export class AdobeSignService {
 			} catch (e) {
 				lastError = e
 				const msg = e instanceof Error ? e.message : String(e)
-				if (!msg.includes("AGREEMENT_NOT_EXPOSED")) throw e instanceof Error ? e : new Error(msg)
+				// AGREEMENT_NOT_EXPOSED / AGREEMENT_NOT_SIGNABLE: recipient-turn propagation
+				// race. THROTTLING_*: Adobe-side rate limit telling us to back off — also
+				// transient, standard handling is retry-with-backoff, not a hard failure.
+				const isRetryable =
+					msg.includes("AGREEMENT_NOT_EXPOSED") ||
+					msg.includes("AGREEMENT_NOT_SIGNABLE") ||
+					msg.includes("THROTTLING_")
+				if (!isRetryable) throw e instanceof Error ? e : new Error(msg)
 				this.log.debug(
-					`Adobe Sign signingUrls not exposed yet, retrying: agreement=…${args.agreementId.slice(-12)}`
+					`Adobe Sign signingUrls not ready yet, retrying: agreement=…${args.agreementId.slice(-12)}`
 				)
 			}
 		}
