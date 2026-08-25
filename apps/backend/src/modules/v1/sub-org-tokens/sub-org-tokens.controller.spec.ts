@@ -4,8 +4,13 @@ import { join } from "node:path"
 describe("SubOrgTokensController role contract", () => {
 	const source = readFileSync(join(__dirname, "sub-org-tokens.controller.ts"), "utf8")
 
-	it("keeps allocation decisions on super_admin", () => {
-		for (const method of ["listAllocations", "approveAllocation", "rejectAllocation"]) {
+	it("keeps allocation decisions and firm credits on super_admin", () => {
+		for (const method of [
+			"listAllocations",
+			"approveAllocation",
+			"rejectAllocation",
+			"creditSubOrgTokens",
+		]) {
 			expect(source).toMatch(
 				new RegExp(`@Roles\\("super_admin"\\)[\\s\\S]{0,180}async ${method}\\(`)
 			)

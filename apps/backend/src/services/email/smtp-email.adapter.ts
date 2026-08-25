@@ -22,7 +22,7 @@ const TRANSACTIONAL_SUBJECTS: Record<TransactionalEmailTemplate, string> = {
 	quicksign_session_invite: "QuickSign — your notarization session is scheduled",
 	sub_org_admin_invite: "Set up your Quanby Legal sub-organization admin account",
 	firm_client_invite: "Join your law firm on Quanby Legal",
-	sub_org_token_allocation_approved: "Your sub-organization token request was approved",
+	sub_org_token_allocation_approved: "Tokens were added to your sub-organization inventory",
 	enp_token_grant_approved: "Your token request was approved",
 	enp_token_grant_rejected: "Your token request was not approved",
 }

@@ -4,7 +4,6 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
 import { EventsModule } from "../events/events.module"
-import { SubOrgTokensModule } from "../sub-org-tokens/sub-org-tokens.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
@@ -25,7 +24,6 @@ import { PaymentsService } from "./payments.service"
 		EventsModule,
 		forwardRef(() => WalletModule),
 		forwardRef(() => TokensModule),
-		forwardRef(() => SubOrgTokensModule),
 	],
 	controllers: [PaymentsController, PaymentWebhookController, PaymentTlpeWebhookController],
 	providers: [
