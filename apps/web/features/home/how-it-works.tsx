@@ -93,7 +93,12 @@ export function HowItWorks() {
 							>
 								<div className="flex items-center gap-3">
 									<div className="flex size-10 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white dark:bg-white dark:text-[var(--brand-navy)]">
-										<HugeiconsIcon icon={step.icon} strokeWidth={2} className="size-4" aria-hidden />
+										<HugeiconsIcon
+											icon={step.icon}
+											strokeWidth={2}
+											className="size-4"
+											aria-hidden
+										/>
 									</div>
 									<span className="text-sm font-semibold tracking-[0.18em] text-[var(--brand-red)] tabular-nums">
 										{String(index + 1).padStart(2, "0")}

@@ -58,7 +58,9 @@ describe("DocxPlaceholderPrepDialog", () => {
 		await user.click(customInsertButton())
 
 		expect(textarea).toHaveValue("Client:\n{{client_name}}")
-		expect(screen.getByText("{{client_name}}", { selector: "[data-slot='badge']" })).toBeInTheDocument()
+		expect(
+			screen.getByText("{{client_name}}", { selector: "[data-slot='badge']" })
+		).toBeInTheDocument()
 
 		await user.click(screen.getByRole("button", { name: /use prepared docx/i }))
 

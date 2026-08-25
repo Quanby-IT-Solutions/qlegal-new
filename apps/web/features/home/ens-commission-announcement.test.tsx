@@ -23,7 +23,9 @@ describe("EnsCommissionAnnouncement", () => {
 		).toBeInTheDocument()
 		expect(screen.getByText(/october 19, 2026/i)).toBeInTheDocument()
 		expect(
-			screen.getByRole("img", { name: /electronic notarization official launch on october 19, 2026/i })
+			screen.getByRole("img", {
+				name: /electronic notarization official launch on october 19, 2026/i,
+			})
 		).toBeInTheDocument()
 		expect(screen.getByRole("link", { name: /ens microsite/i })).toHaveAttribute(
 			"href",

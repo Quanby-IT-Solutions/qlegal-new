@@ -1,5 +1,6 @@
 "use client"
 
+import { useRef } from "react"
 import type { Route } from "next"
 import Link from "next/link"
 import {
@@ -11,7 +12,6 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
-import { useRef } from "react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"

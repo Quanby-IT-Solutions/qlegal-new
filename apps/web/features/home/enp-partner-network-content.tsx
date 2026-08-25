@@ -649,9 +649,9 @@ export function EnpPartnerNetworkContent() {
 									</li>
 									<li>
 										I understand that submission of this application does not automatically
-										constitute accreditation or appointment as a NotarioPH ENP Partner. My application
-										is subject to verification, qualification, and approval by NotarioPH and compliance
-										with applicable laws, regulations, and Supreme Court rules.
+										constitute accreditation or appointment as a NotarioPH ENP Partner. My
+										application is subject to verification, qualification, and approval by NotarioPH
+										and compliance with applicable laws, regulations, and Supreme Court rules.
 									</li>
 									<li>
 										I agree to comply with the applicable requirements, standards, policies,

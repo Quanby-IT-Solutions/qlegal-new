@@ -120,7 +120,9 @@ export function BrandWave({
 					initial={reduceMotion ? false : { opacity: 0, y: 24 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={
-						reduceMotion ? { duration: 0 } : { duration: 0.8, delay: 0.22, ease: [0.22, 1, 0.36, 1] }
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.8, delay: 0.22, ease: [0.22, 1, 0.36, 1] }
 					}
 				/>
 
@@ -131,7 +133,9 @@ export function BrandWave({
 					initial={reduceMotion ? false : { opacity: 0, y: 28 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={
-						reduceMotion ? { duration: 0 } : { duration: 0.85, delay: 0.3, ease: [0.22, 1, 0.36, 1] }
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.85, delay: 0.3, ease: [0.22, 1, 0.36, 1] }
 					}
 				/>
 
@@ -143,7 +147,9 @@ export function BrandWave({
 					initial={reduceMotion ? false : { opacity: 0, y: 20 }}
 					animate={{ opacity: onDark ? 0.7 : 0.85, y: 0 }}
 					transition={
-						reduceMotion ? { duration: 0 } : { duration: 0.8, delay: 0.38, ease: [0.22, 1, 0.36, 1] }
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.8, delay: 0.38, ease: [0.22, 1, 0.36, 1] }
 					}
 				/>
 
@@ -154,7 +160,9 @@ export function BrandWave({
 					initial={reduceMotion ? false : { opacity: 0, y: 18 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={
-						reduceMotion ? { duration: 0 } : { duration: 0.8, delay: 0.44, ease: [0.22, 1, 0.36, 1] }
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 0.8, delay: 0.44, ease: [0.22, 1, 0.36, 1] }
 					}
 				/>
 
@@ -168,7 +176,9 @@ export function BrandWave({
 					initial={reduceMotion ? false : { pathLength: 0, opacity: 0 }}
 					animate={{ pathLength: 1, opacity: 1 }}
 					transition={
-						reduceMotion ? { duration: 0 } : { duration: 1.1, delay: 0.55, ease: [0.22, 1, 0.36, 1] }
+						reduceMotion
+							? { duration: 0 }
+							: { duration: 1.1, delay: 0.55, ease: [0.22, 1, 0.36, 1] }
 					}
 				/>
 			</svg>

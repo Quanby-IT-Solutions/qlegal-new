@@ -2,7 +2,12 @@
 
 import type { Route } from "next"
 import Link from "next/link"
-import { ArrowRight01Icon, FileValidationIcon, SignatureIcon, UserCheck01Icon } from "@hugeicons/core-free-icons"
+import {
+	ArrowRight01Icon,
+	FileValidationIcon,
+	SignatureIcon,
+	UserCheck01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { buttonVariants } from "@/core/components/ui/button"
@@ -128,7 +133,11 @@ export function Problem() {
 													)}
 												>
 													{cta.label}
-													<HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" strokeWidth={2} />
+													<HugeiconsIcon
+														icon={ArrowRight01Icon}
+														className="size-3.5"
+														strokeWidth={2}
+													/>
 												</a>
 											) : (
 												<Link
@@ -140,7 +149,11 @@ export function Problem() {
 													)}
 												>
 													{cta.label}
-													<HugeiconsIcon icon={ArrowRight01Icon} className="size-3.5" strokeWidth={2} />
+													<HugeiconsIcon
+														icon={ArrowRight01Icon}
+														className="size-3.5"
+														strokeWidth={2}
+													/>
 												</Link>
 											)
 										)}
