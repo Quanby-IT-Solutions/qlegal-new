@@ -8,6 +8,9 @@ vi.mock("@/features/home/ens-commission-announcement", () => ({
 		<section data-testid="ens">ENS {String(Boolean(isLoggedIn))}</section>
 	),
 }))
+vi.mock("@/features/home/online-enotarization-highlights", () => ({
+	OnlineEnotarizationHighlights: () => <section data-testid="online-enotarization" />,
+}))
 vi.mock("@/features/home/trusted-by", () => ({
 	TrustedBy: () => <section data-testid="trusted" />,
 }))
@@ -54,8 +57,9 @@ describe("LandingDeferredSections", () => {
 		)
 
 		const ids = [
-			"ens",
 			"trusted",
+			"ens",
+			"online-enotarization",
 			"problem",
 			"how-it-works",
 			"demo-video",

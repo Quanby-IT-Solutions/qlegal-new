@@ -9,9 +9,9 @@ const partners = [
 		logo: "/partners/gorriceta-logo-clean.png",
 	},
 	{
-		name: "NotarioPH",
-		url: "https://notario.ph/",
-		logo: "/partners/notarioph-logo-clean.png",
+		name: "Quanby Legal",
+		url: "https://quanbylegal.com",
+		logo: "/partners/quanby-legal-logo.png",
 	},
 ]
 

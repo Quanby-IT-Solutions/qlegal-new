@@ -12,6 +12,7 @@ import { LandingDeferredSections } from "@/features/home/components/landing-defe
 import { FAQ } from "@/features/home/faq"
 import { Hero } from "@/features/home/hero"
 import { Navbar } from "@/features/home/navbar"
+import { LandingSmoothScroll } from "@/features/home/ui/landing-smooth-scroll"
 
 export const metadata: Metadata = {
 	title: { absolute: "NotarioPH" },
@@ -36,28 +37,30 @@ export default async function Page() {
 	const homeHref = homeHrefForRole(profile?.role)
 
 	return (
-		<div className="landing-brand relative min-h-dvh">
-			<a
-				href="#main"
-				className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"
-			>
-				Skip to main content
-			</a>
-			<Navbar
-				user={user ? { name: user.name, email: user.email, image: user.image } : null}
-				homeHref={homeHref}
-			/>
-			<main id="main">
-				{/* Proof-style information order: hero → trust → outcomes → product →
-				    platform → credibility → FAQ → close → contact */}
-				<Hero
-					isLoggedIn={Boolean(user)}
+		<LandingSmoothScroll>
+			<div className="landing-brand relative min-h-dvh">
+				<a
+					href="#main"
+					className="bg-background focus:ring-ring sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-100 focus:rounded-md focus:border focus:px-4 focus:py-2 focus:ring-2 focus:outline-none"
+				>
+					Skip to main content
+				</a>
+				<Navbar
 					user={user ? { name: user.name, email: user.email, image: user.image } : null}
 					homeHref={homeHref}
 				/>
-				<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
-			</main>
-			<ChatbotWidgetLoader />
-		</div>
+				<main id="main">
+					{/* Proof-style information order: hero → trust → outcomes → product →
+				    platform → credibility → FAQ → close → contact */}
+					<Hero
+						isLoggedIn={Boolean(user)}
+						user={user ? { name: user.name, email: user.email, image: user.image } : null}
+						homeHref={homeHref}
+					/>
+					<LandingDeferredSections isLoggedIn={Boolean(user)} homeHref={homeHref} faq={<FAQ />} />
+				</main>
+				<ChatbotWidgetLoader />
+			</div>
+		</LandingSmoothScroll>
 	)
 }

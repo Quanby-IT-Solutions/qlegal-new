@@ -39,7 +39,7 @@ const solutions = [
 	},
 	{
 		icon: Notebook01Icon,
-		title: "Notarial Register",
+		title: "Notarial Book",
 		description:
 			"Acts, audit details, and registry entries update as you work — no separate logbook to reconcile.",
 	},

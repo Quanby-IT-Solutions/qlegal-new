@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import dynamic from "next/dynamic"
 
 import type { HomeHref } from "@/features/auth/lib/admin-role"
+import { ScrollScene } from "@/features/home/ui/scroll-parallax"
 
 const SectionFallback = ({ className = "min-h-64", id }: { className?: string; id?: string }) => (
 	<div id={id} className={className} aria-hidden />
@@ -15,6 +16,13 @@ const EnsCommissionAnnouncement = dynamic(
 			mod => mod.EnsCommissionAnnouncement
 		),
 	{ ssr: false, loading: () => <SectionFallback className="min-h-[680px]" /> }
+)
+const OnlineEnotarizationHighlights = dynamic(
+	() =>
+		import("@/features/home/online-enotarization-highlights").then(
+			mod => mod.OnlineEnotarizationHighlights
+		),
+	{ ssr: false, loading: () => <SectionFallback className="min-h-[360px]" /> }
 )
 const TrustedBy = dynamic(() => import("@/features/home/trusted-by").then(mod => mod.TrustedBy), {
 	ssr: false,
@@ -71,16 +79,39 @@ export function LandingDeferredSections({
 }) {
 	return (
 		<>
-			<EnsCommissionAnnouncement isLoggedIn={isLoggedIn} />
-			<TrustedBy />
-			<Problem />
-			<HowItWorks />
-			<DeferredDemoVideo />
-			<Features />
-			<Availability />
-			{faq}
-			<FinalCTA isLoggedIn={isLoggedIn} homeHref={homeHref} />
-			<Footer />
+			<ScrollScene depth={0.7} tilt={false}>
+				<TrustedBy />
+			</ScrollScene>
+			<ScrollScene depth={1}>
+				<EnsCommissionAnnouncement isLoggedIn={isLoggedIn} />
+			</ScrollScene>
+			<ScrollScene depth={0.85}>
+				<OnlineEnotarizationHighlights />
+			</ScrollScene>
+			<ScrollScene depth={1.05} enableParallax={false}>
+				<Problem />
+			</ScrollScene>
+			<ScrollScene depth={0.95} enableParallax={false}>
+				<HowItWorks />
+			</ScrollScene>
+			<ScrollScene depth={1.1}>
+				<DeferredDemoVideo />
+			</ScrollScene>
+			<ScrollScene depth={0.9}>
+				<Features />
+			</ScrollScene>
+			<ScrollScene depth={0.85}>
+				<Availability />
+			</ScrollScene>
+			<ScrollScene depth={0.8} tilt={false}>
+				{faq}
+			</ScrollScene>
+			<ScrollScene depth={1}>
+				<FinalCTA isLoggedIn={isLoggedIn} homeHref={homeHref} />
+			</ScrollScene>
+			<ScrollScene depth={0.6} tilt={false}>
+				<Footer />
+			</ScrollScene>
 		</>
 	)
 }

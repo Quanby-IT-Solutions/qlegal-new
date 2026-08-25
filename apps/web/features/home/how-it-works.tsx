@@ -11,89 +11,98 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
 
 /**
- * Four steps, mirroring the client workflow described in the FAQ.
- * CTA lives in the final CTA — this section is the product story only.
+ * Client notarization flow as a horizontal NotarioPH process strip —
+ * typography-first, no card grid and no vertical timeline.
  */
 const steps = [
 	{
 		icon: File02Icon,
 		title: "Upload Your Document",
 		description:
-			"Upload the document you need notarized. Select IEN (in person) or REN (remote), choose the document type, upload and submit. An available Electronic Notary Public will review your request and send a quote.",
+			"Choose IEN or REN, pick the document type, and submit. An ENP reviews your request and sends a quote.",
 	},
 	{
 		icon: Calendar03Icon,
 		title: "Review and Pay",
 		description:
-			"Review the quotation from the Electronic Notary Public. If you have questions, message the ENP directly. When you are satisfied with the fees, accept the quotation and proceed to payment. Pay online or with cash.",
+			"Message the ENP if you have questions, accept the quotation, then pay online or with cash.",
 	},
 	{
 		icon: SignatureIcon,
 		title: "Verify and Sign",
 		description:
-			"Complete identity verification (eKYC / liveness). You’ll then receive a link to sign the required fields in your IEN (in person) or REN (remote) session. Before signing, make sure you have read, understood, and agree to the document.",
+			"Complete eKYC / liveness, then sign the required fields in your IEN or REN session.",
 	},
 	{
 		icon: CheckmarkBadge01Icon,
-		title: "Recieve Your Notarized Document",
+		title: "Receive Your Notarized Document",
 		description:
-			"After you sign and complete identity verification, the Electronic Notary Public finalizes the notarization. The notarized document is securely synced to the Supreme Court registry. Once complete, you can download it  from your account.",
+			"The ENP finalizes the act, the file syncs to the Supreme Court registry, and you download it from your account.",
 	},
 ]
 
 export function HowItWorks() {
 	return (
-		<section id="how-it-works" className="relative overflow-hidden py-20 lg:py-28">
-			<div className="from-background via-primary/5 absolute inset-0 bg-linear-to-br to-pink-500/5" />
+		<section
+			id="how-it-works"
+			className="bg-background relative overflow-hidden py-16 lg:py-24"
+			aria-labelledby="how-it-works-title"
+		>
 			<div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
 				<MotionEffect
 					inView
 					fade
-					slide={{ direction: "up", offset: 24 }}
-					transition={{ duration: 0.5 }}
-					className="mx-auto mb-12 max-w-3xl text-center"
+					slide={{ direction: "up", offset: 20 }}
+					transition={{ duration: 0.45 }}
+					className="max-w-2xl"
 				>
-					<p className="text-primary text-sm font-semibold tracking-[0.18em] uppercase">
+					<p className="text-xs font-semibold tracking-[0.22em] text-[var(--brand-red)] uppercase">
 						How it works
 					</p>
-					<h2 className="mt-3 text-3xl font-bold tracking-tight lg:text-5xl">
+					<h2
+						id="how-it-works-title"
+						className="mt-3 text-3xl font-bold tracking-tight text-[var(--brand-navy)] sm:text-4xl lg:text-5xl dark:text-white"
+					>
 						Get a legally secured document in minutes
 					</h2>
-					<p className="text-muted-foreground mt-4 text-justify text-lg">
-						No office visits No printing. No couriers. Complete the entire notarization process in
+					<p className="text-muted-foreground mt-4 text-base leading-relaxed sm:text-lg">
+						No office visits. No printing. No couriers. Complete the entire notarization process in
 						your browser, anytime 24/7.
 					</p>
 				</MotionEffect>
 
-				<ol className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+				<ol className="mt-14 grid gap-10 sm:grid-cols-2 lg:mt-16 lg:grid-cols-4 lg:gap-0">
 					{steps.map((step, index) => (
-						<li key={step.title} className="flex">
+						<li key={step.title} className="relative">
+							{index < steps.length - 1 ? (
+								<span
+									className="pointer-events-none absolute top-5 right-0 left-[2.75rem] hidden h-px bg-[var(--brand-navy)]/15 lg:block"
+									aria-hidden
+								>
+									<span className="absolute top-1/2 right-3 size-1.5 -translate-y-1/2 rounded-full bg-[var(--brand-red)]" />
+								</span>
+							) : null}
+
 							<MotionEffect
 								inView
 								fade
-								slide={{ direction: "up", offset: 20 }}
-								delay={index * 0.06}
-								transition={{ duration: 0.45 }}
-								className="group bg-background/80 hover:border-primary/30 hover:shadow-primary/10 w-full rounded-lg border p-6 shadow-sm backdrop-blur transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
+								slide={{ direction: "up", offset: 16 }}
+								delay={index * 0.05}
+								transition={{ duration: 0.4 }}
+								className="lg:pr-8"
 							>
-								<div className="mb-5 flex items-center gap-3">
-									<div className="bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground flex size-11 items-center justify-center rounded-lg transition-colors duration-300">
-										<HugeiconsIcon
-											icon={step.icon}
-											strokeWidth={2}
-											className="size-5 transition-transform duration-300 group-hover:scale-110"
-											aria-hidden
-										/>
+								<div className="flex items-center gap-3">
+									<div className="flex size-10 items-center justify-center rounded-full bg-[var(--brand-navy)] text-white dark:bg-white dark:text-[var(--brand-navy)]">
+										<HugeiconsIcon icon={step.icon} strokeWidth={2} className="size-4" aria-hidden />
 									</div>
-									<span
-										className="text-muted-foreground/40 group-hover:text-primary/45 text-3xl font-bold tabular-nums transition-colors duration-300"
-										aria-hidden
-									>
-										{index + 1}
+									<span className="text-sm font-semibold tracking-[0.18em] text-[var(--brand-red)] tabular-nums">
+										{String(index + 1).padStart(2, "0")}
 									</span>
 								</div>
-								<h3 className="text-lg font-semibold">{step.title}</h3>
-								<p className="text-muted-foreground mt-2 text-justify text-sm leading-relaxed">
+								<h3 className="mt-5 text-lg font-semibold tracking-tight text-[var(--brand-navy)] dark:text-white">
+									{step.title}
+								</h3>
+								<p className="text-muted-foreground mt-2 text-sm leading-relaxed">
 									{step.description}
 								</p>
 							</MotionEffect>

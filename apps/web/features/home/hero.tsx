@@ -10,7 +10,8 @@ import {
 	UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { motion, useReducedMotion } from "motion/react"
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react"
+import { useRef } from "react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/core/components/ui/avatar"
 import { buttonVariants } from "@/core/components/ui/button"
@@ -21,6 +22,7 @@ import type { LandingAccountUser } from "@/features/home/landing-account-menu"
 import { NotarioPhLogo } from "@/features/home/notarioph-logo"
 import { PoweredByQuanby } from "@/features/home/powered-by-quanby"
 import { MotionEffect } from "@/features/home/ui/motion-effect"
+import { ParallaxLayer } from "@/features/home/ui/scroll-parallax"
 
 const orbitItems = [
 	{
@@ -69,15 +71,38 @@ export function Hero({
 	homeHref?: HomeHref
 }) {
 	const shouldReduceMotion = useReducedMotion()
+	const sectionRef = useRef<HTMLElement>(null)
+	const { scrollYProgress } = useScroll({
+		target: sectionRef,
+		offset: ["start start", "end start"],
+	})
+	const orbitY = useSpring(
+		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, 90]),
+		{ stiffness: 80, damping: 28 }
+	)
+	const orbitScale = useSpring(
+		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [1, 1] : [1, 0.92]),
+		{ stiffness: 80, damping: 28 }
+	)
+	const orbitRotate = useSpring(
+		useTransform(scrollYProgress, [0, 1], shouldReduceMotion ? [0, 0] : [0, -6]),
+		{ stiffness: 80, damping: 28 }
+	)
 
 	return (
-		<section className="relative isolate flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-20 sm:pb-24">
-			<HeroAtmosphere />
+		<section
+			ref={sectionRef}
+			className="relative isolate flex min-h-dvh flex-col justify-center overflow-hidden pt-20 pb-20 sm:pb-24"
+		>
+			<ParallaxLayer speed={0.35} className="pointer-events-none absolute inset-0">
+				<HeroAtmosphere />
+			</ParallaxLayer>
 
 			<div className="relative z-10 mx-auto grid w-full max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-8 lg:px-8 xl:gap-12">
 				<MotionEffect
 					fade
 					slide={{ direction: "up", offset: 24 }}
+					zoom={{ initialScale: 0.98, scale: 1 }}
 					transition={{ duration: 0.6, type: "spring", stiffness: 160, damping: 22 }}
 					className="mx-auto w-full max-w-2xl text-center lg:mx-0 lg:max-w-xl lg:justify-self-start lg:text-left xl:max-w-2xl"
 				>
@@ -142,15 +167,22 @@ export function Hero({
 				</MotionEffect>
 
 				<motion.div
-					initial={{ opacity: 0, scale: 0.94 }}
-					animate={{ opacity: 1, scale: 1 }}
+					initial={{ opacity: 0, scale: 0.94, rotateY: shouldReduceMotion ? 0 : 12 }}
+					animate={{ opacity: 1, scale: 1, rotateY: 0 }}
 					transition={{ duration: 0.7, delay: 0.1 }}
+					style={{
+						y: orbitY,
+						scale: orbitScale,
+						rotateZ: orbitRotate,
+						transformPerspective: 1200,
+					}}
 					className={cn(
 						"relative mx-auto aspect-square w-full max-w-[360px]",
 						"hidden md:block",
 						"[--orbit-r:10rem]",
 						"lg:max-w-[440px] lg:justify-self-end lg:[--orbit-r:11.5rem]",
-						"xl:max-w-[500px] xl:[--orbit-r:12.5rem]"
+						"xl:max-w-[500px] xl:[--orbit-r:12.5rem]",
+						"will-change-transform"
 					)}
 				>
 					<div className="border-primary/25 absolute inset-8 rounded-full border dark:border-[var(--brand-gold)]/45" />

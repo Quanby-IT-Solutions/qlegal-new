@@ -5,6 +5,7 @@ import type { Route } from "next"
 import Link from "next/link"
 import { Menu01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { ThemeSwitcher } from "@/core/components/mode-toggle"
 import { Button, buttonVariants } from "@/core/components/ui/button"
@@ -43,6 +44,7 @@ export function Navbar({
 	items?: NavbarItem[]
 }) {
 	const [isScrolled, setIsScrolled] = useState(false)
+	const shouldReduceMotion = useReducedMotion()
 
 	useEffect(() => {
 		const handleScroll = () => setIsScrolled(window.scrollY > 24)
@@ -52,13 +54,27 @@ export function Navbar({
 	}, [])
 
 	return (
-		<header
+		<motion.header
+			initial={shouldReduceMotion ? false : { opacity: 0, y: -28 }}
+			animate={{ opacity: 1, y: 0 }}
+			transition={
+				shouldReduceMotion
+					? { duration: 0 }
+					: { type: "spring", stiffness: 160, damping: 22, delay: 0.05 }
+			}
 			className={cn(
 				"fixed inset-x-0 top-0 z-50 transition-[padding] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",
 				isScrolled ? "px-0 pt-0" : "px-3 pt-3 sm:px-4 sm:pt-4"
 			)}
 		>
-			<nav
+			<motion.nav
+				initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
+				animate={{ opacity: 1, scale: 1 }}
+				transition={
+					shouldReduceMotion
+						? { duration: 0 }
+						: { type: "spring", stiffness: 180, damping: 24, delay: 0.12 }
+				}
 				className={cn(
 					"mx-auto flex h-14 items-center gap-3 border transition-[max-width,border-radius,background-color,box-shadow,backdrop-filter,padding,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-4",
 					isScrolled
@@ -202,7 +218,7 @@ export function Navbar({
 						</SheetContent>
 					</Sheet>
 				</div>
-			</nav>
-		</header>
+			</motion.nav>
+		</motion.header>
 	)
 }
