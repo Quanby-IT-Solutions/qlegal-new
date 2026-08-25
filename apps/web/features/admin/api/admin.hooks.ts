@@ -33,6 +33,8 @@ import type {
 	AdminListSalesLeadsResult,
 	AdminListTicketsInput,
 	AdminListTicketsResult,
+	AdminListUsersInput,
+	AdminListUsersResult,
 	AdminPartnerOrder,
 	AdminRefundExecutionResult,
 	AdminRegistryOversightEntry,
@@ -68,9 +70,10 @@ import { orpc, orpcClient } from "@/services/orpc/client"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 const api = orpc as any
 
-export function useAdminUsersQuery() {
-	return useQuery<AdminUser[]>({
+export function useAdminUsersQuery(input: AdminListUsersInput) {
+	return useQuery<AdminListUsersResult>({
 		...api.admin.listUsers.queryOptions({
+			input,
 			staleTime: 30 * 1000,
 		}),
 	})
