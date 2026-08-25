@@ -3,7 +3,7 @@ export const faqCategories = ["Enrollment", "Fees", "Account", "Commission", "Po
 export type FaqCategory = (typeof faqCategories)[number]
 
 export type FaqBlock =
-	| { type: "p"; text: string }
+	| { type: "p"; text: string; linkLabel?: string; href?: string }
 	| { type: "h"; text: string }
 	| { type: "ul"; items: string[] }
 	| { type: "ol"; items: string[] }
@@ -14,6 +14,8 @@ export type FaqEntry = {
 	category: FaqCategory
 	question: string
 	blocks: FaqBlock[]
+	/** When true, FAQ document modal shows an on-page section nav from heading blocks. */
+	sectionNav?: boolean
 }
 
 export function faqBlocksToPlainText(blocks: FaqBlock[]): string {
