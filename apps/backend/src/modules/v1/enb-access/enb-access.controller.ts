@@ -118,7 +118,8 @@ export class EnbAccessController {
 				this.service.createPayment(
 					ctx,
 					String(input.requestId),
-					typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
+					typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined,
+					typeof input.savedCardId === "string" ? input.savedCardId : undefined
 				)
 			)
 		})

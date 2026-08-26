@@ -80,6 +80,40 @@ describe("parseTlpeNotifyBody", () => {
 	it("returns null for invalid token", () => {
 		expect(parseTlpeNotifyBody("not-a-jwt", secret, authorization)).toBeNull()
 	})
+	it("parses card registration notify (OK.11.10) with custom pending card id", () => {
+		const token = signTlpeJwt(
+			notifyClaims({
+				status_code: "OK.11.10",
+				reference: "card-reg-ref-1",
+				masked_pan: "411111******1111",
+				custom_parameters: { qlegal_saved_card_id: "pending-card-uuid" },
+			}),
+			secret
+		)
+		const parsed = parseTlpeNotifyBody(JSON.stringify({ payload: token }), secret, authorization)
+		expect(parsed?.kind).toBe("card_registration")
+		expect(parsed?.paid).toBe(false)
+		expect(parsed?.cardRegistration).toEqual({
+			pendingCardId: "pending-card-uuid",
+			tlpeReference: "card-reg-ref-1",
+			maskedPan: "411111******1111",
+			success: true,
+		})
+	})
+
+	it("marks payment notifies with kind payment", () => {
+		const token = signTlpeJwt(
+			notifyClaims({
+				transaction_id: "intent-abc",
+				status_code: TLPE_STATUS_SUCCEEDED,
+				reference: "intent-abc",
+			}),
+			secret
+		)
+		const parsed = parseTlpeNotifyBody(token, secret, authorization)
+		expect(parsed?.kind).toBe("payment")
+		expect(parsed?.cardRegistration).toBeNull()
+	})
 })
 
 describe("validateTlpeNotifyAuthorization", () => {

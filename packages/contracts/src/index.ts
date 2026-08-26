@@ -621,6 +621,20 @@ export {
 	TokenRemoveFromQuoteInputSchema,
 	TokenRemoveFromQuoteResultSchema,
 } from "./modules/v1/tokens/tokens.schema.js"
+export {
+	DeleteTlpeSavedCardResultSchema,
+	ListTlpeSavedCardsResultSchema,
+	SetDefaultTlpeSavedCardResultSchema,
+	StartTlpeCardRegistrationResultSchema,
+	TlpeSavedCardSchema,
+	TlpeSavedCardStatusEnum,
+} from "./modules/v1/tlpe-saved-cards/tlpe-saved-cards.schema.js"
+export type {
+	DeleteTlpeSavedCardResult,
+	ListTlpeSavedCardsResult,
+	StartTlpeCardRegistrationResult,
+	TlpeSavedCard,
+} from "./modules/v1/tlpe-saved-cards/tlpe-saved-cards.schema.js"
 export type {
 	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,

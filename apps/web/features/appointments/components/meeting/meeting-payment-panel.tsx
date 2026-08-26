@@ -24,6 +24,9 @@ import {
 import { Label } from "@/core/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/core/components/ui/radio-group"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
+import { useAutoSavedCardCharge } from "@/features/tlpe-saved-cards/hooks/use-auto-saved-card-charge"
+import { useTlpeSavedCardsQuery } from "@/features/tlpe-saved-cards/api/tlpe-saved-cards.hooks"
+import { SavedCardPaymentPicker } from "@/features/tlpe-saved-cards/components/saved-cards-manager"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import { storeTlpeCheckoutTransactionId } from "@/core/lib/tlpe-transaction-id"
@@ -251,8 +254,9 @@ export function MeetingPaymentPanel({
 	const simulatePayment = useSimulateMeetingPaymentMutation(appointmentId)
 
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [selectedSavedCardId, setSelectedSavedCardId] = React.useState("")
 	const statusQ = useMeetingPaymentStatusQuery(appointmentId, {
-		paymentOptionCode: selectedBrandLabel || undefined,
+		paymentOptionCode: selectedSavedCardId ? undefined : selectedBrandLabel || undefined,
 	})
 	const status = statusQ.data as MeetingPaymentStatus | undefined
 	const required = status?.required ?? false
@@ -262,17 +266,23 @@ export function MeetingPaymentPanel({
 	const paymentProvider = status?.paymentProvider ?? "tlpe"
 	const qrStale = status?.qrStale ?? false
 	const showTlpeBrands = isClient && !paid && paymentProvider === "tlpe" && !devSimulateEnabled
+	const usingSavedCard = Boolean(selectedSavedCardId)
 
 	const brandsQ = useMeetingPaymentBrandsQuery(appointmentId, { enabled: showTlpeBrands })
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
+	const savedCardsQ = useTlpeSavedCardsQuery(showTlpeBrands)
+	const savedCards = React.useMemo(
+		() => (savedCardsQ.data?.cards ?? []).filter((c: { status: string }) => c.status === "active"),
+		[savedCardsQ.data?.cards]
+	)
 
 	React.useEffect(() => {
-		if (!brands.length) return
+		if (!brands.length || usingSavedCard) return
 		setSelectedBrandLabel(prev => {
 			if (prev && brands.some(b => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
 		})
-	}, [brands])
+	}, [brands, usingSavedCard])
 
 	const refetchStatus = React.useCallback(async () => {
 		await statusQ.refetch()
@@ -291,9 +301,22 @@ export function MeetingPaymentPanel({
 	}, [paid, required, queryClient, appointmentId])
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: isClient && required && !paid && showTlpeBrands,
+		enabled: isClient && required && !paid && showTlpeBrands && !usingSavedCard,
 		selectedBrandLabel,
 		paymentStatus: status,
+		createPayment,
+	})
+
+	const savedChargeStarted =
+		usingSavedCard &&
+		(status?.status === "processing" || status?.status === "succeeded") &&
+		!status?.checkoutUrl?.trim()
+
+	const { preparing: preparingSavedCharge, chargeError } = useAutoSavedCardCharge({
+		enabled: isClient && required && !paid && showTlpeBrands && usingSavedCard,
+		savedCardId: selectedSavedCardId,
+		paid,
+		chargeAlreadyStarted: savedChargeStarted,
 		createPayment,
 	})
 
@@ -412,28 +435,56 @@ export function MeetingPaymentPanel({
 								<p className="text-destructive text-xs" role="alert">
 									Could not load AltPayNet payment methods.
 								</p>
-							) : brands.length > 0 ? (
-								<MeetingPaymentBrandPicker
-									key={appointmentId}
-									brands={brands}
-									selectedLabel={selectedBrandLabel}
-									onSelect={setSelectedBrandLabel}
-									disabled={preparing}
-								/>
-							) : null
+							) : (
+								<div className="space-y-3">
+									<SavedCardPaymentPicker
+										cards={savedCards}
+										selectedId={selectedSavedCardId}
+										disabled={preparing || preparingSavedCharge}
+										onSelect={id => {
+											setSelectedSavedCardId(id)
+											setSelectedBrandLabel("")
+										}}
+									/>
+									{brands.length > 0 ? (
+										<MeetingPaymentBrandPicker
+											key={appointmentId}
+											brands={brands}
+											selectedLabel={usingSavedCard ? "" : selectedBrandLabel}
+											onSelect={label => {
+												setSelectedBrandLabel(label)
+												setSelectedSavedCardId("")
+											}}
+											disabled={preparing || preparingSavedCharge}
+										/>
+									) : null}
+								</div>
+							)
 						) : null}
 
-						{isClient && preparing && showTlpeBrands ? (
+						{isClient && preparing && showTlpeBrands && !usingSavedCard ? (
 							<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 						) : null}
 
-						{isClient && checkoutError && showTlpeBrands ? (
+						{isClient && (preparingSavedCharge || savedChargeStarted) && !paid ? (
+							<p className="text-muted-foreground text-center text-xs">
+								Charging saved card… confirmation usually arrives within a couple of minutes.
+							</p>
+						) : null}
+
+						{isClient && checkoutError && showTlpeBrands && !usingSavedCard ? (
 							<p className="text-destructive text-center text-xs" role="alert">
 								{checkoutError}
 							</p>
 						) : null}
 
-						{isClient && showPaymentLink && !qrStale ? (
+						{isClient && chargeError && usingSavedCard ? (
+							<p className="text-destructive text-center text-xs" role="alert">
+								{chargeError}
+							</p>
+						) : null}
+
+						{isClient && showPaymentLink && !qrStale && !usingSavedCard ? (
 							<MeetingPaymentLinkDisplay
 								paymentUrl={displayPaymentUrl}
 								brandLabel={(activeBrandLabel ?? selectedBrandLabel) || null}

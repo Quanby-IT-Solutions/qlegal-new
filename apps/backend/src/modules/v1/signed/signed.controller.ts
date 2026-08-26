@@ -86,7 +86,12 @@ export class SignedController {
 	async createCtcPayment(@Req() req: Request, @Session() session: UserSession) {
 		return implement(v1.signed.createCtcPayment).handler(async ({ input, context }) => {
 			const ctx = resolveQlegalAuth(context, session, req)
-			return this.service.createCtcPayment(ctx, input.requestId, input.paymentOptionCode)
+			return this.service.createCtcPayment(
+				ctx,
+				input.requestId,
+				input.paymentOptionCode,
+				input.savedCardId
+			)
 		})
 	}
 

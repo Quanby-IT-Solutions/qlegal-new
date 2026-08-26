@@ -1,0 +1,339 @@
+{
+	"info": {
+		"_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+		"name": "TLPE Card Registration (QLegal)",
+		"description": "Ready-to-run AltPayNet/TLPE card registration probes for QLegal.\n\n1. Import this collection + `TLPE-test.postman_environment.json`\n2. Fill `tlpe_authorization` and `tlpe_secret` from apps/backend/.env (`TLPE_AUTHORIZATION`, `TLPE_SECRET`)\n3. Select the environment, then run **1. GET options** first\n4. Run **2. POST card-registration/page** (this is what QLegal uses — should return OK.11.10 + redirect_url)\n\nJWT is signed in Pre-request Script (HS256). Direct `/card-registration` is included for comparison; this merchant returns 401 Card registration not allowed.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "https://test-api.tlpe.io"
+		}
+	],
+	"item": [
+		{
+			"name": "1. GET options",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('options 200', function () {",
+							"  pm.response.to.have.status(200);",
+							"});",
+							"",
+							"const json = pm.response.json();",
+							"const list = Array.isArray(json) ? json : (Array.isArray(json.data) ? json.data : []);",
+							"const pick =",
+							"  list.find((o) => /master/i.test(String(o.value || ''))) ||",
+							"  list.find((o) => /visa|card/i.test(String(o.value || ''))) ||",
+							"  null;",
+							"",
+							"if (pick && pick.code) {",
+							"  pm.environment.set('tlpe_option_code', pick.code);",
+							"  pm.environment.set('tlpe_option_value', pick.value || '');",
+							"  console.log('Saved option:', pick.value);",
+							"} else {",
+							"  console.warn('No Card/Visa/MasterCard option found');",
+							"}"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "{{tlpe_authorization}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"url": "{{baseUrl}}/options",
+				"description": "Fetch payment options and save MasterCard/Visa `code` into the environment for later requests."
+			},
+			"response": []
+		},
+		{
+			"name": "2. POST card-registration/page (hosted — works)",
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							"const crypto = require('crypto-js');",
+							"",
+							"function b64url(obj) {",
+							"  return crypto.enc.Base64url.stringify(",
+							"    crypto.enc.Utf8.parse(typeof obj === 'string' ? obj : JSON.stringify(obj))",
+							"  );",
+							"}",
+							"",
+							"const now = Math.floor(Date.now() / 1000);",
+							"const option = pm.environment.get('tlpe_option_code');",
+							"if (!option) {",
+							"  throw new Error('Run \"1. GET options\" first so tlpe_option_code is set');",
+							"}",
+							"",
+							"const claims = {",
+							"  iss: 'TLPE',",
+							"  sub: 'TLPE Base Router Authentication',",
+							"  aud: 'TLPE Base Router',",
+							"  exp: now + 300,",
+							"  iat: now,",
+							"  jti: pm.variables.replaceIn('{{$guid}}'),",
+							"  method: 'POST',",
+							"  path: '/card-registration/page',",
+							"  data: {",
+							"    customer: {",
+							"      first_name: 'John',",
+							"      last_name: 'Doe',",
+							"      billing_address: {",
+							"        line1: '#88',",
+							"        line2: 'N/A',",
+							"        city_municipality: 'Manila',",
+							"        zip: '1000',",
+							"        state_province_region: 'NCR',",
+							"        country_code: 'PH'",
+							"      },",
+							"      shipping_address: {",
+							"        line1: '#88',",
+							"        line2: 'N/A',",
+							"        city_municipality: 'Manila',",
+							"        zip: '1000',",
+							"        state_province_region: 'NCR',",
+							"        country_code: 'PH'",
+							"      },",
+							"      contact: {",
+							"        email: 'johndoe@domain.com',",
+							"        mobile: '+639123456789'",
+							"      }",
+							"    },",
+							"    custom_parameters: { custom_param1: 'postman' },",
+							"    route: {",
+							"      callback_url: 'https://example.com/thankyou',",
+							"      notify_user: false",
+							"    },",
+							"    option: option,",
+							"    time_offset: '+08:00',",
+							"    customer_ip_address: '0.0.0.0'",
+							"  }",
+							"};",
+							"",
+							"const h = b64url({ alg: 'HS256', typ: 'JWT' });",
+							"const p = b64url(claims);",
+							"const sig = crypto",
+							"  .HmacSHA256(h + '.' + p, pm.environment.get('tlpe_secret'))",
+							"  .toString(crypto.enc.Base64url);",
+							"",
+							"pm.environment.set('tlpe_payload_jwt', h + '.' + p + '.' + sig);"
+						],
+						"type": "text/javascript"
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('hosted page returns 200', function () {",
+							"  pm.response.to.have.status(200);",
+							"});",
+							"",
+							"const json = pm.response.json();",
+							"const code = json && json.data && json.data.status_code;",
+							"const redirect = json && json.data && json.data.redirect_url;",
+							"if (redirect) {",
+							"  pm.environment.set('tlpe_registration_redirect', redirect);",
+							"}",
+							"if (json && json.data && json.data.registration_page_id) {",
+							"  pm.environment.set('tlpe_registration_page_id', json.data.registration_page_id);",
+							"}",
+							"console.log('status_code:', code, 'redirect:', redirect);"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "{{tlpe_authorization}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"payload\": \"{{tlpe_payload_jwt}}\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": "{{baseUrl}}/card-registration/page",
+				"description": "Hosted Card Registration Page — same path QLegal uses. Expect OK.11.10 + redirect_url to test-cv.tlpe.io."
+			},
+			"response": []
+		},
+		{
+			"name": "3. POST card-registration (direct — expect 401)",
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							"const crypto = require('crypto-js');",
+							"",
+							"function b64url(obj) {",
+							"  return crypto.enc.Base64url.stringify(",
+							"    crypto.enc.Utf8.parse(typeof obj === 'string' ? obj : JSON.stringify(obj))",
+							"  );",
+							"}",
+							"",
+							"const now = Math.floor(Date.now() / 1000);",
+							"const option = pm.environment.get('tlpe_option_code');",
+							"if (!option) {",
+							"  throw new Error('Run \"1. GET options\" first so tlpe_option_code is set');",
+							"}",
+							"",
+							"const claims = {",
+							"  iss: 'TLPE',",
+							"  sub: 'TLPE Base Router Authentication',",
+							"  aud: 'TLPE Base Router',",
+							"  exp: now + 300,",
+							"  iat: now,",
+							"  jti: pm.variables.replaceIn('{{$guid}}'),",
+							"  method: 'POST',",
+							"  path: '/card-registration',",
+							"  data: {",
+							"    credit_card: {",
+							"      card_holder_name: 'John Doe',",
+							"      number: '4012001037141112',",
+							"      expiration_month: '12',",
+							"      expiration_year: '27',",
+							"      cvv: '212'",
+							"    },",
+							"    customer: {",
+							"      first_name: 'John',",
+							"      last_name: 'Doe',",
+							"      billing_address: {",
+							"        line1: '#88',",
+							"        line2: 'N/A',",
+							"        city_municipality: 'Manila',",
+							"        zip: '1000',",
+							"        state_province_region: 'NCR',",
+							"        country_code: 'PH'",
+							"      },",
+							"      shipping_address: {",
+							"        line1: '#88',",
+							"        line2: 'N/A',",
+							"        city_municipality: 'Manila',",
+							"        zip: '1000',",
+							"        state_province_region: 'NCR',",
+							"        country_code: 'PH'",
+							"      },",
+							"      contact: {",
+							"        email: 'johndoe@domain.com',",
+							"        mobile: '+639123456789'",
+							"      }",
+							"    },",
+							"    custom_parameters: { custom_param1: 'postman' },",
+							"    route: {",
+							"      callback_url: 'https://example.com/thankyou',",
+							"      notify_user: false",
+							"    },",
+							"    option: option,",
+							"    time_offset: '+08:00',",
+							"    customer_ip_address: '0.0.0.0'",
+							"  }",
+							"};",
+							"",
+							"const h = b64url({ alg: 'HS256', typ: 'JWT' });",
+							"const p = b64url(claims);",
+							"const sig = crypto",
+							"  .HmacSHA256(h + '.' + p, pm.environment.get('tlpe_secret'))",
+							"  .toString(crypto.enc.Base64url);",
+							"",
+							"pm.environment.set('tlpe_payload_jwt', h + '.' + p + '.' + sig);"
+						],
+						"type": "text/javascript"
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('direct registration blocked for this merchant (401)', function () {",
+							"  pm.expect(pm.response.code).to.eql(401);",
+							"});"
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "{{tlpe_authorization}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"payload\": \"{{tlpe_payload_jwt}}\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": "{{baseUrl}}/card-registration",
+				"description": "Direct PAN registration from AltPayNet docs. On this QLegal test merchant expect 401: Card registration not allowed."
+			},
+			"response": []
+		},
+		{
+			"name": "4. DELETE card-registration",
+			"request": {
+				"method": "DELETE",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "{{tlpe_authorization}}"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"reference\": \"{{tlpe_card_reference}}\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": "{{baseUrl}}/card-registration",
+				"description": "Delete a saved card by TLPE reference. Set `tlpe_card_reference` after a successful registration webhook/notify."
+			},
+			"response": []
+		}
+	]
+}

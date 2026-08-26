@@ -199,11 +199,14 @@ export function useMeetingPaymentBrandsQuery(
 export function useCreateMeetingPaymentMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input?: { paymentOptionCode?: string }) =>
+		mutationFn: async (input?: { paymentOptionCode?: string; savedCardId?: string }) =>
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client inference gap
 			(orpcClient as any).appointment.createMeetingPayment({
 				id: appointmentId,
-				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+				...(input?.savedCardId ? { savedCardId: input.savedCardId } : {}),
+				...(input?.paymentOptionCode && !input?.savedCardId
+					? { paymentOptionCode: input.paymentOptionCode }
+					: {}),
 			}) as Promise<CreateMeetingPaymentResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

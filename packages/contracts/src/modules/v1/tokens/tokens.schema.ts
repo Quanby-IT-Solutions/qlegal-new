@@ -116,6 +116,8 @@ export const CreateTokenPurchaseInputSchema = z.object({
 			message: `Amount must be a multiple of ₱${TOKEN_PHP_PER_TOKEN}`,
 		}),
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Charge via AltPayNet Schedule Payment using a previously registered card. */
+	savedCardId: z.string().min(1).optional(),
 })
 
 export const CreateTokenPurchaseResultSchema = z.object({

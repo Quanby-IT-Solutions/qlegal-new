@@ -276,7 +276,14 @@ export class AppointmentsController {
 			const qlegal = resolveQlegalContext(context, session)
 			const paymentOptionCode =
 				typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
-			return this.service.createMeetingPayment(qlegal, String(input.id), paymentOptionCode)
+			const savedCardId =
+				typeof input.savedCardId === "string" ? input.savedCardId : undefined
+			return this.service.createMeetingPayment(
+				qlegal,
+				String(input.id),
+				paymentOptionCode,
+				savedCardId
+			)
 		})
 	}
 
@@ -367,7 +374,14 @@ export class AppointmentsController {
 				const qlegal = resolveQlegalContext(context, session)
 				const paymentOptionCode =
 					typeof input.paymentOptionCode === "string" ? input.paymentOptionCode : undefined
-				return this.service.createBookingQuotePayment(qlegal, String(input.id), paymentOptionCode)
+				const savedCardId =
+					typeof input.savedCardId === "string" ? input.savedCardId : undefined
+				return this.service.createBookingQuotePayment(
+					qlegal,
+					String(input.id),
+					paymentOptionCode,
+					savedCardId
+				)
 			}
 		)
 	}

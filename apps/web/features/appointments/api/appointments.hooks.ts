@@ -326,10 +326,13 @@ export function useBookingQuotePaymentBrandsQuery(
 export function useCreateBookingQuotePaymentMutation(appointmentId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input?: { paymentOptionCode?: string }) =>
+		mutationFn: async (input?: { paymentOptionCode?: string; savedCardId?: string }) =>
 			(orpcClient as any).appointment.createBookingQuotePayment({
 				id: appointmentId,
-				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+				...(input?.savedCardId ? { savedCardId: input.savedCardId } : {}),
+				...(input?.paymentOptionCode && !input?.savedCardId
+					? { paymentOptionCode: input.paymentOptionCode }
+					: {}),
 			}) as Promise<CreateBookingQuotePaymentResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

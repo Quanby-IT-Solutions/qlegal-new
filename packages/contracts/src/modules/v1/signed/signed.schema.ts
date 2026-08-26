@@ -87,6 +87,8 @@ export const CreateCtcPaymentResultSchema = CtcPaymentStatusSchema.extend({
 
 export const CreateCtcPaymentInputSchema = CtcRequestIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Charge via AltPayNet Schedule Payment using a previously registered card. */
+	savedCardId: z.string().min(1).optional(),
 })
 
 export type SignedDocument = z.infer<typeof SignedDocumentSchema>

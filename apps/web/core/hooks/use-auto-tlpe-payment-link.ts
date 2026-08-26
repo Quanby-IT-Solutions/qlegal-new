@@ -14,7 +14,9 @@ interface PaymentStatusLike {
 	paid?: boolean
 }
 
-type TlpePaymentVariables = { paymentOptionCode?: string } | undefined
+type TlpePaymentVariables =
+	| { paymentOptionCode?: string; savedCardId?: string }
+	| undefined
 
 export type TlpeCreatePaymentMutation = Pick<
 	UseMutationResult<unknown, Error, TlpePaymentVariables>,

@@ -126,6 +126,10 @@ import {
 	settlementFieldsForApi,
 } from "../payments/lib/payment-settlement"
 import { verifyGatewayOwnsIntentOrReject } from "../payments/lib/verify-gateway-owns-intent"
+import {
+	SAVED_CARD_FEE_BRAND_LABEL,
+	scheduleSavedCardCharge,
+} from "../payments/lib/charge-saved-card"
 import { PaymentRefundService } from "../payments/payment-refund.service"
 import { assertNotarizeModuleEnabled } from "../platform-modules/lib/notarize-module"
 import { assertPaymentsModuleEnabled } from "../platform-modules/lib/payments-module"
@@ -3350,21 +3354,39 @@ export class AppointmentsService {
 		qrCode: string | null
 		checkoutUrl: string | null
 		paymentBrandLabel: string | null
+		paymentMethod: string | null
+		savedCardId: string | null
 		visaSrcCheckout: ReturnType<VisaSrcService["createCheckoutBootstrap"]> | null
 	} {
 		const meta = row.metadata
 		if (!meta || typeof meta !== "object")
-			return { qrCode: null, checkoutUrl: null, paymentBrandLabel: null, visaSrcCheckout: null }
+			return {
+				qrCode: null,
+				checkoutUrl: null,
+				paymentBrandLabel: null,
+				paymentMethod: null,
+				savedCardId: null,
+				visaSrcCheckout: null,
+			}
 		const m = meta as Record<string, unknown>
 		const qrCode = typeof m.qrCode === "string" ? m.qrCode : null
 		const checkoutUrl = typeof m.checkoutUrl === "string" ? m.checkoutUrl : null
 		const paymentBrandLabel = typeof m.paymentBrandLabel === "string" ? m.paymentBrandLabel : null
+		const paymentMethod = typeof m.paymentMethod === "string" ? m.paymentMethod : null
+		const savedCardId = typeof m.savedCardId === "string" ? m.savedCardId : null
 		const bootstrap = m.visaSrcBootstrap
 		const visaSrcCheckout =
 			bootstrap && typeof bootstrap === "object"
 				? (bootstrap as ReturnType<VisaSrcService["createCheckoutBootstrap"]>)
 				: null
-		return { qrCode, checkoutUrl, paymentBrandLabel, visaSrcCheckout }
+		return {
+			qrCode,
+			checkoutUrl,
+			paymentBrandLabel,
+			paymentMethod,
+			savedCardId,
+			visaSrcCheckout,
+		}
 	}
 
 	private intentPaymentProvider(
@@ -4053,12 +4075,14 @@ export class AppointmentsService {
 	async createBookingQuotePayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		savedCardId?: string
 	): Promise<CreateBookingQuotePaymentResult> {
 		return this.createSessionFeePayment(ctx, appointmentId, paymentOptionCode, {
 			allowedStatuses: ["quote_sent"],
 			callbackUrl: tlpeBookingQuotePaymentCallbackUrl(appointmentId),
 			statusErrorMessage: "Payment is only available while a quote is open",
+			savedCardId,
 		})
 	}
 
@@ -4548,6 +4572,7 @@ export class AppointmentsService {
 			allowedStatuses: Array<(typeof appointments.$inferSelect)["status"]>
 			callbackUrl: string
 			statusErrorMessage: string
+			savedCardId?: string
 		}
 	): Promise<CreateMeetingPaymentResult> {
 		await assertPaymentsModuleEnabled()
@@ -4570,12 +4595,21 @@ export class AppointmentsService {
 			throw new ORPCError("BAD_REQUEST", { message: opts.statusErrorMessage })
 		}
 
-		const explicitPreference = paymentOptionCode?.trim() || undefined
-		const visaClickToPay = isVisaClickToPaySelection(explicitPreference)
+		const savedCardId = opts.savedCardId?.trim() || undefined
+		if (savedCardId && paymentOptionCode?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose either a saved card or a checkout payment brand, not both",
+			})
+		}
+
+		const explicitPreference = savedCardId ? undefined : paymentOptionCode?.trim() || undefined
+		const visaClickToPay = !savedCardId && isVisaClickToPaySelection(explicitPreference)
 		const provider = visaClickToPay ? ("visa_src" as const) : getMeetingPaymentProvider()
 		let paymentBrandLabel: string | null = null
 		let tlpeResolvedOption: Awaited<ReturnType<typeof resolveTlpePaymentOption>> = null
-		if (visaClickToPay) {
+		if (savedCardId) {
+			paymentBrandLabel = SAVED_CARD_FEE_BRAND_LABEL
+		} else if (visaClickToPay) {
 			paymentBrandLabel = VISA_CLICK_TO_PAY_LABEL
 		} else if (provider === "tlpe") {
 			if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
@@ -4691,10 +4725,15 @@ export class AppointmentsService {
 
 		const existingActive = await this.findActiveMeetingPaymentIntent(appointmentId)
 		if (existingActive) {
-			const existingBrand = this.meetingPaymentMetadata(existingActive).paymentBrandLabel
+			const existingMeta = this.meetingPaymentMetadata(existingActive)
+			const existingBrand = existingMeta.paymentBrandLabel
+			const existingSaved =
+				existingMeta.paymentMethod === "tlpe_saved_card" ? existingMeta.savedCardId : null
+			const requestedSaved = savedCardId ?? null
 			if (
 				existingActive.provider === provider &&
 				existingBrand === paymentBrandLabel &&
+				existingSaved === requestedSaved &&
 				Math.floor(existingActive.amount) === chargePhp
 			) {
 				const synced = await this.trySyncMeetingPaymentFromRemote(
@@ -4772,6 +4811,49 @@ export class AppointmentsService {
 		}
 
 		try {
+			if (savedCardId) {
+				const scheduled = await scheduleSavedCardCharge({
+					tlpe: this.tlpe,
+					userId: row.clientUserId,
+					savedCardId,
+					intentId: intent.id,
+					amountPhp: chargePhp,
+					description: `Meeting fees · ${row.title}`,
+					callbackUrl: opts.callbackUrl,
+					customer: {
+						email: clientUser?.email,
+						name: clientUser?.name,
+					},
+				})
+
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						status: "processing",
+						metadata: {
+							feeBreakdown: breakdown,
+							tokenCreditAppliedPhp: walletAppliedAfterCredit,
+							tokenCreditAppliedTokens: tokenCreditAppliedTokensAfterCredit,
+							quoteTotalPhp: breakdown.totalPhp + outstanding.outstandingCancellationFeePhp,
+							outstandingCancellationFeePhp: outstanding.outstandingCancellationFeePhp,
+							merchantReferenceId: intent.id,
+							...scheduled.metadata,
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? intent
+				const shaped = this.shapeMeetingPaymentStatus(
+					appointmentId,
+					breakdown,
+					finalRow,
+					paymentCtxAfterCredit
+				)
+				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+			}
+
 			if (visaClickToPay) {
 				const bootstrap = this.visaSrc.createCheckoutBootstrap({
 					intentId: intent.id,
@@ -4888,7 +4970,8 @@ export class AppointmentsService {
 	async createMeetingPayment(
 		ctx: QlegalSessionContext | null,
 		appointmentId: string,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		savedCardId?: string
 	): Promise<CreateMeetingPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -4911,6 +4994,7 @@ export class AppointmentsService {
 			callbackUrl: tlpeMeetingPaymentCallbackUrl(appointmentId),
 			statusErrorMessage:
 				"Payment is only available for legacy appointments before or during the meeting",
+			savedCardId,
 		})
 	}
 

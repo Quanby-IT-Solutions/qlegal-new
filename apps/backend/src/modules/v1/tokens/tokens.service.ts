@@ -45,6 +45,9 @@ import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
+	scheduleSavedCardCharge,
+} from "@/modules/v1/payments/lib/charge-saved-card"
+import {
 	atomicApplySessionTokenDebit,
 	atomicCreditTokenWalletAgainstDebt,
 	atomicDebitTokenWallet,
@@ -287,7 +290,7 @@ export class TokensService {
 
 	async createPurchase(
 		ctx: QlegalSessionContext | null,
-		input: { amountPhp: number; paymentOptionCode?: string }
+		input: { amountPhp: number; paymentOptionCode?: string; savedCardId?: string }
 	): Promise<CreateTokenPurchaseResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
@@ -309,15 +312,24 @@ export class TokensService {
 			})
 		}
 
-		const explicitPreference = input.paymentOptionCode?.trim() || undefined
+		const savedCardId = input.savedCardId?.trim() || undefined
+		if (savedCardId && input.paymentOptionCode?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose either a saved card or a checkout payment brand, not both",
+			})
+		}
+
+		const explicitPreference = savedCardId ? undefined : input.paymentOptionCode?.trim() || undefined
 		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: tlpeBrandUnavailableMessage(explicitPreference),
 			})
 		}
-		const tlpeResolvedOption = explicitPreference
-			? await resolveTlpePaymentOption(explicitPreference)
-			: await resolveTlpePaymentOption()
+		const tlpeResolvedOption = savedCardId
+			? null
+			: explicitPreference
+				? await resolveTlpePaymentOption(explicitPreference)
+				: await resolveTlpePaymentOption()
 		if (explicitPreference && !tlpeResolvedOption) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
@@ -363,6 +375,48 @@ export class TokensService {
 		}
 
 		try {
+			if (savedCardId) {
+				const scheduled = await scheduleSavedCardCharge({
+					tlpe: this.tlpe,
+					userId: ctx.userId,
+					savedCardId,
+					intentId: intent.id,
+					amountPhp,
+					description: `QLegal tokens · ${tokensToCredit}`,
+					callbackUrl: tlpeTokenPurchaseCallbackUrl(intent.id),
+					customer: {
+						email: clientUser?.email,
+						name: clientUser?.name,
+					},
+				})
+
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						status: "processing",
+						metadata: {
+							tokensToCredit,
+							merchantReferenceId: intent.id,
+							...scheduled.metadata,
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? intent
+				return {
+					paymentIntentId: finalRow.id,
+					checkoutUrl: null,
+					tokensToCredit,
+					amountPhp,
+					status: finalRow.status,
+					qrCode: null,
+					selectedPaymentBrand: scheduled.metadata.paymentBrandLabel,
+					tlpeTestMode: this.tlpe.isTestMode(),
+				}
+			}
+
 			const tlpeResult = await this.tlpe.createEasyPaymentLink({
 				amountPhp,
 				transactionId: intent.id,

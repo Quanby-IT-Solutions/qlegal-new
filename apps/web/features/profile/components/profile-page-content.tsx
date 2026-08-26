@@ -42,6 +42,7 @@ import { EnpProfileHero } from "./enp-profile-hero"
 import { IdentityVerificationCard } from "./identity-verification-card"
 import { NotarialCredentialField } from "./notarial-credential-field"
 import { ProfileDatePicker } from "./profile-date-picker"
+import { SavedCardsManager } from "@/features/tlpe-saved-cards/components/saved-cards-manager"
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- oRPC OpenAPI client vs NestedClient inference gap
 const api = orpc as any
@@ -277,7 +278,7 @@ export function ProfilePageContent({
 
 	React.useEffect(() => {
 		const focus = searchParams.get("focus")
-		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens" && focus !== "attestation") {
+		if (focus !== "kyc" && focus !== "notarial" && focus !== "tokens" && focus !== "attestation" && focus !== "cards") {
 			return
 		}
 		const targetId =
@@ -287,7 +288,9 @@ export function ProfilePageContent({
 					? "profile-notarial-credentials"
 					: focus === "attestation"
 						? "profile-attestation-text"
-						: "profile-tokens"
+						: focus === "cards"
+							? "profile-saved-cards"
+							: "profile-tokens"
 		if (focus === "notarial") setNotarialEditing(true)
 		scrollToProfileSection(targetId)
 	}, [searchParams, scrollToProfileSection])
@@ -962,6 +965,7 @@ export function ProfilePageContent({
 							onRefetch={refetchProfile}
 							className="flex h-full flex-col"
 						/>
+						<SavedCardsManager id="profile-saved-cards" />
 						{certificateCard}
 						<div id={tourAnchors.profileDocumentTypes} className="scroll-mt-24">
 							<EnpDocumentTypesCard />
@@ -985,6 +989,9 @@ export function ProfilePageContent({
 				<IdentityVerificationCard profile={profile} onRefetch={refetchProfile} />
 			) : null}
 			{personalInformationCard}
+			{profile.role === "client" || isEnpLike ? (
+				<SavedCardsManager id="profile-saved-cards" />
+			) : null}
 		</div>
 	)
 }

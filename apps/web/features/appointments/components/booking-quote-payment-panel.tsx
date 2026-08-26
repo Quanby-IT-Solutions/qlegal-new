@@ -11,6 +11,9 @@ import { PaymentSettlementHint } from "@/core/components/payment-settlement-hint
 import { Alert, AlertDescription, AlertTitle } from "@/core/components/ui/alert"
 import { Button } from "@/core/components/ui/button"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
+import { useTlpeSavedCardsQuery } from "@/features/tlpe-saved-cards/api/tlpe-saved-cards.hooks"
+import { SavedCardPaymentPicker } from "@/features/tlpe-saved-cards/components/saved-cards-manager"
+import { useAutoSavedCardCharge } from "@/features/tlpe-saved-cards/hooks/use-auto-saved-card-charge"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
@@ -56,6 +59,8 @@ export function BookingQuotePaymentPanel({
 }: BookingQuotePaymentPanelProps) {
 	const queryClient = useQueryClient()
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [selectedSavedCardId, setSelectedSavedCardId] = React.useState("")
+	const usingSavedCard = Boolean(selectedSavedCardId)
 
 	const statusQ = useBookingQuotePaymentStatusQuery(appointmentId, {
 		enabled,
@@ -94,12 +99,18 @@ export function BookingQuotePaymentPanel({
 	}, [enabled])
 
 	React.useEffect(() => {
-		if (!brands?.length) return
+		if (!brands?.length || usingSavedCard) return
 		setSelectedBrandLabel(prev => {
 			if (prev && brands.some(b => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
 		})
-	}, [brands])
+	}, [brands, usingSavedCard])
+
+	const savedCardsQ = useTlpeSavedCardsQuery(enabled && !paid && !devSimulateEnabled)
+	const savedCards = React.useMemo(
+		() => (savedCardsQ.data?.cards ?? []).filter((c: { status: string }) => c.status === "active"),
+		[savedCardsQ.data?.cards]
+	)
 
 	const refetchStatus = React.useCallback(async () => {
 		const tlpeTransactionId = resolveTlpeTransactionIdForAppointment(appointmentId)
@@ -179,12 +190,30 @@ export function BookingQuotePaymentPanel({
 	const visaClickToPaySelected = selectedBrand ? isVisaClickToPayBrand(selectedBrand) : false
 
 	const useLiveCheckout =
-		enabled && !paid && !devSimulateEnabled && Boolean(brands?.length) && !visaClickToPaySelected
+		enabled &&
+		!paid &&
+		!devSimulateEnabled &&
+		Boolean(brands?.length) &&
+		!visaClickToPaySelected &&
+		!usingSavedCard
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
 		enabled: useLiveCheckout,
 		selectedBrandLabel,
 		paymentStatus: status,
+		createPayment,
+	})
+
+	const savedChargeStarted =
+		usingSavedCard &&
+		(status?.status === "processing" || status?.status === "succeeded") &&
+		!status?.checkoutUrl?.trim()
+
+	const { preparing: preparingSavedCharge, chargeError } = useAutoSavedCardCharge({
+		enabled: enabled && !paid && !devSimulateEnabled && usingSavedCard,
+		savedCardId: selectedSavedCardId,
+		paid,
+		chargeAlreadyStarted: savedChargeStarted,
 		createPayment,
 	})
 
@@ -312,23 +341,51 @@ export function BookingQuotePaymentPanel({
 				<p className="text-destructive text-xs" role="alert">
 					{brandsErrorMessage}
 				</p>
-			) : !devSimulateEnabled && brands && brands.length > 0 ? (
-				<MeetingPaymentBrandPicker
-					key={appointmentId}
-					brands={brands}
-					selectedLabel={selectedBrandLabel}
-					onSelect={setSelectedBrandLabel}
-					disabled={preparing || createPayment.isPending}
-				/>
+			) : !devSimulateEnabled ? (
+				<div className="space-y-3">
+					<SavedCardPaymentPicker
+						cards={savedCards}
+						selectedId={selectedSavedCardId}
+						disabled={preparing || preparingSavedCharge}
+						onSelect={id => {
+							setSelectedSavedCardId(id)
+							setSelectedBrandLabel("")
+						}}
+					/>
+					{brands && brands.length > 0 ? (
+						<MeetingPaymentBrandPicker
+							key={appointmentId}
+							brands={brands}
+							selectedLabel={usingSavedCard ? "" : selectedBrandLabel}
+							onSelect={label => {
+								setSelectedBrandLabel(label)
+								setSelectedSavedCardId("")
+							}}
+							disabled={preparing || preparingSavedCharge || visaClickToPaySelected}
+						/>
+					) : null}
+				</div>
 			) : null}
 
-			{!devSimulateEnabled && preparing ? (
+			{!devSimulateEnabled && preparing && !usingSavedCard ? (
 				<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 			) : null}
 
-			{!devSimulateEnabled && checkoutError ? (
+			{!devSimulateEnabled && (preparingSavedCharge || savedChargeStarted) && !paid ? (
+				<p className="text-muted-foreground text-center text-xs">
+					Charging saved card… confirmation usually arrives within a couple of minutes.
+				</p>
+			) : null}
+
+			{!devSimulateEnabled && checkoutError && !usingSavedCard ? (
 				<p className="text-destructive text-center text-xs" role="alert">
 					{checkoutError}
+				</p>
+			) : null}
+
+			{!devSimulateEnabled && chargeError && usingSavedCard ? (
+				<p className="text-destructive text-center text-xs" role="alert">
+					{chargeError}
 				</p>
 			) : null}
 
@@ -340,7 +397,11 @@ export function BookingQuotePaymentPanel({
 				/>
 			) : null}
 
-			{!devSimulateEnabled && !visaClickToPaySelected && linkReady && paymentUrl ? (
+			{!devSimulateEnabled &&
+			!visaClickToPaySelected &&
+			!usingSavedCard &&
+			linkReady &&
+			paymentUrl ? (
 				<MeetingPaymentLinkDisplay
 					paymentUrl={paymentUrl}
 					brandLabel={activeBrandLabel ?? selectedBrandLabel}

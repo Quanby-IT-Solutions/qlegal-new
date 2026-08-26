@@ -43,6 +43,7 @@ import { subOrgAdminInviteContract } from "./sub-org-admin-invite/sub-org-admin-
 import { subOrgTokensContract } from "./sub-org-tokens/sub-org-tokens.contract.js"
 import { subOrgsContract } from "./sub-orgs/sub-orgs.contract.js"
 import { ticketContract } from "./tickets/tickets.contract.js"
+import { tlpeSavedCardsContract } from "./tlpe-saved-cards/tlpe-saved-cards.contract.js"
 import { tokensContract } from "./tokens/tokens.contract.js"
 import { verifyContract } from "./verify/verify.contract.js"
 import { walletContract } from "./wallet/wallet.contract.js"
@@ -101,6 +102,7 @@ export const v1Contract = oc.prefix("/v1").router(
 		livekitUsage: livekitUsageContract,
 		wallet: walletContract,
 		tokens: tokensContract,
+		tlpeSavedCards: tlpeSavedCardsContract,
 	})
 )
 

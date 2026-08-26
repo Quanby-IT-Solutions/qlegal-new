@@ -35,6 +35,9 @@ import {
 	TooltipTrigger,
 } from "@/core/components/ui/tooltip"
 import { useAutoTlpePaymentLink } from "@/core/hooks/use-auto-tlpe-payment-link"
+import { useTlpeSavedCardsQuery } from "@/features/tlpe-saved-cards/api/tlpe-saved-cards.hooks"
+import { SavedCardPaymentPicker } from "@/features/tlpe-saved-cards/components/saved-cards-manager"
+import { useAutoSavedCardCharge } from "@/features/tlpe-saved-cards/hooks/use-auto-saved-card-charge"
 import { useRefetchOnPaymentReturn } from "@/core/hooks/use-refetch-on-payment-return"
 import { getOrpcMutationErrorMessage } from "@/core/lib/orpc-error-message"
 import {
@@ -137,6 +140,8 @@ export function TokensContent({
 	const [buyOpen, setBuyOpen] = React.useState(false)
 	const [amountPhp, setAmountPhp] = React.useState<number>(DEFAULT_PURCHASE_PHP)
 	const [selectedBrandLabel, setSelectedBrandLabel] = React.useState("")
+	const [selectedSavedCardId, setSelectedSavedCardId] = React.useState("")
+	const usingSavedCard = Boolean(selectedSavedCardId)
 	const [pendingIntentId, setPendingIntentId] = React.useState<string | null>(() =>
 		typeof window !== "undefined" ? readStoredLastTokenPurchaseIntentId() : null
 	)
@@ -227,6 +232,7 @@ export function TokensContent({
 		createPayment.reset()
 		setPendingIntentId(null)
 		setSelectedBrandLabel("")
+		setSelectedSavedCardId("")
 		paidHandledRef.current = false
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: amount-change reset only
 	}, [buyOpen, lockedAmountKey, confirmingReturn])
@@ -235,12 +241,18 @@ export function TokensContent({
 	const brands = React.useMemo(() => brandsQ.data?.brands ?? [], [brandsQ.data?.brands])
 
 	React.useEffect(() => {
-		if (!brands.length) return
+		if (!brands.length || usingSavedCard) return
 		setSelectedBrandLabel(prev => {
 			if (prev && brands.some(b => b.label === prev)) return prev
 			return defaultPaymentBrandLabel(brands)
 		})
-	}, [brands])
+	}, [brands, usingSavedCard])
+
+	const savedCardsQ = useTlpeSavedCardsQuery(buyOpen && amountValid)
+	const savedCards = React.useMemo(
+		() => (savedCardsQ.data?.cards ?? []).filter((c: { status: string }) => c.status === "active"),
+		[savedCardsQ.data?.cards]
+	)
 
 	const activeIntentId = pendingIntentId || returnPaymentIntentId || null
 
@@ -308,11 +320,26 @@ export function TokensContent({
 		!visaClickToPaySelected
 
 	const { paymentUrl, linkReady, preparing, checkoutError } = useAutoTlpePaymentLink({
-		enabled: autoCheckoutEnabled,
+		enabled: !usingSavedCard && (autoCheckoutEnabled),
 		selectedBrandLabel,
 		paymentStatus: paymentStatusForLink,
 		createPayment,
 	})
+
+	const savedChargeStarted =
+		usingSavedCard &&
+		Boolean(activeIntentId) &&
+		(statusQ.data?.status === "processing" || statusQ.data?.status === "succeeded") &&
+		!statusQ.data?.checkoutUrl?.trim()
+
+	const { preparing: preparingSavedCharge, chargeError: savedChargeError } = useAutoSavedCardCharge({
+		enabled: buyOpen && amountValid && usingSavedCard && !confirmingReturn,
+		savedCardId: selectedSavedCardId,
+		paid: Boolean(statusQ.data?.paid),
+		chargeAlreadyStarted: savedChargeStarted,
+		createPayment,
+	})
+
 
 	const storageKey = activeIntentId || `token-amount-${lockedAmountKey}`
 	React.useEffect(() => {
@@ -825,15 +852,31 @@ export function TokensContent({
 									<p className="text-destructive text-xs" role="alert">
 										{brandsErrorMessage}
 									</p>
-								) : brands.length > 0 ? (
-									<MeetingPaymentBrandPicker
-										key={lockedAmountKey}
-										brands={brands}
-										selectedLabel={selectedBrandLabel}
-										onSelect={setSelectedBrandLabel}
-										disabled={preparing}
-									/>
-								) : null}
+								) : (
+									<div className="space-y-3">
+										<SavedCardPaymentPicker
+											cards={savedCards}
+											selectedId={selectedSavedCardId}
+											disabled={preparing || preparingSavedCharge}
+											onSelect={id => {
+												setSelectedSavedCardId(id)
+												setSelectedBrandLabel("")
+											}}
+										/>
+										{brands.length > 0 ? (
+											<MeetingPaymentBrandPicker
+												key={lockedAmountKey}
+												brands={brands}
+												selectedLabel={usingSavedCard ? "" : selectedBrandLabel}
+												onSelect={label => {
+													setSelectedBrandLabel(label)
+													setSelectedSavedCardId("")
+												}}
+												disabled={preparing || preparingSavedCharge}
+											/>
+										) : null}
+									</div>
+								)}
 
 								{visaClickToPaySelected ? (
 									<p className="text-muted-foreground text-xs leading-relaxed">
@@ -842,17 +885,29 @@ export function TokensContent({
 									</p>
 								) : null}
 
-								{preparing ? (
+								{preparing && !usingSavedCard ? (
 									<p className="text-muted-foreground text-center text-xs">Preparing checkout…</p>
 								) : null}
 
-								{checkoutError ? (
+								{(preparingSavedCharge || savedChargeStarted) && !statusQ.data?.paid ? (
+									<p className="text-muted-foreground text-center text-xs">
+										Charging saved card… confirmation usually arrives within a couple of minutes.
+									</p>
+								) : null}
+
+								{checkoutError && !usingSavedCard ? (
 									<p className="text-destructive text-center text-xs" role="alert">
 										{checkoutError}
 									</p>
 								) : null}
 
-								{!visaClickToPaySelected && linkReady && paymentUrl ? (
+								{savedChargeError && usingSavedCard ? (
+									<p className="text-destructive text-center text-xs" role="alert">
+										{savedChargeError}
+									</p>
+								) : null}
+
+								{!visaClickToPaySelected && !usingSavedCard && linkReady && paymentUrl ? (
 									<MeetingPaymentLinkDisplay
 										paymentUrl={paymentUrl}
 										brandLabel={paymentStatusForLink?.selectedPaymentBrand ?? selectedBrandLabel}

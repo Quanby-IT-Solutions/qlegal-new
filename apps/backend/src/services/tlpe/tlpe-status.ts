@@ -34,6 +34,19 @@ export function isTlpePaymentSucceeded(statusCode: string | undefined | null): b
 	return statusCode.trim() === TLPE_STATUS_SUCCEEDED
 }
 
+/** Card registration pending/success notify ([docs](https://developers.tlpe.io/post-card-registration/)). */
+export function isTlpeCardRegistrationNotify(statusCode: string | undefined | null): boolean {
+	if (!statusCode) return false
+	return statusCode.trim().startsWith("OK.11.")
+}
+
+/** Successful card registration (tokenized). OK.11.10 = pending/registered; OK.11.20 = deleted. */
+export function isTlpeCardRegistrationSucceeded(statusCode: string | undefined | null): boolean {
+	if (!statusCode) return false
+	const code = statusCode.trim()
+	return code === "OK.11.10" || code === "OK.11.00"
+}
+
 /** Still at checkout / awaiting customer action — keep polling. */
 export function isTlpePaymentWaiting(statusCode: string | undefined | null): boolean {
 	if (!statusCode) return false

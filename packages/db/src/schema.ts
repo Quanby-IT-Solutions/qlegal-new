@@ -1334,6 +1334,38 @@ export const paymentIntents = createTable(
 	]
 )
 
+export type TlpeSavedCardStatus = "pending" | "active" | "failed" | "deleted"
+
+/** AltPayNet tokenized cards (Card Registration reference — never stores PAN/CVV). */
+export const tlpeSavedCards = createTable(
+	"tlpe_saved_cards",
+	t => ({
+		id: t
+			.text("id")
+			.primaryKey()
+			.default(sql`gen_random_uuid()::text`),
+		userId: t
+			.text("user_id")
+			.notNull()
+			.references(() => users.id, { onDelete: "cascade" }),
+		/** AltPayNet card registration reference from POST /card-registration/page. */
+		tlpeReference: t.text("tlpe_reference"),
+		maskedPan: t.text("masked_pan"),
+		brandLabel: t.text("brand_label"),
+		status: t.text("status").notNull().default("pending").$type<TlpeSavedCardStatus>(),
+		isDefault: t.boolean("is_default").notNull().default(false),
+		createdAt: t.timestamp("created_at").notNull().defaultNow(),
+		updatedAt: t.timestamp("updated_at").notNull().defaultNow(),
+	}),
+	t => [
+		index("tlpe_saved_cards_user_id_idx").on(t.userId),
+		index("tlpe_saved_cards_status_idx").on(t.status),
+		uniqueIndex("tlpe_saved_cards_tlpe_reference_uidx")
+			.on(t.tlpeReference)
+			.where(sql`${t.tlpeReference} is not null`),
+	]
+)
+
 export const paymentRefundRequests = createTable(
 	"payment_refund_requests",
 	t => ({

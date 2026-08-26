@@ -307,13 +307,16 @@ export function useTokenPurchaseReturnFromAltPayNet(handlers?: {
 export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: async (input?: { paymentOptionCode?: string }) => {
+		mutationFn: async (input?: { paymentOptionCode?: string; savedCardId?: string }) => {
 			if (amountPhp === null || amountPhp <= 0) {
 				throw new Error("Enter a valid token purchase amount first")
 			}
 			return tokensApi().purchase({
 				amountPhp,
-				...(input?.paymentOptionCode ? { paymentOptionCode: input.paymentOptionCode } : {}),
+				...(input?.savedCardId ? { savedCardId: input.savedCardId } : {}),
+				...(input?.paymentOptionCode && !input?.savedCardId
+					? { paymentOptionCode: input.paymentOptionCode }
+					: {}),
 			}) as Promise<CreateTokenPurchaseResult>
 		},
 		onSuccess: async result => {

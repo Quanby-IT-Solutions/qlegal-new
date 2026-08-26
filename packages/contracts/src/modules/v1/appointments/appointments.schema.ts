@@ -424,6 +424,8 @@ export const MeetingPaymentBrandsSchema = z.object({
 
 export const CreateMeetingPaymentInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Charge via AltPayNet Schedule Payment using a previously registered card. */
+	savedCardId: z.string().min(1).optional(),
 })
 
 export const UpdateAppointmentStatusSchema = z.object({
@@ -498,6 +500,8 @@ export const GetBookingQuotePaymentStatusInputSchema = AppointmentIdSchema.exten
 
 export const CreateBookingQuotePaymentInputSchema = AppointmentIdSchema.extend({
 	paymentOptionCode: z.string().min(1).optional(),
+	/** Charge via AltPayNet Schedule Payment using a previously registered card. */
+	savedCardId: z.string().min(1).optional(),
 })
 
 export const VisaSrcIdentityLookupInputSchema = AppointmentIdSchema.extend({

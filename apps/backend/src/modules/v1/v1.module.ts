@@ -44,6 +44,7 @@ import { SubOrgAdminInviteModule } from "./sub-org-admin-invite/sub-org-admin-in
 import { SubOrgTokensModule } from "./sub-org-tokens/sub-org-tokens.module"
 import { SubOrgsModule } from "./sub-orgs/sub-orgs.module"
 import { TicketsModule } from "./tickets/tickets.module"
+import { TlpeSavedCardsModule } from "./tlpe-saved-cards/tlpe-saved-cards.module"
 import { TokensModule } from "./tokens/tokens.module"
 import { VerifyModule } from "./verify/verify.module"
 import { WalletModule } from "./wallet/wallet.module"
@@ -99,6 +100,7 @@ import { WarehouseTokensModule } from "./warehouse-tokens/warehouse-tokens.modul
 		LivekitUsageModule,
 		WalletModule,
 		TokensModule,
+		TlpeSavedCardsModule,
 	],
 })
 export class V1Module {}

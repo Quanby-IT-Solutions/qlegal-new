@@ -42,12 +42,33 @@ Webhook registration (AltPayNet)
 
 Also whitelist server egress IP per AltPayNet API reference.
 
+Saved cards (Card Registration + Schedule Payment) — ops checklist
+------------------------------------------------------------------
+Docs: https://developers.tlpe.io/post-card-registration/
+      https://developers.tlpe.io/post-schedule-payment/
+
+Before enabling in production, confirm with AltPayNet:
+  [ ] Merchant has Card Registration enabled
+  [ ] Merchant has Schedule Payment enabled
+  [ ] Notify URL receives OK.11.x (registration) and payment results for schedules
+  [ ] One-time schedule (exact CRON fields, then DELETE /schedule after first debit) is allowed
+
+QLegal uses ONLY documented APIs:
+  POST /card-registration/page  — hosted save card (PCI-safe)
+  DELETE /card-registration     — delete tokenized card
+  POST /schedule                — charge saved card via credit_card.reference
+  DELETE /schedule              — cancel schedule after one-off debit
+
+Do NOT charge registration references via POST /checkout or POST /payment (not documented).
+
 Code layout
 -----------
   apps/backend/src/services/tlpe/
     tlpe.client.ts
     tlpe-jwt.ts
     tlpe-checkout.ts
+    tlpe-card-registration.ts
+    tlpe-schedule-payment.ts
     tlpe-customer-mapper.ts
     tlpe-sync.ts
     tlpe-notify.ts

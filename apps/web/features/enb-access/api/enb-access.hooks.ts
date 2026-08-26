@@ -127,10 +127,13 @@ export function useEnbAccessPaymentBrandsQuery(
 export function useCreateEnbAccessPaymentMutation(requestId: string) {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input?: { paymentOptionCode?: string }) =>
+		mutationFn: (input?: { paymentOptionCode?: string; savedCardId?: string }) =>
 			(orpcClient as any).enbAccess.createPayment({
 				requestId,
-				paymentOptionCode: input?.paymentOptionCode,
+				...(input?.savedCardId ? { savedCardId: input.savedCardId } : {}),
+				...(input?.paymentOptionCode && !input?.savedCardId
+					? { paymentOptionCode: input.paymentOptionCode }
+					: {}),
 			}) as Promise<CreateCtcPaymentResult>,
 		onSuccess: async () => {
 			await queryClient.invalidateQueries({

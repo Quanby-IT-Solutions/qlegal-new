@@ -4,6 +4,7 @@ import { TlpeModule } from "@/services/tlpe/tlpe.module"
 import { VisaSrcModule } from "@/services/visa-src/visa-src.module"
 
 import { EventsModule } from "../events/events.module"
+import { TlpeSavedCardsModule } from "../tlpe-saved-cards/tlpe-saved-cards.module"
 import { TokensModule } from "../tokens/tokens.module"
 import { WalletModule } from "../wallet/wallet.module"
 import { PaymentIntentReaperCron } from "./payment-intent-reaper.cron"
@@ -22,6 +23,7 @@ import { PaymentsService } from "./payments.service"
 		TlpeModule,
 		VisaSrcModule,
 		EventsModule,
+		TlpeSavedCardsModule,
 		forwardRef(() => WalletModule),
 		forwardRef(() => TokensModule),
 	],

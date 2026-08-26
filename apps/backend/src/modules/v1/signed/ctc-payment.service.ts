@@ -28,6 +28,10 @@ import {
 	buildPaymentCaptureUpdate,
 	settlementFieldsForApi,
 } from "@/modules/v1/payments/lib/payment-settlement"
+import {
+	SAVED_CARD_FEE_BRAND_LABEL,
+	scheduleSavedCardCharge,
+} from "@/modules/v1/payments/lib/charge-saved-card"
 import { verifyGatewayOwnsIntentOrReject } from "@/modules/v1/payments/lib/verify-gateway-owns-intent"
 
 @Injectable()
@@ -293,7 +297,8 @@ export class CtcPaymentService {
 	async createPayment(
 		ctx: QlegalSessionContext | null,
 		requestId: string,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		savedCardId?: string
 	): Promise<CreateCtcPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		const request = await this.loadClientCtcRequest(requestId, ctx.userId)
@@ -310,21 +315,32 @@ export class CtcPaymentService {
 			})
 		}
 
-		const explicitPreference = paymentOptionCode?.trim() || undefined
+		const savedId = savedCardId?.trim() || undefined
+		if (savedId && paymentOptionCode?.trim()) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Choose either a saved card or a checkout payment brand, not both",
+			})
+		}
+
+		const explicitPreference = savedId ? undefined : paymentOptionCode?.trim() || undefined
 		if (explicitPreference && isTlpeBrandUnavailableOnTestApi(explicitPreference)) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: tlpeBrandUnavailableMessage(explicitPreference),
 			})
 		}
-		const tlpeResolvedOption = explicitPreference
-			? await resolveTlpePaymentOption(explicitPreference)
-			: await resolveTlpePaymentOption()
+		const tlpeResolvedOption = savedId
+			? null
+			: explicitPreference
+				? await resolveTlpePaymentOption(explicitPreference)
+				: await resolveTlpePaymentOption()
 		if (explicitPreference && !tlpeResolvedOption) {
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Payment brand "${explicitPreference}" is not available from AltPayNet`,
 			})
 		}
-		const paymentBrandLabel = tlpeResolvedOption?.value ?? explicitPreference ?? null
+		const paymentBrandLabel = savedId
+			? SAVED_CARD_FEE_BRAND_LABEL
+			: (tlpeResolvedOption?.value ?? explicitPreference ?? null)
 		const { breakdown } = this.resolveCtcFees(paymentBrandLabel)
 		const now = new Date()
 
@@ -372,6 +388,40 @@ export class CtcPaymentService {
 			.where(eq(enbAccessRequests.id, requestId))
 
 		try {
+			if (savedId) {
+				const scheduled = await scheduleSavedCardCharge({
+					tlpe: this.tlpe,
+					userId: request.requesterUserId!,
+					savedCardId: savedId,
+					intentId: intent.id,
+					amountPhp: breakdown.totalPhp,
+					description: `Certified true copy · ${request.requesterName}`,
+					callbackUrl: tlpeSignedCtcPaymentCallbackUrl(requestId),
+					customer: {
+						email: clientUser?.email,
+						name: clientUser?.name,
+					},
+				})
+
+				const [updated] = await db
+					.update(paymentIntents)
+					.set({
+						status: "processing",
+						metadata: {
+							feeBreakdown: breakdown,
+							merchantReferenceId: intent.id,
+							...scheduled.metadata,
+						},
+						updatedAt: new Date(),
+					})
+					.where(eq(paymentIntents.id, intent.id))
+					.returning()
+
+				const finalRow = updated ?? intent
+				const shaped = this.shapeStatus(requestId, finalRow)
+				return { ...shaped, paymentIntentId: finalRow.id, status: finalRow.status }
+			}
+
 			const tlpeResult = await this.tlpe.createEasyPaymentLink({
 				amountPhp: breakdown.totalPhp,
 				transactionId: intent.id,

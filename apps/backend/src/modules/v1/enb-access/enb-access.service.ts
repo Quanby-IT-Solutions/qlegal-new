@@ -84,10 +84,16 @@ export class EnbAccessService {
 	async createPayment(
 		ctx: QlegalSessionContext | null,
 		requestId: string,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		savedCardId?: string
 	): Promise<CreateCtcPaymentResult> {
 		const requesterUserId = this.assertAuthenticated(ctx)
-		return this.payments.createPayment({ userId: requesterUserId }, requestId, paymentOptionCode)
+		return this.payments.createPayment(
+			{ userId: requesterUserId },
+			requestId,
+			paymentOptionCode,
+			savedCardId
+		)
 	}
 
 	async simulatePayment(

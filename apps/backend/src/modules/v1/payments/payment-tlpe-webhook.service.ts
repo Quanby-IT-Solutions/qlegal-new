@@ -22,6 +22,8 @@ import { TokensService } from "@/modules/v1/tokens/tokens.service"
 import { WalletService } from "@/modules/v1/wallet/wallet.service"
 
 import { EventsService } from "../events/events.service"
+import { cancelScheduleIfPresent } from "./lib/charge-saved-card"
+import { TlpeSavedCardsService } from "../tlpe-saved-cards/tlpe-saved-cards.service"
 
 @Injectable()
 export class PaymentTlpeWebhookService {
@@ -30,6 +32,7 @@ export class PaymentTlpeWebhookService {
 	constructor(
 		private readonly tlpe: TlpeService,
 		private readonly events: EventsService,
+		private readonly savedCards: TlpeSavedCardsService,
 		@Inject(forwardRef(() => WalletService))
 		private readonly wallet: WalletService,
 		@Inject(forwardRef(() => TokensService))
@@ -45,6 +48,18 @@ export class PaymentTlpeWebhookService {
 		if (!parsed) {
 			throw new BadRequestException("Invalid TLPE notify payload")
 		}
+
+		if (parsed.kind === "card_registration" && parsed.cardRegistration) {
+			await this.savedCards.applyRegistrationNotify({
+				pendingCardId: parsed.cardRegistration.pendingCardId,
+				tlpeReference: parsed.cardRegistration.tlpeReference,
+				maskedPan: parsed.cardRegistration.maskedPan,
+				statusCode: parsed.statusCode,
+				success: parsed.cardRegistration.success,
+			})
+			return
+		}
+
 		if (!parsed.paid) {
 			this.log.debug(`Ignoring TLPE notify status=${parsed.statusCode}`)
 			return
@@ -117,6 +132,16 @@ export class PaymentTlpeWebhookService {
 					...(shouldStoreExternalId && transactionId ? { externalId: transactionId } : {}),
 				})
 				.where(eq(paymentIntents.id, intent.id))
+		}
+
+		const meta =
+			intent.metadata && typeof intent.metadata === "object"
+				? (intent.metadata as Record<string, unknown>)
+				: {}
+		const scheduleRef =
+			typeof meta.tlpeScheduleReference === "string" ? meta.tlpeScheduleReference : null
+		if (scheduleRef) {
+			await cancelScheduleIfPresent(this.tlpe, scheduleRef, this.log)
 		}
 
 		if (intent.purpose === "ctc_request" || intent.purpose === "enb_access_request") {

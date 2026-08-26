@@ -340,11 +340,12 @@ export class SignedService {
 	async createCtcPayment(
 		ctx: QlegalSessionContext | null,
 		requestId: string,
-		paymentOptionCode?: string
+		paymentOptionCode?: string,
+		savedCardId?: string
 	): Promise<CreateCtcPaymentResult> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 		await this.assertClientAccess(ctx)
-		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode)
+		return this.ctcPayment.createPayment(ctx, requestId, paymentOptionCode, savedCardId)
 	}
 
 	async simulateCtcPayment(

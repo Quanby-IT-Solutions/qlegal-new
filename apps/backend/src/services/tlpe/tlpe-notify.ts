@@ -1,7 +1,11 @@
 import { timingSafeEqual } from "node:crypto"
 
 import { isTlpeJwtNotExpired, verifyTlpeJwt } from "./tlpe-jwt"
-import { isTlpePaymentSucceeded } from "./tlpe-status"
+import {
+	isTlpeCardRegistrationNotify,
+	isTlpeCardRegistrationSucceeded,
+	isTlpePaymentSucceeded,
+} from "./tlpe-status"
 
 export function readTlpeNotifyHeader(
 	headers: Record<string, unknown>,
@@ -35,8 +39,12 @@ export interface TlpeNotifyPayload extends Record<string, unknown> {
 	status_message?: string
 	amount?: string | number
 	reference?: string
+	masked_pan?: string
 	data?: {
 		transaction_id?: string
+		reference?: string
+		masked_pan?: string
+		custom_parameters?: Record<string, unknown>
 		payment?: {
 			merchant_reference_id?: string
 			amount?: string | number
@@ -45,16 +53,43 @@ export interface TlpeNotifyPayload extends Record<string, unknown> {
 			statusCode?: string
 			message?: string
 		}
+		credit_card?: {
+			reference?: string
+			masked_pan?: string
+		}
 	}
+	custom_parameters?: Record<string, unknown>
 }
 
 export interface ParsedTlpeNotify {
+	kind: "payment" | "card_registration"
 	transactionId: string
 	referenceNumber: string | null
 	statusCode: string
 	paid: boolean
 	/** Remote amount in whole PHP when present on the notify payload. */
 	amountPhp: number | null
+	/** Card registration fields (kind === card_registration). */
+	cardRegistration: {
+		pendingCardId: string | null
+		tlpeReference: string | null
+		maskedPan: string | null
+		success: boolean
+	} | null
+}
+
+function readCustomParam(
+	decoded: TlpeNotifyPayload,
+	key: string
+): string | null {
+	const nested = decoded.data?.custom_parameters
+	const top = decoded.custom_parameters
+	for (const bag of [nested, top]) {
+		if (!bag || typeof bag !== "object") continue
+		const v = (bag as Record<string, unknown>)[key]
+		if (typeof v === "string" && v.trim()) return v.trim()
+	}
+	return null
 }
 
 function extractNotifyFields(decoded: TlpeNotifyPayload): {
@@ -62,6 +97,8 @@ function extractNotifyFields(decoded: TlpeNotifyPayload): {
 	referenceNumber: string | null
 	statusCode: string
 	amountPhp: number | null
+	maskedPan: string | null
+	cardReference: string | null
 } {
 	const nested = decoded.data
 	const transactionId =
@@ -76,6 +113,9 @@ function extractNotifyFields(decoded: TlpeNotifyPayload): {
 		(typeof nested?.payment?.merchant_reference_id === "string" &&
 		nested.payment.merchant_reference_id.trim().length > 0
 			? nested.payment.merchant_reference_id.trim()
+			: null) ??
+		(typeof nested?.reference === "string" && nested.reference.trim().length > 0
+			? nested.reference.trim()
 			: null) ??
 		(typeof decoded.reference === "string" && decoded.reference.trim().length > 0
 			? decoded.reference.trim()
@@ -94,7 +134,29 @@ function extractNotifyFields(decoded: TlpeNotifyPayload): {
 		if (Number.isFinite(n)) amountPhp = Math.floor(n)
 	}
 
-	return { transactionId, referenceNumber, statusCode, amountPhp }
+	const maskedPan =
+		(typeof nested?.masked_pan === "string" && nested.masked_pan.trim()
+			? nested.masked_pan.trim()
+			: null) ??
+		(typeof nested?.credit_card?.masked_pan === "string" && nested.credit_card.masked_pan.trim()
+			? nested.credit_card.masked_pan.trim()
+			: null) ??
+		(typeof decoded.masked_pan === "string" && decoded.masked_pan.trim()
+			? decoded.masked_pan.trim()
+			: null)
+
+	const cardReference =
+		(typeof nested?.credit_card?.reference === "string" && nested.credit_card.reference.trim()
+			? nested.credit_card.reference.trim()
+			: null) ??
+		(typeof nested?.reference === "string" && nested.reference.trim()
+			? nested.reference.trim()
+			: null) ??
+		(typeof decoded.reference === "string" && decoded.reference.trim()
+			? decoded.reference.trim()
+			: null)
+
+	return { transactionId, referenceNumber, statusCode, amountPhp, maskedPan, cardReference }
 }
 
 /**
@@ -130,14 +192,38 @@ export function parseTlpeNotifyBody(
 	const decoded = verifyTlpeJwt<TlpeNotifyPayload>(jwtToken, secret, authorization)
 	if (!decoded || !isTlpeJwtNotExpired(decoded)) return null
 
-	const { transactionId, referenceNumber, statusCode, amountPhp } = extractNotifyFields(decoded)
+	const { transactionId, referenceNumber, statusCode, amountPhp, maskedPan, cardReference } =
+		extractNotifyFields(decoded)
+
+	if (isTlpeCardRegistrationNotify(statusCode)) {
+		const pendingCardId = readCustomParam(decoded, "qlegal_saved_card_id")
+		const tlpeReference = cardReference ?? referenceNumber
+		if (!pendingCardId && !tlpeReference) return null
+		return {
+			kind: "card_registration",
+			transactionId: tlpeReference ?? pendingCardId!,
+			referenceNumber: tlpeReference,
+			statusCode,
+			paid: false,
+			amountPhp: null,
+			cardRegistration: {
+				pendingCardId,
+				tlpeReference,
+				maskedPan,
+				success: isTlpeCardRegistrationSucceeded(statusCode),
+			},
+		}
+	}
+
 	if (!transactionId && !referenceNumber) return null
 
 	return {
+		kind: "payment",
 		transactionId: transactionId ?? referenceNumber!,
 		referenceNumber,
 		statusCode,
 		paid: isTlpePaymentSucceeded(statusCode),
 		amountPhp,
+		cardRegistration: null,
 	}
 }
