@@ -74,15 +74,7 @@ export function SidebarAccountMenu({
 
 	const enpSetupInProgress = Boolean(profile?.hasEnpProfile && shouldRedirectToOnboarding(profile))
 
-	const startEnpOnboarding = () => {
-		if (ENP_APPLY_TEMPORARILY_DISABLED) {
-			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
-			return
-		}
-		if (!enpSetupInProgress && profile && !isProfileKycVerified(profile.identityStatus)) {
-			setKycGateOpen(true)
-			return
-		}
+	const continueEnpOnboarding = React.useCallback(() => {
 		const run = enpSetupInProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
@@ -93,6 +85,18 @@ export function SidebarAccountMenu({
 						: "Could not start ENP setup. Try again."
 				toast.error(msg)
 			})
+	}, [bootstrap, enpSetupInProgress, router])
+
+	const startEnpOnboarding = () => {
+		if (ENP_APPLY_TEMPORARILY_DISABLED) {
+			toast.message("Coming soon", { description: ENP_APPLY_COMING_SOON_MESSAGE })
+			return
+		}
+		if (!enpSetupInProgress && profile && !isProfileKycVerified(profile.identityStatus)) {
+			setKycGateOpen(true)
+			return
+		}
+		continueEnpOnboarding()
 	}
 
 	const accountLinks = [
@@ -255,6 +259,7 @@ export function SidebarAccountMenu({
 					onOpenChange={setKycGateOpen}
 					profile={profile}
 					context="applyEnp"
+					onVerified={continueEnpOnboarding}
 				/>
 			) : null}
 		</>

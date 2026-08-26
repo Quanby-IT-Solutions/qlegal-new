@@ -2,7 +2,10 @@ import { Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-import { DoconchainAdapterService } from "./doconchain-adapter.service"
+import {
+	DoconchainAdapterService,
+	describeDoconchainUrlForLog,
+} from "./doconchain-adapter.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {
@@ -78,4 +81,42 @@ describe("DoconchainAdapterService PRV-1 sensitive logging guard", () => {
 			expect(warnSpy).not.toHaveBeenCalled()
 		}
 	)
+})
+
+describe("describeDoconchainUrlForLog", () => {
+	it("reports link shape without logging token values", () => {
+		const summary = describeDoconchainUrlForLog(
+			"https://stg-app.doconchain.com/project/email-document-status?token=secret&api_token=secret2&api=true&user_type=ENTERPRISE_API&signer_role=Signer&status=Deleted"
+		)
+
+		expect(summary).toEqual(
+			expect.objectContaining({
+				host: "stg-app.doconchain.com",
+				path: "/project/email-document-status",
+				isShort: false,
+				hasApiTrue: true,
+				hasToken: true,
+				userType: "ENTERPRISE_API",
+				signerRole: "Signer",
+				status: "Deleted",
+			})
+		)
+		expect(summary.url).not.toContain("secret")
+		expect(summary.url).not.toContain("api_token=")
+		expect(summary.url).not.toContain("token=")
+	})
+
+	it("marks DocOnChain short links as opaque links without visible token params", () => {
+		const summary = describeDoconchainUrlForLog("https://link.doconchain.com/8Pcv3QJh")
+
+		expect(summary).toEqual(
+			expect.objectContaining({
+				host: "link.doconchain.com",
+				path: "/8Pcv3QJh",
+				isShort: true,
+				hasApiTrue: false,
+				hasToken: false,
+			})
+		)
+	})
 })

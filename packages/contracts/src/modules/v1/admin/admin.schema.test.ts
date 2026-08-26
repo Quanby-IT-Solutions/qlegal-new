@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { AdminSubOrgUpdateSchema, AdminUserSchema } from "./admin.schema.js"
+import {
+	AdminListUsersResultSchema,
+	AdminSubOrgUpdateSchema,
+	AdminUserSchema,
+} from "./admin.schema.js"
 
 describe("AdminUserSchema", () => {
 	it("accepts ENP certificate identifiers and linked certificate files", () => {
@@ -39,6 +43,45 @@ describe("AdminUserSchema", () => {
 		})
 
 		expect(parsed.phone).toBeNull()
+	})
+})
+
+describe("AdminListUsersResultSchema", () => {
+	it("accepts paginated users with aggregate summary counts", () => {
+		const parsed = AdminListUsersResultSchema.parse({
+			items: [
+				{
+					id: "user-1",
+					email: "enp@example.com",
+					name: "ENP User",
+					phone: "+639171234567",
+					role: "enp",
+					complianceAuditAccess: false,
+					identityStatus: "verified",
+					certificateStatus: "active",
+					certificateId: "QL-ENP-123456",
+					isActive: true,
+					createdAt: "2026-07-14T00:00:00.000Z",
+				},
+			],
+			total: 42,
+			page: 2,
+			limit: 10,
+			summary: {
+				total: 42,
+				active: 39,
+				deactivated: 3,
+				enps: 12,
+				clients: 20,
+				qlearnCertificates: 8,
+				issuedToday: 1,
+				certificateIssuanceDaily: [{ date: "2026-08-25", label: "Aug 25", count: 1 }],
+			},
+		})
+
+		expect(parsed.items).toHaveLength(1)
+		expect(parsed.total).toBe(42)
+		expect(parsed.summary.enps).toBe(12)
 	})
 })
 

@@ -8,7 +8,7 @@ import { orpcClient } from "@/services/orpc/client"
 import { sessionKeys } from "@/features/auth/api/session.hooks"
 import { ensureGuestAuthOrNavigate, navigateToMfa } from "@/features/auth/lib/navigate-after-auth"
 
-import type { Register } from "./register.schema"
+import { composeRegisterDisplayName, type Register } from "./register.schema"
 
 export function useRegisterMutation(options?: { postAuthRedirectPath?: string | null }) {
 	const router = useRouter()
@@ -20,8 +20,14 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 			const canSignUp = await ensureGuestAuthOrNavigate(router, postAuthRedirectPath)
 			if (!canSignUp) return { skipped: true as const }
 
+			const firstName = data.firstName.trim()
+			const middleName = data.middleName?.trim() ?? ""
+			const lastName = data.lastName.trim()
+			const suffix = data.suffix?.trim() ?? ""
+			const name = composeRegisterDisplayName({ firstName, middleName, lastName, suffix })
+
 			const result = await authClient.signUp.email({
-				name: data.name,
+				name,
 				email: data.email,
 				password: data.password,
 			})
@@ -34,6 +40,19 @@ export function useRegisterMutation(options?: { postAuthRedirectPath?: string | 
 				await (orpcClient as any).authProfile.ensureClientProfile()
 			} catch {
 				// Best-effort — account is already created; profile can be completed later.
+			}
+
+			// Persist structured name parts (avoid guessing via splitDisplayName).
+			// Client profiles have no suffix column — keep it on the display name via lastName when set.
+			try {
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+				await (orpcClient as any).authProfile.update({
+					firstName,
+					middleName,
+					lastName: suffix ? `${lastName} ${suffix}` : lastName,
+				})
+			} catch {
+				// Best-effort — name can be corrected on the profile page.
 			}
 
 			return result

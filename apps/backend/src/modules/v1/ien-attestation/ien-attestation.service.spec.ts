@@ -274,4 +274,94 @@ describe("IenAttestationService attestation templates", () => {
 			createService().assertTemplatesReadyForAppointmentDocument(principalCtx, "apt-1", "file-1")
 		).resolves.toBeUndefined()
 	})
+
+	it("allows a document-assigned principal to record principal attestation", async () => {
+		const service = createService() as unknown as {
+			resolveUserAttestationRole(
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string,
+				userId: string
+			): Promise<string | null>
+		}
+		selectRows([{ signerRole: "principal" }])
+
+		await expect(
+			service.resolveUserAttestationRole(
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1",
+				"assigned-principal-1"
+			)
+		).resolves.toBe("principal")
+	})
+
+	it("allows a QuickSign email-matched principal to record principal attestation", async () => {
+		const service = createService() as unknown as {
+			resolveUserAttestationRole(
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string,
+				userId: string
+			): Promise<string | null>
+		}
+		selectRows([])
+		selectRows([{ email: "principal@example.test" }])
+		selectRows([{ id: "project-1", appointmentId: "apt-1", enpUserId: "enp-1" }])
+		selectRows([{ email: " Principal@Example.Test ", role: "principal" }])
+
+		await expect(
+			service.resolveUserAttestationRole(
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1",
+				"assigned-principal-1"
+			)
+		).resolves.toBe("principal")
+	})
+
+	it("allows a document-assigned principal to view appointment attestations", async () => {
+		const service = createService() as unknown as {
+			assertCanViewAppointmentAttestations(
+				ctx: QlegalSessionContext,
+				apt: {
+					id: string
+					enpUserId: string
+					clientUserId: string
+				},
+				documentFileId: string
+			): Promise<void>
+		}
+		selectRows([{ signerRole: "principal" }])
+
+		await expect(
+			service.assertCanViewAppointmentAttestations(
+				{
+					userId: "assigned-principal-1",
+					sessionId: "session-principal",
+					role: "client",
+					subOrgIds: [],
+					complianceAuditAccess: false,
+				},
+				{
+					id: "apt-1",
+					enpUserId: "enp-1",
+					clientUserId: "client-1",
+				},
+				"file-1"
+			)
+		).resolves.toBeUndefined()
+	})
 })

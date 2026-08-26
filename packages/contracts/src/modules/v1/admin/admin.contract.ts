@@ -60,6 +60,8 @@ import {
 	AdminListTicketsResultSchema,
 	AdminListTokenTransactionsInputSchema,
 	AdminListTokenTransactionsResultSchema,
+	AdminListUsersInputSchema,
+	AdminListUsersResultSchema,
 	AdminMarkPaymentPaidSchema,
 	AdminPartnerOrderIdSchema,
 	AdminPartnerOrderSchema,
@@ -110,10 +112,11 @@ export const adminContract = {
 		.route({
 			method: "GET",
 			path: "/admin/users",
-			summary: "List all users (admin)",
+			summary: "List users in paginated batches (admin)",
 			tags: ["Admin"],
 		})
-		.output(z.array(AdminUserSchema)),
+		.input(AdminListUsersInputSchema)
+		.output(AdminListUsersResultSchema),
 
 	listSecretaries: oc
 		.route({
