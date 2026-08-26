@@ -2,10 +2,7 @@ import { Logger } from "@nestjs/common"
 
 import { env } from "@/config/env.config"
 
-import {
-	DoconchainAdapterService,
-	describeDoconchainUrlForLog,
-} from "./doconchain-adapter.service"
+import { describeDoconchainUrlForLog, DoconchainAdapterService } from "./doconchain-adapter.service"
 
 jest.mock("@/config/env.config", () => ({
 	env: {

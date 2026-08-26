@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 import { toast } from "sonner"
+
+import { TOKEN_PHP_PER_TOKEN } from "@repo/contracts"
 
 import { Badge } from "@/core/components/ui/badge"
 import { Button } from "@/core/components/ui/button"

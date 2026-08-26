@@ -151,9 +151,7 @@ describe("isDoconchainPlotLinkRecreateWorthyError", () => {
 	it("treats Project not found as recreate-worthy (stale UUID / wrong DC owner)", async () => {
 		const { isDoconchainPlotLinkRecreateWorthyError } = await import("./generate-plot-link")
 		expect(
-			isDoconchainPlotLinkRecreateWorthyError(
-				'DC add signer 400: {"message":"Project not found."}'
-			)
+			isDoconchainPlotLinkRecreateWorthyError('DC add signer 400: {"message":"Project not found."}')
 		).toBe(true)
 	})
 })

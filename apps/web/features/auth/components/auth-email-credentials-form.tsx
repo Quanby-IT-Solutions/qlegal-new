@@ -71,9 +71,7 @@ export function AuthEmailCredentialsForm({
 		validators: {
 			onSubmit: ({ value }) => {
 				const result = (isRegister ? RegisterSchema : LoginSchema).safeParse(
-					isRegister
-						? value
-						: { email: value.email, password: value.password }
+					isRegister ? value : { email: value.email, password: value.password }
 				)
 				if (!result.success) return result.error
 			},
@@ -171,8 +169,7 @@ export function AuthEmailCredentialsForm({
 									return (
 										<Field data-invalid={isInvalid}>
 											<FieldLabel htmlFor="auth-middle-name" className={labelClassName}>
-												Middle name{" "}
-												<span className="font-normal opacity-70">(optional)</span>
+												Middle name <span className="font-normal opacity-70">(optional)</span>
 											</FieldLabel>
 											<Input
 												id="auth-middle-name"

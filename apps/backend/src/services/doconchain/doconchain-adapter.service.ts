@@ -305,11 +305,10 @@ export class DoconchainAdapterService {
 		if (!json || typeof json !== "object") return "none"
 		const root = json as Record<string, unknown>
 		const top = Object.keys(root).slice(0, 12)
-		const data = root.data && typeof root.data === "object" ? Object.keys(root.data).slice(0, 12) : []
+		const data =
+			root.data && typeof root.data === "object" ? Object.keys(root.data).slice(0, 12) : []
 		const message =
-			root.message && typeof root.message === "object"
-				? Object.keys(root.message).slice(0, 12)
-				: []
+			root.message && typeof root.message === "object" ? Object.keys(root.message).slice(0, 12) : []
 		return [
 			`top=[${top.join(",") || "none"}]`,
 			data.length ? `data=[${data.join(",")}]` : null,
@@ -1907,10 +1906,7 @@ export class DoconchainAdapterService {
 				abs = `https:${locHdr}`
 			} else if (locHdr.startsWith("/")) {
 				// Short-link CDN redirects are path-only; resolve against the DocOnChain app host.
-				const app = (env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com").replace(
-					/\/$/,
-					""
-				)
+				const app = (env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com").replace(/\/$/, "")
 				abs = `${app}${locHdr}`
 			} else {
 				abs = this.absolutizeDcLocation(new URL(trimmed).origin, locHdr)

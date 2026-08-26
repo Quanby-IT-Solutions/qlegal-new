@@ -3,12 +3,7 @@ import { z } from "zod"
 const NAME_PATTERN = /^[\p{L}\s'.-]+$/u
 
 function requiredName(message: string) {
-	return z
-		.string()
-		.trim()
-		.min(1, message)
-		.max(255)
-		.regex(NAME_PATTERN, "Only letters are allowed")
+	return z.string().trim().min(1, message).max(255).regex(NAME_PATTERN, "Only letters are allowed")
 }
 
 /** Empty string allowed; non-empty must be letters-only. */

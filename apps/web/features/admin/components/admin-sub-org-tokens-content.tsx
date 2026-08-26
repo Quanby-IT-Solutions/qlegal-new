@@ -115,8 +115,8 @@ export function AdminSubOrgTokensContent() {
 						<div>
 							<p className="text-sm font-semibold">Restock via bank transfer</p>
 							<p className="text-muted-foreground mt-1 text-xs leading-relaxed">
-								Transfer payment to Quanby&apos;s account below. Use your firm name as the transfer reference. Tokens appear here after ops
-								confirms the deposit.
+								Transfer payment to Quanby&apos;s account below. Use your firm name as the transfer
+								reference. Tokens appear here after ops confirms the deposit.
 							</p>
 						</div>
 						{hasBankDetails ? (

@@ -13,6 +13,8 @@ import type {
 	SubOrgTokenPool,
 } from "@repo/contracts"
 import {
+	clientTokenLedger,
+	clientTokenWallets,
 	enpProfiles,
 	enpTokenGrantRequests,
 	paymentIntents,
@@ -22,8 +24,6 @@ import {
 	subOrgTokenLedger,
 	subOrgTokenWallets,
 	users,
-	clientTokenLedger,
-	clientTokenWallets,
 	type ClientTokenLedgerEntryType,
 } from "@repo/db/schema"
 

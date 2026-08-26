@@ -3,17 +3,17 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ORPCError } from "@orpc/server"
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm"
 
-import type {
-	InviteSessionGuestInput,
-	JoinTokenPayload,
-	LobbyCheckResult,
-	NotarialSession,
-	SessionChatMessage,
-	SessionGuestIntendedRole,
-	SessionStatus,
-	SignerAppearanceMode,
+import {
+	sessionUsesVideoMeeting,
+	type InviteSessionGuestInput,
+	type JoinTokenPayload,
+	type LobbyCheckResult,
+	type NotarialSession,
+	type SessionChatMessage,
+	type SessionGuestIntendedRole,
+	type SessionStatus,
+	type SignerAppearanceMode,
 } from "@repo/contracts"
-import { sessionUsesVideoMeeting } from "@repo/contracts"
 import {
 	accounts,
 	appointmentDocuments,

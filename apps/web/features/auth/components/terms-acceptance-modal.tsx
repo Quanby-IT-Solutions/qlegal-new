@@ -425,8 +425,8 @@ export function TermsAcceptanceModal() {
 							<span className="font-montserrat text-[11px] leading-relaxed text-[#d8cdef] select-none sm:text-xs">
 								I have read and understood all three documents. I consent to the collection and
 								processing of my personal information under{" "}
-								<strong className="font-bold text-white">RA 10173</strong> and agree to
-								transmission of notarial records to the Supreme Court per the{" "}
+								<strong className="font-bold text-white">RA 10173</strong> and agree to transmission
+								of notarial records to the Supreme Court per the{" "}
 								<strong className="font-bold text-[#d8b4fe]">
 									Electronic Notarization Data Sharing Guidelines
 								</strong>
