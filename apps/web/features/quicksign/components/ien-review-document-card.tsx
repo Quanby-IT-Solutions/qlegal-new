@@ -940,6 +940,7 @@ export function IenReviewDocumentCard({
 												signUrl={link.signUrl}
 												principalLabel={link.name}
 												qrLabel={`QR code for ${link.name} to sign the document`}
+												showOpenButton={false}
 											/>
 										</>
 									)

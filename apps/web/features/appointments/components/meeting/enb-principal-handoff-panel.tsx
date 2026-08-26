@@ -17,6 +17,8 @@ interface EnbPrincipalHandoffPanelProps {
 	qrLabel?: string
 	/** Tighter horizontal layout for wizard and review-queue screens. */
 	compact?: boolean
+	/** Hide local opening when this is rendered on the notary's device for signer handoff. */
+	showOpenButton?: boolean
 }
 
 /** In-person handoff: QR + open link so signers can complete signing without opening email. */
@@ -25,6 +27,7 @@ export function EnbPrincipalHandoffPanel({
 	principalLabel = "the principal",
 	qrLabel,
 	compact = false,
+	showOpenButton = true,
 }: EnbPrincipalHandoffPanelProps) {
 	const [copied, setCopied] = React.useState(false)
 
@@ -57,19 +60,22 @@ export function EnbPrincipalHandoffPanel({
 					/>
 					<div className="min-w-0 flex-1 space-y-2">
 						<p className="text-muted-foreground text-xs leading-relaxed">
-							Have {principalLabel} scan the QR or open the link on their phone. Email and Messages
-							are also sent as backup.
+							Have {principalLabel} scan the QR
+							{showOpenButton ? " or open the link on their phone" : ""}. Email and Messages are
+							also sent as backup.
 						</p>
 						<div className="flex min-w-0 flex-col gap-2">
-							<Button type="button" size="sm" className="w-full" onClick={handleOpen}>
-								<HugeiconsIcon
-									icon={LinkSquare02Icon}
-									strokeWidth={2}
-									className="size-4"
-									aria-hidden
-								/>
-								Open
-							</Button>
+							{showOpenButton ? (
+								<Button type="button" size="sm" className="w-full" onClick={handleOpen}>
+									<HugeiconsIcon
+										icon={LinkSquare02Icon}
+										strokeWidth={2}
+										className="size-4"
+										aria-hidden
+									/>
+									Open
+								</Button>
+							) : null}
 							<div className="flex min-w-0">
 								<Input
 									readOnly
@@ -102,8 +108,14 @@ export function EnbPrincipalHandoffPanel({
 				<p className="text-sm font-medium">Sign without opening email</p>
 				<p className="text-muted-foreground text-xs leading-relaxed">
 					For in-person notarization, have {principalLabel} scan this QR code or tap{" "}
-					<strong className="text-foreground">Open signing page</strong> on their phone. We still
-					send the link by email and Messages as a backup.
+					{showOpenButton ? (
+						<>
+							<strong className="text-foreground">Open signing page</strong> on their phone.{" "}
+						</>
+					) : (
+						"copy the link to their phone. "
+					)}
+					We still send the link by email and Messages as a backup.
 				</p>
 			</div>
 
@@ -115,15 +127,17 @@ export function EnbPrincipalHandoffPanel({
 					label={qrLabel ?? `QR code for ${principalLabel} to sign the notarial book`}
 				/>
 				<div className="min-w-0 flex-1 space-y-2">
-					<Button type="button" className="w-full" onClick={handleOpen}>
-						<HugeiconsIcon
-							icon={LinkSquare02Icon}
-							strokeWidth={2}
-							className="size-4"
-							aria-hidden
-						/>
-						Open signing page
-					</Button>
+					{showOpenButton ? (
+						<Button type="button" className="w-full" onClick={handleOpen}>
+							<HugeiconsIcon
+								icon={LinkSquare02Icon}
+								strokeWidth={2}
+								className="size-4"
+								aria-hidden
+							/>
+							Open signing page
+						</Button>
+					) : null}
 					<div className="flex min-w-0">
 						<Input
 							readOnly
