@@ -20,6 +20,7 @@ export type AdminUsersExportMeta = {
 	search: string
 	roleFilter: UserRole | "all"
 	datePresetLabel: string
+	certificateFilterLabel: string
 	showDeactivated: boolean
 }
 
@@ -120,6 +121,7 @@ function filterSummary(meta: AdminUsersExportMeta): string {
 	const parts = [
 		`Role: ${meta.roleFilter === "all" ? "All roles" : (ROLE_LABELS[meta.roleFilter] ?? meta.roleFilter)}`,
 		`Date: ${meta.datePresetLabel}`,
+		`Certificate: ${meta.certificateFilterLabel}`,
 		`Deactivated: ${meta.showDeactivated ? "included" : "hidden"}`,
 	]
 	const q = meta.search.trim()

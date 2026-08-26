@@ -47,6 +47,10 @@ vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
 	useSessionBootstrapQuery: (initialProfile?: UserProfile | null) => ({
 		data: initialProfile,
 	}),
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
 }))
 
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({

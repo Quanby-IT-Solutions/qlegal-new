@@ -3,6 +3,7 @@ import { ORPCError } from "@orpc/server"
 import { and, count, desc, eq, inArray } from "drizzle-orm"
 
 import type {
+	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
@@ -29,14 +30,13 @@ import {
 import { EMAIL_ADAPTER, type EmailAdapter } from "@/services/email/email-adapter"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
-import { publicAppUrl } from "@/config/env.config"
+import { publicAppUrl, quanbyTokenBankTransferInstructions } from "@/config/env.config"
 import { tenantSubOrgIds } from "@/modules/v1/admin/lib/tenant-admin-scope"
 import { atomicCreditTokenWalletAgainstDebt } from "@/modules/v1/payments/lib/atomic-balance"
-import { TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
+import { TOKEN_PHP_PER_TOKEN, TOKEN_SIGNUP_BONUS } from "@/modules/v1/tokens/lib/token-purchase"
 
 import { EventsService } from "../events/events.service"
 import { atomicDebitPlatformTokenWallet } from "../warehouse-tokens/lib/token-supply-wallets"
-import { shouldCreditSubOrgTokenAllocation } from "./lib/allocation-credit"
 import { isFirmEnpManagedBySubOrgAdmin } from "./lib/firm-enp-token-scope"
 import {
 	atomicCreditSubOrgTokenWallet,
@@ -48,39 +48,6 @@ type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0]
 type PaymentIntentRow = typeof paymentIntents.$inferSelect
 type AllocationRow = typeof subOrgTokenAllocationRequests.$inferSelect
 type GrantRow = typeof enpTokenGrantRequests.$inferSelect
-
-function paymentMetadata(row: PaymentIntentRow): {
-	checkoutUrl: string | null
-	qrCode: string | null
-	paymentBrandLabel: string | null
-	tokensToCredit: number
-	allocationRequestId: string | null
-	subOrgId: string | null
-} {
-	const meta =
-		typeof row.metadata === "object" && row.metadata
-			? (row.metadata as Record<string, unknown>)
-			: {}
-	const checkoutUrl = typeof meta.checkoutUrl === "string" ? meta.checkoutUrl.trim() || null : null
-	const qrCode = typeof meta.qrCode === "string" ? meta.qrCode.trim() || null : null
-	const paymentBrandLabel =
-		typeof meta.paymentBrandLabel === "string" ? meta.paymentBrandLabel.trim() || null : null
-	const tokensToCredit =
-		typeof meta.tokensToCredit === "number" && Number.isFinite(meta.tokensToCredit)
-			? Math.max(0, Math.floor(meta.tokensToCredit))
-			: 0
-	const allocationRequestId =
-		typeof meta.allocationRequestId === "string" ? meta.allocationRequestId.trim() || null : null
-	const subOrgId = typeof meta.subOrgId === "string" ? meta.subOrgId.trim() || null : null
-	return {
-		checkoutUrl,
-		qrCode: qrCode ?? checkoutUrl,
-		paymentBrandLabel,
-		tokensToCredit,
-		allocationRequestId,
-		subOrgId,
-	}
-}
 
 function shapeAllocation(
 	row: AllocationRow,
@@ -311,6 +278,7 @@ export class SubOrgTokensService {
 			.where(eq(subOrgTokenLedger.subOrgId, subOrgId))
 			.orderBy(desc(subOrgTokenLedger.createdAt))
 			.limit(20)
+		const bank = quanbyTokenBankTransferInstructions()
 		return {
 			subOrgId,
 			subOrgName: org?.name ?? "Sub-organization",
@@ -324,6 +292,13 @@ export class SubOrgTokensService {
 						createdAt: open.createdAt.toISOString(),
 					}
 				: null,
+			bankTransfer: {
+				bankName: bank.bankName,
+				accountName: bank.accountName,
+				accountNumber: bank.accountNumber,
+				notes: bank.notes,
+				phpPerToken: TOKEN_PHP_PER_TOKEN,
+			},
 			recentLedger: ledger.map(row => ({
 				id: row.id,
 				amountTokens: row.amountTokens,
@@ -340,108 +315,43 @@ export class SubOrgTokensService {
 	}
 
 	async createAllocation(
-		ctx: QlegalSessionContext | null,
-		input: { requestedTokens: number }
+		_ctx: QlegalSessionContext | null,
+		_input: { requestedTokens: number }
 	): Promise<SubOrgTokenAllocationRequest> {
-		const userId = this.requireUser(ctx)
-		const subOrgId = this.requireTenantSubOrgId(ctx)
-		const requestedTokens = Math.floor(input.requestedTokens)
-		if (requestedTokens <= 0) {
-			throw new ORPCError("BAD_REQUEST", { message: "Requested tokens must be a positive integer" })
-		}
-		try {
-			const [row] = await db
-				.insert(subOrgTokenAllocationRequests)
-				.values({
-					subOrgId,
-					requestedByUserId: userId,
-					requestedTokens,
-					status: "pending",
-				})
-				.returning()
-			if (!row)
-				throw new ORPCError("INTERNAL_SERVER_ERROR", { message: "Could not create request" })
-			return this.loadAllocation(row.id)
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e)
-			if (msg.includes("sub_org_token_allocation_requests_open_uidx") || msg.includes("unique")) {
-				throw new ORPCError("BAD_REQUEST", {
-					message:
-						"You already have an open token request. Wait for it to be approved or rejected.",
-				})
-			}
-			throw e
-		}
+		throw new ORPCError("BAD_REQUEST", {
+			message:
+				"Sub-organization token restock no longer uses in-app requests. Transfer payment to Quanby's bank account, then wait for a superadmin to credit your inventory.",
+		})
 	}
 
-	async creditFromSucceededAllocation(
-		intent: PaymentIntentRow
-	): Promise<{ credited: boolean; availableTokens: number }> {
-		const meta = paymentMetadata(intent)
-		let tokensToCredit = meta.tokensToCredit
-		let subOrgId = meta.subOrgId
-		let allocationRequestId = meta.allocationRequestId
-
-		if ((!tokensToCredit || !subOrgId) && allocationRequestId) {
-			const [req] = await db
-				.select()
-				.from(subOrgTokenAllocationRequests)
-				.where(eq(subOrgTokenAllocationRequests.id, allocationRequestId))
-				.limit(1)
-			if (req) {
-				tokensToCredit = tokensToCredit || req.requestedTokens
-				subOrgId = subOrgId || req.subOrgId
-			}
+	/**
+	 * Superadmin credits a firm/sub-org inventory after confirming an offline bank transfer.
+	 * Debits the NotarioPH pool; does not create an allocation request row.
+	 */
+	async creditSubOrgTokens(
+		input: { subOrgId: string; tokens: number },
+		actorUserId: string
+	): Promise<CreditSubOrgTokensResult> {
+		const tokensToCredit = Math.floor(input.tokens)
+		if (tokensToCredit <= 0) {
+			throw new ORPCError("BAD_REQUEST", { message: "Tokens must be a positive integer" })
 		}
+		const subOrgId = input.subOrgId.trim()
 		if (!subOrgId) {
-			const [req] = await db
-				.select()
-				.from(subOrgTokenAllocationRequests)
-				.where(eq(subOrgTokenAllocationRequests.paymentIntentId, intent.id))
-				.limit(1)
-			if (req) {
-				subOrgId = req.subOrgId
-				allocationRequestId = allocationRequestId || req.id
-				tokensToCredit = tokensToCredit || req.requestedTokens
-			}
+			throw new ORPCError("BAD_REQUEST", { message: "Sub-organization is required" })
 		}
 
-		const precheck = shouldCreditSubOrgTokenAllocation({
-			purpose: intent.purpose,
-			status: intent.status,
-			tokensToCredit,
-			existingLedgerForIntent: false,
-		})
-		if (!precheck.credit && precheck.reason !== "already_credited") {
-			return { credited: false, availableTokens: 0 }
-		}
-		if (!subOrgId) {
-			this.log.warn(`Allocation credit missing subOrgId for intent ${intent.id}`)
-			return { credited: false, availableTokens: 0 }
+		const [org] = await db
+			.select({ id: subOrgs.id, name: subOrgs.name, ownerId: subOrgs.ownerId })
+			.from(subOrgs)
+			.where(eq(subOrgs.id, subOrgId))
+			.limit(1)
+		if (!org) {
+			throw new ORPCError("NOT_FOUND", { message: "Sub-organization not found" })
 		}
 
-		return db.transaction(async tx => {
-			const [existing] = await tx
-				.select({ id: subOrgTokenLedger.id })
-				.from(subOrgTokenLedger)
-				.where(eq(subOrgTokenLedger.paymentIntentId, intent.id))
-				.limit(1)
-			const gate = shouldCreditSubOrgTokenAllocation({
-				purpose: intent.purpose,
-				status: intent.status,
-				tokensToCredit,
-				existingLedgerForIntent: Boolean(existing),
-			})
-			if (!gate.credit) {
-				const [wallet] = await tx
-					.select({ availableTokens: subOrgTokenWallets.availableTokens })
-					.from(subOrgTokenWallets)
-					.where(eq(subOrgTokenWallets.subOrgId, subOrgId))
-					.limit(1)
-				return { credited: false, availableTokens: wallet?.availableTokens ?? 0 }
-			}
-
-			const now = new Date()
+		const now = new Date()
+		const credited = await db.transaction(async tx => {
 			const platform = await atomicDebitPlatformTokenWallet(tx, {
 				tokens: tokensToCredit,
 				now,
@@ -449,57 +359,73 @@ export class SubOrgTokensService {
 			if (!platform) {
 				throw new ORPCError("BAD_REQUEST", {
 					message:
-						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this allocation.",
+						"NotarioPH does not have enough warehouse-supplied tokens to fulfill this credit. Request more tokens from the warehouse first.",
 				})
 			}
-			const credited = await atomicCreditSubOrgTokenWallet(tx, {
+			const wallet = await atomicCreditSubOrgTokenWallet(tx, {
 				subOrgId,
 				tokens: tokensToCredit,
 				now,
 			})
-			try {
-				await tx.insert(subOrgTokenLedger).values({
+			await tx.insert(subOrgTokenLedger).values({
+				subOrgId,
+				amountTokens: tokensToCredit,
+				balanceAfterTokens: wallet.availableTokens,
+				entryType: "allocation_purchase",
+				actorUserId,
+				metadata: {
+					tokensToCredit,
+					source: "manual_bank_transfer",
+					expectedAmountPhp: tokensToCredit * TOKEN_PHP_PER_TOKEN,
+				},
+				createdAt: now,
+			})
+			await tx.insert(platformTokenLedger).values({
+				amountTokens: -tokensToCredit,
+				balanceAfterTokens: platform.availableTokens,
+				entryType: "sub_org_allocation",
+				actorUserId,
+				metadata: {
 					subOrgId,
-					amountTokens: tokensToCredit,
-					balanceAfterTokens: credited.availableTokens,
-					entryType: "allocation_purchase",
-					paymentIntentId: intent.id,
-					allocationRequestId,
-					actorUserId: intent.userId,
-					metadata: {
-						amountPhp: Number(intent.amount),
-						tokensToCredit,
-					},
-					createdAt: now,
-				})
-				await tx.insert(platformTokenLedger).values({
-					amountTokens: -tokensToCredit,
-					balanceAfterTokens: platform.availableTokens,
-					entryType: "sub_org_allocation",
-					allocationRequestId,
-					actorUserId: intent.userId,
-					metadata: {
-						subOrgId,
-						paymentIntentId: intent.id,
-						tokensToCredit,
-					},
-					createdAt: now,
-				})
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e)
-				if (msg.includes("sub_org_token_ledger_payment_intent_uidx") || msg.includes("unique")) {
-					return { credited: false, availableTokens: credited.availableTokens }
-				}
-				throw e
-			}
-			if (allocationRequestId) {
-				await tx
-					.update(subOrgTokenAllocationRequests)
-					.set({ status: "paid", updatedAt: now, paymentIntentId: intent.id })
-					.where(eq(subOrgTokenAllocationRequests.id, allocationRequestId))
-			}
-			return { credited: true, availableTokens: credited.availableTokens }
+					tokensToCredit,
+					source: "manual_bank_transfer",
+				},
+				createdAt: now,
+			})
+			return wallet
 		})
+
+		void this.sendCreditedEmail({
+			subOrgId,
+			subOrgName: org.name,
+			ownerId: org.ownerId,
+			tokensCredited: tokensToCredit,
+		}).catch(err => {
+			this.log.warn(
+				`Failed to email firm token credit for ${subOrgId}: ${err instanceof Error ? err.message : String(err)}`
+			)
+		})
+
+		return {
+			ok: true,
+			subOrgId,
+			subOrgName: org.name,
+			tokensCredited: tokensToCredit,
+			availableTokens: credited.availableTokens,
+			expectedAmountPhp: tokensToCredit * TOKEN_PHP_PER_TOKEN,
+		}
+	}
+
+	/**
+	 * @deprecated In-app TLPE payment for firm allocation is disabled. Superadmin credits manually.
+	 */
+	async creditFromSucceededAllocation(
+		intent: PaymentIntentRow
+	): Promise<{ credited: boolean; availableTokens: number }> {
+		this.log.warn(
+			`Ignoring succeeded sub_org_token_allocation payment intent ${intent.id}; firm restock is offline bank transfer only`
+		)
+		return { credited: false, availableTokens: 0 }
 	}
 
 	async listGrantQueue(ctx: QlegalSessionContext | null): Promise<ListEnpTokenGrantRequestsResult> {
@@ -849,6 +775,27 @@ export class SubOrgTokensService {
 			name: row.requestedByName,
 			orgName: row.subOrgName,
 			requestedTokens: String(row.requestedTokens),
+			inventoryUrl,
+		})
+	}
+
+	private async sendCreditedEmail(input: {
+		subOrgId: string
+		subOrgName: string
+		ownerId: string
+		tokensCredited: number
+	}): Promise<void> {
+		const [owner] = await db
+			.select({ email: users.email, name: users.name })
+			.from(users)
+			.where(eq(users.id, input.ownerId))
+			.limit(1)
+		if (!owner?.email) return
+		const inventoryUrl = `${publicAppUrl()}/admin/tokens`
+		await this.email.sendTransactional(owner.email, "sub_org_token_allocation_approved", {
+			name: owner.name,
+			orgName: input.subOrgName,
+			requestedTokens: String(input.tokensCredited),
 			inventoryUrl,
 		})
 	}

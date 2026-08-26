@@ -65,6 +65,50 @@ export const AdminUserSchema = z.object({
 	subOrgName: z.string().nullable().optional(),
 })
 
+export const AdminListUsersCreatedAtPresetEnum = z.enum(["all", "today", "7d", "30d"])
+export const AdminListUsersCertificateFilterEnum = z.enum([
+	"all",
+	"qlearn",
+	"issued_today",
+	"issued_7d",
+	"issued_30d",
+])
+
+export const AdminListUsersInputSchema = z.object({
+	page: z.coerce.number().int().min(0).optional().default(0),
+	limit: z.coerce.number().int().min(1).max(100).optional().default(10),
+	search: z.string().trim().max(200).optional(),
+	role: UserRoleEnum.optional(),
+	createdAtPreset: AdminListUsersCreatedAtPresetEnum.optional().default("all"),
+	certificateFilter: AdminListUsersCertificateFilterEnum.optional().default("all"),
+	includeDeleted: z.coerce.boolean().optional().default(false),
+})
+
+export const AdminUserSummarySchema = z.object({
+	total: z.number().int().nonnegative(),
+	active: z.number().int().nonnegative(),
+	deactivated: z.number().int().nonnegative(),
+	enps: z.number().int().nonnegative(),
+	clients: z.number().int().nonnegative(),
+	qlearnCertificates: z.number().int().nonnegative(),
+	issuedToday: z.number().int().nonnegative(),
+	certificateIssuanceDaily: z.array(
+		z.object({
+			date: z.string(),
+			label: z.string(),
+			count: z.number().int().nonnegative(),
+		})
+	),
+})
+
+export const AdminListUsersResultSchema = z.object({
+	items: z.array(AdminUserSchema),
+	total: z.number().int().nonnegative(),
+	page: z.number().int().min(0),
+	limit: z.number().int().min(1).max(100),
+	summary: AdminUserSummarySchema,
+})
+
 export const AdminSecretarySchema = z.object({
 	id: z.string(),
 	email: z.string().email(),
@@ -971,6 +1015,9 @@ export type AdminListTokenTransactionsResult = z.infer<
 export type AdminTokenTransactionFilter = z.infer<typeof AdminTokenTransactionFilterEnum>
 
 export type AdminUser = z.infer<typeof AdminUserSchema>
+export type AdminListUsersInput = z.infer<typeof AdminListUsersInputSchema>
+export type AdminListUsersResult = z.infer<typeof AdminListUsersResultSchema>
+export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>
 export type AdminSecretary = z.infer<typeof AdminSecretarySchema>
 export type AdminCreateSecretaryInput = z.infer<typeof AdminCreateSecretaryInputSchema>
 export type AdminCreateSecretaryResult = z.infer<typeof AdminCreateSecretaryResultSchema>

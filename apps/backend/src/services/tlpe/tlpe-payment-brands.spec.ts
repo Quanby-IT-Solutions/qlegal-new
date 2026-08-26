@@ -5,10 +5,11 @@ import {
 	mapTlpeOptionToBrand,
 	resolveTlpeIntegrationProcess,
 } from "./tlpe-payment-brands"
-import { tlpeTestMode } from "./tlpe.client"
+import { tlpeDevTestSimulateEnabled, tlpeTestMode } from "./tlpe.client"
 
 jest.mock("./tlpe.client", () => ({
 	tlpeTestMode: jest.fn(() => false),
+	tlpeDevTestSimulateEnabled: jest.fn(() => false),
 }))
 
 jest.mock("./tlpe-options", () => ({
@@ -17,6 +18,7 @@ jest.mock("./tlpe-options", () => ({
 
 const fetchOptions = fetchTlpePaymentOptions as jest.Mock
 const testMode = tlpeTestMode as jest.Mock
+const simulateEnabled = tlpeDevTestSimulateEnabled as jest.Mock
 
 const sampleOptions = [
 	{ code: "opt-visa", value: "Visa", image: "https://example.com/visa.png" },
@@ -64,6 +66,7 @@ describe("listTlpePaymentBrands", () => {
 	beforeEach(() => {
 		fetchOptions.mockReset()
 		testMode.mockReturnValue(false)
+		simulateEnabled.mockReturnValue(false)
 	})
 
 	it("returns brands from GET /options with Checkout integration", async () => {
@@ -79,12 +82,22 @@ describe("listTlpePaymentBrands", () => {
 
 	it("hides GrabPay on TLPE test API where hosted payment may fail", async () => {
 		testMode.mockReturnValue(true)
+		simulateEnabled.mockReturnValue(true)
 		fetchOptions.mockResolvedValue(sampleOptions)
 
 		const result = await listTlpePaymentBrands()
 
 		expect(result.brands.map(b => b.label)).not.toContain("GrabPay")
 		expect(result.brands).toHaveLength(4)
+	})
+
+	it("falls back to static brands when test simulate is on and /options fails", async () => {
+		simulateEnabled.mockReturnValue(true)
+		fetchOptions.mockRejectedValue(new Error("fetch failed"))
+
+		const result = await listTlpePaymentBrands()
+
+		expect(result.brands.map(b => b.label)).toEqual(["Card", "GCash", "Maya"])
 	})
 
 	it("resolves checkout as the integration process", () => {

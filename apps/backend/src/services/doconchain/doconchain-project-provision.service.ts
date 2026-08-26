@@ -171,9 +171,8 @@ export class DoconchainProjectProvisionService {
 		const documentPassword = resolveDoconchainDocumentPassword(args.documentPassword)
 
 		for (let attempt = 0; attempt < maxCreateAttempts; attempt++) {
-			if (attempt > 0) {
-				this.dc.clearTokenCacheForEmail(enp.email)
-			}
+			// Reuse the ENP JWT across create retries. Reminting revokes the prior DocOnChain
+			// api_token and kills short links that depended on it (SESSION ENDED).
 			const token = await this.dc.getAccessToken(enp.email, tokenOpts)
 			if (this.dc.isSensitiveLoggingEnabled()) {
 				this.log.warn(`DC TOKEN (sensitive) ${args.logContext} email=${enp.email} token=${token}`)

@@ -67,10 +67,13 @@ describe("assertDoconchainEditDraftPlotLink", () => {
 		expect(isDoconchainPlotWorkspaceUrlReady(normalizeDoconchainPlotLink(badUrl), owner)).toBe(true)
 	})
 
-	it("accepts DocOnChain short plot links without inspecting query params", () => {
+	it("rejects DocOnChain short plot links until they are expanded", () => {
 		expect(() =>
 			assertDoconchainEditDraftPlotLink("https://link.doconchain.com/abc123", owner)
-		).not.toThrow()
+		).toThrow(/short plot links must be expanded/i)
+		expect(isDoconchainPlotWorkspaceUrlReady("https://link.doconchain.com/abc123", owner)).toBe(
+			false
+		)
 	})
 
 	it("rejects viewer plot links", () => {
@@ -144,6 +147,15 @@ describe("doconchainProjectPlotLinkNeedsRecreate", () => {
 	})
 })
 
+describe("isDoconchainPlotLinkRecreateWorthyError", () => {
+	it("treats Project not found as recreate-worthy (stale UUID / wrong DC owner)", async () => {
+		const { isDoconchainPlotLinkRecreateWorthyError } = await import("./generate-plot-link")
+		expect(
+			isDoconchainPlotLinkRecreateWorthyError('DC add signer 400: {"message":"Project not found."}')
+		).toBe(true)
+	})
+})
+
 describe("generateDoconchainPlotLink", () => {
 	it("recreates-worthy when DocOnChain returns a non-API-integrated plot URL", async () => {
 		const { generateDoconchainPlotLink, DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR } =
@@ -158,6 +170,7 @@ describe("generateDoconchainPlotLink", () => {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
+			expandDoconchainShortPlotLinkOnce: jest.fn(),
 		}
 
 		await expect(
@@ -168,15 +181,19 @@ describe("generateDoconchainPlotLink", () => {
 		).rejects.toThrow(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 	})
 
-	it("returns the unused short link without reminting a second DC session", async () => {
+	it("expands short plot links and injects ENTERPRISE_API workspace params", async () => {
 		const { generateDoconchainPlotLink } = await import("./generate-plot-link")
 		const shortLink = "https://link.doconchain.com/abc123"
+		const expanded =
+			"https://stg-app.doconchain.com/sjMn6xi3njBk53V?token=abc&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer&api=true&user_type=ENTERPRISE_API&rm=true"
 		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
 		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
+		const expandDoconchainShortPlotLinkOnce = jest.fn().mockResolvedValue(expanded)
 		const dc = {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
+			expandDoconchainShortPlotLinkOnce,
 		}
 
 		const link = await generateDoconchainPlotLink(dc as never, {
@@ -184,10 +201,36 @@ describe("generateDoconchainPlotLink", () => {
 			projectOwnerEmail: "enp@example.com",
 		})
 
-		expect(link).toBe(shortLink)
-		expect(getAccessToken).toHaveBeenCalledTimes(1)
-		expect(getEditDraftProjectLink).toHaveBeenCalledTimes(1)
-		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
+		expect(expandDoconchainShortPlotLinkOnce).toHaveBeenCalledWith(shortLink)
+		const params = new URL(link).searchParams
+		expect(params.get("user_type")).toBe("ENTERPRISE_API")
+		expect(params.get("rm")).toBe("true")
+		expect(params.get("api")).toBe("true")
+		expect(link).not.toContain("link.doconchain.com")
+	})
+
+	it("rejects short links that expand to a non-API signer shell URL", async () => {
+		const { generateDoconchainPlotLink, DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR } =
+			await import("./generate-plot-link")
+		const shortLink = "https://link.doconchain.com/abc123"
+		const expanded =
+			"https://stg-app.doconchain.com/sjMn6xi3njBk53V?token=031MUTYQS6&api_token=xyz&page=1&email=enp%40example.com&signer_role=Signer&api=true"
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const getEditDraftProjectLink = jest.fn().mockResolvedValue(shortLink)
+		const expandDoconchainShortPlotLinkOnce = jest.fn().mockResolvedValue(expanded)
+		const dc = {
+			clearTokenCacheForEmail: jest.fn(),
+			getAccessToken,
+			getEditDraftProjectLink,
+			expandDoconchainShortPlotLinkOnce,
+		}
+
+		await expect(
+			generateDoconchainPlotLink(dc as never, {
+				projectUuid: "project-uuid",
+				projectOwnerEmail: "enp@example.com",
+			})
+		).rejects.toThrow(DOCONCHAIN_NON_API_INTEGRATED_PLOT_PROJECT_ERROR)
 	})
 
 	it("reuses cached ENP token on first attempt and only clears cache after 401", async () => {
@@ -205,6 +248,7 @@ describe("generateDoconchainPlotLink", () => {
 			clearTokenCacheForEmail: jest.fn(),
 			getAccessToken,
 			getEditDraftProjectLink,
+			expandDoconchainShortPlotLinkOnce: jest.fn(),
 		}
 
 		const link = await generateDoconchainPlotLink(dc as never, {
@@ -237,6 +281,7 @@ describe("mintPresignedDoconchainAccessLink", () => {
 			getAccessToken,
 			getEditDraftProjectLink,
 			getSignLink: jest.fn(),
+			expandDoconchainShortPlotLinkOnce: jest.fn(),
 		}
 
 		const link = await mintPresignedDoconchainAccessLink(dc as never, {

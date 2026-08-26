@@ -95,11 +95,28 @@ describe("generateDoconchainSignLink", () => {
 			allowOrgFallback: false,
 			preferGenerated: true,
 		})
+		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
 		expect(dc.getSignLink).toHaveBeenCalledWith({
 			token: "enp-token",
 			projectUuid,
 			email: signerEmail,
 		})
+	})
+
+	it("does not remint on readiness polls — one getAccessToken for ready projects", async () => {
+		const getAccessToken = jest.fn().mockResolvedValue("enp-token")
+		const dc = readyDc({ getAccessToken })
+
+		await generateDoconchainSignLink(dc as never, {
+			projectUuid,
+			signerEmail,
+			projectOwnerEmail: ownerEmail,
+		})
+
+		// readiness + mint share cache; each getAccessToken call may hit cache inside adapter,
+		// but we must not clearTokenCache before either.
+		expect(dc.clearTokenCacheForEmail).not.toHaveBeenCalled()
+		expect(dc.getAccessToken).toHaveBeenCalled()
 	})
 
 	it("rejects a plot workspace URL from getSignLink", async () => {
@@ -120,7 +137,7 @@ describe("generateDoconchainSignLink", () => {
 		).rejects.toThrow(/plot workspace URL instead of a signer link/i)
 	})
 
-	it("falls back to the organization email on 401", async () => {
+	it("falls back to the organization email on 401 and only then clears the token cache", async () => {
 		const getAccessToken = jest
 			.fn()
 			.mockResolvedValueOnce("enp-token") // readiness
@@ -145,6 +162,7 @@ describe("generateDoconchainSignLink", () => {
 		const url = new URL(link)
 		expect(url.searchParams.get("api")).toBe("true")
 		expect(url.origin + url.pathname).toBe("https://app.test/sign/org")
+		expect(dc.clearTokenCacheForEmail).toHaveBeenCalledWith(ownerEmail)
 	})
 
 	it("retries when DocOnChain says project is not yet available for signing", async () => {

@@ -50,6 +50,7 @@ import {
 	generateDoconchainPlotLink,
 	isDoconchainPlotLinkRecreateWorthyError,
 	isDoconchainPlotWorkspaceUrlReady,
+	isDoconchainProjectAlreadySentError,
 	mintPresignedDoconchainAccessLink,
 } from "@/services/doconchain/generate-plot-link"
 import { generateDoconchainSignLink } from "@/services/doconchain/generate-sign-link"
@@ -1623,6 +1624,7 @@ export class MeetingSignersService {
 					enpEmail: enp.email,
 					afterPlotComplete: true,
 				})
+				this.logMeetingSignLink({ projectUuid, signerEmail, link })
 				return { projectUuid, link, kind: "sign" }
 			}
 
@@ -1639,6 +1641,7 @@ export class MeetingSignersService {
 				signerEmail,
 				enpEmail: enp.email,
 			})
+			this.logMeetingSignLink({ projectUuid, signerEmail, link })
 			return { projectUuid, link, kind: "sign" }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -1738,6 +1741,7 @@ export class MeetingSignersService {
 					enpEmail: enp.email,
 					afterPlotComplete: true,
 				})
+				this.logMeetingSignLink({ projectUuid, signerEmail: email, link: signLink })
 				return { signLink }
 			}
 
@@ -1754,6 +1758,7 @@ export class MeetingSignersService {
 				signerEmail: email,
 				enpEmail: enp.email,
 			})
+			this.logMeetingSignLink({ projectUuid, signerEmail: email, link: signLink })
 			return { signLink }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
@@ -1981,6 +1986,17 @@ export class MeetingSignersService {
 			return { plotLink, projectUuid: activeUuid }
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e)
+			if (qs?.id && !qs.plotCompletedAt && isDoconchainProjectAlreadySentError(msg)) {
+				await this.persistPlotCompleteAndNotify({
+					quicksignProjectId: qs.id,
+					appointmentId: apt.id,
+					documentId,
+				})
+				throw new ORPCError("BAD_REQUEST", {
+					message:
+						"Signature fields were already sent in DocOnChain. The document was marked ready for signing; refresh if the signer view does not update.",
+				})
+			}
 			throw new ORPCError("BAD_REQUEST", {
 				message: `Could not open DocOnChain plotter: ${msg.slice(0, 240)}`,
 			})
@@ -2372,6 +2388,36 @@ export class MeetingSignersService {
 				`Ignoring stale client DocOnChain UUID ${client.slice(0, 8)}… — server project is ${serverUuid.slice(0, 8)}…`
 			)
 		}
+	}
+
+	private logMeetingSignLink(args: {
+		projectUuid: string
+		signerEmail: string
+		link: string
+	}): void {
+		const sanitizedForLog = (() => {
+			try {
+				const u = new URL(args.link)
+				const hasApiTrue = u.searchParams.get("api") === "true"
+				const hasToken =
+					u.searchParams.has("token") ||
+					u.searchParams.has("api_token") ||
+					u.searchParams.has("apiToken")
+
+				// Never log token values.
+				u.searchParams.delete("token")
+				u.searchParams.delete("api_token")
+				u.searchParams.delete("apiToken")
+
+				return { url: u.toString(), hasApiTrue, hasToken }
+			} catch {
+				return { url: "(invalid url)", hasApiTrue: false, hasToken: false }
+			}
+		})()
+
+		this.log.log(
+			`DC sign link (meeting) project=${args.projectUuid} signer=${args.signerEmail} hasApiTrue=${sanitizedForLog.hasApiTrue} hasToken=${sanitizedForLog.hasToken} url=${sanitizedForLog.url}`
+		)
 	}
 
 	/** Applies to principal, witness, guest, and notary — signing order is enforced for everyone. */

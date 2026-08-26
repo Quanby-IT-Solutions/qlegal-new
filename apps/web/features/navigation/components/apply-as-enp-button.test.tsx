@@ -33,6 +33,13 @@ vi.mock("@/features/kyc/hooks/use-hyperverge-sdk", () => ({
 	}),
 }))
 
+vi.mock("@/features/dashboard/api/dashboard.hooks", () => ({
+	useAuthProfileMeQuery: () => ({
+		data: undefined,
+		refetch: vi.fn(),
+	}),
+}))
+
 vi.mock("@/features/onboarding/api/profile-onboarding.hooks", () => ({
 	useBootstrapRoleMutation: () => ({
 		isPending: false,

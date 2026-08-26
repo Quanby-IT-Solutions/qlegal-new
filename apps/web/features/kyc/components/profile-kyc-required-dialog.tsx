@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import type { Route } from "next"
 import Link from "next/link"
 
@@ -14,16 +15,24 @@ import {
 	DialogTitle,
 } from "@/core/components/ui/dialog"
 import { cn } from "@/core/lib/utils"
+import { useAuthProfileMeQuery } from "@/features/dashboard/api/dashboard.hooks"
 import { useHyperVergeSdk } from "@/features/kyc/hooks/use-hyperverge-sdk"
 import { profilePath } from "@/features/profile/lib/profile-routes"
 
-import { profileKycGateMessage } from "../lib/profile-kyc-gate"
+import { isProfileKycVerified, profileKycGateMessage } from "../lib/profile-kyc-gate"
 
 interface ProfileKycRequiredDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	profile: Pick<UserProfile, "role">
 	context: "booking" | "lobby" | "respond" | "applyEnp"
+	/** Fired once when identity becomes verified while this dialog is open (applyEnp flow). */
+	onVerified?: () => void
+}
+
+function isHypervergeSuccessStatus(rawStatus: string): boolean {
+	const s = rawStatus.toLowerCase().replace(/\s+/g, "_")
+	return s === "auto_approved" || s === "approved" || s === "success"
 }
 
 /** Shown only when the user tries a gated action — never auto-opened on load/refresh. */
@@ -32,9 +41,43 @@ export function ProfileKycRequiredDialog({
 	onOpenChange,
 	profile,
 	context,
+	onVerified,
 }: ProfileKycRequiredDialogProps) {
 	const isApplyEnp = context === "applyEnp"
-	const hv = useHyperVergeSdk({ skipExpiryGate: true })
+	const profileQ = useAuthProfileMeQuery()
+	const handledVerifiedRef = React.useRef(false)
+	const onVerifiedRef = React.useRef(onVerified)
+	React.useEffect(() => {
+		onVerifiedRef.current = onVerified
+	}, [onVerified])
+
+	const closeAsVerified = React.useCallback(() => {
+		if (handledVerifiedRef.current) return
+		handledVerifiedRef.current = true
+		onOpenChange(false)
+		onVerifiedRef.current?.()
+	}, [onOpenChange])
+
+	const hv = useHyperVergeSdk({
+		skipExpiryGate: true,
+		onComplete: rawStatus => {
+			if (!isApplyEnp) return
+			if (isHypervergeSuccessStatus(rawStatus)) {
+				closeAsVerified()
+			}
+		},
+	})
+
+	React.useEffect(() => {
+		if (!open) {
+			handledVerifiedRef.current = false
+			return
+		}
+		const live = profileQ.data as UserProfile | undefined
+		if (isProfileKycVerified(live?.identityStatus)) {
+			closeAsVerified()
+		}
+	}, [closeAsVerified, open, profileQ.data])
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>

@@ -58,6 +58,10 @@ export function ApplyAsEnpButton({
 			setKycGateOpen(true)
 			return
 		}
+		continueApply()
+	}
+
+	const continueApply = React.useCallback(() => {
 		const run = inProgress ? Promise.resolve() : bootstrap.mutateAsync({ role: "enp" })
 		void run
 			.then(() => router.push("/onboarding"))
@@ -68,7 +72,7 @@ export function ApplyAsEnpButton({
 						: "Could not start ENP setup. Try again."
 				toast.error(msg)
 			})
-	}
+	}, [bootstrap, inProgress, router])
 
 	const label = bootstrap.isPending
 		? "Starting…"
@@ -125,6 +129,7 @@ export function ApplyAsEnpButton({
 					onOpenChange={setKycGateOpen}
 					profile={profile}
 					context="applyEnp"
+					onVerified={continueApply}
 				/>
 			) : null}
 		</>
