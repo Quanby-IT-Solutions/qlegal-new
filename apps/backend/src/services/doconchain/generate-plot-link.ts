@@ -8,7 +8,7 @@ function isDoconchainUnauthorizedError(message: string): boolean {
 }
 
 /** DocOnChain rejects edit-draft/plot links once the envelope has been sent for signing. */
-function isDoconchainProjectAlreadySentError(message: string): boolean {
+export function isDoconchainProjectAlreadySentError(message: string): boolean {
 	return /project has already been sent/i.test(message)
 }
 

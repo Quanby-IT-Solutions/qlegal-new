@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import type {
+	CreditSubOrgTokensResult,
 	EnpTokenGrantRequest,
 	ListEnpTokenGrantRequestsResult,
 	ListSubOrgTokenAllocationsResult,
@@ -63,12 +64,16 @@ export function useRejectSubOrgTokenAllocationMutation() {
 	})
 }
 
-export function useCreateSubOrgTokenAllocationMutation() {
+export function useCreditSubOrgTokensMutation() {
 	const queryClient = useQueryClient()
 	return useMutation({
-		mutationFn: (input: { requestedTokens: number }) =>
-			api().createAllocation(input) as Promise<SubOrgTokenAllocationRequest>,
-		onSuccess: () => queryClient.invalidateQueries({ queryKey: subOrgTokenPoolQueryKey }),
+		mutationFn: (input: { subOrgId: string; tokens: number }) =>
+			api().creditSubOrgTokens(input) as Promise<CreditSubOrgTokensResult>,
+		onSuccess: () => {
+			void queryClient.invalidateQueries({ queryKey: subOrgTokenAllocationsQueryKey })
+			void queryClient.invalidateQueries({ queryKey: subOrgTokenPoolQueryKey })
+			void queryClient.invalidateQueries({ queryKey: ["warehouse-tokens", "platform"] })
+		},
 	})
 }
 

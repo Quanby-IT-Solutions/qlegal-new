@@ -29,6 +29,7 @@ import type { V1Outputs } from "@/config/contract-types"
 import { publicAppUrl } from "@/config/env.config"
 import { CommissionHearingsService } from "@/modules/v1/commission-hearings/commission-hearings.service"
 import { EventsService } from "@/modules/v1/events/events.service"
+import { IenAttestationService } from "@/modules/v1/ien-attestation/ien-attestation.service"
 import { MessagesService } from "@/modules/v1/messages/messages.service"
 import { assertCommissionApplicationsModuleEnabled } from "@/modules/v1/platform-modules/lib/commission-applications-module"
 import { dateToIsoOrEpoch } from "@/utils/safe-timestamp"
@@ -65,6 +66,7 @@ export class EnpCommissionApplicationsService {
 	constructor(
 		private readonly commissionHearings: CommissionHearingsService,
 		private readonly events: EventsService,
+		private readonly ienAttestation: IenAttestationService,
 		private readonly messages: MessagesService,
 		@Inject(EMAIL_ADAPTER) private readonly email: EmailAdapter
 	) {}
@@ -381,6 +383,7 @@ export class EnpCommissionApplicationsService {
 		this.assertCanReview(ctx, row)
 		this.assertNotFinalized(row)
 		await this.assertSummaryHearingEnded(row)
+		await this.ienAttestation.assertCommissionApprovalTemplatesReady(row.applicantUserId)
 
 		const commissionDate = input.commissionDate ? new Date(input.commissionDate) : new Date()
 		if (Number.isNaN(commissionDate.getTime())) {

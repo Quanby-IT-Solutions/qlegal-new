@@ -455,6 +455,7 @@ export function StepCreateMeeting({
 											principalLabel={principalLabel}
 											qrLabel={`QR code for ${principalLabel} to sign the document`}
 											compact
+											showOpenButton={false}
 										/>
 									) : null}
 								</div>
@@ -553,6 +554,7 @@ export function StepCreateMeeting({
 														principalLabel={witness.displayName || "the witness"}
 														qrLabel={`QR code for ${witness.displayName || "the witness"} to sign the document`}
 														compact
+														showOpenButton={false}
 													/>
 												) : null}
 											</div>

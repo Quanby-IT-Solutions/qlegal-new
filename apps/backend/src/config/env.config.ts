@@ -525,10 +525,34 @@ export const env = createEnv({
 		LMS_INTEGRATION_DEMO_PASSWORD: z.string().optional(),
 		/** S3 prefix for QLearn-issued certs when certificates/query omits pdfUrl (default: qlearn-lms bucket). */
 		LMS_INTEGRATION_CERTIFICATE_S3_BASE_URL: z.string().url().optional(),
+
+		/**
+		 * Quanby bank account details shown to firm/sub-org admins for offline token restock transfers.
+		 * Optional in dev; leave unset to show a contact-ops fallback in the UI.
+		 */
+		QUANBY_TOKEN_BANK_NAME: z.string().optional(),
+		QUANBY_TOKEN_BANK_ACCOUNT_NAME: z.string().optional(),
+		QUANBY_TOKEN_BANK_ACCOUNT_NUMBER: z.string().optional(),
+		QUANBY_TOKEN_BANK_NOTES: z.string().optional(),
 	},
 	runtimeEnv: process.env,
 	skipValidation: !!process.env.CI || process.env.npm_lifecycle_event === "lint",
 })
+
+/** Bank transfer instructions for firm token restock (offline payment to Quanby). */
+export function quanbyTokenBankTransferInstructions(): {
+	bankName: string | null
+	accountName: string | null
+	accountNumber: string | null
+	notes: string | null
+} {
+	return {
+		bankName: env.QUANBY_TOKEN_BANK_NAME?.trim() || null,
+		accountName: env.QUANBY_TOKEN_BANK_ACCOUNT_NAME?.trim() || null,
+		accountNumber: env.QUANBY_TOKEN_BANK_ACCOUNT_NUMBER?.trim() || null,
+		notes: env.QUANBY_TOKEN_BANK_NOTES?.trim() || null,
+	}
+}
 
 /** Prefer DOCONCHAIN_ORG_EMAIL; fall back to legacy DOCONCHAIN_EMAIL for token generation and auto-join. */
 export function publicAppUrl(): string {

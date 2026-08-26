@@ -20,7 +20,7 @@ export default async function AdminSubOrgTokensPage() {
 		<div className="space-y-6">
 			<PageHeader
 				title="Sub-org tokens"
-				description="Stock tokens for your organization, then grant them to member ENPs."
+				description="Grant inventory tokens to member ENPs. Restock via bank transfer to Quanby."
 			/>
 			<Suspense fallback={<p className="text-muted-foreground text-sm">Loading…</p>}>
 				<AdminSubOrgTokensContent />

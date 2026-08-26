@@ -453,11 +453,11 @@ function renderSubOrgTokenAllocationApprovedEmail(
 	const orgName = vars.orgName?.trim() || "your sub-organization"
 	const requestedTokens = vars.requestedTokens?.trim() || "0"
 	const inventoryUrl = vars.inventoryUrl?.trim() || `${publicAppUrl()}/admin/tokens`
-	const subject = subjectFallback ?? "Your sub-organization token request was approved"
+	const subject = subjectFallback ?? "Tokens were added to your sub-organization inventory"
 	const text = [
 		`Hello ${name},`,
 		"",
-		`Your request for ${requestedTokens} tokens for ${orgName} was approved.`,
+		`${requestedTokens} tokens were credited to ${orgName} after your bank transfer was confirmed.`,
 		"They have been added to your organization inventory.",
 		inventoryUrl,
 	].join("\n")

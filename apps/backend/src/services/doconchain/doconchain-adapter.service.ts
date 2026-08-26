@@ -89,6 +89,60 @@ interface TokenCacheEntry {
 	expiresAtMs: number
 }
 
+export type DoconchainUrlLogSummary = {
+	url: string
+	host: string
+	path: string
+	isShort: boolean
+	hasApiTrue: boolean
+	hasToken: boolean
+	userType: string | null
+	signerRole: string | null
+	status: string | null
+}
+
+export function describeDoconchainUrlForLog(link: string): DoconchainUrlLogSummary {
+	try {
+		const u = new URL(link)
+		const hasApiTrue = u.searchParams.get("api") === "true"
+		const hasToken =
+			u.searchParams.has("token") ||
+			u.searchParams.has("api_token") ||
+			u.searchParams.has("apiToken")
+		const userType = u.searchParams.get("user_type")
+		const signerRole = u.searchParams.get("signer_role")
+		const status = u.searchParams.get("status")
+
+		u.searchParams.delete("token")
+		u.searchParams.delete("api_token")
+		u.searchParams.delete("apiToken")
+
+		return {
+			url: u.toString(),
+			host: u.hostname,
+			path: u.pathname,
+			isShort: u.hostname === "link.doconchain.com",
+			hasApiTrue,
+			hasToken,
+			userType,
+			signerRole,
+			status,
+		}
+	} catch {
+		return {
+			url: "(invalid url)",
+			host: "(invalid)",
+			path: "(invalid)",
+			isShort: false,
+			hasApiTrue: false,
+			hasToken: false,
+			userType: null,
+			signerRole: null,
+			status: null,
+		}
+	}
+}
+
 function parseJwtExpMs(token: string): number | null {
 	const parts = token.split(".")
 	if (parts.length < 2) return null
@@ -245,6 +299,24 @@ export class DoconchainAdapterService {
 		if (env.DOCONCHAIN_VERBOSE_LOGS === "true") {
 			this.log.debug(message)
 		}
+	}
+
+	private payloadKeysForLog(json: unknown): string {
+		if (!json || typeof json !== "object") return "none"
+		const root = json as Record<string, unknown>
+		const top = Object.keys(root).slice(0, 12)
+		const data = root.data && typeof root.data === "object" ? Object.keys(root.data).slice(0, 12) : []
+		const message =
+			root.message && typeof root.message === "object"
+				? Object.keys(root.message).slice(0, 12)
+				: []
+		return [
+			`top=[${top.join(",") || "none"}]`,
+			data.length ? `data=[${data.join(",")}]` : null,
+			message.length ? `message=[${message.join(",")}]` : null,
+		]
+			.filter(Boolean)
+			.join(" ")
 	}
 
 	private logVaultDiagOnce(key: string, message: string, level: "debug" | "warn" = "debug"): void {
@@ -655,6 +727,10 @@ export class DoconchainAdapterService {
 			pdf: args.pdf,
 		})
 
+		this.log.log(
+			`DC create project request endpoint=/api/v2/projects userType=ENTERPRISE_API pdfBytes=${args.pdf.length} stampBytes=${Buffer.byteLength(args.documentStampJson, "utf8")} type=${fields.type} creatorAsViewer=${fields.creator_as_viewer} userListEditable=${fields.user_list_editable} passwordSet=${Boolean(documentPassword)}`
+		)
+
 		const res = await fetch(
 			`${baseUrl.replace(/\/$/, "")}/api/v2/projects?user_type=ENTERPRISE_API`,
 			{
@@ -689,6 +765,9 @@ export class DoconchainAdapterService {
 		const uuid = (data.uuid ?? data.project_uuid ?? data.id) as string | undefined
 		if (!uuid)
 			throw new Error(`DC create project missing uuid: ${JSON.stringify(json).slice(0, 300)}`)
+		this.log.log(
+			`DC create project response status=${res.status} uuid=${uuid} payloadKeys=${this.payloadKeysForLog(json)}`
+		)
 		return { uuid }
 	}
 
@@ -1759,6 +1838,9 @@ export class DoconchainAdapterService {
 			throw new Error(`DC sign link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
+			this.log.warn(
+				`DC sign link response project=${projectUuid} signer=${signerEmail} status=${res.status} ok=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(
 				`DC sign link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
 			)
@@ -1766,11 +1848,15 @@ export class DoconchainAdapterService {
 
 		const link = this.extractDoconchainLinkPayload(json)
 		if (!link) {
+			this.log.warn(
+				`DC sign link response project=${projectUuid} signer=${signerEmail} status=${res.status} ok=true linkFound=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(`DC sign link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
 
-		this.logDcVerbose(
-			`DC sign link minted project=${projectUuid.slice(0, 8)}… signer=${signerEmail}`
+		const summary = describeDoconchainUrlForLog(link)
+		this.log.log(
+			`DC sign link response project=${projectUuid} signer=${signerEmail} status=${res.status} ok=true linkFound=true host=${summary.host} path=${summary.path} isShort=${summary.isShort} hasApiTrue=${summary.hasApiTrue} hasToken=${summary.hasToken} userType=${summary.userType ?? "none"} signerRole=${summary.signerRole ?? "none"} dcStatus=${summary.status ?? "none"} payloadKeys=${this.payloadKeysForLog(json)} url=${summary.url}`
 		)
 		return link
 	}
@@ -1887,6 +1973,9 @@ export class DoconchainAdapterService {
 			throw new Error(`DC plot link non-JSON (${res.status}): ${raw.slice(0, 400)}`)
 		}
 		if (!res.ok) {
+			this.log.warn(
+				`DC plot link response project=${projectUuid} status=${res.status} ok=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(
 				`DC plot link ${res.status}: ${typeof json === "object" ? JSON.stringify(json).slice(0, 500) : raw.slice(0, 400)}`
 			)
@@ -1894,10 +1983,16 @@ export class DoconchainAdapterService {
 
 		const link = this.extractDoconchainLinkPayload(json)
 		if (!link) {
+			this.log.warn(
+				`DC plot link response project=${projectUuid} status=${res.status} ok=true linkFound=false payloadKeys=${this.payloadKeysForLog(json)}`
+			)
 			throw new Error(`DC plot link missing in response: ${JSON.stringify(json).slice(0, 600)}`)
 		}
 
-		this.logDcVerbose(`DC plot link minted project=${projectUuid.slice(0, 8)}…`)
+		const summary = describeDoconchainUrlForLog(link)
+		this.log.log(
+			`DC plot link response project=${projectUuid} status=${res.status} ok=true linkFound=true host=${summary.host} path=${summary.path} isShort=${summary.isShort} hasApiTrue=${summary.hasApiTrue} hasToken=${summary.hasToken} userType=${summary.userType ?? "none"} signerRole=${summary.signerRole ?? "none"} dcStatus=${summary.status ?? "none"} payloadKeys=${this.payloadKeysForLog(json)} url=${summary.url}`
+		)
 		return link
 	}
 

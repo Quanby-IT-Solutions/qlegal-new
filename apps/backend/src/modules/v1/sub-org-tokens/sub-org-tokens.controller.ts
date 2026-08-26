@@ -77,6 +77,16 @@ export class SubOrgTokensController {
 		})
 	}
 
+	@Roles("super_admin")
+	@Implement(v1.subOrgTokens.creditSubOrgTokens)
+	async creditSubOrgTokens(@Session() session: UserSession) {
+		return implement(v1.subOrgTokens.creditSubOrgTokens).handler(async ({ input }) => {
+			const actorId = session.user?.id
+			if (!actorId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+			return runOrpcHandler(() => this.service.creditSubOrgTokens(input, actorId))
+		})
+	}
+
 	@Roles("sub_org_admin")
 	@Implement(v1.subOrgTokens.getPool)
 	async getPool(@Req() req: Request, @Session() session: UserSession) {

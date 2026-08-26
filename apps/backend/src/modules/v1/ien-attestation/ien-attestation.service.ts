@@ -193,6 +193,13 @@ export class IenAttestationService {
 		input: TemplateReadinessInput
 	): Promise<TemplateReadinessResponse> {
 		const enpUserId = this.requireUserId(ctx)
+		return this.templateReadinessForEnp(enpUserId, input)
+	}
+
+	private async templateReadinessForEnp(
+		enpUserId: string,
+		input: TemplateReadinessInput
+	): Promise<TemplateReadinessResponse> {
 		const keys = await this.templateReadinessKeys(enpUserId, input)
 		const customRows = await this.loadCustomTemplateRows(enpUserId)
 		const custom = this.indexTemplateRows(customRows)
@@ -224,6 +231,38 @@ export class IenAttestationService {
 		if (readiness.ready) return
 		throw new ORPCError("BAD_REQUEST", {
 			message: "Configure required notarial attestation template text before continuing",
+		})
+	}
+
+	async assertCommissionApprovalTemplatesReady(enpUserId: string): Promise<void> {
+		const selected: AttestationTemplateKey[] = []
+		for (const notarizationType of NOTARIAL_ATTESTATION_ACT_TYPES) {
+			for (const sessionMode of NOTARIAL_ATTESTATION_SESSION_MODES) {
+				for (const signingMode of SIGNING_MODES) {
+					for (const role of IEN_ATTESTATION_ROLES) {
+						selected.push({ notarizationType, sessionMode, signingMode, role })
+					}
+				}
+			}
+		}
+
+		const readiness = await this.templateReadinessForEnp(enpUserId, { selected })
+		if (readiness.ready) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Set all required notarial attestation template text before approving this notary.",
+		})
+	}
+
+	async assertSelectedTemplatesReady(
+		enpUserId: string,
+		selected: AttestationTemplateKey[]
+	): Promise<void> {
+		const readiness = await this.templateReadinessForEnp(enpUserId, { selected })
+		if (readiness.ready) return
+
+		throw new ORPCError("BAD_REQUEST", {
+			message: "Set required notarial attestation template text before approving this request.",
 		})
 	}
 
@@ -863,6 +902,41 @@ export class IenAttestationService {
 		documentFileId: string,
 		userId: string
 	): Promise<IenAttestationRole | null> {
+		if (userId === apt.enpUserId) return "enp"
+
+		const [assigned] = await db
+			.select({ signerRole: meetingSignatureRequests.signerRole })
+			.from(meetingSignatureRequests)
+			.where(
+				and(
+					eq(meetingSignatureRequests.appointmentId, apt.id),
+					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
+					eq(meetingSignatureRequests.signerUserId, userId)
+				)
+			)
+			.limit(1)
+		if (assigned?.signerRole === "principal") return "principal"
+		if (assigned?.signerRole === "witness") return "witness"
+		if (assigned?.signerRole === "notary") return "enp"
+
+		const [user] = await db
+			.select({ email: users.email })
+			.from(users)
+			.where(eq(users.id, userId))
+			.limit(1)
+		const userEmail = user?.email?.trim().toLowerCase()
+		if (userEmail) {
+			const project = await this.loadProjectForAppointmentDocument(apt, documentFileId)
+			const signers = await db
+				.select({ email: quicksignSigners.email, role: quicksignSigners.role })
+				.from(quicksignSigners)
+				.where(eq(quicksignSigners.projectId, project.id))
+			const signer = signers.find(s => s.email.trim().toLowerCase() === userEmail)
+			if (signer?.role === "principal") return "principal"
+			if (signer?.role === "witness") return "witness"
+			if (signer?.role === "notary") return "enp"
+		}
+
 		const witnessRows = await db
 			.select({ signerUserId: meetingSignatureRequests.signerUserId })
 			.from(meetingSignatureRequests)
@@ -1075,19 +1149,8 @@ export class IenAttestationService {
 	): Promise<void> {
 		if (ctx.userId === apt.enpUserId || ctx.userId === apt.clientUserId) return
 
-		const [witness] = await db
-			.select({ id: meetingSignatureRequests.id })
-			.from(meetingSignatureRequests)
-			.where(
-				and(
-					eq(meetingSignatureRequests.appointmentId, apt.id),
-					eq(meetingSignatureRequests.documentFileObjectId, documentFileId),
-					eq(meetingSignatureRequests.signerUserId, ctx.userId),
-					eq(meetingSignatureRequests.signerRole, "witness")
-				)
-			)
-			.limit(1)
-		if (witness) return
+		const role = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		if (role) return
 
 		throw new ORPCError("FORBIDDEN", { message: "You cannot view attestations for this session" })
 	}
@@ -1099,6 +1162,9 @@ export class IenAttestationService {
 		role: IenAttestationRole
 	): Promise<void> {
 		const resolved = await this.resolveUserAttestationRole(apt, documentFileId, ctx.userId)
+		this.log.log(
+			`IEN attestation role check appointment=${apt.id} document=${documentFileId} user=${ctx.userId} requestedRole=${role} resolvedRole=${resolved ?? "none"} enp=${apt.enpUserId} client=${apt.clientUserId}`
+		)
 		if (resolved !== role) {
 			throw new ORPCError("FORBIDDEN", {
 				message: `You cannot record the ${role} attestation for this document`,

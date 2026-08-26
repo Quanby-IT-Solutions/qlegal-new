@@ -38,11 +38,28 @@ export class AdminController {
 	@Roles(...TENANT_ADMIN_ROLES)
 	@Implement(v1.admin.listUsers)
 	async listUsers(@Req() req: Request) {
-		return implement(v1.admin.listUsers).handler(async () => {
+		return implement(v1.admin.listUsers).handler(async ({ input }) => {
 			const scenario = getMockScenario(req)
-			if (scenario === "empty") return []
+			if (scenario === "empty") {
+				return {
+					items: [],
+					total: 0,
+					page: input.page,
+					limit: input.limit,
+					summary: {
+						total: 0,
+						active: 0,
+						deactivated: 0,
+						enps: 0,
+						clients: 0,
+						qlearnCertificates: 0,
+						issuedToday: 0,
+						certificateIssuanceDaily: [],
+					},
+				}
+			}
 			applyCommonScenario(scenario, "Admin Users")
-			return this.service.listUsers(req.qlegalSessionContext)
+			return this.service.listUsers(input, req.qlegalSessionContext)
 		})
 	}
 
