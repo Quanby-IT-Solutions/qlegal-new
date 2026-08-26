@@ -54,7 +54,8 @@ function normalizeDoconchainPlotLink(link: string): string {
 }
 
 function isDoconchainPlotWorkspaceUrlReady(link: string): boolean {
-	if (isDoconchainShortPlotLink(link)) return true
+	// Backend must expand short links — opening them lands on the signer shell without ENTERPRISE_API.
+	if (isDoconchainShortPlotLink(link)) return false
 
 	try {
 		const url = new URL(link.trim())
@@ -79,8 +80,14 @@ export function ensureDoconchainPlotLinkForOpen(link: string): string {
 		throw new Error("Plot link is empty")
 	}
 
-	if (isDocusignEmbeddedViewUrl(trimmed) || isDoconchainShortPlotLink(trimmed)) {
+	if (isDocusignEmbeddedViewUrl(trimmed)) {
 		return trimmed
+	}
+
+	if (isDoconchainShortPlotLink(trimmed)) {
+		throw new Error(
+			"DocOnChain plot link is not ready (short link). Try Plot Signature Fields again."
+		)
 	}
 
 	const normalized = normalizeDoconchainPlotLink(trimmed)

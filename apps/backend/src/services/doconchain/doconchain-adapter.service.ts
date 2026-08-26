@@ -103,6 +103,12 @@ function parseJwtExpMs(token: string): number | null {
 	return null
 }
 
+/**
+ * When DocOnChain returns a non-JWT / opaque bearer, avoid reminting every 5 minutes —
+ * each `/generate/token` call revokes the previous api_tokens row (SESSION ENDED in browser).
+ */
+const DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS = 12 * 60 * 60 * 1000
+
 function sleep(ms: number): Promise<void> {
 	return new Promise(resolve => setTimeout(resolve, ms))
 }
@@ -266,14 +272,32 @@ export class DoconchainAdapterService {
 		)
 	}
 
+	/**
+	 * Drop the in-process cached JWT for this email so the next {@link getAccessToken}
+	 * calls `POST /api/v2/generate/token`.
+	 *
+	 * **Only call on real 401 / unauthorized responses.** DocOnChain revokes the previous
+	 * `api_tokens` row when a new token is minted for the same client/user, which ends any
+	 * open plot/sign browser session with "SESSION ENDED". Do not clear the cache on every
+	 * plot/sign/link mint — reuse one JWT per user until near expiry.
+	 */
 	clearTokenCacheForEmail(email: string): void {
 		const prefix = email.toLowerCase().trim()
 		if (!prefix) return
+		let removed = 0
 		for (const key of this.tokenCache.keys()) {
-			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenCache.delete(key)
+			if (key === prefix || key.startsWith(`${prefix}::`)) {
+				this.tokenCache.delete(key)
+				removed++
+			}
 		}
 		for (const key of this.tokenRateLimitUntil.keys()) {
 			if (key === prefix || key.startsWith(`${prefix}::`)) this.tokenRateLimitUntil.delete(key)
+		}
+		if (removed > 0) {
+			this.log.warn(
+				`DC token cache cleared email=${email} entries=${removed} (next getAccessToken remints and can SESSION-END open tabs)`
+			)
 		}
 	}
 
@@ -400,6 +424,9 @@ export class DoconchainAdapterService {
 		const cached = this.tokenCache.get(cacheKey)
 
 		if (this.cachedTokenStillValid(cached, now, { rateLimited })) {
+			this.logDcVerbose(
+				`DC token cache hit email=${email} expiresInSec=${Math.max(0, Math.floor((cached.expiresAtMs - now) / 1000))}`
+			)
 			return { token: cached.token }
 		}
 
@@ -414,7 +441,8 @@ export class DoconchainAdapterService {
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const result = await this.requestGenerateToken(endpoint, clientKey, clientSecret, email)
 			if (result.ok) {
-				const expMs = parseJwtExpMs(result.token) ?? Date.now() + 300_000
+				const jwtExp = parseJwtExpMs(result.token)
+				const expMs = jwtExp ?? Date.now() + DOCONCHAIN_OPAQUE_TOKEN_CACHE_TTL_MS
 				this.tokenCache.set(cacheKey, { token: result.token, expiresAtMs: expMs })
 				this.tokenRateLimitUntil.delete(cacheKey)
 
@@ -423,8 +451,9 @@ export class DoconchainAdapterService {
 						`DC TOKEN (sensitive) minted email=${email} token=${this.formatBearerForLogs(result.token)}`
 					)
 				} else {
-					this.logDcVerbose(
-						`DC token minted email=${email} token=${this.formatBearerForLogs(result.token)}`
+					// Always visible: proves whether we remint (revokes prior DocOnChain api_tokens).
+					this.log.log(
+						`DC token minted (cache miss) email=${email} jwtExp=${jwtExp ? "yes" : "opaque/12h"} token=${this.formatBearerForLogs(result.token)}`
 					)
 				}
 				return { token: result.token }
@@ -462,6 +491,11 @@ export class DoconchainAdapterService {
 
 	/**
 	 * Bearer for DocOnChain API.
+	 *
+	 * **One JWT per DocOnChain user email** is cached in-process and reused until near JWT
+	 * expiry (or until {@link clearTokenCacheForEmail} after a 401). Reminting via
+	 * `POST /api/v2/generate/token` revokes prior tokens for that api_client and kills open
+	 * DocOnChain browser sessions (short sign/plot links die → SESSION ENDED).
 	 *
 	 * ENPs who belong to a Quanby firm linked to a DocOnChain sub-org mint JWTs with that
 	 * sub-org's stored `client_key` / `client_secret` via `POST …/api/v2/generate/token`.
@@ -1754,10 +1788,78 @@ export class DoconchainAdapterService {
 	}
 
 	/**
+	 * Expand a one-time `link.doconchain.com/…` plot URL via GET + `redirect: manual`.
+	 * Callers must open the **returned long URL** (never the short link again — expand burns it).
+	 * Inject ENTERPRISE_API workspace params on the long URL after expand; do not rely on the
+	 * redirect target (it often omits `user_type`/`rm` and opens the signer shell).
+	 */
+	async expandDoconchainShortPlotLinkOnce(shortLink: string): Promise<string> {
+		const trimmed = shortLink.trim()
+		let host = ""
+		try {
+			host = new URL(trimmed).hostname
+		} catch {
+			throw new Error("Invalid DocOnChain short plot link")
+		}
+		if (host !== "link.doconchain.com") {
+			return trimmed
+		}
+
+		const res = await fetch(trimmed, {
+			method: "GET",
+			redirect: "manual",
+			headers: {
+				Accept: "text/html,application/json,*/*",
+			},
+		})
+		const locHdr = res.headers.get("location")?.trim()
+		if (locHdr) {
+			let abs: string | undefined
+			if (/^https?:\/\//i.test(locHdr)) {
+				abs = locHdr
+			} else if (locHdr.startsWith("//")) {
+				abs = `https:${locHdr}`
+			} else if (locHdr.startsWith("/")) {
+				// Short-link CDN redirects are path-only; resolve against the DocOnChain app host.
+				const app = (env.DOCONCHAIN_APP_URL ?? "https://stg-app.doconchain.com").replace(
+					/\/$/,
+					""
+				)
+				abs = `${app}${locHdr}`
+			} else {
+				abs = this.absolutizeDcLocation(new URL(trimmed).origin, locHdr)
+			}
+			if (abs?.startsWith("http")) {
+				this.logDcVerbose(
+					`DC short plot link expanded → ${new URL(abs).origin}${new URL(abs).pathname}`
+				)
+				return abs
+			}
+		}
+
+		const raw = await res.text().catch(() => "")
+		if (raw) {
+			try {
+				const json = JSON.parse(raw) as unknown
+				const fromJson = this.extractDoconchainLinkPayload(json)
+				if (fromJson?.startsWith("http")) return fromJson
+			} catch {
+				/* not JSON */
+			}
+		}
+
+		throw new Error(
+			`Could not expand DocOnChain short plot link (${res.status}): ${raw.slice(0, 200) || "no Location"}`
+		)
+	}
+
+	/**
 	 * POST /api/v2/projects/:uuid/link?user_type=ENTERPRISE_API — edit draft / plot signature fields.
-	 * Uses the ENP (project owner) bearer token. Return the raw short link — never GET it here.
-	 * DC short links are one-time: a server-side resolve consumes the token and the browser
-	 * then lands on login with "SESSION ENDED".
+	 * Uses the ENP (project owner) bearer token.
+	 *
+	 * Prefer returning the raw API URL. When DocOnChain returns `link.doconchain.com/…`, callers
+	 * must {@link expandDoconchainShortPlotLinkOnce} and open the **expanded** URL (never the short
+	 * link after a server resolve — that burns the one-time redirect).
 	 */
 	async getEditDraftProjectLink(args: { token: string; projectUuid: string }): Promise<string> {
 		const baseUrl = env.DOCONCHAIN_API_URL

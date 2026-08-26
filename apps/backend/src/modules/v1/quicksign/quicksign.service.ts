@@ -1743,8 +1743,8 @@ export class QuicksignService {
 
 			let plotLink: string | undefined
 			for (let attempt = 0; attempt < maxPlotAttempts; attempt++) {
-				await ensurePlotSignersOnProject(activeUuid)
 				try {
+					await ensurePlotSignersOnProject(activeUuid)
 					plotLink = finalizeDoconchainPlotLinkForClient(await mintPlotLink(activeUuid), enp.email)
 					if (!isDoconchainPlotWorkspaceUrlReady(plotLink, enp.email)) {
 						throw new Error(DOCONCHAIN_PLOT_WORKSPACE_PARAM_ERROR)
@@ -1756,7 +1756,7 @@ export class QuicksignService {
 					if (attempt >= maxPlotAttempts - 1) throw firstErr
 
 					this.log.warn(
-						`Plot link unusable for quicksign=${id} (attempt ${attempt + 1}/${maxPlotAttempts}); recreating draft DC project`
+						`Plot unusable for quicksign=${id} (attempt ${attempt + 1}/${maxPlotAttempts}): ${firstMsg.slice(0, 160)}; recreating draft DC project`
 					)
 					activeUuid = await this.recreateDraftDoconchainProjectForQuicksign(
 						row,
@@ -1928,7 +1928,10 @@ export class QuicksignService {
 			throw new Error("At least one principal or witness is required before plotting")
 		}
 
-		const token = await this.dc.getAccessToken(enp.email, { allowOrgFallback: false })
+		const token = await this.dc.getAccessToken(enp.email, {
+			allowOrgFallback: false,
+			preferGenerated: true,
+		})
 		/** Same signing group for all parties; IEN invite order is enforced in-app (principal → witness → ENP). */
 		const signingGroup = 1
 
