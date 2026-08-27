@@ -14,22 +14,7 @@ import {
 	readGuestInviteTokenFromSearchParams,
 	readGuestInviteTokenFromUrl,
 } from "@/features/appointments/lib/guest-session-url"
-
-function safeLobbyRedirect(redirectUrl: string | null, appointmentId: string | null): string {
-	if (redirectUrl) {
-		try {
-			const parsed = new URL(redirectUrl, globalThis.location.origin)
-			if (parsed.origin === globalThis.location.origin) {
-				return `${parsed.pathname}${parsed.search}${parsed.hash}`
-			}
-		} catch {
-			// fall through
-		}
-		if (redirectUrl.startsWith("/")) return redirectUrl
-	}
-	if (appointmentId) return `/appointments/${appointmentId}/lobby`
-	return "/appointments"
-}
+import { safeLobbyRedirect } from "@/features/appointments/lib/safe-lobby-redirect"
 
 export default function AppointmentLivenessCallbackPage() {
 	const searchParams = useSearchParams()
@@ -66,19 +51,11 @@ export default function AppointmentLivenessCallbackPage() {
 
 		if (data.decision.isApproved) {
 			toast.success("Liveness verification complete")
-			if (redirectUrl) {
-				globalThis.location.href = redirectUrl
-			} else if (appointmentId) {
-				router.replace(`/appointments/${appointmentId}/lobby` as Route)
-			}
 		} else {
 			toast.error(data.decision.message || "Liveness verification failed")
-			if (redirectUrl) {
-				globalThis.location.href = redirectUrl
-			} else if (appointmentId) {
-				router.replace(`/appointments/${appointmentId}/lobby` as Route)
-			}
 		}
+
+		router.replace(safeLobbyRedirect(redirectUrl, appointmentId) as Route)
 	}, [data, redirectUrl, appointmentId, router])
 
 	if (hypervergeFailed) {
