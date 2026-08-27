@@ -288,7 +288,7 @@ abstract class AppL10n {
   /// **'Enter your email address'**
   String get onbEmailHint;
 
-  /// Annex A screen 6 — screen title.
+  /// Annex A screen 6 — heading, verbatim (DES-33).
   ///
   /// In en, this message translates to:
   /// **'Let\'s verify your email'**
@@ -1103,6 +1103,114 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Your email'**
   String get onbStepYourEmail;
+
+  /// Annex A screen 6 draws "We sent a verification link to". The implemented backend issues a six-digit code, not a link (WN-029), so the noun follows the mechanism; the sentence and the emphasis on the address below it are unchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a verification code to'**
+  String get onbVerifySentTo;
+
+  /// Annex A screen 6 draws "Open your email and tap Verify my email to continue." Adapted to the code the backend actually sends (WN-029). Qee-voice: warm, brief, first-person-plural.
+  ///
+  /// In en, this message translates to:
+  /// **'Open your email and enter the 6-digit code to continue.'**
+  String get onbVerifyInstruction;
+
+  /// ONB-6 AC 1 requires a spam-folder reminder in Qee's voice. Annex A screen 6 does not draw one (WN-028 pattern). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t find it? Have a look in your spam or junk folder.'**
+  String get onbVerifySpamReminder;
+
+  /// ONB-6 — the code field label. A visible, persistent label (SF-30). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get onbVerifyCodeLabel;
+
+  /// ONB-6 — the code field placeholder. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the code'**
+  String get onbVerifyCodeHint;
+
+  /// Annex A screen 6 — the primary action, verbatim. Still the right action with a code: the code is in the inbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Email'**
+  String get onbVerifyOpenEmail;
+
+  /// ONB-6 — submits the entered code. The words are Annex A screen 6's own, moved from the instruction sentence to the button that now performs the action.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify my email'**
+  String get onbVerifySubmitCode;
+
+  /// Annex A screen 6 — verbatim, above the recovery links.
+  ///
+  /// In en, this message translates to:
+  /// **'Didn\'t receive the email?'**
+  String get onbVerifyNotReceived;
+
+  /// Annex A screen 6 — recovery link, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend email'**
+  String get onbVerifyResend;
+
+  /// ONB-6 AC 3 — the countdown, announced as well as drawn. Counted from the server's own resendAvailableAt, not from a client guess: showing 60 seconds and then failing with 429 is worse than showing the truth (WN-029).
+  ///
+  /// In en, this message translates to:
+  /// **'Resend email in {seconds}s'**
+  String onbVerifyResendIn(int seconds);
+
+  /// Annex A screen 6 — recovery link, verbatim. Reopens screen 5 with the address editable and nothing lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Change email'**
+  String get onbVerifyChangeEmail;
+
+  /// ONB-6 AC 5 — an expired code must never dead-end (SF-26). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That code has expired'**
+  String get onbVerifyExpiredTitle;
+
+  /// ONB-6 AC 5 — states the reason, so an expiry reads as a security measure rather than a malfunction. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes last a few minutes for your security. We can send you a new one now.'**
+  String get onbVerifyExpiredBody;
+
+  /// ONB-6 AC 5 — the one-tap recovery the criterion names. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Send me a new code'**
+  String get onbVerifySendNewCode;
+
+  /// ONB-6 — SF-19: never blaming language, and always a forward path. A wrong code is an ordinary thing a person does. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'That code didn\'t match. Please check it and try again, or ask for a new one.'**
+  String get onbVerifyCodeWrong;
+
+  /// ONB-6 — teaches the shape rather than reporting a validation failure. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is 6 digits. Please enter all of them.'**
+  String get onbVerifyCodeMalformed;
+
+  /// ONB-6 — announced on resend so a screen-reader user learns it worked; the visible change is only a countdown restarting. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'A new code is on its way.'**
+  String get onbVerifyResendAnnouncement;
+
+  /// ONB-6 — the step name in the onboarding progress indicator, verbatim from Annex A screen 6 ("6 Verify email").
+  ///
+  /// In en, this message translates to:
+  /// **'Verify email'**
+  String get onbStepVerifyEmail;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

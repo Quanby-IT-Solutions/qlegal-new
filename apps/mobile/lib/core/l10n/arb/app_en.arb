@@ -909,4 +909,103 @@
   "@onbStepYourEmail": {
     "description": "ONB-5 — the step name in the onboarding progress indicator, verbatim from Annex A screen 5 (\"5 Your email\")."
   }
+,
+
+  "onbVerifyEmailTitle": "Let's verify your email",
+  "@onbVerifyEmailTitle": {
+    "description": "Annex A screen 6 — heading, verbatim (DES-33)."
+  },
+
+  "onbVerifySentTo": "We sent a verification code to",
+  "@onbVerifySentTo": {
+    "description": "Annex A screen 6 draws \"We sent a verification link to\". The implemented backend issues a six-digit code, not a link (WN-029), so the noun follows the mechanism; the sentence and the emphasis on the address below it are unchanged."
+  },
+
+  "onbVerifyInstruction": "Open your email and enter the 6-digit code to continue.",
+  "@onbVerifyInstruction": {
+    "description": "Annex A screen 6 draws \"Open your email and tap Verify my email to continue.\" Adapted to the code the backend actually sends (WN-029). Qee-voice: warm, brief, first-person-plural."
+  },
+
+  "onbVerifySpamReminder": "Can't find it? Have a look in your spam or junk folder.",
+  "@onbVerifySpamReminder": {
+    "description": "ONB-6 AC 1 requires a spam-folder reminder in Qee's voice. Annex A screen 6 does not draw one (WN-028 pattern). Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyCodeLabel": "6-digit code",
+  "@onbVerifyCodeLabel": {
+    "description": "ONB-6 — the code field label. A visible, persistent label (SF-30). Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyCodeHint": "Enter the code",
+  "@onbVerifyCodeHint": {
+    "description": "ONB-6 — the code field placeholder. Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyOpenEmail": "Open Email",
+  "@onbVerifyOpenEmail": {
+    "description": "Annex A screen 6 — the primary action, verbatim. Still the right action with a code: the code is in the inbox."
+  },
+
+  "onbVerifySubmitCode": "Verify my email",
+  "@onbVerifySubmitCode": {
+    "description": "ONB-6 — submits the entered code. The words are Annex A screen 6's own, moved from the instruction sentence to the button that now performs the action."
+  },
+
+  "onbVerifyNotReceived": "Didn't receive the email?",
+  "@onbVerifyNotReceived": {
+    "description": "Annex A screen 6 — verbatim, above the recovery links."
+  },
+
+  "onbVerifyResend": "Resend email",
+  "@onbVerifyResend": {
+    "description": "Annex A screen 6 — recovery link, verbatim."
+  },
+
+  "onbVerifyResendIn": "Resend email in {seconds}s",
+  "@onbVerifyResendIn": {
+    "description": "ONB-6 AC 3 — the countdown, announced as well as drawn. Counted from the server's own resendAvailableAt, not from a client guess: showing 60 seconds and then failing with 429 is worse than showing the truth (WN-029).",
+    "placeholders": {
+      "seconds": { "type": "int", "example": "45" }
+    }
+  },
+
+  "onbVerifyChangeEmail": "Change email",
+  "@onbVerifyChangeEmail": {
+    "description": "Annex A screen 6 — recovery link, verbatim. Reopens screen 5 with the address editable and nothing lost."
+  },
+
+  "onbVerifyExpiredTitle": "That code has expired",
+  "@onbVerifyExpiredTitle": {
+    "description": "ONB-6 AC 5 — an expired code must never dead-end (SF-26). Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyExpiredBody": "Codes last a few minutes for your security. We can send you a new one now.",
+  "@onbVerifyExpiredBody": {
+    "description": "ONB-6 AC 5 — states the reason, so an expiry reads as a security measure rather than a malfunction. Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifySendNewCode": "Send me a new code",
+  "@onbVerifySendNewCode": {
+    "description": "ONB-6 AC 5 — the one-tap recovery the criterion names. Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyCodeWrong": "That code didn't match. Please check it and try again, or ask for a new one.",
+  "@onbVerifyCodeWrong": {
+    "description": "ONB-6 — SF-19: never blaming language, and always a forward path. A wrong code is an ordinary thing a person does. Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyCodeMalformed": "The code is 6 digits. Please enter all of them.",
+  "@onbVerifyCodeMalformed": {
+    "description": "ONB-6 — teaches the shape rather than reporting a validation failure. Developer-authored pending the Copy Deck."
+  },
+
+  "onbVerifyResendAnnouncement": "A new code is on its way.",
+  "@onbVerifyResendAnnouncement": {
+    "description": "ONB-6 — announced on resend so a screen-reader user learns it worked; the visible change is only a countdown restarting. Developer-authored pending the Copy Deck."
+  },
+
+  "onbStepVerifyEmail": "Verify email",
+  "@onbStepVerifyEmail": {
+    "description": "ONB-6 — the step name in the onboarding progress indicator, verbatim from Annex A screen 6 (\"6 Verify email\")."
+  }
 }

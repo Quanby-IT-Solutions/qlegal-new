@@ -576,6 +576,67 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepYourEmail => 'Your email';
+
+  @override
+  String get onbVerifySentTo => 'We sent a verification code to';
+
+  @override
+  String get onbVerifyInstruction =>
+      'Open your email and enter the 6-digit code to continue.';
+
+  @override
+  String get onbVerifySpamReminder =>
+      'Can\'t find it? Have a look in your spam or junk folder.';
+
+  @override
+  String get onbVerifyCodeLabel => '6-digit code';
+
+  @override
+  String get onbVerifyCodeHint => 'Enter the code';
+
+  @override
+  String get onbVerifyOpenEmail => 'Open Email';
+
+  @override
+  String get onbVerifySubmitCode => 'Verify my email';
+
+  @override
+  String get onbVerifyNotReceived => 'Didn\'t receive the email?';
+
+  @override
+  String get onbVerifyResend => 'Resend email';
+
+  @override
+  String onbVerifyResendIn(int seconds) {
+    return 'Resend email in ${seconds}s';
+  }
+
+  @override
+  String get onbVerifyChangeEmail => 'Change email';
+
+  @override
+  String get onbVerifyExpiredTitle => 'That code has expired';
+
+  @override
+  String get onbVerifyExpiredBody =>
+      'Codes last a few minutes for your security. We can send you a new one now.';
+
+  @override
+  String get onbVerifySendNewCode => 'Send me a new code';
+
+  @override
+  String get onbVerifyCodeWrong =>
+      'That code didn\'t match. Please check it and try again, or ask for a new one.';
+
+  @override
+  String get onbVerifyCodeMalformed =>
+      'The code is 6 digits. Please enter all of them.';
+
+  @override
+  String get onbVerifyResendAnnouncement => 'A new code is on its way.';
+
+  @override
+  String get onbStepVerifyEmail => 'Verify email';
 }
 
 /// The translations for English (`en_XA`).
@@ -1178,4 +1239,67 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepYourEmail => '«Ÿôûř émáîļ ng ang»';
+
+  @override
+  String get onbVerifySentTo =>
+      '«Ŵé šéñţ á véřîfîçáţîôñ çôðé ţô ng ang mga sa»';
+
+  @override
+  String get onbVerifyInstruction =>
+      '«Ôpéñ ÿôûř émáîļ áñð éñţéř ţĥé 6-ðîğîţ çôðé ţô çôñţîñûé. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbVerifySpamReminder =>
+      '«Çáñ\'ţ fîñð îţ? Ĥávé á ļôôķ îñ ÿôûř špám ôř ĵûñķ fôļðéř. ng ang mga sa ay at ito»';
+
+  @override
+  String get onbVerifyCodeLabel => '«6-ðîğîţ çôðé ng ang»';
+
+  @override
+  String get onbVerifyCodeHint => '«Éñţéř ţĥé çôðé ng ang»';
+
+  @override
+  String get onbVerifyOpenEmail => '«Ôpéñ Émáîļ ng ang»';
+
+  @override
+  String get onbVerifySubmitCode => '«Véřîfÿ mÿ émáîļ ng ang»';
+
+  @override
+  String get onbVerifyNotReceived => '«Ðîðñ\'ţ řéçéîvé ţĥé émáîļ? ng ang mga»';
+
+  @override
+  String get onbVerifyResend => '«Řéšéñð émáîļ ng ang»';
+
+  @override
+  String onbVerifyResendIn(int seconds) {
+    return '«Řéšéñð émáîļ îñ $secondsš ng ang»';
+  }
+
+  @override
+  String get onbVerifyChangeEmail => '«Çĥáñğé émáîļ ng ang»';
+
+  @override
+  String get onbVerifyExpiredTitle => '«Ţĥáţ çôðé ĥáš éxpîřéð ng ang mga»';
+
+  @override
+  String get onbVerifyExpiredBody =>
+      '«Çôðéš ļášţ á féŵ mîñûţéš fôř ÿôûř šéçûřîţÿ. Ŵé çáñ šéñð ÿôû á ñéŵ ôñé ñôŵ. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbVerifySendNewCode => '«Šéñð mé á ñéŵ çôðé ng ang mga»';
+
+  @override
+  String get onbVerifyCodeWrong =>
+      '«Ţĥáţ çôðé ðîðñ\'ţ máţçĥ. Pļéášé çĥéçķ îţ áñð ţřÿ áğáîñ, ôř ášķ fôř á ñéŵ ôñé. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get onbVerifyCodeMalformed =>
+      '«Ţĥé çôðé îš 6 ðîğîţš. Pļéášé éñţéř áļļ ôf ţĥém. ng ang mga sa ay at»';
+
+  @override
+  String get onbVerifyResendAnnouncement =>
+      '«Á ñéŵ çôðé îš ôñ îţš ŵáÿ. ng ang mga»';
+
+  @override
+  String get onbStepVerifyEmail => '«Véřîfÿ émáîļ ng ang»';
 }

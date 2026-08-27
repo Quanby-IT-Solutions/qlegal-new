@@ -58,7 +58,7 @@ class _YourEmailRouteState extends ConsumerState<YourEmailRoute> {
       },
       onSubmit: (String email) =>
           ref.read(emailRegistrarProvider).submit(email),
-      onAdvance: () => context.go(AppRoutes.onboarding),
+      onAdvance: () => context.go(AppRoutes.verifyEmail),
       // AC 3: the address travels with the user. Retyping what you just typed, to be
       // told you had typed it before, is the part that makes a duplicate feel like a
       // telling-off.

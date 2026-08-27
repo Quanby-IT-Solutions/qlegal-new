@@ -37,7 +37,8 @@ void main() {
           },
         ),
         GoRoute(
-          path: '/onboarding',
+          // ONB-5 advances to ONB-6.
+          path: '/onboarding/verify-email',
           builder: (BuildContext context, GoRouterState state) {
             navigated.add(state.uri.toString());
             return const Scaffold(body: Text('next step'));

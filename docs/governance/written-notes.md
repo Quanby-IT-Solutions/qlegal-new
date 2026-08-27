@@ -1198,3 +1198,35 @@ from `@Session()`. With no session they return **HTTP 200 with a falsy body** ra
 
 ONB-5 is unaffected either way: it collects the address and triggers verification, and both
 flows begin the same way.
+
+---
+
+### Update at ONB-6 — built against the code flow, and a second conflict found
+
+**ONB-6 was built against the OTP flow**, because a link flow cannot be built at all: no
+endpoint issues links, so a screen matching Annex A would verify nobody. Everything the
+annex draws that survives the change is kept — the sent-state illustration slot, the
+sentence shape, the emphasis on the exact address, "Open Email", and both recovery links.
+What changed is the noun ("code" for "link") and the addition of a six-digit field. **The
+divergence is real and is an S2 under DES-36 until the Client answers question 1 above.**
+
+**The second conflict, found in the same service.** ONB-6's third criterion requires resend
+to be enabled "after a visible, screen-reader-announced countdown of **at most 60
+seconds**". The backend sets `resendAvailableAt = expiresAt`, and `OTP_TTL_MS` is five
+minutes — so the server refuses a resend for **five times the permitted wait**.
+
+The client counts down from the server's own `resendAvailableAt` rather than from 60
+seconds. Showing a 60-second countdown and then failing with `429 TOO_MANY_REQUESTS` would
+be worse than showing the truth: the user would tap a button that had just told them it was
+ready. `VerificationCode.maxResendCountdown` records the requirement, and a test asserts
+the inequality between it and the code's life so the gap cannot be lost.
+
+**Fixing this is a one-line backend change** — `resendAvailableAt` becomes
+`nowPlus(60_000)` rather than `expiresAt` — and it is the cheaper half of this note by a
+wide margin.
+
+**Held pending the answer to question 1:** Universal Links / App Links association files.
+ONB-6's technical note asks for them "now, not at M6", and INV-1 and AUTH-3 both reuse the
+infrastructure — but association files exist to make a *link* open the app, and whether
+there is a link is exactly what is unresolved. Building them now would be configuring an
+integration that may not exist. They are one ticket's work once question 1 is answered.
