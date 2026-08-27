@@ -459,6 +459,7 @@ function DocumentInstrumentCard({
 	isInPersonQuickSign,
 	sessionPollsDoconchain,
 	isConsultationViewOnly = false,
+	documentFeesEditable,
 	sessionMode,
 	clientUserId,
 }: {
@@ -486,6 +487,7 @@ function DocumentInstrumentCard({
 	sessionPollsDoconchain: boolean
 	/** Consultation REN: documents are view-only; DocOnChain/signing is disabled. */
 	isConsultationViewOnly?: boolean
+	documentFeesEditable: boolean
 	sessionMode?: "remote" | "in_person" | "hybrid"
 	clientUserId?: string
 }) {
@@ -666,7 +668,7 @@ function DocumentInstrumentCard({
 	}
 
 	const metaLine = [typeLabel, sizeText, mimeLabel(attachment.mimeType)].join(" · ")
-	const showFeeEditor = !isConsultationViewOnly && isEnp && !signingComplete
+	const showFeeEditor = !isConsultationViewOnly && isEnp && documentFeesEditable && !signingComplete
 	const showFeeReadOnly =
 		!showFeeEditor &&
 		!isConsultationViewOnly &&
@@ -1227,6 +1229,7 @@ export function SessionDocumentsPanel({
 	const participantsLoaded = participantsQ.isSuccess
 	const base = env.NEXT_PUBLIC_API_BASE_URL.replace(/\/$/, "")
 	const uploadsLocked = isMeetingDocumentUploadLocked(paymentStatus)
+	const documentFeesEditable = !uploadsLocked
 	const notarizedPdfLocked = isMeetingNotarizedPdfLocked(paymentStatus, isEnp)
 
 	const pendingInitiationDocs = React.useMemo(
@@ -1403,6 +1406,7 @@ export function SessionDocumentsPanel({
 				isInPersonQuickSign={isInPersonQuickSign}
 				sessionPollsDoconchain={sessionPollsDoconchain}
 				isConsultationViewOnly={isConsultationViewOnly}
+				documentFeesEditable={documentFeesEditable}
 				sessionMode={appointment?.sessionMode}
 				clientUserId={appointment?.clientId}
 			/>
