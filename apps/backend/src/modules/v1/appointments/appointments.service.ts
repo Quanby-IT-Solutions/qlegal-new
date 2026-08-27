@@ -2171,6 +2171,7 @@ export class AppointmentsService {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
 
 		const row = await this.assertEnpInSessionForMeetingDocument(ctx, appointmentId)
+		await this.assertMeetingDocumentFeesEditable(row)
 		const feePhp = Math.floor(feePhpInput)
 		if (!Number.isFinite(feePhp) || feePhp <= 0) {
 			throw new ORPCError("BAD_REQUEST", {
@@ -3765,6 +3766,23 @@ export class AppointmentsService {
 			)
 
 		this.emitMeetingPaymentRefresh(appointmentId, clientUserId, enpUserId)
+	}
+
+	private async assertMeetingDocumentFeesEditable(
+		row: Pick<typeof appointments.$inferSelect, "id" | "bookingPaymentMethod">
+	): Promise<void> {
+		if (row.bookingPaymentMethod) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session charges are already paid and cannot be changed.",
+			})
+		}
+
+		const succeeded = await this.findSucceededMeetingPaymentIntent(row.id)
+		if (succeeded) {
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Session charges are already paid and cannot be changed.",
+			})
+		}
 	}
 
 	private withMeetingPaymentDevSimulateFlag(

@@ -6,6 +6,10 @@ describe("AppointmentsController source contract", () => {
 		/\r\n/g,
 		"\n"
 	)
+	const serviceSource = readFileSync(path.join(__dirname, "appointments.service.ts"), "utf8").replace(
+		/\r\n/g,
+		"\n"
+	)
 
 	it("scopes firm directory search from request session when oRPC qlegal is null", () => {
 		expect(source).toContain("@AllowAnonymous()\n\t@Implement(v1.appointment.searchDirectory)")
@@ -20,5 +24,15 @@ describe("AppointmentsController source contract", () => {
 		expect(source).toContain(
 			"this.service.resolveBookingInvite(input.token, readOptionalQlegal(context, req))"
 		)
+	})
+
+	it("blocks session document fee updates after session charges are paid", () => {
+		const start = serviceSource.indexOf("async updateMeetingDocumentFee(")
+		const end = serviceSource.indexOf("async deleteMeetingDocument(", start)
+		expect(start).toBeGreaterThan(-1)
+		expect(end).toBeGreaterThan(start)
+		const method = serviceSource.slice(start, end)
+
+		expect(method).toContain("await this.assertMeetingDocumentFeesEditable(row)")
 	})
 })
