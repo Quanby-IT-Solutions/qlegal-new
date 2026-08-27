@@ -29,6 +29,13 @@ describe("hyperverge-kyc-ocr", () => {
 			expect(normalizeExpiryToYmd("05/25/2030")).toBe("2030-05-25")
 		})
 
+		it("parses ambiguous slash/dash dates as DD/MM/YYYY (HyperVerge OCR)", () => {
+			expect(normalizeExpiryToYmd("09-08-2029")).toBe("2029-08-09")
+			expect(normalizeExpiryToYmd("09/08/2029")).toBe("2029-08-09")
+			expect(normalizeExpiryToYmd("04/09/2030")).toBe("2030-09-04")
+			expect(normalizeExpiryToYmd("04-09-2030")).toBe("2030-09-04")
+		})
+
 		it("rejects invalid values", () => {
 			expect(normalizeExpiryToYmd("")).toBeNull()
 			expect(normalizeExpiryToYmd("not-a-date")).toBeNull()
@@ -46,6 +53,30 @@ describe("hyperverge-kyc-ocr", () => {
 
 		it("returns null when no expiry field", () => {
 			expect(extractExpiryDateFromOcr({ firstName: "Jane" })).toBeNull()
+		})
+
+		it("prefers raw DD/MM date over conflicting ISO day/month swap", () => {
+			expect(
+				extractExpiryDateFromOcr({
+					expiryDate: {
+						rawValue: "09-08-2029",
+						value: "2029-09-08",
+					},
+				})
+			).toBe("2029-08-09")
+		})
+
+		it("prefers slash/dash date when ISO and raw disagree on ambiguous month/day", () => {
+			expect(
+				extractExpiryDateFromOcr({
+					date_of_expiry: "09-08-2029",
+					doe: "2029-09-08",
+				})
+			).toBe("2029-08-09")
+		})
+
+		it("keeps ISO when it is the only candidate", () => {
+			expect(extractExpiryDateFromOcr({ expiryDate: "2030-09-04" })).toBe("2030-09-04")
 		})
 	})
 
@@ -187,6 +218,35 @@ describe("hyperverge-kyc-ocr", () => {
 				displayName: "JANE DOE",
 			})
 			expect(extractExpiryDateFromLogs(logs)).toBe("2032-03-01")
+		})
+
+		it("prefers raw DD/MM expiry over conflicting ISO from nested OCR object", () => {
+			const logs = {
+				status: "success",
+				result: {
+					applicationStatus: "auto_approved",
+					details: [
+						{
+							module: "ID Card Validation front",
+							attempts: [
+								{
+									ocr: {
+										details: {
+											fieldsExtracted: {
+												dateOfExpiry: {
+													rawValue: "09-08-2029",
+													value: "2029-09-08",
+												},
+											},
+										},
+									},
+								},
+							],
+						},
+					],
+				},
+			}
+			expect(extractExpiryDateFromLogs(logs)).toBe("2029-08-09")
 		})
 	})
 
