@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+
+import 'package:mobile/core/theme/app_colors.dart';
+
+/// Semantic colours that Material's [ColorScheme] has no slot for.
+///
+/// `ColorScheme` carries `error` but not `success`, `warning` or the disabled pair, so
+/// without this extension every component that shows a completed status would reach past
+/// the theme straight into [AppSemanticColors] — and would then render light-appearance
+/// colours on a dark surface. Putting them in a [ThemeExtension] keeps a single access
+/// path (`Theme.of(context)`) for every colour a component uses, which is what makes the
+/// DES-12 lint's "no colour outside the theme" rule complete rather than nearly complete.
+@immutable
+class QSemanticColors extends ThemeExtension<QSemanticColors> {
+  const QSemanticColors({
+    required this.success,
+    required this.onSuccess,
+    required this.successContainer,
+    required this.warning,
+    required this.onWarning,
+    required this.warningContainer,
+    required this.disabledForeground,
+    required this.disabledSurface,
+    required this.borderStrong,
+    required this.borderSubtle,
+  });
+
+  /// Light appearance — the shipped set.
+  factory QSemanticColors.light() => const QSemanticColors(
+    success: AppSemanticColors.success,
+    onSuccess: AppPalette.white,
+    successContainer: AppSemanticColors.successContainer,
+    warning: AppSemanticColors.warning,
+    onWarning: AppPalette.white,
+    warningContainer: AppSemanticColors.warningContainer,
+    disabledForeground: AppSemanticColors.disabledForeground,
+    disabledSurface: AppSemanticColors.disabledSurface,
+    borderStrong: AppSemanticColors.borderStrong,
+    borderSubtle: AppSemanticColors.borderSubtle,
+  );
+
+  /// Dark appearance — legibility check only; not shipped (open item #11, `WN-008`).
+  factory QSemanticColors.dark() => const QSemanticColors(
+    success: AppDarkColors.success,
+    onSuccess: AppPalette.deepPurple,
+    successContainer: AppDarkColors.surfaceElevated,
+    warning: AppDarkColors.warning,
+    onWarning: AppPalette.deepPurple,
+    warningContainer: AppDarkColors.surfaceElevated,
+    disabledForeground: AppDarkColors.onSurfaceMuted,
+    disabledSurface: AppDarkColors.surfaceElevated,
+    borderStrong: AppDarkColors.borderStrong,
+    borderSubtle: AppDarkColors.borderStrong,
+  );
+
+  /// Completed, verified, delivered.
+  final Color success;
+  final Color onSuccess;
+  final Color successContainer;
+
+  /// Attention that is not failure — an action needed, a nearing expiry.
+  final Color warning;
+  final Color onWarning;
+  final Color warningContainer;
+
+  /// SF-08: disabled controls stay legible and are accompanied by an explanation.
+  final Color disabledForeground;
+  final Color disabledSurface;
+
+  /// Borders that carry meaning (≥ 3:1, SF-06) versus decorative hairlines.
+  final Color borderStrong;
+  final Color borderSubtle;
+
+  @override
+  QSemanticColors copyWith({
+    Color? success,
+    Color? onSuccess,
+    Color? successContainer,
+    Color? warning,
+    Color? onWarning,
+    Color? warningContainer,
+    Color? disabledForeground,
+    Color? disabledSurface,
+    Color? borderStrong,
+    Color? borderSubtle,
+  }) {
+    return QSemanticColors(
+      success: success ?? this.success,
+      onSuccess: onSuccess ?? this.onSuccess,
+      successContainer: successContainer ?? this.successContainer,
+      warning: warning ?? this.warning,
+      onWarning: onWarning ?? this.onWarning,
+      warningContainer: warningContainer ?? this.warningContainer,
+      disabledForeground: disabledForeground ?? this.disabledForeground,
+      disabledSurface: disabledSurface ?? this.disabledSurface,
+      borderStrong: borderStrong ?? this.borderStrong,
+      borderSubtle: borderSubtle ?? this.borderSubtle,
+    );
+  }
+
+  @override
+  QSemanticColors lerp(ThemeExtension<QSemanticColors>? other, double t) {
+    if (other is! QSemanticColors) return this;
+    return QSemanticColors(
+      success: Color.lerp(success, other.success, t)!,
+      onSuccess: Color.lerp(onSuccess, other.onSuccess, t)!,
+      successContainer: Color.lerp(
+        successContainer,
+        other.successContainer,
+        t,
+      )!,
+      warning: Color.lerp(warning, other.warning, t)!,
+      onWarning: Color.lerp(onWarning, other.onWarning, t)!,
+      warningContainer: Color.lerp(
+        warningContainer,
+        other.warningContainer,
+        t,
+      )!,
+      disabledForeground: Color.lerp(
+        disabledForeground,
+        other.disabledForeground,
+        t,
+      )!,
+      disabledSurface: Color.lerp(disabledSurface, other.disabledSurface, t)!,
+      borderStrong: Color.lerp(borderStrong, other.borderStrong, t)!,
+      borderSubtle: Color.lerp(borderSubtle, other.borderSubtle, t)!,
+    );
+  }
+}
+
+/// Reaches the semantic colours from a [BuildContext].
+extension QSemanticColorsContext on BuildContext {
+  /// The semantic palette for the current appearance.
+  ///
+  /// Falls back to the light set rather than throwing, so a component rendered inside a
+  /// bare `MaterialApp` in someone's test does not crash on a missing extension.
+  QSemanticColors get semanticColors =>
+      Theme.of(this).extension<QSemanticColors>() ?? QSemanticColors.light();
+}

@@ -2,11 +2,14 @@ import 'package:awesome_snackbar_content/awesome_snackbar_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:toastification/toastification.dart';
+import 'package:mobile/core/l10n/l10n.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
+import 'package:mobile/core/text_scale/app_text_scale.dart';
+import 'package:mobile/core/text_scale/text_scale_control.dart';
 import 'package:mobile/core/widgets/tour_item.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/home/presentation/providers/tour_provider.dart';
 import 'package:mobile/features/onboarding/presentation/providers/onboarding_provider.dart';
-import 'package:mobile/core/theme/theme_provider.dart';
 import 'package:mobile/services/storage/tour_storage_service.dart';
 import 'package:mobile/shared/widgets/app_card.dart';
 import 'package:mobile/shared/widgets/section_header.dart';
@@ -18,13 +21,10 @@ class SettingsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
-    final themeMode = ref.watch(themeModeProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Settings'),
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         children: [
           // User info section
@@ -67,7 +67,9 @@ class SettingsTab extends ConsumerWidget {
                         Text(
                           user?.email ?? '',
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface.withOpacity(0.6),
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
                           ),
                         ),
                       ],
@@ -78,50 +80,41 @@ class SettingsTab extends ConsumerWidget {
             ),
           ),
 
-          // Theme section
-          TourItem(
-            tabIndex: 3,
-            order: 1,
-            title: 'Theme Settings',
-            description:
-                'Choose between System, Light, or Dark theme to '
-                'customize your experience.',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SectionHeader(title: 'Appearance'),
-                SettingsGroup(
-                  children: [
-                    RadioGroup<ThemeMode>(
-                      groupValue: themeMode,
-                      onChanged: (mode) {
-                        if (mode != null) {
-                          ref
-                              .read(themeControllerProvider.notifier)
-                              .setThemeMode(mode);
-                        }
-                      },
-                      child: Column(
-                        children: [
-                          RadioListTile<ThemeMode>(
-                            title: const Text('System'),
-                            subtitle: const Text('Follow device theme'),
-                            value: ThemeMode.system,
-                          ),
-                          RadioListTile<ThemeMode>(
-                            title: const Text('Light'),
-                            value: ThemeMode.light,
-                          ),
-                          RadioListTile<ThemeMode>(
-                            title: const Text('Dark'),
-                            value: ThemeMode.dark,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+          // The template's appearance picker was removed by FND-1. There is one
+          // approved palette (DES-12) and no approved dark appearance — Annex E open
+          // item #11 is unconfirmed (see `darkAppearanceEnabled`, WN-008) — so the
+          // control had nothing left to select.
+          //
+          // The FND-2 text-size control is mounted here so the capability is reachable
+          // in a running build. **SET-1 owns its final placement** (FR-SET-01): this is
+          // the template Settings tab that SET-1 replaces, and the control moves with no
+          // change to itself, because every string it shows is a parameter.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+            child: QTextSizeControl(
+              title: context.l10n.textSizeTitle,
+              description: context.l10n.textSizeDescription,
+              previewText: context.l10n.textSizePreview,
+              stepLabel: (AppTextScale scale) => switch (scale) {
+                AppTextScale.normal => context.l10n.textSizeStepNormal,
+                AppTextScale.large => context.l10n.textSizeStepLarge,
+                AppTextScale.larger => context.l10n.textSizeStepLarger,
+                AppTextScale.largest => context.l10n.textSizeStepLargest,
+                AppTextScale.maximum => context.l10n.textSizeStepMaximum,
+              },
+              stepSemanticLabel: (AppTextScale scale, int index, int total) =>
+                  context.l10n.textSizeStepSemantics(
+                    switch (scale) {
+                      AppTextScale.normal => context.l10n.textSizeStepNormal,
+                      AppTextScale.large => context.l10n.textSizeStepLarge,
+                      AppTextScale.larger => context.l10n.textSizeStepLarger,
+                      AppTextScale.largest => context.l10n.textSizeStepLargest,
+                      AppTextScale.maximum => context.l10n.textSizeStepMaximum,
+                    },
+                    scale.percent,
+                    index,
+                    total,
+                  ),
             ),
           ),
           const SizedBox(height: 16),
@@ -141,7 +134,7 @@ class SettingsTab extends ConsumerWidget {
                   subtitle: const Text('Replay the feature tour'),
                   trailing: Icon(
                     Icons.chevron_right,
-                    color: theme.colorScheme.onSurface.withOpacity(0.3),
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
                   ),
                   onTap: () {
                     final userId = ref.read(currentUserProvider)?.id;
@@ -158,7 +151,7 @@ class SettingsTab extends ConsumerWidget {
                 subtitle: const Text('Show onboarding screens again'),
                 trailing: Icon(
                   Icons.chevron_right,
-                  color: theme.colorScheme.onSurface.withOpacity(0.3),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
                 ),
                 onTap: () async {
                   await ref
@@ -183,10 +176,7 @@ class SettingsTab extends ConsumerWidget {
                 },
               ),
               ListTile(
-                leading: Icon(
-                  Icons.logout,
-                  color: theme.colorScheme.error,
-                ),
+                leading: Icon(Icons.logout, color: theme.colorScheme.error),
                 title: Text(
                   'Sign Out',
                   style: TextStyle(color: theme.colorScheme.error),
@@ -196,8 +186,7 @@ class SettingsTab extends ConsumerWidget {
                     context: context,
                     builder: (ctx) => AlertDialog(
                       title: const Text('Sign Out'),
-                      content:
-                          const Text('Are you sure you want to sign out?'),
+                      content: const Text('Are you sure you want to sign out?'),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.of(ctx).pop(false),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_styles.dart';
+import 'package:mobile/core/theme/app_tokens.dart';
 
 class TaskTile extends StatelessWidget {
   final Key tileKey;
@@ -28,38 +28,38 @@ class TaskTile extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: AppSpacing.s24),
+        padding: const EdgeInsets.only(right: AppSpacing.xl),
         color: theme.colorScheme.primary,
-        child: Icon(
-          Icons.delete_outline,
-          color: theme.colorScheme.onPrimary,
-        ),
+        child: Icon(Icons.delete_outline, color: theme.colorScheme.onPrimary),
       ),
       confirmDismiss: (_) => confirmDismiss(),
       onDismissed: (_) => onDismissed(),
       child: AnimatedOpacity(
         opacity: isCompleted ? 0.4 : 1.0,
-        duration: AppMotion.durationFast,
-        curve: AppMotion.enterCurve,
+        duration: AppMotion.fast,
+        curve: AppMotion.enter,
         child: AnimatedSlide(
           offset: isCompleted ? const Offset(0.01, 0) : Offset.zero,
-          duration: AppMotion.durationFast,
-          curve: AppMotion.enterCurve,
+          duration: AppMotion.fast,
+          curve: AppMotion.enter,
           child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.s24, vertical: AppSpacing.s8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xl,
+              vertical: AppSpacing.xs,
+            ),
             leading: Checkbox(
               value: isCompleted,
               onChanged: onToggle,
               activeColor: theme.colorScheme.primary,
-              shape: RoundedRectangleBorder(borderRadius: AppRadii.smallRadius),
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
             ),
             title: AnimatedDefaultTextStyle(
-              duration: AppMotion.durationFast,
+              duration: AppMotion.fast,
               style: theme.textTheme.bodyLarge!.copyWith(
                 decoration: isCompleted ? TextDecoration.lineThrough : null,
                 color: isCompleted
-                    ? theme.colorScheme.onSurface.withOpacity(0.38)
-                    : theme.colorScheme.onSurface.withOpacity(0.9),
+                    ? theme.colorScheme.onSurface.withValues(alpha: 0.38)
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.9),
                 fontWeight: isCompleted ? FontWeight.w400 : FontWeight.w500,
                 height: 1.47,
               ),

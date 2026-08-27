@@ -11,6 +11,11 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Localisation (LOC-1 — NFR-LOC-01, NFR-LOC-02, SF-16)
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.2
+
   cupertino_icons: ^1.0.8
 
   # Networking
@@ -31,14 +36,8 @@ dependencies:
   freezed_annotation: ^3.0.0
   json_annotation: ^4.9.0
 
-  # Environment
-  flutter_dotenv: ^6.0.0
-
   # Secure storage
   flutter_secure_storage: ^10.0.0
-
-  # Theming
-  flex_color_scheme: ^8.3.1
 
   # Local storage for preferences
   shared_preferences: ^2.5.3
@@ -57,6 +56,7 @@ dependencies:
 
   # Local push notifications
   awesome_notifications: ^0.11.0
+  url_launcher: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -75,5 +75,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  assets:
-    - .env
+  # LOC-1: `flutter gen-l10n` runs from l10n.yaml on every build, so a catalogue edit
+  # cannot be forgotten. Generated sources are committed as well, so `flutter analyze`
+  # and `flutter test` need no pre-step.
+  generate: true
+
+  # No `.env` asset: bundling it would ship its contents inside the binary, where they are
+  # trivially extractable. Configuration is injected at build time instead (TS-08) —
+  # see config/README.md and lib/core/config/app_config.dart.

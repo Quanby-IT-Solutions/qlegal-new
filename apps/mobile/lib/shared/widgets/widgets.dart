@@ -1,0 +1,24 @@
+/// The FND-1 component library.
+///
+/// One import for every screen: `package:mobile/shared/widgets/widgets.dart`.
+///
+/// Everything exported here is built from FND-1 tokens and enforces the FR-GEN-11 layout
+/// rules centrally — target sizing (SF-10), neighbour spacing (SF-11), the gesture
+/// tap-equivalent rule (SF-14) and the confirmation pattern (SF-24). A feature that
+/// re-implements one of these is a defect, not a shortcut (D-02 §2).
+library;
+
+export 'package:mobile/shared/widgets/q_back_control.dart';
+export 'package:mobile/shared/widgets/q_button.dart';
+export 'package:mobile/shared/widgets/q_card.dart';
+export 'package:mobile/shared/widgets/q_checkmark_list.dart';
+export 'package:mobile/shared/widgets/q_confirmation_dialog.dart';
+export 'package:mobile/shared/widgets/q_form_layout.dart';
+export 'package:mobile/shared/widgets/q_guidance_slot.dart';
+export 'package:mobile/shared/widgets/q_nav_bar.dart';
+export 'package:mobile/shared/widgets/q_option_tile.dart';
+export 'package:mobile/shared/widgets/q_progress_bar.dart';
+export 'package:mobile/shared/widgets/q_signature_pad.dart';
+export 'package:mobile/shared/widgets/q_status_badge.dart';
+export 'package:mobile/shared/widgets/q_tap_target.dart';
+export 'package:mobile/shared/widgets/q_text_field.dart';
