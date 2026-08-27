@@ -42,6 +42,7 @@ import { TlpeService } from "@/services/tlpe/tlpe.service"
 import { db } from "@/common/database/database.client"
 import type { QlegalSessionContext } from "@/common/session/qlegal-session.types"
 import { computeTokensMeetingPaymentBreakdown } from "@/modules/v1/appointments/lib/meeting-payment-breakdown"
+import { meetingPaymentDevSkipConfigured } from "@/modules/v1/appointments/lib/meeting-payment-provider"
 import { resolveMeetingSessionFeeTotal } from "@/modules/v1/appointments/lib/resolve-meeting-session-fee-total"
 import { EventsService } from "@/modules/v1/events/events.service"
 import {
@@ -97,6 +98,7 @@ function shapeLedger(row: TokenLedgerRow): TokenLedgerEntry {
 		"quote_apply_reversal",
 		"hearing_apply",
 		"sub_org_grant",
+		"storage_upgrade",
 	])
 	const entryType = knownTypes.has(row.entryType)
 		? (row.entryType as TokenLedgerEntry["entryType"])
@@ -272,6 +274,26 @@ export class TokensService {
 
 	async listPaymentBrands(ctx: QlegalSessionContext | null): Promise<MeetingPaymentBrands> {
 		if (!ctx?.userId) throw new ORPCError("UNAUTHORIZED", { message: "Authentication required" })
+
+		if (meetingPaymentDevSkipConfigured()) {
+			return {
+				integrationProcess: "easy_payment_link",
+				brands: [
+					{
+						code: "DEV_SKIP",
+						label: "Dev simulate (no charge)",
+						checkoutProcess: "easy_payment_link_selector",
+						processSummary:
+							"Development payment skip — tokens are credited immediately without AltPayNet.",
+						clientSteps: [
+							"Confirm the purchase amount",
+							"Tokens are credited instantly (MEETING_PAYMENT_DEV_SKIP)",
+						],
+					},
+				],
+			}
+		}
+
 		if (!tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: "AltPayNet TLPE is not configured on this server",
@@ -302,11 +324,70 @@ export class TokensService {
 			})
 		}
 		const tokensToCredit = tokensToCreditFromPurchaseAmount(amountPhp)
+		const devSkip = meetingPaymentDevSkipConfigured()
 
-		if (!tlpeConfigured()) {
+		if (!devSkip && !tlpeConfigured()) {
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
 				message: "AltPayNet TLPE is not configured on this server",
 			})
+		}
+
+		if (devSkip) {
+			const now = new Date()
+			await db
+				.update(paymentIntents)
+				.set({ status: "cancelled", updatedAt: now })
+				.where(
+					and(
+						eq(paymentIntents.userId, ctx.userId),
+						eq(paymentIntents.purpose, "token_purchase"),
+						inArray(paymentIntents.status, ["pending", "processing"])
+					)
+				)
+
+			const [intent] = await db
+				.insert(paymentIntents)
+				.values({
+					userId: ctx.userId,
+					amount: amountPhp,
+					currency: "PHP",
+					status: "succeeded",
+					description: `Token purchase · ${tokensToCredit} tokens (dev simulated)`,
+					purpose: "token_purchase",
+					provider: "tlpe",
+					metadata: {
+						tokensToCredit,
+						simulatedDev: true,
+						paymentOptionCode: "DEV_SKIP",
+						paymentBrandLabel: "Dev simulate (no charge)",
+					},
+					createdAt: now,
+					updatedAt: now,
+				})
+				.returning()
+
+			if (!intent) {
+				throw new ORPCError("INTERNAL_SERVER_ERROR", {
+					message: "Could not create payment intent",
+				})
+			}
+
+			await this.creditFromSucceededPurchase(intent)
+			const wallet = await this.loadWalletState(ctx.userId)
+			this.emitBalance(ctx.userId, wallet.availableTokens, wallet.tokenDebt, {
+				paymentIntentId: intent.id,
+			})
+
+			return {
+				paymentIntentId: intent.id,
+				checkoutUrl: null,
+				tokensToCredit,
+				amountPhp,
+				status: "succeeded",
+				qrCode: null,
+				selectedPaymentBrand: "Dev simulate (no charge)",
+				tlpeTestMode: true,
+			}
 		}
 
 		const explicitPreference = input.paymentOptionCode?.trim() || undefined

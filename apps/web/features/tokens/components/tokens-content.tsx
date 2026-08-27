@@ -284,7 +284,7 @@ export function TokensContent({
 			? {
 					paymentIntentId: createPayment.data.paymentIntentId,
 					status: createPayment.data.status,
-					paid: false,
+					paid: createPayment.data.status === "succeeded",
 					amountPhp: createPayment.data.amountPhp,
 					tokensToCredit: createPayment.data.tokensToCredit,
 					checkoutUrl: createPayment.data.checkoutUrl,

@@ -27,6 +27,10 @@ import {
 import { scNotarialActLabel, scNotarizationMode } from "../lib/sc-notarial-act-labels"
 import { EnbSignaturePreview } from "./enb-signature-preview"
 import { ProtestProceedingsForm } from "./protest-proceedings-form"
+import {
+	RegistryStorageStatusBadge,
+	RegistryUpgradeStorageButton,
+} from "./registry-storage-controls"
 
 function formatRegistryDateTime(iso: string): string {
 	const date = new Date(iso)
@@ -247,6 +251,7 @@ export function RegistryExpandPanel({
 								Incomplete
 							</Badge>
 						) : null}
+						<RegistryStorageStatusBadge act={act} />
 					</div>
 					<h3 className="text-base leading-snug font-semibold wrap-break-word">
 						{act.documentTitle}
@@ -267,6 +272,7 @@ export function RegistryExpandPanel({
 							Incomplete
 						</Badge>
 					) : null}
+					<RegistryStorageStatusBadge act={act} />
 				</div>
 			)}
 
@@ -451,27 +457,31 @@ export function RegistryExpandPanel({
 						{documentCode ? "Copy verification code" : "Load verification code"}
 					</Button>
 					{canOpenPdf ? (
-						<>
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								disabled={openingPdf}
-								onClick={() => void handleViewPdf()}
-							>
-								{openingPdf ? "Loading…" : "View"}
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								variant="outline"
-								disabled={openingPdf}
-								onClick={() => void handleDownloadPdf()}
-							>
-								<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
-								Download
-							</Button>
-						</>
+						act.storageStatus === "expired" ? (
+							<RegistryUpgradeStorageButton actId={act.id} />
+						) : (
+							<>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={openingPdf}
+									onClick={() => void handleViewPdf()}
+								>
+									{openingPdf ? "Loading…" : "View"}
+								</Button>
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={openingPdf}
+									onClick={() => void handleDownloadPdf()}
+								>
+									<HugeiconsIcon icon={Download04FreeIcons} className="mr-2 size-4" />
+									Download
+								</Button>
+							</>
+						)
 					) : null}
 					{documentCode ? (
 						<Button

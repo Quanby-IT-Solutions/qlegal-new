@@ -320,9 +320,14 @@ export function useCreateTokenPurchaseMutation(amountPhp: number | null) {
 			storeLastTokenPurchaseIntentId(result.paymentIntentId)
 			storeTlpeCheckoutTransactionId(result.paymentIntentId, result.checkoutUrl)
 			patchTokenPurchaseStatusCache(queryClient, result.paymentIntentId, result)
-			await queryClient.invalidateQueries({
-				queryKey: tokenPurchaseStatusQueryKey(result.paymentIntentId),
-			})
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: tokenPurchaseStatusQueryKey(result.paymentIntentId),
+				}),
+				...(result.status === "succeeded"
+					? [queryClient.invalidateQueries({ queryKey: ["tokens"] })]
+					: []),
+			])
 		},
 	})
 }

@@ -42,9 +42,23 @@ const SC_VARIANT: Record<SCSyncStatus, "default" | "secondary" | "destructive" |
 	not_started: "secondary",
 }
 
-function RegistryPasswordCell({ password }: { password: string | null }) {
+function RegistryPasswordCell({
+	password,
+	disabled = false,
+}: {
+	password: string | null
+	disabled?: boolean
+}) {
 	if (!password) {
 		return <span className="text-muted-foreground text-xs">—</span>
+	}
+
+	if (disabled) {
+		return (
+			<span className="text-muted-foreground truncate font-mono text-xs" title={password}>
+				••••••••
+			</span>
+		)
 	}
 
 	return (
@@ -144,21 +158,38 @@ export function RegistryTable({
 									r => r.certifiedTrueCopy && r.outcome === "pending"
 								)
 								const isSelected = selectedId === act.id
+								const storageExpired = act.storageStatus === "expired"
 
 								return (
 									<TableRow
 										key={act.id}
-										className={cn("cursor-pointer", isSelected && "bg-muted/40 hover:bg-muted/40")}
-										onClick={() => setSelectedId(act.id)}
+										aria-disabled={storageExpired || undefined}
+										title={
+											storageExpired
+												? "Storage expired — upgrade to restore access"
+												: undefined
+										}
+										className={cn(
+											storageExpired
+												? "bg-muted/50 text-muted-foreground cursor-not-allowed"
+												: "cursor-pointer",
+											isSelected && !storageExpired && "bg-muted/40 hover:bg-muted/40"
+										)}
+										onClick={() => {
+											if (storageExpired) return
+											setSelectedId(act.id)
+										}}
 									>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowExpand : undefined}
 											className="text-muted-foreground"
 										>
-											<span className="sr-only">Open details</span>
+											<span className="sr-only">
+												{storageExpired ? "Storage expired" : "Open details"}
+											</span>
 											<HugeiconsIcon
 												icon={ArrowRight01Icon}
-												className="size-3.5"
+												className={cn("size-3.5", storageExpired && "opacity-40")}
 												strokeWidth={2}
 												aria-hidden
 											/>
@@ -198,6 +229,14 @@ export function RegistryTable({
 													Pre-signed
 												</Badge>
 											) : null}
+											{storageExpired ? (
+												<Badge
+													variant="outline"
+													className="border-destructive/40 text-destructive mt-1 text-[9px]"
+												>
+													Storage expired
+												</Badge>
+											) : null}
 											{pendingCtc ? (
 												<Badge variant="secondary" className="mt-1 text-[9px]">
 													CTC pending
@@ -231,7 +270,10 @@ export function RegistryTable({
 											₱{act.fee.toLocaleString()}
 										</TableCell>
 										<TableCell id={isTourRow ? tourAnchors.notarialBookRowScSync : undefined}>
-											<Badge variant={SC_VARIANT[act.scSync]} className="text-[10px]">
+											<Badge
+												variant={SC_VARIANT[act.scSync]}
+												className={cn("text-[10px]", storageExpired && "opacity-70")}
+											>
 												{SC_SYNC_LABELS[act.scSync]}
 											</Badge>
 										</TableCell>
@@ -253,12 +295,15 @@ export function RegistryTable({
 											id={isTourRow ? tourAnchors.notarialBookRowPassword : undefined}
 											className="align-top whitespace-normal"
 										>
-											<RegistryPasswordCell password={act.documentPassword} />
+											<RegistryPasswordCell
+												password={act.documentPassword}
+												disabled={storageExpired}
+											/>
 										</TableCell>
 										<TableCell
 											id={isTourRow ? tourAnchors.notarialBookRowNotarizedPdf : undefined}
 											onClick={e => e.stopPropagation()}
-											className="align-top whitespace-normal"
+											className="text-foreground align-top whitespace-normal"
 										>
 											<RegistryNotarizedPdfCell act={act} />
 										</TableCell>

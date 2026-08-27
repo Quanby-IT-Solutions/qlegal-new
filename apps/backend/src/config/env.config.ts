@@ -144,8 +144,10 @@ export const env = createEnv({
 		MEETING_PAYMENT_PROVIDER: z.enum(["hitpay", "tlpe"]).default("tlpe"),
 
 		/**
-		 * When `true` and NODE_ENV is `development`, allow simulating REN in-session meeting
-		 * payments without a real HitPay or TLPE charge (local testing only).
+		 * When `true` and NODE_ENV is `development`, skip real AltPayNet charges for:
+		 * - REN in-session / booking-quote meeting payments
+		 * - ENP token purchases (instant credit, no TLPE checkout)
+		 * Local testing only.
 		 */
 		MEETING_PAYMENT_DEV_SKIP: z.enum(["true", "false"]).optional(),
 

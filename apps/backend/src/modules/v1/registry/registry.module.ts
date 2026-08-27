@@ -6,6 +6,7 @@ import { NotarizedPdfArchiveModule } from "@/services/notarized-pdf/notarized-pd
 import { EnbBackupModule } from "@/common/enb-backup/enb-backup.module"
 import { AppointmentsModule } from "@/modules/v1/appointments/appointments.module"
 import { EnbAccessPaymentModule } from "@/modules/v1/enb-access/enb-access-payment.module"
+import { EventsModule } from "@/modules/v1/events/events.module"
 import { FilesModule } from "@/modules/v1/files/files.module"
 
 import { RegistryActNotarizedController } from "./registry-act-notarized.controller"
@@ -19,6 +20,7 @@ import { RegistryService } from "./registry.service"
 		FilesModule,
 		NotarizedPdfArchiveModule,
 		EnbAccessPaymentModule,
+		EventsModule,
 		forwardRef(() => AppointmentsModule),
 	],
 	controllers: [RegistryController, RegistryActNotarizedController],
