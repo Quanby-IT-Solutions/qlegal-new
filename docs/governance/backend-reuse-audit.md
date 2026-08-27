@@ -76,7 +76,7 @@ These carry `@AllowAnonymous()` and are already implemented. Four are wired; the
 |---|---|---|
 | **`GET /appointments/directory`** | Certified notaries filtered by city, notarization type, max fee and session mode. Returns name, city, province, **specializations**, **`baseFee`**, available modes, rating, review count. | REQ-1's notary selection, which currently shows a fee with no source |
 | **`GET /appointments/booking-invite/resolve`** | Resolves an ENP booking-invite token to the notary's identity | INV-1's `InvitationClient`, which refuses — see §4 for the caveat |
-| **`GET /enp-document-types/for-enp`** | The document types a given notary handles | REQ-1's act selection |
+| **`GET /enp-document-types`** (`listForEnp`) | The document types a given notary handles | REQ-1's act selection |
 | **`GET /maintenance` (listForUser)** | Scheduled maintenance windows, with title, message and window | OPS-1's advance-notice banner — currently only the live switch is used |
 | **`GET /health`, `/health/ready`, `/health/live`** | Liveness and readiness | FND-6's connectivity probe, which currently guesses from a failed request |
 | **`POST /tickets`** | Submit a support ticket | SUP-1 / FND-4 escalation with no session |

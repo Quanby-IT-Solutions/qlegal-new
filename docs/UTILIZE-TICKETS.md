@@ -35,7 +35,7 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 | 2 | **WIR-2** Readiness probe | Replaces a guess with an answer. |
 | 3 | **WIR-3** Scheduled maintenance notice | The live switch is wired; the advance notice is not. |
 | 4 | **WIR-4** Support ticket submission | A working escalation with no session. |
-| 5 | **WIR-5** Booking-invite deep link | A capability the app does not have at all. |
+| 5 | **WIR-5** Booking-invite deep link | A capability the app does not have at all. One criterion — the resume *through* sign-in — is provable only once WIR-6 lands; the ticket says so. |
 
 ### Wave UNLOCK — everything behind one backend change
 
@@ -228,7 +228,7 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 **Title:** [WIR-3] Scheduled maintenance notice
 **Epic:** `WIR`
 **TOR references:** FR-GEN-10; NFR-REL-05
-**Problem / context:** OPS-1 wired the live kill-switch (`GET /maintenance/status`). `GET /maintenance` (`listForUser`) is **also anonymous** and returns scheduled windows with a title, a message and a start and end. The client has the copy for an advance notice and no source for it.
+**Problem / context:** OPS-1 wired the live kill-switch (`GET /maintenance/status`). `GET /maintenance/notices` (`listForUser`) is **also anonymous** and returns scheduled windows with a title, a message and a start and end. The client has the copy for an advance notice and no source for it.
 **User story:** As a user, I want to know the app is going down at nine tonight before I start a notarization at ten to nine.
 **Acceptance criteria:**
 - *Given* a scheduled window, *when* the app opens, *then* a plain-language banner states the window in **Manila time, 12-hour** (NFR-LOC-02).
@@ -251,7 +251,7 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 **User story:** As a user who cannot ring during office hours, I want to leave a message and know it arrived.
 **Acceptance criteria:**
 - *Given* a help screen, *when* the user submits a ticket, *then* it is sent with the **SUP-1 help topic of the screen they came from**, so support knows where they were without asking.
-- *Given* a submitted ticket, *when* accepted, *then* a **reference** is shown, and it is selectable and copyable.
+- *Given* a submitted ticket, *when* accepted, *then* the returned **ticket `id`** is shown as the reference, selectable and copyable. It is a positive integer, not a formatted string — render it as one rather than inventing a prefix.
 - *Given* no connectivity, *when* submission is attempted, *then* the message is kept and one-tap retry offered — never silently lost.
 - *Given* the ticket body, *when* composed, *then* it carries **no document title, no name and no email** unless the user typed them. A support form that quietly attaches context is a form that leaks it.
 **In scope:** `HttpSupportTickets`; the compose form; the reference display; retry.
@@ -272,7 +272,7 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 - *Given* a valid booking-invite link, *when* opened, *then* the app resolves it and starts a request pre-set to that notary.
 - *Given* an invalid, expired or revoked token, *when* resolved, *then* the app says which in plain language and offers the directory instead (SF-26) — never a dead end.
 - *Given* a token from the network, *when* resolved, *then* the app treats the response as **untrusted input** and renders no field it did not expect.
-- *Given* a signed-out user, *when* the link is opened, *then* the invitation context **survives sign-in** and resumes — ONB-11's contract, not a second implementation (FR-ON-RES-04).
+- *Given* a signed-out user, *when* the link is opened, *then* the invitation context is **stored** and offered on return — ONB-11's contract, not a second implementation (FR-ON-RES-04). **The storage and resume halves are provable in this wave; the leg *through* sign-in is not, because sign-in needs BEN-1.** Prove the round trip when WIR-6 lands, and say so in the ticket log rather than claiming it here.
 **In scope:** `HttpBookingInviteResolver`; the deep-link route in `AppRoutes` **and** `RouteRegistry`; resume across sign-in.
 **Out of scope:** INV-1's signer invitation, which has no contract.
 **Technical notes:** **Do not wire this to `InvitationClient`.** INV-1 needs the opposite capability — a link a *client* sends a *counterparty* to come and sign. The names are similar and the directions are opposite (`WN-048`). `InvitationClient` keeps refusing until a signer-invitation contract exists.
@@ -443,7 +443,7 @@ These call routes that carry `@AllowAnonymous()`. They need nothing from anyone.
 **Title:** [WIR-14] Request submission and booking quote
 **Epic:** `WIR`
 **TOR references:** FR-REQ-01, FR-REQ-02, FR-REQ-06, FR-REQ-07
-**Problem / context:** `POST /appointments`, `POST /appointments/{id}/booking-quote`, `/accept`, `/decline`, `/cancel` and `GET /cancel-preview` exist, along with `GET /appointments/document-type-overview` — which **reads as public and is session-gated**, so it belongs here and not in Wave FREE. REQ-1 built the wizard against `IntentSync`, which refuses.
+**Problem / context:** `POST /appointments`, `POST /appointments/{id}/booking-quote`, `/accept`, `/decline`, `/cancel` and `GET /appointments/{id}/cancel-preview` exist, along with `GET /appointments/document-type-overview` — which **reads as public and is session-gated**, so it belongs here and not in Wave FREE. REQ-1 built the wizard against `IntentSync`, which refuses.
 **User story:** As a user, I want to ask for a notary and be told what it will cost before I commit.
 **Acceptance criteria:**
 - *Given* a completed wizard, *when* submitted, *then* an appointment is created and its reference is shown.
