@@ -2724,3 +2724,102 @@ diff, rather than a topic quietly falling through.
 Copy authoring remains DSG-1's and the Copy Deck's (DES-32) — the ticket puts it out of
 scope. What ships is Developer-authored at Grade 5–6 so the framework, the audit and the
 readability report are all exercised against real content rather than lorem ipsum.
+
+---
+
+## WN-063 — OPS-1: two of the three switches already exist and are public
+
+**Raised:** 2026-08-28 · **Ticket:** OPS-1 · **Refs:** FR-GEN-10, NFR-REL-02, NFR-REL-05, INT-05
+
+OPS-1 reads as three remote-config questions. The backend already answers two of them, on
+public routes, and this was worth checking before writing a config client from scratch.
+
+| Question | Route | State |
+|---|---|---|
+| Is the platform under maintenance? | `GET /maintenance/status` | **Exists, `@AllowAnonymous()`, implemented** |
+| Is a risk-bearing feature switched off? | `GET /platform-modules/{notarize,payments,appointments,…}` | **Exists, public GETs, super-admin toggles** |
+| What is the minimum app version? | — | **No route** |
+
+`R-01` reaches none of them, so OPS-1 ships a **real** `HttpRemoteConfigClient` — the fourth
+genuinely reachable client in the app, after AUTH-3's password reset, DEL-1's verifier and
+now this. A super-admin can pause notarization or payments today and this app honours it
+without a store release, which is precisely NFR-REL-05's requirement.
+
+### The flag mapping, and the one approximation in it
+
+Five platform modules exist; three concern this app. `commission-applications` and
+`token-purchase` are ENP- and warehouse-side and are **absent from the enum** rather than
+carried as dead entries.
+
+The ticket names *video* as a risk-bearing feature and there is no LiveKit flag. The nearest
+honest switch is `appointments`: with bookings off there is no session to join, so it is the
+switch that actually stops sessions happening. Mapped that way and recorded here rather than
+inventing a `video` flag that nothing on the server can set — a flag no operator can toggle
+is a control panel with a painted-on button.
+
+### The gap: no minimum version
+
+Nothing publishes one. `minimumVersion` therefore stays null and `UpdateRequirement` never
+becomes `forced` in production. The screen, the version comparison and the store-failure
+fallback are all built and tested against injected values, so answering the gap is a
+one-field change. Logged as Developer-raised item **DEV-04**.
+
+The version comparison **allows an unparseable version to run**. Refusing because we could
+not read our own version string would turn a formatting mistake into a total outage for
+every user at once — the opposite of what a safety mechanism is for.
+
+`storeOpener` reports that it could not open, because no store URL exists to open: the
+application ID is unfixed while access item A-13 is open (`WN-006`), and a guessed listing
+URL would send a locked-out user to a 404 or, worse, to somebody else's app. The screen's
+fallback names two other ways forward, and appears only **after** a real failure — telling
+every user the button might not work is how a working button stops being trusted.
+
+### Failing open, deliberately, in three places
+
+* a **flag** that could not be read is treated as on — failing closed would let one
+  unreachable endpoint disable a working feature for everyone
+* a **config fetch** that fails falls back to last-known-good, and to permissive when there
+  is none, because locking users out over our own network error is an outage we caused
+* an **unparseable version** runs
+
+The one thing that does *not* fail open is the maintenance switch itself: if it cannot be
+read, the previous state stands rather than being taken as "all clear".
+
+INT-05's realtime maintenance banner still has no Socket.IO client (recorded at VID-2). The
+polled status is the working half; the banner is the gap.
+
+---
+
+## WN-064 — Two audits caught their own author, which is the point of having them
+
+**Raised:** 2026-08-28 · **Ticket:** OPS-1 · **Refs:** SEC-02, AC-F-06, NFR-REL-03
+
+Two gates fired on OPS-1's first draft. Both were right, and both are worth recording
+because the failure modes generalise.
+
+**1. The storage audit caught a reflex.** `operational_gate.dart` reached for
+`FlutterSecureStorage` out of habit — while its own comment said the cache "holds no
+personal data". A maintenance flag and three feature booleans identify nobody, and SEC-02's
+argument is that the vault stays auditable only while it has few doors. The fix was not to
+declare a ninth door but to stop using the vault: a new `PreferencesKeyValueStore`
+implements the same interface, so the choice of drawer is now a visible one-line decision at
+the provider rather than an assumption baked into the store.
+
+**2. The support-coverage audit reported its wrapper missing when it was right there.**
+`isWrapperMounted` searched a 400-character window after `builder:` for `SupportScope(`. The
+window exists so a mention far away cannot satisfy the check — but measured against **raw
+source**, the four-line comment OPS-1 added inside the builder pushed the real mount past
+it. A comment must never move a structural check, so the detector now strips comments first.
+A regression test asserts both halves: a commented builder passes, and a genuinely absent
+wrapper still fails.
+
+The second one is the more instructive. A gate that fails when the code is correct trains
+people to widen its threshold, and the third time that happens the gate no longer holds
+anything. Fixing what it measures, rather than how much of it it looks at, is what keeps it
+worth having.
+
+Separately, an OPS-1 test found a **real defect shared with NOT-1**: both parsers wrote
+`e as String?` over a decoded JSON list, which throws on a number. One malformed entry would
+have taken the whole value down — for NOT-1 that meant silently reverting a user's
+notification preferences. Both now use `whereType<String>()`, and both have a test feeding
+the parser an int.

@@ -4595,6 +4595,102 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Yes. Call us and a person will walk you through it. You can also ask a family member to sit with you while you use the app.'**
   String get helpFaqPhoneAnswer;
+
+  /// OPS-1 / FR-GEN-10 — the maintenance screen heading, verbatim from the proposed design. Non-alarming: it says we are coming back, not that something broke.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll be right back'**
+  String get opsMaintenanceTitle;
+
+  /// OPS-1 / FR-GEN-10 — verbatim from the proposed design. The middle sentence is the load-bearing one: the first thing a person fears when an app goes down is that their documents went with it.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'re making some quick improvements. Your documents and appointments are safe. Please try again in a little while.'**
+  String get opsMaintenanceBody;
+
+  /// OPS-1 / FR-GEN-10 — the support card heading, verbatim from the proposed design. The criterion requires support contact details on this screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Need something urgently?'**
+  String get opsMaintenanceUrgent;
+
+  /// OPS-1 / FR-GEN-10 — the hotline and its hours, read from FND-4's SupportContact rather than restated.
+  ///
+  /// In en, this message translates to:
+  /// **'Call us: {hotline} · {hours}'**
+  String opsMaintenanceCall(String hotline, String hours);
+
+  /// OPS-1 / FR-GEN-10 — re-checks the switch, verbatim from the proposed design. The app resumes normally the moment it clears.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get opsTryAgain;
+
+  /// OPS-1 / SF-30 — the busy label while the re-check runs, so the control announces what it is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get opsMaintenanceChecking;
+
+  /// OPS-1 / NFR-REL-02 — the forced-update heading. States the need without blaming the user for not updating.
+  ///
+  /// In en, this message translates to:
+  /// **'Time for an update'**
+  String get opsUpdateTitle;
+
+  /// OPS-1 / NFR-REL-02 — says plainly that the app is unusable and how long the fix takes, because 'please update' without either is what people ignore.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of QLegal can\'t be used any more. The new one is ready in the app store and takes a minute to install.'**
+  String get opsUpdateBody;
+
+  /// OPS-1 / NFR-REL-02 — opens the store listing.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the update'**
+  String get opsUpdateAction;
+
+  /// OPS-1 / SF-26 — the store link can fail on a device with no store app. Names two ways forward rather than leaving a dead button.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t open the app store. Search for QLegal there, or call us and we\'ll walk you through it.'**
+  String get opsUpdateStoreUnavailable;
+
+  /// OPS-1 / NFR-REL-02 — the criterion requires help to remain reachable below the minimum version. Stated as a heading so it is not missed.
+  ///
+  /// In en, this message translates to:
+  /// **'You can still reach us'**
+  String get opsUpdateHelpStillHere;
+
+  /// OPS-1 / NFR-REL-05 — a risk-bearing feature switched off remotely. Says the feature is unavailable, never that the user did something wrong.
+  ///
+  /// In en, this message translates to:
+  /// **'This isn\'t available right now'**
+  String get opsFeatureOffTitle;
+
+  /// OPS-1 / NFR-REL-05 — degradation for the notarize module. Names what still works, which is the difference between a pause and a broken app.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting a new notarization is paused for a short time. Anything already in progress is safe, and you can still open your documents.'**
+  String get opsFeatureOffNotarize;
+
+  /// OPS-1 / NFR-REL-05 — degradation for the payments module, naming the part of the flow that still works.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments are paused for a short time. You can finish setting up your request and pay when they\'re back on.'**
+  String get opsFeatureOffPayments;
+
+  /// OPS-1 / NFR-REL-05 — degradation for the appointments module. Reassures that the booking survives the outage.
+  ///
+  /// In en, this message translates to:
+  /// **'Video sessions are paused for a short time. Your appointment is still booked and we\'ll let you know when it\'s back.'**
+  String get opsFeatureOffSessions;
+
+  /// OPS-1 / INT-05 — the advance notice of a scheduled window, so a user does not start a notarization ten minutes before it closes.
+  ///
+  /// In en, this message translates to:
+  /// **'QLegal will be down for maintenance from {from} to {to}.'**
+  String opsBannerScheduled(String from, String to);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

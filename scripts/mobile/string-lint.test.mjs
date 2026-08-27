@@ -860,3 +860,36 @@ test("SUP-1 — every registry help topic is mapped — flags dead help — an e
 	assert.deepEqual(drift.uncovered, [])
 	assert.deepEqual(drift.orphaned, ["a_removed_screen"])
 })
+
+test("OPS-1 — a comment inside the builder does not hide the mounted wrapper", async () => {
+	const { isWrapperMounted } = await import("./support-coverage.mjs")
+
+	// The window exists so a `SupportScope` mentioned far away cannot satisfy the check.
+	// Measured against raw source, a paragraph of explanation inside the builder pushes the
+	// real mount past it and the audit reports the wrapper missing when it is right there.
+	const withComment = `
+        builder: (BuildContext context, Widget? child) => TextScaleScope(
+          child: AnalyticsScope(
+            service: analytics,
+            child: AppShell(
+              // OPS-1 — the maintenance and forced-update screens, inside SupportScope so
+              // the help affordance still paints over them. NFR-REL-02 requires help to
+              // remain reachable below the minimum version, and a gate mounted above the
+              // support wrapper would take it away at exactly the moment it is needed.
+              child: SupportScope(
+                child: OperationalGate(child: child ?? const SizedBox.shrink()),
+              ),
+            ),
+          ),
+        ),`
+	assert.equal(isWrapperMounted(withComment), true)
+
+	// And it still fails when the wrapper is genuinely absent.
+	assert.equal(
+		isWrapperMounted(`
+        builder: (BuildContext context, Widget? child) => TextScaleScope(
+          child: AppShell(child: child ?? const SizedBox.shrink()),
+        ),`),
+		false
+	)
+})

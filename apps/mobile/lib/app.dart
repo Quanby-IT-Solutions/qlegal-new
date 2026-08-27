@@ -8,6 +8,7 @@ import 'package:mobile/core/shell/shell.dart';
 import 'package:mobile/core/support/support.dart';
 import 'package:mobile/core/text_scale/text_scale_scope.dart';
 import 'package:mobile/core/theme/theme_provider.dart';
+import 'package:mobile/features/ops/presentation/screens/operational_gate.dart';
 
 /// Root widget for the application.
 ///
@@ -26,6 +27,10 @@ import 'package:mobile/core/theme/theme_provider.dart';
 ///   screen remembers to add is persistent until the first screen that forgets. It sits
 ///   *outside* [SupportScope] so the banner takes space from the route rather than
 ///   painting over it — at 200% scale an overlay would cover a whole row of a form.
+/// * **OPS-1** — the operational gate. [OperationalGate] sits *inside* [SupportScope], so
+///   the maintenance and forced-update screens replace the app while help still paints
+///   over them: NFR-REL-02 requires help to stay reachable below the minimum version, and
+///   a gate above the support wrapper would remove it exactly when it is needed.
 /// * **FND-4** — the support affordance. [SupportScope] wraps the Navigator rather than
 ///   any screen, so every route inherits one-tap help including modals, capture and the
 ///   video session (SF-27, FR-SUP-01). Per-screen help buttons are prohibited: they are
@@ -70,7 +75,13 @@ class App extends ConsumerWidget {
           child: AnalyticsScope(
             service: analytics,
             child: AppShell(
-              child: SupportScope(child: child ?? const SizedBox.shrink()),
+              // OPS-1 — the maintenance and forced-update screens, *inside* SupportScope
+              // so the help affordance still paints over them. NFR-REL-02 requires help to
+              // remain reachable below the minimum version, and a gate mounted above the
+              // support wrapper would take it away at exactly the moment it is needed.
+              child: SupportScope(
+                child: OperationalGate(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           ),
         ),

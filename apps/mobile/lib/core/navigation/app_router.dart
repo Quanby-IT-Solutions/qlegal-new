@@ -8,6 +8,8 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:mobile/features/auth/presentation/screens/login_screen.dart';
 import 'package:mobile/features/auth/presentation/screens/register_screen.dart';
+import 'package:mobile/features/ops/domain/operational_state.dart';
+import 'package:mobile/features/ops/presentation/screens/feature_gate.dart';
 import 'package:mobile/features/help/presentation/screens/help_route.dart';
 import 'package:mobile/features/settings/presentation/screens/settings_route.dart';
 import 'package:mobile/features/delivery/domain/notarized_document.dart';
@@ -359,17 +361,34 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.requestWizard,
         name: AppRoutes.requestWizard,
-        builder: (context, state) => const RequestWizardRoute(),
+        // NFR-REL-05 — `/platform-modules/notarize` pauses new notarizations without a
+        // store release. Anything already in progress is untouched, and the copy says so.
+        builder: (context, state) => FeatureGate(
+          flag: FeatureFlag.notarize,
+          onGetHelp: () => context.go(AppRoutes.help),
+          child: const RequestWizardRoute(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.sessionLive,
         name: AppRoutes.sessionLive,
-        builder: (context, state) => const NotarialSessionRoute(),
+        builder: (context, state) => FeatureGate(
+          flag: FeatureFlag.sessions,
+          onGetHelp: () => context.go(AppRoutes.help),
+          child: const NotarialSessionRoute(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.sessionLobby,
         name: AppRoutes.sessionLobby,
-        builder: (context, state) => const SessionLobbyRoute(),
+        // The video session's switch is `/platform-modules/appointments` — the nearest
+        // honest one, since no LiveKit flag exists and with bookings off there is no
+        // session to join (`WN-063`).
+        builder: (context, state) => FeatureGate(
+          flag: FeatureFlag.sessions,
+          onGetHelp: () => context.go(AppRoutes.help),
+          child: const SessionLobbyRoute(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.invitationWithToken,
@@ -396,7 +415,13 @@ GoRouter appRouter(Ref ref) {
       GoRoute(
         path: AppRoutes.requestPayment,
         name: AppRoutes.requestPayment,
-        builder: (context, state) => const PaymentRoute(),
+        // NFR-REL-05 — the payment provider is a risk-bearing feature the platform can
+        // switch off without a store release (`/platform-modules/payments`).
+        builder: (context, state) => FeatureGate(
+          flag: FeatureFlag.payments,
+          onGetHelp: () => context.go(AppRoutes.help),
+          child: const PaymentRoute(),
+        ),
       ),
       GoRoute(
         path: AppRoutes.settings,

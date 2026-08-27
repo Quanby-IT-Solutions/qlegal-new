@@ -2627,6 +2627,64 @@ class AppL10nEn extends AppL10n {
   @override
   String get helpFaqPhoneAnswer =>
       'Yes. Call us and a person will walk you through it. You can also ask a family member to sit with you while you use the app.';
+
+  @override
+  String get opsMaintenanceTitle => 'We\'ll be right back';
+
+  @override
+  String get opsMaintenanceBody =>
+      'We\'re making some quick improvements. Your documents and appointments are safe. Please try again in a little while.';
+
+  @override
+  String get opsMaintenanceUrgent => 'Need something urgently?';
+
+  @override
+  String opsMaintenanceCall(String hotline, String hours) {
+    return 'Call us: $hotline · $hours';
+  }
+
+  @override
+  String get opsTryAgain => 'Try again';
+
+  @override
+  String get opsMaintenanceChecking => 'Checking…';
+
+  @override
+  String get opsUpdateTitle => 'Time for an update';
+
+  @override
+  String get opsUpdateBody =>
+      'This version of QLegal can\'t be used any more. The new one is ready in the app store and takes a minute to install.';
+
+  @override
+  String get opsUpdateAction => 'Get the update';
+
+  @override
+  String get opsUpdateStoreUnavailable =>
+      'We couldn\'t open the app store. Search for QLegal there, or call us and we\'ll walk you through it.';
+
+  @override
+  String get opsUpdateHelpStillHere => 'You can still reach us';
+
+  @override
+  String get opsFeatureOffTitle => 'This isn\'t available right now';
+
+  @override
+  String get opsFeatureOffNotarize =>
+      'Starting a new notarization is paused for a short time. Anything already in progress is safe, and you can still open your documents.';
+
+  @override
+  String get opsFeatureOffPayments =>
+      'Payments are paused for a short time. You can finish setting up your request and pay when they\'re back on.';
+
+  @override
+  String get opsFeatureOffSessions =>
+      'Video sessions are paused for a short time. Your appointment is still booked and we\'ll let you know when it\'s back.';
+
+  @override
+  String opsBannerScheduled(String from, String to) {
+    return 'QLegal will be down for maintenance from $from to $to.';
+  }
 }
 
 /// The translations for English (`en_XA`).
@@ -5340,4 +5398,63 @@ class AppL10nEnXa extends AppL10nEn {
   @override
   String get helpFaqPhoneAnswer =>
       '«Ÿéš. Çáļļ ûš áñð á péřšôñ ŵîļļ ŵáļķ ÿôû ţĥřôûğĥ îţ. Ÿôû çáñ áļšô ášķ á fámîļÿ mémbéř ţô šîţ ŵîţĥ ÿôû ŵĥîļé ÿôû ûšé ţĥé ápp. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get opsMaintenanceTitle => '«Ŵé\'ļļ bé řîğĥţ báçķ ng ang mga»';
+
+  @override
+  String get opsMaintenanceBody =>
+      '«Ŵé\'řé máķîñğ šômé qûîçķ împřôvéméñţš. Ÿôûř ðôçûméñţš áñð áppôîñţméñţš ářé šáfé. Pļéášé ţřÿ áğáîñ îñ á ļîţţļé ŵĥîļé. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get opsMaintenanceUrgent => '«Ñééð šôméţĥîñğ ûřğéñţļÿ? ng ang mga»';
+
+  @override
+  String opsMaintenanceCall(String hotline, String hours) {
+    return '«Çáļļ ûš: $hotline · $hours ng ang»';
+  }
+
+  @override
+  String get opsTryAgain => '«Ţřÿ áğáîñ ng ang»';
+
+  @override
+  String get opsMaintenanceChecking => '«Çĥéçķîñğ… ng ang»';
+
+  @override
+  String get opsUpdateTitle => '«Ţîmé fôř áñ ûpðáţé ng ang mga»';
+
+  @override
+  String get opsUpdateBody =>
+      '«Ţĥîš véřšîôñ ôf QĻéğáļ çáñ\'ţ bé ûšéð áñÿ môřé. Ţĥé ñéŵ ôñé îš řéáðÿ îñ ţĥé ápp šţôřé áñð ţáķéš á mîñûţé ţô îñšţáļļ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get opsUpdateAction => '«Ğéţ ţĥé ûpðáţé ng ang»';
+
+  @override
+  String get opsUpdateStoreUnavailable =>
+      '«Ŵé çôûļðñ\'ţ ôpéñ ţĥé ápp šţôřé. Šéářçĥ fôř QĻéğáļ ţĥéřé, ôř çáļļ ûš áñð ŵé\'ļļ ŵáļķ ÿôû ţĥřôûğĥ îţ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get opsUpdateHelpStillHere => '«Ÿôû çáñ šţîļļ řéáçĥ ûš ng ang mga»';
+
+  @override
+  String get opsFeatureOffTitle =>
+      '«Ţĥîš îšñ\'ţ áváîļábļé řîğĥţ ñôŵ ng ang mga sa»';
+
+  @override
+  String get opsFeatureOffNotarize =>
+      '«Šţářţîñğ á ñéŵ ñôţářîžáţîôñ îš páûšéð fôř á šĥôřţ ţîmé. Áñÿţĥîñğ áļřéáðÿ îñ přôğřéšš îš šáfé, áñð ÿôû çáñ šţîļļ ôpéñ ÿôûř ðôçûméñţš. ng ang mga sa ay at ito para ng ang mga sa ay at ito»';
+
+  @override
+  String get opsFeatureOffPayments =>
+      '«Páÿméñţš ářé páûšéð fôř á šĥôřţ ţîmé. Ÿôû çáñ fîñîšĥ šéţţîñğ ûp ÿôûř řéqûéšţ áñð páÿ ŵĥéñ ţĥéÿ\'řé báçķ ôñ. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get opsFeatureOffSessions =>
+      '«Vîðéô šéššîôñš ářé páûšéð fôř á šĥôřţ ţîmé. Ÿôûř áppôîñţméñţ îš šţîļļ bôôķéð áñð ŵé\'ļļ ļéţ ÿôû ķñôŵ ŵĥéñ îţ\'š báçķ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String opsBannerScheduled(String from, String to) {
+    return '«QĻéğáļ ŵîļļ bé ðôŵñ fôř máîñţéñáñçé fřôm $from ţô $to. ng ang mga sa ay at»';
+  }
 }

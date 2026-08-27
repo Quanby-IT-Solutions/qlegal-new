@@ -732,6 +732,22 @@ void main() {
       },
     );
 
+    test('a malformed entry costs that entry, not every preference', () {
+      // `as String?` throws on a number; one bad entry would then silently revert a
+      // user's notification choices. Found while building OPS-1's identically-shaped
+      // parser, and fixed in both.
+      final NotificationPreferences prefs = NotificationPreferences.fromJson(
+        <String, Object?>{
+          'disabled': <Object?>['document', 42, null, 'a_category_we_removed'],
+        },
+      );
+      expect(prefs.allows(NotificationCategory.document), isFalse);
+      expect(prefs.allows(NotificationCategory.session), isTrue);
+      expect(prefs.disabled, <NotificationCategory>{
+        NotificationCategory.document,
+      });
+    });
+
     test(
       'a corrupt preferences blob defaults to permissive, never to silence',
       () async {

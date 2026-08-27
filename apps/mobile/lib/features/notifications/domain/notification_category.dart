@@ -188,8 +188,12 @@ class NotificationPreferences {
     final Object? rawQuiet = json['quietHours'];
     return NotificationPreferences(
       disabled: rawDisabled is List
+          // `is String`, not `as String?`: the cast throws on a number, and one malformed
+          // entry would take every preference with it — which for this class means
+          // silently reverting a user's notification choices. Same defect found in OPS-1.
           ? rawDisabled
-                .map((Object? e) => NotificationCategory.parse(e as String?))
+                .whereType<String>()
+                .map(NotificationCategory.parse)
                 .nonNulls
                 .toSet()
           : const <NotificationCategory>{},

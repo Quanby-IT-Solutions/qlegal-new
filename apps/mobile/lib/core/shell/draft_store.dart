@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The vault [DraftStore] writes into.
 ///
@@ -16,6 +17,42 @@ abstract interface class SecureKeyValueStore {
 }
 
 /// The shipped implementation: Keychain on iOS, Keystore-backed on Android.
+/// A [SecureKeyValueStore] backed by ordinary shared preferences.
+///
+/// **For material that is not personal.** SEC-02's argument is that the vault stays
+/// auditable only while it has few doors, and every door is a deliberate decision recorded
+/// in `VAULT_DOORS`. Putting a maintenance flag and three feature booleans behind an
+/// encrypted door would add a door for data that identifies nobody, and make the audit's
+/// list longer without making anything safer.
+///
+/// It implements the same interface so a store can be written once and pointed at either
+/// drawer — and so the choice of drawer is a visible one-line decision at the provider
+/// rather than an assumption baked into the store.
+///
+/// **Never for credentials, session material or document metadata.** The storage audit
+/// enforces that separately by looking for credential-shaped keys in preferences.
+class PreferencesKeyValueStore implements SecureKeyValueStore {
+  const PreferencesKeyValueStore(this._prefs);
+
+  final SharedPreferences _prefs;
+
+  @override
+  Future<String?> read(String key) async => _prefs.getString(key);
+
+  @override
+  Future<void> write(String key, String value) async =>
+      _prefs.setString(key, value);
+
+  @override
+  Future<void> delete(String key) async => _prefs.remove(key);
+
+  @override
+  Future<Map<String, String>> readAll() async => <String, String>{
+    for (final String key in _prefs.getKeys())
+      if (_prefs.get(key) is String) key: _prefs.getString(key)!,
+  };
+}
+
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   const FlutterSecureKeyValueStore(this._storage);
 

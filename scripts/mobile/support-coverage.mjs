@@ -45,7 +45,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { pathToFileURL } from "node:url"
 
-import { collectDartFiles } from "./design-token-gate.mjs"
+import { collectDartFiles, stripComments } from "./design-token-gate.mjs"
 import { MOBILE_DIR } from "./lib/gates.mjs"
 
 export const ROUTER_PATH = join(
@@ -187,11 +187,15 @@ export function findHelpDrift(registry, catalogueSource) {
 }
 
 export function isWrapperMounted(appSource) {
-	const index = appSource.indexOf("builder:")
+	// **Comments stripped first.** The window exists so a `SupportScope` mentioned far away
+	// cannot satisfy the check — but measured against raw source, a paragraph of explanation
+	// inside the builder pushes the real mount past 400 characters and the audit reports the
+	// wrapper missing when it is right there. A comment must never move a structural check.
+	// Found when OPS-1 added its gate to the same builder.
+	const source = stripComments(appSource)
+	const index = source.indexOf("builder:")
 	if (index === -1) return false
-	return appSource
-		.slice(index, index + BUILDER_WINDOW)
-		.includes("SupportScope(")
+	return source.slice(index, index + BUILDER_WINDOW).includes("SupportScope(")
 }
 
 /**
