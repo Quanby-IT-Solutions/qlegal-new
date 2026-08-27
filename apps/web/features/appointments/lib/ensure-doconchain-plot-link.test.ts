@@ -3,44 +3,35 @@ import { describe, expect, it } from "vitest"
 import { ensureDoconchainPlotLinkForOpen } from "./ensure-doconchain-plot-link"
 
 describe("ensureDoconchainPlotLinkForOpen", () => {
-	it("accepts path-session ENTERPRISE_API plot URLs and injects rm=true", () => {
+	it("returns short DocOnChain links as-is", () => {
+		const short = "https://link.doconchain.com/EUorn0eV"
+		expect(ensureDoconchainPlotLinkForOpen(short)).toBe(short)
+	})
+
+	it("returns expanded ENTERPRISE_API plot URLs as-is", () => {
 		const gold =
 			"https://stg-app.doconchain.com/O9YBBdPZx9ahKpL?page=1&user_type=ENTERPRISE_API&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
-		const opened = ensureDoconchainPlotLinkForOpen(gold)
-		const params = new URL(opened).searchParams
-		expect(params.get("user_type")).toBe("ENTERPRISE_API")
-		expect(params.get("api")).toBe("true")
-		expect(params.get("rm")).toBe("true")
-		expect(params.get("signer_role")).toBe("Signer")
+		expect(ensureDoconchainPlotLinkForOpen(gold)).toBe(gold)
 	})
 
-	it("rejects signer-shell URLs missing user_type=ENTERPRISE_API", () => {
-		const signerShell =
-			"https://stg-app.doconchain.com/ljWPcvSBZCwzytZ?token=MR3GH0DW56&api_token=xyz&page=1&email=jaduya678%40gmail.com&signer_role=Signer&api=true"
-		expect(() => ensureDoconchainPlotLinkForOpen(signerShell)).toThrow(/ENTERPRISE_API/i)
-	})
-
-	it("forces ENTERPRISE_API path-session URLs and strips query tokens before open", () => {
+	it("returns token-bearing DocOnChain URLs as-is (no strip/inject)", () => {
 		const link =
 			"https://stg-app.doconchain.com/SKh8em693rz7Y3I?token=abc&api_token=xyz&page=1&user_type=ENTERPRISE_API&email=mavis%40example.com&signer_role=Signer&api=true"
-		const opened = ensureDoconchainPlotLinkForOpen(link)
-		const params = new URL(opened).searchParams
-		expect(params.get("user_type")).toBe("ENTERPRISE_API")
-		expect(params.get("rm")).toBe("true")
-		expect(params.get("api")).toBe("true")
-		expect(params.has("token")).toBe(false)
-		expect(params.has("api_token")).toBe(false)
+		expect(ensureDoconchainPlotLinkForOpen(link)).toBe(link)
 	})
 
-	it("rejects the token-only Create Project shell URL from staging", () => {
-		const bad =
-			"https://stg-app.doconchain.com/ZelueN0Wuh9gpNg?token=3XAQ3635UN&api_token=xyz&page=1&email=christianmontesor%40gmail.com&signer_role=Signer&api=true"
-		expect(() => ensureDoconchainPlotLinkForOpen(bad)).toThrow(/ENTERPRISE_API/i)
+	it("trims whitespace only", () => {
+		const link = "https://link.doconchain.com/EUorn0eV"
+		expect(ensureDoconchainPlotLinkForOpen(`  ${link}  `)).toBe(link)
 	})
 
-	it("rejects short DocOnChain links", () => {
-		expect(() => ensureDoconchainPlotLinkForOpen("https://link.doconchain.com/abc123")).toThrow(
-			/short link/i
-		)
+	it("rejects empty and non-URL values", () => {
+		expect(() => ensureDoconchainPlotLinkForOpen("")).toThrow(/empty/i)
+		expect(() => ensureDoconchainPlotLinkForOpen("not-a-url")).toThrow(/not a URL/i)
+	})
+
+	it("passes DocuSign embedded URLs through", () => {
+		const ds = "https://demo.docusign.net/Signing/MTRedeem/v1?code=abc"
+		expect(ensureDoconchainPlotLinkForOpen(ds)).toBe(ds)
 	})
 })
