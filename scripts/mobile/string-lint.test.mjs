@@ -713,3 +713,37 @@ test("SF-30 — argumentsOf walks to the matching paren", async () => {
 	// compile error to find, and over-reporting here fails safe.
 	assert.equal(argumentsOf("f(a, g(b)", 1), "a, g(b)")
 })
+
+test("SF-30 — a lambda in an IconButton's arguments does not hide its tooltip", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	// The same nested-paren bug as the image rule, found again by REQ-1: the match stopped
+	// at the `)` closing `remove(x)` and reported a tooltipped button as untooltipped.
+	assert.deepEqual(
+		scan([
+			{
+				path: "lib/x.dart",
+				source: "IconButton(onPressed: () => remove(x), icon: Icon(a), tooltip: t)",
+			},
+		]).filter(v => v.code === "untooltipped-icon-button"),
+		[]
+	)
+})
+
+test("SF-30 — an untooltipped IconButton is still caught, and so are its variants", async () => {
+	const { scan } = await import("./a11y-lint.mjs")
+
+	assert.equal(
+		scan([
+			{ path: "lib/x.dart", source: "IconButton(onPressed: f, icon: Icon(a))" },
+		]).filter(v => v.code === "untooltipped-icon-button").length,
+		1
+	)
+	assert.equal(
+		scan([
+			{ path: "lib/x.dart", source: "IconButton.filledTonal(onPressed: f, icon: Icon(a))" },
+		]).filter(v => v.code === "untooltipped-icon-button").length,
+		1,
+		"the named constructors are the same control"
+	)
+})

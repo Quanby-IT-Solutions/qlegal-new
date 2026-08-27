@@ -1811,5 +1811,242 @@
   "@docDeleteDone": {
     "description": "DOC-3 — announced after the deletion, because a screen disappearing is not the same as being told what happened.",
     "placeholders": { "title": { "type": "String", "example": "Deed of Sale.pdf" } }
-  }
+  },
+
+  "reqStepDocument": "Document",
+  "@reqStepDocument": { "description": "REQ-1 / FR-REQ-01 — wizard step 1 name, shown in the FND-1 progress indicator." },
+
+  "reqStepAct": "What's needed",
+  "@reqStepAct": { "description": "REQ-1 — wizard step 2. Named for what the user is deciding rather than for the legal term 'notarial act'." },
+
+  "reqStepMode": "How to meet",
+  "@reqStepMode": { "description": "REQ-1 — wizard step 3." },
+
+  "reqStepNotary": "Your notary",
+  "@reqStepNotary": { "description": "REQ-1 — wizard step 4." },
+
+  "reqStepSigners": "Other signers",
+  "@reqStepSigners": { "description": "REQ-1 — wizard step 5." },
+
+  "reqStepSchedule": "When",
+  "@reqStepSchedule": { "description": "REQ-1 — wizard step 6." },
+
+  "reqStepReview": "Check and confirm",
+  "@reqStepReview": { "description": "REQ-1 — wizard step 7." },
+
+  "reqActTitle": "What does this document need?",
+  "@reqActTitle": { "description": "REQ-1 / FR-REQ-02 — the act step, asked in everyday terms. Developer-authored pending the Copy Deck." },
+
+  "reqActIntro": "Choose the one that matches what you were asked for. If you're not sure, we can explain the difference.",
+  "@reqActIntro": { "description": "REQ-1 / FR-REQ-02 — points at the comparison helper without making it a prerequisite." },
+
+  "reqActCompare": "What's the difference?",
+  "@reqActCompare": { "description": "REQ-1 / FR-REQ-02 — the optional comparison helper, verbatim from the ticket." },
+
+  "reqActAcknowledgmentLabel": "Acknowledgment",
+  "@reqActAcknowledgmentLabel": { "description": "REQ-1 — act, from AppointmentNotarizationTypeEnum." },
+
+  "reqActAcknowledgmentExplain": "You confirm the signature is yours and you signed freely.",
+  "@reqActAcknowledgmentExplain": { "description": "REQ-1 / FR-REQ-02 — says what the user is confirming, not what the act is called in law. Developer-authored pending the Copy Deck; regulatory wording is DES-32's, so this is proposed rather than settled." },
+
+  "reqActAcknowledgmentDifference": "Use this when someone asks for a document to be \"notarized\" without saying more. You do not swear to the contents.",
+  "@reqActAcknowledgmentDifference": { "description": "REQ-1 — the comparison line. Names the everyday request that maps to this act." },
+
+  "reqActJuratLabel": "Jurat",
+  "@reqActJuratLabel": { "description": "REQ-1 — act, from AppointmentNotarizationTypeEnum." },
+
+  "reqActJuratExplain": "You swear the contents are true, and sign in front of the notary.",
+  "@reqActJuratExplain": { "description": "REQ-1 / FR-REQ-02 — the two things a jurat requires, in the order they happen. Developer-authored pending the Copy Deck." },
+
+  "reqActJuratDifference": "Use this for affidavits and sworn statements. You must sign during the session, not before.",
+  "@reqActJuratDifference": { "description": "REQ-1 — the practical consequence that catches people out: a pre-signed affidavit cannot take a jurat." },
+
+  "reqActOathLabel": "Oath or affirmation",
+  "@reqActOathLabel": { "description": "REQ-1 — act, from AppointmentNotarizationTypeEnum." },
+
+  "reqActOathExplain": "You promise out loud that what you are saying is true.",
+  "@reqActOathExplain": { "description": "REQ-1 / FR-REQ-02. Developer-authored pending the Copy Deck." },
+
+  "reqActOathDifference": "Use this when you are being sworn in, rather than having a document notarized.",
+  "@reqActOathDifference": { "description": "REQ-1 — separates the act from the document-centred ones." },
+
+  "reqActCopyLabel": "Certified copy",
+  "@reqActCopyLabel": { "description": "REQ-1 — act, from AppointmentNotarizationTypeEnum." },
+
+  "reqActCopyExplain": "The notary confirms your copy matches the original.",
+  "@reqActCopyExplain": { "description": "REQ-1 / FR-REQ-02. Developer-authored pending the Copy Deck." },
+
+  "reqActCopyDifference": "Use this when you need a copy accepted in place of the original. You will need the original with you.",
+  "@reqActCopyDifference": { "description": "REQ-1 — states the requirement that would otherwise be discovered mid-session." },
+
+  "reqActWitnessLabel": "Signature witnessing",
+  "@reqActWitnessLabel": { "description": "REQ-1 — act, from AppointmentNotarizationTypeEnum." },
+
+  "reqActWitnessExplain": "The notary watches you sign and records that they did.",
+  "@reqActWitnessExplain": { "description": "REQ-1 / FR-REQ-02. Developer-authored pending the Copy Deck." },
+
+  "reqActWitnessDifference": "Use this when the person receiving the document asked for a witness rather than a notarization.",
+  "@reqActWitnessDifference": { "description": "REQ-1 — the everyday request that maps to this act." },
+
+  "reqModeTitle": "How would you like to meet your notary?",
+  "@reqModeTitle": { "description": "REQ-1 / FR-REQ-01 — the session-mode step." },
+
+  "reqModeRemoteLabel": "Online",
+  "@reqModeRemoteLabel": { "description": "REQ-1 — session mode 'remote', named the way a user would say it." },
+
+  "reqModeRemoteExplain": "A video call from wherever you are.",
+  "@reqModeRemoteExplain": { "description": "REQ-1 — Developer-authored pending the Copy Deck." },
+
+  "reqModeInPersonLabel": "In person",
+  "@reqModeInPersonLabel": { "description": "REQ-1 — session mode 'in_person'." },
+
+  "reqModeInPersonExplain": "You visit the notary in their office.",
+  "@reqModeInPersonExplain": { "description": "REQ-1 — Developer-authored pending the Copy Deck." },
+
+  "reqModeHybridLabel": "Either",
+  "@reqModeHybridLabel": { "description": "REQ-1 — session mode 'hybrid'. Named for what it gives the user rather than for the mixed arrangement it describes." },
+
+  "reqModeHybridExplain": "Some people join online and some in person.",
+  "@reqModeHybridExplain": { "description": "REQ-1 — Developer-authored pending the Copy Deck." },
+
+  "reqNotaryTitle": "Choose your notary",
+  "@reqNotaryTitle": { "description": "REQ-1 / FR-REQ-01 — the selection step, used when the directory offers a choice." },
+
+  "reqNotaryAssignedTitle": "We'll assign your notary",
+  "@reqNotaryAssignedTitle": { "description": "REQ-1 / FR-REQ-01 — the alternative the criterion names, used where assignment is automatic." },
+
+  "reqNotaryAssignedBody": "A commissioned Electronic Notary Public will be assigned to your session. We'll tell you who it is before you meet.",
+  "@reqNotaryAssignedBody": { "description": "REQ-1 / FR-REQ-01 — states plainly that a commissioned ENP will be assigned, verbatim in substance from the criterion." },
+
+  "reqNotaryFee": "From {fee}",
+  "@reqNotaryFee": {
+    "description": "REQ-1 — the notary's base fee. 'From', because the total also carries convenience, processing and VAT — quoting the base alone as the price would be the trick the user story is written against.",
+    "placeholders": { "fee": { "type": "String", "example": "₱500" } }
+  },
+
+  "reqNotaryRating": "{rating} out of 5, {count, plural, =1{1 review} other{{count} reviews}}",
+  "@reqNotaryRating": {
+    "description": "REQ-1 — the rating in words as well as a number, because a row of stars tells a screen-reader user nothing (SF-07).",
+    "placeholders": { "rating": { "type": "String", "example": "4.8" }, "count": { "type": "num" } }
+  },
+
+  "reqNotaryNone": "No notaries match what you've chosen",
+  "@reqNotaryNone": { "description": "REQ-1 / FR-GEN-09 — the empty state of the directory." },
+
+  "reqNotaryNoneBody": "Try a different way of meeting, and we'll look again.",
+  "@reqNotaryNoneBody": { "description": "REQ-1 / SF-26 — a forward path rather than a dead end." },
+
+  "reqSignersTitle": "Does anyone else need to sign?",
+  "@reqSignersTitle": { "description": "REQ-1 / FR-REQ-03 — the additional-signers step." },
+
+  "reqSignersIntro": "Add them one at a time. We'll email each person an invitation.",
+  "@reqSignersIntro": { "description": "REQ-1 / FR-REQ-03 — 'one at a time' is the criterion; the second sentence is what each will receive." },
+
+  "reqSignersWhatHappens": "{name} will get an email with a link. They'll verify who they are, then sign the document — the same way you did.",
+  "@reqSignersWhatHappens": {
+    "description": "REQ-1 / FR-REQ-03 — a clear statement of what the signer will receive and do, said per person and before they are added rather than after.",
+    "placeholders": { "name": { "type": "String", "example": "Maria Santos" } }
+  },
+
+  "reqSignersNameLabel": "Their full name",
+  "@reqSignersNameLabel": { "description": "REQ-1 — the signer's name field." },
+
+  "reqSignersEmailLabel": "Their email address",
+  "@reqSignersEmailLabel": { "description": "REQ-1 — the signer's email field." },
+
+  "reqSignersAdd": "Add this signer",
+  "@reqSignersAdd": { "description": "REQ-1 — names the outcome rather than saying Add (SF-19)." },
+
+  "reqSignersRemove": "Remove {name}",
+  "@reqSignersRemove": {
+    "description": "REQ-1 — removes one signer, naming them so the control is distinguishable in a list (SF-30).",
+    "placeholders": { "name": { "type": "String", "example": "Maria Santos" } }
+  },
+
+  "reqSignersNone": "No one else — just me",
+  "@reqSignersNone": { "description": "REQ-1 — the common case, offered as an answer rather than requiring the user to leave the step empty." },
+
+  "reqSignersDuplicate": "{email} is already on the list.",
+  "@reqSignersDuplicate": {
+    "description": "REQ-1 — a duplicate signer would mean two invitations to one person; caught before it is added.",
+    "placeholders": { "email": { "type": "String", "example": "maria@example.com" } }
+  },
+
+  "reqSignersSelf": "That's your own address. You're already signing.",
+  "@reqSignersSelf": { "description": "REQ-1 — adding yourself as an additional signer is a mistake that produces an invitation the user cannot accept." },
+
+  "reqScheduleTitle": "When would you like to meet?",
+  "@reqScheduleTitle": { "description": "REQ-1 / FR-REQ-04 — the scheduling step." },
+
+  "reqScheduleDateLabel": "Pick a day",
+  "@reqScheduleDateLabel": { "description": "REQ-1 / FR-REQ-04 — date first, then time, in one column." },
+
+  "reqScheduleTimeLabel": "Pick a time",
+  "@reqScheduleTimeLabel": { "description": "REQ-1 / FR-REQ-04 — the second half of date-then-time." },
+
+  "reqScheduleTimezone": "All times are Philippine time.",
+  "@reqScheduleTimezone": { "description": "REQ-1 / NFR-LOC-02 — Asia/Manila stated on the screen, so a user abroad is not left to work it out." },
+
+  "reqScheduleNoSlots": "No times left on that day",
+  "@reqScheduleNoSlots": { "description": "REQ-1 / FR-GEN-09 — the empty state of a chosen date." },
+
+  "reqScheduleNoSlotsBody": "Choose another day and we'll show you what's free.",
+  "@reqScheduleNoSlotsBody": { "description": "REQ-1 / SF-26 — a forward path." },
+
+  "reqScheduleOnDemand": "As soon as a notary is free",
+  "@reqScheduleOnDemand": { "description": "REQ-1 / FR-REQ-04 — the on-demand path." },
+
+  "reqScheduleOnDemandWait": "Most sessions start within {window}.",
+  "@reqScheduleOnDemandWait": {
+    "description": "REQ-1 / FR-REQ-04 — the expected waiting time. Client-owned like ONB-10's review window: a waiting time is a service commitment, not a Developer estimate, so the sentence is omitted entirely until one is supplied. See WN-045.",
+    "placeholders": { "window": { "type": "String", "example": "15 minutes" } }
+  },
+
+  "reqReviewTitle": "Check this over before you pay",
+  "@reqReviewTitle": { "description": "REQ-1 / FR-REQ-05 — the review step. Says payment comes next, so nothing about it is a surprise." },
+
+  "reqReviewDocument": "Document",
+  "@reqReviewDocument": { "description": "REQ-1 / FR-REQ-05 — review row label." },
+
+  "reqReviewAct": "What's needed",
+  "@reqReviewAct": { "description": "REQ-1 / FR-REQ-05 — review row label." },
+
+  "reqReviewMode": "How you'll meet",
+  "@reqReviewMode": { "description": "REQ-1 / FR-REQ-05 — review row label." },
+
+  "reqReviewNotary": "Your notary",
+  "@reqReviewNotary": { "description": "REQ-1 / FR-REQ-05 — review row label." },
+
+  "reqReviewWhen": "When",
+  "@reqReviewWhen": { "description": "REQ-1 / FR-REQ-05 — review row label." },
+
+  "reqReviewParties": "Who is signing",
+  "@reqReviewParties": { "description": "REQ-1 / FR-REQ-05 — review row label." },
+
+  "reqReviewYou": "You",
+  "@reqReviewYou": { "description": "REQ-1 — the user, listed among the parties." },
+
+  "reqReviewTotal": "Total to pay",
+  "@reqReviewTotal": { "description": "REQ-1 / FR-REQ-05 — the total, in large type, inclusive of all charges." },
+
+  "reqReviewTotalInclusive": "Everything is included. There is nothing to add at the end.",
+  "@reqReviewTotalInclusive": { "description": "REQ-1 / FR-REQ-05 — the user story is 'nothing feels like a trick'; saying the total is final is what answers it." },
+
+  "reqReviewFeeNotarial": "Notarial fee",
+  "@reqReviewFeeNotarial": { "description": "REQ-1 — fee line, from MeetingFeeBreakdownSchema." },
+
+  "reqReviewFeeConvenience": "Service fee",
+  "@reqReviewFeeConvenience": { "description": "REQ-1 — fee line for convenienceFeePhp, named the way a receipt would." },
+
+  "reqReviewFeeProcessing": "Payment processing",
+  "@reqReviewFeeProcessing": { "description": "REQ-1 — fee line for processingFeePhp." },
+
+  "reqReviewFeeVat": "VAT",
+  "@reqReviewFeeVat": { "description": "REQ-1 — fee line for vatPhp." },
+
+  "reqReviewFeeUnavailable": "We'll show the full price before you pay.",
+  "@reqReviewFeeUnavailable": { "description": "REQ-1 / FR-REQ-05 — shown when no quote has been received. Never a guessed total; the payment step will not proceed without one." },
+
+  "reqReviewConfirm": "Continue to payment",
+  "@reqReviewConfirm": { "description": "REQ-1 — hands off to REQ-2. Names where the tap goes." }
 }

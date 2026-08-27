@@ -209,6 +209,19 @@ class RouteRegistry {
       isFullScreen: true,
     ),
 
+    // ----------------------------------------------------------------- request
+    AppRoute(
+      name: 'request_wizard',
+      path: AppRoutes.requestWizard,
+      // Session, not verified: FR-NAV-05 sends a browse-only user *here* and then
+      // explains what is needed, rather than the route refusing them.
+      gate: RouteGate.session,
+      helpTopic: 'notarization_request',
+      // Outside the shell. The wizard carries its own progress indicator, and a bottom
+      // bar half-way through a task invites the user to walk out of it.
+      isFullScreen: true,
+    ),
+
     // ------------------------------------------------------------- the tabbed app
     AppRoute(
       name: 'home',

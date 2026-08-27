@@ -2459,6 +2459,444 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'\"{title}\" was deleted.'**
   String docDeleteDone(String title);
+
+  /// REQ-1 / FR-REQ-01 — wizard step 1 name, shown in the FND-1 progress indicator.
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get reqStepDocument;
+
+  /// REQ-1 — wizard step 2. Named for what the user is deciding rather than for the legal term 'notarial act'.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s needed'**
+  String get reqStepAct;
+
+  /// REQ-1 — wizard step 3.
+  ///
+  /// In en, this message translates to:
+  /// **'How to meet'**
+  String get reqStepMode;
+
+  /// REQ-1 — wizard step 4.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary'**
+  String get reqStepNotary;
+
+  /// REQ-1 — wizard step 5.
+  ///
+  /// In en, this message translates to:
+  /// **'Other signers'**
+  String get reqStepSigners;
+
+  /// REQ-1 — wizard step 6.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get reqStepSchedule;
+
+  /// REQ-1 — wizard step 7.
+  ///
+  /// In en, this message translates to:
+  /// **'Check and confirm'**
+  String get reqStepReview;
+
+  /// REQ-1 / FR-REQ-02 — the act step, asked in everyday terms. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'What does this document need?'**
+  String get reqActTitle;
+
+  /// REQ-1 / FR-REQ-02 — points at the comparison helper without making it a prerequisite.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the one that matches what you were asked for. If you\'re not sure, we can explain the difference.'**
+  String get reqActIntro;
+
+  /// REQ-1 / FR-REQ-02 — the optional comparison helper, verbatim from the ticket.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s the difference?'**
+  String get reqActCompare;
+
+  /// REQ-1 — act, from AppointmentNotarizationTypeEnum.
+  ///
+  /// In en, this message translates to:
+  /// **'Acknowledgment'**
+  String get reqActAcknowledgmentLabel;
+
+  /// REQ-1 / FR-REQ-02 — says what the user is confirming, not what the act is called in law. Developer-authored pending the Copy Deck; regulatory wording is DES-32's, so this is proposed rather than settled.
+  ///
+  /// In en, this message translates to:
+  /// **'You confirm the signature is yours and you signed freely.'**
+  String get reqActAcknowledgmentExplain;
+
+  /// REQ-1 — the comparison line. Names the everyday request that maps to this act.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this when someone asks for a document to be \"notarized\" without saying more. You do not swear to the contents.'**
+  String get reqActAcknowledgmentDifference;
+
+  /// REQ-1 — act, from AppointmentNotarizationTypeEnum.
+  ///
+  /// In en, this message translates to:
+  /// **'Jurat'**
+  String get reqActJuratLabel;
+
+  /// REQ-1 / FR-REQ-02 — the two things a jurat requires, in the order they happen. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You swear the contents are true, and sign in front of the notary.'**
+  String get reqActJuratExplain;
+
+  /// REQ-1 — the practical consequence that catches people out: a pre-signed affidavit cannot take a jurat.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this for affidavits and sworn statements. You must sign during the session, not before.'**
+  String get reqActJuratDifference;
+
+  /// REQ-1 — act, from AppointmentNotarizationTypeEnum.
+  ///
+  /// In en, this message translates to:
+  /// **'Oath or affirmation'**
+  String get reqActOathLabel;
+
+  /// REQ-1 / FR-REQ-02. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You promise out loud that what you are saying is true.'**
+  String get reqActOathExplain;
+
+  /// REQ-1 — separates the act from the document-centred ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this when you are being sworn in, rather than having a document notarized.'**
+  String get reqActOathDifference;
+
+  /// REQ-1 — act, from AppointmentNotarizationTypeEnum.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified copy'**
+  String get reqActCopyLabel;
+
+  /// REQ-1 / FR-REQ-02. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary confirms your copy matches the original.'**
+  String get reqActCopyExplain;
+
+  /// REQ-1 — states the requirement that would otherwise be discovered mid-session.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this when you need a copy accepted in place of the original. You will need the original with you.'**
+  String get reqActCopyDifference;
+
+  /// REQ-1 — act, from AppointmentNotarizationTypeEnum.
+  ///
+  /// In en, this message translates to:
+  /// **'Signature witnessing'**
+  String get reqActWitnessLabel;
+
+  /// REQ-1 / FR-REQ-02. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'The notary watches you sign and records that they did.'**
+  String get reqActWitnessExplain;
+
+  /// REQ-1 — the everyday request that maps to this act.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this when the person receiving the document asked for a witness rather than a notarization.'**
+  String get reqActWitnessDifference;
+
+  /// REQ-1 / FR-REQ-01 — the session-mode step.
+  ///
+  /// In en, this message translates to:
+  /// **'How would you like to meet your notary?'**
+  String get reqModeTitle;
+
+  /// REQ-1 — session mode 'remote', named the way a user would say it.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get reqModeRemoteLabel;
+
+  /// REQ-1 — Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'A video call from wherever you are.'**
+  String get reqModeRemoteExplain;
+
+  /// REQ-1 — session mode 'in_person'.
+  ///
+  /// In en, this message translates to:
+  /// **'In person'**
+  String get reqModeInPersonLabel;
+
+  /// REQ-1 — Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'You visit the notary in their office.'**
+  String get reqModeInPersonExplain;
+
+  /// REQ-1 — session mode 'hybrid'. Named for what it gives the user rather than for the mixed arrangement it describes.
+  ///
+  /// In en, this message translates to:
+  /// **'Either'**
+  String get reqModeHybridLabel;
+
+  /// REQ-1 — Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Some people join online and some in person.'**
+  String get reqModeHybridExplain;
+
+  /// REQ-1 / FR-REQ-01 — the selection step, used when the directory offers a choice.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your notary'**
+  String get reqNotaryTitle;
+
+  /// REQ-1 / FR-REQ-01 — the alternative the criterion names, used where assignment is automatic.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll assign your notary'**
+  String get reqNotaryAssignedTitle;
+
+  /// REQ-1 / FR-REQ-01 — states plainly that a commissioned ENP will be assigned, verbatim in substance from the criterion.
+  ///
+  /// In en, this message translates to:
+  /// **'A commissioned Electronic Notary Public will be assigned to your session. We\'ll tell you who it is before you meet.'**
+  String get reqNotaryAssignedBody;
+
+  /// REQ-1 — the notary's base fee. 'From', because the total also carries convenience, processing and VAT — quoting the base alone as the price would be the trick the user story is written against.
+  ///
+  /// In en, this message translates to:
+  /// **'From {fee}'**
+  String reqNotaryFee(String fee);
+
+  /// REQ-1 — the rating in words as well as a number, because a row of stars tells a screen-reader user nothing (SF-07).
+  ///
+  /// In en, this message translates to:
+  /// **'{rating} out of 5, {count, plural, =1{1 review} other{{count} reviews}}'**
+  String reqNotaryRating(String rating, num count);
+
+  /// REQ-1 / FR-GEN-09 — the empty state of the directory.
+  ///
+  /// In en, this message translates to:
+  /// **'No notaries match what you\'ve chosen'**
+  String get reqNotaryNone;
+
+  /// REQ-1 / SF-26 — a forward path rather than a dead end.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a different way of meeting, and we\'ll look again.'**
+  String get reqNotaryNoneBody;
+
+  /// REQ-1 / FR-REQ-03 — the additional-signers step.
+  ///
+  /// In en, this message translates to:
+  /// **'Does anyone else need to sign?'**
+  String get reqSignersTitle;
+
+  /// REQ-1 / FR-REQ-03 — 'one at a time' is the criterion; the second sentence is what each will receive.
+  ///
+  /// In en, this message translates to:
+  /// **'Add them one at a time. We\'ll email each person an invitation.'**
+  String get reqSignersIntro;
+
+  /// REQ-1 / FR-REQ-03 — a clear statement of what the signer will receive and do, said per person and before they are added rather than after.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will get an email with a link. They\'ll verify who they are, then sign the document — the same way you did.'**
+  String reqSignersWhatHappens(String name);
+
+  /// REQ-1 — the signer's name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Their full name'**
+  String get reqSignersNameLabel;
+
+  /// REQ-1 — the signer's email field.
+  ///
+  /// In en, this message translates to:
+  /// **'Their email address'**
+  String get reqSignersEmailLabel;
+
+  /// REQ-1 — names the outcome rather than saying Add (SF-19).
+  ///
+  /// In en, this message translates to:
+  /// **'Add this signer'**
+  String get reqSignersAdd;
+
+  /// REQ-1 — removes one signer, naming them so the control is distinguishable in a list (SF-30).
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String reqSignersRemove(String name);
+
+  /// REQ-1 — the common case, offered as an answer rather than requiring the user to leave the step empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No one else — just me'**
+  String get reqSignersNone;
+
+  /// REQ-1 — a duplicate signer would mean two invitations to one person; caught before it is added.
+  ///
+  /// In en, this message translates to:
+  /// **'{email} is already on the list.'**
+  String reqSignersDuplicate(String email);
+
+  /// REQ-1 — adding yourself as an additional signer is a mistake that produces an invitation the user cannot accept.
+  ///
+  /// In en, this message translates to:
+  /// **'That\'s your own address. You\'re already signing.'**
+  String get reqSignersSelf;
+
+  /// REQ-1 / FR-REQ-04 — the scheduling step.
+  ///
+  /// In en, this message translates to:
+  /// **'When would you like to meet?'**
+  String get reqScheduleTitle;
+
+  /// REQ-1 / FR-REQ-04 — date first, then time, in one column.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a day'**
+  String get reqScheduleDateLabel;
+
+  /// REQ-1 / FR-REQ-04 — the second half of date-then-time.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a time'**
+  String get reqScheduleTimeLabel;
+
+  /// REQ-1 / NFR-LOC-02 — Asia/Manila stated on the screen, so a user abroad is not left to work it out.
+  ///
+  /// In en, this message translates to:
+  /// **'All times are Philippine time.'**
+  String get reqScheduleTimezone;
+
+  /// REQ-1 / FR-GEN-09 — the empty state of a chosen date.
+  ///
+  /// In en, this message translates to:
+  /// **'No times left on that day'**
+  String get reqScheduleNoSlots;
+
+  /// REQ-1 / SF-26 — a forward path.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another day and we\'ll show you what\'s free.'**
+  String get reqScheduleNoSlotsBody;
+
+  /// REQ-1 / FR-REQ-04 — the on-demand path.
+  ///
+  /// In en, this message translates to:
+  /// **'As soon as a notary is free'**
+  String get reqScheduleOnDemand;
+
+  /// REQ-1 / FR-REQ-04 — the expected waiting time. Client-owned like ONB-10's review window: a waiting time is a service commitment, not a Developer estimate, so the sentence is omitted entirely until one is supplied. See WN-045.
+  ///
+  /// In en, this message translates to:
+  /// **'Most sessions start within {window}.'**
+  String reqScheduleOnDemandWait(String window);
+
+  /// REQ-1 / FR-REQ-05 — the review step. Says payment comes next, so nothing about it is a surprise.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this over before you pay'**
+  String get reqReviewTitle;
+
+  /// REQ-1 / FR-REQ-05 — review row label.
+  ///
+  /// In en, this message translates to:
+  /// **'Document'**
+  String get reqReviewDocument;
+
+  /// REQ-1 / FR-REQ-05 — review row label.
+  ///
+  /// In en, this message translates to:
+  /// **'What\'s needed'**
+  String get reqReviewAct;
+
+  /// REQ-1 / FR-REQ-05 — review row label.
+  ///
+  /// In en, this message translates to:
+  /// **'How you\'ll meet'**
+  String get reqReviewMode;
+
+  /// REQ-1 / FR-REQ-05 — review row label.
+  ///
+  /// In en, this message translates to:
+  /// **'Your notary'**
+  String get reqReviewNotary;
+
+  /// REQ-1 / FR-REQ-05 — review row label.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get reqReviewWhen;
+
+  /// REQ-1 / FR-REQ-05 — review row label.
+  ///
+  /// In en, this message translates to:
+  /// **'Who is signing'**
+  String get reqReviewParties;
+
+  /// REQ-1 — the user, listed among the parties.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get reqReviewYou;
+
+  /// REQ-1 / FR-REQ-05 — the total, in large type, inclusive of all charges.
+  ///
+  /// In en, this message translates to:
+  /// **'Total to pay'**
+  String get reqReviewTotal;
+
+  /// REQ-1 / FR-REQ-05 — the user story is 'nothing feels like a trick'; saying the total is final is what answers it.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is included. There is nothing to add at the end.'**
+  String get reqReviewTotalInclusive;
+
+  /// REQ-1 — fee line, from MeetingFeeBreakdownSchema.
+  ///
+  /// In en, this message translates to:
+  /// **'Notarial fee'**
+  String get reqReviewFeeNotarial;
+
+  /// REQ-1 — fee line for convenienceFeePhp, named the way a receipt would.
+  ///
+  /// In en, this message translates to:
+  /// **'Service fee'**
+  String get reqReviewFeeConvenience;
+
+  /// REQ-1 — fee line for processingFeePhp.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment processing'**
+  String get reqReviewFeeProcessing;
+
+  /// REQ-1 — fee line for vatPhp.
+  ///
+  /// In en, this message translates to:
+  /// **'VAT'**
+  String get reqReviewFeeVat;
+
+  /// REQ-1 / FR-REQ-05 — shown when no quote has been received. Never a guessed total; the payment step will not proceed without one.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll show the full price before you pay.'**
+  String get reqReviewFeeUnavailable;
+
+  /// REQ-1 — hands off to REQ-2. Names where the tap goes.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to payment'**
+  String get reqReviewConfirm;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

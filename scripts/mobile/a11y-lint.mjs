@@ -82,8 +82,13 @@ export const RULES = [
 	},
 	{
 		code: "untooltipped-icon-button",
-		pattern: /\bIconButton\(([^;]*?)\)/g,
-		allow: match => /tooltip\s*:/.test(match[1]),
+		// Paren-aware, for the reason the image rule above is: a non-greedy match stops at
+		// the first `)`, which for `IconButton(onPressed: () => f(x), tooltip: ...)` is the
+		// one closing `f(x)` — so a tooltipped button reported as untooltipped, with no way
+		// to satisfy the rule. REQ-1 found the second instance of the same bug.
+		pattern: /\bIconButton(?:\.filled|\.filledTonal|\.outlined)?\(/g,
+		allow: (match, code) =>
+			/tooltip\s*:/.test(argumentsOf(code, match.index + match[0].length - 1)),
 		message:
 			"IconButton without a tooltip announces only \"button\" (SF-30, FR-GEN-08)",
 	},

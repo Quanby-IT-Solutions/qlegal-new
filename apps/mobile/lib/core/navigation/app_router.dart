@@ -19,6 +19,7 @@ import 'package:mobile/features/documents/presentation/screens/document_list_rou
 import 'package:mobile/features/home/presentation/screens/home_route.dart';
 import 'package:mobile/features/auth/presentation/screens/recovery_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_resume.dart';
+import 'package:mobile/features/request/presentation/screens/request_wizard_route.dart';
 import 'package:mobile/features/onboarding/domain/onboarding_step.dart';
 import 'package:mobile/features/onboarding/presentation/providers/resume_provider.dart';
 import 'package:mobile/features/onboarding/presentation/screens/identity_route.dart';
@@ -72,6 +73,10 @@ class AppRoutes {
 
   /// The value of `outcome` that selects the pending-review state.
   static const pendingReviewOutcome = 'pending';
+
+  /// REQ-1 — the notarisation request wizard. Matches `IntentDestination.notarizeRoute`,
+  /// which ONB-3 reserved and ONB-10 has been routing to.
+  static const requestWizard = '/request/new';
 
   /// AUTH-3 — the "Can't get in?" chooser (FR-AU-07).
   static const recovery = '/login/recovery';
@@ -294,6 +299,15 @@ GoRouter appRouter(Ref ref) {
         path: AppRoutes.verifyEmail,
         name: AppRoutes.verifyEmail,
         builder: (context, state) => const VerifyEmailRoute(),
+      ),
+      // REQ-1 — the destination ONB-3's `notarize` intent has pointed at since ONB-10.
+      // Outside the tabbed shell: the wizard is a task with its own progress indicator,
+      // and a bottom bar mid-way through it invites the user to walk out of what they
+      // are doing (the same rule the registry applies to onboarding).
+      GoRoute(
+        path: AppRoutes.requestWizard,
+        name: AppRoutes.requestWizard,
+        builder: (context, state) => const RequestWizardRoute(),
       ),
       GoRoute(
         path: AppRoutes.identityIntro,

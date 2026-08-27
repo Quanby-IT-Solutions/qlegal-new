@@ -1911,3 +1911,81 @@ the user typed is one they will not trust with anything else.
 **Preview has no pages to show yet.** Fetching the rendered document is DEL-1's, and
 `/api/v1` still needs the session cookie `R-01` is waiting on, so the screen shows its
 honest unavailable state with a route to support rather than an empty page frame.
+
+---
+
+## WN-045 — REQ-1: two backend enums could answer "which act?", and only one of them should
+
+**Raised:** REQ-1 · **Status:** delivered; two Client inputs outstanding · **Severity:** S2
+**References:** FR-REQ-01..05; SF-12, SF-20, SF-21, SF-25; NFR-LOC-02; DES-32
+
+### The act enum, and the one that looks like it
+
+Two enums in `shared/enums.ts` could plausibly answer FR-REQ-02:
+
+| Enum | Values | What it is |
+|---|---|---|
+| `AppointmentNotarizationTypeEnum` | `acknowledgment`, `jurat`, `oath_affirmation`, `copy_certification`, `signature_witnessing` | **Notarial acts** — what the notary does |
+| `ActTypeEnum` | `deed_of_sale`, `affidavit`, `special_power_of_attorney`, …, `acknowledgment`, `jurat`, … | A mixed list of **document types and acts** |
+
+`ActTypeEnum` is the tempting one — it is called *Act*Type and it contains the acts. It is
+also the wrong one: asking a user "which notarial act does this need?" and offering "Deed of
+sale" is a question with no right answer. A deed of sale is a *document*; the act performed
+on it is an acknowledgment.
+
+Built against `AppointmentNotarizationTypeEnum`, which is also what
+`AppointmentSchema.notarizationType` actually carries. **Recommended to the backend:**
+rename `ActTypeEnum` to `DocumentTypeEnum`, or at least document which is which — the next
+person to wire this up has a one-in-two chance.
+
+### Copy that is a legal explanation, and therefore proposed rather than settled
+
+FR-REQ-02 wants "a one-line everyday explanation" per act plus a comparison helper. The
+explanations written here say **what the user is confirming**, not what the act is called in
+law: *"You swear the contents are true, and sign in front of the notary"* rather than the
+Rules' definition, which is accurate and useless to someone choosing between two options on
+a phone.
+
+**These are Developer-authored and DES-32 puts regulatory wording with the Client.** Two in
+particular carry practical consequences that will be read as advice: the jurat line says the
+document must be signed *during* the session (a pre-signed affidavit cannot take a jurat),
+and the certified-copy line says the original must be present. Both are true and both are
+the kind of sentence a Client's counsel should approve.
+
+### The on-demand waiting time is Client-owned, again
+
+FR-REQ-04 requires on-demand paths to "state expected waiting time plainly". Nothing in the
+TOR, the annexes or the backend says what it is — the same gap `WN-031` recorded for ONB-10's
+manual-review window, and handled the same way: a parameter that renders when supplied and
+**omits the sentence entirely** when not. A test names the words a guess would use and
+asserts them absent. "Most sessions start within 15 minutes" is a service commitment, not a
+Developer estimate.
+
+### The price is the server's number, and the itemisation is checked
+
+`MeetingFeeBreakdownSchema` gives four parts and a total. The review screen shows the
+**server's** total, never a sum computed here — but it checks that the parts add up, and
+**hides the itemisation when they do not**. An incomplete breakdown is worse than none: it
+invites the user to believe they have seen every charge, which is precisely what FR-REQ-05's
+"inclusive of all charges" is written against. With no quote at all, the payment action is
+disabled and says why; a Continue leading to a payment screen with an unknown total is the
+trick the user story names.
+
+The notary's `baseFee` is shown as **"From ₱500"**, never as the price — the total also
+carries convenience, processing and VAT.
+
+### A test-only finding worth knowing about
+
+`DateFormat.jm()` renders "2:00 PM" with a **narrow no-break space** (U+202F) before the
+meridiem, not an ordinary space. A test asserting the literal `'2:00 PM'` matches nothing
+while looking identical in every log and diff. Assertions go through `PhFormats` instead.
+Anywhere a time is compared as a string — a fixture, a golden file, a backend contract test
+— has the same trap.
+
+### The a11y lint had the same nested-paren bug in a second rule
+
+DOC-1 fixed it for images. REQ-1 hit it again for `IconButton`: the pattern stopped at the
+first `)`, which for `IconButton(onPressed: () => remove(x), tooltip: …)` is the one closing
+`remove(x)` — so a correctly tooltipped button was reported as untooltipped **with no way to
+satisfy the rule**. Both rules now walk to the matching paren, and both have regression
+tests. Worth checking the remaining rules the next time one of them misfires.

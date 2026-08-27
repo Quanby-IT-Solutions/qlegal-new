@@ -158,7 +158,7 @@ final class DocumentListControllerProvider
 }
 
 String _$documentListControllerHash() =>
-    r'6dce02a890678ae66d84aac14ae9c2015d4073d1';
+    r'2648b2639073087a1b67b1f471de48df2ddd879a';
 
 /// The list, from the server when it can be reached and from the cache otherwise
 /// (FR-DOC-09, NFR-OFF-04).

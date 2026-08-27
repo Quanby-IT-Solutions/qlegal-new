@@ -1405,6 +1405,262 @@ class AppL10nEn extends AppL10n {
   String docDeleteDone(String title) {
     return '\"$title\" was deleted.';
   }
+
+  @override
+  String get reqStepDocument => 'Document';
+
+  @override
+  String get reqStepAct => 'What\'s needed';
+
+  @override
+  String get reqStepMode => 'How to meet';
+
+  @override
+  String get reqStepNotary => 'Your notary';
+
+  @override
+  String get reqStepSigners => 'Other signers';
+
+  @override
+  String get reqStepSchedule => 'When';
+
+  @override
+  String get reqStepReview => 'Check and confirm';
+
+  @override
+  String get reqActTitle => 'What does this document need?';
+
+  @override
+  String get reqActIntro =>
+      'Choose the one that matches what you were asked for. If you\'re not sure, we can explain the difference.';
+
+  @override
+  String get reqActCompare => 'What\'s the difference?';
+
+  @override
+  String get reqActAcknowledgmentLabel => 'Acknowledgment';
+
+  @override
+  String get reqActAcknowledgmentExplain =>
+      'You confirm the signature is yours and you signed freely.';
+
+  @override
+  String get reqActAcknowledgmentDifference =>
+      'Use this when someone asks for a document to be \"notarized\" without saying more. You do not swear to the contents.';
+
+  @override
+  String get reqActJuratLabel => 'Jurat';
+
+  @override
+  String get reqActJuratExplain =>
+      'You swear the contents are true, and sign in front of the notary.';
+
+  @override
+  String get reqActJuratDifference =>
+      'Use this for affidavits and sworn statements. You must sign during the session, not before.';
+
+  @override
+  String get reqActOathLabel => 'Oath or affirmation';
+
+  @override
+  String get reqActOathExplain =>
+      'You promise out loud that what you are saying is true.';
+
+  @override
+  String get reqActOathDifference =>
+      'Use this when you are being sworn in, rather than having a document notarized.';
+
+  @override
+  String get reqActCopyLabel => 'Certified copy';
+
+  @override
+  String get reqActCopyExplain =>
+      'The notary confirms your copy matches the original.';
+
+  @override
+  String get reqActCopyDifference =>
+      'Use this when you need a copy accepted in place of the original. You will need the original with you.';
+
+  @override
+  String get reqActWitnessLabel => 'Signature witnessing';
+
+  @override
+  String get reqActWitnessExplain =>
+      'The notary watches you sign and records that they did.';
+
+  @override
+  String get reqActWitnessDifference =>
+      'Use this when the person receiving the document asked for a witness rather than a notarization.';
+
+  @override
+  String get reqModeTitle => 'How would you like to meet your notary?';
+
+  @override
+  String get reqModeRemoteLabel => 'Online';
+
+  @override
+  String get reqModeRemoteExplain => 'A video call from wherever you are.';
+
+  @override
+  String get reqModeInPersonLabel => 'In person';
+
+  @override
+  String get reqModeInPersonExplain => 'You visit the notary in their office.';
+
+  @override
+  String get reqModeHybridLabel => 'Either';
+
+  @override
+  String get reqModeHybridExplain =>
+      'Some people join online and some in person.';
+
+  @override
+  String get reqNotaryTitle => 'Choose your notary';
+
+  @override
+  String get reqNotaryAssignedTitle => 'We\'ll assign your notary';
+
+  @override
+  String get reqNotaryAssignedBody =>
+      'A commissioned Electronic Notary Public will be assigned to your session. We\'ll tell you who it is before you meet.';
+
+  @override
+  String reqNotaryFee(String fee) {
+    return 'From $fee';
+  }
+
+  @override
+  String reqNotaryRating(String rating, num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count reviews',
+      one: '1 review',
+    );
+    return '$rating out of 5, $_temp0';
+  }
+
+  @override
+  String get reqNotaryNone => 'No notaries match what you\'ve chosen';
+
+  @override
+  String get reqNotaryNoneBody =>
+      'Try a different way of meeting, and we\'ll look again.';
+
+  @override
+  String get reqSignersTitle => 'Does anyone else need to sign?';
+
+  @override
+  String get reqSignersIntro =>
+      'Add them one at a time. We\'ll email each person an invitation.';
+
+  @override
+  String reqSignersWhatHappens(String name) {
+    return '$name will get an email with a link. They\'ll verify who they are, then sign the document — the same way you did.';
+  }
+
+  @override
+  String get reqSignersNameLabel => 'Their full name';
+
+  @override
+  String get reqSignersEmailLabel => 'Their email address';
+
+  @override
+  String get reqSignersAdd => 'Add this signer';
+
+  @override
+  String reqSignersRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get reqSignersNone => 'No one else — just me';
+
+  @override
+  String reqSignersDuplicate(String email) {
+    return '$email is already on the list.';
+  }
+
+  @override
+  String get reqSignersSelf =>
+      'That\'s your own address. You\'re already signing.';
+
+  @override
+  String get reqScheduleTitle => 'When would you like to meet?';
+
+  @override
+  String get reqScheduleDateLabel => 'Pick a day';
+
+  @override
+  String get reqScheduleTimeLabel => 'Pick a time';
+
+  @override
+  String get reqScheduleTimezone => 'All times are Philippine time.';
+
+  @override
+  String get reqScheduleNoSlots => 'No times left on that day';
+
+  @override
+  String get reqScheduleNoSlotsBody =>
+      'Choose another day and we\'ll show you what\'s free.';
+
+  @override
+  String get reqScheduleOnDemand => 'As soon as a notary is free';
+
+  @override
+  String reqScheduleOnDemandWait(String window) {
+    return 'Most sessions start within $window.';
+  }
+
+  @override
+  String get reqReviewTitle => 'Check this over before you pay';
+
+  @override
+  String get reqReviewDocument => 'Document';
+
+  @override
+  String get reqReviewAct => 'What\'s needed';
+
+  @override
+  String get reqReviewMode => 'How you\'ll meet';
+
+  @override
+  String get reqReviewNotary => 'Your notary';
+
+  @override
+  String get reqReviewWhen => 'When';
+
+  @override
+  String get reqReviewParties => 'Who is signing';
+
+  @override
+  String get reqReviewYou => 'You';
+
+  @override
+  String get reqReviewTotal => 'Total to pay';
+
+  @override
+  String get reqReviewTotalInclusive =>
+      'Everything is included. There is nothing to add at the end.';
+
+  @override
+  String get reqReviewFeeNotarial => 'Notarial fee';
+
+  @override
+  String get reqReviewFeeConvenience => 'Service fee';
+
+  @override
+  String get reqReviewFeeProcessing => 'Payment processing';
+
+  @override
+  String get reqReviewFeeVat => 'VAT';
+
+  @override
+  String get reqReviewFeeUnavailable =>
+      'We\'ll show the full price before you pay.';
+
+  @override
+  String get reqReviewConfirm => 'Continue to payment';
 }
 
 /// The translations for English (`en_XA`).
@@ -2856,4 +3112,266 @@ class AppL10nEnXa extends AppL10nEn {
   String docDeleteDone(String title) {
     return '«\"$title\" ŵáš ðéļéţéð. ng ang»';
   }
+
+  @override
+  String get reqStepDocument => '«Ðôçûméñţ ng ang»';
+
+  @override
+  String get reqStepAct => '«Ŵĥáţ\'š ñééðéð ng ang»';
+
+  @override
+  String get reqStepMode => '«Ĥôŵ ţô mééţ ng ang»';
+
+  @override
+  String get reqStepNotary => '«Ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get reqStepSigners => '«Ôţĥéř šîğñéřš ng ang»';
+
+  @override
+  String get reqStepSchedule => '«Ŵĥéñ ng»';
+
+  @override
+  String get reqStepReview => '«Çĥéçķ áñð çôñfîřm ng ang»';
+
+  @override
+  String get reqActTitle => '«Ŵĥáţ ðôéš ţĥîš ðôçûméñţ ñééð? ng ang mga sa»';
+
+  @override
+  String get reqActIntro =>
+      '«Çĥôôšé ţĥé ôñé ţĥáţ máţçĥéš ŵĥáţ ÿôû ŵéřé ášķéð fôř. Îf ÿôû\'řé ñôţ šûřé, ŵé çáñ éxpļáîñ ţĥé ðîfféřéñçé. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqActCompare => '«Ŵĥáţ\'š ţĥé ðîfféřéñçé? ng ang mga»';
+
+  @override
+  String get reqActAcknowledgmentLabel => '«Áçķñôŵļéðğméñţ ng ang»';
+
+  @override
+  String get reqActAcknowledgmentExplain =>
+      '«Ÿôû çôñfîřm ţĥé šîğñáţûřé îš ÿôûřš áñð ÿôû šîğñéð fřééļÿ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqActAcknowledgmentDifference =>
+      '«Ûšé ţĥîš ŵĥéñ šôméôñé ášķš fôř á ðôçûméñţ ţô bé \"ñôţářîžéð\" ŵîţĥôûţ šáÿîñğ môřé. Ÿôû ðô ñôţ šŵéář ţô ţĥé çôñţéñţš. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get reqActJuratLabel => '«Ĵûřáţ ng»';
+
+  @override
+  String get reqActJuratExplain =>
+      '«Ÿôû šŵéář ţĥé çôñţéñţš ářé ţřûé, áñð šîğñ îñ fřôñţ ôf ţĥé ñôţářÿ. ng ang mga sa ay at ito para»';
+
+  @override
+  String get reqActJuratDifference =>
+      '«Ûšé ţĥîš fôř áffîðávîţš áñð šŵôřñ šţáţéméñţš. Ÿôû mûšţ šîğñ ðûřîñğ ţĥé šéššîôñ, ñôţ béfôřé. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get reqActOathLabel => '«Ôáţĥ ôř áffîřmáţîôñ ng ang mga»';
+
+  @override
+  String get reqActOathExplain =>
+      '«Ÿôû přômîšé ôûţ ļôûð ţĥáţ ŵĥáţ ÿôû ářé šáÿîñğ îš ţřûé. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqActOathDifference =>
+      '«Ûšé ţĥîš ŵĥéñ ÿôû ářé béîñğ šŵôřñ îñ, řáţĥéř ţĥáñ ĥávîñğ á ðôçûméñţ ñôţářîžéð. ng ang mga sa ay at ito para ng»';
+
+  @override
+  String get reqActCopyLabel => '«Çéřţîfîéð çôpÿ ng ang»';
+
+  @override
+  String get reqActCopyExplain =>
+      '«Ţĥé ñôţářÿ çôñfîřmš ÿôûř çôpÿ máţçĥéš ţĥé ôřîğîñáļ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqActCopyDifference =>
+      '«Ûšé ţĥîš ŵĥéñ ÿôû ñééð á çôpÿ áççépţéð îñ pļáçé ôf ţĥé ôřîğîñáļ. Ÿôû ŵîļļ ñééð ţĥé ôřîğîñáļ ŵîţĥ ÿôû. ng ang mga sa ay at ito para ng ang mga sa»';
+
+  @override
+  String get reqActWitnessLabel => '«Šîğñáţûřé ŵîţñéššîñğ ng ang mga»';
+
+  @override
+  String get reqActWitnessExplain =>
+      '«Ţĥé ñôţářÿ ŵáţçĥéš ÿôû šîğñ áñð řéçôřðš ţĥáţ ţĥéÿ ðîð. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqActWitnessDifference =>
+      '«Ûšé ţĥîš ŵĥéñ ţĥé péřšôñ řéçéîvîñğ ţĥé ðôçûméñţ ášķéð fôř á ŵîţñéšš řáţĥéř ţĥáñ á ñôţářîžáţîôñ. ng ang mga sa ay at ito para ng ang mga»';
+
+  @override
+  String get reqModeTitle =>
+      '«Ĥôŵ ŵôûļð ÿôû ļîķé ţô mééţ ÿôûř ñôţářÿ? ng ang mga sa ay»';
+
+  @override
+  String get reqModeRemoteLabel => '«Ôñļîñé ng»';
+
+  @override
+  String get reqModeRemoteExplain =>
+      '«Á vîðéô çáļļ fřôm ŵĥéřévéř ÿôû ářé. ng ang mga sa»';
+
+  @override
+  String get reqModeInPersonLabel => '«Îñ péřšôñ ng ang»';
+
+  @override
+  String get reqModeInPersonExplain =>
+      '«Ÿôû vîšîţ ţĥé ñôţářÿ îñ ţĥéîř ôffîçé. ng ang mga sa ay»';
+
+  @override
+  String get reqModeHybridLabel => '«Éîţĥéř ng»';
+
+  @override
+  String get reqModeHybridExplain =>
+      '«Šômé péôpļé ĵôîñ ôñļîñé áñð šômé îñ péřšôñ. ng ang mga sa ay at»';
+
+  @override
+  String get reqNotaryTitle => '«Çĥôôšé ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String get reqNotaryAssignedTitle => '«Ŵé\'ļļ áššîğñ ÿôûř ñôţářÿ ng ang mga»';
+
+  @override
+  String get reqNotaryAssignedBody =>
+      '«Á çômmîššîôñéð Éļéçţřôñîç Ñôţářÿ Pûbļîç ŵîļļ bé áššîğñéð ţô ÿôûř šéššîôñ. Ŵé\'ļļ ţéļļ ÿôû ŵĥô îţ îš béfôřé ÿôû mééţ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String reqNotaryFee(String fee) {
+    return '«Fřôm $fee ng»';
+  }
+
+  @override
+  String reqNotaryRating(String rating, num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count řévîéŵš',
+      one: '1 řévîéŵ',
+    );
+    return '«$rating ôûţ ôf 5, $_temp0 ng ang mga sa»';
+  }
+
+  @override
+  String get reqNotaryNone =>
+      '«Ñô ñôţářîéš máţçĥ ŵĥáţ ÿôû\'vé çĥôšéñ ng ang mga sa ay»';
+
+  @override
+  String get reqNotaryNoneBody =>
+      '«Ţřÿ á ðîfféřéñţ ŵáÿ ôf mééţîñğ, áñð ŵé\'ļļ ļôôķ áğáîñ. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqSignersTitle =>
+      '«Ðôéš áñÿôñé éļšé ñééð ţô šîğñ? ng ang mga sa»';
+
+  @override
+  String get reqSignersIntro =>
+      '«Áðð ţĥém ôñé áţ á ţîmé. Ŵé\'ļļ émáîļ éáçĥ péřšôñ áñ îñvîţáţîôñ. ng ang mga sa ay at ito para»';
+
+  @override
+  String reqSignersWhatHappens(String name) {
+    return '«$name ŵîļļ ğéţ áñ émáîļ ŵîţĥ á ļîñķ. Ţĥéÿ\'ļļ véřîfÿ ŵĥô ţĥéÿ ářé, ţĥéñ šîğñ ţĥé ðôçûméñţ — ţĥé šámé ŵáÿ ÿôû ðîð. ng ang mga sa ay at ito para ng ang mga sa»';
+  }
+
+  @override
+  String get reqSignersNameLabel => '«Ţĥéîř fûļļ ñámé ng ang»';
+
+  @override
+  String get reqSignersEmailLabel => '«Ţĥéîř émáîļ áððřéšš ng ang mga»';
+
+  @override
+  String get reqSignersAdd => '«Áðð ţĥîš šîğñéř ng ang»';
+
+  @override
+  String reqSignersRemove(String name) {
+    return '«Řémôvé $name ng»';
+  }
+
+  @override
+  String get reqSignersNone => '«Ñô ôñé éļšé — ĵûšţ mé ng ang mga»';
+
+  @override
+  String reqSignersDuplicate(String email) {
+    return '«$email îš áļřéáðÿ ôñ ţĥé ļîšţ. ng ang mga»';
+  }
+
+  @override
+  String get reqSignersSelf =>
+      '«Ţĥáţ\'š ÿôûř ôŵñ áððřéšš. Ÿôû\'řé áļřéáðÿ šîğñîñğ. ng ang mga sa ay at»';
+
+  @override
+  String get reqScheduleTitle => '«Ŵĥéñ ŵôûļð ÿôû ļîķé ţô mééţ? ng ang mga sa»';
+
+  @override
+  String get reqScheduleDateLabel => '«Pîçķ á ðáÿ ng ang»';
+
+  @override
+  String get reqScheduleTimeLabel => '«Pîçķ á ţîmé ng ang»';
+
+  @override
+  String get reqScheduleTimezone =>
+      '«Áļļ ţîméš ářé Pĥîļîppîñé ţîmé. ng ang mga sa»';
+
+  @override
+  String get reqScheduleNoSlots => '«Ñô ţîméš ļéfţ ôñ ţĥáţ ðáÿ ng ang mga»';
+
+  @override
+  String get reqScheduleNoSlotsBody =>
+      '«Çĥôôšé áñôţĥéř ðáÿ áñð ŵé\'ļļ šĥôŵ ÿôû ŵĥáţ\'š fřéé. ng ang mga sa ay at»';
+
+  @override
+  String get reqScheduleOnDemand => '«Áš šôôñ áš á ñôţářÿ îš fřéé ng ang mga»';
+
+  @override
+  String reqScheduleOnDemandWait(String window) {
+    return '«Môšţ šéššîôñš šţářţ ŵîţĥîñ $window. ng ang mga sa»';
+  }
+
+  @override
+  String get reqReviewTitle => '«Çĥéçķ ţĥîš ôvéř béfôřé ÿôû páÿ ng ang mga sa»';
+
+  @override
+  String get reqReviewDocument => '«Ðôçûméñţ ng ang»';
+
+  @override
+  String get reqReviewAct => '«Ŵĥáţ\'š ñééðéð ng ang»';
+
+  @override
+  String get reqReviewMode => '«Ĥôŵ ÿôû\'ļļ mééţ ng ang»';
+
+  @override
+  String get reqReviewNotary => '«Ÿôûř ñôţářÿ ng ang»';
+
+  @override
+  String get reqReviewWhen => '«Ŵĥéñ ng»';
+
+  @override
+  String get reqReviewParties => '«Ŵĥô îš šîğñîñğ ng ang»';
+
+  @override
+  String get reqReviewYou => '«Ÿôû ng»';
+
+  @override
+  String get reqReviewTotal => '«Ţôţáļ ţô páÿ ng ang»';
+
+  @override
+  String get reqReviewTotalInclusive =>
+      '«Évéřÿţĥîñğ îš îñçļûðéð. Ţĥéřé îš ñôţĥîñğ ţô áðð áţ ţĥé éñð. ng ang mga sa ay at ito»';
+
+  @override
+  String get reqReviewFeeNotarial => '«Ñôţářîáļ féé ng ang»';
+
+  @override
+  String get reqReviewFeeConvenience => '«Šéřvîçé féé ng ang»';
+
+  @override
+  String get reqReviewFeeProcessing => '«Páÿméñţ přôçéššîñğ ng ang mga»';
+
+  @override
+  String get reqReviewFeeVat => '«VÁŢ ng»';
+
+  @override
+  String get reqReviewFeeUnavailable =>
+      '«Ŵé\'ļļ šĥôŵ ţĥé fûļļ přîçé béfôřé ÿôû páÿ. ng ang mga sa ay»';
+
+  @override
+  String get reqReviewConfirm => '«Çôñţîñûé ţô páÿméñţ ng ang mga»';
 }
