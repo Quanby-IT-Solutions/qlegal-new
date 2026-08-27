@@ -1,3 +1,28 @@
+import java.util.Properties
+
+// REL-1 / TS-07 — release signing.
+//
+// Signing material never enters source control (TS-08). It is supplied either by
+// `android/key.properties` (a developer's local file, git-ignored) or by environment variables
+// exported from the CI secret store. When neither is present the release build falls back to the
+// debug key so that `flutter run --release` still works locally — but that artifact is deliberately
+// **not** distributable, and the release pipeline refuses to publish it.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun signingValue(propertyKey: String, environmentKey: String): String? =
+    keystoreProperties.getProperty(propertyKey) ?: System.getenv(environmentKey)
+
+val releaseStoreFile = signingValue("storeFile", "ANDROID_KEYSTORE_PATH")
+val releaseSigningConfigured = releaseStoreFile != null &&
+    signingValue("storePassword", "ANDROID_KEYSTORE_PASSWORD") != null &&
+    signingValue("keyAlias", "ANDROID_KEY_ALIAS") != null &&
+    signingValue("keyPassword", "ANDROID_KEY_PASSWORD") != null
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -20,8 +45,12 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.mobile"
+        // REL-1: the application ID is a permanent, store-bound identifier tied to the Client's
+        // Google Play account, so it is not a Developer choice. It is supplied at build time
+        // (`-PqlegalApplicationId=...`) and the release pipeline refuses to distribute while it
+        // still reads `com.example.*`, which Google Play rejects outright. Raised in writing as
+        // WN-006 — see docs/governance/written-notes.md.
+        applicationId = (project.findProperty("qlegalApplicationId") as String?) ?: "com.example.mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // TS-02: Android 8.0 (API 26) is the contractual minimum. Set explicitly rather than
@@ -34,11 +63,29 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseSigningConfigured) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = signingValue("storePassword", "ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "ANDROID_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (releaseSigningConfigured) {
+                signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "REL-1/TS-07: no release signing material found (android/key.properties or " +
+                        "ANDROID_KEYSTORE_* environment variables). Falling back to the debug key — " +
+                        "this artifact cannot be distributed."
+                )
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

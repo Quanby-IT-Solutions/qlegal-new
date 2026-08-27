@@ -1,0 +1,7 @@
+{
+	"APP_ENV": "staging",
+	"API_BASE_URL": "https://staging.qlegal.ph/api",
+	"API_VERSION": "v1",
+	"SUPPORT_HOTLINE": "",
+	"SUPPORT_HOURS": ""
+}

@@ -1,0 +1,7 @@
+{
+	"APP_ENV": "development",
+	"API_BASE_URL": "http://10.0.2.2:3080/api",
+	"API_VERSION": "v1",
+	"SUPPORT_HOTLINE": "",
+	"SUPPORT_HOURS": ""
+}

@@ -27,6 +27,18 @@ apps/expo/android
 
 # flutter
 apps/mobile/build/
+apps/mobile/analyze.txt
+apps/mobile/analyze_output.txt
+
+# REL-1 / TS-08 — signing material never enters source control. Listed repo-wide rather than under
+# apps/mobile so a keystore dropped anywhere is ignored; `pnpm --filter @repo/mobile gate:release`
+# fails the build if one is committed anyway, because an ignore rule is a convenience, not a control.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.mobileprovision
+*.p8
 apps/mobile/.dart_tool/
 apps/mobile/.flutter-plugins
 apps/mobile/.flutter-plugins-dependencies
