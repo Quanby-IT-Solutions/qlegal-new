@@ -130,7 +130,7 @@ class SnapshotHarness {
           checkAccessibility: checkAccessibility,
           chrome: chrome,
         );
-        heights[scale] = rendered.height;
+        heights[scale] = rendered.textHeight;
         targetCounts[scale] = rendered.tapTargets;
         rendersText = rendersText || rendered.hasText;
       }
@@ -265,6 +265,7 @@ class SnapshotHarness {
       height: contentHeight,
       tapTargets: tapTargets,
       hasText: _rendersAnyText(tester),
+      textHeight: _textHeight(tester),
     );
   }
 
@@ -317,25 +318,33 @@ class SnapshotHarness {
   }
 
   /// Whether anything in the current tree actually rendered text.
+  static bool _rendersAnyText(WidgetTester tester) => _textHeight(tester) > 0;
+
+  /// The total height of every paragraph rendered, in logical pixels.
   ///
-  /// `RenderParagraph` is what `Text` and `RichText` both become, so this is the honest
-  /// question — "is there a glyph on screen?" — rather than a search for widget types
-  /// that may or may not have produced any.
-  static bool _rendersAnyText(WidgetTester tester) {
-    bool found = false;
+  /// **This is what the DES-20 check should always have measured.** It previously compared
+  /// the *page* height, which on a page short enough to fit the viewport is the viewport
+  /// at every scale — so a perfectly good screen failed for "not growing" and the message
+  /// blamed a fixed-height text container it did not have. Found by ONB-7's camera-denial
+  /// recovery, which is short by design.
+  ///
+  /// Measuring the text answers the question the requirement actually asks: did the words
+  /// get taller? `RenderParagraph` is what `Text` and `RichText` both become, so this
+  /// counts glyphs on screen rather than widget types that may have produced none.
+  static double _textHeight(WidgetTester tester) {
+    double total = 0;
     void visit(RenderObject node) {
-      if (found) return;
       if (node is RenderParagraph &&
+          node.hasSize &&
           node.text.toPlainText().trim().isNotEmpty) {
-        found = true;
-        return;
+        total += node.size.height;
       }
       node.visitChildren(visit);
     }
 
     final RenderObject? root = tester.binding.rootElement?.renderObject;
     if (root != null) visit(root);
-    return found;
+    return total;
   }
 
   /// DES-20 — no fixed-height text containers, measured rather than linted.
@@ -365,7 +374,7 @@ class SnapshotHarness {
         larger,
         greaterThan(smaller),
         reason:
-            '$name is ${larger.toStringAsFixed(1)}dp tall at ${scales[i]}× and '
+            '$name renders ${larger.toStringAsFixed(1)}dp of text at ${scales[i]}× and '
             '${smaller.toStringAsFixed(1)}dp at ${scales[i - 1]}× — it did not grow with '
             'the text, which means a fixed-height text container or clipped text (DES-20).',
       );
@@ -431,10 +440,14 @@ class _Rendered {
     required this.height,
     required this.tapTargets,
     required this.hasText,
+    required this.textHeight,
   });
 
   final double height;
   final int tapTargets;
+
+  /// Total rendered paragraph height — what the DES-20 growth check compares.
+  final double textHeight;
 
   /// Whether the tree rendered any text at all. Decides whether the DES-20 growth
   /// assertion applies — see [SnapshotHarness._assertGrowsWithScale].

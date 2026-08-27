@@ -186,5 +186,22 @@
   "onbVerifyCodeWrong": "«Ţĥáţ çôðé ðîðñ'ţ máţçĥ. Pļéášé çĥéçķ îţ áñð ţřÿ áğáîñ, ôř ášķ fôř á ñéŵ ôñé. ng ang mga sa ay at ito para ng»",
   "onbVerifyCodeMalformed": "«Ţĥé çôðé îš 6 ðîğîţš. Pļéášé éñţéř áļļ ôf ţĥém. ng ang mga sa ay at»",
   "onbVerifyResendAnnouncement": "«Á ñéŵ çôðé îš ôñ îţš ŵáÿ. ng ang mga»",
-  "onbStepVerifyEmail": "«Véřîfÿ émáîļ ng ang»"
+  "onbStepVerifyEmail": "«Véřîfÿ émáîļ ng ang»",
+  "onbIdentityIntroTitle": "«Ļéţ'š véřîfÿ ÿôûř îðéñţîţÿ ng ang mga»",
+  "onbAssuranceSecure": "«Šéçûřé & přîváţé ng ang»",
+  "onbAssuranceQuick": "«Qûîçķ & éášÿ ng ang»",
+  "onbAssuranceCompliant": "«Ļéğáļļÿ çômpļîáñţ ng ang»",
+  "onbAssuranceListLabel": "«Ŵĥáţ ţĥîš méáñš fôř ÿôû ng ang mga»",
+  "onbAcceptedIdsHeading": "«ÎÐš ŵé áççépţ ng ang»",
+  "onbAcceptedIdsUnavailable": "«Ŵé'ļļ šĥôŵ ţĥé fûļļ ļîšţ ôf áççépţéð ÎÐš ĥéřé. Îñ ţĥé méáñţîmé, ôûř ţéám çáñ ţéļļ ÿôû ŵĥéţĥéř ÿôûřš ŵîļļ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay»",
+  "onbConsentLabel": "«Î áğřéé ţô QĻéğáļ véřîfÿîñğ mÿ îðéñţîţÿ ûšîñğ mÿ ğôvéřñméñţ ÎÐ áñð á pĥôţô ôf mÿ fáçé. ng ang mga sa ay at ito para ng ang»",
+  "onbConsentRequired": "«Pļéášé áğřéé ábôvé šô ŵé çáñ véřîfÿ ÿôûř îðéñţîţÿ. ng ang mga sa ay at»",
+  "onbConsentVersionUnavailable": "«Přîváçÿ Ñôţîçé véřšîôñ péñðîñğ ng ang mga sa»",
+  "onbCameraPrePermissionTitle": "«Ñéxţ, ŵé'ļļ ñééð ÿôûř çáméřá ng ang mga sa»",
+  "onbCameraPrePermissionBody": "«Ÿôûř pĥôñé ŵîļļ ášķ fôř péřmîššîôñ. Ŵé ûšé ţĥé çáméřá ôñļÿ ţô pĥôţôğřápĥ ÿôûř ÎÐ áñð ţáķé á šĥôřţ vîðéô ôf ÿôûř fáçé, áñð ñôţĥîñğ éļšé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»",
+  "onbCameraPrePermissionAction": "«Çôñţîñûé ng ang»",
+  "onbCameraDeniedTitle": "«Ŵé çáñ'ţ véřîfÿ ŵîţĥôûţ ţĥé çáméřá ng ang mga sa»",
+  "onbCameraDeniedBody": "«Îðéñţîţÿ véřîfîçáţîôñ ñééðš á pĥôţô ôf ÿôûř ÎÐ áñð ôf ÿôû. Ÿôû çáñ ţûřñ ţĥé çáméřá ôñ îñ Šéţţîñğš, ôř ţáļķ ţô ûš áñð ŵé'ļļ fîñð áñôţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»",
+  "onbCameraOpenSettings": "«Ôpéñ Šéţţîñğš ng ang»",
+  "onbStepIdentityIntro": "«Îðéñţîţÿ îñţřô ng ang»"
 }

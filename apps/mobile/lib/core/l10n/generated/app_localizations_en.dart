@@ -637,6 +637,62 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get onbStepVerifyEmail => 'Verify email';
+
+  @override
+  String get onbIdentityIntroTitle => 'Let\'s verify your identity';
+
+  @override
+  String get onbAssuranceSecure => 'Secure & private';
+
+  @override
+  String get onbAssuranceQuick => 'Quick & easy';
+
+  @override
+  String get onbAssuranceCompliant => 'Legally compliant';
+
+  @override
+  String get onbAssuranceListLabel => 'What this means for you';
+
+  @override
+  String get onbAcceptedIdsHeading => 'IDs we accept';
+
+  @override
+  String get onbAcceptedIdsUnavailable =>
+      'We\'ll show the full list of accepted IDs here. In the meantime, our team can tell you whether yours will work.';
+
+  @override
+  String get onbConsentLabel =>
+      'I agree to QLegal verifying my identity using my government ID and a photo of my face.';
+
+  @override
+  String get onbConsentRequired =>
+      'Please agree above so we can verify your identity.';
+
+  @override
+  String get onbConsentVersionUnavailable => 'Privacy Notice version pending';
+
+  @override
+  String get onbCameraPrePermissionTitle => 'Next, we\'ll need your camera';
+
+  @override
+  String get onbCameraPrePermissionBody =>
+      'Your phone will ask for permission. We use the camera only to photograph your ID and take a short video of your face, and nothing else.';
+
+  @override
+  String get onbCameraPrePermissionAction => 'Continue';
+
+  @override
+  String get onbCameraDeniedTitle => 'We can\'t verify without the camera';
+
+  @override
+  String get onbCameraDeniedBody =>
+      'Identity verification needs a photo of your ID and of you. You can turn the camera on in Settings, or talk to us and we\'ll find another way.';
+
+  @override
+  String get onbCameraOpenSettings => 'Open Settings';
+
+  @override
+  String get onbStepIdentityIntro => 'Identity intro';
 }
 
 /// The translations for English (`en_XA`).
@@ -1302,4 +1358,64 @@ class AppL10nEnXa extends AppL10nEn {
 
   @override
   String get onbStepVerifyEmail => '«Véřîfÿ émáîļ ng ang»';
+
+  @override
+  String get onbIdentityIntroTitle =>
+      '«Ļéţ\'š véřîfÿ ÿôûř îðéñţîţÿ ng ang mga»';
+
+  @override
+  String get onbAssuranceSecure => '«Šéçûřé & přîváţé ng ang»';
+
+  @override
+  String get onbAssuranceQuick => '«Qûîçķ & éášÿ ng ang»';
+
+  @override
+  String get onbAssuranceCompliant => '«Ļéğáļļÿ çômpļîáñţ ng ang»';
+
+  @override
+  String get onbAssuranceListLabel => '«Ŵĥáţ ţĥîš méáñš fôř ÿôû ng ang mga»';
+
+  @override
+  String get onbAcceptedIdsHeading => '«ÎÐš ŵé áççépţ ng ang»';
+
+  @override
+  String get onbAcceptedIdsUnavailable =>
+      '«Ŵé\'ļļ šĥôŵ ţĥé fûļļ ļîšţ ôf áççépţéð ÎÐš ĥéřé. Îñ ţĥé méáñţîmé, ôûř ţéám çáñ ţéļļ ÿôû ŵĥéţĥéř ÿôûřš ŵîļļ ŵôřķ. ng ang mga sa ay at ito para ng ang mga sa ay»';
+
+  @override
+  String get onbConsentLabel =>
+      '«Î áğřéé ţô QĻéğáļ véřîfÿîñğ mÿ îðéñţîţÿ ûšîñğ mÿ ğôvéřñméñţ ÎÐ áñð á pĥôţô ôf mÿ fáçé. ng ang mga sa ay at ito para ng ang»';
+
+  @override
+  String get onbConsentRequired =>
+      '«Pļéášé áğřéé ábôvé šô ŵé çáñ véřîfÿ ÿôûř îðéñţîţÿ. ng ang mga sa ay at»';
+
+  @override
+  String get onbConsentVersionUnavailable =>
+      '«Přîváçÿ Ñôţîçé véřšîôñ péñðîñğ ng ang mga sa»';
+
+  @override
+  String get onbCameraPrePermissionTitle =>
+      '«Ñéxţ, ŵé\'ļļ ñééð ÿôûř çáméřá ng ang mga sa»';
+
+  @override
+  String get onbCameraPrePermissionBody =>
+      '«Ÿôûř pĥôñé ŵîļļ ášķ fôř péřmîššîôñ. Ŵé ûšé ţĥé çáméřá ôñļÿ ţô pĥôţôğřápĥ ÿôûř ÎÐ áñð ţáķé á šĥôřţ vîðéô ôf ÿôûř fáçé, áñð ñôţĥîñğ éļšé. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbCameraPrePermissionAction => '«Çôñţîñûé ng ang»';
+
+  @override
+  String get onbCameraDeniedTitle =>
+      '«Ŵé çáñ\'ţ véřîfÿ ŵîţĥôûţ ţĥé çáméřá ng ang mga sa»';
+
+  @override
+  String get onbCameraDeniedBody =>
+      '«Îðéñţîţÿ véřîfîçáţîôñ ñééðš á pĥôţô ôf ÿôûř ÎÐ áñð ôf ÿôû. Ÿôû çáñ ţûřñ ţĥé çáméřá ôñ îñ Šéţţîñğš, ôř ţáļķ ţô ûš áñð ŵé\'ļļ fîñð áñôţĥéř ŵáÿ. ng ang mga sa ay at ito para ng ang mga sa ay at ito para»';
+
+  @override
+  String get onbCameraOpenSettings => '«Ôpéñ Šéţţîñğš ng ang»';
+
+  @override
+  String get onbStepIdentityIntro => '«Îðéñţîţÿ îñţřô ng ang»';
 }

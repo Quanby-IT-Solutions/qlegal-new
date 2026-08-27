@@ -1008,4 +1008,90 @@
   "@onbStepVerifyEmail": {
     "description": "ONB-6 — the step name in the onboarding progress indicator, verbatim from Annex A screen 6 (\"6 Verify email\")."
   }
+,
+
+  "onbIdentityIntroTitle": "Let's verify your identity",
+  "@onbIdentityIntroTitle": {
+    "description": "Annex A screen 7 — heading, verbatim (DES-33)."
+  },
+
+  "onbAssuranceSecure": "Secure & private",
+  "@onbAssuranceSecure": {
+    "description": "Annex A screen 7 — assurance pill 1, verbatim."
+  },
+
+  "onbAssuranceQuick": "Quick & easy",
+  "@onbAssuranceQuick": {
+    "description": "Annex A screen 7 — assurance pill 2, verbatim."
+  },
+
+  "onbAssuranceCompliant": "Legally compliant",
+  "@onbAssuranceCompliant": {
+    "description": "Annex A screen 7 — assurance pill 3, verbatim."
+  },
+
+  "onbAssuranceListLabel": "What this means for you",
+  "@onbAssuranceListLabel": {
+    "description": "ONB-7 — SF-30: names the group of assurance pills so a screen reader introduces three claims rather than reading three loose phrases. Developer-authored pending the Copy Deck."
+  },
+
+  "onbAcceptedIdsHeading": "IDs we accept",
+  "@onbAcceptedIdsHeading": {
+    "description": "ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied."
+  },
+
+  "onbAcceptedIdsUnavailable": "We'll show the full list of accepted IDs here. In the meantime, our team can tell you whether yours will work.",
+  "@onbAcceptedIdsUnavailable": {
+    "description": "ONB-7 — shown while open item #6 is unanswered. States what is missing without guessing at it: naming an ID the Client has not approved would be the Developer authoring regulatory copy (DES-32). SF-26: the forward path is the support affordance already on screen."
+  },
+
+  "onbConsentLabel": "I agree to QLegal verifying my identity using my government ID and a photo of my face.",
+  "@onbConsentLabel": {
+    "description": "ONB-7 AC 2 — the affirmative, unbundled consent action (SEC-08). Covers identity verification and nothing else: consent bundled with anything further would not be consent under RA 10173. Never pre-ticked. Developer-authored pending the Copy Deck and Client legal review."
+  },
+
+  "onbConsentRequired": "Please agree above so we can verify your identity.",
+  "@onbConsentRequired": {
+    "description": "ONB-7 — why Continue is unavailable (SF-08). States what to do rather than what went wrong. Developer-authored pending the Copy Deck."
+  },
+
+  "onbConsentVersionUnavailable": "Privacy Notice version pending",
+  "@onbConsentVersionUnavailable": {
+    "description": "ONB-7 — SEC-08 records the notice version with the consent. The Copy Deck has not issued one (WN-013), so the screen says so rather than recording a version that does not exist. Developer-authored pending the Copy Deck."
+  },
+
+  "onbCameraPrePermissionTitle": "Next, we'll need your camera",
+  "@onbCameraPrePermissionTitle": {
+    "description": "ONB-7 AC 3 — SEC-10 requires a plain-language explanation before the OS prompt. Developer-authored pending the Copy Deck."
+  },
+
+  "onbCameraPrePermissionBody": "Your phone will ask for permission. We use the camera only to photograph your ID and take a short video of your face, and nothing else.",
+  "@onbCameraPrePermissionBody": {
+    "description": "ONB-7 AC 3 — says what the permission is for and bounds it, so the OS dialog is expected rather than alarming. Developer-authored pending the Copy Deck."
+  },
+
+  "onbCameraPrePermissionAction": "Continue",
+  "@onbCameraPrePermissionAction": {
+    "description": "ONB-7 AC 3 — the action that raises the OS prompt. Shared wording with the other onboarding screens."
+  },
+
+  "onbCameraDeniedTitle": "We can't verify without the camera",
+  "@onbCameraDeniedTitle": {
+    "description": "ONB-7 AC 4 — states the consequence plainly, without blame (SF-19). Developer-authored pending the Copy Deck."
+  },
+
+  "onbCameraDeniedBody": "Identity verification needs a photo of your ID and of you. You can turn the camera on in Settings, or talk to us and we'll find another way.",
+  "@onbCameraDeniedBody": {
+    "description": "ONB-7 AC 4 — two forward paths, never a dead end (SF-26). Developer-authored pending the Copy Deck."
+  },
+
+  "onbCameraOpenSettings": "Open Settings",
+  "@onbCameraOpenSettings": {
+    "description": "ONB-7 AC 4 — the one-tap OS-settings route. Developer-authored pending the Copy Deck."
+  },
+
+  "onbStepIdentityIntro": "Identity intro",
+  "@onbStepIdentityIntro": {
+    "description": "ONB-7 — the step name in the onboarding progress indicator, verbatim from Annex A screen 7 (\"7 Identity intro\")."
+  }
 }

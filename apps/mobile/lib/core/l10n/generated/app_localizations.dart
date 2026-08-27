@@ -1211,6 +1211,108 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Verify email'**
   String get onbStepVerifyEmail;
+
+  /// Annex A screen 7 — heading, verbatim (DES-33).
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s verify your identity'**
+  String get onbIdentityIntroTitle;
+
+  /// Annex A screen 7 — assurance pill 1, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure & private'**
+  String get onbAssuranceSecure;
+
+  /// Annex A screen 7 — assurance pill 2, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick & easy'**
+  String get onbAssuranceQuick;
+
+  /// Annex A screen 7 — assurance pill 3, verbatim.
+  ///
+  /// In en, this message translates to:
+  /// **'Legally compliant'**
+  String get onbAssuranceCompliant;
+
+  /// ONB-7 — SF-30: names the group of assurance pills so a screen reader introduces three claims rather than reading three loose phrases. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'What this means for you'**
+  String get onbAssuranceListLabel;
+
+  /// ONB-7 AC 1 — heads the accepted-ID list. The list itself is Annex E open item #6 and is Client-authored legal copy (DES-32); nothing is listed until it is supplied.
+  ///
+  /// In en, this message translates to:
+  /// **'IDs we accept'**
+  String get onbAcceptedIdsHeading;
+
+  /// ONB-7 — shown while open item #6 is unanswered. States what is missing without guessing at it: naming an ID the Client has not approved would be the Developer authoring regulatory copy (DES-32). SF-26: the forward path is the support affordance already on screen.
+  ///
+  /// In en, this message translates to:
+  /// **'We\'ll show the full list of accepted IDs here. In the meantime, our team can tell you whether yours will work.'**
+  String get onbAcceptedIdsUnavailable;
+
+  /// ONB-7 AC 2 — the affirmative, unbundled consent action (SEC-08). Covers identity verification and nothing else: consent bundled with anything further would not be consent under RA 10173. Never pre-ticked. Developer-authored pending the Copy Deck and Client legal review.
+  ///
+  /// In en, this message translates to:
+  /// **'I agree to QLegal verifying my identity using my government ID and a photo of my face.'**
+  String get onbConsentLabel;
+
+  /// ONB-7 — why Continue is unavailable (SF-08). States what to do rather than what went wrong. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Please agree above so we can verify your identity.'**
+  String get onbConsentRequired;
+
+  /// ONB-7 — SEC-08 records the notice version with the consent. The Copy Deck has not issued one (WN-013), so the screen says so rather than recording a version that does not exist. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy Notice version pending'**
+  String get onbConsentVersionUnavailable;
+
+  /// ONB-7 AC 3 — SEC-10 requires a plain-language explanation before the OS prompt. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Next, we\'ll need your camera'**
+  String get onbCameraPrePermissionTitle;
+
+  /// ONB-7 AC 3 — says what the permission is for and bounds it, so the OS dialog is expected rather than alarming. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone will ask for permission. We use the camera only to photograph your ID and take a short video of your face, and nothing else.'**
+  String get onbCameraPrePermissionBody;
+
+  /// ONB-7 AC 3 — the action that raises the OS prompt. Shared wording with the other onboarding screens.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onbCameraPrePermissionAction;
+
+  /// ONB-7 AC 4 — states the consequence plainly, without blame (SF-19). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'We can\'t verify without the camera'**
+  String get onbCameraDeniedTitle;
+
+  /// ONB-7 AC 4 — two forward paths, never a dead end (SF-26). Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity verification needs a photo of your ID and of you. You can turn the camera on in Settings, or talk to us and we\'ll find another way.'**
+  String get onbCameraDeniedBody;
+
+  /// ONB-7 AC 4 — the one-tap OS-settings route. Developer-authored pending the Copy Deck.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get onbCameraOpenSettings;
+
+  /// ONB-7 — the step name in the onboarding progress indicator, verbatim from Annex A screen 7 ("7 Identity intro").
+  ///
+  /// In en, this message translates to:
+  /// **'Identity intro'**
+  String get onbStepIdentityIntro;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {
